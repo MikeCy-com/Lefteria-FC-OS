@@ -99,7 +99,6 @@ try {
     await playerTeam();
   }else if(process.argv.includes('--player-school-3d-only')){
     await school3d();
-  await playerTeam();
   }else if(process.argv.includes('--training-clock-only')){
     await verifyCoachTrainingClock(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--rotation-clock-only')){

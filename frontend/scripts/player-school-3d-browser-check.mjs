@@ -20,6 +20,10 @@ const definition={rule_version:1,width:2400,height:1600,tick_limit:10,move_speed
     {id:3,attacker:true,start:{x:1700,y:1250}},{id:4,attacker:true,start:{x:800,y:1350}},
     {id:5,attacker:false,start:{x:1000,y:650}},{id:6,attacker:false,start:{x:1800,y:750}}]};
 const viewports=[{name:'phone',width:390,height:844,touch:true},{name:'desktop',width:1440,height:1000,touch:false}];
+const controlsDefinition={...definition,width:6000,height:4000,tick_limit:70,
+  actors:[{id:1,attacker:true,start:{x:1600,y:2000}},{id:2,attacker:true,start:{x:3000,y:1500}},
+    {id:3,attacker:true,start:{x:3200,y:2700}},{id:4,attacker:true,start:{x:1300,y:2800}},
+    {id:5,attacker:false,start:{x:5500,y:100}},{id:6,attacker:false,start:{x:5500,y:3900}}]};
 
 export async function verifyPlayerSchool3d(browser,base,artifacts){
   const origin=new URL(base).origin;
@@ -34,6 +38,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const state={name:options.name??viewport.name,phase:'bootstrap',completed:false,activeRole:'player',starts:0,reads:0,
       submissions:[],requests:[],errors:[],consoleErrors:[],httpFailures:[],expectedHttpFailures:[],unhandled:[],run:null,blockedImports:0};
     const roles=options.roles??['player'];
+    let releaseImport=()=>{};
+    const importGate=options.delayImport?new Promise(resolve=>{releaseImport=resolve;}):Promise.resolve();
     const token=()=>`synthetic-school-${state.activeRole}`;
     const scenario=structuredClone(options.definition??definition);
     const identity=()=>({id:uuid(state.activeRole==='player'?1:101),phone:'+35700000000',role:state.activeRole,name:'Alex',
@@ -54,8 +60,9 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
       if(url.origin!==origin)return route.abort();
-      if(options.blockImport&&/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
-        state.blockedImports++;return route.abort('failed');
+      if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
+        await importGate;
+        if(options.blockImport){state.blockedImports++;return route.abort('failed');}
       }
       if(endpoint==='/api/public/site')return send(200,{organization_id:'lefteria_fc_academy',
         club:{organization_id:'lefteria_fc_academy',name:'ΛΕΥΤΕΡΙΑ FC ACADEMY',logo_url:'/mobile/club-logo.png'}});
@@ -142,7 +149,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await page.goto(origin+'/app?tab=traininghub',{waitUntil:'networkidle'});
     await page.getByTestId('training-weekly-learning').waitFor({state:'visible',timeout:30000});
     await page.evaluate(()=>document.fonts.ready);
-    return {context,page,state,scenario,viewport};
+    return {context,page,state,scenario,viewport,releaseImport};
   }
 
   const pitch=app=>app.page.getByTestId('football-iq-pitch');
@@ -178,6 +185,37 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.equal(await scene(app).getAttribute('data-camera'),mode);
     assert.equal(await app.page.getByTestId('football-iq-camera-'+mode).getAttribute('aria-pressed'),'true');
     await advance(app,16);
+  }
+  async function touch(app,type,points){
+    app.touchSession??=await app.context.newCDPSession(app.page);
+    await app.touchSession.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  }
+  async function beginStick(app,x=.95,y=.5){
+    const stick=app.page.getByTestId('football-iq-stick');
+    await stick.scrollIntoViewIfNeeded();
+    const box=await stick.boundingBox();assert.ok(box);
+    const centre={id:1,x:box.x+box.width/2,y:box.y+box.height/2,radiusX:5,radiusY:5,force:1};
+    const held={...centre,x:box.x+box.width*x,y:box.y+box.height*y};
+    await touch(app,'touchStart',[centre]);await touch(app,'touchMove',[held]);
+    assert.equal(await pitch(app).getAttribute('data-held'),'stick','Real captured touch owns steering');
+    return held;
+  }
+  async function endStick(app){
+    await touch(app,'touchEnd',[]);
+    assert.equal(await pitch(app).getAttribute('data-held'),'none');
+  }
+  async function controlsGeometry(app){
+    const boxes=await app.page.locator('[data-testid="football-iq-stick"], [data-testid="football-iq-pass"], [data-testid="football-iq-target-next"], [data-testid^="football-iq-camera-"], [data-testid="football-iq-toggle-pause"], [data-testid="football-iq-fullscreen"], [aria-label="Κλείσιμο άσκησης"]').evaluateAll(nodes=>
+      nodes.map(node=>{const b=node.getBoundingClientRect();return {id:node.dataset.testid??node.getAttribute('aria-label'),x:b.x,y:b.y,width:b.width,height:b.height};}));
+    assert.equal(boxes.length,10,'Camera, gameplay, pause and exit controls remain visible together');
+    for(const box of boxes){
+      assert.ok(box.width>=44&&box.height>=44,`${box.id} is a real 44px touch target`);
+      assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=app.viewport.width+1&&box.y+box.height<=app.viewport.height+1,
+        `${box.id} is inside the ${app.viewport.width}×${app.viewport.height} viewport: ${JSON.stringify(box)}`);
+    }
+    const stick=boxes.find(b=>b.id==='football-iq-stick'),pass=boxes.find(b=>b.id==='football-iq-pass');
+    assert.ok(stick.x+stick.width<=pass.x,'The thumbstick and pass button have separate hit areas');
+    assert.equal(await app.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
   async function immersiveKeyboard(app){
     phase(app,'unsupported fullscreen keyboard containment');
@@ -251,7 +289,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(app)await capture(app,name+'-failure').catch(()=>{});
       report.failures.push({name,phase:app?.state.phase,error:error.stack??String(error)});console.error('Player school failed: '+name+' ['+app?.state.phase+'] — '+error.message);
     }finally{
-      if(app){report.contexts.push(app.state);await app.context.close();}
+      if(app){app.releaseImport();report.contexts.push(app.state);await app.context.close();}
       await writeFile(path.join(artifacts,'player-school-3d-report.json'),JSON.stringify(report,null,2)+'\n');
     }
   }
@@ -277,10 +315,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await app.page.getByTestId('bottom-tab-traininghub').click();
     await app.page.getByTestId('training-weekly-learning').waitFor();
     assert.equal(await openGame(app),'ready','The real run must render 3D');
+    assert.equal(await scene(app).getAttribute('data-camera'),'broadcast','The initial camera gives a playable overview');
     await immersiveKeyboard(app);
     phase(app,'camera and ground input');
     await expectTick(app,0);await advance(app,1500);await expectTick(app,0,'Viewing does not advance game time');
-    for(const mode of ['player','tactical','follow']){await camera(app,mode);await expectTick(app,0);assert.equal(app.state.starts,1);}
+    for(const mode of ['broadcast','player','tactical','follow']){await camera(app,mode);await expectTick(app,0);assert.equal(app.state.starts,1);}
     await capture(app,viewport.name+'-3d-follow',pitch(app));
     await camera(app,'player');await capture(app,viewport.name+'-3d-player',pitch(app));
     await camera(app,'tactical');
@@ -322,6 +361,140 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await capture(app,viewport.name+'-verified-review');
   });
 
+  for(const viewport of viewports)await runCase(viewport.name+'-held-controls',viewport,
+    {definition:controlsDefinition,fullscreenDenied:true},async app=>{
+      assert.equal(await openGame(app),'ready');
+      await app.page.getByTestId('football-iq-fullscreen').click();await advance(app,16);
+      await controlsGeometry(app);await capture(app,viewport.name+'-broadcast-controls',pitch(app));
+      const field=app.page.getByTestId('football-iq-field'),segments=[];
+      const remember=async(label,start,mode='broadcast',yaw=0)=>{
+        const box=await app.page.getByTestId('football-iq-canvas').boundingBox();assert.ok(box);
+        segments.push({label,start,end:await tick(app),mode,yaw,aspect:box.width/box.height});
+        app.state.controlSegments=segments;
+      };
+      const noResidual=async(label)=>{
+        const stopped=await tick(app);await advance(app,300);await expectTick(app,stopped,label);
+        assert.equal(await pitch(app).getAttribute('data-held'),'none');
+      };
+      phase(app,'continuous camera-relative input and a single pass');
+      const start=await tick(app);
+      if(viewport.touch){
+        // CDP drives real touch contacts, including a non-primary second finger.
+        await app.page.evaluate(()=>{
+          window.__schoolPassPointers=[];
+          document.addEventListener('pointerdown',event=>{
+            if(event.target instanceof Element&&event.target.closest('[data-testid="football-iq-pass"]'))
+              window.__schoolPassPointers.push({primary:event.isPrimary,type:event.pointerType});
+          },true);
+        });
+        const held=await beginStick(app);await advance(app,300);await remember('initial steer',start);
+        const target=Number(await app.page.getByTestId('football-iq-selected-target').getAttribute('data-target'));
+        assert.ok(target!==1&&app.scenario.actors.some(actor=>actor.id===target&&actor.attacker));
+        const pass=await app.page.getByTestId('football-iq-pass').boundingBox();assert.ok(pass);
+        const second={id:2,x:pass.x+pass.width/2,y:pass.y+pass.height/2,radiusX:5,radiusY:5,force:1};
+        await touch(app,'touchStart',[held,second]);
+        // An active-point update releases only the second contact; touchEnd
+        // would release the thumbstick as well.
+        await touch(app,'touchMove',[held]);
+        assert.deepEqual(await app.page.evaluate(()=>window.__schoolPassPointers),[{primary:false,type:'touch'}]);
+        assert.equal(await pitch(app).getAttribute('data-held'),'stick','Passing retains the physically held stick');
+        await advance(app,1000);await endStick(app);
+        app.expectedReceiver=target;
+      }else{
+        await field.focus();await app.page.keyboard.down('d');await advance(app,300);await remember('initial steer',start);
+        app.expectedReceiver=Number(await app.page.getByTestId('football-iq-selected-target').getAttribute('data-target'));
+        await app.page.keyboard.press('Space');await advance(app,1000);await app.page.keyboard.up('d');
+      }
+      const receptionEnd=await tick(app);await noResidual('Releasing live input stops movement after reception');
+
+      phase(app,'camera and focus cancellation');
+      await field.focus();await app.page.keyboard.down('d');await advance(app,100);
+      await camera(app,'follow');await noResidual('Changing camera clears a key that is still physically held');
+      await app.page.keyboard.up('d');
+      let mark=await tick(app);await field.focus();await app.page.keyboard.down('d');await advance(app,300);await app.page.keyboard.up('d');
+      await remember('follow steer',mark,'follow');await noResidual('Key release has no residual input');
+      const canvas=await app.page.getByTestId('football-iq-canvas').boundingBox();assert.ok(canvas);
+      const from={x:canvas.x+canvas.width*.22,y:canvas.y+canvas.height*.36};
+      const dx=Math.max(200,canvas.width)*.3125;
+      await app.page.mouse.move(from.x,from.y);await app.page.mouse.down();
+      await app.page.mouse.move(from.x+dx,from.y,{steps:5});await app.page.mouse.up();await advance(app,100);
+      mark=await tick(app);await field.focus();await app.page.keyboard.down('d');await advance(app,300);await app.page.keyboard.up('d');
+      await remember('orbited follow steer',mark,'follow',-Math.PI/2);
+      await noResidual('Orbit-relative held movement releases cleanly');
+      await field.focus();await app.page.keyboard.down('w');await advance(app,100);
+      await app.page.keyboard.down('s');
+      const opposed=await tick(app);await advance(app,300);await expectTick(app,opposed,'Opposing physical keys stop steering');
+      await app.page.keyboard.up('s');await advance(app,200);
+      assert.ok(await tick(app)>opposed,'Releasing one opposing key resumes the key still physically held');
+      await app.page.keyboard.up('w');await noResidual('Releasing the remaining key stops steering');
+      await field.focus();await app.page.keyboard.down('w');await app.page.keyboard.down('ArrowUp');await advance(app,100);
+      await app.page.keyboard.up('w');const alias=await tick(app);await advance(app,200);
+      assert.ok(await tick(app)>alias,'Releasing W does not discard an independently held ArrowUp');
+      await app.page.keyboard.up('ArrowUp');await noResidual('Both physical aliases must be released to stop');
+      await field.focus();await app.page.keyboard.down('a');await advance(app,100);
+      await app.page.keyboard.press('Tab');await app.page.keyboard.press('Tab');
+      assert.equal(await app.page.getByTestId('football-iq-target-next').evaluate(node=>document.activeElement===node),true,'Tab remains native focus navigation');
+      await noResidual('Native Tab outside the field/stick releases input while its key is still held');
+      await app.page.keyboard.up('a');
+      await field.focus();await app.page.keyboard.down('d');await advance(app,100);
+      await app.page.getByTestId('football-iq-toggle-pause').click();
+      await noResidual('Pause clears held steering');
+      await camera(app,'player');await camera(app,'broadcast');
+      assert.equal(await pitch(app).getAttribute('data-paused'),'true','Camera inspection cannot resume a paused run');
+      await noResidual('Paused camera choices never append a command');
+      await app.page.getByTestId('football-iq-toggle-pause').click();await noResidual('Resume cannot restore a held key');
+      await app.page.keyboard.up('d');
+
+      if(viewport.touch){
+        phase(app,'touch cancellation and landscape');
+        await beginStick(app);await advance(app,100);await touch(app,'touchCancel',[]);
+        await noResidual('Browser touchcancel clears the captured stick');
+        await beginStick(app);await advance(app,100);
+        await app.page.setViewportSize({width:844,height:390});app.viewport={...viewport,width:844,height:390};
+        await noResidual('Orientation resize clears a stick that is still physically held');await endStick(app);
+        await camera(app,'broadcast');await controlsGeometry(app);
+        await capture(app,'landscape-broadcast-controls',pitch(app));
+      }
+
+      phase(app,'canonical command and reception proof');
+      // Finish with deliberate alternating held inputs, then inspect only the
+      // real API submission. No test reads private Svelte state or fake grade.
+      await camera(app,'tactical');
+      for(let i=0;i<30&&await tick(app)<app.scenario.tick_limit;i++){
+        await field.focus();const key=i%2?'a':'d';await app.page.keyboard.down(key);
+        await advance(app,400);await app.page.keyboard.up(key);await advance(app,100);
+      }
+      await expectTick(app,app.scenario.tick_limit,'The actual controller reaches its authorized limit');
+      assert.equal(app.state.submissions.length,0,'Held controls never submit automatically');
+      await app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}).click();
+      await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
+      assert.equal(app.state.submissions.length,1);
+      const submitted=app.state.submissions[0].commands,replay=replayPassing(app.scenario,submitted);
+      const passes=submitted.filter(command=>command.action==='pass');
+      assert.deepEqual(passes.map(command=>command.target),[app.expectedReceiver],'One intentional activation produces exactly one pass');
+      const passTick=passes[0].tick;
+      const reception=replay.frames.find(frame=>frame.tick>passTick&&frame.carrier===app.expectedReceiver);
+      assert.ok(reception&&reception.tick<receptionEnd,'Pass reaches the selected teammate while the same input is held');
+      const receiverAtCatch=reception.actors.find(actor=>actor.id===app.expectedReceiver).position;
+      const afterHeld=replay.frames[receptionEnd].actors.find(actor=>actor.id===app.expectedReceiver).position;
+      assert.notDeepEqual(afterHeld,receiverAtCatch,'Continuing physical input steers the new carrier');
+      const firstAtPass=replay.frames[passTick].actors.find(actor=>actor.id===1).position;
+      assert.deepEqual(replay.frames[receptionEnd].actors.find(actor=>actor.id===1).position,firstAtPass,'The former carrier cannot retain movement ownership');
+      for(const frame of replay.frames.filter(frame=>frame.tick>=passTick&&frame.tick<reception.tick)){
+        if(frame.carrier===null)assert.equal(submitted[frame.tick].action,'wait','Only canonical waits occur during flight');
+      }
+      for(const segment of segments){
+        const moves=submitted.slice(segment.start,segment.end).filter(command=>command.action==='move');
+        assert.ok(moves.length>=2,segment.label+' advances without operating-system key-repeat');
+        const sum=moves.reduce((p,c)=>({x:p.x+c.x,y:p.y+c.y}),{x:0,y:0});
+        const pose=footballCameraPose(segment.mode,app.scenario,{x:1600,y:2000},segment.aspect,segment.yaw);
+        const fx=pose.target.x-pose.position.x,fy=pose.target.z-pose.position.z,length=Math.hypot(fx,fy);
+        const right={x:-fy/length,y:fx/length};
+        assert.ok(sum.x*right.x+sum.y*right.y>moves.length*.6,segment.label+' follows the visible camera right direction');
+      }
+      assert.equal(app.state.starts,1);assert.equal(replay.finished,true);
+    });
+
   const blocked=structuredClone(definition);blocked.actors.find(actor=>actor.id===3).start={x:750,y:850};
   await runCase('phone-blocked-movement',viewports[0],{definition:blocked},async app=>{
     assert.equal(await openGame(app),'ready');await camera(app,'tactical');
@@ -340,25 +513,29 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await expectTick(app,0);assert.equal(app.state.starts,1);
     assert.equal(await scene(app).getAttribute('data-camera'),'tactical','Fallback announces the camera actually shown');
     assert.equal(await app.page.getByTestId('football-iq-assisted-controls').getAttribute('open'),'');
-    const svg=app.page.getByTestId('football-iq-field').locator('svg');await svg.scrollIntoViewIfNeeded();
+    const svg=app.page.getByTestId('football-iq-field').getByRole('img',{name:'Θέσεις παικτών και μπάλας',exact:true});await svg.scrollIntoViewIfNeeded();
     const destination=await svg.evaluate(node=>{const point=new DOMPoint(600,850).matrixTransform(node.getScreenCTM());return {x:point.x,y:point.y};});
     await app.page.touchscreen.tap(destination.x,destination.y);await advance(app,500);
     await expectTick(app,3,'Fallback touch input continues the same run');assert.equal(app.state.starts,1);
     await capture(app,'phone-context-loss-fallback',pitch(app));
   });
 
-  await runCase('phone-import-fallback',viewports[0],{blockImport:true},async app=>{
-    assert.equal(await openGame(app),'fallback');assert.equal(app.state.blockedImports,1);assert.equal(app.state.starts,1);
+  await runCase('phone-import-fallback',viewports[0],{blockImport:true,delayImport:true},async app=>{
+    const opened=openGame(app),field=app.page.getByTestId('football-iq-field');
+    await field.waitFor();assert.equal(await scene(app).getAttribute('data-renderer'),'loading');
+    await field.focus();await app.page.keyboard.down('d');await app.page.keyboard.press('Space');await advance(app,300);await app.page.keyboard.up('d');
+    await expectTick(app,0,'Loading cannot steer with an unavailable camera basis');
+    app.releaseImport();assert.equal(await opened,'fallback');assert.equal(app.state.blockedImports,1);assert.equal(app.state.starts,1);
     await app.page.getByRole('button',{name:'Δεξιά',exact:true}).click();await expectTick(app,1);
     await advance(app,500);await expectTick(app,1,'Import fallback has no automatic countdown');
   });
 
   for(const reason of ['expiry','navigation','role'])await runCase('phone-cancel-'+reason,viewports[0],
-    {expiresIn:reason==='expiry'?5000:600000,roles:reason==='role'?['player','parent']:['player']},async app=>{
+    {definition:{...controlsDefinition,tick_limit:100},expiresIn:reason==='expiry'?5000:600000,
+      roles:reason==='role'?['player','parent']:['player']},async app=>{
       assert.equal(await openGame(app),'ready');await camera(app,'tactical');
-      await startMovement(app,{x:950,y:850});const oldCanvas=await canvasHandle(app);
+      await beginStick(app,.7,.5);const oldCanvas=await canvasHandle(app);
       if(reason==='expiry'){
-        await app.page.getByTestId('football-iq-toggle-pause').click();
         await advance(app,6000);await app.page.getByRole('heading',{name:'Η προσπάθεια έληξε',exact:true}).waitFor();
         assert.equal(await app.page.getByTestId('football-iq-toggle-pause').count(),0);
       }else if(reason==='navigation'){
@@ -368,7 +545,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         await app.page.getByTestId('role-switcher').click();await app.page.getByTestId('switch-role-parent').click();
         await app.page.waitForFunction(()=>document.querySelector('[data-testid="mobile-app"]')?.getAttribute('data-mobile-role')==='parent');
       }
-      await disposed(oldCanvas);const requests=app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length;
+      await touch(app,'touchEnd',[]);await disposed(oldCanvas);
+      const requests=app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length;
       await advance(app,1000);assert.equal(app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length,requests);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0,'Cancelled run cannot submit later');
       if(reason==='role')assert.equal(await app.page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'parent','Old bearer denial cannot invalidate the new role');
