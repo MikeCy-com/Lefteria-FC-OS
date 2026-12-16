@@ -1,17 +1,29 @@
 <script lang="ts">
-  import {recordedEvaluationFields, type EvaluationReadout} from './player-evaluation-fields.ts';
+  import {evaluationScoreGroups,recordedEvaluationFields, type EvaluationReadout} from './player-evaluation-fields.ts';
 
-  let {evaluation}: {evaluation: EvaluationReadout} = $props();
+  let {evaluation,showMissing=false}: {evaluation: EvaluationReadout;showMissing?:boolean} = $props();
   const recorded = $derived(recordedEvaluationFields(evaluation));
+  const groups=$derived(showMissing?evaluationScoreGroups.map(group=>({
+    label:group.label,
+    fields:group.fields.map(([key,label])=>({key,label,
+      value:recorded.scores.find(saved=>saved.label===group.label)?.fields.find(field=>field.key===key)?.value??null
+    }))
+  })):recorded.scores);
 </script>
 
-<div class="evaluation-readout" data-testid="player-evaluation-readout">
-  {#each recorded.scores as group (group.label)}
+<div class="evaluation-readout" class:show-missing={showMissing} data-testid="player-evaluation-readout">
+  {#each groups as group (group.label)}
     <div>
-      <strong>{group.label}</strong>
+      <div class="group-heading"><strong>{group.label}</strong>
+        {#if showMissing}<span>{group.fields.filter(field=>field.value!==null).length} / {group.fields.length} καταχωρισμένα κριτήρια</span>{/if}
+      </div>
       <dl class="scores">
         {#each group.fields as field (field.key)}
-          <div data-testid={'evaluation-recorded-'+field.key}><dt>{field.label}</dt><dd>{field.value}/100</dd></div>
+          {#if field.value!==null}
+            <div data-testid={'evaluation-recorded-'+field.key}><dt>{field.label}</dt><dd>{field.value}/100</dd></div>
+          {:else}
+            <div class="missing" data-testid={'evaluation-missing-'+field.key}><dt>{field.label}</dt><dd>Δεν καταχωρίστηκε</dd></div>
+          {/if}
         {/each}
       </dl>
     </div>
@@ -35,4 +47,10 @@
   .scores dt{color:var(--admin-muted)}
   .scores dd,.narrative dt{font-weight:600}
   .narrative dd{white-space:pre-wrap;overflow-wrap:anywhere}
+  .group-heading{display:flex;gap:6px 12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+  .group-heading span{font-size:12px;color:var(--admin-muted)}
+  .show-missing>div{padding-block-end:12px;border-block-end:1px solid var(--admin-line)}
+  .show-missing .scores{gap:0 16px}
+  .show-missing .scores>div{padding:8px 0}
+  .missing dd{font-size:12px;font-weight:400;color:var(--admin-muted)}
 </style>

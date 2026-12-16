@@ -1,7 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
   import GoalFamilySharing from './GoalFamilySharing.svelte';
-  import {buildPlayerDevelopmentTimeline} from './player-development-timeline.ts';
+  import {buildPlayerDevelopmentTimeline,type DevelopmentTimelineEvent} from './player-development-timeline.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   type Category='general'|'physical'|'technical'|'tactical'|'mental'|'social';
@@ -26,16 +26,25 @@
   ];
   const steps=Array.from({length:11},(_,i)=>i*10);
 
-  let {owner,playerId,playerName,actorId,assessments=[],readOnly=false,onExpired,onRevoked}:{
+  let {owner,playerId,playerName,actorId,assessments=[],readOnly=false,onAssessmentSelect,onExpired,onRevoked}:{
     owner:Owner;playerId:string;playerName:string;actorId:string;
     assessments?:{id:string;summary:string|null;created_at:string}[];
     readOnly?:boolean;
+    onAssessmentSelect?:(evaluationId:string)=>Promise<boolean>;
     onExpired:()=>void;onRevoked:()=>void
   }=$props();
   let sharingGoal=$state<string|null>(null);
   let goals=$state<Goal[]>([]),loading=$state(false),saving=$state(false);
   // Managers only ever receive goals; assessment titles and links are omitted.
   const timeline=$derived(buildPlayerDevelopmentTimeline(readOnly?[]:assessments,goals));
+  function openTimelineEntry(event:MouseEvent,entry:DevelopmentTimelineEvent){
+    if(entry.kind!=='assessment'||!onAssessmentSelect||event.defaultPrevented||event.button!==0||
+      event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const assessment=assessments.find(item=>'academy-evaluation-'+item.id===entry.targetId);
+    if(!assessment)return;
+    event.preventDefault();
+    void onAssessmentSelect(assessment.id);
+  }
   let error=$state(''),notice=$state(''),refresh=$state(0);
   let showCreate=$state(false),title=$state(''),description=$state('');
   let category=$state<Category>('technical'),targetDate=$state('');
@@ -218,7 +227,7 @@
           {#each timeline.events as entry (entry.key)}
             <li>
               <time datetime={entry.at}>{new Date(entry.at).toLocaleString('el-CY')}</time>
-              <a href={'#'+entry.targetId}>{entry.title}</a>
+              <a href={'#'+entry.targetId} onclick={event=>openTimelineEntry(event,entry)}>{entry.title}</a>
               <span>{entry.kind==='assessment'?'Αξιολόγηση':'Στόχος'} · {entry.description}</span>
             </li>
           {/each}
