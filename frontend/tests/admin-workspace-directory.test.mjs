@@ -48,3 +48,16 @@ test('development goals frontend uses canonical reviewed routes for exact child 
   assert.doesNotMatch(source,/\/development-goals\/'/);
   assert.doesNotThrow(()=>compile(source,{filename:'AdminPlayerDevelopmentGoals.svelte',generate:'server'}));
 });
+
+test('discovery includes existing referrals, campaigns, reels and assigned family reports under their original grants',()=>{
+  const all=links(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
+  assert.ok(all.some(link=>link.id==='referrals'&&link.href==='/admin/referrals'));
+  assert.ok(all.some(link=>link.id==='campaigns'&&link.href==='/admin/campaigns'));
+  assert.ok(all.some(link=>link.id==='fan-reels'&&link.href==='/admin/fan-reels'));
+  const coach=links(user('coach',['messages:write_assigned']));
+  assert.ok(coach.some(link=>link.id==='family-reports'&&link.href==='/admin/family-reports'));
+  assert.ok(!links(user('coach',[])).some(link=>link.id==='family-reports'));
+  assert.ok(!links(user('manager',['messages:write_assigned'])).some(link=>link.id==='family-reports'));
+  assert.ok(!links(user('coach',['messages:write_assigned'],[])).some(link=>link.id==='family-reports'));
+  assert.ok(!links(user('cashier',['shop:operate','shop:read'])).some(link=>['referrals','campaigns','fan-reels','family-reports'].includes(link.id)));
+});

@@ -25,6 +25,7 @@ test('original-style match showcase uses the existing public snapshot, links and
  assert.match(page,/homeSections = \$derived\(resolveNativeSectionLayout\('canonical-home-sections'/);
  assert.doesNotMatch(page,/<Fixtures/);
  const frame=read('src/lib/admin/AdminFrame.svelte');
- assert.ok(frame.indexOf('data-testid="admin-pos-link"')<frame.indexOf('data-testid="admin-crm-navigation"'));
+ assert.ok(frame.indexOf('data-testid="admin-crm-navigation"')<frame.indexOf('data-testid="admin-pos-link"'));
+ assert.ok(frame.indexOf('data-testid="admin-academy-navigation"')<frame.indexOf('data-testid="admin-pos-link"'));
  assert.ok(frame.indexOf('data-testid="admin-crm-navigation"')<frame.indexOf('data-testid="admin-first-team-navigation"'));
 });

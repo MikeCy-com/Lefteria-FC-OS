@@ -9,8 +9,7 @@ import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFail
 import {footballCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballAthletes,poseFootballAthlete,type FootballAthlete} from './football-iq-athlete.ts';
-
-const smooth=(t:number)=>t*t*(3-2*t);
+import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions):FootballScene{
   let renderer:THREE.WebGLRenderer;
@@ -25,7 +24,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
   let yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
-  let currentFrame:PassingFrame|null=null,frameTime=0,ballCarrier:number|null=scenario.initial_carrier;
+  let currentFrame:PassingFrame|null=null,ballCarrier:number|null=scenario.initial_carrier;
+  let touchOwner:number|null=null,touchX=0,touchZ=0;
   let selectedTarget:number|null=null,viewBasis:FootballViewBasis|null=null;
   let visible=document.visibilityState!=='hidden',cameraSettled=false,loopRunning=false;
   let drag:{id:number;x:number;y:number;lastX:number;lastY:number;moved:boolean}|null=null;
@@ -91,27 +91,35 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(!alive||failed||!visible)return;
     try{
       const delta=Math.min(.05,Math.max(0,(now-previousTime)/1000));previousTime=now;
-      const amount=options.reducedMotion||paused?1:Math.min(1,Math.max(0,(now-transitionAt)/100)),eased=smooth(amount);
+      const active=!options.reducedMotion&&!paused&&interactive&&!currentFrame?.finished;
+      const amount=footballSegmentProgress(now-transitionAt,!active);
       for(const model of models.values()){
-        model.group.position.lerpVectors(model.origin,model.destination,eased);
-        if(now-frameTime>155)model.moving=false;
+        const x=model.group.position.x,z=model.group.position.z,angle=model.angle;
+        model.group.position.lerpVectors(model.origin,model.destination,amount);
+        const travelled=Math.hypot(model.group.position.x-x,model.group.position.z-z);
+        model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
         const turn=Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle));
-        model.angle+=turn*(options.reducedMotion||paused?1:1-Math.exp(-delta*17));model.group.rotation.y=model.angle;
-        poseFootballAthlete(model,now,delta,!!options.reducedMotion,paused,camera.position.distanceTo(model.group.position));
+        model.angle+=turn*(active?1-Math.exp(-delta*17):1);model.group.rotation.y=model.angle;
+        poseFootballAthlete(model,now,delta,active,camera.position.distanceTo(model.group.position),travelled,model.angle-angle);
         model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
         model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||model.actor.id===ballCarrier);
         model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
       }
       if(ball){
-        ballPrevious.copy(ball.position);ball.position.lerpVectors(ballOrigin,ballDestination,eased);
+        ballPrevious.copy(ball.position);ball.position.lerpVectors(ballOrigin,ballDestination,amount);
         const owner=models.get(ballCarrier??-1);
         if(owner){
-          const touch=!options.reducedMotion&&!paused?Math.sin(owner.phase)*owner.stride:0;
-          const forward=.23+touch*.055,side=.06+touch*.035;
-          ball.position.set(owner.group.position.x+Math.sin(owner.angle)*forward+Math.cos(owner.angle)*side,.12,
-            owner.group.position.z+Math.cos(owner.angle)*forward-Math.sin(owner.angle)*side);
-        }
-        if(!paused&&!options.reducedMotion){
+          const reset=touchOwner!==ballCarrier||!active||now-owner.receiveAt<FOOTBALL_RECEIVE_MS;
+          if(reset||owner.moving){
+            const {forward,side}=footballDribbleTouch(owner.phase,owner.stride,active&&!reset);
+            touchX=Math.sin(owner.angle)*forward+Math.cos(owner.angle)*side;
+            touchZ=Math.cos(owner.angle)*forward-Math.sin(owner.angle)*side;touchOwner=ballCarrier;
+          }
+          // A stopped foot does not keep rolling the ball while its body pose
+          // settles. A new owner always starts a fresh, short receiving touch.
+          ball.position.set(owner.group.position.x+touchX,.116,owner.group.position.z+touchZ);
+        }else touchOwner=null;
+        if(active){
           ball.rotation.x+=(ball.position.z-ballPrevious.z)/.116;ball.rotation.z-=(ball.position.x-ballPrevious.x)/.116;
         }
       }
@@ -132,9 +140,12 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function needsAnimation(now:number){
     if(targetVisibleUntil>now&&interactive)return true;
     if(options.reducedMotion)return false;
-    if(now-transitionAt<155||camera.position.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001)return true;
+    if(camera.position.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001)return true;
+    if(!interactive||currentFrame?.finished)return false;
+    if(now-transitionAt<100)return true;
     for(const model of models.values()){
-      if(model.stride>.002||now-model.kickAt<280||now-model.receiveAt<230||
+      if(model.stride>.001||Math.abs(model.lean)>.0001||Math.abs(model.turn)>.0001||
+        now-model.kickAt<FOOTBALL_KICK_MS||now-model.receiveAt<FOOTBALL_RECEIVE_MS||
         Math.abs(Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle)))>.001)return true;
     }
     return false;
@@ -149,7 +160,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function updateFrame(frame:PassingFrame){
     if(!alive||failed||frame===currentFrame&&frame.tick===lastTick)return;
     const now=performance.now(),previousCarrier=ballCarrier;
-    currentFrame=frame;lastTick=frame.tick;frameTime=now;transitionAt=now;ballCarrier=frame.carrier;
+    currentFrame=frame;lastTick=frame.tick;transitionAt=now;ballCarrier=frame.carrier;
+    if(previousCarrier!==ballCarrier||frame.finished)touchOwner=null;
     if(frame.carrier!==null&&models.get(frame.carrier)?.actor.attacker){
       if(activeCarrier!==frame.carrier){
         models.get(frame.carrier)!.receiveAt=now;if(mode==='player')cameraSettled=false;
@@ -169,8 +181,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       }
       if(options.reducedMotion||paused)model.group.position.copy(model.destination);
     }
-    const pos=scenarioToWorld(frame.ball,scenario);ballOrigin.copy(ball.position);ballDestination.set(pos.x,.12,pos.z);
-    if(previousCarrier!==null&&frame.carrier===null){
+    const pos=scenarioToWorld(frame.ball,scenario);ballOrigin.copy(ball.position);ballDestination.set(pos.x,.116,pos.z);
+    if(previousCarrier!==null&&previousCarrier!==frame.carrier){
       const kicker=models.get(previousCarrier);
       if(kicker){kicker.kickAt=now;kicker.targetAngle=Math.atan2(pos.x-kicker.group.position.x,pos.z-kicker.group.position.z);}
     }

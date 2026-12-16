@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {validTrainingEnrollment} from '../src/lib/mobile/training-enrollment.ts';
 import {allowedTabs,normalizeTab,primaryTabs} from '../src/lib/mobile/navigation.ts';
 import {isGuestPublicTab} from '../src/lib/mobile/guest-navigation.ts';
+import {mobileSectionGroups} from '../src/lib/mobile/section-directory.ts';
 
 const sample={status:'enrolled',created:false,learner_id:'12345678-1234-1234-1234-123456789012',
   started_at:'2026-12-02T12:00:00+00:00',policy_version:1,age_band:'U10',
@@ -54,9 +55,12 @@ test('entry waits for server enrollment and does not start legacy lesson or quiz
   assert.match(route,/desktopNavigation = new MediaQuery\('\(min-width: 1024px\)'\)/);
   assert.match(route,/\{#if role==='player'&&academyAgePathway\}\s*<MobileAcademyAgePathwayGate \{controller\} compact=\{true\} scopeCurrent=\{\(\)=>academyPathwayScope\('home'\)\} onOpen=\{\(\)=>openTab\('traininghub'\)\}>\s*\{#snippet youth\(\)\}<MobileTrainingHub \{controller\} role="player" compact=\{true\}/);
   assert.match(route,/\{:else if role==='player'\|\|\(role==='fan'&&desktopNavigation\.current\)\}\s*<MobileTrainingHub \{controller\} \{role\} compact=\{true\}/);
-  assert.match(route,/title: 'Εκπαίδευση', tabs: \[[^\]]*'traininghub'/);
-  assert.match(route,/const tabs=allowedTabs\(role\)/);
-  assert.match(route,/group\.tabs\.filter\(tab=>tabs\.includes\(tab\)\)/);
+  assert.match(route,/const directory = \$derived\(role \? mobileSectionGroups\(role\) : \[\]\)/);
+  for(const role of ['player','fan']){
+    const groups=mobileSectionGroups(role);
+    assert.ok(groups.find(group=>group.id==='learning')?.tabs.includes('traininghub'));
+    assert.ok(groups.flatMap(group=>group.tabs).every(tab=>allowedTabs(role).includes(tab)));
+  }
   assert.ok(route.includes('MobilePlayerWeeklyQuiz {controller}'));
 });
 

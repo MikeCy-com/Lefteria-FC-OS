@@ -4,8 +4,10 @@ import {hasAdminPermission} from './permissions.ts';
 import {footballNavigationFor} from './football-navigation.ts';
 import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
 type User=WebAdminSession['user'];
-type Link={id:string;name:string;href:string};
-type Area={id:string;name:string;links:Link[]};
+export type WorkspaceLink={id:string;name:string;href:string};
+export type WorkspaceArea={id:string;name:string;links:WorkspaceLink[]};
+type Link=WorkspaceLink;
+type Area=WorkspaceArea;
 export function workspaceDirectoryFor(user:User):Area[]{
   const catalog=adminSectionsFor(user);
   const links=new Map(catalog.flatMap(s=>s.modules).filter(m=>m.status==='live'&&m.href).map(m=>[m.id,m]));
@@ -25,10 +27,10 @@ export function workspaceDirectoryFor(user:User):Area[]{
     const module=links.get(id);return module&&module.href?{id,name:name??module.name,href:href??module.href}:null;
   };
   const custom=(allowed:boolean,id:string,name:string,href:string):Link|null=>allowed?{id,name,href}:null;
-  section('crm','Players CRM & εγγραφές',[
+  section('crm','Παίκτες & εγγραφές',[
     custom(football.academyGroups&&has('academy:write'),'academy-players','Παίκτες Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy&view=players'),
     custom(football.firstTeamGroups&&admin&&has('teams:write'),'first-team-players','Παίκτες Πρώτης Ομάδας','/admin/groups?organization_id=lefteria_fc&view=players'),
-    entry('registrations'),entry('leads'),
+    entry('registrations'),entry('leads'),entry('referrals'),entry('campaigns'),
     custom(football.academyGroups&&canOpenAcademyArchive(user,'lefteria_fc_academy'),'archive','Αρχείο & επανενεργοποίηση αθλητών',academyArchiveHref)
   ]);
   section('football','Ομάδες & Ακαδημία',[
@@ -36,7 +38,9 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(football.academyGroups,'academy','Τμήματα Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy'),
     custom(football.firstTeamGroups,'first-team-venues','Αντίπαλοι & γήπεδα πρώτης ομάδας','/admin/territories?organization_id=lefteria_fc'),
     custom(football.academyGroups,'academy-venues','Πόλεις, τοποθεσίες & γήπεδα','/admin/territories?organization_id=lefteria_fc_academy'),
-    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills')
+    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills'),
+    custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
+      'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')
   ]);
   section('finance','Οικονομικά',[
     custom(finance,'finance-overview','Οικονομική επισκόπηση','/admin/finance#finance-overview'),
@@ -55,12 +59,14 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(shop&&manager&&has('shop:write'),'pos-shifts','Βάρδιες ταμείων','/admin/pos#pos-shifts'),
     custom(shop&&admin,'pos-stock','Απόθεμα ανά τοποθεσία','/admin/pos#pos-stock')
   ]);
-  section('website','Web & περιεχόμενο',[entry('pages'),entry('news'),entry('media'),entry('sponsors')]);
-  section('app','App & HUB',[entry('communications'),entry('fan_network'),entry('announcements'),entry('polls'),
+  section('website','Ιστοσελίδα & περιεχόμενο',[entry('pages'),entry('news'),
+    custom(links.has('news'),'fan-reels','Επίσημα Reels','/admin/fan-reels'),entry('media'),entry('sponsors')]);
+  section('app','Εφαρμογή & εκπαίδευση',[entry('communications'),entry('fan_network'),entry('announcements'),entry('polls'),
     entry('hub_editorial'),
     custom(links.has('hub_editorial')&&['manager','super_admin','editor'].includes(user.role),'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'),
     entry('hub_subscriptions')]);
   section('management','Διαχείριση & ρυθμίσεις',[entry('staff'),entry('users'),entry('club'),
     custom(admin&&user.organizations.length>0,'providers','SMS / OTP & πάροχοι','/admin/settings/providers'),entry('onboarding')]);
-  return areas;
+  const order=['crm','football','website','app','finance','pos','management'];
+  return areas.sort((left,right)=>order.indexOf(left.id)-order.indexOf(right.id));
 }

@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import type {Actor} from './football-iq-engine.ts';
 import {FOOTBALL_COLOURS,type FootballResources,type MeshPiece} from './football-iq-environment.ts';
+import {footballContactPose,footballFootstep,nextFootballMotion,type FootballMotion} from './football-iq-motion.ts';
 
 type Limb={root:THREE.Group;joint:THREE.Group;end:THREE.Group};
-export type FootballAthlete={
+export type FootballAthlete=FootballMotion&{
   actor:Actor;group:THREE.Group;body:THREE.Group;head:THREE.Group;face:THREE.Group;
   leftArm:Limb;rightArm:Limb;leftLeg:Limb;rightLeg:Limb;label:THREE.Sprite;pick:THREE.Mesh;
   origin:THREE.Vector3;destination:THREE.Vector3;angle:number;targetAngle:number;
-  moving:boolean;speed:number;phase:number;stride:number;kickAt:number;receiveAt:number;
+  moving:boolean;speed:number;kickAt:number;receiveAt:number;
 };
 
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
@@ -132,46 +133,48 @@ export function createFootballAthletes(r:FootballResources){
     const pick=new THREE.Mesh(hitShape,hitSurface);pick.userData.playerId=actor.id;
     return {actor,group,body,head,face,leftArm,rightArm,leftLeg,rightLeg,label,pick,
       origin:new THREE.Vector3(),destination:new THREE.Vector3(),angle:Math.PI/2,targetAngle:Math.PI/2,
-      moving:false,speed:0,phase:actor.id*.71,stride:0,kickAt:-1000,receiveAt:-1000};
+      moving:false,speed:0,phase:actor.id*.71,stride:0,pace:0,lean:0,turn:0,kickAt:-1000,receiveAt:-1000};
   }
   return make;
 }
 
 /** Planted stance and a lifted swing foot solve hip/knee angles anatomically. */
-function footPose(leg:Limb,phase:number,stride:number,hipHeight:number,kick:number){
-  const cycle=((phase/(Math.PI*2))%1+1)%1,stance=.61;
-  const step=.19+stride*.27;
-  const progress=cycle<stance?cycle/stance:(cycle-stance)/(1-stance);
-  let forward=cycle<stance?step*(1-2*progress):-step*Math.cos(Math.PI*progress);
-  let lift=cycle<stance?0:Math.sin(progress*Math.PI)*(.06+stride*.12);
-  forward*=stride;lift*=stride;
-  if(kick>0){forward+=Math.sin(kick*Math.PI)*.52;lift+=Math.sin(kick*Math.PI)*.13;}
-  const down=hipHeight-.085-lift,length=clamp(Math.hypot(down,forward),.13,.849);
+function footPose(leg:Limb,phase:number,pace:number,stride:number,hipHeight:number,forwardContact=0,liftContact=0){
+  const step=footballFootstep(phase,pace,stride);
+  const down=hipHeight-.085-step.lift-liftContact;
+  // Limit reach in foot space instead of shortening the leg and lifting a
+  // nominally planted boot off the grass at the ends of its stance.
+  const reach=Math.sqrt(Math.max(0,.849*.849-down*down));
+  const forward=clamp(step.forward+forwardContact,-reach,reach);
+  const length=clamp(Math.hypot(down,forward),.13,.849);
   const hip=-Math.atan2(forward,down)-Math.acos(clamp((.43*.43+length*length-.42*.42)/(2*.43*length),-1,1));
   const knee=Math.PI-Math.acos(clamp((.43*.43+.42*.42-length*length)/(2*.43*.42),-1,1));
   leg.root.position.y=hipHeight;leg.root.rotation.x=hip;leg.joint.rotation.x=knee;
-  leg.end.rotation.x=-(hip+knee)+(cycle>=stance?Math.sin(progress*Math.PI)*.18*stride:0);
+  leg.end.rotation.x=-(hip+knee)+step.toe;
 }
 
-export function poseFootballAthlete(model:FootballAthlete,now:number,delta:number,reducedMotion:boolean,paused:boolean,cameraDistance:number){
-  const target=model.moving&&!paused?clamp(model.speed/4.3,0,1):0;
-  model.stride+=((reducedMotion?0:target)-model.stride)*Math.min(1,delta*16);
-  if(reducedMotion)model.stride=0;
-  if(!paused&&!reducedMotion)model.phase+=delta*(model.stride>.03?7.2+model.stride*5.2:1.6);
-  const stride=model.stride,hipHeight=.925-stride*.075+Math.cos(model.phase*2)*.012*stride;
-  const kickTime=(now-model.kickAt)/260,kick=!paused&&!reducedMotion&&kickTime>=0&&kickTime<=1?kickTime:0;
-  footPose(model.leftLeg,model.phase,stride,hipHeight,0);footPose(model.rightLeg,model.phase+Math.PI,stride,hipHeight,kick);
+export function poseFootballAthlete(model:FootballAthlete,now:number,delta:number,active:boolean,cameraDistance:number,
+  travelled:number,headingChange:number){
+  const motion=nextFootballMotion(model,travelled,delta,headingChange,active);
+  Object.assign(model,motion);
+  const {stride,pace}=model,hipHeight=.915-stride*(.055+pace*.015)+Math.cos(model.phase*2)*.009*stride;
+  const contact=footballContactPose(now-model.kickAt,now-model.receiveAt,active);
+  footPose(model.leftLeg,model.phase,pace,stride,hipHeight);
+  footPose(model.rightLeg,model.phase+Math.PI,pace,stride,hipHeight,
+    contact.kick*.18+contact.follow*.3+contact.receive*.09,contact.kick*.015+contact.follow*.12);
+  model.rightLeg.root.rotation.y=-contact.kick*.2-contact.receive*.24;
+  model.leftLeg.root.rotation.y=contact.kick*.05;
   model.body.position.y=hipHeight-.925;
-  model.body.rotation.set(stride*.11,Math.sin(model.phase)*stride*.055,-Math.sin(model.phase)*stride*.02);
-  model.head.rotation.set(-stride*.05,-Math.sin(model.phase)*stride*.025,0);
+  model.body.rotation.set(.025+model.lean+contact.receive*.045,
+    Math.sin(model.phase)*stride*.045-contact.kick*.12,-Math.sin(model.phase)*stride*.018-model.turn);
+  model.head.rotation.set(-model.lean*.4,-Math.sin(model.phase)*stride*.025+contact.kick*.07,model.turn*.35);
   for(const [arm,sign] of [[model.leftArm,-1],[model.rightArm,1]] as const){
-    arm.root.rotation.x=Math.sin(model.phase)*stride*.49*sign-.08;
-    arm.root.rotation.z=sign*(.09+stride*.055);
-    arm.joint.rotation.x=-.19-stride*.62-Math.max(0,Math.sin(model.phase)*sign)*stride*.17;
+    arm.root.rotation.x=Math.sin(model.phase)*stride*(.22+pace*.27)*sign-.12;
+    arm.root.rotation.z=sign*(.1+stride*.045)+model.turn*.5;
+    arm.joint.rotation.x=-.25-stride*(.22+pace*.4)-Math.max(0,Math.sin(model.phase)*sign)*stride*.14;
   }
-  if(kick){model.leftArm.root.rotation.z=-.42*Math.sin(kick*Math.PI);model.rightArm.root.rotation.x=-.24*Math.sin(kick*Math.PI);model.body.rotation.y=-.11*Math.sin(kick*Math.PI);}
-  const reception=clamp(1-(now-model.receiveAt)/210,0,1);
-  if(!reducedMotion&&!paused&&reception>0){model.body.rotation.x+=reception*.045;model.rightLeg.joint.rotation.x+=reception*.11;}
+  model.leftArm.root.rotation.z-=contact.kick*.3+contact.receive*.09;
+  model.rightArm.root.rotation.x-=contact.kick*.2;
   // Eye detail costs no calls in normal broadcast/tactical distance.
   model.face.visible=cameraDistance<9;
 }

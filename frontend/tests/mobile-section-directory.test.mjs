@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { allowedTabs, primaryTabs, desktopSecondaryTabs, tabNameFor } from '../src/lib/mobile/navigation.ts';
+import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
+import { mobileSectionGroups, guestSectionGroups, filterSectionGroups, sectionDestinationCount, sectionLabelFor } from '../src/lib/mobile/section-directory.ts';
+
+const roles = ['fan', 'player', 'parent', 'coach', 'management'];
+const tabsOf = groups => groups.flatMap(group => group.tabs);
+const sorted = items => [...items].sort();
+
+test('complete finder covers each active-role destination once, including primary destinations', () => {
+  for (const role of roles) {
+    const groups = mobileSectionGroups(role);
+    const tabs = tabsOf(groups);
+    const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
+    assert.deepEqual(sorted(tabs), sorted(expected), role);
+    assert.equal(new Set(tabs).size, tabs.length, role + ' duplicated a destination');
+    assert.ok(groups.every(group => group.tabs.length || group.communityMessages));
+    assert.equal(sectionDestinationCount(groups), expected.length + Number(role === 'fan'));
+    for (const tab of primaryTabs(role).filter(tab => tab !== 'home' && tab !== 'profile'))
+      assert.ok(tabs.includes(tab), role + ' cannot find primary destination ' + tab);
+  }
+});
+
+test('desktop groups cover the permitted secondary set without duplicating primary/header controls', () => {
+  for (const role of roles) {
+    const tabs = tabsOf(mobileSectionGroups(role, 'desktop'));
+    assert.deepEqual(sorted(tabs), sorted(desktopSecondaryTabs(role).filter(tab => tab !== 'more')));
+    assert.equal(new Set(tabs).size, tabs.length);
+    assert.ok(tabs.every(tab => !primaryTabs(role).includes(tab) && tab !== 'notifications'));
+  }
+});
+
+test('coach reports can be discovered on phone; player has distinct education destinations', () => {
+  assert.ok(tabsOf(mobileSectionGroups('coach')).includes('reports'));
+  const found = filterSectionGroups(mobileSectionGroups('coach'), 'αναφορες', 'coach');
+  assert.deepEqual(tabsOf(found), ['reports']);
+  assert.equal(tabNameFor('traininghub', 'player'), 'HUB');
+  assert.equal(tabNameFor('hub', 'player'), 'Εκπαίδευση παίκτη');
+  assert.notEqual(sectionLabelFor('hub', 'player'), sectionLabelFor('traininghub', 'player'));
+});
+
+test('section search handles Greek case, accents, final sigma, multiple terms and reset', () => {
+  const groups = mobileSectionGroups('player');
+  assert.deepEqual(tabsOf(filterSectionGroups(groups, '  ΠΡΟΓΡΑΜΜΑ  ', 'player')),
+    tabsOf(filterSectionGroups(groups, 'πρόγραμμα', 'player')));
+  assert.deepEqual(tabsOf(filterSectionGroups(groups, 'ΑΝΑΚΟΙΝΩΣΕΙΣ', 'player')), ['announcements']);
+  assert.deepEqual(tabsOf(filterSectionGroups(groups, 'εκπαιδευση παικτη', 'player')), ['hub']);
+  assert.ok(tabsOf(filterSectionGroups(groups, 'πρόγραμμα', 'player')).includes('calendar'));
+  assert.deepEqual(filterSectionGroups(groups, 'no-such-section', 'player'), []);
+  assert.deepEqual(filterSectionGroups(groups, '  ', 'player'), groups);
+});
+
+test('search never adds another role capability or mutates the source catalogue', () => {
+  for (const role of roles) {
+    const groups = mobileSectionGroups(role);
+    const before = structuredClone(groups);
+    for (const query of ['ομαδα', 'γονεας', 'πληρωμες', 'αναφορες', '__proto__', '']) {
+      const results = filterSectionGroups(groups, query, role);
+      assert.ok(tabsOf(results).every(tab => allowedTabs(role).includes(tab)));
+      assert.deepEqual(groups, before);
+    }
+  }
+  assert.deepEqual(filterSectionGroups(mobileSectionGroups('parent'), 'αναφορες', 'parent'), []);
+  assert.deepEqual(filterSectionGroups(mobileSectionGroups('player'), 'χρεωσεις', 'player'), []);
+});
+
+test('family invitations and the existing community inbox remain fan-only directory actions', () => {
+  const fan = mobileSectionGroups('fan');
+  assert.deepEqual(fan.find(group => group.id === 'family')?.tabs, ['notifications']);
+  assert.equal(sectionLabelFor('notifications', 'fan'), 'Προσκλήσεις οικογένειας');
+  const messages = filterSectionGroups(fan, 'μηνυματα', 'fan');
+  assert.equal(sectionDestinationCount(messages), 1);
+  assert.equal(messages[0].communityMessages, true);
+  for (const role of roles.filter(role => role !== 'fan'))
+    assert.ok(mobileSectionGroups(role).every(group => !group.communityMessages));
+});
+
+test('guest secondary groups contain only published public destinations', () => {
+  const tabs = tabsOf(guestSectionGroups());
+  const expected = GUEST_PUBLIC_LINKS.map(link => link.tab).filter(tab => !GUEST_PRIMARY_TABS.includes(tab));
+  assert.deepEqual(sorted(tabs), sorted(expected));
+  assert.equal(new Set(tabs).size, tabs.length);
+  for (const privateTab of ['children', 'reports', 'financials', 'chat', 'traininghub', 'hub'])
+    assert.ok(!tabs.includes(privateTab));
+});

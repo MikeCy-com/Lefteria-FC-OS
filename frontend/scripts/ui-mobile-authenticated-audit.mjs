@@ -460,7 +460,10 @@ try {
         assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
         const secondaryTabs=await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(
           buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
-        assert.deepEqual(secondaryTabs,allowedTabs(role).filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications'));
+        // The sidebar groups tasks for discovery; membership and exact-once
+        // coverage still come exclusively from the active role's allowlist.
+        assert.deepEqual([...secondaryTabs].sort(),allowedTabs(role)
+          .filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
         if(desktop){
           const rect=await shell.evaluate(el=>{
             const nav=el.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();

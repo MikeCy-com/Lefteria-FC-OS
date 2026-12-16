@@ -22,6 +22,8 @@ export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'parent' && tab === 'financials') return 'Πληρωμές';
   if (role === 'player' && tab === 'traininghub') return 'HUB';
+  if (role === 'player' && tab === 'hub') return 'Εκπαίδευση παίκτη';
+  if (role === 'fan' && tab === 'hub') return 'Εκπαίδευση & συνδρομές';
   if (role === 'player' && tab === 'team') return 'Ομάδα';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }
