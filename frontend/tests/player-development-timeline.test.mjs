@@ -47,13 +47,16 @@ test('timeline restores per-player history and redacts assessments from manager 
   const load=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
   const component=load('frontend/src/lib/admin/AdminPlayerDevelopmentGoals.svelte');
   const panel=load('frontend/src/lib/admin/AdminPlayerPrivateRecordsPanel.svelte');
+  const history=load('frontend/src/lib/admin/AdminPlayerEvaluationHistory.svelte');
   const group=load('frontend/src/lib/admin/AdminGroupWorkspace.svelte');
   assert.match(component,/buildPlayerDevelopmentTimeline\(readOnly\?\[\]:assessments,goals\)/);
   assert.match(component,/readOnly\?'Χρονολόγιο στόχων'/);
   assert.match(component,/data-access-mode=\{readOnly\?'read-only':'manage'\}/);
   assert.match(component,/admin-player-development-timeline/);
   assert.match(component,/unreturnedGoalEvents/);
-  assert.match(panel,/id=\{'academy-evaluation-'\+evaluation\.id\}/);
+  assert.match(history,/id=\{'academy-evaluation-'\+selected\.id\}/);
+  assert.match(panel,/onAssessmentSelect=\{revealEvaluation\}/);
+  assert.match(component,/href=\{'#'\+entry\.targetId\}/);
   assert.match(component,/id=\{'development-goal-'\+goal\.id\}/);
   assert.match(group,/allowGoalManagement=\{user\.role==='super_admin'\}/);
   assert.doesNotMatch(group,/AdminPlayerDevelopmentTimeline/);

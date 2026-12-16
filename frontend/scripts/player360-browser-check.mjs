@@ -508,7 +508,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
         focusedChrome:true,horizontalPlayerMenu:true,retainedRosterFiltersAndPage:true,status:'passed'});
     } finally {finish?.();await context.close();}
   }
-  return [...results,...await verifyPlayerEvaluationDraft(browser,base)];
+  return [...results,...await verifyPlayerEvaluationDraft(browser,base,undefined,artifacts)];
 }
 
 /** Exercise the real group workspace under a scoped location-manager fixture. */

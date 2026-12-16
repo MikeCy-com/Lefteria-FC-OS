@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 
 const skills = {
   technical: ['passing','shooting','dribbling','first_touch','ball_control','receiving','one_v_one_att','one_v_one_def'],
@@ -12,6 +13,25 @@ const player = {id:'qa-evaluation',name:'Δοκιμαστικός αθλητής
 const groupId = player.academy_group_ids[0];
 const entry = '/admin/groups?organization_id='+academy+'&view=players&player_id='+player.id+'&section=development';
 const evaluationId = '11111111-1111-4111-8111-111111111120';
+const historyIds={beforeMidnight:'11111111-1111-4111-8111-111111111121',
+  afterMidnight:'11111111-1111-4111-8111-111111111122',
+  latest:'11111111-1111-4111-8111-111111111123',
+  unavailableDate:'11111111-1111-4111-8111-111111111124'};
+const historyRows=()=>[
+  {id:historyIds.beforeMidnight,revision:1,summary:'Πάσα και πρώτη επαφή',notes:'Πριν από τα μεσάνυχτα',
+    created_at:'2026-12-15T21:30:00Z',edit_until:'2026-12-16T21:30:00Z',
+    technical:{passing:0},tactical:{},physical:{},character:{},overall:{strengths:'Επιμονή στην προσπάθεια'}},
+  {id:historyIds.unavailableDate,revision:1,summary:'Αξιολόγηση χωρίς έγκυρη ώρα',notes:null,
+    created_at:'2026-12-15T18:00:00',edit_until:'2026-12-16T18:00:00Z',
+    technical:{},tactical:{},physical:{},character:{},overall:{}},
+  {id:historyIds.latest,revision:2,summary:'Αξιολόγηση συνεργασίας',notes:'Συνεργασία στη φάση',
+    created_at:'2026-12-16T01:15:00Z',edit_until:'2026-12-17T01:15:00Z',
+    technical:{unknown_skill:99},tactical:{},physical:{balance:0},character:{teamwork:82},
+    overall:{current_focus:'Καλύτερη επικοινωνία',legacy_season:'Unapproved synthetic narrative'}},
+  {id:historyIds.afterMidnight,revision:1,summary:'Μετάβαση στην επίθεση',notes:'Μετά τα μεσάνυχτα',
+    created_at:'2026-12-15T22:30:00Z',edit_until:'2026-12-16T22:30:00Z',
+    technical:{passing:42},tactical:{awareness:61},physical:{},character:{},overall:{}}
+];
 
 async function openFields(form, section) {
   const group = form.getByTestId('evaluation-fields-'+section);
@@ -67,16 +87,20 @@ async function verifyDocumentRoundTrip(page, documents, development, uploads, re
   await development.click();
 }
 
-export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath) {
+export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath, artifacts) {
   const results = [];
   for (const [width,height] of [[390,844],[1440,900]]) {
-    const context = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+    const context = await browser.newContext({viewport:{width,height},reducedMotion:'reduce',
+      timezoneId:width===390?'America/Los_Angeles':'UTC'});
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [], dialogs = [], writes = [], rows = [];
     const pending = Promise.withResolvers(),releaseUpload=Promise.withResolvers();
     const uploads=[],documentRows=[];
     let discard = false, responseStatus = 503, delaySave = false, denyRead = false;
+    let readState='valid';
+    const evaluationReads=[];
+    const allEvaluationPaths=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.on('dialog',dialog=>{
       dialogs.push(dialog.type());
@@ -86,6 +110,7 @@ export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath)
       await page.route('**/api/admin/**',async route=>{
         const request=route.request(),url=new URL(request.url());
         const send=(status,json)=>route.fulfill({status,json});
+        if(request.method()==='GET'&&url.pathname.endsWith('/evaluations'))allEvaluationPaths.push(url.pathname);
         if(url.pathname==='/api/admin/auth/me') return send(200,{user:{id:groupId,username:'fixture',name:'Δοκιμή αξιολόγησης',
           role:denyRead?'editor':'super_admin',permissions:denyRead?['news:read']:['*:*'],organizations:[{id:academy,name:'Ακαδημία'}]},expires_at:'2090-01-01T00:00:00Z'});
         if(url.pathname==='/api/admin/football/audiences') return send(200,{organization_id:academy,ready:true,unassigned_players:0,
@@ -103,15 +128,25 @@ export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath)
         if(url.pathname===privatePath+'evaluations') {
           assert.equal(url.searchParams.get('organization_id'),academy);
           const scope={organization_id:academy,player_id:player.id};
-          if(request.method()==='GET') return denyRead?send(403,{}):send(200,{...scope,total:rows.length,evaluations:rows});
+          if(request.method()==='GET') {
+            evaluationReads.push(url.pathname);
+            if(denyRead)return send(403,{});
+            if(readState==='unavailable')return send(503,{});
+            return send(200,{...scope,player_id:readState==='wrong-player'?'unrelated-player':player.id,
+              total:rows.length,evaluations:rows});
+          }
           assert.equal(request.method(),'POST');
           assert.equal(request.headers()['x-lefteria-admin'],'1');
           const input=request.postDataJSON();writes.push(input);
           if(delaySave)await pending.promise;
           if(responseStatus!==200)return send(responseStatus,{});
-          rows.push({...input,id:evaluationId,revision:1,created_at:'2026-12-08T08:00:00Z',edit_until:'2026-12-09T08:00:00Z',
+          rows.push({...input,id:evaluationId,revision:1,created_at:'2026-12-16T08:00:00Z',edit_until:'2026-12-17T08:00:00Z',
             technical:{...input.technical,unknown_skill:99},overall:{...input.overall,legacy_season:'Unapproved synthetic narrative'}});
           return send(200,{...scope,id:evaluationId,revision:1,replay:false});
+        }
+        if(url.pathname===privatePath+'development-goals'){
+          assert.equal(request.method(),'GET');assert.equal(url.searchParams.get('organization_id'),academy);
+          return send(200,{organization_id:academy,player_id:player.id,total:0,goals:[]});
         }
         if(url.pathname===privatePath+'documents'){
           assert.equal(url.searchParams.get('organization_id'),academy);
@@ -130,13 +165,74 @@ export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath)
         }
         return send(503,{code:'isolated_backend_unavailable'});
       });
-      await page.goto(base+entry);
+      await page.goto(base+entry,{waitUntil:'domcontentloaded',timeout:30000});
       const toggle=page.getByRole('button',{name:'Νέα αξιολόγηση'});
       const form=page.getByTestId('admin-evaluation-create');
       const save=form.getByRole('button',{name:'Αποθήκευση αξιολόγησης'});
       const documents=page.getByRole('button',{name:'Έγγραφα',exact:true});
       const development=page.getByRole('button',{name:'Ανάπτυξη & αξιολογήσεις',exact:true});
-      await toggle.waitFor();await verifyDocumentRoundTrip(page,documents,development,uploads,releaseUpload);
+      const records=page.getByTestId('admin-player-private-records');
+      const history=page.getByTestId('player-evaluation-history');
+      const query=history.getByTestId('evaluation-history-search');
+      const day=history.getByTestId('evaluation-history-date');
+      const selected=history.getByTestId('evaluation-history-selected');
+      const historyButton=id=>history.getByTestId('evaluation-history-select-'+id);
+      const visibleHistoryIds=()=>history.locator('[data-testid^="evaluation-history-select-"]').evaluateAll(buttons=>
+        buttons.map(button=>button.getAttribute('data-testid').replace('evaluation-history-select-','')));
+      const expectSelected=async id=>{
+        await history.locator('#academy-evaluation-'+id).waitFor();
+        assert.equal(await selected.getAttribute('id'),'academy-evaluation-'+id);
+        assert.equal(await historyButton(id).getAttribute('aria-pressed'),'true');
+      };
+      const refresh=()=>records.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      await toggle.waitFor();
+      await history.getByTestId('evaluation-history-empty').waitFor();
+      await verifyDocumentRoundTrip(page,documents,development,uploads,releaseUpload);
+
+      rows.push(...historyRows());await refresh();await expectSelected(historyIds.latest);
+      assert.deepEqual(await visibleHistoryIds(),[historyIds.latest,historyIds.afterMidnight,
+        historyIds.beforeMidnight,historyIds.unavailableDate],'History sorts authorized timestamps, not API order');
+      const readsBeforeBrowsing=evaluationReads.length;
+      await historyButton(historyIds.beforeMidnight).click();await expectSelected(historyIds.beforeMidnight);
+      assert.match(await selected.getByTestId('evaluation-recorded-passing').innerText(),/0\/100/);
+      await selected.getByTestId('evaluation-missing-shooting').getByText('Δεν καταχωρίστηκε',{exact:true}).waitFor();
+      assert.doesNotMatch(await selected.innerText(),/unknown_skill|legacy_season|Unapproved synthetic/);
+      await query.fill('συνεργασια στη φαση');await expectSelected(historyIds.latest);
+      assert.deepEqual(await visibleHistoryIds(),[historyIds.latest],'Search uses the current player’s recorded notes');
+      await day.fill('2026-12-15');await history.getByTestId('evaluation-history-no-match').waitFor();
+      assert.equal(await selected.count(),0,'No matches must not leave the preceding assessment visible');
+      await query.fill('');await expectSelected(historyIds.beforeMidnight);
+      assert.deepEqual(await visibleHistoryIds(),[historyIds.beforeMidnight]);
+      await day.fill('2026-12-16');await expectSelected(historyIds.latest);
+      assert.deepEqual(await visibleHistoryIds(),[historyIds.latest,historyIds.afterMidnight],
+        'Date filtering uses Cyprus midnight even when the browser is in another timezone');
+      await history.getByTestId('evaluation-history-clear').click();
+      await historyButton(historyIds.unavailableDate).click();await expectSelected(historyIds.unavailableDate);
+      await selected.getByText('Μη διαθέσιμη ημερομηνία').waitFor();
+      assert.doesNotMatch(await selected.innerText(),/Invalid Date|NaN/);
+      await historyButton(historyIds.beforeMidnight).focus();await page.keyboard.press('Enter');
+      await expectSelected(historyIds.beforeMidnight);
+      assert.equal(evaluationReads.length,readsBeforeBrowsing,'Selection and filters must not fan out private reads');
+      await page.evaluate(()=>document.fonts.ready);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2),false,
+        'Evaluation history fits the viewport');
+      if(artifacts){
+        await history.getByRole('heading',{name:'Ιστορικό αξιολογήσεων',exact:true}).click();
+        await page.mouse.move(0,0);
+        await page.evaluate(()=>window.scrollTo(0,0));
+        await page.screenshot({path:path.join(artifacts,`player360-evaluation-history-${width}.png`),fullPage:true,animations:'disabled'});
+        await history.evaluate(element=>window.scrollTo(0,window.scrollY+element.getBoundingClientRect().top-80));
+        await page.screenshot({path:path.join(artifacts,`player360-evaluation-history-viewport-${width}.png`),animations:'disabled'});
+      }
+
+      readState='unavailable';await refresh();
+      await records.getByText('Η προβολή ιδιωτικού φακέλου απέτυχε.',{exact:true}).waitFor();
+      assert.equal(await selected.count(),0);assert.equal(await history.getByTestId('evaluation-history-empty').count(),0);
+      readState='wrong-player';await refresh();
+      await records.getByText('Η προβολή ιδιωτικού φακέλου απέτυχε.',{exact:true}).waitFor();
+      assert.equal(await selected.count(),0,'A mismatched player response cannot restore history');
+      readState='valid';rows.splice(0,rows.length);await refresh();
+      await history.getByTestId('evaluation-history-empty').waitFor();
       await toggle.click();
       await form.getByLabel('Σύνοψη').fill('Δοκιμαστική αξιολόγηση');
       await documents.click();
@@ -199,8 +295,7 @@ export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath)
       assert.equal(await documents.isDisabled(),true,'Do not navigate while saving');
       pending.resolve();
       await form.waitFor({state:'hidden'});
-      const saved=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Δοκιμαστική αξιολόγηση'})}).first();
-      await saved.locator('summary').first().click();
+      await expectSelected(evaluationId);
       async function verifyHistory(){
         const read=page.getByTestId('player-evaluation-readout');
         await read.waitFor();
@@ -217,13 +312,55 @@ export async function verifyPlayerEvaluationDraft(browser, base, screenshotPath)
       const lookup=page.locator('form').filter({has:page.getByRole('button',{name:'Προβολή',exact:true})});
       await lookup.getByRole('textbox').fill(player.id);await lookup.getByRole('button').click();
       await verifyHistory();
+
+      rows.push(...historyRows());
+      await page.goto(base+'/admin/groups?organization_id='+academy+'&group_id='+groupId+'&tab=players');
+      await page.getByTestId('admin-players-list').getByTestId('admin-open-player-360').click();
+      await development.click();await expectSelected(evaluationId);
+      await toggle.click();await form.getByLabel('Σύνοψη').fill('Μη αποθηκευμένη αξιολόγηση χρονολογίου');
+      const dirtyScores=await openFields(form,'technical');
+      await dirtyScores.getByTestId('evaluation-score-passing').fill('0');
+      await query.fill('συνεργασια');await day.fill('2026-12-16');await expectSelected(historyIds.latest);
+      const timeline=page.getByTestId('admin-player-development-timeline');
+      await timeline.locator('summary').click();
+      const olderLink=timeline.getByRole('link',{name:'Πάσα και πρώτη επαφή',exact:true});
+      assert.equal(await olderLink.getAttribute('href'),'#academy-evaluation-'+historyIds.beforeMidnight);
+      const promptsBeforeTimeline=dialogs.length,readsBeforeTimeline=evaluationReads.length;
+      await olderLink.click();await expectSelected(historyIds.beforeMidnight);
+      assert.equal(await query.inputValue(),'');assert.equal(await day.inputValue(),'');
+      assert.equal(await form.getByLabel('Σύνοψη').inputValue(),'Μη αποθηκευμένη αξιολόγηση χρονολογίου');
+      assert.equal(await dirtyScores.getByTestId('evaluation-score-passing').inputValue(),'0');
+      await page.getByTestId('player360-unsaved-status').waitFor();
+      assert.equal(dialogs.length,promptsBeforeTimeline,'A history link does not discard or navigate away from a draft');
+      assert.equal(evaluationReads.length,readsBeforeTimeline,'A timeline link reveals an already-authorized record');
+      assert.equal(await selected.evaluate(element=>element===document.activeElement||element.contains(document.activeElement)),true,
+        'The revealed record receives keyboard focus');
+      discard=true;await page.getByRole('button',{name:'Κλείσιμο φόρμας',exact:true}).click();discard=false;
+      await form.waitFor({state:'hidden'});
+
+      await page.goto(base+entry+'#academy-evaluation-'+historyIds.beforeMidnight);
+      await expectSelected(historyIds.beforeMidnight);
+      assert.equal(await query.inputValue(),'');assert.equal(await day.inputValue(),'');
+      await query.fill('συνεργασια');await expectSelected(historyIds.latest);
+      await day.fill('2026-12-16');await expectSelected(historyIds.latest);
+      assert.equal(await query.inputValue(),'συνεργασια');assert.equal(await day.inputValue(),'2026-12-16');
+      await page.goto(base+'/admin/evaluations');
+      const unknownId='11111111-1111-4111-8111-111111111199';
+      await page.goto(base+entry+'#academy-evaluation-'+unknownId);
+      await expectSelected(evaluationId);
+      assert.equal(await historyButton(unknownId).count(),0);
+      assert.deepEqual([...new Set(allEvaluationPaths)],['/api/admin/club/players/'+player.id+'/evaluations'],
+        'Unknown fragments cannot initiate a private record lookup');
+
+      const promptsBeforeAuthorization=dialogs.length;
       await page.goto(base+entry);await toggle.click();responseStatus=403;delaySave=false;denyRead=true;
       await form.getByLabel('Σύνοψη').fill('Προσωρινό ιδιωτικό κείμενο');
       await save.click();await form.waitFor({state:'hidden'});
       assert.equal(await page.getByText('Προσωρινό ιδιωτικό κείμενο',{exact:true}).count(),0);
-      assert.equal(dialogs.length,5,'Authorization loss clears private form without a discard prompt');
+      assert.equal(dialogs.length,promptsBeforeAuthorization,'Authorization loss clears private form without a discard prompt');
       assert.deepEqual(errors,[]);
-      results.push({viewport:width,route:'academy-player360-evaluation-draft',scores:28,narratives:6,status:'passed'});
+      results.push({viewport:width,route:'academy-player360-evaluation-draft',scores:28,narratives:6,
+        historySearch:true,cyprusDates:true,zeroAndMissing:true,filteredTimelineDraft:true,directFragments:true,status:'passed'});
     } finally { pending.resolve();releaseUpload.resolve();await context.close(); }
   }
   return results;

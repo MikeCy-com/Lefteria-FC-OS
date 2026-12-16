@@ -4,7 +4,7 @@
   import {profileEditState,mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
   import {buildEvaluationFields} from './player-evaluation-fields';
   import PlayerEvaluationFields from './PlayerEvaluationFields.svelte';
-  import PlayerEvaluationReadout from './PlayerEvaluationReadout.svelte';
+  import AdminPlayerEvaluationHistory from './AdminPlayerEvaluationHistory.svelte';
   import AdminHomepageBirthday from './AdminHomepageBirthday.svelte';
   import AdminPlayerBirthdayPreferences from './AdminPlayerBirthdayPreferences.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
@@ -24,6 +24,7 @@
   }=$props();
 
   let evaluations=$state<Evaluation[]>([]);
+  let evaluationHistory=$state<{revealEvaluation:(id:string)=>Promise<boolean>}|undefined>(undefined);
   let documents=$state<Document[]>([]);
   let loading=$state(false);
   let error=$state('');
@@ -200,6 +201,10 @@
   }
   const sections:ScoreSection[]=['technical','tactical','physical','character'];
   const idValid=(id:string)=>id.length>0&&id.length<=128&&!/[\x00-\x1f\x7f]/.test(id);
+  function revealEvaluation(id:string):Promise<boolean>{
+    if(!evaluations.some(evaluation=>evaluation.id===id))return Promise.resolve(false);
+    return evaluationHistory?.revealEvaluation(id)??Promise.resolve(false);
+  }
 
   function verifiedList(value:unknown,type:'evaluations'|'documents',expectedOwner:Owner,expectedPlayer:string):value is Record<string,unknown> {
     if(!value||typeof value!=='object'||Array.isArray(value))return false;
@@ -344,31 +349,26 @@
     {/if}
   {/if}
   {/if}
+  {#if loading}<p role="status">Ανάκτηση προστατευμένων στοιχείων…</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if section!=='documents'&&!loading&&!error}
+    {#key JSON.stringify([owner,playerId,actorId])}
+      <AdminPlayerEvaluationHistory {evaluations} bind:this={evaluationHistory}/>
+    {/key}
+  {/if}
   {#if section!=='documents'}
   {#if allowGoalManagement}
     <AdminPlayerDevelopmentGoals {owner} {playerId} {playerName} {actorId}
       assessments={evaluations.map(e=>({id:e.id,summary:e.summary,created_at:e.created_at}))}
+      onAssessmentSelect={revealEvaluation}
       {onExpired} {onRevoked}/>
   {/if}
   {/if}
   {#if section!=='documents'}{#key JSON.stringify([owner,playerId,actorId])}<AdminHomepageBirthday {owner} {playerId} {onExpired} {onRevoked}/>{/key}<AdminPlayerBirthdayPreferences {owner} {playerId} {playerName} {actorId} {onExpired} {onRevoked}/>{/if}
   {#if section!=='development' && uploadNotice}<p role="status">{uploadNotice}</p>{/if}
-  {#if loading}<p role="status">Ανάκτηση προστατευμένων στοιχείων…</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if !loading&&!error}
+  {#if !loading&&!error&&section!=='development'}
     <div class="private-player-card-sections">
-      {#if section!=='documents'}<div>
-        <h4>Αξιολογήσεις ({evaluations.length})</h4>
-        {#each evaluations as evaluation (evaluation.id)}
-          <details id={'academy-evaluation-'+evaluation.id}>
-            <summary>{evaluation.summary??'Αξιολόγηση'} · {new Date(evaluation.created_at).toLocaleDateString('el-CY')}</summary>
-            {#if evaluation.notes}<p>{evaluation.notes}</p>{/if}
-            <PlayerEvaluationReadout {evaluation}/>
-          </details>
-        {/each}
-        {#if evaluations.length===0}<p>Δεν υπάρχουν αξιολογήσεις.</p>{/if}
-      </div>{/if}
-      {#if section!=='development'}<div>
+      <div>
         <h4>Έγγραφα ({documents.length})</h4>
         <div class="player-document-filters" data-testid="admin-player-document-filters">
           <label>Αναζήτηση εγγράφων <input type="search" bind:value={documentQuery} placeholder="Τίτλος ή τύπος"/></label>
@@ -391,7 +391,7 @@
         {#if documents.length===0}<p>Δεν έχουν καταχωριστεί έγγραφα.</p>
         {:else if !visibleDocuments.length}<p>Δεν βρέθηκαν έγγραφα για αυτό το φίλτρο.</p>{/if}
         <p class="admin-muted">Προβάλλονται μόνο τα στοιχεία των εγγράφων. Δεν επιτρέπεται λήψη αρχείων από αυτή την οθόνη.</p>
-      </div>{/if}
+      </div>
     </div>
   {/if}
 </section>
@@ -399,9 +399,8 @@
   .private-player-card{grid-column:1/-1;display:grid;gap:10px;border:1px solid var(--admin-line);border-radius:12px;padding:16px;background:var(--admin-soft)}
   .private-player-card-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
   .private-player-card h3,.private-player-card h4{margin:0;color:var(--admin-accent)}
-  .private-player-card p,.private-player-card summary{font-size:13px;overflow-wrap:anywhere}
+  .private-player-card p{font-size:13px;overflow-wrap:anywhere}
   .private-player-card-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
-  .private-player-card details{padding:8px 0;border-bottom:1px solid var(--admin-line)}
   .private-evaluation-form{display:grid;gap:10px;padding:15px;border:1px solid var(--admin-line);border-radius:9px}
   .private-evaluation-form label{display:grid;gap:5px;font-size:13px}
   .private-evaluation-form input,.private-evaluation-form textarea,.private-evaluation-form select{padding:8px;color:white;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:7px}
