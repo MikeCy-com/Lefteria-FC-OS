@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffer-check.mjs';
 import path from 'node:path';
 import {writeFile} from 'node:fs/promises';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -145,13 +146,12 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.equal(await quality.inputValue(),'auto','The safe default is unchanged');
       const originalCanvas=await editor().getByTestId('drill-3d-canvas').elementHandle();
       const positionBeforeQuality=await coords();
-      for(const preset of ['high','economy','auto']){
-        await quality.selectOption(preset);
+      await verifyFootballGraphicsFramebuffers(page,viewport,originalCanvas,quality,async preset=>{
         assert.equal(await quality.inputValue(),preset);
         assert.ok(await originalCanvas.evaluate(canvas=>canvas.isConnected),'Graphics adjustments keep the same drill scene');
         assert.equal(await editor().getByTestId('drill-perspective-pitch').getAttribute('data-renderer'),'ready');
         assert.deepEqual(await coords(),positionBeforeQuality,'Resolution cannot alter a saved position');
-      }
+      });
       // Quality-switch assertions are part of the existing default shared-scene acceptance group.
       await fit();
       await tap(await screen({x:30,y:30}));assert.deepEqual(await coords(),{x:30,y:30});

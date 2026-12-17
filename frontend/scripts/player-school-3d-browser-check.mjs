@@ -5,6 +5,7 @@
  * used: Three's public projection math only locates real canvas pointer targets.
  */
 import assert from 'node:assert/strict';
+import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffer-check.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -320,13 +321,13 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const quality=app.page.getByTestId('football-iq-graphics-quality');
     assert.equal(await quality.inputValue(),'auto','The safer default has not changed');
     const graphicsCanvas=await canvasHandle(app);
-    for(const preset of ['high','economy','auto']){
-      await quality.selectOption(preset);
+    await verifyFootballGraphicsFramebuffers(app.page,viewport,graphicsCanvas,quality,async preset=>{
+      await advance(app,16);
       assert.equal(await quality.inputValue(),preset);
       assert.ok(await graphicsCanvas.evaluate(canvas=>canvas.isConnected),'Graphics changes do not remount a live attempt');
       assert.equal(await scene(app).getAttribute('data-renderer'),'ready');
       await expectTick(app,0,'Graphics changes cannot generate commands');
-    }
+    });
     await app.page.getByTestId('football-iq-field').focus();
     await immersiveKeyboard(app);
     phase(app,'camera and ground input');
