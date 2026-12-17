@@ -112,6 +112,23 @@ test('all kit variants share anatomy but have independent articulated skeletons'
   r.dispose();
 });
 
+test('shared football kits use physical cloth and boot highlights without metallic plastic surfaces',()=>{
+  const r=resources(),make=createFootballPlayers(r);
+  for(const kit of ['home','away','keeper']){
+    const player=make({id:9,kit}),materials=player.mesh.material;
+    const jersey=materials[2],boot=materials[7];
+    assert.ok(jersey instanceof THREE.MeshPhysicalMaterial,kit+' has a physically based jersey');
+    assert.ok(boot instanceof THREE.MeshPhysicalMaterial,kit+' has physically based boots');
+    assert.ok(jersey.sheen>.1&&jersey.sheen<.6,'Fabric scatter stays restrained');
+    assert.ok(jersey.sheenRoughness>.8,'Football fabric does not look like polished plastic');
+    assert.ok(jersey.roughness>.8&&jersey.metalness===0,'Jersey remains woven cloth');
+    assert.ok(boot.clearcoat>.1&&boot.clearcoat<.4,'Boot coating is subtle');
+    assert.ok(boot.clearcoatRoughness>.25&&boot.metalness<.05,'Boots do not become chrome');
+    assert.equal(player.distantMesh.material,materials,'LOD uses the identical material surfaces');
+  }
+  r.dispose();
+});
+
 test('distant geometry reuses the rig and switches only outside the 11–13 metre band',()=>{
   const r=resources(),make=createFootballPlayers(r),model=make({id:9,kit:'home'}),other=make({id:10,kit:'away'});
   assert.ok(model.distantMesh.geometry.index.count/3<6000,'Distant teammates have a bounded triangle budget');
