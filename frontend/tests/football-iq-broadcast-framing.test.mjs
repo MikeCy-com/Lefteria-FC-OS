@@ -21,8 +21,8 @@ function projection(result,aspect){
 }
 function contained(camera,points){
   return points.every(p=>{
-    const v=p.clone().project(camera);
-    return Math.max(Math.abs(v.x),Math.abs(v.y))<=BROADCAST_SAFE_NDC+1e-10&&v.z>-1&&v.z<1;
+    const v=p.clone().project(camera),depth=-p.clone().applyMatrix4(camera.matrixWorldInverse).z;
+    return Math.max(Math.abs(v.x),Math.abs(v.y))<=BROADCAST_SAFE_NDC+1e-10&&depth>=.2-1e-10&&v.z>-1&&v.z<1;
   });
 }
 function verify(result,input){
@@ -48,8 +48,60 @@ test('near receiver and in-flight ball fit without changing the existing broadca
   const input={...base,receiver:{x:800,y:1350},flightBall:{position:{x:680,y:1100},heightMeters:.65}};
   const result=solveBroadcastFraming(input);
   verify(result,input);assert.equal(result.receiver,'visible');
+  const primary=solveBroadcastFraming({...input,receiver:undefined});
+  const receiverCentre=new Vector3(-4,.7,5.5);
+  assert.ok(vector(result.pose.target).distanceTo(vector(primary.pose.target).lerp(receiverCentre,.35))<1e-12,
+    'Keep the preferred .35 composition when it already fits');
   const flightOnly={...input,carrier:undefined};
   verify(solveBroadcastFraming(flightOnly),flightOnly);
+});
+
+test('bounded centre search recovers the portrait shared shot skipped by a 35% target',()=>{
+  const input={pitch:{width:6000,height:4000},aspect:334/514,distanceBudgetMeters:32,
+    carrier:{x:4000,y:1500},receiver:{x:2500,y:1500}};
+  const {pitch,carrier,receiver,aspect}=input;
+  const legacy=footballCameraPose('broadcast',pitch,carrier,aspect);
+  const oldHeading=vector(legacy.position).sub(vector(legacy.target)).normalize();
+  const envelopes=[...player(pitch,carrier),...player(pitch,receiver)];
+  const cameraAt=(blend,distance)=>{
+    const target=new Vector3(10-15*blend,.7,-5);
+    const position=target.clone().addScaledVector(oldHeading,distance);
+    return projection({pose:{fov:legacy.fov,target,position}},aspect);
+  };
+  assert.equal(contained(cameraAt(.35,32),envelopes),false);
+  assert.equal(contained(cameraAt(.5,31),envelopes),true,'Independent Three.js witness fits below cap');
+
+  const result=solveBroadcastFraming(input);
+  verify(result,input);assert.equal(result.receiver,'visible');
+  assert.ok(result.pose.target.x<4.75&&result.pose.target.x>2.5,'Choose the feasible blend nearest .35, not a sampled midpoint');
+
+  // Locate the near-singleton at the crossover of increasing projected
+  // carrier width and decreasing receiver width, independently of the solver.
+  const extent=(camera,points)=>Math.max(...points.map(p=>Math.abs(p.clone().project(camera).x)));
+  const carrierEnvelope=player(pitch,carrier),receiverEnvelope=player(pitch,receiver);
+  const crossover=distance=>{
+    let lo=0,hi=1;
+    for(let i=0;i<55;i++){
+      const mid=(lo+hi)/2,camera=cameraAt(mid,distance);
+      if(extent(camera,carrierEnvelope)<extent(camera,receiverEnvelope))lo=mid;
+      else hi=mid;
+    }
+    return cameraAt((lo+hi)/2,distance);
+  };
+  let lo=20,hi=32;
+  assert.equal(contained(crossover(lo),envelopes),false);
+  assert.equal(contained(crossover(hi),envelopes),true);
+  for(let i=0;i<48;i++){
+    const mid=(lo+hi)/2;
+    if(contained(crossover(mid),envelopes))hi=mid;else lo=mid;
+  }
+  const near={...input,distanceBudgetMeters:hi+1e-7},below={...input,distanceBudgetMeters:lo-1e-7};
+  assert.ok(hi>20&&hi<32,'Independently projected crossover lies within the interval');
+  const nearResult=solveBroadcastFraming(near);
+  verify(nearResult,near);assert.equal(nearResult.receiver,'visible','Near-tangent fit is not missed');
+  const belowResult=solveBroadcastFraming(below);
+  verify(belowResult,below);assert.equal(belowResult.receiver,'offscreen','No shared blend just below the crossover');
+  assert.deepEqual(belowResult,{...solveBroadcastFraming({...below,receiver:undefined}),receiver:'offscreen'});
 });
 
 test('far portrait receiver cannot push the camera beyond budget or reframe the primary shot',()=>{

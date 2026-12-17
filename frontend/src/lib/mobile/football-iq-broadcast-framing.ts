@@ -14,6 +14,9 @@ export type BroadcastFramingResult={kind:'invalid'}|
 
 export const BROADCAST_SAFE_NDC=.82;
 const MIN_DEPTH_METERS=.2;
+const PREFERRED_RECEIVER_BLEND=.35;
+// Used only to reproject the rounded pose at frustum tangency, never for distance.
+const PROJECTION_EPSILON=1e-10;
 const sub=(a:WorldPoint,b:WorldPoint):WorldPoint=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const dot=(a:WorldPoint,b:WorldPoint)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const cross=(a:WorldPoint,b:WorldPoint):WorldPoint=>({
@@ -41,6 +44,8 @@ const playerEnvelope=(p:WorldPoint)=>envelope(p,.3,0,1.8);
  * Pure projection geometry for a future broadcast view; no runtime caller.
  * Keep the existing broadcast direction and FOV. The caller supplies an
  * absolute distance budget in metres, independent of the legacy camera fit.
+ * A shared target may move only along the primary-to-receiver centre segment;
+ * this is not a search over arbitrary camera positions.
  */
 export function solveBroadcastFraming(input:BroadcastFramingInput):BroadcastFramingResult{
   const {pitch,aspect,distanceBudgetMeters:budget,carrier,flightBall,receiver}=input;
@@ -87,11 +92,61 @@ export function solveBroadcastFraming(input:BroadcastFramingInput):BroadcastFram
     if(!positive(distanceMeters)||distanceMeters>budget)return {kind:'invalid'};
     return {kind:'framed',distanceMeters,receiver:visibility,pose:{fov:legacy.fov,target,position}};
   };
-  if(!receiver)return frame(centre,minimum,'absent');
+  const fitsPose=(result:Extract<BroadcastFramingResult,{kind:'framed'}>,points:readonly WorldPoint[])=>{
+    const {position,target}=result.pose;
+    const axis=scale(sub(position,target),1/result.distanceMeters);
+    const across=cross({x:0,y:1,z:0},axis),r=scale(across,1/length(across)),u=cross(axis,r);
+    return points.every(point=>{
+      const v=sub(point,position),depth=-dot(v,axis);
+      return depth>=MIN_DEPTH_METERS-PROJECTION_EPSILON&&
+        Math.abs(dot(v,r))/depth<=halfHorizontal*(1+PROJECTION_EPSILON)&&
+        Math.abs(dot(v,u))/depth<=halfVertical*(1+PROJECTION_EPSILON);
+    });
+  };
+  const primary=frame(centre,minimum,'absent');
+  if(primary.kind!=='framed'||!fitsPose(primary,primaryPoints))return {kind:'invalid'};
+  if(!receiver)return primary;
   const receiverCentre=world(receiver,.7,pitch),receiverPoints=playerEnvelope(receiverCentre);
-  const sharedCentre=mix(centre,receiverCentre,.35);
-  const sharedMinimum=required(sharedCentre,[...primaryPoints,...receiverPoints]);
-  if(Number.isFinite(sharedMinimum)&&sharedMinimum<=budget)return frame(sharedCentre,sharedMinimum,'visible');
-  const inPrimary=required(centre,receiverPoints)<=Math.max(preferred,minimum);
-  return frame(centre,minimum,inPrimary?'visible':'offscreen');
+  const allPoints=[...primaryPoints,...receiverPoints];
+  function shared(blend:number){
+    const target=mix(centre,receiverCentre,blend),distance=required(target,allPoints);
+    if(!Number.isFinite(distance)||distance>budget)return null;
+    const pose=frame(target,distance,'visible');
+    return pose.kind==='framed'&&fitsPose(pose,allPoints)?pose:null;
+  }
+  const preferredShared=shared(PREFERRED_RECEIVER_BLEND);
+  if(preferredShared)return preferredShared;
+
+  // At the capped distance, minimum depth and the four signed frustum planes
+  // are affine inequalities in the centre blend t. Their intersection on [0,1]
+  // can be empty, a single tangent point or a closed interval.
+  const shift=sub(centre,receiverCentre);
+  const constraints=(v:WorldPoint,depthFloor:number)=>{
+    const a=dot(v,back),r=dot(v,right)/halfHorizontal,u=dot(v,up)/halfVertical;
+    return [a+depthFloor,a+r,a-r,a+u,a-u];
+  };
+  const slopes=constraints(shift,0);
+  let lower=0,upper=1,feasible=slopes.every(Number.isFinite);
+  for(const point of allPoints){
+    if(!feasible)break;
+    const limits=constraints(sub(point,centre),MIN_DEPTH_METERS);
+    for(let i=0;i<limits.length;i++){
+      const intercept=limits[i],slope=slopes[i];
+      if(!Number.isFinite(intercept)){feasible=false;break;}
+      if(slope===0){if(intercept>budget){feasible=false;break;}continue;}
+      const boundary=(budget-intercept)/slope;
+      if(slope<0)lower=Math.max(lower,boundary);
+      else upper=Math.min(upper,boundary);
+      if(lower>upper){feasible=false;break;}
+    }
+  }
+  if(feasible){
+    const nearest=Math.max(lower,Math.min(upper,PREFERRED_RECEIVER_BLEND));
+    const middle=lower+(upper-lower)/2;
+    // At a rounded boundary the exact distance recheck can still fail. Try
+    // an inward representable target, then the interval's midpoint witness.
+    const pose=shared(nearest)??shared(nearest+(middle-nearest)*1e-9)??shared(middle);
+    if(pose)return pose;
+  }
+  return {...primary,receiver:fitsPose(primary,receiverPoints)?'visible':'offscreen'};
 }
