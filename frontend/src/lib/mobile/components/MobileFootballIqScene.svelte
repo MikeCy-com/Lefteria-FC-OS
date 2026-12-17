@@ -2,6 +2,7 @@
   import {onMount,type Snippet} from 'svelte';
   import type {PassingScenario,PassingFrame} from '../football-iq-engine.ts';
   import type {FootballCamera,FootballScene,FootballPick,FootballViewBasis} from '../football-iq-scene-types.ts';
+  import {parseFootballGraphicsQuality,readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../../football/graphics-quality.ts';
 
   let {scenario,frame,paused=false,interactive=false,selectedTarget=null,controls,
     onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{},onKeyUp=()=>{},onFocusLeave=()=>{},
@@ -16,6 +17,7 @@
   let scene:FootballScene|null=null;
   let renderState=$state<'loading'|'ready'|'fallback'>('loading');
   let camera=$state<FootballCamera>('broadcast');
+  let graphicsQuality=$state<FootballGraphicsQuality>('auto');
   let alive=false;
   const cameraChoices:{id:FootballCamera;label:string;short:string}[]=[
     {id:'broadcast',label:'Τηλεοπτική κάμερα',short:'TV'},
@@ -30,6 +32,10 @@
     onCameraChange();onViewBasis({right:{x:1,y:0},forward:{x:0,y:-1}});onFallback();
   }
   function chooseCamera(mode:FootballCamera){if(camera!==mode){camera=mode;onCameraChange();}}
+  function chooseQuality(event:Event){
+    graphicsQuality=parseFootballGraphicsQuality((event.currentTarget as HTMLSelectElement).value);
+    saveFootballGraphicsQuality(graphicsQuality);
+  }
   function fieldKey(event:KeyboardEvent){if(renderState!=='loading')onKeyDown(event);}
   function focusMouseField(event:PointerEvent){
     // Do not steal a touch controller's focus or change pointer capture.
@@ -58,12 +64,13 @@
     else pick({kind:'ground',point:{x:point.x,y:point.y}});
   }
   $effect(()=>{
-    const current=frame,held=paused,enabled=interactive,mode=camera,ready=renderState,target=selectedTarget;
+    const current=frame,held=paused,enabled=interactive,mode=camera,quality=graphicsQuality,ready=renderState,target=selectedTarget;
     if(ready!=='ready'||!scene)return;
-    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);scene.setSelectedTarget(target);
+    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);scene.setSelectedTarget(target);scene.setQuality(quality);
   });
   onMount(()=>{
     alive=true;
+    graphicsQuality=readFootballGraphicsQuality();
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     void import('../football-iq-scene.ts').then(module=>{
       if(!alive)return;
@@ -71,7 +78,7 @@
         const target=canvas;
         if(!target){unavailable();return;}
         const view=module.createFootballScene(target,scenario,{onPick:pick,onFailure:unavailable,
-          onViewBasis:basis=>{if(alive)onViewBasis(basis);},reducedMotion:motion.matches});
+          onViewBasis:basis=>{if(alive)onViewBasis(basis);},reducedMotion:motion.matches,quality:graphicsQuality});
         if(!alive||renderState==='fallback'){view.dispose();return;}
         scene=view;renderState='ready';
       }catch{unavailable();}
@@ -89,6 +96,14 @@
           data-testid={'football-iq-camera-'+choice.id} onclick={()=>chooseCamera(choice.id)}>{choice.short}</button>
       {/each}
     </div>
+    <label class="graphics-quality">
+      <span>Γραφικά</span>
+      <select aria-label="Ποιότητα γραφικών γηπέδου" value={graphicsQuality} onchange={chooseQuality} data-testid="football-iq-graphics-quality" disabled={renderState==='fallback'}>
+        <option value="auto">Auto</option>
+        <option value="economy">Eco</option>
+        <option value="high">HD</option>
+      </select>
+    </label>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
   <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
@@ -137,6 +152,10 @@
   .cameras button{min-height:44px;min-width:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--lf-muted);font:600 12px/1.2 var(--lf-body);padding:9px 11px;cursor:pointer}
   .cameras button[aria-pressed='true']{background:var(--lf-accent-wash);border-color:var(--lf-brand-edge);color:var(--lf-accent-bright)}
   .cameras button:disabled{opacity:.35;cursor:default}
+  .graphics-quality{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--lf-muted);font:600 11px/1.3 var(--lf-body)}
+  .graphics-quality select{min-height:44px;min-width:87px;padding:7px 9px;border-radius:7px;border:1px solid var(--lf-brand-edge);background:var(--lf-surface);color:var(--lf-accent-bright);font:700 12px/1.2 var(--lf-body);cursor:pointer}
+  .graphics-quality select:disabled{opacity:.45;cursor:default}
+  .graphics-quality select:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:2px}
   .surface{position:relative;min-width:0;height:clamp(420px,65svh,760px);overflow:hidden;background:#14291f;isolation:isolate;touch-action:none}
   .surface:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:-3px}
   canvas,.fallback-pitch{display:block;width:100%;height:100%;touch-action:none}
@@ -150,7 +169,7 @@
   .pause-overlay strong{font:700 24px/1 var(--lf-heading)}
   .pitch-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:6px 11px;border:1px solid #ffffff25;border-radius:20px;background:#08080891;color:#fff;font:500 10px/1.4 var(--lf-body)}
   .fallback-note{margin:0;padding:12px;font-size:12px;color:var(--lf-muted)}
-  @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:100%}.cameras button{flex:1;padding:8px 7px;font-size:11px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
+  @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:auto;flex:1}.cameras button{flex:1;min-width:40px;padding:8px 4px;font-size:11px}.graphics-quality span{display:none}.graphics-quality select{min-width:86px;padding:6px 5px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
   @media(orientation:landscape) and (max-height:600px){.view-bar{padding:2px 10px}.surface{height:clamp(250px,calc(100svh - 120px),560px)}.pitch-hint{top:8px}}
   @media(prefers-reduced-motion:reduce){.surface *{scroll-behavior:auto}}
 </style>

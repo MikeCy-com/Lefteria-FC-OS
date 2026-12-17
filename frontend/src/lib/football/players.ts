@@ -124,7 +124,13 @@ export function createFootballPlayers(r:FootballResources){
     });
     r.brand(image=>{atlas.context.drawImage(image,304,108,58,58);atlas.map.needsUpdate=true;});
     atlas.map.wrapS=atlas.map.wrapT=THREE.RepeatWrapping;
-    return r.standard('#ffffff',{map:atlas.map,roughness:.86,bumpMap:clothWeave,bumpScale:.0014});
+    // Woven jerseys scatter highlights across the fabric instead of reflecting
+    // like glossy plastic. This is shared by the player game and drill editor.
+    return r.material(new THREE.MeshPhysicalMaterial({
+      color:'#ffffff',map:atlas.map,roughness:.88,metalness:0,
+      bumpMap:clothWeave,bumpScale:.0014,
+      sheen:.34,sheenColor:new THREE.Color(home?'#e4e6df':keeper?'#91bda8':'#d7c4c6'),sheenRoughness:.87
+    }));
   }
 
   const kitMaterialCache=new Map<string,THREE.MeshStandardMaterial[]>();
@@ -154,7 +160,12 @@ export function createFootballPlayers(r:FootballResources){
       paint.globalAlpha=.14;paint.strokeStyle='#121919';paint.lineWidth=1;
       for(let y=105;y<246;y+=9){paint.beginPath();paint.moveTo(0,y);paint.lineTo(128,y+7);paint.stroke();}
     }).map;
-    return r.standard('#ffffff',{map:atlas,roughness:.52,bumpMap:clothWeave,bumpScale:.0005});
+    // Coated football boots have a small, tight specular highlight over a
+    // mostly matte upper; keep the material shared by jersey-number variation.
+    return r.material(new THREE.MeshPhysicalMaterial({
+      color:'#ffffff',map:atlas,roughness:.5,metalness:.015,
+      clearcoat:.26,clearcoatRoughness:.35,bumpMap:clothWeave,bumpScale:.0005
+    }));
   }
   const bootMaterials=[boots(0),boots(1),boots(2)];
 

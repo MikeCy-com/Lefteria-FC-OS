@@ -10,12 +10,13 @@ import {footballCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenari
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
+import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {createFootballAthletes,poseFootballAthlete,type FootballAthlete} from './football-iq-athlete.ts';
 import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions):FootballScene{
   let renderer:THREE.WebGLRenderer;
-  try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});}
+  try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:options.quality==='high'?'high-performance':'low-power'});}
   catch{options.onFailure('webgl-unavailable');throw new Error('Football IQ 3D is unavailable.');}
   const resources=createFootballResources(renderer,()=>runLoop()),r=resources;
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(49,1,.065,800);
@@ -25,6 +26,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const models=new Map<number,FootballAthlete>();
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
+  let graphicsQuality:FootballGraphicsQuality=options.quality??'auto';
   let yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
   let currentFrame:PassingFrame|null=null,ballCarrier:number|null=scenario.initial_carrier;
   let touchOwner:number|null=null,touchX=0,touchZ=0;
@@ -169,7 +171,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function resize(){
     if(!alive||failed)return;
     const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
-    renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio));
+    renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio,graphicsQuality));
     renderer.setSize(Math.round(rect.width),Math.round(rect.height),false);camera.aspect=rect.width/rect.height;camera.updateProjectionMatrix();
     cameraSettled=false;cameraTarget();runLoop();
   }
@@ -245,6 +247,10 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     document.addEventListener('visibilitychange',onVisibility);observer=new ResizeObserver(resize);observer.observe(canvas);
     updateFrame(initial);ball.position.copy(ballDestination);resize();
     return {updateFrame,resize,dispose,
+      setQuality(next){
+        if(!alive||failed||graphicsQuality===next)return;
+        graphicsQuality=next;resize();
+      },
       setCamera(next){
         if(!alive||failed||next===mode)return;
         mode=next;yaw=0;pitch=0;viewBasis=null;releasePointer();cameraSettled=false;cameraTarget();runLoop();

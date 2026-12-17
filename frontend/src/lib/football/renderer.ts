@@ -1,13 +1,19 @@
 /** Shared presentation settings; rendering resolution never affects training state. */
 import * as THREE from 'three';
+import type {FootballGraphicsQuality} from './graphics-quality.ts';
 
 export const FOOTBALL_PIXEL_BUDGET=1_600_000;
+export const FOOTBALL_HIGH_PIXEL_BUDGET=4_500_000;
+export const FOOTBALL_ECONOMY_PIXEL_BUDGET=700_000;
 
-/** Preserve sharp phone silhouettes without an unbounded high-DPI framebuffer. */
-export function footballPixelRatio(width:number,height:number,deviceRatio:number){
+/** Explicit high-quality rendering is opt-in. The capped framebuffer protects weak phones and large monitors. */
+export function footballPixelRatio(width:number,height:number,deviceRatio:number,quality:FootballGraphicsQuality='auto'){
   const ratio=Number.isFinite(deviceRatio)&&deviceRatio>0?deviceRatio:1;
   const area=Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0?width*height:1;
-  return Math.min(ratio,2,Math.sqrt(FOOTBALL_PIXEL_BUDGET/area));
+  const cap=quality==='high'?3:quality==='economy'?1.25:2;
+  const budget=quality==='high'?FOOTBALL_HIGH_PIXEL_BUDGET:
+    quality==='economy'?FOOTBALL_ECONOMY_PIXEL_BUDGET:FOOTBALL_PIXEL_BUDGET;
+  return Math.min(ratio,cap,Math.sqrt(budget/area));
 }
 
 export function configureFootballRenderer(renderer:THREE.WebGLRenderer){
