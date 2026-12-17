@@ -59,7 +59,7 @@ test('the existing required context uniquely aggregates all three parallel worke
     assert.ok(aggregate.includes(`          ${key}: \${{ needs.${id}.result }}`), `${id} must feed the actual gate`);
   }
   for (const worker of [routes, drills, navigation]) assert.doesNotMatch(worker, /^    needs:/m);
-  assert.match(routes, /^    timeout-minutes: 30$/m);
+  assert.match(routes, /^    timeout-minutes: 40$/m);
   assert.match(drills, /^    timeout-minutes: 15$/m);
   assert.match(navigation, /^    timeout-minutes: 8$/m);
   assert.match(aggregate, /^    timeout-minutes: 2$/m);
