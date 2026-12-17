@@ -25,6 +25,8 @@
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let paused=$state(false);
   let assisted=$state(false),immersive=$state(false);
+  // Use input capability, never screen width: a landscape tablet still needs touch controls.
+  let touchControls=$state(false);
   let arena:HTMLElement;
   let fullscreenButton:HTMLButtonElement;
   let pauseButton:HTMLButtonElement|undefined=$state();
@@ -337,6 +339,12 @@
   function fullscreenChanged(){if(!document.fullscreenElement&&immersive)void leaveImmersive();}
   onMount(()=>{
     alive=true;checkTime();
+    const pointer=window.matchMedia('(pointer: coarse)');
+    function syncInputMode(){
+      if(touchControls===pointer.matches)return;
+      stopMovement();touchControls=pointer.matches;
+    }
+    syncInputMode();pointer.addEventListener('change',syncInputMode);
     void tick().then(()=>{if(alive)arena?.scrollIntoView({block:'start',behavior:'instant'});});
     document.addEventListener('visibilitychange',visibility);
     document.addEventListener('fullscreenchange',fullscreenChanged);
@@ -347,11 +355,11 @@
     window.addEventListener('resize',stopMovement);
     window.addEventListener('orientationchange',stopMovement);
     const interval=setInterval(checkTime,1000);
-    return()=>{alive=false;restoreSiblings();invalidate();document.removeEventListener('visibilitychange',visibility);document.removeEventListener('fullscreenchange',fullscreenChanged);document.removeEventListener('keydown',immersiveKeys,true);document.removeEventListener('focusin',immersiveFocus);window.removeEventListener('keyup',releaseKey);window.removeEventListener('blur',stopMovement);window.removeEventListener('resize',stopMovement);window.removeEventListener('orientationchange',stopMovement);clearInterval(interval);};
+    return()=>{alive=false;pointer.removeEventListener('change',syncInputMode);restoreSiblings();invalidate();document.removeEventListener('visibilitychange',visibility);document.removeEventListener('fullscreenchange',fullscreenChanged);document.removeEventListener('keydown',immersiveKeys,true);document.removeEventListener('focusin',immersiveFocus);window.removeEventListener('keyup',releaseKey);window.removeEventListener('blur',stopMovement);window.removeEventListener('resize',stopMovement);window.removeEventListener('orientationchange',stopMovement);clearInterval(interval);};
   });
 </script>
 
-<section bind:this={arena} class="game" class:immersive role={immersive?'dialog':undefined} aria-modal={immersive?true:undefined} tabindex="-1" aria-label="Football IQ" data-testid="football-iq-pitch" data-tick={frame.tick} data-paused={paused} data-moving={destination!==null} data-held={heldSource??'none'}>
+<section bind:this={arena} class="game" class:immersive role={immersive?'dialog':undefined} aria-modal={immersive?true:undefined} tabindex="-1" aria-label="Football IQ" data-testid="football-iq-pitch" data-input-mode={touchControls?'touch':'keyboard-mouse'} data-tick={frame.tick} data-paused={paused} data-moving={destination!==null} data-held={heldSource??'none'}>
   <header class="heading">
     <div><p class="eyebrow">LEFTERIA FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ</p><h2>{run.title}</h2></div>
     <div class="heading-actions">
@@ -379,10 +387,10 @@
     </div>
     <div class="interactive-area" bind:this={controls}>
     <MobileFootballIqScene {scenario} {frame} {paused} {selectedTarget} interactive={canHold} onPick={pick}
-      onFallback={()=>{assisted=true;}} onKeyDown={gameKey} onKeyUp={releaseKey} onFocusLeave={stopMovement}
+      onFallback={()=>{if(touchControls)assisted=true;}} onKeyDown={gameKey} onKeyUp={releaseKey} onFocusLeave={stopMovement}
       onCameraChange={stopMovement} onViewBasis={basis=>{viewBasis=basis;}}>
       {#snippet controls()}
-        {#if !frame.finished&&!failed&&!receipt}
+        {#if touchControls&&!frame.finished&&!failed&&!receipt}
           <div class="controller-hud" class:unavailable={!canHold}>
             <div class="stick-control">
               <button bind:this={stickElement} type="button" class="thumbstick" class:active={stickPointer!==null||heldSource==='keyboard'}
@@ -396,7 +404,6 @@
               </button>
               <span class="control-caption" aria-hidden="true">ΚΙΝΗΣΗ</span>
             </div>
-            <div class="keyboard-hint" aria-hidden="true"><span>W A S D / ↑ ↓ ← →</span><span>SPACE · ΠΑΣΑ</span></div>
             <div class="pass-control">
               <span class="selected-target" data-testid="football-iq-selected-target" data-target={selectedTarget??''}>
                 {frame.carrier===null?'ΠΑΣΑ ΣΕ ΕΞΕΛΙΞΗ':selectedTarget===null?'Επίλεξε συμπαίκτη':'ΣΥΜΠΑΙΚΤΗΣ #'+selectedTarget}
@@ -421,7 +428,12 @@
     {#if !frame.finished&&!failed}
       <div class="game-actions">
       <div class="play-toolbar">
-        <div class="play-hint"><strong>{paused?'Πάρε τον χρόνο σου':frame.carrier===null?'Η πάσα ταξιδεύει':destination||heldSource?'Κινείσαι στον χώρο':'Δες. Σκέψου. Παίξε.'}</strong><span>{paused?'Πάτησε συνέχεια όταν είσαι έτοιμος.':'Κράτησε τον μοχλό για κίνηση · επίλεξε συμπαίκτη και δώσε πάσα.'}</span></div>
+        <div class="play-hint"><strong>{paused?'Πάρε τον χρόνο σου':frame.carrier===null?'Η πάσα ταξιδεύει':destination||heldSource?'Κινείσαι στον χώρο':'Δες. Σκέψου. Παίξε.'}</strong><span>{paused?'Πάτησε συνέχεια όταν είσαι έτοιμος.':touchControls?'Κράτησε τον μοχλό για κίνηση · επίλεξε συμπαίκτη και δώσε πάσα.':'Κλικ στο γήπεδο ή W A S D / βέλη για κίνηση · Space για πάσα · Q / E για συμπαίκτη.'}</span></div>
+        {#if !touchControls}
+          <span class="desktop-target" data-testid="football-iq-selected-target" data-target={selectedTarget??''}>
+            {frame.carrier===null?'ΠΑΣΑ ΣΕ ΕΞΕΛΙΞΗ':selectedTarget===null?'ΕΠΙΛΕΞΕ ΣΥΜΠΑΙΚΤΗ':'ΣΥΜΠΑΙΚΤΗΣ #'+selectedTarget}
+          </span>
+        {/if}
       </div>
       <details class="assist" bind:open={assisted} data-testid="football-iq-assisted-controls">
         <summary>Χειριστήρια &amp; βοήθεια <span>Πληκτρολόγιο · Πάσες · Περιγραφή</span></summary>
@@ -511,7 +523,7 @@
   .pitch-pass span{font:800 11px/1.2 var(--lf-body);letter-spacing:.08em}.pitch-pass:active{filter:brightness(.91)}
   .controller-hud button[aria-disabled='true']{opacity:.4;cursor:default}
   .receiver-caption{grid-column:1;grid-row:3;text-align:center;font-size:7px;letter-spacing:.07em}
-  .keyboard-hint{display:flex;flex-direction:column;gap:3px;align-items:center;font:700 9px/1.4 var(--lf-body);letter-spacing:.08em;color:#fff;text-shadow:0 1px 4px #000;padding:6px 10px;border-radius:5px;background:#08141278;margin-bottom:3px}
+  .desktop-target{flex:0 0 auto;max-width:45%;overflow-wrap:anywhere;text-align:right;font:700 10px/1.4 var(--lf-body);letter-spacing:.035em;color:var(--lf-accent);padding:7px 9px;border:1px solid var(--lf-line);border-radius:7px;background:var(--lf-surface)}
   .pause-button{display:grid;place-items:center;flex-shrink:0;width:44px;padding:9px;background:var(--lf-surface)}.pause-button span{color:var(--lf-accent);font-size:18px}.pause-button[aria-pressed='true']{border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .assist{border-top:1px solid var(--lf-line);border-bottom:1px solid var(--lf-line)}
   summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;font-weight:600;cursor:pointer;padding:10px 0}
@@ -527,8 +539,6 @@
   .immersive{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;border:0;border-radius:0;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));scroll-margin-top:0}
   .immersive:fullscreen{background:var(--lf-bg)}
   :global(body:has(.game.immersive)){overflow:hidden}
-  @media(max-width:700px){.keyboard-hint{display:none}}
-  @media(pointer:coarse){.keyboard-hint{display:none}}
   @media(max-width:600px){.game{padding:10px;border-radius:16px}.heading{gap:8px;align-items:center}.heading-actions{gap:4px}.heading .eyebrow{display:none}.eyebrow{font-size:8px;letter-spacing:.07em}h2{font-size:21px;margin:0}.objective{font-size:11px;margin:7px 0 8px}.game-meta{gap:7px;font-size:9px;margin-bottom:8px}.kit-key{gap:5px}.away-kit{margin-left:3px}.live-metrics{gap:10px}.live-metrics>span{gap:4px}.game-meta strong{font-size:10px}.play-toolbar{align-items:center;padding-block:9px}.play-hint strong{font-size:15px}.play-hint span{font-size:10px}.pause-button{font-size:0;padding:8px 12px}.pause-button span{font-size:18px}summary span{display:none}.controller-hud{inset:auto 11px 12px;gap:12px}.thumbstick{width:106px;height:106px}.stick-guides i{transform-origin:1.5px 44px}.pass-control{grid-template-columns:44px 74px;grid-template-rows:auto 74px auto;gap:5px 7px}.target-switch{width:44px;height:44px}.pitch-pass{width:74px;height:74px;min-width:74px;min-height:74px}.control-caption{font-size:8px}.receiver-caption{font-size:7px}.selected-target{font-size:8px}.immersive{border-radius:0;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}.immersive :global(.surface){height:clamp(360px,calc(100svh - 220px),800px)}}
   @media(orientation:landscape) and (max-height:600px){.game{padding:8px}.heading{align-items:center;gap:8px}.heading .eyebrow{display:none}h2{font-size:18px;margin:0}.objective{font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 3px;max-width:100%}.game-meta{font-size:9px;margin-bottom:4px;gap:6px}.game-meta strong{font-size:10px}.controller-hud{inset:auto 16px 10px}.thumbstick{width:104px;height:104px}.stick-guides i{transform-origin:1.5px 43px}.pass-control{grid-template-columns:44px 72px;grid-template-rows:auto 72px auto;gap:4px 8px}.pitch-pass{width:72px;height:72px;min-width:72px;min-height:72px}.target-switch{width:44px;height:44px}.selected-target{font-size:8px;padding:4px 6px}.control-caption{font-size:8px}.receiver-caption{font-size:7px}.immersive{padding:max(7px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));border-radius:0}.immersive :global(.scene-shell){position:relative}.immersive :global(.view-bar){position:absolute;right:8px;top:7px;z-index:4;padding:0 4px;background:#101818dc;border:1px solid #ffffff2b;border-radius:8px}.immersive :global(.scene-label){display:none}.immersive :global(.cameras button){font-size:10px;padding:6px 10px}.immersive :global(.surface){height:calc(100dvh - 98px);min-height:220px}.immersive :global(.pitch-hint){left:12px;top:12px;transform:none;font-size:9px;max-width:calc(100% - 280px)}.immersive .play-toolbar{padding-block:7px}.immersive .note{margin-top:7px}}
   @media(prefers-reduced-motion:reduce){.game *{scroll-behavior:auto}}
