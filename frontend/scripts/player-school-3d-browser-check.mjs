@@ -717,6 +717,80 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     });
   }
 
+  for(const viewport of viewports)await runCase(viewport.name+'-2d-gesture-parity',viewport,
+    {blockImport:true,definition:{...definition,tick_limit:150}},async app=>{
+      phase(app,'native fallback pointer gestures');
+      assert.equal(await openGame(app),'fallback');assert.equal(app.state.starts,1);
+      const svg=app.page.getByTestId('football-iq-field').getByRole('img',{name:'Θέσεις παικτών και μπάλας',exact:true});
+      await svg.scrollIntoViewIfNeeded();
+      const at=(x,y)=>svg.evaluate((node,[x,y])=>{
+        const point=new DOMPoint(x,y).matrixTransform(node.getScreenCTM());
+        return {x:point.x,y:point.y,hit:node.contains(document.elementFromPoint(point.x,point.y))};
+      },[x,y]);
+      const [grass,dragStart,dragEnd,defender,teammate]=await Promise.all([at(600,850),at(600,1100),at(800,1100),at(1000,650),at(800,1350)]);
+      assert.ok([grass,dragStart,dragEnd,defender,teammate].every(point=>point.hit),'Real pitch targets are visible and unobstructed');
+      assert.ok(Math.hypot(dragEnd.x-dragStart.x,dragEnd.y-dragStart.y)>8,'Drag travels more than eight CSS pixels');
+      const letterbox=await svg.evaluate(node=>{
+        const b=node.getBoundingClientRect(),m=node.getScreenCTM(),v=node.viewBox.baseVal;
+        const topLeft=new DOMPoint(v.x,v.y).matrixTransform(m);
+        const point=b.top+4<topLeft.y?{x:(b.left+b.right)/2,y:b.top+4}:{x:b.left+4,y:(b.top+b.bottom)/2};
+        const svgPoint=new DOMPoint(point.x,point.y).matrixTransform(m.inverse());
+        return {...point,hit:node.contains(document.elementFromPoint(point.x,point.y)),
+          outside:svgPoint.x<v.x||svgPoint.y<v.y||svgPoint.x>v.x+v.width||svgPoint.y>v.y+v.height};
+      });
+      assert.ok(letterbox.hit&&letterbox.outside,'Letterbox target is inside the SVG element but outside the pitch');
+      const point=({x,y})=>({id:1,x,y,radiusX:4,radiusY:4,force:1});
+      const click=p=>viewport.touch?app.page.touchscreen.tap(p.x,p.y):app.page.mouse.click(p.x,p.y);
+      const snapshot=async()=>({
+        tick:await tick(app),moving:await pitch(app).getAttribute('data-moving'),
+        held:await pitch(app).getAttribute('data-held'),starts:app.state.starts,
+        target:await app.page.getByTestId('football-iq-selected-target').getAttribute('data-target'),
+        run:app.state.run.run_id,submissions:app.state.submissions.length
+      });
+      const regressions=[];
+      async function reject(name,gesture){
+        const before=await snapshot();
+        await gesture();await advance(app,800);
+        const after=await snapshot();
+        if(JSON.stringify(before)!==JSON.stringify(after))regressions.push({name,before,after});
+        if(after.moving==='true')await advance(app,6000);
+        assert.equal(await pitch(app).getAttribute('data-moving'),'false','No prior movement can contaminate the next gesture');
+      }
+      await reject('defender center',()=>click(defender));
+      await reject('inside SVG letterbox',()=>click(letterbox));
+      if(viewport.touch){
+        await reject('touch drag and return',async()=>{
+          await touch(app,'touchStart',[point(dragStart)]);await touch(app,'touchMove',[point(dragEnd)]);
+          await touch(app,'touchMove',[point(dragStart)]);await touch(app,'touchEnd',[]);
+        });
+        await reject('touchcancel',async()=>{
+          await touch(app,'touchStart',[point(grass)]);await touch(app,'touchCancel',[]);
+        });
+      }else{
+        const outside=await svg.evaluate((node,y)=>{
+          const x=node.getBoundingClientRect().left-3;
+          return {x,y,valid:x>0&&!node.contains(document.elementFromPoint(x,y))};
+        },grass.y);
+        assert.ok(outside.valid,'Mouse press begins outside the SVG');
+        await reject('mouse up inside after an outside press',async()=>{
+          await app.page.mouse.move(outside.x,outside.y);await app.page.mouse.down();
+          await app.page.mouse.move(grass.x,grass.y);await app.page.mouse.up();
+        });
+        await reject('mouse drag and return',async()=>{
+          await app.page.mouse.move(dragStart.x,dragStart.y);await app.page.mouse.down();
+          await app.page.mouse.move(dragEnd.x,dragEnd.y);await app.page.mouse.move(dragStart.x,dragStart.y);
+          await app.page.mouse.up();
+        });
+      }
+      assert.deepEqual(regressions,[],'Rejected gestures must keep the same run, tick, target and movement');
+      phase(app,'ordinary ground and teammate still work');
+      await click(grass);await advance(app,500);await expectTick(app,3,'Valid ground input still moves');
+      assert.equal(await pitch(app).getAttribute('data-moving'),'false');
+      await click(teammate);await expectTick(app,4,'Valid teammate input still passes');
+      await advance(app,500);assert.ok(await tick(app)>4,'Legal ball-flight wait completes the selected pass');
+      assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
+    });
+
   for(const reason of ['expiry','navigation','role'])await runCase('phone-cancel-'+reason,viewports[0],
     {definition:{...controlsDefinition,tick_limit:100},expiresIn:reason==='expiry'?5000:600000,
       roles:reason==='role'?['player','parent']:['player']},async app=>{
