@@ -244,7 +244,15 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   }
   async function aim(app,point,{height=0,focus={x:450,y:850}}={}){
     const canvas=app.page.getByTestId('football-iq-canvas');
-    await canvas.scrollIntoViewIfNeeded();
+    await canvas.waitFor({state:'visible'});
+    if(app.viewport.touch)await canvas.scrollIntoViewIfNeeded();
+    else{
+      // The fixture clock is deliberately paused for exact 100ms command
+      // assertions. Playwright's stability wait can depend on animation frames
+      // that this clock is not advancing (notably after desktop focus/pause).
+      // Scroll synchronously without advancing the simulation or retrying input.
+      await canvas.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    }
     const rect=await canvas.boundingBox();assert.ok(rect);
     const mode=await scene(app).getAttribute('data-camera');
     const pose=footballCameraPose(mode,app.scenario,focus,rect.width/rect.height);
@@ -254,7 +262,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const world=scenarioToWorld(point,app.scenario),ndc=new Vector3(world.x,height,world.z).project(view);
     assert.ok(Math.abs(ndc.x)<.98&&Math.abs(ndc.y)<.98,'Input target is visible in the selected camera');
     const x=rect.x+(ndc.x+1)*rect.width/2,y=rect.y+(1-ndc.y)*rect.height/2;
-    assert.ok(y>=0&&y<app.viewport.height,'Input target is inside the viewport');
+    assert.ok(x>=0&&x<app.viewport.width&&y>=0&&y<app.viewport.height,'Input target is inside the viewport');
+    const hit=await canvas.evaluate((node,point)=>{
+      const target=document.elementFromPoint(point.x,point.y);
+      return {onCanvas:target===node,tag:target?.tagName,testid:target?.getAttribute('data-testid')};
+    },{x,y});
+    assert.ok(hit.onCanvas,'The projected input must hit the real unobstructed canvas: '+JSON.stringify(hit));
     if(app.viewport.touch)await app.page.touchscreen.tap(x,y);else await app.page.mouse.click(x,y);
   }
   async function startMovement(app,target,options){
