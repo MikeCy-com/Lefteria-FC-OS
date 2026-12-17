@@ -1,4 +1,5 @@
 import type {PassingFrame,Point} from './football-iq-engine.ts';
+import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 
 /** Cameras are presentation preferences, never part of a submitted attempt. */
 export type FootballCamera='broadcast'|'tactical'|'follow'|'player';
@@ -13,6 +14,7 @@ export type FootballSceneOptions={
   onFailure:(reason:FootballSceneFailure)=>void;
   onViewBasis?:(basis:FootballViewBasis)=>void;
   reducedMotion?:boolean;
+  quality?:FootballGraphicsQuality;
 };
 export interface FootballScene {
   updateFrame(frame:PassingFrame):void;
@@ -21,5 +23,6 @@ export interface FootballScene {
   setPaused(paused:boolean):void;
   setInteractive(enabled:boolean):void;
   resize():void;
+  setQuality(quality:FootballGraphicsQuality):void;
   dispose():void;
 }
