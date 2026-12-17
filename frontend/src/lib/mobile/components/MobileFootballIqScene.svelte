@@ -31,6 +31,13 @@
   }
   function chooseCamera(mode:FootballCamera){if(camera!==mode){camera=mode;onCameraChange();}}
   function fieldKey(event:KeyboardEvent){if(renderState!=='loading')onKeyDown(event);}
+  function focusMouseField(event:PointerEvent){
+    // Do not steal a touch controller's focus or change pointer capture.
+    if(event.pointerType==='mouse'&&event.button===0&&
+      (event.target===canvas||event.target instanceof SVGElement&&event.target.closest('.fallback-pitch'))){
+      (event.currentTarget as HTMLElement).focus({preventScroll:true});
+    }
+  }
   function leaveField(event:FocusEvent){
     const target=event.relatedTarget;
     if(target===event.currentTarget||target instanceof HTMLElement&&target.dataset.testid==='football-iq-stick'&&
@@ -84,7 +91,7 @@
     </div>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
-  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} data-testid="football-iq-field">
+  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
     {#if renderState==='fallback'}
       <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerup={fallbackPick}>
         <defs><pattern id="fallback-grass" width={scenario.width/8} height={scenario.height} patternUnits="userSpaceOnUse"><rect width={scenario.width/16} height={scenario.height} fill="white" opacity=".04"/></pattern></defs>
