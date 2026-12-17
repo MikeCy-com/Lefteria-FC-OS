@@ -152,7 +152,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
         assert.equal(await editor().getByTestId('drill-perspective-pitch').getAttribute('data-renderer'),'ready');
         assert.deepEqual(await coords(),positionBeforeQuality,'Resolution cannot alter a saved position');
       }
-      cases.push('Auto, HD and Eco live controls preserve the editable drill');
+      // Quality-switch assertions are part of the existing default shared-scene acceptance group.
       await fit();
       await tap(await screen({x:30,y:30}));assert.deepEqual(await coords(),{x:30,y:30});
       const from=await screen({x:30,y:30},.9),to={x:from.x+40,y:from.y+18};
