@@ -52,7 +52,12 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     const colour=r.imageMap('/football/pitch/grass_ground_diff_1k.jpg',base.canvas);
     const normal=r.imageMap('/football/pitch/grass_ground_nor_gl_1k.jpg',flat.canvas,false);
     for(const map of [colour,normal]){map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set((width+1.6)/4,(depth+1.6)/4);}
-    const grass=r.standard('#ffffff',{map:colour,normalMap:normal,normalScale:new THREE.Vector2(.36,.36),roughness:.98});
+    // A rough, fiber-like surface catches only subdued glancing highlights.
+    // Keep photographic albedo/normal maps and offline procedural fallbacks.
+    const grass=r.material(new THREE.MeshPhysicalMaterial({
+      color:'#ffffff',map:colour,normalMap:normal,normalScale:new THREE.Vector2(.44,.44),
+      roughness:.96,metalness:0,sheen:.08,sheenColor:new THREE.Color('#a4b88e'),sheenRoughness:1
+    }));
     // Colour comes from photographed short turf; the mowing direction and wear
     // are in world metres, so they do not stretch with camera or device size.
     grass.onBeforeCompile=shader=>{
@@ -64,13 +69,15 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         #ifdef USE_MAP
           float turfLight=mix(.12,dot(sampledDiffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),.55);
-          float mowing=mix(0.86,1.11,smoothstep(-0.15,0.15,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
+          float mowing=mix(0.92,1.06,smoothstep(-0.25,0.25,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
           float goalWear=exp(-pow((abs(vFootballGround.x)-pitchWidth*.41)/1.9,2.0)-pow(vFootballGround.z/(pitchDepth*.13),2.0));
           vec3 healthy=vec3(turfLight*.42,turfLight*1.05,turfLight*.26);
-          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.08+goalWear*.27)*mowing;
+          // Preserve enough of the actual scanned blades and micro-contrast.
+          // The old 8% source mix flattened nearly all photographic detail.
+          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.28+goalWear*.15)*mowing;
         #endif`);
     };
-    grass.customProgramCacheKey=()=>`academy-turf-v3-${width}-${depth}`;
+    grass.customProgramCacheKey=()=>`academy-turf-v4-${width}-${depth}`;
     const surrounding=r.mesh(r.geometry(new THREE.PlaneGeometry(width+60,depth+60)),r.paint('#52663c',1),scene);
     surrounding.rotation.x=-Math.PI/2;surrounding.position.y=-.018;surrounding.receiveShadow=true;
     const field=r.mesh(r.geometry(new THREE.PlaneGeometry(width+1.6,depth+1.6)),grass,scene);
