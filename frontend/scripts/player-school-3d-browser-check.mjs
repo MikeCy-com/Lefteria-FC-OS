@@ -181,8 +181,35 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await app.page.waitForFunction(()=>['ready','fallback'].includes(document.querySelector('[data-testid="football-iq-scene"]')?.getAttribute('data-renderer')));
     return await scene(app).getAttribute('data-renderer');
   }
+  // Desktop uses a frozen fixture clock and the app's fixed shell header.
+  // A control can be inside the viewport yet covered by that header after
+  // aiming at the canvas. Scroll it into a genuinely clickable position,
+  // then use native mouse input (never force a click or dispatch a DOM event).
+  async function clickSchoolControl(app,control){
+    if(app.viewport.touch){await control.click();return;}
+    await control.waitFor({state:'visible'});
+    assert.ok(await control.isEnabled(),'School control must be enabled');
+    const hit=await control.evaluate(node=>{
+      function measure(){
+        const rect=node.getBoundingClientRect();
+        const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+        const target=document.elementFromPoint(x,y);
+        return {x,y,inside:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,
+          reachable:!!target&&node.contains(target),obstruction:target?.tagName,
+          id:node.getAttribute('data-testid')??node.getAttribute('aria-label')};
+      }
+      let result=measure();
+      if(!result.inside||!result.reachable){
+        node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        result=measure();
+      }
+      return result;
+    });
+    assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(hit));
+    await app.page.mouse.click(hit.x,hit.y);
+  }
   async function camera(app,mode){
-    await app.page.getByTestId('football-iq-camera-'+mode).click();
+    await clickSchoolControl(app,app.page.getByTestId('football-iq-camera-'+mode));
     assert.equal(await scene(app).getAttribute('data-camera'),mode);
     assert.equal(await app.page.getByTestId('football-iq-camera-'+mode).getAttribute('aria-pressed'),'true');
     await advance(app,16);
@@ -279,11 +306,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   async function pauseClearsDestination(app,target,focus){
     await startMovement(app,target,{focus});
     const stoppedAt=await tick(app);
-    await app.page.getByTestId('football-iq-toggle-pause').click();
+    await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));
     assert.equal(await pitch(app).getAttribute('data-paused'),'true');
     assert.equal(await pitch(app).getAttribute('data-moving'),'false');
     await advance(app,1000);await expectTick(app,stoppedAt,'Pause cancels the destination and pending tick');
-    await app.page.getByTestId('football-iq-toggle-pause').click();
+    await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));
     await advance(app,99);await expectTick(app,stoppedAt,'Resume does not catch up time');
     await advance(app,401);await expectTick(app,stoppedAt,'Resume never restarts the discarded destination');
   }
@@ -370,24 +397,24 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await advance(app,500);await expectTick(app,7,'The existing ball-flight wait completes the selected pass');
     assert.equal(await pitch(app).getAttribute('data-moving'),'false','Passing never resumes an old destination');
     const assist=app.page.getByTestId('football-iq-assisted-controls');
-    await assist.locator('summary').click();
-    await app.page.getByRole('button',{name:'Περιγραφή γηπέδου',exact:true}).click();
+    await clickSchoolControl(app,assist.locator('summary'));
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Περιγραφή γηπέδου',exact:true}));
     assert.match(await app.page.getByTestId('football-iq-field-description').textContent(),/Μπάλα:\s*Συμπαίκτης 4/);
     for(let expected=8;expected<=app.scenario.tick_limit;expected++){
-      await app.page.getByRole('button',{name:'Αναμονή',exact:true}).click();await expectTick(app,expected);await advance(app,100);
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Αναμονή',exact:true}));await expectTick(app,expected);await advance(app,100);
     }
     assert.equal(app.state.submissions.length,0,'A finished run never submits itself');
-    await app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}).click();
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}));
     await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
     assert.equal(await app.page.getByTestId('football-iq-review-open').count(),0,'Mismatched receipt cannot unlock success/review');
-    await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).click();
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}));
     await app.page.getByTestId('football-iq-review-open').waitFor();
     assert.equal(app.state.submissions.length,2);assert.deepEqual(app.state.submissions[0],app.state.submissions[1],'Retry reuses the exact command stream');
     assert.deepEqual(app.state.submissions[0].commands.slice(0,7),[
       ...Array.from({length:5},(_,i)=>({tick:i+1,action:'move',x:1,y:0,target:0})),
       {tick:6,action:'pass',x:0,y:0,target:4},{tick:7,action:'wait',x:0,y:0,target:0}
     ],'Touch/click controls submit the existing cardinal Rule V1 commands only');
-    const oldCanvas=await canvasHandle(app);await app.page.getByTestId('football-iq-review-open').click();
+    const oldCanvas=await canvasHandle(app);await clickSchoolControl(app,app.page.getByTestId('football-iq-review-open'));
     await app.page.getByTestId('football-iq-review').waitFor();await disposed(oldCanvas);
     assert.equal(app.state.starts,1,'Review/receipt retry never creates another attempt');
     await capture(app,viewport.name+'-verified-review');
