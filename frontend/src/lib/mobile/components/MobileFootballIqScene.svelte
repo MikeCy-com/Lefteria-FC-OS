@@ -19,6 +19,7 @@
   let camera=$state<FootballCamera>('broadcast');
   let graphicsQuality=$state<FootballGraphicsQuality>('auto');
   let alive=false;
+  let fallbackGesture:{svg:SVGSVGElement;id:number;x:number;y:number;dragged:boolean}|null=null;
   const cameraChoices:{id:FootballCamera;label:string;short:string}[]=[
     {id:'broadcast',label:'Τηλεοπτική κάμερα',short:'TV'},
     {id:'tactical',label:'Τακτική κάμερα',short:'Γήπεδο'},
@@ -51,18 +52,53 @@
     onFocusLeave();
   }
   function pick(value:FootballPick){if(alive&&interactive&&!paused)onPick(value);}
-  function fallbackPick(event:PointerEvent){
-    if(!interactive||paused||!event.isPrimary||event.button!==0)return;
-    const svg=event.currentTarget as SVGSVGElement;
+  function fallbackPoint(svg:SVGSVGElement,x:number,y:number){
     const matrix=svg.getScreenCTM();
-    if(!matrix)return;
-    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-    const nearby=frame.actors.filter(a=>scenario.actors.some(s=>s.id===a.id&&s.attacker)&&a.id!==frame.carrier)
+    if(!matrix)return null;
+    const point=new DOMPoint(x,y).matrixTransform(matrix.inverse());
+    if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||
+      point.x<0||point.y<0||point.x>scenario.width||point.y>scenario.height)return null;
+    return {x:point.x,y:point.y};
+  }
+  function clearFallbackGesture(){
+    const active=fallbackGesture;
+    if(!active)return;
+    fallbackGesture=null;
+    if(active.svg.hasPointerCapture(active.id))active.svg.releasePointerCapture(active.id);
+  }
+  function beginFallbackGesture(event:PointerEvent){
+    if(!alive||!interactive||paused||!event.isPrimary||event.button!==0||fallbackGesture)return;
+    const svg=event.currentTarget as SVGSVGElement;
+    if(!fallbackPoint(svg,event.clientX,event.clientY))return;
+    try{svg.setPointerCapture(event.pointerId);}catch{return;}
+    fallbackGesture={svg,id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false};
+  }
+  function trackFallbackGesture(event:PointerEvent){
+    const active=fallbackGesture;
+    if(active?.id===event.pointerId&&Math.hypot(event.clientX-active.x,event.clientY-active.y)>8)active.dragged=true;
+  }
+  function cancelFallbackGesture(event:PointerEvent){
+    if(fallbackGesture?.id===event.pointerId)clearFallbackGesture();
+  }
+  function fallbackPick(event:PointerEvent){
+    const active=fallbackGesture;
+    if(!active||active.id!==event.pointerId)return;
+    const dragged=active.dragged||Math.hypot(event.clientX-active.x,event.clientY-active.y)>8;
+    clearFallbackGesture();
+    if(dragged||!event.isPrimary||event.button!==0||!interactive||paused)return;
+    const point=fallbackPoint(active.svg,event.clientX,event.clientY);
+    if(!point)return;
+    // Like 3D, a defender is a player hit, not a click on the grass.
+    // The existing controller decides which player hits can become passes.
+    const nearby=frame.actors.filter(a=>a.id!==frame.carrier)
       .map(a=>({id:a.id,distance:Math.hypot(a.position.x-point.x,a.position.y-point.y)}))
       .sort((a,b)=>a.distance-b.distance)[0];
     if(nearby&&nearby.distance<markerSize*1.35)pick({kind:'player',id:nearby.id});
-    else pick({kind:'ground',point:{x:point.x,y:point.y}});
+    else pick({kind:'ground',point});
   }
+  $effect(()=>{
+    if(renderState!=='fallback'||paused||!interactive)clearFallbackGesture();
+  });
   $effect(()=>{
     const current=frame,held=paused,enabled=interactive,mode=camera,quality=graphicsQuality,ready=renderState,target=selectedTarget;
     if(ready!=='ready'||!scene)return;
@@ -83,7 +119,7 @@
         scene=view;renderState='ready';
       }catch{unavailable();}
     }).catch(unavailable);
-    return()=>{alive=false;scene?.dispose();scene=null;};
+    return()=>{alive=false;clearFallbackGesture();scene?.dispose();scene=null;};
   });
 </script>
 
@@ -108,7 +144,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
   <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
     {#if renderState==='fallback'}
-      <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerup={fallbackPick}>
+      <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerdown={beginFallbackGesture} onpointermove={trackFallbackGesture}
+        onpointerup={fallbackPick} onpointercancel={cancelFallbackGesture} onlostpointercapture={cancelFallbackGesture}>
         <defs><pattern id="fallback-grass" width={scenario.width/8} height={scenario.height} patternUnits="userSpaceOnUse"><rect width={scenario.width/16} height={scenario.height} fill="white" opacity=".04"/></pattern></defs>
         <rect width={scenario.width} height={scenario.height} fill="#236542"/>
         <rect width={scenario.width} height={scenario.height} fill="url(#fallback-grass)"/>
