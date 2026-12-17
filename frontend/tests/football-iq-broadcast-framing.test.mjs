@@ -45,15 +45,16 @@ function verify(result,input){
 }
 
 test('near receiver and in-flight ball fit without changing the existing broadcast basis',()=>{
-  const input={...base,receiver:{x:800,y:1350},flightBall:{position:{x:680,y:1100},heightMeters:.65}};
+  const input={...base,receiver:{x:800,y:1350}};
   const result=solveBroadcastFraming(input);
   verify(result,input);assert.equal(result.receiver,'visible');
   const primary=solveBroadcastFraming({...input,receiver:undefined});
   const receiverCentre=new Vector3(-4,.7,5.5);
   assert.ok(vector(result.pose.target).distanceTo(vector(primary.pose.target).lerp(receiverCentre,.35))<1e-12,
     'Keep the preferred .35 composition when it already fits');
-  const flightOnly={...input,carrier:undefined};
-  verify(solveBroadcastFraming(flightOnly),flightOnly);
+  const flightOnly={...input,carrier:undefined,flightBall:{position:{x:680,y:1100},heightMeters:.65}};
+  const flightResult=solveBroadcastFraming(flightOnly);
+  verify(flightResult,flightOnly);assert.equal(flightResult.receiver,'visible');
 });
 
 test('bounded centre search recovers the portrait shared shot skipped by a 35% target',()=>{
@@ -106,7 +107,7 @@ test('bounded centre search recovers the portrait shared shot skipped by a 35% t
 
 test('far portrait receiver cannot push the camera beyond budget or reframe the primary shot',()=>{
   const input={pitch:{width:6000,height:4000},aspect:334/650,distanceBudgetMeters:32,carrier:{x:100,y:100},
-    flightBall:{position:{x:235,y:170},heightMeters:.35},receiver:{x:5900,y:3900}};
+    receiver:{x:5900,y:3900}};
   const result=solveBroadcastFraming(input),primaryOnly=solveBroadcastFraming({...input,receiver:undefined});
   verify(result,input);assert.equal(result.receiver,'offscreen');
   assert.deepEqual(result,{...primaryOnly,receiver:'offscreen'});
@@ -123,7 +124,7 @@ test('primary fit accepts the exact metre budget but not the next smaller float'
   verify(result,edge);assert.ok(result.distanceMeters<=cap);
   assert.ok(cap-result.distanceMeters<1e-12,'The exact limit is accepted despite pose rounding');
   assert.deepEqual(solveBroadcastFraming({...base,distanceBudgetMeters:below}),tooSmall);
-  const unfitFlight=solveBroadcastFraming({...base,aspect:.2,distanceBudgetMeters:5,
+  const unfitFlight=solveBroadcastFraming({...base,carrier:undefined,aspect:.2,distanceBudgetMeters:.001,
     flightBall:{position:{x:2300,y:1550},heightMeters:1.5}});
   assert.equal(unfitFlight.kind,'primary-unfit');assert.equal('pose' in unfitFlight,false);
 });
@@ -143,8 +144,22 @@ test('invalid inputs never yield a pose or replace the legacy camera implicitly'
   for(const change of [{aspect:0},{aspect:NaN},{aspect:Infinity},{distanceBudgetMeters:0},
     {distanceBudgetMeters:Infinity},{carrier:undefined},{carrier:{x:-1,y:0}},
     {receiver:{x:0,y:1601}},{pitch:{width:0,height:1500}},{pitch:{width:6001,height:4000}},
-    {flightBall:{position:{x:1,y:1},heightMeters:-1}},{flightBall:{position:{x:NaN,y:1},heightMeters:1}}]){
+    {carrier:undefined,flightBall:{position:{x:1,y:1},heightMeters:-1}},
+    {carrier:undefined,flightBall:{position:{x:NaN,y:1},heightMeters:1}},
+    {carrier:undefined,flightBall:{position:null,heightMeters:1}}]){
     assert.deepEqual(solveBroadcastFraming({...base,...change}),{kind:'invalid'});
+  }
+});
+
+test('exactly one primary anchor is required, including at the dual-anchor portrait counterexample',()=>{
+  const geometry={pitch:{width:6000,height:4000},aspect:334/514,distanceBudgetMeters:32};
+  const carrier={x:4000,y:1500},flightBall={position:{x:2500,y:1500},heightMeters:.116};
+  for(const subjects of [{carrier,flightBall},{},{carrier:null,flightBall},{carrier,flightBall:null}]){
+    assert.deepEqual(solveBroadcastFraming({...geometry,...subjects}),{kind:'invalid'});
+  }
+  for(const subjects of [{carrier},{flightBall},{carrier,flightBall:undefined},{carrier:undefined,flightBall}]){
+    const input={...geometry,...subjects};
+    verify(solveBroadcastFraming(input),input);
   }
 });
 
@@ -179,13 +194,19 @@ test('framing is deterministic and neither mutates frames nor canonical replay',
   ];
   const original=structuredClone({scenario,commands}),before=replayPassing(scenario,commands);
   assert.equal(before.finished,true);assert.equal(before.evidence[0].outcome,'received');
+  const phases=[];
+  const geometry={pitch,aspect:base.aspect,distanceBudgetMeters:base.distanceBudgetMeters};
   for(const frame of before.frames){
-    const actor=frame.actors.find(a=>a.id===frame.carrier);
-    const input={...base,carrier:actor?.position,flightBall:actor?undefined:{position:frame.ball,heightMeters:.45},
-      receiver:frame.actors.find(a=>a.id===4).position};
+    const phase=frame.carrier;
+    if(!phases.length||phases.at(-1)!==phase)phases.push(phase);
+    const actor=frame.actors.find(a=>a.id===phase);
+    if(phase!==null)assert.ok(actor,'Canonical possession has a known player');
+    const primary=actor?{carrier:actor.position}:{flightBall:{position:frame.ball,heightMeters:.45}};
+    const input={...geometry,...primary,receiver:frame.actors.find(a=>a.id===4).position};
     const copy=structuredClone(input),result=solveBroadcastFraming(input);
     assert.deepEqual(solveBroadcastFraming(input),result);assert.deepEqual(input,copy);
     verify(result,input);
   }
+  assert.deepEqual(phases,[1,null,4],'Canonical pass releases the old carrier before receipt');
   assert.deepEqual({scenario,commands},original);assert.deepEqual(replayPassing(scenario,commands),before);
 });

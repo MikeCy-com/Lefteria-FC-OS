@@ -6,8 +6,8 @@ type Pitch={width:number;height:number};
 type Ball={position:Point;heightMeters:number};
 export type BroadcastFramingInput={
   pitch:Pitch;aspect:number;distanceBudgetMeters:number;
-  carrier?:Point;flightBall?:Ball;receiver?:Point;
-};
+  receiver?:Point;
+}&({carrier:Point;flightBall?:never}|{carrier?:never;flightBall:Ball});
 export type BroadcastFramingResult={kind:'invalid'}|
   {kind:'primary-unfit';requiredDistanceMeters:number}|
   {kind:'framed';pose:FootballCameraPose;distanceMeters:number;receiver:'absent'|'visible'|'offscreen'};
@@ -44,15 +44,20 @@ const playerEnvelope=(p:WorldPoint)=>envelope(p,.3,0,1.8);
  * Pure projection geometry for a future broadcast view; no runtime caller.
  * Keep the existing broadcast direction and FOV. The caller supplies an
  * absolute distance budget in metres, independent of the legacy camera fit.
+ * Supply exactly one primary anchor: carrier in possession or ball in flight.
+ * Omission and undefined mean absent; null and dual anchors are invalid.
  * A shared target may move only along the primary-to-receiver centre segment;
  * this is not a search over arbitrary camera positions.
  */
 export function solveBroadcastFraming(input:BroadcastFramingInput):BroadcastFramingResult{
   const {pitch,aspect,distanceBudgetMeters:budget,carrier,flightBall,receiver}=input;
+  if(carrier===null||flightBall===null||(carrier===undefined)===(flightBall===undefined)){
+    return {kind:'invalid'};
+  }
   const anchor=carrier??flightBall?.position;
   if(!legalPitch(pitch)||!positive(aspect)||!positive(budget)||
     !anchor||!inPitch(anchor,pitch)||(receiver&&!inPitch(receiver,pitch))||
-    (flightBall&&(!inPitch(flightBall.position,pitch)||!Number.isFinite(flightBall.heightMeters)||flightBall.heightMeters<0))){
+    (flightBall&&(!Number.isFinite(flightBall.heightMeters)||flightBall.heightMeters<0))){
     return {kind:'invalid'};
   }
 
@@ -67,13 +72,10 @@ export function solveBroadcastFraming(input:BroadcastFramingInput):BroadcastFram
     const v=sub(point,target),along=dot(v,back);
     return along+Math.max(MIN_DEPTH_METERS,Math.abs(dot(v,right))/halfHorizontal,Math.abs(dot(v,up))/halfVertical);
   }));
-  const ball=flightBall?world(flightBall.position,flightBall.heightMeters,pitch):null;
-  const player=carrier?world(carrier,.7,pitch):null;
-  const primaryPoints=[
-    ...(player?playerEnvelope(player):[]),
-    ...(ball?envelope(ball,.12,Math.max(0,ball.y-.12),ball.y+.12):[])
-  ];
-  const centre=player&&ball?mix(player,ball,.35):world(anchor,.7,pitch);
+  const centre=world(anchor,.7,pitch);
+  const primaryPoints=flightBall
+    ?envelope(centre,.12,Math.max(0,flightBall.heightMeters-.12),flightBall.heightMeters+.12)
+    :playerEnvelope(centre);
   const minimum=required(centre,primaryPoints);
   if(!Number.isFinite(minimum))return {kind:'invalid'};
   if(minimum>budget)return {kind:'primary-unfit',requiredDistanceMeters:minimum};
