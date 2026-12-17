@@ -615,6 +615,108 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await advance(app,500);await expectTick(app,1,'Import fallback has no automatic countdown');
   });
 
+  for(const viewport of [viewports[1],{name:'short-desktop',width:1024,height:600,touch:false}]){
+    const keyboardPause=viewport.name==='short-desktop';
+    await runCase(viewport.name+'-2d-fallback-'+(keyboardPause?'keyboard':'mouse'),viewport,{blockImport:true},async app=>{
+      phase(app,'native desktop controls on the 2D pitch');
+      assert.equal(await openGame(app),'fallback');assert.equal(app.state.blockedImports,1);
+      const field=app.page.getByTestId('football-iq-field'),pause=app.page.getByTestId('football-iq-toggle-pause');
+      const svg=field.getByRole('img',{name:'Θέσεις παικτών και μπάλας',exact:true});
+      const assist=app.page.getByTestId('football-iq-assisted-controls');
+      assert.equal(await pitch(app).getAttribute('data-input-mode'),'keyboard-mouse');
+      assert.equal(await assist.getAttribute('open'),null,'Desktop fallback does not open assistance automatically');
+      for(const id of ['football-iq-stick','football-iq-pass','football-iq-target-next']){
+        assert.equal(await app.page.getByTestId(id).count(),0,id+' must stay absent in the desktop fallback');
+      }
+      const locateGround=()=>svg.evaluate(node=>{
+        const point=new DOMPoint(600,850).matrixTransform(node.getScreenCTM());
+        return {x:point.x,y:point.y,hit:node.contains(document.elementFromPoint(point.x,point.y))};
+      });
+      let ground=await locateGround();
+      if(!ground.hit&&ground.y>=viewport.height){
+        await app.page.mouse.move(viewport.width/2,viewport.height/2);
+        await app.page.mouse.wheel(0,Math.ceil(ground.y-viewport.height*.75));
+        await app.page.waitForFunction(()=>{
+          const node=document.querySelector('[aria-label="Θέσεις παικτών και μπάλας"]');
+          const point=new DOMPoint(600,850).matrixTransform(node.getScreenCTM());
+          return node.contains(document.elementFromPoint(point.x,point.y));
+        });
+        ground=await locateGround();
+      }
+      assert.equal(ground.hit,true,'Native pointer reaches the SVG without recentering a control');
+      await app.page.mouse.click(ground.x,ground.y);await advance(app,500);
+      await expectTick(app,3,'SVG click moves to the selected ground point');
+      assert.equal(await field.evaluate(node=>document.activeElement===node),true);
+      await app.page.keyboard.down('d');await advance(app,100);
+      assert.equal(await pitch(app).getAttribute('data-held'),'keyboard');
+      assert.ok(await tick(app)>3,'Holding D steers before pause');
+
+      phase(app,'pause without programmatic recentering');
+      if(keyboardPause){
+        for(let i=0;i<8;i++){
+          if(await pause.evaluate(node=>document.activeElement===node))break;
+          await app.page.keyboard.press('Shift+Tab');
+        }
+        assert.equal(await pause.evaluate(node=>document.activeElement===node),true,'Native Shift+Tab reaches Pause');
+        await app.page.keyboard.press('Enter');
+      }else{
+        const hit=await pause.evaluate(node=>{
+          const rect=node.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+          return {x,y,reachable:node.contains(document.elementFromPoint(x,y))};
+        });
+        assert.ok(hit.reachable,'Pause must receive the native pointer without test recentering');
+        await app.page.mouse.click(hit.x,hit.y);
+      }
+      const stopped=await tick(app);
+      assert.equal(await pitch(app).getAttribute('data-paused'),'true');
+      assert.equal(await pitch(app).getAttribute('data-held'),'none');
+      await advance(app,500);await expectTick(app,stopped,'No commands while paused and D remains physically held');
+      if(keyboardPause)await app.page.keyboard.press('Enter');
+      else{
+        const box=await pause.boundingBox();assert.ok(box);
+        await app.page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      }
+      assert.equal(await pitch(app).getAttribute('data-paused'),'false');
+      await advance(app,500);await expectTick(app,stopped,'Resume does not replay a held key or an old destination');
+      await app.page.keyboard.up('d');
+
+      phase(app,'deliberate keyboard pass and same-run receipt');
+      await field.focus();
+      const selected=app.page.getByTestId('football-iq-selected-target'),target=4;
+      for(let i=0;i<3;i++){
+        await app.page.keyboard.press('e');
+        if(await selected.getAttribute('data-target')===String(target))break;
+      }
+      assert.equal(await selected.getAttribute('data-target'),String(target),'E selects the known open teammate');
+      await app.page.keyboard.press('Space');await expectTick(app,stopped+1,'Space issues one pass');
+      await advance(app,1000);
+      assert.equal(await pitch(app).getAttribute('data-moving'),'false');
+      const afterFlight=await tick(app);
+      await advance(app,500);await expectTick(app,afterFlight,'Only ball flight can add automatic waits');
+      if(afterFlight<app.scenario.tick_limit){
+        await clickSchoolControl(app,assist.locator('summary'));
+        for(let expected=afterFlight+1;expected<=app.scenario.tick_limit;expected++){
+          await clickSchoolControl(app,app.page.getByRole('button',{name:'Αναμονή',exact:true}));
+          await expectTick(app,expected);await advance(app,100);
+        }
+      }
+      assert.equal(app.state.submissions.length,0);
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}));
+      await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
+      assert.equal(await app.page.getByTestId('football-iq-review-open').count(),0);
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}));
+      await app.page.getByTestId('football-iq-review-open').waitFor();
+      assert.equal(app.state.starts,1);
+      assert.equal(app.state.submissions.length,2);
+      const [first,retry]=app.state.submissions;
+      assert.deepEqual(retry,first,'Retry keeps the same run and exact command trace');
+      assert.deepEqual(first.commands.slice(0,stopped),Array.from({length:stopped},(_,i)=>({tick:i+1,action:'move',x:1,y:0,target:0})));
+      assert.deepEqual(first.commands[stopped],{tick:stopped+1,action:'pass',x:0,y:0,target});
+      assert.ok(first.commands.slice(stopped+1).every(command=>command.action==='wait'));
+      assert.deepEqual(replayPassing(app.scenario,first.commands).evidence.map(pass=>pass.outcome),['received']);
+    });
+  }
+
   for(const reason of ['expiry','navigation','role'])await runCase('phone-cancel-'+reason,viewports[0],
     {definition:{...controlsDefinition,tick_limit:100},expiresIn:reason==='expiry'?5000:600000,
       roles:reason==='role'?['player','parent']:['player']},async app=>{
