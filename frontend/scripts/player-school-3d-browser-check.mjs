@@ -791,6 +791,82 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
     });
 
+  await runCase('desktop-live-context-loss-held-key',viewports[1],{},async app=>{
+    phase(app,'live 3D movement before losing the context');
+    assert.equal(await openGame(app),'ready');
+    await camera(app,'tactical');
+    const field=app.page.getByTestId('football-iq-field');
+    const active=()=>field.evaluate(node=>document.activeElement===node);
+    const selected=app.page.getByTestId('football-iq-selected-target');
+    const run=app.state.run.run_id,canvas=await canvasHandle(app);
+    await field.focus();assert.equal(await active(),true);
+    await app.page.keyboard.down('d');await advance(app,16);
+    await expectTick(app,1,'Native D produces a first move while 3D is active');
+    assert.equal(await pitch(app).getAttribute('data-held'),'keyboard');
+    assert.equal(await active(),true);
+    const targetBefore=await selected.getAttribute('data-target');
+
+    phase(app,'genuine context loss with the key still down');
+    const requested=await canvas.evaluate(node=>{
+      const context=node.getContext('webgl2');
+      const extension=context?.getExtension('WEBGL_lose_context');
+      if(!context||context.isContextLost()||!extension)return false;
+      extension.loseContext();return true;
+    });
+    assert.equal(requested,true,'A running WebGL2 context is genuinely lost');
+    await app.page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-scene"]')?.getAttribute('data-renderer')==='fallback');
+    await disposed(canvas);
+    assert.equal(await active(),true,'The same pitch retains focus without test repair');
+    assert.equal(await pitch(app).getAttribute('data-held'),'none');
+    assert.equal(await pitch(app).getAttribute('data-moving'),'false');
+    assert.equal(await pitch(app).getAttribute('data-input-mode'),'keyboard-mouse');
+    assert.equal(await selected.getAttribute('data-target'),targetBefore);
+    await expectTick(app,1,'Fallback does not append a command during the transition');
+    await advance(app,600);await expectTick(app,1,'The physically held key does not restart movement in fallback');
+    assert.equal(app.state.starts,1);assert.equal(app.state.run.run_id,run);
+    assert.equal(app.state.submissions.length,0);
+
+    phase(app,'fresh input, deliberate pass and unchanged receipt retry');
+    await app.page.keyboard.up('d');await advance(app,300);
+    await expectTick(app,1,'Releasing the old key is not a new command');
+    await app.page.keyboard.down('d');await advance(app,16);
+    await expectTick(app,2,'A fresh keypress moves in the same attempt');
+    await app.page.keyboard.up('d');await advance(app,200);
+    await expectTick(app,2);
+    for(let i=0;i<3;i++){
+      await app.page.keyboard.press('e');
+      if(await selected.getAttribute('data-target')==='4')break;
+    }
+    assert.equal(await selected.getAttribute('data-target'),'4');
+    await app.page.keyboard.press('Space');await expectTick(app,3,'A new deliberate pass is the next command');
+    await advance(app,700);
+    const afterFlight=await tick(app);
+    assert.ok(afterFlight>3,'Ball flight produces only its existing wait commands');
+    await advance(app,400);await expectTick(app,afterFlight,'There is no automatic command after reception');
+    const assist=app.page.getByTestId('football-iq-assisted-controls');
+    assert.equal(await assist.getAttribute('open'),null,'Desktop should not automatically open assistance after context loss');
+    await clickSchoolControl(app,assist.locator('summary'));
+    for(let expected=afterFlight+1;expected<=app.scenario.tick_limit;expected++){
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Αναμονή',exact:true}));
+      await expectTick(app,expected);await advance(app,100);
+    }
+    assert.equal(app.state.submissions.length,0);
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}));
+    await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
+    assert.equal(await app.page.getByTestId('football-iq-review-open').count(),0);
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}));
+    await app.page.getByTestId('football-iq-review-open').waitFor();
+    assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,2);
+    const [first,retry]=app.state.submissions;
+    assert.equal(first.run_id,run);assert.deepEqual(retry,first);
+    assert.deepEqual(first.commands,[
+      {tick:1,action:'move',x:1,y:0,target:0},{tick:2,action:'move',x:1,y:0,target:0},
+      {tick:3,action:'pass',x:0,y:0,target:4},
+      ...Array.from({length:app.scenario.tick_limit-3},(_,i)=>({tick:i+4,action:'wait',x:0,y:0,target:0}))
+    ]);
+    assert.deepEqual(replayPassing(app.scenario,first.commands).evidence.map(pass=>pass.outcome),['received']);
+  });
+
   for(const reason of ['expiry','navigation','role'])await runCase('phone-cancel-'+reason,viewports[0],
     {definition:{...controlsDefinition,tick_limit:100},expiresIn:reason==='expiry'?5000:600000,
       roles:reason==='role'?['player','parent']:['player']},async app=>{
