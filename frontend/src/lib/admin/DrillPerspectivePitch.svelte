@@ -3,6 +3,7 @@
   import type {ObjectKind,Position} from './drill-animation.ts';
   import type {TacticalCamera} from './drill-perspective.ts';
   import type {DrillScene,DrillSceneState} from './drill-scene.ts';
+  import {parseFootballGraphicsQuality,readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../football/graphics-quality.ts';
   let {positions,objects,camera,selected=0,editable=false,playing=false,focused=false,zoom=1,frameIndex=0,nextPositions,
     onselect,onposition,onfallback}:{
     positions:Position[];objects:ObjectKind[];camera:TacticalCamera;selected?:number;editable?:boolean;playing?:boolean;
@@ -11,8 +12,14 @@
   }=$props();
   let canvas:HTMLCanvasElement,surface:HTMLDivElement,scene:DrillScene|null=null;
   let status=$state<'loading'|'ready'|'failed'>('loading'),reducedMotion=$state(false);
+  let graphicsQuality=$state<FootballGraphicsQuality>('auto');
   const snapshot=():DrillSceneState=>({positions,objects,camera,selected,editable,playing,focused,zoom,frameIndex,nextPositions,reducedMotion});
   $effect(()=>{const next=snapshot();scene?.update(next);});
+  $effect(()=>{const quality=graphicsQuality,ready=status;if(ready==='ready')scene?.setQuality(quality);});
+  function chooseQuality(event:Event){
+    graphicsQuality=parseFootballGraphicsQuality((event.currentTarget as HTMLSelectElement).value);
+    saveFootballGraphicsQuality(graphicsQuality);
+  }
   function key(event:KeyboardEvent){
     if(event.key==='Escape'){scene?.cancelDrag();return;}
     if(status!=='ready'||event.target!==surface||!editable||event.altKey||event.ctrlKey||event.metaKey||!positions[selected])return;
@@ -24,6 +31,7 @@
   }
   onMount(()=>{
     let active=true;
+    graphicsQuality=readFootballGraphicsQuality();
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     const changeMotion=()=>reducedMotion=motion.matches;changeMotion();motion.addEventListener('change',changeMotion);
     void import('./drill-scene.ts').then(module=>{
@@ -31,7 +39,8 @@
       scene=module.createDrillScene(canvas,snapshot(),{
         onSelect:index=>{if(active&&editable)onselect?.(index);},
         onPosition:(index,point)=>{if(active&&editable)onposition?.(index,point);},
-        onFailure:()=>{if(active){status='failed';scene?.dispose();scene=null;}}
+        onFailure:()=>{if(active){status='failed';scene?.dispose();scene=null;}},
+        quality:graphicsQuality
       });
       if(active){status='ready';scene.update(snapshot());}else{scene.dispose();scene=null;}
     }).catch(()=>{if(active){status='failed';scene?.dispose();scene=null;}});
@@ -44,6 +53,16 @@
   <div class="surface" bind:this={surface} role="application" aria-label="Τρισδιάστατο γήπεδο άσκησης. Επιλέξτε παίκτη και πατήστε θέση ή σύρετέ τον. Τα βέλη αλλάζουν τη θέση, Shift και βέλος κατά πέντε μονάδες."
     aria-busy={status==='loading'} tabindex="0" onkeydown={key} onpointerdown={event=>{if(event.target===canvas)surface?.focus({preventScroll:true});}} data-testid="drill-3d-surface">
     <canvas bind:this={canvas} aria-label="Παίκτες και εξοπλισμός άσκησης σε 3D" data-testid="drill-3d-canvas"></canvas>
+    {#if status==='ready'}
+      <label class="graphics-quality">
+        <span>Γραφικά</span>
+        <select aria-label="Ποιότητα γραφικών γηπέδου" value={graphicsQuality} onchange={chooseQuality} data-testid="drill-3d-graphics-quality">
+          <option value="auto">Auto</option>
+          <option value="economy">Eco</option>
+          <option value="high">HD</option>
+        </select>
+      </label>
+    {/if}
     {#if status==='loading'}
       <div class="cover" role="status"><span class="mark" aria-hidden="true">LF</span><strong>Ετοιμάζουμε το γήπεδο…</strong></div>
     {:else if status==='failed'}
@@ -66,6 +85,9 @@
   .cover strong{font-size:1rem}.cover p{font-size:.875rem;line-height:1.5;margin:0;color:var(--admin-muted);max-width:35ch}
   .cover button{min-height:44px;background:var(--admin-gold);color:var(--admin-ink);border:0;border-radius:var(--admin-radius);padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}
   .cover button:focus-visible{outline:2px solid var(--admin-text);outline-offset:3px}
+  .graphics-quality{position:absolute;bottom:12px;right:12px;z-index:2;display:flex;align-items:center;gap:7px;padding:4px 7px;border-radius:8px;border:1px solid var(--admin-border);background:var(--admin-ink);color:var(--admin-text);font-size:.75rem;font-weight:600}
+  .graphics-quality select{min-height:44px;padding:7px 8px;min-width:80px;color:var(--admin-gold);border:1px solid var(--admin-border);border-radius:7px;background:var(--admin-soft);font:inherit;cursor:pointer}
+  .graphics-quality select:focus-visible{outline:2px solid var(--admin-gold);outline-offset:2px}
   .hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;padding:6px 12px;border:1px solid var(--admin-border);border-radius:24px;background:var(--admin-soft);color:var(--admin-text);font-size:.75rem;line-height:1.4;text-align:center;pointer-events:none}
   @media(max-width:600px){.surface{height:clamp(380px,56svh,520px)}.hint{font-size:.6875rem;padding:6px 10px}}
 </style>

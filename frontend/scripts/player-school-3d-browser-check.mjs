@@ -5,6 +5,7 @@
  * used: Three's public projection math only locates real canvas pointer targets.
  */
 import assert from 'node:assert/strict';
+import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffer-check.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -316,6 +317,18 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await app.page.getByTestId('training-weekly-learning').waitFor();
     assert.equal(await openGame(app),'ready','The real run must render 3D');
     assert.equal(await scene(app).getAttribute('data-camera'),'broadcast','The initial camera gives a playable overview');
+    phase(app,'shared graphics preferences');
+    const quality=app.page.getByTestId('football-iq-graphics-quality');
+    assert.equal(await quality.inputValue(),'auto','The safer default has not changed');
+    const graphicsCanvas=await canvasHandle(app);
+    await verifyFootballGraphicsFramebuffers(app.page,viewport,graphicsCanvas,quality,async preset=>{
+      await advance(app,16);
+      assert.equal(await quality.inputValue(),preset);
+      assert.ok(await graphicsCanvas.evaluate(canvas=>canvas.isConnected),'Graphics changes do not remount a live attempt');
+      assert.equal(await scene(app).getAttribute('data-renderer'),'ready');
+      await expectTick(app,0,'Graphics changes cannot generate commands');
+    });
+    await app.page.getByTestId('football-iq-field').focus();
     await immersiveKeyboard(app);
     phase(app,'camera and ground input');
     await expectTick(app,0);await advance(app,1500);await expectTick(app,0,'Viewing does not advance game time');
