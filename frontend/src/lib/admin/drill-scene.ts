@@ -5,6 +5,7 @@ import {createFootballEnvironment} from '../football/environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
 import {createFootballPlayers,poseFootballPlayer,type FootballPlayer} from '../football/players.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
+import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {objectKinds,type ObjectKind,type Position} from './drill-animation.ts';
 import type {TacticalCamera} from './drill-perspective.ts';
 import {DRILL_PITCH,drillPointToWorld,drillWorldToPoint,drillPointerNdc,nearestDrillTouchTarget,drillDragPosition,drillCameraPose,type DrillWorldPoint} from './drill-scene-input.ts';
@@ -17,8 +18,9 @@ export type DrillSceneState={
 export type DrillSceneOptions={
   onSelect:(index:number)=>void;onPosition:(index:number,point:Position)=>void;
   onFailure:()=>void;
+  quality?:FootballGraphicsQuality;
 };
-export type DrillScene={update:(state:DrillSceneState)=>void;resize:()=>void;cancelDrag:()=>void;dispose:()=>void};
+export type DrillScene={update:(state:DrillSceneState)=>void;resize:()=>void;setQuality:(quality:FootballGraphicsQuality)=>void;cancelDrag:()=>void;dispose:()=>void};
 type Item={key:string;kind:ObjectKind;index:number;group:THREE.Group;pick:THREE.Mesh;player?:FootballPlayer;last:THREE.Vector3};
 type Drag={id:number;index:number;start:Position;ground:DrillWorldPoint;x:number;y:number;moved:boolean;target:Position|null};
 
@@ -77,7 +79,7 @@ function equipment(r:FootballResources,kind:ObjectKind,index:number):Item{
 
 export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneState,options:DrillSceneOptions):DrillScene{
   if(!validState(initial))throw new Error('Invalid drill scene.');
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:options.quality==='high'?'high-performance':'low-power'});
   configureFootballRenderer(renderer);
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(44,1,.08,600);
   const raycaster=new THREE.Raycaster(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),0),intersection=new THREE.Vector3();
@@ -85,6 +87,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
   let makePlayer:ReturnType<typeof createFootballPlayers>;
   const pool=new Map<string,Item>();
   let state=copyState(initial),items:Item[]=[],alive=true,failed=false,frame=0,lastTime=0,lastWidth=0,lastHeight=0;
+  let graphicsQuality:FootballGraphicsQuality=options.quality??'auto';
   let drag:Drag|null=null,visible=document.visibilityState!=='hidden',inView=true;
   let resizeObserver:ResizeObserver|undefined,visibilityObserver:IntersectionObserver|undefined;
   const oldTouchAction=canvas.style.touchAction,oldCursor=canvas.style.cursor;
@@ -184,7 +187,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
     if(!alive||failed)return;const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
     if(drag&&(rect.width!==lastWidth||rect.height!==lastHeight))releaseDrag(false);
     lastWidth=rect.width;lastHeight=rect.height;
-    renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio||1));
+    renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio||1,graphicsQuality));
     renderer.setSize(Math.round(rect.width),Math.round(rect.height),false);camera.aspect=rect.width/rect.height;camera.updateProjectionMatrix();
     requestRender();
   }
@@ -282,7 +285,10 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
       if(inView){lastTime=0;requestRender();}else{stopFrame();releaseDrag(false);}
     });visibilityObserver.observe(canvas);
     resize();
-    return {resize,dispose,cancelDrag:()=>releaseDrag(false),update(next){
+    return {resize,dispose,cancelDrag:()=>releaseDrag(false),setQuality(next){
+      if(!alive||failed||graphicsQuality===next)return;
+      graphicsQuality=next;resize();
+    },update(next){
       if(!alive||failed)return;if(!validState(next)){fail();return;}
       const changedObjects=next.objects.length!==state.objects.length||next.objects.some((kind,index)=>kind!==state.objects[index]);
       const changedFrame=next.frameIndex!==state.frameIndex||next.playing!==state.playing||next.editable!==state.editable||next.camera!==state.camera||next.focused!==state.focused||next.zoom!==state.zoom;
