@@ -8,6 +8,7 @@
     footballPassTargets,footballPassTarget,cycleFootballPassTarget} from '../football-iq-controls.ts';
   import type {FootballPick,FootballViewBasis} from '../football-iq-scene-types.ts';
   import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
+  import {footballCoaching,footballCoachingHints} from '../football-iq-coaching.ts';
   let {run,assignmentId,unitVersionId,submit,onClose}:{
     run:PassingRun;assignmentId:string;unitVersionId:string;
     submit:(request:PassingSubmission)=>Promise<unknown>;onClose:()=>void;
@@ -25,6 +26,8 @@
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let paused=$state(false);
   let assisted=$state(false),immersive=$state(false);
+  let hintLevel=$state(0),dismissedFeedback=$state('');
+  let hintButton:HTMLButtonElement|undefined=$state();
   // Use input capability, never screen width: a landscape tablet still needs touch controls.
   let touchControls=$state(false);
   let arena:HTMLElement;
@@ -65,6 +68,25 @@
   const selectedTarget=$derived(footballPassTarget(scenario,frame,selectedPreference));
   const inputVector=$derived(heldSource==='keyboard'?footballKeyboardVector(heldKeys):stickInput);
   const elapsed=$derived(frame.tick/10);
+  const coaching=$derived(footballCoaching(scenario,replay));
+  const coachFeedback=$derived(coaching.feedback?.key!==dismissedFeedback?coaching.feedback:null);
+  const learningStage=$derived(coaching.stage==='reflect'&&!coachFeedback?'choose':coaching.stage);
+  const currentHint=$derived(hintLevel>0?footballCoachingHints[hintLevel-1]:null);
+  const feedbackEvidence=$derived(coachFeedback?replay.evidence.at(-1):undefined);
+  const decisionFrame=$derived(feedbackEvidence?replay.frames[feedbackEvidence.started_tick-1]:undefined);
+  const diagramRadius=$derived(Math.min(scenario.width,scenario.height)*.038);
+  const learningSteps=[{id:'observe',label:'Παρατήρησε'},{id:'choose',label:'Επίλεξε'},{id:'reflect',label:'Κατανόησε'}];
+  function showHint(){hintLevel=hintLevel%footballCoachingHints.length+1;}
+  function closeHint(){hintLevel=0;hintButton?.focus({preventScroll:true});}
+  async function returnToPitch(){
+    if(coaching.feedback)dismissedFeedback=coaching.feedback.key;
+    if(paused)togglePause();
+    await tick();
+    if(!alive||expired||frame.finished||pageIsHidden())return;
+    const field=arena.querySelector<HTMLElement>('[data-testid="football-iq-field"]');
+    field?.scrollIntoView({block:'center',behavior:'instant'});
+    field?.focus({preventScroll:true});
+  }
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
@@ -361,7 +383,7 @@
 
 <section bind:this={arena} class="game" class:immersive role={immersive?'dialog':undefined} aria-modal={immersive?true:undefined} tabindex="-1" aria-label="Football IQ" data-testid="football-iq-pitch" data-input-mode={touchControls?'touch':'keyboard-mouse'} data-tick={frame.tick} data-paused={paused} data-moving={destination!==null} data-held={heldSource??'none'}>
   <header class="heading">
-    <div><p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ</p><h2>{run.title}</h2></div>
+    <div><p class="eyebrow">ΛΕΥΤΕΡΙΑ FC <span aria-hidden="true">·</span> ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ</p><h2>{run.title}</h2></div>
     <div class="heading-actions">
       {#if !expired&&!reviewing&&!receipt&&!frame.finished&&!failed}
         <button bind:this={pauseButton} class="icon-action pause-button" type="button" onclick={togglePause}
@@ -380,6 +402,15 @@
     <MobileFootballIqReview {scenario} {replay} onBack={()=>{reviewing=false;}}/>
   {:else}
     <p class="objective" title={run.objective}>{run.objective}</p>
+    <div class="lesson-workspace">
+    <div class="practice-stage">
+    <ol class="learning-steps" aria-label="Ο κύκλος της απόφασης" data-testid="football-iq-learning-stage" data-stage={learningStage}>
+      {#each learningSteps as step,index (step.id)}
+        <li class:current={learningStage===step.id} aria-current={learningStage===step.id?'step':undefined}>
+          <span class="step-number" aria-hidden="true">{index+1}</span><span>{step.label}</span>
+        </li>
+      {/each}
+    </ol>
     <div class="game-meta">
       <span class="kit-key"><i class="home-kit" aria-hidden="true"></i>Ομάδα σου <i class="away-kit" aria-hidden="true"></i>Αντίπαλοι</span>
       <div class="live-metrics"><span>Χρόνος <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
@@ -428,7 +459,7 @@
     {#if !frame.finished&&!failed}
       <div class="game-actions">
       <div class="play-toolbar">
-        <div class="play-hint"><strong>{paused?'Πάρε τον χρόνο σου':frame.carrier===null?'Η πάσα ταξιδεύει':destination||heldSource?'Κινείσαι στον χώρο':'Δες. Σκέψου. Παίξε.'}</strong><span>{paused?'Πάτησε συνέχεια όταν είσαι έτοιμος.':touchControls?'Κράτησε τον μοχλό για κίνηση · επίλεξε συμπαίκτη και δώσε πάσα.':'Κλικ στο γήπεδο ή W A S D / βέλη για κίνηση · Space για πάσα · Q / E για συμπαίκτη.'}</span></div>
+        <div class="play-hint"><strong>{paused?'Πάρε τον χρόνο σου':frame.carrier===null?'Η πάσα ταξιδεύει':destination||heldSource?'Κινείσαι στον χώρο':'Ποιος συμπαίκτης έχει χώρο;'}</strong><span>{paused?'Πάτησε συνέχεια όταν είσαι έτοιμος.':touchControls?'Κράτησε τον μοχλό για κίνηση · επίλεξε συμπαίκτη και δώσε πάσα.':'Κλικ στο γήπεδο ή W A S D / βέλη για κίνηση · Space για πάσα · Q / E για συμπαίκτη.'}</span></div>
         {#if !touchControls}
           <span class="desktop-target" data-testid="football-iq-selected-target" data-target={selectedTarget??''}>
             {frame.carrier===null?'ΠΑΣΑ ΣΕ ΕΞΕΛΙΞΗ':selectedTarget===null?'ΕΠΙΛΕΞΕ ΣΥΜΠΑΙΚΤΗ':'ΣΥΜΠΑΙΚΤΗΣ #'+selectedTarget}
@@ -486,16 +517,135 @@
       <div class="result"><p role="alert">Η άσκηση δεν μπορεί να συνεχιστεί. Επίστρεψε στο μάθημα.</p><button type="button" onclick={close}>Επιστροφή στο μάθημα</button></div>
     {/if}
     </div>
+    </div>
+    <aside class="coach-rail" aria-label="Η συμβουλή του προπονητή" data-testid="football-iq-coach-panel" data-hint-level={hintLevel}>
+      <section class="coach-guidance">
+        <p class="coach-label">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 4 5 5m-6-4-7 7a5 5 0 0 0 7 7l7-7-7-7Z"/><circle cx="9.5" cy="14.5" r="1.7"/><path d="m17 3 1-2m4 6 2-1M3 19l-2 2"/></svg>
+          Η ΣΥΜΒΟΥΛΗ ΤΟΥ ΠΡΟΠΟΝΗΤΗ
+        </p>
+        <h3>Πρώτα ο χώρος.<br/>Μετά η πάσα.</h3>
+        <p class="coach-intro">Κοίτα γύρω σου. Βρες τον συμπαίκτη που μπορεί να δεχτεί την μπάλα.</p>
+        <button bind:this={hintButton} type="button" class="hint-button" data-testid="football-iq-coach-hint" aria-expanded={hintLevel>0} aria-controls={descriptionId+'-coach-hint'} onclick={showHint}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2Z"/></svg>
+          {hintLevel===0?'Θέλω μια υπόδειξη':hintLevel<footballCoachingHints.length?'Μία ακόμη υπόδειξη':'Οι υποδείξεις από την αρχή'}
+          <span aria-hidden="true">+</span>
+        </button>
+        <div id={descriptionId+'-coach-hint'} class="hint-content" hidden={!currentHint}>
+          {#if currentHint}
+            <div class="hint-progress" data-testid="football-iq-coach-hint-level" data-level={hintLevel}>
+              <span>ΥΠΟΔΕΙΞΗ {hintLevel} / {footballCoachingHints.length}</span>
+              <div aria-hidden="true">{#each footballCoachingHints as _,index}<i class:revealed={index<hintLevel}></i>{/each}</div>
+            </div>
+            <h4>{currentHint.title}</h4>
+            <p>{currentHint.text}</p>
+            <button type="button" class="text-action" onclick={closeHint}>Κλείσιμο υπόδειξης</button>
+          {/if}
+        </div>
+      </section>
+      <div class="coach-response" aria-live="polite" aria-atomic="true">
+        {#if coachFeedback}
+          <section class="feedback-card" class:positive={coachFeedback.tone==='positive'} data-testid="football-iq-coach-feedback" data-outcome={coachFeedback.outcome} data-lane-clear={coachFeedback.laneClear}>
+            <div class="feedback-heading">
+              <span class="feedback-symbol" aria-hidden="true">{coachFeedback.tone==='positive'?'✓':'↗'}</span>
+              <div><p class="feedback-kicker">Η ΤΕΛΕΥΤΑΙΑ ΠΑΣΑ · #{coachFeedback.from} → #{coachFeedback.receiver}</p><h3>{coachFeedback.title}</h3></div>
+            </div>
+            <p>{coachFeedback.explanation}</p>
+            <p class="next-action">{coachFeedback.nextAction}</p>
+            {#if feedbackEvidence&&decisionFrame}
+              {#key coachFeedback.key}
+                <details class="decision-diagram" data-testid="football-iq-coach-diagram">
+                  <summary>Δες τη γραμμή της πάσας</summary>
+                  <p class="diagram-label">ΣΤΙΓΜΗ ΤΗΣ ΕΠΙΛΟΓΗΣ · #{coachFeedback.from} → #{coachFeedback.receiver}</p>
+                  <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label={'Θέσεις πριν από την πάσα από τον '+coachFeedback.from+' προς τον '+coachFeedback.receiver+'. Η διακεκομμένη γραμμή δείχνει την επιλεγμένη πάσα.'}>
+                    <rect width={scenario.width} height={scenario.height} fill="var(--lf-bg)"/>
+                    <g fill="none" stroke="var(--lf-line)" stroke-width={scenario.width*.004}>
+                      <rect x={scenario.width*.025} y={scenario.height*.035} width={scenario.width*.95} height={scenario.height*.93}/>
+                      <path d={`M ${scenario.width/2} ${scenario.height*.035} V ${scenario.height*.965}`}/>
+                      <circle cx={scenario.width/2} cy={scenario.height/2} r={scenario.height*.16}/>
+                    </g>
+                    <line data-testid="football-iq-coach-pass-line" x1={feedbackEvidence.origin.x} y1={feedbackEvidence.origin.y} x2={feedbackEvidence.destination.x} y2={feedbackEvidence.destination.y}
+                      stroke="var(--lf-accent-bright)" stroke-width={diagramRadius*.23} stroke-dasharray={`${diagramRadius*.65} ${diagramRadius*.4}`}/>
+                    {#each decisionFrame.actors as player (player.id)}
+                      {@const teammate=attackers.some(actor=>actor.id===player.id)}
+                      <g transform={`translate(${player.position.x},${player.position.y})`}>
+                        {#if player.id===coachFeedback.receiver}<circle r={diagramRadius*1.35} fill="none" stroke="var(--lf-accent-bright)" stroke-width={diagramRadius*.13}/>{/if}
+                        <circle r={diagramRadius} fill={teammate?'var(--lf-text)':'#cb4552'} stroke="var(--lf-bg)" stroke-width={diagramRadius*.1}/>
+                        <text text-anchor="middle" dominant-baseline="central" fill={teammate?'var(--lf-bg)':'var(--lf-text)'} font-size={diagramRadius*1.1} font-weight="800">{player.id}</text>
+                      </g>
+                    {/each}
+                  </svg>
+                  <p class="diagram-caption">Η γραμμή δείχνει την πάσα που επέλεξες, πριν κινηθεί η μπάλα.</p>
+                </details>
+              {/key}
+            {/if}
+          </section>
+        {:else if coaching.inFlight&&!frame.finished&&!failed}
+          <div class="coach-wait"><span class="ball-mark" aria-hidden="true">↗</span><strong>Παρακολούθησε την πάσα.</strong><p>Πώς αλλάζει ο χώρος καθώς κινείται η μπάλα;</p></div>
+        {:else if frame.finished&&!receipt}
+          <div class="coach-wait"><strong>Η προσπάθεια ολοκληρώθηκε.</strong><p>Επιβεβαίωσε το αποτέλεσμα για να δεις την ανάλυση των αποφάσεών σου.</p></div>
+        {:else if !frame.finished&&!failed}
+          <div class="coach-observe"><span class="observation-mark" aria-hidden="true"></span><p>Η επόμενη απόφαση είναι δική σου.</p><span>Δες. Σκέψου. Παίξε.</span></div>
+        {/if}
+      </div>
+      {#if coachFeedback&&!frame.finished&&!failed&&!receipt}
+        <button type="button" class="primary continue-play" onclick={returnToPitch}>Συνέχισε την άσκηση <span aria-hidden="true">→</span></button>
+      {:else if receipt}
+        <button type="button" class="primary continue-play" onclick={()=>{reviewing=true;}}>Δες τις αποφάσεις σου <span aria-hidden="true">→</span></button>
+      {/if}
+      <section class="field-transfer">
+        <p class="coach-label"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 5h18v14H3zM12 5v14M3 9h3v6H3m18-6h-3v6h3"/><circle cx="12" cy="12" r="3"/></svg>ΣΤΟ ΔΙΚΟ ΣΟΥ ΓΗΠΕΔΟ</p>
+        <p>{coachFeedback?.fieldTip??'Πριν πάρεις την μπάλα, κοίτα πού είναι οι συμπαίκτες και οι αντίπαλοί σου.'}</p>
+      </section>
+    </aside>
+    </div>
     <p class="note">Προπόνηση αποφάσεων. Η επίδοση στην άσκηση δεν αποτελεί αξιολόγηση της πραγματικής ποδοσφαιρικής σου ικανότητας.</p>
   {/if}
 </section>
 <style>
-  .game{min-width:0;max-width:100%;padding:clamp(12px,2vw,24px);background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:20px;scroll-margin-top:88px}
+  .game{min-width:0;max-width:100%;padding:clamp(12px,2vw,24px);background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:16px;scroll-margin-top:88px;container:football-learning / inline-size}
   .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.heading>div:first-child{min-width:0}
   .heading-actions{display:flex;gap:6px;flex-shrink:0}
-  h2{margin:8px 0 0;font-size:clamp(23px,3vw,34px);line-height:1.08;overflow-wrap:anywhere}h3{font-size:23px;margin:6px 0}
-  .eyebrow{font:700 10px/1.5 var(--lf-body);letter-spacing:.11em;color:var(--lf-accent);margin:0}
-  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.objective{margin:10px 0 12px;max-width:76ch;color:var(--lf-muted)}
+  h2{margin:8px 0 0;font:800 clamp(26px,3vw,42px)/1.12 var(--lf-heading);letter-spacing:-.025em;overflow-wrap:anywhere}h3{font-size:23px;margin:6px 0}
+  .eyebrow{font:700 11px/1.5 var(--lf-body);letter-spacing:.08em;color:var(--lf-accent);margin:0}.eyebrow>span{padding-inline:6px}
+  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.objective{margin:10px 0 20px;max-width:76ch;color:var(--lf-muted);font-size:16px}
+  .lesson-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+  .practice-stage{min-width:0}
+  .learning-steps{list-style:none;padding:0;margin:0 0 18px;display:flex;align-items:center;gap:12px;min-width:0}
+  .learning-steps li{display:flex;align-items:center;gap:8px;color:var(--lf-muted);font:600 13px/1.3 var(--lf-body);min-width:0}
+  .learning-steps li+li::before{content:'';display:block;width:clamp(12px,3vw,36px);height:1px;background:var(--lf-line);margin-inline-end:4px}
+  .step-number{display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border:1px solid var(--lf-line);border-radius:50%;background:var(--lf-surface);font-variant-numeric:tabular-nums}
+  .learning-steps .current{color:var(--lf-accent-bright)}.current .step-number{background:var(--lf-accent);border-color:var(--lf-accent);color:var(--lf-on-accent);font-weight:800}
+  .coach-rail{min-width:0;display:grid;gap:20px;border-top:1px solid var(--lf-line);padding-top:24px;align-content:start}
+  .coach-guidance{min-width:0}
+  .coach-label{display:flex;align-items:center;gap:9px;color:var(--lf-accent-bright);font:700 11px/1.45 var(--lf-body);letter-spacing:.035em;margin:0 0 16px}.coach-label svg{flex-shrink:0}
+  .coach-guidance h3{font:800 clamp(23px,2.1vw,30px)/1.22 var(--lf-heading);letter-spacing:-.02em;margin:0 0 12px}
+  .coach-intro{font-size:14px;line-height:1.65;color:var(--lf-muted);margin:0 0 20px;max-width:50ch}
+  .hint-button{display:flex;align-items:center;gap:9px;width:100%;font-size:13px;font-weight:650;text-align:left;background:var(--lf-surface);border-color:var(--lf-brand-edge);padding:12px;min-height:48px;color:var(--lf-accent-bright)}
+  .hint-button>svg{flex-shrink:0}.hint-button>span{margin-left:auto;font-size:20px;font-weight:400}.hint-button:hover{background:var(--lf-accent-wash)}
+  .hint-content{margin-top:12px;padding:16px;border-inline-start:2px solid var(--lf-accent);background:var(--lf-surface);border-radius:0 8px 8px 0}.hint-content[hidden]{display:none}
+  .hint-progress{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--lf-accent);font:700 10px/1.4 var(--lf-body);letter-spacing:.04em}.hint-progress>div{display:flex;gap:4px}.hint-progress i{width:7px;height:7px;border-radius:50%;background:var(--lf-line)}.hint-progress i.revealed{background:var(--lf-accent)}
+  .hint-content h4{font:700 16px/1.4 var(--lf-heading);margin:12px 0 6px}.hint-content p{margin:0;color:var(--lf-muted);font-size:13px}.text-action{border:0;background:transparent;padding:10px 0 0;min-height:44px;font-size:12px;color:var(--lf-accent-bright);text-decoration:underline;text-underline-offset:3px}
+  .coach-response:empty{display:none}
+  .feedback-card{padding:18px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:var(--lf-surface)}.feedback-card.positive{background:linear-gradient(135deg,var(--lf-accent-wash),var(--lf-surface))}
+  .feedback-heading{display:flex;align-items:flex-start;gap:10px}.feedback-heading>div{min-width:0}.feedback-symbol{display:grid;place-items:center;flex:0 0 30px;height:30px;border:1px solid var(--lf-brand-edge);border-radius:50%;color:var(--lf-accent-bright);font-size:20px;font-weight:700}.positive .feedback-symbol{color:var(--lf-on-accent);background:var(--lf-accent)}
+  .feedback-card .feedback-kicker{font:700 9px/1.5 var(--lf-body);letter-spacing:.045em;color:var(--lf-muted);margin:0 0 5px}.feedback-heading h3{font:750 20px/1.3 var(--lf-heading);letter-spacing:-.015em;margin:0;color:var(--lf-accent-bright)}
+  .feedback-card>p{font-size:14px;line-height:1.6;margin:14px 0 0}.feedback-card .next-action{padding-top:12px;border-top:1px solid var(--lf-brand-edge);font-size:13px;color:var(--lf-muted)}
+  .decision-diagram{margin-top:12px;border-top:1px solid var(--lf-brand-edge)}.decision-diagram summary{font-size:12px;line-height:1.4;color:var(--lf-accent-bright);min-height:44px;padding-block:10px}.decision-diagram[open] summary::after{content:'−'}
+  .decision-diagram svg{display:block;width:100%;height:auto;border-radius:8px;overflow:hidden}.decision-diagram .diagram-label{font:700 9px/1.5 var(--lf-body);letter-spacing:.03em;color:var(--lf-muted);margin:2px 0 10px}.decision-diagram .diagram-caption{font-size:11px;line-height:1.5;color:var(--lf-muted);margin:8px 0 0}
+  .continue-play{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-weight:800;padding:12px 16px;width:100%}.continue-play>span{font-size:24px;font-weight:400}
+  .coach-observe{border-block:1px solid var(--lf-line);padding:20px 0}.observation-mark{display:block;width:24px;height:3px;border-radius:2px;background:var(--lf-accent);margin-bottom:14px}.coach-observe p{margin:0 0 7px;font:700 17px/1.45 var(--lf-heading)}.coach-observe>span:last-child{font-size:13px;color:var(--lf-muted)}
+  .coach-wait{border:1px solid var(--lf-line);border-radius:12px;padding:18px;background:var(--lf-surface)}.ball-mark{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid var(--lf-brand-edge);border-radius:50%;color:var(--lf-accent);margin:0 8px 12px 0}.coach-wait strong{font-size:15px}.coach-wait p{margin:0;color:var(--lf-muted);font-size:13px}
+  .field-transfer{padding:18px;border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-surface)}.field-transfer .coach-label{margin-bottom:10px}.field-transfer>p:last-child{font-size:14px;line-height:1.6;margin:0;color:var(--lf-muted)}
+  @container football-learning (min-width:1060px){
+    .lesson-workspace{grid-template-columns:minmax(720px,1fr) minmax(280px,320px);gap:24px}
+    .coach-rail{border-top:0;border-left:1px solid var(--lf-line);padding:8px 0 0 24px;gap:20px}
+    .practice-stage :global(.surface){height:clamp(440px,57svh,700px)}
+  }
+  @container football-learning (min-width:680px) and (max-width:1059px){
+    .coach-rail{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px}
+    .coach-guidance{grid-column:1;grid-row:1 / span 3}.coach-response,.continue-play,.field-transfer{grid-column:2}
+  }
   .game-meta{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--lf-muted);margin-bottom:9px}
   .kit-key{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.kit-key i{width:9px;height:12px;display:inline-block;border-radius:2px}.home-kit{background:linear-gradient(90deg,#f3f1e8 0 33%,#131714 33% 66%,#f3f1e8 66%)}.away-kit{background:#cb4552;margin-left:8px}
   .live-metrics{display:flex;align-items:center;gap:18px}.live-metrics>span{display:flex;gap:6px;align-items:center}.game-meta strong{color:var(--lf-text);font-variant-numeric:tabular-nums;font-size:13px}
@@ -542,4 +692,15 @@
   @media(max-width:600px){.game{padding:10px;border-radius:16px}.heading{gap:8px;align-items:center}.heading-actions{gap:4px}.heading .eyebrow{display:none}.eyebrow{font-size:8px;letter-spacing:.07em}h2{font-size:21px;margin:0}.objective{font-size:11px;margin:7px 0 8px}.game-meta{gap:7px;font-size:9px;margin-bottom:8px}.kit-key{gap:5px}.away-kit{margin-left:3px}.live-metrics{gap:10px}.live-metrics>span{gap:4px}.game-meta strong{font-size:10px}.play-toolbar{align-items:center;padding-block:9px}.play-hint strong{font-size:15px}.play-hint span{font-size:10px}.pause-button{font-size:0;padding:8px 12px}.pause-button span{font-size:18px}summary span{display:none}.controller-hud{inset:auto 11px 12px;gap:12px}.thumbstick{width:106px;height:106px}.stick-guides i{transform-origin:1.5px 44px}.pass-control{grid-template-columns:44px 74px;grid-template-rows:auto 74px auto;gap:5px 7px}.target-switch{width:44px;height:44px}.pitch-pass{width:74px;height:74px;min-width:74px;min-height:74px}.control-caption{font-size:8px}.receiver-caption{font-size:7px}.selected-target{font-size:8px}.immersive{border-radius:0;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}.immersive :global(.surface){height:clamp(360px,calc(100svh - 220px),800px)}}
   @media(orientation:landscape) and (max-height:600px){.game{padding:8px}.heading{align-items:center;gap:8px}.heading .eyebrow{display:none}h2{font-size:18px;margin:0}.objective{font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 3px;max-width:100%}.game-meta{font-size:9px;margin-bottom:4px;gap:6px}.game-meta strong{font-size:10px}.controller-hud{inset:auto 16px 10px}.thumbstick{width:104px;height:104px}.stick-guides i{transform-origin:1.5px 43px}.pass-control{grid-template-columns:44px 72px;grid-template-rows:auto 72px auto;gap:4px 8px}.pitch-pass{width:72px;height:72px;min-width:72px;min-height:72px}.target-switch{width:44px;height:44px}.selected-target{font-size:8px;padding:4px 6px}.control-caption{font-size:8px}.receiver-caption{font-size:7px}.immersive{padding:max(7px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));border-radius:0}.immersive :global(.scene-shell){position:relative}.immersive :global(.view-bar){position:absolute;right:8px;top:7px;z-index:4;padding:0 4px;background:#101818dc;border:1px solid #ffffff2b;border-radius:8px}.immersive :global(.scene-label){display:none}.immersive :global(.cameras button){font-size:10px;padding:6px 10px}.immersive :global(.surface){height:calc(100dvh - 98px);min-height:220px}.immersive :global(.pitch-hint){left:12px;top:12px;transform:none;font-size:9px;max-width:calc(100% - 280px)}.immersive .play-toolbar{padding-block:7px}.immersive .note{margin-top:7px}}
   @media(prefers-reduced-motion:reduce){.game *{scroll-behavior:auto}}
+  @media(max-width:600px){
+    .heading{align-items:flex-start}h2{font-size:23px;line-height:1.18}.objective{font-size:13px;line-height:1.5;margin:10px 0 16px}
+    .learning-steps{gap:7px;margin-bottom:12px}.learning-steps li{gap:5px;font-size:11px;flex:1}.learning-steps li+li::before{display:none}.step-number{width:25px;height:25px;font-size:11px}
+    .lesson-workspace{gap:18px}.coach-rail{gap:16px;padding-top:20px}.coach-guidance h3{font-size:26px}.coach-label{font-size:10px;margin-bottom:12px}.coach-intro{font-size:14px;margin-bottom:16px}
+    .coach-observe{padding:16px 0}.feedback-card,.field-transfer{padding:16px}.feedback-heading h3{font-size:21px}
+  }
+  @media(orientation:landscape) and (max-height:600px){
+    .learning-steps{margin:7px 0;gap:12px}.learning-steps li{font-size:10px}.step-number{width:22px;height:22px;font-size:10px}.learning-steps li+li::before{width:24px}
+    .lesson-workspace{gap:16px}.coach-rail{padding-top:16px}.coach-guidance h3{font-size:23px}
+    .immersive .learning-steps{display:none}
+  }
 </style>
