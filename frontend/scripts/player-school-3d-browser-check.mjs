@@ -39,6 +39,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       timezoneId:'Asia/Nicosia',colorScheme:'dark',reducedMotion:options.reducedMotion??'reduce'});
     const state={name:options.name??viewport.name,phase:'bootstrap',completed:false,activeRole:'player',starts:0,reads:0,
       submissions:[],requests:[],errors:[],consoleErrors:[],httpFailures:[],expectedHttpFailures:[],unhandled:[],run:null,blockedImports:0};
+    let runTime=+now;
     const roles=options.roles??['player'];
     let releaseImport=()=>{};
     const importGate=options.delayImport?new Promise(resolve=>{releaseImport=resolve;}):Promise.resolve();
@@ -67,6 +68,13 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           errors:[],errorCount:0,frames:[],missed:[],arm:null};
       });
     }
+    if(options.observeNativeLifecycle){
+      assert.ok(options.nativeTimers&&!options.observeDefaultFrames&&!options.observeBrand&&!options.observeRoof&&
+        !options.observeUpper&&!options.observeBroadcast,'Native lifecycle observation must remain passive and exclusive');
+      await context.addInitScript(()=>{
+        globalThis.__schoolNativeLifecycle={sequence:0,phase:'prepare',events:[],trimmed:0,errors:[],errorCount:0};
+      });
+    }
     await context.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
@@ -74,6 +82,54 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
         await importGate;
         if(options.blockImport){state.blockedImports++;return route.abort('failed');}
+        if(options.observeNativeLifecycle){
+          const reply=await route.fetch({maxRedirects:0});
+          assert.ok(reply.ok(),'The real native-timer scene module must load');
+          let source=await reply.text();
+          const anchors={
+            render:/function render\(now\s*=\s*performance\.now\(\)\)\s*\{/g,
+            resize:/function resize\(\)\s*\{([\s\S]*?)\n\s*\}\s*\n\s*function pick\(/g,
+            request:/function runLoop\(\)\s*\{/g,
+            start:/renderer\.setAnimationLoop\(render\);/g,
+            stop:/renderer\.setAnimationLoop\(null\);/g,
+            draw:/renderer\.render\(scene,\s*camera\);/g
+          };
+          for(const [name,anchor] of Object.entries(anchors))
+            assert.equal([...source.matchAll(anchor)].length,1,'One native lifecycle anchor: '+name);
+          assert.ok(!source.includes('observeNativeLifecycleEvent'),'The isolated observer name is not in product source');
+          source=source.replace(anchors.render,entry=>`
+            function observeNativeLifecycleEvent(kind){
+              try{
+                const probe=globalThis.__schoolNativeLifecycle;if(!probe)return;
+                const event={kind,sequence:++probe.sequence,phase:probe.phase,time:performance.now(),mode,
+                  tick:currentFrame?.tick??null,alive,failed,visible,paused,loopRunningFlag:loopRunning,
+                  canvasWidth:canvas.width,canvasHeight:canvas.height,
+                  ...(kind==='draw'?{calls:renderer.info.render.calls}:{})};
+                if(probe.events.length===512){probe.events.shift();probe.trimmed++;}
+                probe.events.push(event);
+              }catch(error){
+                try{
+                  const probe=globalThis.__schoolNativeLifecycle;
+                  if(probe){probe.errorCount++;if(probe.errors.length<8)probe.errors.push(String(error));}
+                }catch{/* Observer failure cannot change the application path. */}
+              }
+            }
+            ${entry}
+          `);
+          source=source.replace(anchors.resize,(_,body)=>`function resize(){
+            observeNativeLifecycleEvent('resize-enter');
+            try{${body}}
+            finally{observeNativeLifecycleEvent('resize-exit');}
+          }
+          function pick(`);
+          source=source.replace(anchors.request,entry=>entry+"observeNativeLifecycleEvent('loop-request');");
+          source=source.replace(anchors.start,call=>call+"observeNativeLifecycleEvent('loop-start-call');");
+          source=source.replace(anchors.stop,call=>call+"observeNativeLifecycleEvent('loop-stop-call');");
+          source=source.replace(anchors.draw,call=>call+"observeNativeLifecycleEvent('draw');");
+          // The app flag and setAnimationLoop call are observations, not proof
+          // that Chromium has a pending RAF. No pixels or display buffers are read.
+          return route.fulfill({response:reply,body:source});
+        }
         if(options.observeDefaultFrames){
           const reply=await route.fetch({maxRedirects:0});
           assert.ok(reply.ok(),'The real default-context scene module must load');
@@ -306,7 +362,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           assert.match(body.request_id,/^[0-9a-f-]{36}$/i);state.starts++;
           state.run={status:'issued',run_id:uuid(40+state.starts),scenario_version_id:uuid(41),fingerprint:'a'.repeat(64),
             definition:scenario,title:'Βρες την ελεύθερη πάσα',objective:'Δημιούργησε χώρο και διάλεξε τον ελεύθερο συμπαίκτη.',
-            issued_at:new Date(+now-1000).toISOString(),expires_at:new Date(+now+(options.expiresIn??600000)).toISOString()};
+            issued_at:new Date(runTime-1000).toISOString(),expires_at:new Date(runTime+(options.expiresIn??600000)).toISOString()};
           return send(200,state.run);
         }
         assert.deepEqual(body,{operation:'read',assignment_id:uuid(3),unit_version_id:uuid(4),run_id:state.run?.run_id});
@@ -328,14 +384,24 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     });
     const page=await context.newPage();
     page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(30000);
-    await page.clock.install({time:now});await page.clock.pauseAt(new Date(+now+1));
+    if(options.nativeTimers){
+      try{
+        state.nativeTiming=await page.evaluate(()=>({browserEpochMs:Date.now(),
+          clockShimPresent:typeof globalThis.__pwClock!=='undefined',dateIsFake:Date.isFake===true}));
+        runTime=state.nativeTiming.browserEpochMs;
+        state.nativeTiming.fixtureEpochMs=+now;state.nativeTiming.fixtureDeltaMs=runTime-(+now);
+      }catch(error){state.nativeTiming={anchorError:String(error)};}
+    }else{
+      await page.clock.install({time:now});await page.clock.pauseAt(new Date(+now+1));
+    }
     page.on('pageerror',error=>state.errors.push(error.message));
     page.on('console',message=>{if(message.type()==='error')state.consoleErrors.push(message.text());});
     page.on('response',response=>{if(response.status()>=400)state.httpFailures.push({status:response.status(),endpoint:new URL(response.url()).pathname});});
     await page.goto(origin+'/app?tab=traininghub',{waitUntil:'networkidle'});
     await page.getByTestId('training-weekly-learning').waitFor({state:'visible',timeout:30000});
     await page.evaluate(()=>document.fonts.ready);
-    return {context,page,state,scenario,viewport,releaseImport};
+    return {context,page,state,scenario,viewport,releaseImport,nativeTimers:options.nativeTimers===true,
+      screenshotAnimations:options.screenshotAnimations??'disabled',nativeStartedAt:options.nativeStartedAt};
   }
 
   const pitch=app=>app.page.getByTestId('football-iq-pitch');
@@ -343,11 +409,14 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   function phase(app,label){app.state.phase=label;console.log('Player school '+app.state.name+': '+label);}
   const tick=async app=>Number(await pitch(app).getAttribute('data-tick'));
   async function expectTick(app,value,message){assert.equal(await tick(app),value,message);}
-  async function advance(app,ms){await app.page.clock.runFor(ms);}
-  async function capture(app,name,element){
+  async function advance(app,ms){
+    assert.ok(!app.nativeTimers,'A native-timer diagnostic must never access the Playwright clock');
+    await app.page.clock.runFor(ms);
+  }
+  async function capture(app,name,element,animations='disabled'){
     const file=path.join(artifacts,`player-school-${name}.png`);
-    if(element)await element.screenshot({path:file,animations:'disabled'});
-    else await app.page.screenshot({path:file,fullPage:false,animations:'disabled'});
+    if(element)await element.screenshot({path:file,animations});
+    else await app.page.screenshot({path:file,fullPage:false,animations});
     report.screenshots.push(file);return file;
   }
   async function saveNativePng(name,url){
@@ -403,11 +472,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(hit));
     await app.page.mouse.click(hit.x,hit.y);
   }
-  async function camera(app,mode){
+  async function camera(app,mode,settle){
     await clickSchoolControl(app,app.page.getByTestId('football-iq-camera-'+mode));
     assert.equal(await scene(app).getAttribute('data-camera'),mode);
     assert.equal(await app.page.getByTestId('football-iq-camera-'+mode).getAttribute('aria-pressed'),'true');
-    await advance(app,16);
+    if(settle)await settle('camera-'+mode);else await advance(app,16);
   }
   async function touch(app,type,points){
     app.touchSession??=await app.context.newCDPSession(app.page);
@@ -445,10 +514,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     if(touch)assert.ok(stick.x+stick.width<=pass.x,'The thumbstick and pass button have separate hit areas');
     assert.equal(await app.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
-  async function immersiveKeyboard(app){
+  async function immersiveKeyboard(app,settle){
     phase(app,'unsupported fullscreen keyboard containment');
     const toggle=app.page.getByTestId('football-iq-fullscreen');
-    await toggle.click();await advance(app,16);
+    await toggle.click();
+    if(settle)await settle('immersive-enter');else await advance(app,16);
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
     assert.equal(await app.page.evaluate(()=>document.fullscreenElement===null),true,'Fixture exercises CSS immersive fallback');
     const focusInside=()=>pitch(app).evaluate(node=>node.contains(document.activeElement));
@@ -535,7 +605,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     }
   }
 
-  async function prepareDefaultCameraCapture(app,capturePrefix=app.viewport.name,beforeFollow){
+  async function prepareDefaultCameraCapture(app,capturePrefix=app.viewport.name,beforeFollow,settle){
     const viewport=app.viewport;
     phase(app,'school navigation');
     await app.page.getByTestId('training-school-welcome').getByText('ΛΕΥΤΕΡΙΑ FC · TRAINING HUB',{exact:true}).waitFor();
@@ -564,19 +634,21 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.equal(await quality.inputValue(),'auto','The safer default has not changed');
     const graphicsCanvas=await canvasHandle(app);
     await verifyFootballGraphicsFramebuffers(app.page,viewport,graphicsCanvas,quality,async preset=>{
-      await advance(app,16);
+      if(settle)await settle('quality-'+preset);else await advance(app,16);
       assert.equal(await quality.inputValue(),preset);
       assert.ok(await graphicsCanvas.evaluate(canvas=>canvas.isConnected),'Graphics changes do not remount a live attempt');
       assert.equal(await scene(app).getAttribute('data-renderer'),'ready');
       await expectTick(app,0,'Graphics changes cannot generate commands');
     });
     await app.page.getByTestId('football-iq-field').focus();
-    await immersiveKeyboard(app);
+    await immersiveKeyboard(app,settle);
     phase(app,'camera and ground input');
-    await expectTick(app,0);await advance(app,1500);await expectTick(app,0,'Viewing does not advance game time');
+    await expectTick(app,0);
+    if(settle)await settle('idle-after-immersive');else await advance(app,1500);
+    await expectTick(app,0,'Viewing does not advance game time');
     for(const mode of ['broadcast','player','tactical','follow']){
       if(mode==='follow'&&beforeFollow)await beforeFollow();
-      await camera(app,mode);await expectTick(app,0);assert.equal(app.state.starts,1);
+      await camera(app,mode,settle);await expectTick(app,0);assert.equal(app.state.starts,1);
     }
   }
 
@@ -628,7 +700,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   // independent desktop cases diagnose display evidence; they do not prove a
   // visual fix merely because an observed or buffer-read frame is populated.
   async function defaultFrameState(app){
-    const display=await app.page.evaluate(()=>{
+    const display=await app.page.evaluate(nativeTimers=>{
       const shell=document.querySelector('[data-testid="football-iq-scene"]');
       const pitch=document.querySelector('[data-testid="football-iq-pitch"]');
       const canvas=document.querySelector('[data-testid="football-iq-canvas"]');
@@ -639,8 +711,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           pixelWidth:canvas.width,pixelHeight:canvas.height,bufferWidth:gl?.drawingBufferWidth,
           bufferHeight:gl?.drawingBufferHeight,contextLost:gl?.isContextLost()??true,
           preserveDrawingBuffer:gl?.getContextAttributes()?.preserveDrawingBuffer??null}:null,
-        sourceObserver:typeof globalThis.__schoolDefaultFrames!=='undefined'};
-    });
+        sourceObserver:typeof globalThis.__schoolDefaultFrames!=='undefined'||typeof globalThis.__schoolNativeLifecycle!=='undefined',
+        ...(nativeTimers?{browserEpochMs:Date.now(),clockShimPresent:typeof globalThis.__pwClock!=='undefined',dateIsFake:Date.isFake===true,
+          lifecycleObserver:typeof globalThis.__schoolNativeLifecycle!=='undefined',
+          bufferReadObserver:typeof globalThis.__schoolDefaultFrames!=='undefined'}:{})};
+    },app.nativeTimers);
     return {...display,runId:app.state.run?.run_id,starts:app.state.starts,submissions:app.state.submissions.length};
   }
   async function defaultViewportCapture(app,mode){
@@ -689,7 +764,13 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }catch(error){diagnostic.harvestErrors.push({label,error:String(error)});return null;}
       finally{clearTimeout(watchdog);}
     }
-    if(diagnostic.sourceObservation){
+    if(diagnostic.lifecycleObservation){
+      diagnostic.lifecycle=await readAvailable('native lifecycle',()=>app.page.evaluate(()=>globalThis.__schoolNativeLifecycle));
+      if(!diagnostic.lifecycle||!Array.isArray(diagnostic.lifecycle.events)){
+        if(!diagnostic.harvestErrors.some(value=>value.label==='native lifecycle'))
+          diagnostic.harvestErrors.push({label:'native lifecycle',error:'Passive lifecycle state is unavailable'});
+      }
+    }else if(diagnostic.sourceObservation){
       const observed=await readAvailable('native observation',()=>app.page.evaluate(()=>globalThis.__schoolDefaultFrames));
       if(observed&&Array.isArray(observed.frames)&&Array.isArray(observed.events)){
         const {frames,...trace}=observed;diagnostic.observation={...trace,frames:[]};
@@ -708,6 +789,10 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
     }
     diagnostic.final=await readAvailable('display state',()=>defaultFrameState(app));
+    if(app.nativeTimers){
+      diagnostic.elapsedMs=Math.round(performance.now()-app.nativeStartedAt);
+      diagnostic.runTimes=app.state.run?{issued_at:app.state.run.issued_at,expires_at:app.state.run.expires_at}:null;
+    }
     await writeFile(path.join(artifacts,'player-school-'+app.state.name+'.json'),JSON.stringify(diagnostic,null,2)+'\n');
     if(diagnostic.harvestErrors.length)
       throw new Error('Default-context diagnostic evidence is incomplete: '+diagnostic.harvestErrors.map(value=>value.label).join(', '));
@@ -800,6 +885,170 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         assert.ok(diagnostic.observation.frames.find(value=>value.id===frame.id)?.image);
       }
     });
+
+  async function nativeHostRead(label,read,deadlineMs=3000){
+    let watchdog;
+    try{
+      return await Promise.race([read(),new Promise((resolve,reject)=>{
+        watchdog=setTimeout(()=>reject(new Error(label+' exceeded the '+deadlineMs/1000+'s host deadline')),deadlineMs);
+      })]);
+    }finally{clearTimeout(watchdog);}
+  }
+  async function waitForNativeLayout(app,label){
+    const started=performance.now();let result;
+    try{
+      result=await nativeHostRead('native layout '+label,()=>app.page.evaluate(()=>new Promise(resolve=>{
+        const start=performance.now(),samples=[];let frames=0,stable=0,previous='',request=0,done=false,last=null;
+        let previousCallbackEntry=null,maxReadDurationMs=0,maxCallbackGapMs=0;
+        const finish=(ready,reason)=>{
+          if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(request);
+          resolve({ready,reason,frames,stableFrames:stable,elapsedMs:performance.now()-start,last,samples,
+            maxReadDurationMs,maxCallbackGapMs});
+        };
+        const timer=setTimeout(()=>finish(false,'browser-deadline'),6000);
+        const next=()=>{
+          const callbackEnteredAt=performance.now();
+          const callbackGapMs=previousCallbackEntry===null?null:callbackEnteredAt-previousCallbackEntry;
+          previousCallbackEntry=callbackEnteredAt;
+          if(callbackGapMs!==null)maxCallbackGapMs=Math.max(maxCallbackGapMs,callbackGapMs);
+          frames++;
+          last={frame:frames,callbackEnteredAt,callbackGapMs};
+          if(samples.length===16)samples.shift();samples.push(last);
+          const readStartedAt=performance.now();let ready=false,reason=null;
+          try{
+            const canvas=document.querySelector('[data-testid="football-iq-canvas"]');
+            const rect=canvas?.getBoundingClientRect(),gl=canvas?.getContext('webgl2');
+            const dimensions={x:rect?.x,y:rect?.y,width:rect?.width,height:rect?.height,
+              canvasWidth:canvas?.width,canvasHeight:canvas?.height,
+              bufferWidth:gl?.drawingBufferWidth,bufferHeight:gl?.drawingBufferHeight,dpr:devicePixelRatio,
+              contextLost:gl?.isContextLost()??true,preserveDrawingBuffer:gl?.getContextAttributes()?.preserveDrawingBuffer??null,
+              clockShimPresent:typeof globalThis.__pwClock!=='undefined',dateIsFake:Date.isFake===true};
+            const time=performance.now();Object.assign(last,{time,...dimensions,readDurationMs:time-readStartedAt});
+            const valid=last.width>0&&last.height>0&&last.bufferWidth>0&&last.bufferHeight>0&&
+              last.canvasWidth===last.bufferWidth&&last.canvasHeight===last.bufferHeight&&!last.contextLost&&
+              last.preserveDrawingBuffer===false&&!last.clockShimPresent&&!last.dateIsFake;
+            // Timing is evidence, never part of the dimension-stability key.
+            const key=JSON.stringify(dimensions);
+            stable=valid?(key===previous?stable+1:1):0;previous=key;
+            if(stable>=3){ready=true;reason='stable-dimensions';}
+            else if(frames>=120)reason='frame-budget';
+          }catch(error){last.readDurationMs=performance.now()-readStartedAt;reason=String(error);}
+          last.callbackCompletedAt=performance.now();
+          maxReadDurationMs=Math.max(maxReadDurationMs,last.readDurationMs);
+          if(reason!==null){finish(ready,reason);return;}
+          try{request=requestAnimationFrame(next);}catch(error){finish(false,String(error));}
+        };
+        request=requestAnimationFrame(next);
+      })),8000);
+    }catch(error){result={ready:false,reason:String(error),hostTimeout:true};}
+    app.state.defaultFrameDiagnostic.layoutWaits.push({label,...result,hostElapsedMs:Math.round(performance.now()-started)});
+    assert.equal(result.ready,true,'Native dimensions must settle without requesting a product draw: '+JSON.stringify(result));
+  }
+  async function nativeCaptureBoundary(app,kind,mode,failed=false){
+    await nativeHostRead('native capture boundary',()=>app.page.evaluate(({kind,mode,failed})=>{
+      const probe=globalThis.__schoolNativeLifecycle;if(!probe)return;
+      try{
+        probe.phase=mode+'-'+kind;
+        const canvas=document.querySelector('[data-testid="football-iq-canvas"]');
+        const shell=document.querySelector('[data-testid="football-iq-scene"]');
+        const pitch=document.querySelector('[data-testid="football-iq-pitch"]');
+        if(probe.events.length===512){probe.events.shift();probe.trimmed++;}
+        probe.events.push({kind,sequence:++probe.sequence,phase:probe.phase,time:performance.now(),mode,failed,
+          actualCamera:shell?.dataset.camera,tick:Number(pitch?.dataset.tick),canvasWidth:canvas?.width,canvasHeight:canvas?.height});
+      }catch(error){
+        try{probe.errorCount++;if(probe.errors.length<8)probe.errors.push(String(error));}catch{}
+      }
+    },{kind,mode,failed}));
+  }
+  async function nativeViewportCapture(app,mode){
+    let failed=false;
+    try{
+      await nativeCaptureBoundary(app,'capture-start',mode);
+      const image=await capture(app,app.state.name+'-'+mode+'-viewport',undefined,app.screenshotAnimations);
+      const row={kind:'viewport',mode,image};app.state.defaultFrameDiagnostic.captures.push(row);
+      row.state=await nativeHostRead('native captured state',()=>defaultFrameState(app));
+    }catch(error){failed=true;throw error;}
+    finally{
+      try{await nativeCaptureBoundary(app,'capture-end',mode,failed);}
+      catch(error){
+        app.state.defaultFrameDiagnostic.boundaryErrors.push(String(error));
+        if(!failed)throw error;
+      }
+    }
+  }
+  function assertNativeCssCorrespondence(diagnostic){
+    // Shared setup already restored Auto. Validate only settled non-quality
+    // evidence after harvest; transient samples never change capture timing.
+    const sizes=diagnostic.layoutWaits.filter(wait=>wait.ready&&!wait.label.startsWith('quality-'))
+      .map(wait=>({label:'layout '+wait.label,...wait.last}));
+    for(const [label,state] of [['final',diagnostic.final],...diagnostic.captures.map(capture=>[capture.mode+' capture',capture.state])]){
+      sizes.push({label,width:state.canvas?.width,height:state.canvas?.height,dpr:state.viewport.dpr,
+        canvasWidth:state.canvas?.pixelWidth,canvasHeight:state.canvas?.pixelHeight,
+        bufferWidth:state.canvas?.bufferWidth,bufferHeight:state.canvas?.bufferHeight});
+    }
+    for(const size of sizes){
+      assert.equal(size.dpr,1,size.label+' must retain the restored DPR');
+      assert.ok(size.width>0&&size.height>0&&size.width*size.height<=1600000,
+        size.label+' must remain within the known Auto pixel budget at DPR 1');
+      for(const [axis,css,canvas,buffer] of [['width',size.width,size.canvasWidth,size.bufferWidth],
+        ['height',size.height,size.canvasHeight,size.bufferHeight]]){
+        const expected=Math.round(css);
+        assert.ok(Math.abs(canvas-expected)<=1,size.label+' canvas '+axis+' must correspond to rounded CSS within one pixel');
+        assert.ok(Math.abs(buffer-expected)<=1,size.label+' WebGL '+axis+' must correspond to rounded CSS within one pixel');
+      }
+    }
+  }
+  const nativeCases=[
+    {name:'desktop-native-e-unobserved-allow',observed:false,animations:'allow'},
+    {name:'desktop-native-f-passive-allow',observed:true,animations:'allow'},
+    {name:'desktop-native-g-passive-disabled',observed:true,animations:'disabled'}
+  ];
+  const nativeStart=performance.now(),nativeDurations=[];
+  for(const sample of nativeCases){
+    const started=performance.now();
+    await runCase(sample.name,diagnosticDesktop,{fullscreenDenied:true,nativeTimers:true,
+      observeNativeLifecycle:sample.observed,screenshotAnimations:sample.animations,nativeStartedAt:started},async app=>{
+      const diagnostic=app.state.defaultFrameDiagnostic={diagnosticOnly:true,sourceObservation:sample.observed,
+        lifecycleObservation:sample.observed,clock:'native-browser-timers',animations:sample.animations,
+        clockAnchor:app.state.nativeTiming,practice_at:'2026-12-14T08:00:00Z',runLifetimeMs:601000,
+        captureOrder:'Follow viewport first, then Player viewport',captures:[],layoutWaits:[],boundaryErrors:[]};
+      await withDefaultFrameDiagnostic(app,async()=>{
+        const anchor=app.state.nativeTiming;
+        assert.ok(!anchor?.anchorError,'The real browser timestamp must be recorded: '+anchor?.anchorError);
+        assert.ok(Number.isFinite(anchor?.browserEpochMs));
+        assert.equal(anchor.clockShimPresent,false);assert.equal(anchor.dateIsFake,false);
+        assert.ok(anchor.browserEpochMs>=Date.parse(diagnostic.practice_at),'The unchanged practice date must already be available');
+        const settle=label=>waitForNativeLayout(app,label);
+        await prepareDefaultCameraCapture(app,app.state.name,undefined,settle);
+        await nativeViewportCapture(app,'follow');
+        await camera(app,'player',settle);
+        await nativeViewportCapture(app,'player');
+      });
+      assertDefaultFrameIdle(diagnostic,sample.observed);
+      assertNativeCssCorrespondence(diagnostic);
+      assert.deepEqual(diagnostic.boundaryErrors,[]);
+      for(const state of [diagnostic.final,...diagnostic.captures.map(capture=>capture.state)]){
+        assert.equal(state.clockShimPresent,false);assert.equal(state.dateIsFake,false);
+        assert.equal(state.bufferReadObserver,false);assert.equal(state.lifecycleObserver,sample.observed);
+        assert.ok(Number.isFinite(state.browserEpochMs)&&state.browserEpochMs<Date.parse(app.state.run.expires_at),
+          'A native capture or final state reached the unchanged run expiry');
+      }
+      assert.equal(Date.parse(app.state.run.issued_at),diagnostic.clockAnchor.browserEpochMs-1000);
+      assert.equal(Date.parse(app.state.run.expires_at),diagnostic.clockAnchor.browserEpochMs+600000);
+      assert.equal(Date.parse(app.state.run.expires_at)-Date.parse(app.state.run.issued_at),diagnostic.runLifetimeMs);
+      assert.deepEqual(app.state.run.definition,app.scenario);assert.equal(app.state.run.fingerprint,'a'.repeat(64));
+      if(sample.observed){
+        const trace=diagnostic.lifecycle;
+        assert.equal(trace.errorCount,0);assert.deepEqual(trace.errors,[]);assert.equal(trace.trimmed,0);
+        for(const kind of ['resize-enter','resize-exit','loop-request'])assert.ok(trace.events.some(event=>event.kind===kind));
+        assert.deepEqual(trace.events.filter(event=>event.kind.startsWith('capture-')).map(event=>[event.kind,event.mode]),
+          [['capture-start','follow'],['capture-end','follow'],['capture-start','player'],['capture-end','player']]);
+      }
+    });
+    nativeDurations.push({name:sample.name,elapsedMs:Math.round(performance.now()-started)});
+  }
+  report.nativeFrameDiagnosticDuration={elapsedMs:Math.round(performance.now()-nativeStart),cases:nativeDurations};
+  await writeFile(path.join(artifacts,'player-school-3d-report.json'),JSON.stringify(report,null,2)+'\n');
 
   for(const viewport of viewports)await runCase(viewport.name+'-held-controls',viewport,
     {definition:controlsDefinition,fullscreenDenied:true},async app=>{
