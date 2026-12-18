@@ -77,10 +77,22 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
               (globalThis.__schoolBroadcastFrames??=[]).length<256){
               const centre=ball.getWorldPosition(new THREE.Vector3());
               const ndc=centre.clone().project(camera);
+              const legacy=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
+              legacy.position.copy(legacyPosition);legacy.lookAt(cameraLook);legacy.updateMatrixWorld();
+              const bounds=[];
+              for(const x of [-.12,.12])for(const z of [-.12,.12]){
+                for(const y of [Math.max(0,centre.y-.12),centre.y+.12]){
+                  bounds.push(new THREE.Vector3(centre.x+x,y,centre.z+z).project(camera).toArray());
+                }
+              }
+              const receiver=models.get(4)?.pick.position.clone().project(camera).toArray();
               globalThis.__schoolBroadcastFrames.push({
                 time:now,elapsed:now-transitionAt,delta,amount,tick:currentFrame.tick,
                 carrier:ballCarrier,position:camera.position.toArray(),desired:desiredCamera.toArray(),
-                ball:centre.toArray(),ndc:ndc.toArray(),draws:renderer.info.render.calls
+                ball:centre.toArray(),ndc:ndc.toArray(),draws:renderer.info.render.calls,
+                adapted:flightFramed,look:renderLook.toArray(),legacyLook:cameraLook.toArray(),legacyPosition:legacyPosition.toArray(),
+                desiredFlight:flightDesiredPosition.toArray(),legacyNdc:centre.clone().project(legacy).toArray(),
+                aspect:camera.aspect,bounds,receiver
               });
             }
           `);
@@ -890,49 +902,115 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   });
 
   let broadcastTrace;
-  for(const cadence of ['regular','stall','reduced'])await runCase('desktop-broadcast-observation-'+cadence,viewports[1],
+  for(const [viewport,cadence] of [[viewports[1],'regular'],[viewports[1],'stall'],[viewports[1],'reduced'],
+    [viewports[0],'regular'],[viewports[1],'unfit']])await runCase(viewport.name+'-broadcast-flight-'+cadence,viewport,
     {observeBroadcast:true,reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
     assert.equal(await openGame(app),'ready');
     assert.equal(await scene(app).getAttribute('data-camera'),'broadcast');
-    const field=app.page.getByTestId('football-iq-field'),canvas=await canvasHandle(app);
+    const canvas=await canvasHandle(app);
     assert.ok(await canvas.evaluate(node=>{
       const context=node.getContext('webgl2');
       return node.width>0&&node.height>0&&!!context&&!context.isContextLost();
     }),'The canvas has a live native WebGL2 context');
     const sample=()=>app.page.evaluate(()=>globalThis.__schoolBroadcastFrames??[]);
-    await field.focus();await app.page.keyboard.down('d');await advance(app,16);
-    await app.page.keyboard.up('d');await advance(app,200);await expectTick(app,1);
-    const selected=app.page.getByTestId('football-iq-selected-target');
-    for(let i=0;i<3&&await selected.getAttribute('data-target')!=='4';i++)await app.page.keyboard.press('e');
-    assert.equal(await selected.getAttribute('data-target'),'4');
-    await app.page.keyboard.press('Space');await expectTick(app,2);
+    await canvas.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    await advance(app,160);await expectTick(app,0);
+    const rect=await canvas.boundingBox(),boot=(await sample()).at(-1);
+    assert.ok(rect&&boot?.receiver&&boot.carrier===1&&!boot.adapted);
+    assert.equal(rect.width/rect.height,boot.aspect);
+    const [x,y]=boot.receiver,clientX=rect.x+(1+x)*rect.width/2,clientY=rect.y+(1-y)*rect.height/2;
+    assert.ok(Math.max(Math.abs(x),Math.abs(y))<1,'Native receiver pick has an in-canvas target');
+    assert.equal(await canvas.evaluate((node,p)=>document.elementFromPoint(p.x,p.y)===node,{x:clientX,y:clientY}),true,
+      'The real pointer lands on the canvas from its final camera projection');
+    if(viewport.touch)await app.page.touchscreen.tap(clientX,clientY);
+    else await app.page.mouse.click(clientX,clientY);
+    await expectTick(app,1,'Broadcast native pick issues the deliberate pass');
+    if(cadence==='unfit')await canvas.evaluate(node=>node.style.width='2px');
     await advance(app,16);
-    if(cadence==='stall')await app.page.clock.fastForward(80);
+    if(cadence==='stall'){
+      await app.page.clock.fastForward(80); // Flight.
+      await advance(app,32);              // Observe the first catch.
+      await app.page.clock.fastForward(80); // Catch recovery.
+    }
     await advance(app,500);
-    const frames=await sample();
-    const flight=frames.filter(frame=>frame.tick===2&&frame.carrier===null);
+    if(cadence==='unfit'){
+      await canvas.evaluate(node=>node.style.removeProperty('width'));await advance(app,16);
+    }
+    const frames=await sample(),flight=frames.filter(frame=>frame.tick===1&&frame.carrier===null);
     const caught=frames.find(frame=>frame.carrier===4);
-    const boot=frames.find(frame=>frame.tick===1&&frame.carrier===1);
-    assert.ok(boot&&flight.length&&caught,'The native draws observe boot, in-flight ball and the receiver');
+    assert.ok(flight.length&&caught,'The native draws observe airborne flight and receipt');
     assert.ok(boot.time<=flight[0].time&&flight.at(-1).time<=caught.time);
     for(const frame of [boot,...flight,caught]){
       assert.ok(frame.draws>0,'An actual WebGL draw completed');
-      assert.ok([...frame.position,...frame.desired,...frame.ball,...frame.ndc].every(Number.isFinite));
-      assert.ok(frame.ndc[2]>-1&&frame.ndc[2]<1,'The actual ball centre lies within the depth planes');
+      assert.ok([...frame.position,...frame.look,...frame.ball,...frame.ndc].every(Number.isFinite));
     }
     assert.ok(Math.hypot(...caught.ball.map((v,i)=>v-boot.ball[i]))>2,'The observed object moves with the pass');
-    if(cadence==='reduced'){
-      assert.ok(flight.every(frame=>frame.amount===1&&frame.position.every((v,i)=>v===frame.desired[i])),
-        'Reduced motion snaps the segment and final camera');
+    assert.equal(caught.adapted,false,'Possession does not use airborne framing');
+    const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+    const direction=frame=>new Vector3(...frame.look).sub(new Vector3(...frame.position)).normalize();
+    const previous=flight.at(-1);
+    if(cadence==='reduced'||cadence==='unfit'){
+      assert.deepEqual(caught.position,caught.legacyPosition,'Reduced motion and prior safety abstention use legacy immediately');
+      assert.deepEqual(caught.look,caught.legacyLook);
     }else{
-      assert.ok(flight.some(frame=>frame.amount>0&&frame.amount<1),'Normal motion samples an interpolated flight');
-      assert.ok(frames.some(frame=>frame.position.some((v,i)=>Math.abs(v-frame.desired[i])>1e-5)),
-        'The actual eased camera differs from its desired position');
-      if(cadence==='stall')assert.ok(flight.some(frame=>frame.delta===.05&&frame.elapsed>=70),
-        'A fixture-clock gap advances the ball while camera delta is clamped');
-      if(cadence==='regular')assert.ok(flight.every(frame=>frame.delta<.05),'Regular fixture draws do not hit the stall clamp');
+      const allowed=16*caught.delta;
+      assert.ok(distance(previous.position,caught.legacyPosition)>allowed+.05,
+        'The old direct switch would visibly exceed the agreed normal catch step');
+      assert.ok(distance(previous.position,caught.position)<=allowed+1e-10,
+        'The first caught draw starts from the actual previous flight pose without a jump');
+      assert.ok(distance(previous.look,caught.look)<=8*caught.delta+1e-10);
+      await advance(app,800);
+      const recovery=(await sample()).filter(frame=>frame.time>=caught.time&&frame.carrier===4);
+      assert.ok(recovery.length>3,'An actual sequence of catch recovery draws was recorded');
+      if(cadence==='stall')assert.ok(recovery.slice(1).some((frame,i)=>
+        frame.delta===.05&&frame.time-recovery[i].time>=70),'Actual recovery draws span a clamped stall');
+      const final=recovery.at(-1);
+      const converged=recovery.findIndex(frame=>distance(frame.position,frame.legacyPosition)<=.001&&
+        distance(frame.look,frame.legacyLook)<=.001);
+      assert.ok(converged>0&&recovery[converged].time-caught.time<=1200,'Stationary camera recovers within 1.2 seconds');
+      for(let i=0;i<=converged;i++){
+        const frame=recovery[i],last=i?recovery[i-1]:previous;
+        assert.equal(frame.adapted,false);
+        assert.ok(distance(last.position,frame.position)<=16*frame.delta+1e-9,'Each rendered position step is bounded');
+        assert.ok(distance(last.look,frame.look)<=8*frame.delta+1e-9,'Each rendered look step is bounded');
+        assert.ok(direction(last).angleTo(direction(frame))<=2*Math.PI/180,'View direction has no catch cut');
+      }
+      assert.ok(distance(final.position,final.legacyPosition)<=.001&&distance(final.look,final.legacyLook)<=.001);
+      app.state.catchTransition={oldPositionStep:distance(previous.position,caught.legacyPosition),
+        firstPositionStep:distance(previous.position,caught.position),firstLookStep:distance(previous.look,caught.look),
+        settledMs:recovery[converged].time-caught.time,draws:converged+1};
+    }
+    const adapted=flight.filter(frame=>frame.adapted);
+    if(cadence==='unfit'){
+      const narrow=flight.filter(frame=>frame.aspect<.02);
+      assert.ok(narrow.length,'A real canvas resize made the framing corridor too narrow');
+      for(const frame of narrow){
+        assert.equal(frame.adapted,false,'An unfit adaptive shot abstains');
+        assert.deepEqual(frame.position,frame.legacyPosition);
+      }
+    }else{
+      assert.equal(adapted.length,flight.length,'Every sampled ordinary flight frame has a verified adaptive pose');
+      for(const frame of adapted){
+        assert.ok(Math.hypot(...frame.position.map((v,i)=>v-frame.look[i]))<=32,'Actual adaptive pose obeys the cap');
+        assert.equal(frame.bounds.length,8);
+        for(const [x,y,z] of frame.bounds)assert.ok(Math.max(Math.abs(x),Math.abs(y))<=.82&&z>-1&&z<1,
+          'Occupied ball bounds project inside the final rendered shot');
+      }
+      const inset=coords=>Math.max(Math.abs(coords[0]),Math.abs(coords[1]));
+      assert.ok(adapted.some(frame=>inset(frame.legacyNdc)-inset(frame.ndc)>.08),
+        'An actual flight position is easier to see than with the legacy shot');
+      if(cadence==='reduced')
+        assert.ok(flight.every(frame=>frame.amount===1&&frame.position.every((v,i)=>v===frame.desiredFlight[i])),
+          'Reduced motion snaps to the verified flight goal');
+      else{
+        assert.ok(flight.some(frame=>frame.amount>0&&frame.amount<1),'Normal motion samples an interpolated flight');
+        if(cadence==='stall')assert.ok(flight.some(frame=>frame.delta===.05&&frame.elapsed>=70),
+          'A fixture-clock gap advances the ball while camera delta is clamped');
+        if(cadence==='regular')assert.ok(flight.every(frame=>frame.delta<.05),'Regular draws avoid the stall clamp');
+      }
     }
     app.state.broadcast={boot,firstFlight:flight[0],lastFlight:flight.at(-1),caught,
+      observed:flight.length,adapted:adapted.length,
       clampedFlight:flight.find(frame=>frame.delta===.05&&frame.elapsed>=70)??null};
     const assist=app.page.getByTestId('football-iq-assisted-controls');
     await clickSchoolControl(app,assist.locator('summary'));
@@ -949,8 +1027,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const [first,retry]=app.state.submissions;
     assert.deepEqual(retry,first);
     assert.deepEqual(first.commands,[
-      {tick:1,action:'move',x:1,y:0,target:0},{tick:2,action:'pass',x:0,y:0,target:4},
-      ...Array.from({length:app.scenario.tick_limit-2},(_,i)=>({tick:i+3,action:'wait',x:0,y:0,target:0}))
+      {tick:1,action:'pass',x:0,y:0,target:4},
+      ...Array.from({length:app.scenario.tick_limit-1},(_,i)=>({tick:i+2,action:'wait',x:0,y:0,target:0}))
     ]);
     const result=replayPassing(app.scenario,first.commands);
     assert.deepEqual(result.evidence.map(pass=>pass.outcome),['received']);
