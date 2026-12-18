@@ -115,9 +115,9 @@ export function createFootballPlayers(r:FootballResources){
       for(let x=0;x<1024;x+=128){paint.save();paint.translate(x,0);paint.fillStyle=shading;paint.fillRect(0,0,128,512);paint.restore();}
       paint.textAlign='center';paint.textBaseline='middle';paint.fillStyle=white;paint.strokeStyle=ink;
       paint.font='700 31px sans-serif';paint.lineWidth=3;
-      paint.strokeText('LEFTERIA',256,228,190);paint.fillText('LEFTERIA',256,228,190);
+      paint.strokeText('ΛΕΥΤΕΡΙΑ',256,228,190);paint.fillText('ΛΕΥΤΕΡΙΑ',256,228,190);
       paint.font='700 30px sans-serif';paint.lineWidth=4;
-      paint.strokeText(home?'LEFTERIA':'ACADEMY',768,136,208);paint.fillText(home?'LEFTERIA':'ACADEMY',768,136,208);
+      paint.strokeText(home?'ΛΕΥΤΕΡΙΑ':'ACADEMY',768,136,208);paint.fillText(home?'ΛΕΥΤΕΡΙΑ':'ACADEMY',768,136,208);
       paint.font='800 216px sans-serif';paint.lineWidth=9;
       paint.strokeText(String(identity.id),768,284,190);paint.fillText(String(identity.id),768,284,190);
       paint.fillStyle=gold;paint.fillRect(0,493,1024,4);

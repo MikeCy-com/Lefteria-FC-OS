@@ -96,7 +96,7 @@
       <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
         disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc_academy';void refresh();}}>Ακαδημία</button>
       <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
-        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';void refresh();}}>Lefteria FC</button>
+        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';void refresh();}}>ΛΕΥΤΕΡΙΑ FC</button>
     {/if}
     <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </div>

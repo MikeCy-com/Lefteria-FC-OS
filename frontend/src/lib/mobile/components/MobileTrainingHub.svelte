@@ -88,7 +88,7 @@
     {#if !playing}
       <header class="school-heading" data-testid="training-school-welcome">
         <div class="school-heading-copy">
-          <p class="eyebrow">LEFTERIA FC · TRAINING HUB</p>
+          <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · TRAINING HUB</p>
           <h1>{learnerName.trim()?'Πάμε, '+learnerName.trim()+'!':'Η σχολή σου'}</h1>
           <p>Μάθε. Μπες στο γήπεδο. Εξελίξου.</p>
         </div>

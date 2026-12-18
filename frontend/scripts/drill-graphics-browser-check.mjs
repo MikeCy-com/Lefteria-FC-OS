@@ -5,6 +5,72 @@ import {writeFile} from 'node:fs/promises';
 import {PerspectiveCamera,Vector3} from 'three';
 import {drillCameraPose,drillPointToWorld} from '../src/lib/admin/drill-scene-input.ts';
 
+/** Test-only observation of the unmodified native texture painter. */
+export function observeFootballClubBrand(){
+  const raster=new Map(),api=CanvasRenderingContext2D.prototype;
+  const nativeGetContext=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,options,...args){
+    // Screenshots are taken after a submitted draw; preserve only the test
+    // display buffer, without changing production context or texture policy.
+    if(type==='webgl2'&&['football-iq-canvas','drill-3d-canvas'].includes(this.dataset.testid))
+      return nativeGetContext.call(this,type,{...options,preserveDrawingBuffer:true},...args);
+    return nativeGetContext.call(this,type,options,...args);
+  };
+  for(const method of ['fillText','strokeText']){
+    const native=api[method];
+    api[method]=function(text,x,y,maxWidth){
+      const canvas=this.canvas;
+      const board=canvas.width===1536&&canvas.height===192&&x===824&&y===93;
+      const kit=canvas.width===1024&&canvas.height===512&&
+        ((x===256&&y===228)||(x===768&&(y===136||y===284)));
+      const result=native.apply(this,arguments);
+      if(board||kit){
+        const m=this.measureText(text),scale=Math.min(1,maxWidth/m.width);
+        const row=raster.get(canvas)??{kind:board?'board':'kit',width:canvas.width,height:canvas.height,calls:[]};
+        const pad=method==='strokeText'?this.lineWidth/2:0;
+        row.calls.push({method,text,x,y,maxWidth,rawWidth:m.width,
+          left:x-m.actualBoundingBoxLeft*scale-pad,right:x+m.actualBoundingBoxRight*scale+pad,
+          top:y-m.actualBoundingBoxAscent-pad,bottom:y+m.actualBoundingBoxDescent+pad});
+        raster.set(canvas,row);
+      }
+      return result;
+    };
+  }
+  window.__footballClubBrand=()=>[...raster.values()];
+  window.__footballClubBrandPng=(kind,text)=>{
+    const image=[...raster].find(([,row])=>row.kind===kind&&row.calls.some(call=>call.text===text));
+    return image?.[0].toDataURL('image/png')??null;
+  };
+}
+
+export async function assertFootballClubBrand(page,{allKits=false}={}){
+  const textures=await page.evaluate(()=>window.__footballClubBrand());
+  const boards=textures.filter(row=>row.kind==='board').flatMap(row=>row.calls);
+  for(const label of ['ΛΕΥΤΕΡΙΑ FC','ΛΕΥΤΕΡΙΑ · FOOTBALL SCHOOL'])
+    assert.ok(boards.some(c=>c.method==='fillText'&&c.text===label),'Native board must paint '+label);
+  assert.ok(boards.some(c=>c.text==='ONE TEAM · ONE DREAM'),'The existing slogan is unchanged');
+  const kits=textures.filter(row=>row.kind==='kit');
+  assert.ok(kits.length);
+  for(const kit of kits){
+    for(const method of ['strokeText','fillText']){
+      assert.ok(kit.calls.some(c=>c.method===method&&c.text==='ΛΕΥΤΕΡΙΑ'&&c.x===256&&c.y===228));
+      assert.ok(kit.calls.some(c=>c.method===method&&['ΛΕΥΤΕΡΙΑ','ACADEMY'].includes(c.text)&&c.x===768&&c.y===136));
+      assert.ok(kit.calls.some(c=>c.method===method&&/^[1-9][0-9]*$/.test(c.text)&&c.x===768&&c.y===284));
+    }
+  }
+  assert.ok(kits.some(row=>row.calls.some(c=>c.text==='ΛΕΥΤΕΡΙΑ'&&c.y===136)),'Home kit retains its separate branded back');
+  if(allKits)assert.ok(kits.filter(row=>row.calls.some(c=>c.text==='ACADEMY'&&c.y===136)).length>=2,
+    'The fixture renders separate opponent and keeper atlases without changing their back label');
+  for(const row of textures)for(const call of row.calls){
+    assert.doesNotMatch(call.text,/LEFTERIA/i);
+    assert.ok(call.rawWidth>0&&call.right>call.left&&call.bottom>call.top,'The real font reports positive ink bounds');
+    assert.ok(call.left>=(row.kind==='board'?164:0)&&call.right<=row.width&&
+      call.top>=0&&call.bottom<=(row.kind==='board'?176:row.height),
+      'The ink fits the actual texture clear of the board crest and stripe: '+JSON.stringify(call));
+  }
+  return {boards:[...new Set(boards.map(c=>c.text))],jerseyAtlases:kits.length};
+}
+
 /** Native GPU observations. Nothing is exposed by, or added to, production UI. */
 function observeGraphics(){
   const original=HTMLCanvasElement.prototype.getContext,seen=new WeakSet(),records=[];
@@ -45,6 +111,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
     let releaseSave;
     try{
       await context.addInitScript(observeGraphics);
+      await context.addInitScript(observeFootballClubBrand);
       const page=await context.newPage();page.setDefaultTimeout(30000);
       const errors=[],warnings=[],unexpected=[],writes=[],cases=[];
       let saved=null,holdSave=false,role='super_admin';
@@ -175,7 +242,8 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.deepEqual(await coords(),initialPositions[1]);
       await select(2);await editor().getByRole('button',{name:'Επιλεγμένο αντικείμενο',exact:true}).click();await capture('keeper');
       await select(0);await editor().getByRole('button',{name:'Επιλεγμένο αντικείμενο',exact:true}).click();await capture('focus');
-      await fit();await capture('all-kinds');cases.push('All seven kinds, direct player selection, distinct keeper and fit/focus');
+      await fit();const clubBrand=await assertFootballClubBrand(page,{allKits:true});
+      await capture('all-kinds');cases.push('All seven kinds, direct player selection, distinct keeper and fit/focus');
 
       const addNine=async()=>{
         await editor().getByTestId('animation-object-kind').selectOption('player');
@@ -283,7 +351,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       cases.push('Read-only manager can inspect shared 3D without edit controls or writes');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'drill editor overflow');
       assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);assert.deepEqual(warnings,[]);
-      results.push({viewport:viewport.name,status:'passed',cases,peak,repeated,pauseProof,paused,finalIdle,writes:writes.length});
+      results.push({viewport:viewport.name,status:'passed',cases,clubBrand,peak,repeated,pauseProof,paused,finalIdle,writes:writes.length});
       }catch(error){
         if(artifacts){
           await page.screenshot({path:path.join(artifacts,`drill-graphics-failure-${viewport.name}.png`),fullPage:true}).catch(()=>{});

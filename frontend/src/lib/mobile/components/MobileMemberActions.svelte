@@ -70,7 +70,7 @@
 
 <section class="actions-panel" aria-label="Ενέργειες και ενημερώσεις" data-testid="mobile-member-actions">
   <header>
-    <div><p class="eyebrow">LEFTERIA FC · APP</p><h2>Ενέργειες & ενημερώσεις</h2></div>
+    <div><p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · APP</p><h2>Ενέργειες & ενημερώσεις</h2></div>
     <button type="button" class="outline" disabled={busy} onclick={refresh}>Ανανέωση</button>
   </header>
   <p class="hint">Τρέχον πρόγραμμα και εκκρεμότητες από τις αντίστοιχες υπηρεσίες.

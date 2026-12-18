@@ -38,7 +38,7 @@
 
 <section class="classroom" data-testid="hub-player-classrooms" aria-labelledby="classroom-heading">
   <header>
-    <p class="eyebrow">LEFTERIA FC · ΠΟΔΟΣΦΑΙΡΙΚΗ ΑΚΑΔΗΜΙΑ ΜΑΘΗΣΗΣ</p>
+    <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΟΔΟΣΦΑΙΡΙΚΗ ΑΚΑΔΗΜΙΑ ΜΑΘΗΣΗΣ</p>
     <h2 id="classroom-heading">Η ποδοσφαιρική μου τάξη</h2>
     <p class="description">Μάθε τον ρόλο σου, την τοποθέτηση, την άμυνα,
       την επίθεση και τις μεταβάσεις. Η πρόοδός σου είναι προσωπική, όχι κατάταξη
