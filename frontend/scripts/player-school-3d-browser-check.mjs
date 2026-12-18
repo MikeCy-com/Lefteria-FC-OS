@@ -927,7 +927,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await expectTick(app,1,'Broadcast native pick issues the deliberate pass');
     if(cadence==='unfit')await canvas.evaluate(node=>node.style.width='2px');
     await advance(app,16);
-    if(cadence==='stall')await app.page.clock.fastForward(80);
+    if(cadence==='stall'){
+      await app.page.clock.fastForward(80); // Flight.
+      await advance(app,32);              // Observe the first catch.
+      await app.page.clock.fastForward(80); // Catch recovery.
+    }
     await advance(app,500);
     if(cadence==='unfit'){
       await canvas.evaluate(node=>node.style.removeProperty('width'));await advance(app,16);
@@ -941,9 +945,41 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       assert.ok([...frame.position,...frame.look,...frame.ball,...frame.ndc].every(Number.isFinite));
     }
     assert.ok(Math.hypot(...caught.ball.map((v,i)=>v-boot.ball[i]))>2,'The observed object moves with the pass');
-    assert.equal(caught.adapted,false,'Possession restores the independent legacy track');
-    assert.deepEqual(caught.position,caught.legacyPosition);
-    assert.deepEqual(caught.look,caught.legacyLook);
+    assert.equal(caught.adapted,false,'Possession does not use airborne framing');
+    const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+    const direction=frame=>new Vector3(...frame.look).sub(new Vector3(...frame.position)).normalize();
+    const previous=flight.at(-1);
+    if(cadence==='reduced'||cadence==='unfit'){
+      assert.deepEqual(caught.position,caught.legacyPosition,'Reduced motion and prior safety abstention use legacy immediately');
+      assert.deepEqual(caught.look,caught.legacyLook);
+    }else{
+      const allowed=16*caught.delta;
+      assert.ok(distance(previous.position,caught.legacyPosition)>allowed+.05,
+        'The old direct switch would visibly exceed the agreed normal catch step');
+      assert.ok(distance(previous.position,caught.position)<=allowed+1e-10,
+        'The first caught draw starts from the actual previous flight pose without a jump');
+      assert.ok(distance(previous.look,caught.look)<=8*caught.delta+1e-10);
+      await advance(app,800);
+      const recovery=(await sample()).filter(frame=>frame.time>=caught.time&&frame.carrier===4);
+      assert.ok(recovery.length>3,'An actual sequence of catch recovery draws was recorded');
+      if(cadence==='stall')assert.ok(recovery.slice(1).some((frame,i)=>
+        frame.delta===.05&&frame.time-recovery[i].time>=70),'Actual recovery draws span a clamped stall');
+      const final=recovery.at(-1);
+      const converged=recovery.findIndex(frame=>distance(frame.position,frame.legacyPosition)<=.001&&
+        distance(frame.look,frame.legacyLook)<=.001);
+      assert.ok(converged>0&&recovery[converged].time-caught.time<=1200,'Stationary camera recovers within 1.2 seconds');
+      for(let i=0;i<=converged;i++){
+        const frame=recovery[i],last=i?recovery[i-1]:previous;
+        assert.equal(frame.adapted,false);
+        assert.ok(distance(last.position,frame.position)<=16*frame.delta+1e-9,'Each rendered position step is bounded');
+        assert.ok(distance(last.look,frame.look)<=8*frame.delta+1e-9,'Each rendered look step is bounded');
+        assert.ok(direction(last).angleTo(direction(frame))<=2*Math.PI/180,'View direction has no catch cut');
+      }
+      assert.ok(distance(final.position,final.legacyPosition)<=.001&&distance(final.look,final.legacyLook)<=.001);
+      app.state.catchTransition={oldPositionStep:distance(previous.position,caught.legacyPosition),
+        firstPositionStep:distance(previous.position,caught.position),firstLookStep:distance(previous.look,caught.look),
+        settledMs:recovery[converged].time-caught.time,draws:converged+1};
+    }
     const adapted=flight.filter(frame=>frame.adapted);
     if(cadence==='unfit'){
       const narrow=flight.filter(frame=>frame.aspect<.02);

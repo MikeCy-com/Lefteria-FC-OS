@@ -18,6 +18,9 @@ import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_R
 const FLIGHT_CAMERA_CAP_METERS=32;
 // The equipment sphere is .116 m; use a slightly conservative occupied box.
 const BALL_FRAME_HALF_METERS=.12;
+// A normal catch is neither another adaptive shot nor a hard camera cut.
+const CATCH_POSITION_METERS_PER_SECOND=16;
+const CATCH_LOOK_METERS_PER_SECOND=8;
 
 export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions):FootballScene{
   let renderer:THREE.WebGLRenderer;
@@ -34,7 +37,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const flightPosition=new THREE.Vector3(),flightLook=new THREE.Vector3(),flightPoint=new THREE.Vector3();
   const flightDesiredPosition=new THREE.Vector3(),flightDesiredLook=new THREE.Vector3();
   const flightCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
-  let flightFramed=false;
+  let flightFramed=false,returningFromFlight=false;
   const models=new Map<number,FootballAthlete>();
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
@@ -86,9 +89,10 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     }
     return true;
   }
+  function resetFlightFraming(){flightFramed=false;returningFromFlight=false;}
   function frameFlight(alpha:number){
-    const prior=flightFramed;
-    flightFramed=false;
+    const prior=flightFramed||returningFromFlight;
+    resetFlightFraming();
     if(mode!=='broadcast'||paused||!interactive||!currentFrame||currentFrame.finished||ballCarrier!==null||!ball)return;
     const candidate=solveBroadcastFraming({pitch:scenario,aspect:camera.aspect,distanceBudgetMeters:FLIGHT_CAMERA_CAP_METERS,
       flightBall:{position:{x:ball.position.x*100+scenario.width/2,y:ball.position.z*100+scenario.height/2},
@@ -105,6 +109,31 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(fitFlightPose(flightDesiredPosition,flightDesiredLook)){
       flightPosition.copy(flightDesiredPosition);flightLook.copy(flightDesiredLook);flightFramed=true;
     }
+  }
+  function selectFinalPose(alpha:number,delta:number){
+    if(mode==='broadcast'&&!options.reducedMotion&&!paused&&interactive&&
+       currentFrame&&!currentFrame.finished&&ballCarrier!==null&&(flightFramed||returningFromFlight)){
+      flightFramed=false;
+      const positionGap=camera.position.distanceTo(legacyPosition),lookGap=renderLook.distanceTo(cameraLook);
+      const blend=Math.min(1,positionGap===0?1:CATCH_POSITION_METERS_PER_SECOND*delta/positionGap,
+        lookGap===0?1:CATCH_LOOK_METERS_PER_SECOND*delta/lookGap);
+      if(blend<1){
+        camera.position.lerp(legacyPosition,blend);
+        renderLook.lerp(cameraLook,blend);
+        returningFromFlight=true;
+        return;
+      }
+    }else{
+      frameFlight(alpha);
+      if(flightFramed){
+        camera.position.copy(flightPosition);
+        renderLook.copy(flightLook);
+        return;
+      }
+    }
+    resetFlightFraming();
+    camera.position.copy(legacyPosition);
+    renderLook.copy(cameraLook);
   }
   function emitViewBasis(){
     const dx=renderLook.x-camera.position.x,dz=renderLook.z-camera.position.z,length=Math.hypot(dx,dz);
@@ -159,9 +188,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       if(!options.reducedMotion){
         legacyPosition.lerp(desiredCamera,alpha);cameraLook.lerp(desiredLook,alpha);
       }
-      frameFlight(alpha);
-      camera.position.copy(flightFramed?flightPosition:legacyPosition);
-      renderLook.copy(flightFramed?flightLook:cameraLook);
+      selectFinalPose(alpha,delta);
       camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
     }catch{fail('render-failed');}
@@ -169,7 +196,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function needsAnimation(now:number){
     if(targetVisibleUntil>now&&interactive)return true;
     if(options.reducedMotion)return false;
-    if(legacyPosition.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001||
+    if(returningFromFlight||legacyPosition.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001||
        flightFramed&&(flightPosition.distanceToSquared(flightDesiredPosition)>.00001||
         flightLook.distanceToSquared(flightDesiredLook)>.00001))return true;
     if(!interactive||currentFrame?.finished)return false;
@@ -225,7 +252,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
     renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio,graphicsQuality));
     renderer.setSize(Math.round(rect.width),Math.round(rect.height),false);camera.aspect=rect.width/rect.height;camera.updateProjectionMatrix();
-    cameraSettled=false;cameraTarget();runLoop();
+    resetFlightFraming();cameraSettled=false;cameraTarget();runLoop();
   }
   function pick(clientX:number,clientY:number){
     if(!alive||failed||!interactive)return;
@@ -263,7 +290,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   function cancel(){releasePointer();}
   function onVisibility(){
-    visible=document.visibilityState!=='hidden';releasePointer();if(!visible){stopLoop();return;}cameraSettled=false;runLoop();
+    visible=document.visibilityState!=='hidden';resetFlightFraming();releasePointer();if(!visible){stopLoop();return;}cameraSettled=false;runLoop();
   }
   function fail(reason:FootballSceneFailure){
     if(!alive||failed)return;failed=true;releasePointer();stopLoop();options.onFailure(reason);
@@ -305,7 +332,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       },
       setCamera(next){
         if(!alive||failed||next===mode)return;
-        mode=next;yaw=0;pitch=0;viewBasis=null;releasePointer();cameraSettled=false;cameraTarget();runLoop();
+        mode=next;yaw=0;pitch=0;viewBasis=null;resetFlightFraming();releasePointer();cameraSettled=false;cameraTarget();runLoop();
       },
       setSelectedTarget(id){
         if(!alive||failed)return;
@@ -313,10 +340,10 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         if(next===selectedTarget)return;selectedTarget=next;runLoop();
       },
       setPaused(value){
-        if(!alive||failed||paused===value)return;paused=value;releasePointer();if(paused){stopLoop();render();}else runLoop();
+        if(!alive||failed||paused===value)return;paused=value;resetFlightFraming();releasePointer();if(paused){stopLoop();render();}else runLoop();
       },
       setInteractive(value){
-        if(!alive||failed)return;interactive=value;if(!value){selectedTarget=null;targetVisibleUntil=0;releasePointer();}
+        if(!alive||failed)return;interactive=value;if(!value){resetFlightFraming();selectedTarget=null;targetVisibleUntil=0;releasePointer();}
         canvas.style.cursor=value?'crosshair':mode==='follow'||mode==='player'?'grab':'default';runLoop();
       }
     };
