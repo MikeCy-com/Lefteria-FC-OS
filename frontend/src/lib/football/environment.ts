@@ -7,11 +7,12 @@ function seeded(seed:number){return()=>{seed=(Math.imul(seed,1664525)+1013904223
 
 type OverheadBounds={centre:THREE.Vector3;half:THREE.Vector3};
 type RoofSector={roof:OverheadBounds&{mesh:THREE.Mesh};eave:OverheadBounds&{matrix:THREE.Matrix4}};
+type UpperDeckSection=OverheadBounds&{group:THREE.Group};
 
 /** Keep roof sections outside the swept volume from the final camera to play.
  * A supporting plane can prove a section irrelevant; uncertain overlap hides
  * that section only. The pitch frustum/picking state is not involved. */
-function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],eaves:THREE.InstancedMesh){
+function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],eaves:THREE.InstancedMesh,upperDeck:readonly UpperDeckSection[]){
   const w=width/2+.24,d=depth/2+.24,lo=-.08,hi=2.2,epsilon=.012;
   const vertices=Array.from({length:8},(_,i)=>new THREE.Vector3(i&1?w:-w,i&2?hi:lo,i&4?d:-d));
   const edges:[THREE.Vector3,THREE.Vector3][]=[];
@@ -47,6 +48,14 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
       const visible=roofClear&&eaveClear;
       if(roof.mesh.visible!==visible){roof.mesh.visible=visible;changed=true;}
     }
+    for(const {group,centre,half} of upperDeck){
+      group.visible=false;
+      for(let i=0;i<count;i++){
+        const plane=supports[i],{x,y,z}=plane.normal;
+        const radius=Math.abs(x)*half.x+Math.abs(y)*half.y+Math.abs(z)*half.z;
+        if(plane.distanceToPoint(centre)>radius+epsilon){group.visible=true;break;}
+      }
+    }
     if(changed){
       // The visible trim uses the original material in one bounded GPU batch.
       let visible=0;
@@ -56,7 +65,8 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
   };
 }
 
-export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions){
+export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions,
+  {upperDeck=false}:{upperDeck?:boolean}={}){
   const width=scenario.width/100,depth=scenario.height/100,scale=Math.max(width,depth);
   const {gold,white,ink}=FOOTBALL_COLOURS;
   const linePaint=r.paint('#e5e7d8',1),concrete=r.paint('#788482',1),steel=r.paint('#344147',.52,.38);
@@ -264,6 +274,42 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     }
   }
 
+  /** Game-only upper deck: four opposed grandstand sections, each with
+   * just two opaque batches; no detailed second crowd or extra maps. */
+  function createUpperDeck(){
+    const sections:UpperDeckSection[]=[],stone=r.paint('#82908c',.85),detail=r.paint('#293a42',.68,.16);
+    const span=width+3.6,joint=.68,length=(span-joint)/2;
+    const columns=Math.min(22,Math.max(9,Math.ceil(length/.84))),columnWidth=length/columns;
+    for(const side of [-1,1])for(const end of [-1,1]){
+      const group=new THREE.Group(),pieces:MeshPiece[]=[];
+      const centre=end*(length+joint)/2,start=depth/2+3.2;
+      group.name=`Stadium upper deck ${side} ${end}`;scene.add(group);
+      const put=(surface:THREE.Material,x:number,y:number,z:number,w:number,h:number,l:number)=>
+        pieces.push({shape:r.box,surface,position:[centre+x,y,side*z],scale:[w,h,l]});
+      // Vertical joints and lintel break up the strip beneath the stepped tier.
+      put(detail,0,4.91,start,length,.64,.20);
+      put(stone,0,5.25,start-.08,length,.10,.38);
+      put(stone,0,4.52,start+.67,length,.45,1.48);
+      for(const pier of [-1,1])put(stone,pier*(length/2-.28),5.03,start+.16,.32,.80,.56);
+      for(let row=0;row<7;row++){
+        const height=5.32+row*.43,z=start+.64+row*.68;
+        put(stone,0,height-.15,z,length,.32,.76);
+        put(detail,0,height-.08,z-.34,length,.095,.07);
+        for(let column=0;column<columns;column++){
+          if(column===Math.floor(columns/2))continue; // one open aisle per section
+          const x=(column+.5-columns/2)*columnWidth;
+          put(detail,x,height+.13,z+.09,columnWidth*.68,.27,.25);
+        }
+      }
+      put(detail,0,8.43,start+5.34,length,.20,.27);
+      put(stone,0,8.02,start+5.42,length,.70,.24);
+      r.batch(pieces,group,false);
+      const box=new THREE.Box3().setFromObject(group);
+      sections.push({group,centre:box.getCenter(new THREE.Vector3()),half:box.getSize(new THREE.Vector3()).multiplyScalar(.5)});
+    }
+    return sections;
+  }
+
   function stadium(){
     const roofs:RoofSector[]=[];
     const eaves=new THREE.InstancedMesh(r.box,steel,8),trim=new THREE.Object3D();
@@ -390,7 +436,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       for(const sign of [-1,1])dugouts.push({shape:r.cylinder,surface:steel,position:[x+sign*1.63,.8,z],scale:[.025,1.6,.025]});
     }
     r.batch(dugouts,scene,false);
-    return roofSightlines(width,depth,roofs,eaves);
+    return roofSightlines(width,depth,roofs,eaves,upperDeck?createUpperDeck():[]);
   }
   turf();markings();goals();return stadium();
 }
