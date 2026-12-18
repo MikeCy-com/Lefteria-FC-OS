@@ -59,6 +59,14 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         value:()=>Promise.reject(new DOMException('Isolated unsupported fullscreen fixture','NotSupportedError'))});
     },{roles,fullscreenDenied:options.fullscreenDenied??false});
     if(options.observeBrand||options.observeRoof||options.observeUpper)await context.addInitScript(observeFootballClubBrand);
+    if(options.observeDefaultFrames){
+      assert.ok(!options.observeBrand&&!options.observeRoof&&!options.observeUpper&&!options.observeBroadcast,
+        'The default-context diagnostic must not use a buffer-preserving observer');
+      await context.addInitScript(()=>{
+        globalThis.__schoolDefaultFrames={sequence:0,phase:'prepare',events:[],trimmed:0,
+          errors:[],errorCount:0,frames:[],missed:[],arm:null};
+      });
+    }
     await context.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
@@ -66,6 +74,65 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
         await importGate;
         if(options.blockImport){state.blockedImports++;return route.abort('failed');}
+        if(options.observeDefaultFrames){
+          const reply=await route.fetch({maxRedirects:0});
+          assert.ok(reply.ok(),'The real default-context scene module must load');
+          let source=await reply.text();
+          const draw=/renderer\.render\(scene,\s*camera\);/g;
+          const resize=/renderer\.setSize\(Math\.round\(rect\.width\),\s*Math\.round\(rect\.height\),\s*false\);/g;
+          assert.equal([...source.matchAll(draw)].length,1,'One unchanged native draw site');
+          assert.equal([...source.matchAll(resize)].length,1,'One native canvas resize site');
+          // Only this isolated response is observed. No context options,
+          // render calls, clocks or animation-loop decisions are changed.
+          source=source.replace(draw,drawCall=>drawCall+`
+            {
+              const probe=globalThis.__schoolDefaultFrames;
+              if(probe)try{
+                const entry={kind:'draw',sequence:++probe.sequence,phase:probe.phase,time:now,
+                  mode,tick:currentFrame?.tick??null,calls:renderer.info.render.calls,
+                  position:camera.position.toArray(),aspect:camera.aspect,
+                  canvasWidth:canvas.width,canvasHeight:canvas.height};
+                if(probe.events.length===128){probe.events.shift();probe.trimmed++;}
+                probe.events.push(entry);
+                if(probe.arm?.mode===mode){
+                  const arm=probe.arm;probe.arm=null;
+                  if(probe.frames.length>=2)throw new Error('Native diagnostic frame budget exceeded');
+                  const gl=renderer.getContext();
+                  const frame={...entry,id:arm.id,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,
+                    contextLost:gl.isContextLost(),preserveDrawingBuffer:gl.getContextAttributes()?.preserveDrawingBuffer??null,
+                    boundFramebuffer:gl.getParameter(gl.FRAMEBUFFER_BINDING)!==null,pixels:[],colours:0,png:null};
+                  probe.frames.push(frame);
+                  if(frame.contextLost||frame.boundFramebuffer||frame.width<1||frame.height<1)
+                    throw new Error('Native diagnostic has no readable default framebuffer');
+                  const pixel=new Uint8Array(4),colours=new Set();
+                  for(const y of [.2,.35,.5,.65,.8])for(const x of [.2,.35,.5,.65,.8]){
+                    gl.readPixels(Math.floor(x*(frame.width-1)),Math.floor(y*(frame.height-1)),1,1,
+                      gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+                    frame.pixels.push([...pixel]);colours.add([...pixel].join(','));
+                  }
+                  frame.colours=colours.size;frame.png=canvas.toDataURL('image/png');
+                }
+              }catch(error){
+                probe.errorCount++;if(probe.errors.length<8)probe.errors.push('draw: '+String(error));
+              }
+            }
+          `);
+          source=source.replace(resize,resizeCall=>resizeCall+`
+            {
+              const probe=globalThis.__schoolDefaultFrames;
+              if(probe)try{
+                const entry={kind:'resize',sequence:++probe.sequence,phase:probe.phase,time:performance.now(),
+                  mode,quality:graphicsQuality,cssWidth:rect.width,cssHeight:rect.height,
+                  dpr:window.devicePixelRatio,canvasWidth:canvas.width,canvasHeight:canvas.height};
+                if(probe.events.length===128){probe.events.shift();probe.trimmed++;}
+                probe.events.push(entry);
+              }catch(error){
+                probe.errorCount++;if(probe.errors.length<8)probe.errors.push('resize: '+String(error));
+              }
+            }
+          `);
+          return route.fulfill({response:reply,body:source});
+        }
         if(options.observeUpper){
           const reply=await route.fetch({maxRedirects:0});
           assert.ok(reply.ok(),'The real scene module must load');
@@ -286,7 +353,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   async function saveNativePng(name,url){
     assert.ok(url?.startsWith('data:image/png;base64,'));
     const file=path.join(artifacts,'player-school-'+name+'.png');
-    await writeFile(file,Buffer.from(url.split(',')[1],'base64'));report.screenshots.push(file);
+    await writeFile(file,Buffer.from(url.split(',')[1],'base64'));report.screenshots.push(file);return file;
   }
   async function captureNativeCanvas(name,canvas){
     assert.ok(await canvas.evaluate(node=>node.getContext('webgl2')?.getContextAttributes()?.preserveDrawingBuffer),
@@ -468,14 +535,15 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     }
   }
 
-  for(const viewport of viewports)await runCase(viewport.name+'-school-play-submit',viewport,{fullscreenDenied:true},async app=>{
+  async function prepareDefaultCameraCapture(app,capturePrefix=app.viewport.name,beforeFollow){
+    const viewport=app.viewport;
     phase(app,'school navigation');
     await app.page.getByTestId('training-school-welcome').getByText('ΛΕΥΤΕΡΙΑ FC · TRAINING HUB',{exact:true}).waitFor();
     await geometry(app);
     await app.page.getByRole('heading',{name:'Πάμε, Alex!',exact:true}).waitFor();
     await app.page.getByRole('heading',{name:'Βλέπω, σκέφτομαι, πασάρω',exact:true}).waitFor();
     assert.equal(app.state.starts,0,'Viewing school cannot issue an attempt');
-    await capture(app,viewport.name+'-school');
+    await capture(app,capturePrefix+'-school');
     await app.page.getByTestId('training-achievements-open').click();
     await app.page.getByTestId('training-achievements-count').waitFor();
     assert.match(await app.page.getByTestId('training-achievements-count').textContent(),/3\s*\/\s*7/);
@@ -506,7 +574,14 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await immersiveKeyboard(app);
     phase(app,'camera and ground input');
     await expectTick(app,0);await advance(app,1500);await expectTick(app,0,'Viewing does not advance game time');
-    for(const mode of ['broadcast','player','tactical','follow']){await camera(app,mode);await expectTick(app,0);assert.equal(app.state.starts,1);}
+    for(const mode of ['broadcast','player','tactical','follow']){
+      if(mode==='follow'&&beforeFollow)await beforeFollow();
+      await camera(app,mode);await expectTick(app,0);assert.equal(app.state.starts,1);
+    }
+  }
+
+  for(const viewport of viewports)await runCase(viewport.name+'-school-play-submit',viewport,{fullscreenDenied:true},async app=>{
+    await prepareDefaultCameraCapture(app);
     await capture(app,viewport.name+'-3d-follow',pitch(app));
     await camera(app,'player');await capture(app,viewport.name+'-3d-player',pitch(app));
     await camera(app,'tactical');
@@ -548,6 +623,183 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.equal(app.state.starts,1,'Review/receipt retry never creates another attempt');
     await capture(app,viewport.name+'-verified-review');
   });
+
+  // Keep the original phone/desktop element captures above untouched. These
+  // independent desktop cases diagnose display evidence; they do not prove a
+  // visual fix merely because an observed or buffer-read frame is populated.
+  async function defaultFrameState(app){
+    const display=await app.page.evaluate(()=>{
+      const shell=document.querySelector('[data-testid="football-iq-scene"]');
+      const pitch=document.querySelector('[data-testid="football-iq-pitch"]');
+      const canvas=document.querySelector('[data-testid="football-iq-canvas"]');
+      const rect=canvas?.getBoundingClientRect(),gl=canvas?.getContext('webgl2');
+      return {camera:shell?.dataset.camera,renderer:shell?.dataset.renderer,tick:Number(pitch?.dataset.tick),
+        viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollX,scrollY},
+        canvas:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height,
+          pixelWidth:canvas.width,pixelHeight:canvas.height,bufferWidth:gl?.drawingBufferWidth,
+          bufferHeight:gl?.drawingBufferHeight,contextLost:gl?.isContextLost()??true,
+          preserveDrawingBuffer:gl?.getContextAttributes()?.preserveDrawingBuffer??null}:null,
+        sourceObserver:typeof globalThis.__schoolDefaultFrames!=='undefined'};
+    });
+    return {...display,runId:app.state.run?.run_id,starts:app.state.starts,submissions:app.state.submissions.length};
+  }
+  async function defaultViewportCapture(app,mode){
+    // Capture first. Reading layout/context metadata afterwards cannot repair
+    // the preceding unobserved viewport image.
+    const image=await capture(app,app.state.name+'-'+mode+'-viewport');
+    app.state.defaultFrameDiagnostic.captures.push({kind:'viewport',mode,image,state:await defaultFrameState(app)});
+  }
+  async function waitForResumedFixtureFrames(app){
+    let watchdog;
+    try{
+      return await Promise.race([
+        app.page.evaluate(()=>new Promise(resolve=>{
+          const start=performance.now();let frames=0,request=0,done=false;
+          const finish=timedOut=>{
+            if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(request);
+            resolve({frames,timedOut,elapsed:performance.now()-start,hostTimeout:false});
+          };
+          const timer=setTimeout(()=>finish(true),2000);
+          const next=()=>{frames++;if(frames===2)finish(false);else request=requestAnimationFrame(next);};
+          request=requestAnimationFrame(next);
+        })),
+        new Promise(resolve=>{watchdog=setTimeout(()=>resolve({frames:0,timedOut:true,hostTimeout:true}),3000);})
+      ]);
+    }finally{clearTimeout(watchdog);}
+  }
+  async function markDefaultFrameProbe(app,phase,mode=null){
+    await app.page.evaluate(({phase,mode})=>{
+      const probe=globalThis.__schoolDefaultFrames;
+      if(!probe)throw new Error('The isolated default-frame observer was not installed');
+      probe.phase=phase;
+      if(mode){if(probe.arm)probe.missed.push(probe.arm.id);probe.arm={id:mode,mode};}
+      if(probe.events.length===128){probe.events.shift();probe.trimmed++;}
+      probe.events.push({kind:'phase',sequence:++probe.sequence,phase,time:performance.now()});
+    },{phase,mode});
+  }
+  async function saveDefaultFrameDiagnostic(app){
+    const diagnostic=app.state.defaultFrameDiagnostic;
+    diagnostic.harvestErrors=[];
+    async function readAvailable(label,read){
+      let watchdog;
+      try{
+        return await Promise.race([read(),new Promise((resolve,reject)=>{
+          watchdog=setTimeout(()=>reject(new Error(label+' exceeded the 3s host deadline')),3000);
+        })]);
+      }catch(error){diagnostic.harvestErrors.push({label,error:String(error)});return null;}
+      finally{clearTimeout(watchdog);}
+    }
+    if(diagnostic.sourceObservation){
+      const observed=await readAvailable('native observation',()=>app.page.evaluate(()=>globalThis.__schoolDefaultFrames));
+      if(observed&&Array.isArray(observed.frames)&&Array.isArray(observed.events)){
+        const {frames,...trace}=observed;diagnostic.observation={...trace,frames:[]};
+        for(const {png,...frame} of frames){
+          frame.image=null;
+          if(typeof png==='string'&&png.startsWith('data:image/png;base64,')){
+            try{frame.image=await saveNativePng(app.state.name+'-'+frame.id+'-native',png);}
+            catch(error){diagnostic.harvestErrors.push({label:'native PNG '+frame.id,error:String(error)});}
+          }
+          diagnostic.observation.frames.push(frame);
+        }
+      }else{
+        diagnostic.observation=null;
+        if(!diagnostic.harvestErrors.some(value=>value.label==='native observation'))
+          diagnostic.harvestErrors.push({label:'native observation',error:'Observer state is unavailable'});
+      }
+    }
+    diagnostic.final=await readAvailable('display state',()=>defaultFrameState(app));
+    await writeFile(path.join(artifacts,'player-school-'+app.state.name+'.json'),JSON.stringify(diagnostic,null,2)+'\n');
+    if(diagnostic.harvestErrors.length)
+      throw new Error('Default-context diagnostic evidence is incomplete: '+diagnostic.harvestErrors.map(value=>value.label).join(', '));
+    return diagnostic;
+  }
+  async function withDefaultFrameDiagnostic(app,exercise){
+    let failed=false;
+    try{await exercise();}
+    catch(error){
+      failed=true;app.state.defaultFrameDiagnostic.executionFailure={phase:app.state.phase,error:String(error)};
+      throw error;
+    }finally{
+      try{await saveDefaultFrameDiagnostic(app);}
+      catch(error){
+        app.state.defaultFrameDiagnostic.persistenceFailure=String(error);
+        // A failed screenshot/camera step remains the primary failure, even
+        // when the page has closed or the bounded evidence read also fails.
+        if(!failed)throw error;
+      }
+    }
+  }
+  function assertDefaultFrameIdle(diagnostic,observed){
+    const state=diagnostic.final;
+    assert.equal(state.renderer,'ready');assert.equal(state.camera,'player');
+    assert.equal(state.tick,0);assert.equal(state.starts,1);assert.equal(state.submissions,0);
+    assert.equal(state.sourceObserver,observed);assert.equal(state.viewport.dpr,1);
+    assert.ok(state.canvas?.bufferWidth>0&&state.canvas?.bufferHeight>0);
+    assert.equal(state.canvas.contextLost,false);assert.equal(state.canvas.preserveDrawingBuffer,false);
+    for(const capture of diagnostic.captures)if(capture.state){
+      assert.equal(capture.state.camera,capture.mode);assert.equal(capture.state.tick,0);
+      assert.equal(capture.state.runId,state.runId);assert.equal(capture.state.sourceObserver,observed);
+      assert.equal(capture.state.canvas?.preserveDrawingBuffer,false);
+    }
+  }
+
+  const diagnosticDesktop=viewports.find(viewport=>viewport.name==='desktop');
+  for(const resumed of [false,true])await runCase('desktop-default-frame-'+(resumed?'resumed-clock':'frozen')+'-viewport',
+    diagnosticDesktop,{fullscreenDenied:true},async app=>{
+      const diagnostic=app.state.defaultFrameDiagnostic={diagnosticOnly:true,sourceObservation:false,
+        clock:resumed?'resumed-playwright-fixture-clock':'frozen-fixture-clock',
+        captureOrder:'viewport-first; no oversized scene capture',captures:[],frameWaits:[]};
+      await withDefaultFrameDiagnostic(app,async()=>{
+        await prepareDefaultCameraCapture(app,app.state.name);
+        if(resumed){
+          // resume() keeps Playwright's installed timer shim. This is explicitly
+          // a running fixture-clock comparison, not unmodified native timers.
+          await app.page.clock.resume();
+          diagnostic.frameWaits.push({mode:'follow',...await waitForResumedFixtureFrames(app)});
+        }
+        await defaultViewportCapture(app,'follow');
+        if(resumed){
+          await clickSchoolControl(app,app.page.getByTestId('football-iq-camera-player'));
+          diagnostic.frameWaits.push({mode:'player',...await waitForResumedFixtureFrames(app)});
+        }else await camera(app,'player');
+        await defaultViewportCapture(app,'player');
+      });
+      assertDefaultFrameIdle(diagnostic,false);
+      for(const wait of diagnostic.frameWaits){assert.equal(wait.timedOut,false);assert.equal(wait.frames,2);}
+    });
+
+  await runCase('desktop-default-frame-observed',diagnosticDesktop,
+    {fullscreenDenied:true,observeDefaultFrames:true},async app=>{
+      const diagnostic=app.state.defaultFrameDiagnostic={diagnosticOnly:true,sourceObservation:true,
+        clock:'frozen-fixture-clock',captureOrder:'Follow element, Player element, Player viewport',captures:[]};
+      await withDefaultFrameDiagnostic(app,async()=>{
+        await prepareDefaultCameraCapture(app,app.state.name,()=>markDefaultFrameProbe(app,'await-follow','follow'));
+        await markDefaultFrameProbe(app,'follow-element');
+        diagnostic.captures.push({kind:'element',mode:'follow',image:await capture(app,app.state.name+'-follow-element',pitch(app))});
+        await markDefaultFrameProbe(app,'await-player','player');
+        await camera(app,'player');
+        await markDefaultFrameProbe(app,'player-element');
+        diagnostic.captures.push({kind:'element',mode:'player',image:await capture(app,app.state.name+'-player-element',pitch(app))});
+        await markDefaultFrameProbe(app,'player-viewport');
+        await defaultViewportCapture(app,'player');
+        await markDefaultFrameProbe(app,'captured');
+      });
+      // The finally boundary persisted available PNGs/trace even if a camera
+      // or capture failed. Only a complete harvest reaches these assertions.
+      const {frames,...trace}=diagnostic.observation;
+      assertDefaultFrameIdle(diagnostic,true);
+      assert.equal(trace.errorCount,0);assert.deepEqual(trace.errors,[]);assert.deepEqual(trace.missed,[]);
+      assert.equal(trace.arm,null);assert.equal(trace.trimmed,0);
+      assert.ok(trace.events.some(event=>event.kind==='resize'),'Native resize calls were observed');
+      assert.deepEqual(frames.map(frame=>frame.id),['follow','player']);
+      for(const frame of frames){
+        assert.equal(frame.mode,frame.id);assert.equal(frame.tick,0);assert.ok(frame.calls>0);
+        assert.equal(frame.contextLost,false);assert.equal(frame.preserveDrawingBuffer,false);
+        assert.equal(frame.boundFramebuffer,false);assert.equal(frame.pixels.length,25);
+        assert.equal(frame.width,frame.canvasWidth);assert.equal(frame.height,frame.canvasHeight);
+        assert.ok(diagnostic.observation.frames.find(value=>value.id===frame.id)?.image);
+      }
+    });
 
   for(const viewport of viewports)await runCase(viewport.name+'-held-controls',viewport,
     {definition:controlsDefinition,fullscreenDenied:true},async app=>{
