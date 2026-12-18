@@ -84,6 +84,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(44,1,.08,600);
   const raycaster=new THREE.Raycaster(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),0),intersection=new THREE.Vector3();
   const r=createFootballResources(renderer,()=>requestRender());
+  let protectRoofView:ReturnType<typeof createFootballEnvironment>;
   let makePlayer:ReturnType<typeof createFootballPlayers>;
   const pool=new Map<string,Item>();
   let state=copyState(initial),items:Item[]=[],alive=true,failed=false,frame=0,lastTime=0,lastWidth=0,lastHeight=0;
@@ -178,7 +179,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
         const size=selected.kind==='goal'?3:selected.kind==='ball'?.65:1;
         selection.scale.set(size,size,1);selection.position.set(selected.group.position.x,.025,selected.group.position.z);
       }
-      updatePaths();renderer.render(scene,camera);
+      updatePaths();protectRoofView(camera.position);renderer.render(scene,camera);
       if(settling)requestRender();
     }catch{fail();}
   }
@@ -274,7 +275,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
     if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
   }
   try{
-    createFootballEnvironment(scene,r,DRILL_PITCH);makePlayer=createFootballPlayers(r);syncObjects();
+    protectRoofView=createFootballEnvironment(scene,r,DRILL_PITCH);makePlayer=createFootballPlayers(r);syncObjects();
     canvas.style.touchAction='none';canvas.style.cursor=state.editable?'crosshair':'default';
     canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);
     canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);canvas.addEventListener('webglcontextlost',contextLost);

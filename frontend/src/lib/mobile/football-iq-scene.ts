@@ -39,6 +39,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const flightDesiredPosition=new THREE.Vector3(),flightDesiredLook=new THREE.Vector3();
   const flightCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
   let flightFramed=false,returningFromFlight=false;
+  let protectRoofView:ReturnType<typeof createFootballEnvironment>;
   const models=new Map<number,FootballAthlete>();
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
@@ -194,6 +195,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       // Detail follows the camera that actually draws this frame, including
       // flight and catch recovery; animation and the dribble phase ran once.
       for(const model of models.values())selectFootballPlayerDetail(model,camera.position.distanceTo(model.group.position));
+      protectRoofView(camera.position);
       renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
     }catch{fail('render-failed');}
@@ -316,7 +318,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   try{
     configureFootballRenderer(renderer);
-    createFootballEnvironment(scene,r,scenario);const makeAthlete=createFootballAthletes(r);
+    protectRoofView=createFootballEnvironment(scene,r,scenario);const makeAthlete=createFootballAthletes(r);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);
