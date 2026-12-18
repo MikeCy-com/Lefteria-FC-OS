@@ -494,6 +494,48 @@ async function verifyAppInstall(browser, base, artifacts) {
     checks.push('Android prompts native installation of current OS app without legacy APK or production requests');
   } finally { await android.close(); }
 
+  const installed = await browser.newContext({viewport:{width:1440,height:900},locale:'el-GR'});
+  try {
+    const page=await installed.newPage(),owner='lefteria_fc';
+    await page.route(base+'/api/admin/auth/me',route=>route.fulfill({json:{
+      user:{id:'11111111-1111-4111-8111-111111111151',username:'synthetic-cashier',name:'Synthetic Cashier',
+        role:'cashier',permissions:['pos:read'],organizations:[{id:owner,name:'Synthetic Club'}]},
+      expires_at:'2090-01-01T00:00:00Z'
+    }}));
+    await page.route(base+'/api/admin/pos/cashier/registers?**',route=>{
+      assert.equal(route.request().method(),'GET');
+      assert.equal(new URL(route.request().url()).searchParams.get('organization_id'),owner);
+      return route.fulfill({json:{organization_id:owner,total:0,registers:[]}});
+    });
+    const checkIdentity=async(pathname,href,appleTitle)=>{
+      const response=await page.goto(base+pathname,{waitUntil:'domcontentloaded'});
+      assert.equal(response?.status(),200);
+      assert.equal(new URL(page.url()).pathname,pathname);
+      assert.deepEqual(await page.locator('head link[rel="manifest"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),[href]);
+      assert.deepEqual(await page.locator('head meta[name="apple-mobile-web-app-title"]').evaluateAll(nodes=>nodes.map(node=>node.content)),[appleTitle]);
+    };
+    await checkIdentity('/','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site still does not offer installation');
+    await checkIdentity('/app','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    await checkIdentity('/admin/pos/terminal','/pos.webmanifest','ΛΕΥΤΕΡΙΑ POS');
+    await page.getByTestId('admin-pos-cashier-shifts').waitFor();
+    for(const [href,id,start,scope,name,short] of [
+      ['/manifest.webmanifest','/lefteria-fc-os','/app','/','ΛΕΥΤΕΡΙΑ FC · Επίσημη Εφαρμογή','ΛΕΥΤΕΡΙΑ FC'],
+      ['/pos.webmanifest','/lefteria-fc-os-pos','/admin/pos/terminal','/admin/pos/terminal','ΛΕΥΤΕΡΙΑ POS · Ταμείο','ΛΕΥΤΕΡΙΑ POS']
+    ]){
+      const response=await installed.request.get(base+href);
+      assert.equal(response.status(),200);
+      assert.match(response.headers()['content-type']??'',/application\/(?:manifest\+json|json)/);
+      const manifest=await response.json();
+      assert.deepEqual([manifest.id,manifest.start_url,manifest.scope,manifest.name,manifest.short_name],
+        [id,start,scope,name,short]);
+    }
+    const svg=await installed.request.get(base+'/os/app-icon.svg');
+    assert.equal(svg.status(),200);
+    assert.match(await svg.text(),/aria-label="ΛΕΥΤΕΡΙΑ FC OS"/);
+    checks.push('Unchanged public/app and synthetic cashier POS manifest identity with Greek installed display names');
+  } finally { await installed.close(); }
+
   return checks;
 }
 

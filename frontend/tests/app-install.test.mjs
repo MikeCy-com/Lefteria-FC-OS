@@ -134,9 +134,10 @@ test('installed OS manifest is distinct from original app and has valid PWA icon
   assert.equal(manifest.scope, '/');
   assert.equal(manifest.id, '/lefteria-fc-os');
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.name, 'Lefteria FC · Επίσημη Εφαρμογή');
-  assert.equal(manifest.short_name, 'Lefteria FC');
-  assert.doesNotMatch(manifest.description, /\bOS\b/);
+  assert.equal(manifest.name, 'ΛΕΥΤΕΡΙΑ FC · Επίσημη Εφαρμογή');
+  assert.equal(manifest.short_name, 'ΛΕΥΤΕΡΙΑ FC');
+  assert.equal(manifest.description, 'Η επίσημη εφαρμογή ΛΕΥΤΕΡΙΑ FC για αθλητές, γονείς, προπονητές και φιλάθλους');
+  assert.match(readFileSync(new URL('../static/os/app-icon.svg', import.meta.url), 'utf8'), /aria-label="ΛΕΥΤΕΡΙΑ FC OS"/);
   for (const size of ['192x192','512x512'])
     assert.ok(manifest.icons.some(icon => icon.sizes === size && icon.src.startsWith('/os/')),size);
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');

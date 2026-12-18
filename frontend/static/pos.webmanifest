@@ -1,8 +1,8 @@
 {
   "id": "/lefteria-fc-os-pos",
-  "name": "Lefteria POS · Ταμείο",
-  "short_name": "Lefteria POS",
-  "description": "Εφαρμογή ταμείου για εξουσιοδοτημένους χειριστές Lefteria FC",
+  "name": "ΛΕΥΤΕΡΙΑ POS · Ταμείο",
+  "short_name": "ΛΕΥΤΕΡΙΑ POS",
+  "description": "Εφαρμογή ταμείου για εξουσιοδοτημένους χειριστές ΛΕΥΤΕΡΙΑ FC",
   "lang": "el",
   "start_url": "/admin/pos/terminal",
   "scope": "/admin/pos/terminal",
