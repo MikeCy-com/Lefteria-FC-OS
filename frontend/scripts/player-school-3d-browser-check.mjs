@@ -35,7 +35,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   async function createApp(viewport,options={}){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
       isMobile:viewport.touch,hasTouch:viewport.touch,deviceScaleFactor:1,locale:'el-GR',
-      timezoneId:'Asia/Nicosia',colorScheme:'dark',reducedMotion:'reduce'});
+      timezoneId:'Asia/Nicosia',colorScheme:'dark',reducedMotion:options.reducedMotion??'reduce'});
     const state={name:options.name??viewport.name,phase:'bootstrap',completed:false,activeRole:'player',starts:0,reads:0,
       submissions:[],requests:[],errors:[],consoleErrors:[],httpFailures:[],expectedHttpFailures:[],unhandled:[],run:null,blockedImports:0};
     const roles=options.roles??['player'];
@@ -64,6 +64,28 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
         await importGate;
         if(options.blockImport){state.blockedImports++;return route.abort('failed');}
+        if(options.observeBroadcast){
+          // This loopback-only Vite response is never shipped. Keep the
+          // native draw intact and observe its actual locals after it returns.
+          const reply=await route.fetch({maxRedirects:0});
+          assert.ok(reply.ok(),'The real scene module must load');
+          const source=await reply.text();
+          const draw=/renderer\.render\(scene,\s*camera\);/g;
+          assert.equal([...source.matchAll(draw)].length,1,'Expected one native scene draw site');
+          const observed=source.replace(draw,drawCall=>drawCall+`
+            if(mode==='broadcast'&&ball&&currentFrame&&
+              (globalThis.__schoolBroadcastFrames??=[]).length<256){
+              const centre=ball.getWorldPosition(new THREE.Vector3());
+              const ndc=centre.clone().project(camera);
+              globalThis.__schoolBroadcastFrames.push({
+                time:now,elapsed:now-transitionAt,delta,amount,tick:currentFrame.tick,
+                carrier:ballCarrier,position:camera.position.toArray(),desired:desiredCamera.toArray(),
+                ball:centre.toArray(),ndc:ndc.toArray(),draws:renderer.info.render.calls
+              });
+            }
+          `);
+          return route.fulfill({response:reply,body:observed});
+        }
       }
       if(endpoint==='/api/public/site')return send(200,{organization_id:'lefteria_fc_academy',
         club:{organization_id:'lefteria_fc_academy',name:'ΛΕΥΤΕΡΙΑ FC ACADEMY',logo_url:'/mobile/club-logo.png'}});
@@ -865,6 +887,75 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       ...Array.from({length:app.scenario.tick_limit-3},(_,i)=>({tick:i+4,action:'wait',x:0,y:0,target:0}))
     ]);
     assert.deepEqual(replayPassing(app.scenario,first.commands).evidence.map(pass=>pass.outcome),['received']);
+  });
+
+  let broadcastTrace;
+  for(const cadence of ['regular','stall','reduced'])await runCase('desktop-broadcast-observation-'+cadence,viewports[1],
+    {observeBroadcast:true,reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
+    assert.equal(await openGame(app),'ready');
+    assert.equal(await scene(app).getAttribute('data-camera'),'broadcast');
+    const field=app.page.getByTestId('football-iq-field'),canvas=await canvasHandle(app);
+    assert.ok(await canvas.evaluate(node=>{
+      const context=node.getContext('webgl2');
+      return node.width>0&&node.height>0&&!!context&&!context.isContextLost();
+    }),'The canvas has a live native WebGL2 context');
+    const sample=()=>app.page.evaluate(()=>globalThis.__schoolBroadcastFrames??[]);
+    await field.focus();await app.page.keyboard.down('d');await advance(app,16);
+    await app.page.keyboard.up('d');await advance(app,200);await expectTick(app,1);
+    const selected=app.page.getByTestId('football-iq-selected-target');
+    for(let i=0;i<3&&await selected.getAttribute('data-target')!=='4';i++)await app.page.keyboard.press('e');
+    assert.equal(await selected.getAttribute('data-target'),'4');
+    await app.page.keyboard.press('Space');await expectTick(app,2);
+    await advance(app,16);
+    if(cadence==='stall')await app.page.clock.fastForward(80);
+    await advance(app,500);
+    const frames=await sample();
+    const flight=frames.filter(frame=>frame.tick===2&&frame.carrier===null);
+    const caught=frames.find(frame=>frame.carrier===4);
+    const boot=frames.find(frame=>frame.tick===1&&frame.carrier===1);
+    assert.ok(boot&&flight.length&&caught,'The native draws observe boot, in-flight ball and the receiver');
+    assert.ok(boot.time<=flight[0].time&&flight.at(-1).time<=caught.time);
+    for(const frame of [boot,...flight,caught]){
+      assert.ok(frame.draws>0,'An actual WebGL draw completed');
+      assert.ok([...frame.position,...frame.desired,...frame.ball,...frame.ndc].every(Number.isFinite));
+      assert.ok(frame.ndc[2]>-1&&frame.ndc[2]<1,'The actual ball centre lies within the depth planes');
+    }
+    assert.ok(Math.hypot(...caught.ball.map((v,i)=>v-boot.ball[i]))>2,'The observed object moves with the pass');
+    if(cadence==='reduced'){
+      assert.ok(flight.every(frame=>frame.amount===1&&frame.position.every((v,i)=>v===frame.desired[i])),
+        'Reduced motion snaps the segment and final camera');
+    }else{
+      assert.ok(flight.some(frame=>frame.amount>0&&frame.amount<1),'Normal motion samples an interpolated flight');
+      assert.ok(frames.some(frame=>frame.position.some((v,i)=>Math.abs(v-frame.desired[i])>1e-5)),
+        'The actual eased camera differs from its desired position');
+      if(cadence==='stall')assert.ok(flight.some(frame=>frame.delta===.05&&frame.elapsed>=70),
+        'A fixture-clock gap advances the ball while camera delta is clamped');
+      if(cadence==='regular')assert.ok(flight.every(frame=>frame.delta<.05),'Regular fixture draws do not hit the stall clamp');
+    }
+    app.state.broadcast={boot,firstFlight:flight[0],lastFlight:flight.at(-1),caught,
+      clampedFlight:flight.find(frame=>frame.delta===.05&&frame.elapsed>=70)??null};
+    const assist=app.page.getByTestId('football-iq-assisted-controls');
+    await clickSchoolControl(app,assist.locator('summary'));
+    for(let expected=1+await tick(app);expected<=app.scenario.tick_limit;expected++){
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Αναμονή',exact:true}));
+      await expectTick(app,expected);await advance(app,100);
+    }
+    assert.equal(app.state.submissions.length,0);
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}));
+    await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
+    await clickSchoolControl(app,app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}));
+    await app.page.getByTestId('football-iq-review-open').waitFor();
+    assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,2);
+    const [first,retry]=app.state.submissions;
+    assert.deepEqual(retry,first);
+    assert.deepEqual(first.commands,[
+      {tick:1,action:'move',x:1,y:0,target:0},{tick:2,action:'pass',x:0,y:0,target:4},
+      ...Array.from({length:app.scenario.tick_limit-2},(_,i)=>({tick:i+3,action:'wait',x:0,y:0,target:0}))
+    ]);
+    const result=replayPassing(app.scenario,first.commands);
+    assert.deepEqual(result.evidence.map(pass=>pass.outcome),['received']);
+    broadcastTrace??=result;
+    assert.deepEqual(result,broadcastTrace,'Observation and presentation cadence do not change canonical replay');
   });
 
   for(const reason of ['expiry','navigation','role'])await runCase('phone-cancel-'+reason,viewports[0],
