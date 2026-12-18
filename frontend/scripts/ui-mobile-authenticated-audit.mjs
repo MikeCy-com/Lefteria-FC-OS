@@ -29,6 +29,7 @@ import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs
 import {verifyPlayerCommunication} from './player-communication-browser-check.mjs';
 import {verifyPlayerTeam} from './player-team-browser-check.mjs';
 import {verifyPlayerSchool3d} from './player-school-3d-browser-check.mjs';
+import {verifyFootballIqCoaching} from './football-iq-coach-browser-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 const artifacts=process.env.LEFTERIA_UI_ARTIFACTS;
@@ -83,6 +84,12 @@ try {
       results.push({kind:'synthetic-player-school-3d',checks:report.checks,screenshots:report.screenshots});
     }catch(error){failures.push('Player school 3D: '+(error.stack||error.message));}
   };
+  const coaching=async()=>{
+    try{
+      const report=await verifyFootballIqCoaching(browser,origin,artifacts);
+      results.push({kind:'synthetic-football-iq-coaching',checks:report.checks,screenshots:report.screenshots});
+    }catch(error){failures.push('Football IQ coaching: '+(error.stack||error.message));}
+  };
   const playerTeam=async()=>{
     try{
       const report=await verifyPlayerTeam(browser,origin,artifacts);
@@ -93,7 +100,9 @@ try {
     try{const report=await verifyPlayerCommunication(browser,origin,artifacts);results.push({kind:'synthetic-player-communication',...report});}
     catch(error){failures.push('Player communications: '+(error.stack||error.message));}
   };
-  if(process.argv.includes('--player-communication-only')){
+  if(process.argv.includes('--football-iq-coaching-only')){
+    await coaching();
+  }else if(process.argv.includes('--player-communication-only')){
     await playerCommunication();
   }else if(process.argv.includes('--player-team-only')){
     await playerTeam();
@@ -1464,6 +1473,7 @@ try {
     finally{await context.close();}
   }
   await school3d();
+  await coaching();
   await playerTeam();
   await playerCommunication();
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
