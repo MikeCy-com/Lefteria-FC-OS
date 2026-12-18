@@ -176,7 +176,7 @@ try {
     await page.getByTestId('mobile-login-os-install').waitFor();
     assert.equal(page.url(),target);
     const manifest=await page.evaluate(async()=>await (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
-    assert.equal(manifest.short_name,'Lefteria FC');
+    assert.equal(manifest.short_name,'ΛΕΥΤΕΡΙΑ FC');
     assert.equal(manifest.start_url,'/app');
     for(const scope of ['organization_id=other','organization_id=lefteria_fc&organization_id=lefteria_fc_academy']){
       await page.goto(origin+'/app?tab=contact&'+scope);
