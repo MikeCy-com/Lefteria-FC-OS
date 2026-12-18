@@ -8,18 +8,18 @@
   const values: {icon: PublicIconName;title:string;desc:string}[] = [{"title": "Αριστεία", "desc": "Επιδιώκουμε την αριστεία σε όλα όσα κάνουμε, εντός και εκτός γηπέδου.", "icon": "trophy"}, {"title": "Πάθος", "desc": "Το ποδόσφαιρο είναι περισσότερο από ένα παιχνίδι - είναι το πάθος και ο τρόπος ζωής μας.", "icon": "heart"}, {"title": "Φιλοδοξία", "desc": "Θέτουμε υψηλούς στόχους και εργαζόμαστε ακούραστα για να τους επιτύχουμε.", "icon": "target"}];
 </script>
 <svelte:head>
-  <title>Η ιστορία και οι αξίες μας | Λευτεριά FC</title>
-  <meta name="description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της Λευτεριάς FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
-  <meta property="og:title" content="Η ιστορία και οι αξίες μας | Λευτεριά FC" />
-  <meta property="og:description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της Λευτεριάς FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
+  <title>Η ιστορία και οι αξίες μας | ΛΕΥΤΕΡΙΑ FC</title>
+  <meta name="description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της ομάδας ΛΕΥΤΕΡΙΑ FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
+  <meta property="og:title" content="Η ιστορία και οι αξίες μας | ΛΕΥΤΕΡΙΑ FC" />
+  <meta property="og:description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της ομάδας ΛΕΥΤΕΡΙΑ FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:site_name" content="ΛΕΥΤΕΡΙΑ FC" />
   <meta property="og:locale" content="el_CY" />
   <meta property="og:url" content="https://lefteriafc.cy/about" />
   <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Η ιστορία και οι αξίες μας | Λευτεριά FC" />
-  <meta name="twitter:description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της Λευτεριάς FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
+  <meta name="twitter:title" content="Η ιστορία και οι αξίες μας | ΛΕΥΤΕΡΙΑ FC" />
+  <meta name="twitter:description" content="Γνωρίστε την ιστορία, τις αξίες και την ταυτότητα της ομάδας ΛΕΥΤΕΡΙΑ FC, της ποδοσφαιρικής ομάδας και ακαδημίας στην Κύπρο." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
 <PublicShell site={data.site} organization={data.organization} navigationGroups={data.navigationGroups} branding={data.branding}>

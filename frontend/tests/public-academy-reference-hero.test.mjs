@@ -13,7 +13,7 @@ test('Academy hero keeps its organization image, fallback and registration actio
   const eagerImages=source.match(/<(?:PublicImage|EditorialPhoto)[^>]*\beager\b[^>]*>/g) ?? [];
   assert.equal(eagerImages.length,1,'Only the first Academy hero should opt into eager loading');
   assert.match(source,/<PublicImage src=\{group\.banner_url\} alt="" \/>/);
-  assert.match(source,/<h1>Λευτεριά FC <span class="academy-title-gold">Ακαδημία<\/span><\/h1>/);
+  assert.match(source,/<h1>ΛΕΥΤΕΡΙΑ FC <span class="academy-title-gold">Ακαδημία<\/span><\/h1>/);
   assert.match(source,/class="academy-description"/);
   assert.match(source,/\.academy-intro > :global\(\.academy-hero-image\)\s*\{[^}]*object-fit:cover/);
   assert.match(source,/href="\/academy\/registration" data-testid="academy-hero-register"/);

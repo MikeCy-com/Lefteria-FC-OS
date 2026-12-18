@@ -26,12 +26,59 @@ const reviews=[
 const clubReview={...reviews[0],id:'club-review',organization_id:club,title:'Μόνο για την πρώτη ομάδα'};
 let academyReviews=[];
 let published=true;
+let editorial=false;
+const editorialText='Δοκιμαστικό δημοσιευμένο κείμενο: Lefteria FC.';
+const editorialLead={organization_id:academy,slug:'canonical-academy-intro',published_at:'2026-11-15T08:00:00Z',
+  page:{title:'Approved',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+    blocks:[{type:'paragraph',text:editorialText,url:null}]}};
+const publicBrandRoutes=[
+  ['/', 'ΛΕΥΤΕΡΙΑ FC | Ποδοσφαιρική ομάδα & ακαδημία στην Κύπρο'],
+  ['/about', 'Η ιστορία και οι αξίες μας | ΛΕΥΤΕΡΙΑ FC'],
+  ['/contact', 'Επικοινωνία | ΛΕΥΤΕΡΙΑ FC & Academy'],
+  ['/academy', 'Ακαδημία ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC Academy']
+];
+const siteRoot='https://lefteriafc.cy';
+
+async function verifyPublicBranding(browser,origin,width){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  const meta=(attribute,key)=>page.locator(`head meta[${attribute}="${key}"]`).getAttribute('content');
+  try{
+    for(const [pathname,title] of publicBrandRoutes){
+      const response=await page.goto(origin+pathname,{waitUntil:'domcontentloaded'});
+      assert.equal(response?.status(),200);
+      assert.equal(await page.title(),title);
+      assert.equal(await meta('property','og:title'),title);
+      assert.equal(await meta('name','twitter:title'),title);
+      assert.equal(await meta('property','og:site_name'),'ΛΕΥΤΕΡΙΑ FC');
+      const description=await meta('name','description');
+      assert.match(description,/ΛΕΥΤΕΡΙΑ FC/);
+      assert.doesNotMatch(description,/Λευτεριά|Lefteria/);
+      assert.equal(await meta('property','og:description'),description);
+      assert.equal(await meta('name','twitter:description'),description);
+      assert.equal(await page.locator('head link[rel="canonical"]').getAttribute('href'),siteRoot+pathname);
+      assert.equal(await meta('property','og:url'),siteRoot+pathname);
+      // The loopback preview must not become indexable when visible metadata changes.
+      assert.equal(response.headers()['x-robots-tag'],'noindex, nofollow, noarchive');
+      if(pathname==='/'){
+        assert.deepEqual(JSON.parse(await page.locator('head script[type="application/ld+json"]').textContent()),
+          {'@context':'https://schema.org','@graph':[
+            {'@type':'WebSite','@id':siteRoot+'/#website',url:siteRoot+'/',name:'ΛΕΥΤΕΡΙΑ FC',
+              alternateName:'Lefteria FC',inLanguage:'el-CY',publisher:{'@id':siteRoot+'/#club'}},
+            {'@type':'SportsOrganization','@id':siteRoot+'/#club',name:'ΛΕΥΤΕΡΙΑ FC',alternateName:'Lefteria FC',
+              url:siteRoot+'/',logo:siteRoot+'/club/logo512.png',sport:'Football'}]});
+        assert.equal(await page.getByTestId('official-app-install').count(),0);
+      }
+    }
+  }finally{await page.close();}
+}
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
   const owner=url.searchParams.get('organization_id')??club;
   const json=(body,status=200)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
   };
+  if(url.pathname==='/api/public/website/pages')return json(owner===academy&&editorial?[editorialLead]:[]);
   if(url.pathname==='/api/public/site')return json({organization_id:owner,club:null,teams:[],fixtures:[],news:[],
     academy_groups:owner===academy&&published?[foreign,group]:[]});
   if(url.pathname==='/api/public/academy/navigation')return json({organization_id:academy,academy_groups:published?[group]:[]});
@@ -59,9 +106,11 @@ try{
   }
   assert.ok(ready,output);
   browser=await chromium.launch();
+  for(const width of [390,1440])await verifyPublicBranding(browser,origin,width);
   for(const width of [390,1440])for(const state of ['published','absent','broken']){
     const hasPhoto=state!=='absent';
     published=hasPhoto;
+    editorial=state==='published';
     academyReviews=state==='published'?reviews:state==='broken'?[reviews[0]]:[];
     const page=await browser.newPage({viewport:{width,height:900}});
     let loadImage;
@@ -85,7 +134,11 @@ try{
       await page.evaluate(()=>document.fonts.ready);
       assert.equal(await image.getAttribute('src'),hasPhoto?group.banner_url:referenceHero);
       assert.equal(await image.getAttribute('loading'),'eager');
-      assert.equal(await hero.getByText('Ακαδημία Λευτεριάς FC',{exact:true}).isVisible(),true);
+      assert.equal(await hero.getByText('Ακαδημία ΛΕΥΤΕΡΙΑ FC',{exact:true}).isVisible(),true);
+      assert.match(await heading.textContent(),/^ΛΕΥΤΕΡΙΑ FC\s+Ακαδημία$/);
+      const lead=hero.locator('.academy-description');
+      if(editorial)assert.equal(await lead.textContent(),editorialText);
+      else assert.match(await lead.innerText(),/^Η Ακαδημία της ομάδας ΛΕΥΤΕΡΙΑ FC /);
       assert.equal(await hero.getByTestId('academy-hero-register').getAttribute('href'),'/academy/registration');
       assert.equal(await hero.getByTestId('academy-hero-groups').getAttribute('href'),'/academy/groups');
       const main=page.getByTestId('public-main');
@@ -160,6 +213,7 @@ try{
       }
     } finally {loadImage();await page.close();}
   }
+  console.log('Public branding: exact titles, social descriptions, canonical URLs, unchanged search graph identifiers and CMS override at 390px/1440px passed.');
   console.log('Academy landing: approved and fallback imagery, stable layout, scoped destinations at 390px/1440px passed.');
 }finally{
   await browser?.close();runtime?.kill();
