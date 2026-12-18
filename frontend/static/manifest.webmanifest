@@ -1,8 +1,8 @@
 {
   "id": "/lefteria-fc-os",
-  "name": "Lefteria FC · Επίσημη Εφαρμογή",
-  "short_name": "Lefteria FC",
-  "description": "Η επίσημη εφαρμογή Lefteria FC για αθλητές, γονείς, προπονητές και φιλάθλους",
+  "name": "ΛΕΥΤΕΡΙΑ FC · Επίσημη Εφαρμογή",
+  "short_name": "ΛΕΥΤΕΡΙΑ FC",
+  "description": "Η επίσημη εφαρμογή ΛΕΥΤΕΡΙΑ FC για αθλητές, γονείς, προπονητές και φιλάθλους",
   "lang": "el",
   "start_url": "/app",
   "scope": "/",

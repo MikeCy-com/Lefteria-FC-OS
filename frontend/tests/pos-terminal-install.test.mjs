@@ -7,6 +7,10 @@ test('POS install has distinct manifest identity and exact start scope',()=>{
  const pos=JSON.parse(read('static/pos.webmanifest'));
  const os=JSON.parse(read('static/manifest.webmanifest'));
  assert.notEqual(pos.id,os.id);assert.equal(os.start_url,'/app');
+ assert.equal(pos.id,'/lefteria-fc-os-pos');
+ assert.equal(pos.name,'ΛΕΥΤΕΡΙΑ POS · Ταμείο');
+ assert.equal(pos.short_name,'ΛΕΥΤΕΡΙΑ POS');
+ assert.equal(pos.description,'Εφαρμογή ταμείου για εξουσιοδοτημένους χειριστές ΛΕΥΤΕΡΙΑ FC');
  assert.equal(pos.start_url,'/admin/pos/terminal');assert.equal(pos.scope,pos.start_url);
  assert.equal(pos.display,'standalone');assert.equal(pos.icons.length,2);
  const layout=read('src/routes/+layout.svelte');
