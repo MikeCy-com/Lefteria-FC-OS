@@ -128,6 +128,14 @@ try {
   }else if(process.argv.includes('--quiet-hours-only')){
     await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   }else{
+  // Fail promptly with the focused report when coaching input is broken. A
+  // successful preflight still runs every existing role and school check.
+  await coaching();
+  if(failures.length){
+    await writeFile(path.join(artifacts,'authenticated-role-results.json'),JSON.stringify({
+      kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',results,failures},null,2)+'\n');
+    assert.equal(failures.length,0,'Football IQ coaching preflight failed');
+  }
   for(const viewport of viewports){
     for(const role of roles){
       const context=await browser.newContext({
@@ -1473,7 +1481,6 @@ try {
     finally{await context.close();}
   }
   await school3d();
-  await coaching();
   await playerTeam();
   await playerCommunication();
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);

@@ -33,6 +33,15 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
   await mkdir(artifacts,{recursive:true});
   const report={kind:'actual-app-synthetic-coaching-api',route:'/app?tab=traininghub',
     checks:[],failures:[],contexts:[],screenshots:[]};
+  // Observe the browser before any app navigation or fullscreen interaction.
+  // This is a capability diagnostic, never a replacement for the real HUD test.
+  const probeContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try{
+    const probe=await probeContext.newPage();
+    report.initialTouchCapability=await probe.evaluate(()=>({coarse:matchMedia('(pointer: coarse)').matches,
+      fine:matchMedia('(pointer: fine)').matches,maxTouchPoints:navigator.maxTouchPoints}));
+    console.log('Coaching initial touch capability: '+JSON.stringify(report.initialTouchCapability));
+  }finally{await probeContext.close();}
 
   async function createApp(viewport,{blockScene=false,intercepted=false,role='player'}={}){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
@@ -41,7 +50,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     const definition=structuredClone(scenario);
     if(intercepted)definition.actors.find(a=>a.id===10).start={x:1500,y:800};
     const state={role,completed:false,starts:0,run:null,submissions:[],requests:[],
-      errors:[],consoleErrors:[],httpFailures:[],unhandled:[],blockedImports:0};
+      errors:[],consoleErrors:[],httpFailures:[],unhandled:[],blockedImports:0,inputSnapshots:[]};
     const currentTime=Date.now();
     const token='synthetic-coaching-'+role;
     const identity={id:uuid(1),phone:'+35700000000',role,name:'Alex',platform:'Web/PWA',
@@ -127,6 +136,10 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
       state.unhandled.push({method:request.method(),endpoint});return send(503,{code:'isolated_fixture_unavailable'});
     });
     const page=await context.newPage();
+    state.browserInput=await page.evaluate(()=>({coarse:matchMedia('(pointer: coarse)').matches,
+      fine:matchMedia('(pointer: fine)').matches,anyCoarse:matchMedia('(any-pointer: coarse)').matches,
+      maxTouchPoints:navigator.maxTouchPoints,width:innerWidth,height:innerHeight}));
+    console.log('Coaching browser input '+viewport.name+': '+JSON.stringify(state.browserInput));
     page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(30000);
     page.on('pageerror',error=>state.errors.push(error.message));
     page.on('console',message=>{if(message.type()==='error')state.consoleErrors.push(message.text());});
@@ -138,12 +151,34 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     await page.getByTestId('training-football-iq-start').click();
     await page.getByTestId('football-iq-pitch').waitFor();
     await page.waitForFunction(()=>['ready','fallback'].includes(document.querySelector('[data-testid="football-iq-scene"]')?.dataset.renderer));
-    return {page,context,state,definition,viewport};
+    const app={page,context,state,definition,viewport};
+    await inputSnapshot(app,'ready');
+    return app;
   }
 
+  async function inputSnapshot(app,label){
+    const snapshot=await app.page.evaluate(()=>({
+      coarse:matchMedia('(pointer: coarse)').matches,fine:matchMedia('(pointer: fine)').matches,
+      anyCoarse:matchMedia('(any-pointer: coarse)').matches,maxTouchPoints:navigator.maxTouchPoints,
+      inputMode:document.querySelector('[data-testid="football-iq-pitch"]')?.getAttribute('data-input-mode'),
+      sticks:document.querySelectorAll('[data-testid="football-iq-stick"]').length,
+      width:innerWidth,height:innerHeight,fullscreen:!!document.fullscreenElement,
+      tick:Number(document.querySelector('[data-testid="football-iq-pitch"]')?.getAttribute('data-tick'))
+    }));
+    app.state.inputSnapshots.push({label,expectedTouch:app.viewport.touch,...snapshot});
+    console.log('Coaching input '+app.viewport.name+'/'+label+': '+JSON.stringify(snapshot));
+    return snapshot;
+  }
   async function screenshot(app,name){
     const file=path.join(artifacts,'football-iq-coach-'+name+'.png');
-    await app.page.getByTestId('football-iq-pitch').screenshot({path:file,animations:'allow'});
+    await inputSnapshot(app,'before-capture-'+name);
+    const detail=app.viewport.touch&&/feedback|diagram|interception|fallback/.test(name);
+    const anchor=app.page.getByTestId(detail?'football-iq-coach-panel':'football-iq-pitch');
+    await anchor.evaluate(node=>window.scrollTo({top:window.scrollY+node.getBoundingClientRect().top-88,behavior:'instant'}));
+    // Capture the actual viewport. A tall element capture places fixed app
+    // navigation across the middle of an image that no user can see at once.
+    await app.page.screenshot({path:file,fullPage:false,animations:'allow'});
+    await inputSnapshot(app,'after-capture-'+name);
     report.screenshots.push(file);
   }
   async function geometry(app){
@@ -200,6 +235,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     return text;
   }
   async function pauseAndFullscreen(app){
+    await inputSnapshot(app,'before-fullscreen');
     const button=app.page.getByTestId('football-iq-toggle-pause');
     const before=await tick(app);
     await click(app,button);
@@ -212,6 +248,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     await app.page.keyboard.press('Escape');
     await app.page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-pitch"]')?.getAttribute('aria-modal')!=='true');
     assert.equal(await tick(app),before,'Pause/fullscreen do not invent commands');
+    await inputSnapshot(app,'after-fullscreen');
   }
   async function continuePractice(app){
     const before=await tick(app),starts=app.state.starts,submissions=app.state.submissions.length;
@@ -252,6 +289,9 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
   }
   async function movement(app){
     const before=await tick(app),pitch=app.page.getByTestId('football-iq-pitch');
+    const input=await inputSnapshot(app,'before-movement');
+    assert.equal(input.coarse,app.viewport.touch,'The isolated browser reports the requested pointer capability: '+JSON.stringify(input));
+    assert.equal(input.inputMode,app.viewport.touch?'touch':'keyboard-mouse','Game input mode follows the real pointer capability');
     if(app.viewport.touch){
       const stick=app.page.getByTestId('football-iq-stick');
       await stick.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
