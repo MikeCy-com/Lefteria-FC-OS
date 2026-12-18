@@ -274,38 +274,41 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     }
   }
 
-  /** Game-only upper deck: four opposed grandstand sections, each with
-   * just two opaque batches; no detailed second crowd or extra maps. */
+  /** Game-only upper deck: two independent halves on each of four sides,
+   * each with two opaque batches; no detailed second crowd or extra maps. */
   function createUpperDeck(){
     const sections:UpperDeckSection[]=[],stone=r.paint('#82908c',.85),detail=r.paint('#293a42',.68,.16);
-    const span=width+3.6,joint=.68,length=(span-joint)/2;
-    const columns=Math.min(22,Math.max(9,Math.ceil(length/.84))),columnWidth=length/columns;
-    for(const side of [-1,1])for(const end of [-1,1]){
-      const group=new THREE.Group(),pieces:MeshPiece[]=[];
-      const centre=end*(length+joint)/2,start=depth/2+3.2;
-      group.name=`Stadium upper deck ${side} ${end}`;scene.add(group);
-      const put=(surface:THREE.Material,x:number,y:number,z:number,w:number,h:number,l:number)=>
-        pieces.push({shape:r.box,surface,position:[centre+x,y,side*z],scale:[w,h,l]});
-      // Vertical joints and lintel break up the strip beneath the stepped tier.
-      put(detail,0,4.91,start,length,.64,.20);
-      put(stone,0,5.25,start-.08,length,.10,.38);
-      put(stone,0,4.52,start+.67,length,.45,1.48);
-      for(const pier of [-1,1])put(stone,pier*(length/2-.28),5.03,start+.16,.32,.80,.56);
-      for(let row=0;row<7;row++){
-        const height=5.32+row*.43,z=start+.64+row*.68;
-        put(stone,0,height-.15,z,length,.32,.76);
-        put(detail,0,height-.08,z-.34,length,.095,.07);
-        for(let column=0;column<columns;column++){
-          if(column===Math.floor(columns/2))continue; // one open aisle per section
-          const x=(column+.5-columns/2)*columnWidth;
-          put(detail,x,height+.13,z+.09,columnWidth*.68,.27,.25);
+    for(const alongX of [true,false]){
+      const span=(alongX?width:depth)+3.6,joint=.68,length=(span-joint)/2;
+      const columns=Math.min(22,Math.max(9,Math.ceil(length/.84))),columnWidth=length/columns;
+      for(const side of [-1,1])for(const end of [-1,1]){
+        const group=new THREE.Group(),pieces:MeshPiece[]=[];
+        const centre=end*(length+joint)/2,start=(alongX?depth:width)/2+3.2;
+        group.name=alongX?`Stadium upper deck ${side} ${end}`:`Stadium upper deck end ${side} ${end}`;scene.add(group);
+        const put=(surface:THREE.Material,x:number,y:number,z:number,w:number,h:number,l:number)=>
+          pieces.push({shape:r.box,surface,position:alongX?[centre+x,y,side*z]:[side*z,y,centre+x],
+            scale:alongX?[w,h,l]:[l,h,w]});
+        // Vertical joints and lintel break up the strip beneath the stepped tier.
+        put(detail,0,4.91,start,length,.64,.20);
+        put(stone,0,5.25,start-.08,length,.10,.38);
+        put(stone,0,4.52,start+.67,length,.45,1.48);
+        for(const pier of [-1,1])put(stone,pier*(length/2-.28),5.03,start+.16,.32,.80,.56);
+        for(let row=0;row<7;row++){
+          const height=5.32+row*.43,z=start+.64+row*.68;
+          put(stone,0,height-.15,z,length,.32,.76);
+          put(detail,0,height-.08,z-.34,length,.095,.07);
+          for(let column=0;column<columns;column++){
+            if(column===Math.floor(columns/2))continue; // one open aisle per section
+            const x=(column+.5-columns/2)*columnWidth;
+            put(detail,x,height+.13,z+.09,columnWidth*.68,.27,.25);
+          }
         }
+        put(detail,0,8.43,start+5.34,length,.20,.27);
+        put(stone,0,8.02,start+5.42,length,.70,.24);
+        r.batch(pieces,group,false);
+        const box=new THREE.Box3().setFromObject(group);
+        sections.push({group,centre:box.getCenter(new THREE.Vector3()),half:box.getSize(new THREE.Vector3()).multiplyScalar(.5)});
       }
-      put(detail,0,8.43,start+5.34,length,.20,.27);
-      put(stone,0,8.02,start+5.42,length,.70,.24);
-      r.batch(pieces,group,false);
-      const box=new THREE.Box3().setFromObject(group);
-      sections.push({group,centre:box.getCenter(new THREE.Vector3()),half:box.getSize(new THREE.Vector3()).multiplyScalar(.5)});
     }
     return sections;
   }
