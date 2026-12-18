@@ -45,10 +45,11 @@ export function observeFootballClubBrand(){
 
 export async function assertFootballClubBrand(page,{allKits=false}={}){
   const textures=await page.evaluate(()=>window.__footballClubBrand());
-  const boards=textures.filter(row=>row.kind==='board').flatMap(row=>row.calls);
-  for(const label of ['ΛΕΥΤΕΡΙΑ FC','ΛΕΥΤΕΡΙΑ · FOOTBALL SCHOOL'])
-    assert.ok(boards.some(c=>c.method==='fillText'&&c.text===label),'Native board must paint '+label);
-  assert.ok(boards.some(c=>c.text==='ONE TEAM · ONE DREAM'),'The existing slogan is unchanged');
+  const boardMaps=textures.filter(row=>row.kind==='board'),boards=boardMaps.flatMap(row=>row.calls);
+  const labels=['ΛΕΥΤΕΡΙΑ FC','ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ','ΜΑΘΑΙΝΟΥΜΕ ΜΑΖΙ'];
+  assert.equal(boardMaps.length,3,'Opposite sides share only three neutral display maps');
+  assert.deepEqual(boards.map(c=>c.text).sort(),labels.sort());
+  assert.ok(boards.every(c=>c.method==='fillText'),'The neutral graphics must paint native text');
   const kits=textures.filter(row=>row.kind==='kit');
   assert.ok(kits.length);
   for(const kit of kits){
@@ -69,6 +70,47 @@ export async function assertFootballClubBrand(page,{allKits=false}={}){
       'The ink fits the actual texture clear of the board crest and stripe: '+JSON.stringify(call));
   }
   return {boards:[...new Set(boards.map(c=>c.text))],jerseyAtlases:kits.length};
+}
+
+/** Loopback only: inspect the real shared Mesh resources at supported scales,
+ * independently of screenshot pixels and without shipping a debug endpoint. */
+export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
+  const result=await page.evaluate(async({width,height,sightlines})=>{
+    const [{createFootballEnvironment},{createFootballResources},THREE]=await Promise.all([
+      import('/src/lib/football/environment.ts'),import('/src/lib/football/resources.ts'),import('/node_modules/.vite/deps/three.js')
+    ]);
+    const scene=new THREE.Scene();
+    const resources=createFootballResources({capabilities:{getMaxAnisotropy:()=>1}});
+    try{
+      createFootballEnvironment(scene,resources,{width,height});scene.updateMatrixWorld(true);
+      const boards=scene.children.filter(child=>child.name.startsWith('Stadium LED '));
+      const rows=boards.map(board=>({name:board.name,x:board.position.x,z:board.position.z,
+        width:board.geometry.parameters.width,height:board.geometry.parameters.height,
+        top:board.position.y+board.geometry.parameters.height/2,shadows:board.castShadow||board.receiveShadow}));
+      const blocked=sightlines.map(({from,to})=>{
+        const origin=new THREE.Vector3(...from),delta=new THREE.Vector3(...to).sub(origin);
+        return new THREE.Raycaster(origin,delta.clone().normalize(),0,delta.length()).intersectObjects(boards,false).length;
+      });
+      return {rows,blocked,maps:new Set(boards.map(board=>board.material.map)).size};
+    }finally{resources.dispose();}
+  },{width,height,sightlines});
+  assert.equal(result.rows.length,6,'There are no extra panel draw submissions');
+  assert.equal(result.maps,3);
+  assert.ok(result.rows.every(row=>row.top<=.895&&row.height>.8&&!row.shadows));
+  const w=width/100,d=height/100;
+  for(const sign of [-1,1]){
+    const side=result.rows.filter(row=>row.name==='Stadium LED touchline'&&Math.sign(row.z)===sign).sort((a,b)=>a.x-b.x);
+    assert.equal(side.length,2);
+    assert.ok(side.every(row=>Math.abs(row.z)===d/2+2.02&&Math.abs(row.x)+row.width/2<w/2));
+    assert.ok((side[0].width+side[1].width)/w>=.70);
+    assert.ok(side[1].x-side[1].width/2-(side[0].x+side[0].width/2)>.35);
+    const ends=result.rows.filter(row=>row.name==='Stadium LED goal line'&&Math.sign(row.x)===sign);
+    assert.equal(ends.length,1);const [end]=ends;
+    assert.equal(Math.abs(end.x),w/2+2.52);
+    assert.ok(end.width/d>=.70&&end.width<d);
+  }
+  assert.deepEqual(result.blocked,sightlines.map(()=>0),'LEDs do not occlude tested camera-to-play sightlines');
+  return result.rows;
 }
 
 /** Native GPU observations. Nothing is exposed by, or added to, production UI. */
@@ -243,6 +285,9 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       await select(2);await editor().getByRole('button',{name:'Επιλεγμένο αντικείμενο',exact:true}).click();await capture('keeper');
       await select(0);await editor().getByRole('button',{name:'Επιλεγμένο αντικείμενο',exact:true}).click();await capture('focus');
       await fit();const clubBrand=await assertFootballClubBrand(page,{allKits:true});
+      const fullRect=await editor().getByTestId('drill-3d-canvas').boundingBox();
+      const pose=drillCameraPose('diagonal',await coords(),fullRect.width/fullRect.height,false,1);
+      await assertStadiumLedGeometry(page,3000,2000,[{from:[pose.position.x,pose.position.y,pose.position.z],to:[0,.12,0]}]);
       await capture('all-kinds');cases.push('All seven kinds, direct player selection, distinct keeper and fit/focus');
 
       const addNine=async()=>{

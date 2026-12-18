@@ -5,7 +5,7 @@
  * used: Three's public projection math only locates real canvas pointer targets.
  */
 import assert from 'node:assert/strict';
-import {assertFootballClubBrand,observeFootballClubBrand} from './drill-graphics-browser-check.mjs';
+import {assertFootballClubBrand,assertStadiumLedGeometry,observeFootballClubBrand} from './drill-graphics-browser-check.mjs';
 import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffer-check.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -630,6 +630,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       app.state.clubBrand=await assertFootballClubBrand(app.page);
       const canvas=await canvasHandle(app);
       await captureNativeCanvas('tablet-greek-club-pitch',canvas);
+      app.state.stadiumLed=await assertStadiumLedGeometry(app.page,app.scenario.width,app.scenario.height);
       await app.page.setViewportSize({width:768,height:1024});app.viewport={...app.viewport,width:768,height:1024};
       await advance(app,16);await controlsGeometry(app);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
@@ -956,6 +957,13 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     }
     const rect=await canvas.boundingBox(),boot=(await sample()).at(-1);
     assert.ok(rect&&boot?.receiver&&boot.carrier===1&&!boot.adapted);
+    if(cadence==='regular'){
+      const low=footballCameraPose('player',app.scenario,{x:app.scenario.width/2,y:app.scenario.height/2},rect.width/rect.height);
+      const rx=[low.position.x,low.position.y,low.position.z];
+      const goal=[app.scenario.width/200-.27,.65,0];
+      app.state.stadiumLed=await assertStadiumLedGeometry(app.page,app.scenario.width,app.scenario.height,
+        [{from:boot.position,to:boot.ball},{from:rx,to:goal}]);
+    }
     assert.equal(rect.width/rect.height,boot.aspect);
     const [x,y]=boot.receiver,clientX=rect.x+(1+x)*rect.width/2,clientY=rect.y+(1-y)*rect.height/2;
     assert.ok(Math.max(Math.abs(x),Math.abs(y))<1,'Native receiver pick has an in-canvas target');

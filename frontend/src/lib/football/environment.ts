@@ -176,14 +176,41 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     }
   }
 
-  function advertising(text:string,boardWidth:number,x:number,z:number,rotation:number){
+  // Three static, scene-owned LED designs are shared between the opposite sides.
+  // Illustration only: approved campaign content and scheduling are separate.
+  function ledSurface(text:string,tint:string,accent:string,crest=false){
     const board=r.canvasMap(1536,192,paint=>{
-      paint.fillStyle=ink;paint.fillRect(0,0,1536,192);paint.fillStyle=gold;paint.fillRect(0,176,1536,5);
-      paint.fillStyle=white;paint.font='800 79px sans-serif';paint.textBaseline='middle';paint.textAlign='center';paint.fillText(text,824,93,1260);
+      const background=paint.createLinearGradient(0,0,1536,192);
+      background.addColorStop(0,ink);background.addColorStop(.64,tint);background.addColorStop(1,ink);
+      paint.fillStyle=background;paint.fillRect(0,0,1536,192);
+      paint.fillStyle=accent;paint.globalAlpha=.22;
+      for(let x=14;x<1536;x+=192){paint.fillRect(x,15,114,2);paint.fillRect(x+48,160,103,2);}
+      paint.globalAlpha=1;
+      paint.fillRect(0,176,1536,5);
+      paint.fillStyle=white;paint.font='800 79px sans-serif';paint.textBaseline='middle';paint.textAlign='center';
+      paint.fillText(text,824,93,1260);
     });
-    r.brand(image=>{board.context.drawImage(image,36,24,128,128);board.map.needsUpdate=true;});
-    const panel=r.mesh(r.geometry(new THREE.PlaneGeometry(boardWidth,.85)),r.standard('#ffffff',{map:board.map,roughness:1,side:THREE.DoubleSide}),scene);
-    panel.position.set(x,.47,z);panel.rotation.y=rotation;panel.receiveShadow=true;
+    if(crest)r.brand(image=>{board.context.drawImage(image,36,24,128,128);board.map.needsUpdate=true;});
+    return r.material(new THREE.MeshBasicMaterial({map:board.map,side:THREE.DoubleSide}));
+  }
+  function ledPerimeter(){
+    const club=ledSurface('ΛΕΥΤΕΡΙΑ FC','#352a12',gold,true);
+    const school=ledSurface('ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ','#132d33','#83b4b1');
+    const training=ledSurface('ΜΑΘΑΙΝΟΥΜΕ ΜΑΖΙ','#243015','#a0b977');
+    const height=.84,y=.47; // Top .89m, fractionally lower than the previous board.
+    const longRun=width*.90,gap=Math.min(.72,width*.07),strip=(longRun-gap)/2;
+    const touchline=r.geometry(new THREE.PlaneGeometry(strip,height));
+    const goalLine=r.geometry(new THREE.PlaneGeometry(depth*.88,height));
+    for(const side of [-1,1]){
+      const z=side*(depth/2+2.02),x=side*(width/2+2.52);
+      const turn=side<0?0:Math.PI;
+      for(const [offset,surface] of [[-1,club],[1,school]] as const){
+        const panel=r.mesh(touchline,surface,scene);
+        panel.name='Stadium LED touchline';panel.position.set(offset*(strip+gap)/2,y,z);panel.rotation.y=turn;
+      }
+      const panel=r.mesh(goalLine,training,scene);
+      panel.name='Stadium LED goal line';panel.position.set(x,y,0);panel.rotation.y=side<0?Math.PI/2:-Math.PI/2;
+    }
   }
 
   function stadium(){
@@ -208,8 +235,6 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       pieces.push({shape:r.box,surface:steel,position:[0,4.22,start-side*1.18],scale:[width+7,.22,.11]});
       for(const x of [-width/2-2,0,width/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[x,2.05,start+side*2.7],scale:[.065,4.1,.065]});
       pieces.push({shape:r.box,surface:darkSteel,position:[0,.43,side*(depth/2+2.1)],scale:[width+7,.86,.12]});
-      advertising('ΛΕΥΤΕΡΙΑ FC',Math.min(width*.43,12),-width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
-      advertising('ONE TEAM · ONE DREAM',Math.min(width*.48,14),width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
     }
     for(const side of [-1,1]){
       const start=side*(width/2+5.4);
@@ -222,9 +247,9 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       pieces.push({shape:r.box,surface:steel,position:[start-side*1.18,4.22,0],scale:[.11,.22,depth+7]});
       for(const z of [-depth/2-2,0,depth/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[start+side*2.7,2.05,z],scale:[.065,4.1,.065]});
       pieces.push({shape:r.box,surface:darkSteel,position:[side*(width/2+2.6),.43,0],scale:[.12,.86,depth+4]});
-      advertising('ΛΕΥΤΕΡΙΑ · FOOTBALL SCHOOL',Math.min(depth+1,17),side*(width/2+2.52),0,side<0?Math.PI/2:-Math.PI/2);
     }
     r.batch(pieces,scene,false);
+    ledPerimeter();
     const crowdSurface=r.standard('#ffffff',{roughness:1});
     const crowdUnit=r.geometry(new THREE.SphereGeometry(1,8,6));
     const joint=r.geometry(new THREE.CylinderGeometry(1,1,1,6));
