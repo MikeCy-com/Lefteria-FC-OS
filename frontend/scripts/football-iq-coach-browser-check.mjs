@@ -162,6 +162,8 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
       anyCoarse:matchMedia('(any-pointer: coarse)').matches,maxTouchPoints:navigator.maxTouchPoints,
       inputMode:document.querySelector('[data-testid="football-iq-pitch"]')?.getAttribute('data-input-mode'),
       sticks:document.querySelectorAll('[data-testid="football-iq-stick"]').length,
+      learningStage:document.querySelector('[data-testid="football-iq-learning-stage"]')?.getAttribute('data-stage'),
+      currentSteps:Array.from(document.querySelectorAll('[data-testid="football-iq-learning-stage"] [aria-current="step"]'),node=>node.textContent?.trim()),
       width:innerWidth,height:innerHeight,fullscreen:!!document.fullscreenElement,
       tick:Number(document.querySelector('[data-testid="football-iq-pitch"]')?.getAttribute('data-tick'))
     }));
@@ -169,12 +171,14 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     console.log('Coaching input '+app.viewport.name+'/'+label+': '+JSON.stringify(snapshot));
     return snapshot;
   }
-  async function screenshot(app,name){
+  async function screenshot(app,name,{preserveScroll=false}={}){
     const file=path.join(artifacts,'football-iq-coach-'+name+'.png');
     await inputSnapshot(app,'before-capture-'+name);
     const detail=app.viewport.touch&&/feedback|diagram|interception|fallback/.test(name);
     const anchor=app.page.getByTestId(detail?'football-iq-coach-panel':'football-iq-pitch');
-    await anchor.evaluate(node=>window.scrollTo({top:window.scrollY+node.getBoundingClientRect().top-88,behavior:'instant'}));
+    if(!preserveScroll)await anchor.evaluate(node=>window.scrollTo({top:window.scrollY+node.getBoundingClientRect().top-88,behavior:'instant'}));
+    // Let the same verified DOM state paint after scroll and reactive updates.
+    await app.page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     // Capture the actual viewport. A tall element capture places fixed app
     // navigation across the middle of an image that no user can see at once.
     await app.page.screenshot({path:file,fullPage:false,animations:'allow'});
@@ -205,6 +209,17 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     await locator.click();
   }
   const tick=app=>app.page.getByTestId('football-iq-pitch').getAttribute('data-tick').then(Number);
+  async function learningStage(app,expected){
+    await inputSnapshot(app,'before-stage-'+expected);
+    await app.page.waitForFunction(stage=>document.querySelector('[data-testid="football-iq-learning-stage"]')?.getAttribute('data-stage')===stage,expected);
+    const steps=app.page.getByTestId('football-iq-learning-stage');
+    assert.equal(await steps.getAttribute('data-stage'),expected,'Teaching stage matches the visible feedback state');
+    const current=steps.locator('[aria-current="step"]');
+    assert.equal(await current.count(),1,'Exactly one learning stage is current');
+    const labels={observe:'Παρατήρησε',choose:'Επίλεξε',reflect:'Κατανόησε'};
+    assert.ok((await current.textContent()).includes(labels[expected]),'The current stage label matches its meaning');
+    await inputSnapshot(app,'verified-stage-'+expected);
+  }
   async function hints(app){
     const panel=app.page.getByTestId('football-iq-coach-panel');
     assert.equal(await panel.getAttribute('data-hint-level'),'0');
@@ -228,6 +243,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     if(await details.getAttribute('open')===null)await click(app,details.locator('summary'));
     await click(app,app.page.getByRole('button',{name:'Πάσα στον παίκτη '+id,exact:true}));
     await app.page.getByTestId('football-iq-coach-feedback').waitFor({state:'visible'});
+    await learningStage(app,'reflect');
     const text=await app.page.getByTestId('football-iq-coach-feedback').textContent();
     assert.match(text,new RegExp('#?'+id),'Feedback names the actual receiver');
     assert.equal(app.state.submissions.length,0,'Immediate coaching is not recorded-score confirmation');
@@ -254,6 +270,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     const before=await tick(app),starts=app.state.starts,submissions=app.state.submissions.length;
     await click(app,app.page.getByRole('button',{name:'Συνέχισε την άσκηση',exact:false}));
     assert.equal(await app.page.getByTestId('football-iq-coach-feedback').count(),0,'Continue dismisses only the last-pass explanation');
+    await learningStage(app,'choose');
     assert.equal(await tick(app),before,'Continue does not advance the simulation');
     assert.equal(app.state.starts,starts,'Continue does not issue another attempt');
     assert.equal(app.state.submissions.length,submissions,'Continue never submits progress');
@@ -314,6 +331,15 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     const stopped=await tick(app);
     await new Promise(resolve=>setTimeout(resolve,220));
     assert.equal(await tick(app),stopped,'Released input does not keep moving during coaching');
+    if(app.viewport.touch){
+      const reachable=await app.page.evaluate(()=>['football-iq-stick','football-iq-target-next','football-iq-pass'].map(id=>{
+        const node=document.querySelector('[data-testid="'+id+'"]'),box=node?.getBoundingClientRect();
+        const hit=box?document.elementFromPoint(box.x+box.width/2,box.y+box.height/2):null;
+        return {id,reachable:!!node&&!!hit&&node.contains(hit)};
+      }));
+      assert.ok(reachable.every(control=>control.reachable),'Scrolled touch controls receive real input: '+JSON.stringify(reachable));
+      await screenshot(app,app.viewport.name+'-controls',{preserveScroll:true});
+    }
   }
   async function receiptGating(app){
     await app.page.getByRole('heading',{name:'Η άσκηση ολοκληρώθηκε',exact:true}).waitFor();
@@ -352,6 +378,7 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
   for(const viewport of viewports)await runCase(viewport.name,viewport,{},async app=>{
     assert.equal(await app.page.getByTestId('football-iq-scene').getAttribute('data-renderer'),'ready','Real 3D renderer loads');
     app.state.geometry=await geometry(app);
+    await learningStage(app,'observe');
     await screenshot(app,viewport.name+'-initial');
     await hints(app);
     await pauseAndFullscreen(app);
