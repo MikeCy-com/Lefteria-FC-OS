@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type {PassingFrame,PassingScenario} from './football-iq-engine.ts';
 import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFailure,FootballViewBasis} from './football-iq-scene-types.ts';
+import {BROADCAST_SAFE_NDC,solveBroadcastFraming} from './football-iq-broadcast-framing.ts';
 import {footballCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
@@ -13,6 +14,10 @@ import {configureFootballRenderer,footballPixelRatio} from '../football/renderer
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {createFootballAthletes,poseFootballAthlete,type FootballAthlete} from './football-iq-athlete.ts';
 import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
+
+const FLIGHT_CAMERA_CAP_METERS=32;
+// The equipment sphere is .116 m; use a slightly conservative occupied box.
+const BALL_FRAME_HALF_METERS=.12;
 
 export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingScenario,options:FootballSceneOptions):FootballScene{
   let renderer:THREE.WebGLRenderer;
@@ -23,6 +28,13 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const raycaster=new THREE.Raycaster(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const point=new THREE.Vector3(),desiredCamera=new THREE.Vector3(),desiredLook=new THREE.Vector3(),cameraLook=new THREE.Vector3();
   const ballPrevious=new THREE.Vector3();
+  // Keep the legacy track warm so a catch, mode switch or unsafe adaptive
+  // shot can return to it without interpolating from an unrelated flight pose.
+  const legacyPosition=new THREE.Vector3(),renderLook=new THREE.Vector3();
+  const flightPosition=new THREE.Vector3(),flightLook=new THREE.Vector3(),flightPoint=new THREE.Vector3();
+  const flightDesiredPosition=new THREE.Vector3(),flightDesiredLook=new THREE.Vector3();
+  const flightCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,camera.near,camera.far);
+  let flightFramed=false;
   const models=new Map<number,FootballAthlete>();
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
@@ -57,10 +69,45 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     const pose=footballCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch);
     desiredCamera.set(pose.position.x,pose.position.y,pose.position.z);desiredLook.set(pose.target.x,pose.target.y,pose.target.z);
     if(camera.fov!==pose.fov){camera.fov=pose.fov;camera.updateProjectionMatrix();}
-    if(!cameraSettled||options.reducedMotion){camera.position.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
+    if(!cameraSettled||options.reducedMotion){legacyPosition.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
+  }
+  function fitFlightPose(position:THREE.Vector3,target:THREE.Vector3){
+    const distance=Math.hypot(position.x-target.x,position.y-target.y,position.z-target.z);
+    if(!(distance>0&&distance<=FLIGHT_CAMERA_CAP_METERS))return false;
+    flightCamera.position.copy(position);flightCamera.lookAt(target);flightCamera.updateMatrixWorld();
+    const half=BALL_FRAME_HALF_METERS;
+    for(const x of [-half,half])for(const z of [-half,half]){
+      for(const y of [Math.max(0,ball.position.y-half),ball.position.y+half]){
+        flightPoint.set(ball.position.x+x,y,ball.position.z+z).project(flightCamera);
+        if(![flightPoint.x,flightPoint.y,flightPoint.z].every(Number.isFinite)||
+           Math.max(Math.abs(flightPoint.x),Math.abs(flightPoint.y))>BROADCAST_SAFE_NDC||
+           flightPoint.z<=-1||flightPoint.z>=1)return false;
+      }
+    }
+    return true;
+  }
+  function frameFlight(alpha:number){
+    const prior=flightFramed;
+    flightFramed=false;
+    if(mode!=='broadcast'||paused||!interactive||!currentFrame||currentFrame.finished||ballCarrier!==null||!ball)return;
+    const candidate=solveBroadcastFraming({pitch:scenario,aspect:camera.aspect,distanceBudgetMeters:FLIGHT_CAMERA_CAP_METERS,
+      flightBall:{position:{x:ball.position.x*100+scenario.width/2,y:ball.position.z*100+scenario.height/2},
+        heightMeters:ball.position.y}});
+    if(candidate.kind!=='framed'||candidate.pose.fov!==camera.fov)return;
+    const {position,target}=candidate.pose;
+    flightDesiredPosition.set(position.x,position.y,position.z);flightDesiredLook.set(target.x,target.y,target.z);
+    flightCamera.projectionMatrix.copy(camera.projectionMatrix);
+    if(!options.reducedMotion){
+      flightPosition.copy(prior?camera.position:legacyPosition).lerp(flightDesiredPosition,alpha);
+      flightLook.copy(prior?renderLook:cameraLook).lerp(flightDesiredLook,alpha);
+      if(fitFlightPose(flightPosition,flightLook)){flightFramed=true;return;}
+    }
+    if(fitFlightPose(flightDesiredPosition,flightDesiredLook)){
+      flightPosition.copy(flightDesiredPosition);flightLook.copy(flightDesiredLook);flightFramed=true;
+    }
   }
   function emitViewBasis(){
-    const dx=cameraLook.x-camera.position.x,dz=cameraLook.z-camera.position.z,length=Math.hypot(dx,dz);
+    const dx=renderLook.x-camera.position.x,dz=renderLook.z-camera.position.z,length=Math.hypot(dx,dz);
     if(length<.0001)return;
     const forward={x:dx/length,y:dz/length},right={x:-forward.y,y:forward.x};
     if(viewBasis&&Math.abs(viewBasis.forward.x-forward.x)+Math.abs(viewBasis.forward.y-forward.y)<.0002)return;
@@ -79,7 +126,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
         const turn=Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle));
         model.angle+=turn*(active?1-Math.exp(-delta*17):1);model.group.rotation.y=model.angle;
-        poseFootballAthlete(model,now,delta,active,camera.position.distanceTo(model.group.position),travelled,model.angle-angle);
+        poseFootballAthlete(model,now,delta,active,legacyPosition.distanceTo(model.group.position),travelled,model.angle-angle);
         model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
         model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||model.actor.id===ballCarrier);
         model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
@@ -108,18 +155,23 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       if(target)receiver.position.set(target.group.position.x,.036,target.group.position.z);
       targetMarker.visible=now<targetVisibleUntil&&mode!=='player'&&interactive;
       cameraTarget();
+      const alpha=1-Math.exp(-delta*(mode==='player'?23:mode==='broadcast'?8:12));
       if(!options.reducedMotion){
-        const alpha=1-Math.exp(-delta*(mode==='player'?23:mode==='broadcast'?8:12));
-        camera.position.lerp(desiredCamera,alpha);cameraLook.lerp(desiredLook,alpha);
+        legacyPosition.lerp(desiredCamera,alpha);cameraLook.lerp(desiredLook,alpha);
       }
-      camera.lookAt(cameraLook);camera.updateMatrixWorld();emitViewBasis();renderer.render(scene,camera);
+      frameFlight(alpha);
+      camera.position.copy(flightFramed?flightPosition:legacyPosition);
+      renderLook.copy(flightFramed?flightLook:cameraLook);
+      camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
     }catch{fail('render-failed');}
   }
   function needsAnimation(now:number){
     if(targetVisibleUntil>now&&interactive)return true;
     if(options.reducedMotion)return false;
-    if(camera.position.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001)return true;
+    if(legacyPosition.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001||
+       flightFramed&&(flightPosition.distanceToSquared(flightDesiredPosition)>.00001||
+        flightLook.distanceToSquared(flightDesiredLook)>.00001))return true;
     if(!interactive||currentFrame?.finished)return false;
     if(now-transitionAt<100)return true;
     for(const model of models.values()){
