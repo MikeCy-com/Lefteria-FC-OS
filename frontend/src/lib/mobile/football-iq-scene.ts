@@ -12,7 +12,8 @@ import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from
 import {createFootballBall} from '../football/equipment.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
-import {createFootballAthletes,poseFootballAthlete,type FootballAthlete} from './football-iq-athlete.ts';
+import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete.ts';
+import {poseFootballPlayerMotion,selectFootballPlayerDetail} from '../football/players.ts';
 import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 const FLIGHT_CAMERA_CAP_METERS=32;
@@ -155,7 +156,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
         const turn=Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle));
         model.angle+=turn*(active?1-Math.exp(-delta*17):1);model.group.rotation.y=model.angle;
-        poseFootballAthlete(model,now,delta,active,legacyPosition.distanceTo(model.group.position),travelled,model.angle-angle);
+        poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle);
         model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
         model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||model.actor.id===ballCarrier);
         model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
@@ -189,7 +190,11 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         legacyPosition.lerp(desiredCamera,alpha);cameraLook.lerp(desiredLook,alpha);
       }
       selectFinalPose(alpha,delta);
-      camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();renderer.render(scene,camera);
+      camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();
+      // Detail follows the camera that actually draws this frame, including
+      // flight and catch recovery; animation and the dribble phase ran once.
+      for(const model of models.values())selectFootballPlayerDetail(model,camera.position.distanceTo(model.group.position));
+      renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
     }catch{fail('render-failed');}
   }

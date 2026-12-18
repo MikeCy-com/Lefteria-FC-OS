@@ -225,12 +225,16 @@ function footPose(leg:Limb,phase:number,pace:number,stride:number,hipHeight:numb
   leg.end.rotation.x=-(hip+knee)+step.toe;
 }
 
-export function poseFootballPlayer(model:FootballPlayer,now:number,delta:number,active:boolean,cameraDistance:number,
-  travelled:number,headingChange:number){
+export function selectFootballPlayerDetail(model:FootballPlayer,cameraDistance:number){
   // The same mesh has a lighter authored topology at distance. Hysteresis keeps
   // camera movement from flickering between levels; kit, pose and picks match.
   if(model.mesh.visible&&cameraDistance>13){model.mesh.visible=false;model.distantMesh.visible=true;}
   else if(!model.mesh.visible&&cameraDistance<11){model.mesh.visible=true;model.distantMesh.visible=false;}
+  model.face.visible=cameraDistance<9;
+}
+
+export function poseFootballPlayerMotion(model:FootballPlayer,now:number,delta:number,active:boolean,
+  travelled:number,headingChange:number){
   const motion=nextFootballMotion(model,travelled,delta,headingChange,active);
   Object.assign(model,motion);
   const {stride,pace}=model,hipHeight=.915-stride*(.055+pace*.015)+Math.cos(model.phase*2)*.009*stride;
@@ -253,5 +257,11 @@ export function poseFootballPlayer(model:FootballPlayer,now:number,delta:number,
   }
   model.leftArm.root.rotation.z-=contact.kick*.3+contact.receive*.09;
   model.rightArm.root.rotation.x-=contact.kick*.2;
-  model.face.visible=cameraDistance<9;
+}
+
+/** Keep the shared drill-facing pose and distance policy together. */
+export function poseFootballPlayer(model:FootballPlayer,now:number,delta:number,active:boolean,cameraDistance:number,
+  travelled:number,headingChange:number){
+  selectFootballPlayerDetail(model,cameraDistance);
+  poseFootballPlayerMotion(model,now,delta,active,travelled,headingChange);
 }

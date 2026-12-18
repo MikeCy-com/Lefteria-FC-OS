@@ -92,7 +92,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
                 ball:centre.toArray(),ndc:ndc.toArray(),draws:renderer.info.render.calls,
                 adapted:flightFramed,look:renderLook.toArray(),legacyLook:cameraLook.toArray(),legacyPosition:legacyPosition.toArray(),
                 desiredFlight:flightDesiredPosition.toArray(),legacyNdc:centre.clone().project(legacy).toArray(),
-                aspect:camera.aspect,bounds,receiver
+                aspect:camera.aspect,bounds,receiver,
+                lod:[...models.values()].map(model=>({id:model.actor.id,
+                  final:camera.position.distanceTo(model.group.position),legacy:legacyPosition.distanceTo(model.group.position),
+                  near:model.mesh.visible,far:model.distantMesh.visible,face:model.face.visible,
+                  centre:model.pick.position.clone().project(camera).toArray(),
+                  root:model.group.position.toArray(),pace:model.pace,phase:model.phase}))
               });
             }
           `);
@@ -902,9 +907,13 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   });
 
   let broadcastTrace;
+  // A real, visible support player straddles the legacy and final distance
+  // thresholds during the reduced-motion shot without entering the pass lane.
+  const detailDefinition={...definition,actors:definition.actors.map(actor=>
+    actor.id===3?{...actor,start:{x:400,y:1500}}:actor)};
   for(const [viewport,cadence] of [[viewports[1],'regular'],[viewports[1],'stall'],[viewports[1],'reduced'],
     [viewports[0],'regular'],[viewports[1],'unfit']])await runCase(viewport.name+'-broadcast-flight-'+cadence,viewport,
-    {observeBroadcast:true,reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
+    {definition:detailDefinition,observeBroadcast:true,reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
     assert.equal(await openGame(app),'ready');
     assert.equal(await scene(app).getAttribute('data-camera'),'broadcast');
     const canvas=await canvasHandle(app);
@@ -1008,6 +1017,39 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           'A fixture-clock gap advances the ball while camera delta is clamped');
         if(cadence==='regular')assert.ok(flight.every(frame=>frame.delta<.05),'Regular draws avoid the stall clamp');
       }
+    }
+    if(cadence==='regular'&&!viewport.touch){
+      const settledTick=await tick(app),pause=app.page.getByTestId('football-iq-toggle-pause');
+      await clickSchoolControl(app,pause);await advance(app,16);
+      await clickSchoolControl(app,pause);await advance(app,16);await expectTick(app,settledTick);
+    }
+    const detailFrames=(await sample()).filter(frame=>frame.time<=caught.time||frame.carrier===4);
+    let motionChecks=0;
+    for(let i=0;i<detailFrames.length;i++){
+      const frame=detailFrames[i],previous=i?detailFrames[i-1]:null;
+      for(const player of frame.lod){
+        const prior=previous?.lod.find(p=>p.id===player.id);
+        const expected=player.final<11?true:player.final>13?false:prior?.near??player.near;
+        assert.equal(player.near,expected,'The actual drawn camera determines the detail level');
+        assert.equal(player.far,!expected,'The shared rig draws exactly one body mesh');
+        assert.equal(player.face,player.final<9,'The face uses actual camera distance');
+        if(prior&&cadence!=='reduced'&&cadence!=='unfit'&&frame.time<=caught.time&&frame.delta>0){
+          const travelled=Math.hypot(player.root[0]-prior.root[0],player.root[2]-prior.root[2]);
+          if(travelled>1e-5){
+            const oneStep=travelled*2*Math.PI/(1.18+Math.max(0,Math.min(1,player.pace))*1.35);
+            assert.ok(Math.abs((player.phase-prior.phase)-oneStep)<1e-8,'Motion advances exactly once per rendered frame');
+            motionChecks++;
+          }
+        }
+      }
+    }
+    if(cadence==='regular')assert.ok(motionChecks>0,'An actual moving player exercised the pose assertion');
+    if(cadence==='reduced'){
+      const witness=flight.flatMap(frame=>frame.lod).find(p=>p.id===3&&p.legacy>13&&p.final<11&&
+        p.centre.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
+      assert.ok(witness,'A visible player straddles both real camera thresholds');
+      assert.ok(witness.near&&!witness.far,'Near topology draws even though the legacy camera is distant');
+      app.state.lodWitness=witness;
     }
     app.state.broadcast={boot,firstFlight:flight[0],lastFlight:flight.at(-1),caught,
       observed:flight.length,adapted:adapted.length,
