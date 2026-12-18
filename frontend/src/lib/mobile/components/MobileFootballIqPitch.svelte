@@ -383,7 +383,7 @@
 
 <section bind:this={arena} class="game" class:immersive role={immersive?'dialog':undefined} aria-modal={immersive?true:undefined} tabindex="-1" aria-label="Football IQ" data-testid="football-iq-pitch" data-input-mode={touchControls?'touch':'keyboard-mouse'} data-tick={frame.tick} data-paused={paused} data-moving={destination!==null} data-held={heldSource??'none'}>
   <header class="heading">
-    <div><p class="eyebrow">FOOTBALL IQ <span aria-hidden="true">·</span> ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ</p><h2>{run.title}</h2></div>
+    <div><p class="eyebrow">ΛΕΥΤΕΡΙΑ FC <span aria-hidden="true">·</span> ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ</p><h2>{run.title}</h2></div>
     <div class="heading-actions">
       {#if !expired&&!reviewing&&!receipt&&!frame.finished&&!failed}
         <button bind:this={pauseButton} class="icon-action pause-button" type="button" onclick={togglePause}
