@@ -207,6 +207,16 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     else await app.page.screenshot({path:file,fullPage:false,animations:'disabled'});
     report.screenshots.push(file);return file;
   }
+  async function saveNativePng(name,url){
+    assert.ok(url?.startsWith('data:image/png;base64,'));
+    const file=path.join(artifacts,'player-school-'+name+'.png');
+    await writeFile(file,Buffer.from(url.split(',')[1],'base64'));report.screenshots.push(file);
+  }
+  async function captureNativeCanvas(name,canvas){
+    assert.ok(await canvas.evaluate(node=>node.getContext('webgl2')?.getContextAttributes()?.preserveDrawingBuffer),
+      'The test capture preserves an actual submitted display buffer');
+    await saveNativePng(name,await canvas.evaluate(node=>node.toDataURL('image/png')));
+  }
   async function geometry(app){
     const value=await app.page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}));
     assert.ok(value.width<=value.viewport,`Page overflow: ${JSON.stringify(value)}`);
@@ -464,9 +474,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   });
 
   for(const viewport of viewports)await runCase(viewport.name+'-held-controls',viewport,
-    {definition:controlsDefinition,fullscreenDenied:true,observeBrand:true},async app=>{
+    {definition:controlsDefinition,fullscreenDenied:true},async app=>{
       assert.equal(await openGame(app),'ready');
-      app.state.clubBrand=await assertFootballClubBrand(app.page);
       await app.page.getByTestId('football-iq-fullscreen').click();await advance(app,16);
       await controlsGeometry(app);await capture(app,viewport.name+'-broadcast-controls',pitch(app));
       const field=app.page.getByTestId('football-iq-field'),segments=[];
@@ -610,7 +619,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     });
 
   await runCase('tablet-touch-controls',{name:'tablet',width:1024,height:768,touch:true},
-    {definition:controlsDefinition,fullscreenDenied:true},async app=>{
+    {definition:controlsDefinition,fullscreenDenied:true,observeBrand:true},async app=>{
       assert.equal(await openGame(app),'ready');
       await app.page.getByTestId('football-iq-fullscreen').click();await advance(app,16);
       await controlsGeometry(app);
@@ -618,7 +627,9 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       assert.ok(await tick(app)>0,'A wide tablet retains continuous touchscreen steering');
       await endStick(app);const stopped=await tick(app);await advance(app,300);
       await expectTick(app,stopped,'Tablet touch release stops steering');
-      await capture(app,'tablet-broadcast-controls',pitch(app));
+      app.state.clubBrand=await assertFootballClubBrand(app.page);
+      const canvas=await canvasHandle(app);
+      await captureNativeCanvas('tablet-greek-club-pitch',canvas);
       await app.page.setViewportSize({width:768,height:1024});app.viewport={...app.viewport,width:768,height:1024};
       await advance(app,16);await controlsGeometry(app);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
@@ -932,13 +943,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     if(cadence==='regular'){
       await app.page.getByText('ΛΕΥΤΕΡΙΑ FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ',{exact:true}).waitFor();
       app.state.clubBrand=await assertFootballClubBrand(app.page);
-      await capture(app,viewport.name+'-greek-club-pitch',canvas);
+      await captureNativeCanvas(viewport.name+'-greek-club-pitch',canvas);
       if(!viewport.touch){
         for(const [kind,text] of [['board','ΛΕΥΤΕΡΙΑ FC'],['kit','ΛΕΥΤΕΡΙΑ']]){
           const url=await app.page.evaluate(([surface,label])=>window.__footballClubBrandPng(surface,label),[kind,text]);
-          assert.ok(url?.startsWith('data:image/png;base64,'));
-          const file=path.join(artifacts,'player-school-greek-club-'+kind+'.png');
-          await writeFile(file,Buffer.from(url.split(',')[1],'base64'));report.screenshots.push(file);
+          await saveNativePng('greek-club-'+kind,url);
         }
       }
     }
