@@ -53,32 +53,32 @@
     { href: '/academy/philosophy', icon: 'heart', title: 'Η ΦΙΛΟΣΟΦΙΑ ΜΑΣ', description: 'Γνώρισε τις αξίες και την προσέγγισή μας στην ανάπτυξη νέων παικτών.' },
     { href: '/academy/groups', icon: 'users', title: 'ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ', description: 'Βρες το τμήμα που ταιριάζει στο παιδί σου και δες το πρόγραμμα προπονήσεών του.' },
     { href: '/academy/registration', icon: 'trophy', title: 'ΕΓΓΡΑΦΕΣ', description: 'Δες πώς μπορείς να εγγράψεις έναν αθλητή στην Ακαδημία μας.' },
-    { href: '/team', icon: 'shield', title: 'Η ΠΡΩΤΗ ΟΜΑΔΑ', description: 'Γνώρισε την πρώτη ομάδα της Λευτεριάς FC.' }
+    { href: '/team', icon: 'shield', title: 'Η ΠΡΩΤΗ ΟΜΑΔΑ', description: 'Γνώρισε την πρώτη ομάδα του συλλόγου ΛΕΥΤΕΡΙΑ FC.' }
   ];
 </script>
 <svelte:head>
-  <title>Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy</title>
-  <meta name="description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
-  <meta property="og:title" content="Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy" />
-  <meta property="og:description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <title>Ακαδημία ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC Academy</title>
+  <meta name="description" content="Γνωρίστε την Ακαδημία ΛΕΥΤΕΡΙΑ FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <meta property="og:title" content="Ακαδημία ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC Academy" />
+  <meta property="og:description" content="Γνωρίστε την Ακαδημία ΛΕΥΤΕΡΙΑ FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:site_name" content="ΛΕΥΤΕΡΙΑ FC" />
   <meta property="og:locale" content="el_CY" />
   <meta property="og:url" content="https://lefteriafc.cy/academy" />
   <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy" />
-  <meta name="twitter:description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <meta name="twitter:title" content="Ακαδημία ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC Academy" />
+  <meta name="twitter:description" content="Γνωρίστε την Ακαδημία ΛΕΥΤΕΡΙΑ FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
     <EditorialPhoto src={academyBanner} fallback={publicImages.hero} class="academy-hero-image" eager />
     <div class="academy-intro-copy">
-      <p class="academy-hero-kicker">Ακαδημία Λευτεριάς FC</p>
-      <h1>Λευτεριά FC <span class="academy-title-gold">Ακαδημία</span></h1>
+      <p class="academy-hero-kicker">Ακαδημία ΛΕΥΤΕΡΙΑ FC</p>
+      <h1>ΛΕΥΤΕΡΙΑ FC <span class="academy-title-gold">Ακαδημία</span></h1>
 
-      <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της Λευτεριάς FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
+      <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της ομάδας ΛΕΥΤΕΡΙΑ FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
       <nav class="academy-actions" aria-label="Υπηρεσίες Ακαδημίας">
         <a class="public-button" href="/academy/registration" data-testid="academy-hero-register">Εγγραφή αθλητή <PublicIcon name="external" size={18} /></a>
         <a class="public-button public-button-outline" href="/academy/groups" data-testid="academy-hero-groups">Τα τμήματά μας <PublicIcon name="arrow" size={18} /></a>
@@ -110,7 +110,7 @@
     <div class="academy-enquiry-intro">
       <p class="public-eyebrow" data-section-eyebrow>ΕΝΔΙΑΦΕΡΕΣΑΙ;</p>
       <h2 id="academy-enquiry-heading" data-section-title>Δοκιμαστικά</h2>
-      <p>Γνώρισε από κοντά τη Λευτεριά FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
+      <p>Έλα να γνωρίσεις από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
       <div class="academy-enquiry-actions">
         <a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
         <a href="/contact?organization_id=lefteria_fc_academy&topic=academy">ΡΩΤΗΣΕ ΜΑΣ</a>

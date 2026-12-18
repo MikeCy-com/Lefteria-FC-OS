@@ -12,18 +12,18 @@
 </script>
 
 <svelte:head>
-  <title>Επικοινωνία | Λευτεριά FC &amp; Academy</title>
-  <meta name="description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
-  <meta property="og:title" content="Επικοινωνία | Λευτεριά FC &amp; Academy" />
-  <meta property="og:description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <title>Επικοινωνία | ΛΕΥΤΕΡΙΑ FC &amp; Academy</title>
+  <meta name="description" content="Επικοινωνήστε με την ομάδα ΛΕΥΤΕΡΙΑ FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <meta property="og:title" content="Επικοινωνία | ΛΕΥΤΕΡΙΑ FC &amp; Academy" />
+  <meta property="og:description" content="Επικοινωνήστε με την ομάδα ΛΕΥΤΕΡΙΑ FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:site_name" content="ΛΕΥΤΕΡΙΑ FC" />
   <meta property="og:locale" content="el_CY" />
   <meta property="og:url" content="https://lefteriafc.cy/contact" />
   <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Επικοινωνία | Λευτεριά FC &amp; Academy" />
-  <meta name="twitter:description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <meta name="twitter:title" content="Επικοινωνία | ΛΕΥΤΕΡΙΑ FC &amp; Academy" />
+  <meta name="twitter:description" content="Επικοινωνήστε με την ομάδα ΛΕΥΤΕΡΙΑ FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
 
