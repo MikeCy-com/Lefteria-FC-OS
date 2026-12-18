@@ -941,7 +941,10 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await canvas.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     await advance(app,160);await expectTick(app,0);
     if(cadence==='regular'){
-      await app.page.getByText('ΛΕΥΤΕΡΙΑ FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ',{exact:true}).waitFor();
+      const brand=pitch(app).locator('.heading .eyebrow');
+      await brand.waitFor({state:'attached'});
+      assert.equal((await brand.textContent()).trim(),'ΛΕΥΤΕΡΙΑ FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ');
+      assert.equal(await brand.isVisible(),!viewport.touch,'The existing compact phone layout hides the game eyebrow');
       app.state.clubBrand=await assertFootballClubBrand(app.page);
       await captureNativeCanvas(viewport.name+'-greek-club-pitch',canvas);
       if(!viewport.touch){
@@ -961,7 +964,22 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     if(viewport.touch)await app.page.touchscreen.tap(clientX,clientY);
     else await app.page.mouse.click(clientX,clientY);
     await expectTick(app,1,'Broadcast native pick issues the deliberate pass');
-    if(cadence==='unfit')await canvas.evaluate(node=>node.style.width='2px');
+    if(cadence==='unfit'){
+      const narrow=await canvas.evaluate(node=>{
+        node.style.setProperty('inline-size','2px','important');
+        const rect=node.getBoundingClientRect();
+        return {width:rect.width,height:rect.height};
+      });
+      assert.equal(narrow.width,2,'The actual CSS box is narrow before advancing the flight clock');
+      assert.ok(narrow.width/narrow.height<.02);
+      // The public quality control invokes the existing synchronous resize
+      // path. Do not rely on native ResizeObserver delivery being in lockstep
+      // with the independent fixture clock, or replace the production camera.
+      await app.page.getByTestId('football-iq-graphics-quality').selectOption('economy');
+      assert.equal(await canvas.evaluate(node=>node.width),2,'The real framebuffer resizes before the first sampled narrow draw');
+      await expectTick(app,1,'Presentation resizing must not advance canonical play');
+      app.state.narrowCanvas=narrow;
+    }
     await advance(app,16);
     if(cadence==='stall'){
       await app.page.clock.fastForward(80); // Flight.
@@ -970,7 +988,15 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     }
     await advance(app,500);
     if(cadence==='unfit'){
-      await canvas.evaluate(node=>node.style.removeProperty('width'));await advance(app,16);
+      await canvas.evaluate(node=>node.style.removeProperty('inline-size'));
+      await app.page.getByTestId('football-iq-graphics-quality').selectOption('auto');
+      await advance(app,32);
+      const restored=(await sample()).at(-1);
+      const surface=await canvas.evaluate(node=>{
+        const rect=node.getBoundingClientRect();return rect.width/rect.height;
+      });
+      assert.ok(surface>.02&&Math.abs(restored.aspect-surface)<1e-8,'The native camera returns to the restored CSS aspect');
+      app.state.narrowCanvas.restoredAspect=restored.aspect;
     }
     const frames=await sample(),flight=frames.filter(frame=>frame.tick===1&&frame.carrier===null);
     const caught=frames.find(frame=>frame.carrier===4);
