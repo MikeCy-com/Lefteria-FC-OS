@@ -318,7 +318,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   try{
     configureFootballRenderer(renderer);
-    protectRoofView=createFootballEnvironment(scene,r,scenario);const makeAthlete=createFootballAthletes(r);
+    protectRoofView=createFootballEnvironment(scene,r,scenario,{upperDeck:true});const makeAthlete=createFootballAthletes(r);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);

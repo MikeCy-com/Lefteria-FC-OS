@@ -96,7 +96,8 @@ export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
         const origin=new THREE.Vector3(...from),delta=new THREE.Vector3(...to).sub(origin);
         return new THREE.Raycaster(origin,delta.clone().normalize(),0,delta.length()).intersectObjects(boards,false).length;
       });
-      return {rows,blocked,roofViews,roofs:roofs.length,maps:new Set(boards.map(board=>board.material.map)).size};
+      return {rows,blocked,roofViews,roofs:roofs.length,maps:new Set(boards.map(board=>board.material.map)).size,
+        upperDeck:scene.children.filter(child=>child.name.startsWith('Stadium upper deck ')).length};
     }finally{resources.dispose();}
   },{width,height,sightlines});
   assert.equal(result.rows.length,6,'There are no extra panel draw submissions');
@@ -116,6 +117,7 @@ export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
   }
   assert.deepEqual(result.blocked,sightlines.map(()=>0),'LEDs do not occlude tested camera-to-play sightlines');
   assert.equal(result.roofs,8);
+  assert.equal(result.upperDeck,0,'The shared default used by Drill stays on the original lightweight stadium');
   if(width===3000&&height===2000)assert.deepEqual(result.roofViews,sightlines.map(()=>[8,8]),
     'Ordinary full-field coach view keeps every overhead pair');
   return result.rows;

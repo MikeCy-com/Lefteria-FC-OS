@@ -58,7 +58,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(fullscreenDenied)Object.defineProperty(HTMLElement.prototype,'requestFullscreen',{configurable:true,
         value:()=>Promise.reject(new DOMException('Isolated unsupported fullscreen fixture','NotSupportedError'))});
     },{roles,fullscreenDenied:options.fullscreenDenied??false});
-    if(options.observeBrand||options.observeRoof)await context.addInitScript(observeFootballClubBrand);
+    if(options.observeBrand||options.observeRoof||options.observeUpper)await context.addInitScript(observeFootballClubBrand);
     await context.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
@@ -66,6 +66,48 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
         await importGate;
         if(options.blockImport){state.blockedImports++;return route.abort('failed');}
+        if(options.observeUpper){
+          const reply=await route.fetch({maxRedirects:0});
+          assert.ok(reply.ok(),'The real scene module must load');
+          let source=await reply.text();
+          const enabled=/upperDeck:\s*true/g,draw=/renderer\.render\(scene,\s*camera\);/g;
+          assert.equal([...source.matchAll(enabled)].length,1,'One Football IQ deck opt-in');
+          assert.equal([...source.matchAll(draw)].length,1,'One final native draw site');
+          // The paired control is same scene, preset, fixture and viewport;
+          // only this loopback response suppresses the premium opt-in.
+          if(options.noUpper)source=source.replace(enabled,'upperDeck:false');
+          source=source.replace(draw,drawCall=>`{
+            const decks=scene.children.filter(child=>child.name.startsWith('Stadium upper deck '));
+            const meshes=decks.flatMap(deck=>deck.children),drawn=new Set();
+            const callbacks=meshes.map(mesh=>mesh.onBeforeRender);
+            meshes.forEach((mesh,index)=>{mesh.onBeforeRender=function(...args){
+              if(args[2]===camera)drawn.add(mesh.parent.name);
+              return callbacks[index].apply(this,args);
+            };});
+            ${drawCall}
+            meshes.forEach((mesh,index)=>{mesh.onBeforeRender=callbacks[index];});
+            const trace=globalThis.__stadiumUpperFrames??=[];
+            if(trace.length<160){
+              const points=[ball.getWorldPosition(new THREE.Vector3()),...Array.from(models.values(),model=>
+                model.pick.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(fieldWidth/2-.27,.8,0)];
+              const targets=points.filter(point=>{
+                const ndc=point.clone().project(camera);
+                return Math.max(Math.abs(ndc.x),Math.abs(ndc.y),Math.abs(ndc.z))<1;
+              });
+              const visible=decks.filter(deck=>deck.visible);
+              const blocked=targets.some(point=>{
+                const delta=point.clone().sub(camera.position);
+                return new THREE.Raycaster(camera.position,delta.clone().normalize(),.08,delta.length())
+                  .intersectObjects(visible,true).length>0;
+              });
+              trace.push({mode,pose:camera.position.toArray(),aspect:camera.aspect,total:decks.length,
+                drawn:[...drawn],calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+                textures:renderer.info.memory.textures,hasDeckMap:meshes.some(mesh=>!!mesh.material.map),
+                targets:targets.length,blocked});
+            }
+          }`);
+          return route.fulfill({response:reply,body:source});
+        }
         if(options.observeRoof){
           const reply=await route.fetch({maxRedirects:0});
           assert.ok(reply.ok(),'The real scene module must load');
@@ -1242,6 +1284,45 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       app.state.overhead={witness,resized,onPitch};
       await expectTick(app,0);assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
     });
+  }
+
+  for(const viewport of viewports){
+    let lite;
+    for(const noUpper of [true,false]){
+      await runCase(viewport.name+'-upper-deck-'+(noUpper?'control':'premium'),viewport,
+        {observeUpper:true,noUpper,reducedMotion:'reduce'},async app=>{
+          assert.equal(await openGame(app),'ready');
+          const snapshot=async mode=>(await app.page.evaluate(()=>globalThis.__stadiumUpperFrames??[])).findLast(frame=>frame.mode===mode);
+          const frames={};
+          for(const mode of ['broadcast','follow','player']){
+            if(mode!=='broadcast')await camera(app,mode);
+            await advance(app,180);
+            const frame=await snapshot(mode);
+            assert.ok(frame&&frame.targets>0,'An actual frame contains at least one visible play target');
+            assert.equal(frame.blocked,false,'A premium deck cannot cover a visible ball, player or goal target');
+            assert.equal(frame.hasDeckMap,false);assert.equal(frame.total,noUpper?0:4);
+            frames[mode]=frame;
+            if(mode==='broadcast'){
+              if(!noUpper)assert.ok(frame.drawn.length>0,'The new tier must be drawn in real Broadcast view');
+              await captureNativeCanvas(viewport.name+'-upper-deck-'+(noUpper?'control':'premium'),await canvasHandle(app));
+            }else if(mode==='follow'&&!noUpper&&!viewport.touch){
+              await captureNativeCanvas('desktop-upper-deck-follow',await canvasHandle(app));
+            }
+          }
+          if(noUpper)lite=frames;
+          else for(const mode of ['broadcast','follow','player']){
+            const before=lite?.[mode],after=frames[mode];
+            assert.ok(before,'A matched no-tier frame was measured first');
+            assert.deepEqual(after.pose,before.pose,'The premium tier may not reposition the actual camera');
+            assert.equal(after.aspect,before.aspect);
+            assert.ok(after.calls-before.calls<=8,'At most eight extra native draw calls');
+            assert.ok(after.triangles-before.triangles<=12000,'At most 12,000 extra submitted triangles');
+            assert.ok(after.textures-before.textures<=0,'The upper tier may not allocate extra textures');
+          }
+          app.state.upperDeckFrames=frames;
+          await expectTick(app,0);assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
+        });
+    }
   }
 
   if(report.failures.length)throw new Error(`Player school 3D acceptance failed: ${report.failures.map(failure=>failure.name).join(', ')}. See ${path.join(artifacts,'player-school-3d-report.json')}`);
