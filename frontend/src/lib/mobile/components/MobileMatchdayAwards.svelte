@@ -43,7 +43,7 @@
           <div class="stats totals"><div><strong>{player.statistics.appearances}</strong><span>Συμμετοχές</span></div><div><strong>{player.statistics.minutes_played}′</strong><span>Λεπτά</span></div><div><strong>{player.statistics.goals}</strong><span>Γκολ</span></div><div><strong>{player.statistics.assists}</strong><span>Ασίστ</span></div></div>
           <p>{player.statistics.verified_matches} εγκεκριμένες καταχωρίσεις · {player.statistics.first_match_date} – {player.statistics.last_match_date}</p>
         {:else}<p>Δεν υπάρχουν ακόμη εγκεκριμένα στατιστικά αγώνων.</p>{/if}
-        <p>Μόνο επαληθευμένες καταχωρίσεις στο Lefteria FC OS. Δεν περιλαμβάνονται μη συμφωνημένα ιστορικά σύνολα.</p>
+        <p>Μόνο επαληθευμένες καταχωρίσεις στο ΛΕΥΤΕΡΙΑ FC OS. Δεν περιλαμβάνονται μη συμφωνημένα ιστορικά σύνολα.</p>
       </article>
     {/each}
   {/if}

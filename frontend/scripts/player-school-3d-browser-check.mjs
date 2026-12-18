@@ -5,6 +5,7 @@
  * used: Three's public projection math only locates real canvas pointer targets.
  */
 import assert from 'node:assert/strict';
+import {assertFootballClubBrand,observeFootballClubBrand} from './drill-graphics-browser-check.mjs';
 import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffer-check.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -57,6 +58,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(fullscreenDenied)Object.defineProperty(HTMLElement.prototype,'requestFullscreen',{configurable:true,
         value:()=>Promise.reject(new DOMException('Isolated unsupported fullscreen fixture','NotSupportedError'))});
     },{roles,fullscreenDenied:options.fullscreenDenied??false});
+    if(options.observeBrand)await context.addInitScript(observeFootballClubBrand);
     await context.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
@@ -96,6 +98,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
                 lod:[...models.values()].map(model=>({id:model.actor.id,
                   final:camera.position.distanceTo(model.group.position),legacy:legacyPosition.distanceTo(model.group.position),
                   near:model.mesh.visible,far:model.distantMesh.visible,face:model.face.visible,
+                  sharedJersey:model.mesh.material[2].map===model.distantMesh.material[2].map,
                   centre:model.pick.position.clone().project(camera).toArray(),
                   root:model.group.position.toArray(),pace:model.pace,phase:model.phase}))
               });
@@ -381,6 +384,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
 
   for(const viewport of viewports)await runCase(viewport.name+'-school-play-submit',viewport,{fullscreenDenied:true},async app=>{
     phase(app,'school navigation');
+    await app.page.getByTestId('training-school-welcome').getByText('ΛΕΥΤΕΡΙΑ FC · TRAINING HUB',{exact:true}).waitFor();
     await geometry(app);
     await app.page.getByRole('heading',{name:'Πάμε, Alex!',exact:true}).waitFor();
     await app.page.getByRole('heading',{name:'Βλέπω, σκέφτομαι, πασάρω',exact:true}).waitFor();
@@ -460,8 +464,9 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   });
 
   for(const viewport of viewports)await runCase(viewport.name+'-held-controls',viewport,
-    {definition:controlsDefinition,fullscreenDenied:true},async app=>{
+    {definition:controlsDefinition,fullscreenDenied:true,observeBrand:true},async app=>{
       assert.equal(await openGame(app),'ready');
+      app.state.clubBrand=await assertFootballClubBrand(app.page);
       await app.page.getByTestId('football-iq-fullscreen').click();await advance(app,16);
       await controlsGeometry(app);await capture(app,viewport.name+'-broadcast-controls',pitch(app));
       const field=app.page.getByTestId('football-iq-field'),segments=[];
@@ -913,7 +918,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     actor.id===3?{...actor,start:{x:400,y:1500}}:actor)};
   for(const [viewport,cadence] of [[viewports[1],'regular'],[viewports[1],'stall'],[viewports[1],'reduced'],
     [viewports[0],'regular'],[viewports[1],'unfit']])await runCase(viewport.name+'-broadcast-flight-'+cadence,viewport,
-    {definition:detailDefinition,observeBroadcast:true,reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
+    {definition:detailDefinition,observeBroadcast:true,observeBrand:cadence==='regular',reducedMotion:cadence==='reduced'?'reduce':'no-preference'},async app=>{
     assert.equal(await openGame(app),'ready');
     assert.equal(await scene(app).getAttribute('data-camera'),'broadcast');
     const canvas=await canvasHandle(app);
@@ -924,6 +929,19 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const sample=()=>app.page.evaluate(()=>globalThis.__schoolBroadcastFrames??[]);
     await canvas.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     await advance(app,160);await expectTick(app,0);
+    if(cadence==='regular'){
+      await app.page.getByText('ΛΕΥΤΕΡΙΑ FC · ΣΧΟΛΗ ΠΟΔΟΣΦΑΙΡΟΥ',{exact:true}).waitFor();
+      app.state.clubBrand=await assertFootballClubBrand(app.page);
+      await capture(app,viewport.name+'-greek-club-pitch',canvas);
+      if(!viewport.touch){
+        for(const [kind,text] of [['board','ΛΕΥΤΕΡΙΑ FC'],['kit','ΛΕΥΤΕΡΙΑ']]){
+          const url=await app.page.evaluate(([surface,label])=>window.__footballClubBrandPng(surface,label),[kind,text]);
+          assert.ok(url?.startsWith('data:image/png;base64,'));
+          const file=path.join(artifacts,'player-school-greek-club-'+kind+'.png');
+          await writeFile(file,Buffer.from(url.split(',')[1],'base64'));report.screenshots.push(file);
+        }
+      }
+    }
     const rect=await canvas.boundingBox(),boot=(await sample()).at(-1);
     assert.ok(rect&&boot?.receiver&&boot.carrier===1&&!boot.adapted);
     assert.equal(rect.width/rect.height,boot.aspect);
@@ -1032,6 +1050,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         const expected=player.final<11?true:player.final>13?false:prior?.near??player.near;
         assert.equal(player.near,expected,'The actual drawn camera determines the detail level');
         assert.equal(player.far,!expected,'The shared rig draws exactly one body mesh');
+        assert.equal(player.sharedJersey,true,'Both real mesh levels use the same branded jersey atlas');
         assert.equal(player.face,player.final<9,'The face uses actual camera distance');
         if(prior&&cadence!=='reduced'&&cadence!=='unfit'&&frame.time<=caught.time&&frame.delta>0){
           const travelled=Math.hypot(player.root[0]-prior.root[0],player.root[2]-prior.root[2]);

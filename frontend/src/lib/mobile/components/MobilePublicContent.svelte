@@ -127,7 +127,7 @@
           {@const backTab=selectedMatch.status==='Completed'?'matches':'fixtures'}
           <article class="panel public-match-detail" data-testid="public-match-detail">
             {#if !memberMatch}<a href={footballHref(backTab)} data-testid="public-match-back">‹ {backTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}</a>{/if}
-            <small>{selectedMatch.competition??'Lefteria FC'} · <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time> · {fixtureStatus(selectedMatch)}</small>
+            <small>{selectedMatch.competition??'ΛΕΥΤΕΡΙΑ FC'} · <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time> · {fixtureStatus(selectedMatch)}</small>
             <div class="detail-scoreboard">
               <div class="detail-team">{#if selectedMatch.home_team_logo}<PublicImage src={selectedMatch.home_team_logo} alt=""/>{/if}<strong>{selectedMatch.home_team}</strong></div>
               <strong class="detail-score">{selectedMatch.home_score!==null&&selectedMatch.away_score!==null?selectedMatch.home_score+' – '+selectedMatch.away_score:'–'}</strong>

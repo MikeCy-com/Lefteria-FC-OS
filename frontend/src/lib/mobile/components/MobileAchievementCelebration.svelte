@@ -51,7 +51,7 @@
   <dialog bind:this={dialog} class="celebration" aria-labelledby="achievement-congratulations" data-testid="achievement-celebration"
     oncancel={e=>{e.preventDefault();void finish('close');}}>
     <div class="contents">
-      <div class="top"><span>LEFTERIA FC · ACHIEVEMENTS</span><button type="button" class="dismiss" aria-label="Κλείσιμο" disabled={busy} onclick={()=>void finish('close')}>×</button></div>
+      <div class="top"><span>ΛΕΥΤΕΡΙΑ FC · ACHIEVEMENTS</span><button type="button" class="dismiss" aria-label="Κλείσιμο" disabled={busy} onclick={()=>void finish('close')}>×</button></div>
       <h2 id="achievement-congratulations">Συγχαρητήρια, {current.player_name}!</h2>
       <p>Κέρδισες {events.length===1?'ένα νέο βραβείο!':events.length+' νέες διακρίσεις!'}</p>
       <div class="hero-icon"><AchievementIcon code={current.code} size={108}/></div>

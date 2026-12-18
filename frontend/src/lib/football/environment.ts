@@ -208,7 +208,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       pieces.push({shape:r.box,surface:steel,position:[0,4.22,start-side*1.18],scale:[width+7,.22,.11]});
       for(const x of [-width/2-2,0,width/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[x,2.05,start+side*2.7],scale:[.065,4.1,.065]});
       pieces.push({shape:r.box,surface:darkSteel,position:[0,.43,side*(depth/2+2.1)],scale:[width+7,.86,.12]});
-      advertising('LEFTERIA FC',Math.min(width*.43,12),-width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
+      advertising('ΛΕΥΤΕΡΙΑ FC',Math.min(width*.43,12),-width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
       advertising('ONE TEAM · ONE DREAM',Math.min(width*.48,14),width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
     }
     for(const side of [-1,1]){
@@ -222,7 +222,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       pieces.push({shape:r.box,surface:steel,position:[start-side*1.18,4.22,0],scale:[.11,.22,depth+7]});
       for(const z of [-depth/2-2,0,depth/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[start+side*2.7,2.05,z],scale:[.065,4.1,.065]});
       pieces.push({shape:r.box,surface:darkSteel,position:[side*(width/2+2.6),.43,0],scale:[.12,.86,depth+4]});
-      advertising('LEFTERIA · FOOTBALL SCHOOL',Math.min(depth+1,17),side*(width/2+2.52),0,side<0?Math.PI/2:-Math.PI/2);
+      advertising('ΛΕΥΤΕΡΙΑ · FOOTBALL SCHOOL',Math.min(depth+1,17),side*(width/2+2.52),0,side<0?Math.PI/2:-Math.PI/2);
     }
     r.batch(pieces,scene,false);
     const crowdSurface=r.standard('#ffffff',{roughness:1});

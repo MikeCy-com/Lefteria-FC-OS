@@ -73,7 +73,7 @@
     <button type="button" class:chosen={organization==='lefteria_fc_academy'}
       onclick={()=>{organization='lefteria_fc_academy';void refresh();}}>Ακαδημία</button>
     <button type="button" class:chosen={organization==='lefteria_fc'}
-      onclick={()=>{organization='lefteria_fc';void refresh();}}>Lefteria FC</button>
+      onclick={()=>{organization='lefteria_fc';void refresh();}}>ΛΕΥΤΕΡΙΑ FC</button>
   </div>
   {#if busy&&items.length===0}
     <p role="status" class="note">Φόρτωση εγκεκριμένου περιεχομένου…</p>
