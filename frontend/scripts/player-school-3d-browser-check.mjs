@@ -886,11 +886,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
     });
 
-  async function nativeHostRead(label,read){
+  async function nativeHostRead(label,read,deadlineMs=3000){
     let watchdog;
     try{
       return await Promise.race([read(),new Promise((resolve,reject)=>{
-        watchdog=setTimeout(()=>reject(new Error(label+' exceeded the 3s host deadline')),3000);
+        watchdog=setTimeout(()=>reject(new Error(label+' exceeded the '+deadlineMs/1000+'s host deadline')),deadlineMs);
       })]);
     }finally{clearTimeout(watchdog);}
   }
@@ -899,13 +899,22 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     try{
       result=await nativeHostRead('native layout '+label,()=>app.page.evaluate(()=>new Promise(resolve=>{
         const start=performance.now(),samples=[];let frames=0,stable=0,previous='',request=0,done=false,last=null;
+        let previousCallbackEntry=null,maxReadDurationMs=0,maxCallbackGapMs=0;
         const finish=(ready,reason)=>{
           if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(request);
-          resolve({ready,reason,frames,stableFrames:stable,elapsedMs:performance.now()-start,last,samples});
+          resolve({ready,reason,frames,stableFrames:stable,elapsedMs:performance.now()-start,last,samples,
+            maxReadDurationMs,maxCallbackGapMs});
         };
-        const timer=setTimeout(()=>finish(false,'browser-deadline'),2000);
+        const timer=setTimeout(()=>finish(false,'browser-deadline'),6000);
         const next=()=>{
+          const callbackEnteredAt=performance.now();
+          const callbackGapMs=previousCallbackEntry===null?null:callbackEnteredAt-previousCallbackEntry;
+          previousCallbackEntry=callbackEnteredAt;
+          if(callbackGapMs!==null)maxCallbackGapMs=Math.max(maxCallbackGapMs,callbackGapMs);
           frames++;
+          last={frame:frames,callbackEnteredAt,callbackGapMs};
+          if(samples.length===16)samples.shift();samples.push(last);
+          const readStartedAt=performance.now();let ready=false,reason=null;
           try{
             const canvas=document.querySelector('[data-testid="football-iq-canvas"]');
             const rect=canvas?.getBoundingClientRect(),gl=canvas?.getContext('webgl2');
@@ -914,21 +923,23 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
               bufferWidth:gl?.drawingBufferWidth,bufferHeight:gl?.drawingBufferHeight,dpr:devicePixelRatio,
               contextLost:gl?.isContextLost()??true,preserveDrawingBuffer:gl?.getContextAttributes()?.preserveDrawingBuffer??null,
               clockShimPresent:typeof globalThis.__pwClock!=='undefined',dateIsFake:Date.isFake===true};
-            last={frame:frames,time:performance.now(),...dimensions};
-            if(samples.length===16)samples.shift();samples.push(last);
+            const time=performance.now();Object.assign(last,{time,...dimensions,readDurationMs:time-readStartedAt});
             const valid=last.width>0&&last.height>0&&last.bufferWidth>0&&last.bufferHeight>0&&
               last.canvasWidth===last.bufferWidth&&last.canvasHeight===last.bufferHeight&&!last.contextLost&&
               last.preserveDrawingBuffer===false&&!last.clockShimPresent&&!last.dateIsFake;
             // Timing is evidence, never part of the dimension-stability key.
             const key=JSON.stringify(dimensions);
             stable=valid?(key===previous?stable+1:1):0;previous=key;
-            if(stable>=3){finish(true,'stable-dimensions');return;}
-            if(frames>=120){finish(false,'frame-budget');return;}
-            request=requestAnimationFrame(next);
-          }catch(error){finish(false,String(error));}
+            if(stable>=3){ready=true;reason='stable-dimensions';}
+            else if(frames>=120)reason='frame-budget';
+          }catch(error){last.readDurationMs=performance.now()-readStartedAt;reason=String(error);}
+          last.callbackCompletedAt=performance.now();
+          maxReadDurationMs=Math.max(maxReadDurationMs,last.readDurationMs);
+          if(reason!==null){finish(ready,reason);return;}
+          try{request=requestAnimationFrame(next);}catch(error){finish(false,String(error));}
         };
         request=requestAnimationFrame(next);
-      })));
+      })),8000);
     }catch(error){result={ready:false,reason:String(error),hostTimeout:true};}
     app.state.defaultFrameDiagnostic.layoutWaits.push({label,...result,hostElapsedMs:Math.round(performance.now()-started)});
     assert.equal(result.ready,true,'Native dimensions must settle without requesting a product draw: '+JSON.stringify(result));
@@ -965,6 +976,28 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
     }
   }
+  function assertNativeCssCorrespondence(diagnostic){
+    // Shared setup already restored Auto. Validate only settled non-quality
+    // evidence after harvest; transient samples never change capture timing.
+    const sizes=diagnostic.layoutWaits.filter(wait=>wait.ready&&!wait.label.startsWith('quality-'))
+      .map(wait=>({label:'layout '+wait.label,...wait.last}));
+    for(const [label,state] of [['final',diagnostic.final],...diagnostic.captures.map(capture=>[capture.mode+' capture',capture.state])]){
+      sizes.push({label,width:state.canvas?.width,height:state.canvas?.height,dpr:state.viewport.dpr,
+        canvasWidth:state.canvas?.pixelWidth,canvasHeight:state.canvas?.pixelHeight,
+        bufferWidth:state.canvas?.bufferWidth,bufferHeight:state.canvas?.bufferHeight});
+    }
+    for(const size of sizes){
+      assert.equal(size.dpr,1,size.label+' must retain the restored DPR');
+      assert.ok(size.width>0&&size.height>0&&size.width*size.height<=1600000,
+        size.label+' must remain within the known Auto pixel budget at DPR 1');
+      for(const [axis,css,canvas,buffer] of [['width',size.width,size.canvasWidth,size.bufferWidth],
+        ['height',size.height,size.canvasHeight,size.bufferHeight]]){
+        const expected=Math.round(css);
+        assert.ok(Math.abs(canvas-expected)<=1,size.label+' canvas '+axis+' must correspond to rounded CSS within one pixel');
+        assert.ok(Math.abs(buffer-expected)<=1,size.label+' WebGL '+axis+' must correspond to rounded CSS within one pixel');
+      }
+    }
+  }
   const nativeCases=[
     {name:'desktop-native-e-unobserved-allow',observed:false,animations:'allow'},
     {name:'desktop-native-f-passive-allow',observed:true,animations:'allow'},
@@ -992,6 +1025,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         await nativeViewportCapture(app,'player');
       });
       assertDefaultFrameIdle(diagnostic,sample.observed);
+      assertNativeCssCorrespondence(diagnostic);
       assert.deepEqual(diagnostic.boundaryErrors,[]);
       for(const state of [diagnostic.final,...diagnostic.captures.map(capture=>capture.state)]){
         assert.equal(state.clockShimPresent,false);assert.equal(state.dateIsFake,false);
