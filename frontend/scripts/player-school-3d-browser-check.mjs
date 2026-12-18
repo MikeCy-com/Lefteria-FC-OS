@@ -224,7 +224,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
                   .intersectObjects(visible,true).length>0;
               });
               trace.push({mode,pose:camera.position.toArray(),aspect:camera.aspect,total:decks.length,
-                drawn:[...drawn],calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+                drawn:[...drawn],endDrawn:[...drawn].filter(name=>name.startsWith('Stadium upper deck end ')),
+                calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
                 textures:renderer.info.memory.textures,hasDeckMap:meshes.some(mesh=>!!mesh.material.map),
                 targets:targets.length,blocked});
             }
@@ -1801,7 +1802,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
             const frame=await snapshot(mode);
             assert.ok(frame&&frame.targets>0,'An actual frame contains at least one visible play target');
             assert.equal(frame.blocked,false,'A premium deck cannot cover a visible ball, player or goal target');
-            assert.equal(frame.hasDeckMap,false);assert.equal(frame.total,noUpper?0:4);
+            assert.equal(frame.hasDeckMap,false);assert.equal(frame.total,noUpper?0:8);
+            if(!noUpper){
+              assert.ok(frame.endDrawn.length>0,'Goal-end tiers draw in the existing '+mode+' view');
+              if(mode==='follow'||mode==='player')assert.ok(frame.endDrawn.some(name=>name.startsWith('Stadium upper deck end 1 ')),
+                'The far goal-end tier participates at the unchanged '+mode+' camera');
+            }
             frames[mode]=frame;
             if(mode==='broadcast'){
               if(!noUpper)assert.ok(frame.drawn.length>0,'The new tier must be drawn in real Broadcast view');
@@ -1816,7 +1822,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
             assert.ok(before,'A matched no-tier frame was measured first');
             assert.deepEqual(after.pose,before.pose,'The premium tier may not reposition the actual camera');
             assert.equal(after.aspect,before.aspect);
-            assert.ok(after.calls-before.calls<=8,'At most eight extra native draw calls');
+            assert.ok(after.calls-before.calls<=16,'At most sixteen extra native draw calls');
             assert.ok(after.triangles-before.triangles<=12000,'At most 12,000 extra submitted triangles');
             assert.ok(after.textures-before.textures<=0,'The upper tier may not allocate extra textures');
           }
