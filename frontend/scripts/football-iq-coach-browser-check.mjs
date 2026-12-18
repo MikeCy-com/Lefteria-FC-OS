@@ -233,12 +233,17 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     assert.equal(await diagram.getAttribute('open'),null,'Decision drawing is optional');
     await click(app,diagram.locator('summary'));
     const line=app.page.getByTestId('football-iq-coach-pass-line');
-    await line.waitFor({state:'visible'});
+    // A horizontal SVG line has a zero-height geometry box despite its visible
+    // stroke. Verify the drawing's visibility and the exact line coordinates.
+    await diagram.locator('svg').waitFor({state:'visible'});
     const from=app.definition.actors.find(actor=>actor.id===app.definition.initial_carrier).start;
     const to=app.definition.actors.find(actor=>actor.id===id).start;
     for(const [attribute,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))
       assert.equal(Number(await line.getAttribute(attribute)),value,'Diagram preserves decision-time '+attribute);
     assert.match(await diagram.textContent(),/ΣΤΙΓΜΗ ΤΗΣ ΕΠΙΛΟΓΗΣ/,'Diagram distinguishes the earlier decision from current play');
+    const outcome=await app.page.getByTestId('football-iq-coach-feedback').getAttribute('data-outcome');
+    assert.ok(['received','intercepted'].includes(outcome),'Diagram belongs to a completed pass');
+    await screenshot(app,app.viewport.name+'-'+outcome+'-diagram');
     await click(app,diagram.locator('summary'));
     assert.equal(await diagram.getAttribute('open'),null);
     assert.equal(await tick(app),before,'Opening and closing the diagram does not move the ball');
