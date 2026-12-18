@@ -82,7 +82,12 @@ export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
     const scene=new THREE.Scene();
     const resources=createFootballResources({capabilities:{getMaxAnisotropy:()=>1}});
     try{
-      createFootballEnvironment(scene,resources,{width,height});scene.updateMatrixWorld(true);
+      const protectRoofView=createFootballEnvironment(scene,resources,{width,height});scene.updateMatrixWorld(true);
+      const roofs=scene.children.filter(child=>child.name.startsWith('Stadium roof '));
+      const eaves=scene.getObjectByName('Stadium eaves');
+      const roofViews=sightlines.map(({from})=>{
+        protectRoofView(new THREE.Vector3(...from));return [roofs.filter(child=>child.visible).length,eaves.count];
+      });
       const boards=scene.children.filter(child=>child.name.startsWith('Stadium LED '));
       const rows=boards.map(board=>({name:board.name,x:board.position.x,z:board.position.z,
         width:board.geometry.parameters.width,height:board.geometry.parameters.height,
@@ -91,7 +96,7 @@ export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
         const origin=new THREE.Vector3(...from),delta=new THREE.Vector3(...to).sub(origin);
         return new THREE.Raycaster(origin,delta.clone().normalize(),0,delta.length()).intersectObjects(boards,false).length;
       });
-      return {rows,blocked,maps:new Set(boards.map(board=>board.material.map)).size};
+      return {rows,blocked,roofViews,roofs:roofs.length,maps:new Set(boards.map(board=>board.material.map)).size};
     }finally{resources.dispose();}
   },{width,height,sightlines});
   assert.equal(result.rows.length,6,'There are no extra panel draw submissions');
@@ -110,6 +115,9 @@ export async function assertStadiumLedGeometry(page,width,height,sightlines=[]){
     assert.ok(end.width/d>=.70&&end.width<d);
   }
   assert.deepEqual(result.blocked,sightlines.map(()=>0),'LEDs do not occlude tested camera-to-play sightlines');
+  assert.equal(result.roofs,8);
+  if(width===3000&&height===2000)assert.deepEqual(result.roofViews,sightlines.map(()=>[8,8]),
+    'Ordinary full-field coach view keeps every overhead pair');
   return result.rows;
 }
 

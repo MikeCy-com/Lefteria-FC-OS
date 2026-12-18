@@ -58,7 +58,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(fullscreenDenied)Object.defineProperty(HTMLElement.prototype,'requestFullscreen',{configurable:true,
         value:()=>Promise.reject(new DOMException('Isolated unsupported fullscreen fixture','NotSupportedError'))});
     },{roles,fullscreenDenied:options.fullscreenDenied??false});
-    if(options.observeBrand)await context.addInitScript(observeFootballClubBrand);
+    if(options.observeBrand||options.observeRoof)await context.addInitScript(observeFootballClubBrand);
     await context.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url()),endpoint=url.pathname;
       const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
@@ -66,6 +66,40 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       if(/\/football-iq-scene(?:\.ts|-[^/]+\.js)$/.test(endpoint)){
         await importGate;
         if(options.blockImport){state.blockedImports++;return route.abort('failed');}
+        if(options.observeRoof){
+          const reply=await route.fetch({maxRedirects:0});
+          assert.ok(reply.ok(),'The real scene module must load');
+          const source=await reply.text(),draw=/renderer\.render\(scene,\s*camera\);/g;
+          assert.equal([...source.matchAll(draw)].length,1,'Expected one native scene draw site');
+          const observed=source.replace(draw,drawCall=>`{
+            const roofs=scene.children.filter(child=>child.name.startsWith('Stadium roof '));
+            const eaves=scene.getObjectByName('Stadium eaves'),drawn=[],overhead=[...roofs,eaves];
+            const original=overhead.map(piece=>piece.onBeforeRender);
+            overhead.forEach((piece,index)=>{piece.onBeforeRender=function(...args){
+              if(args[2]===camera)drawn.push(piece.name);
+              return original[index].apply(this,args);
+            };});
+            ${drawCall}
+            overhead.forEach((piece,index)=>{piece.onBeforeRender=original[index];});
+            const trace=globalThis.__stadiumRoofFrames??=[];
+            if(trace.length<160){
+              const points=[ball.getWorldPosition(new THREE.Vector3()),models.get(1).pick.getWorldPosition(new THREE.Vector3()),
+                new THREE.Vector3(-fieldWidth/2+.27,.9,0)];
+              const hits=points.map(point=>{
+                const delta=point.clone().sub(camera.position);
+                const ray=new THREE.Raycaster(camera.position,delta.clone().normalize(),.08,delta.length());
+                return {roof:ray.intersectObjects(roofs,false).map(hit=>hit.object.name),
+                  eaves:ray.intersectObject(eaves,false).map(hit=>hit.instanceId)};
+              });
+              const trim=new THREE.Matrix4(),eaveCentres=[];
+              for(let i=0;i<eaves.count;i++){eaves.getMatrixAt(i,trim);eaveCentres.push([trim.elements[12],trim.elements[14]]);}
+              trace.push({mode,pose:camera.position.toArray(),aspect:camera.aspect,calls:renderer.info.render.calls,
+                hidden:roofs.filter(roof=>!roof.visible).map(roof=>roof.name),drawn,hits,eaveCentres,
+                led:scene.children.filter(child=>child.name.startsWith('Stadium LED ')&&child.visible).length});
+            }
+          }`);
+          return route.fulfill({response:reply,body:observed});
+        }
         if(options.observeBroadcast){
           // This loopback-only Vite response is never shipped. Keep the
           // native draw intact and observe its actual locals after it returns.
@@ -1161,6 +1195,54 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0,'Cancelled run cannot submit later');
       if(reason==='role')assert.equal(await app.page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'parent','Old bearer denial cannot invalidate the new role');
     });
+
+  for(const [viewport,offset] of [[viewports[0],0],[viewports[1],0],[viewports[1],564]]){
+    const roofBoundary={...controlsDefinition,actors:controlsDefinition.actors.map(actor=>
+      actor.id===1?{...actor,start:{x:50,y:2000+offset}}:actor)};
+    await runCase(viewport.name+'-roof-sightline'+(offset?'-seam':''),viewport,
+      {definition:roofBoundary,observeRoof:true,reducedMotion:'reduce'},async app=>{
+      assert.equal(await openGame(app),'ready');
+      await camera(app,'follow');await advance(app,180);
+      const sample=()=>app.page.evaluate(()=>globalThis.__stadiumRoofFrames??[]);
+      const witness=(await sample()).find(frame=>frame.mode==='follow'&&Math.abs(frame.pose[0]+34.7)<.015);
+      assert.ok(witness,'Native camera reached the previously obstructed position');
+      assert.ok(witness.hidden.includes('Stadium roof z -1 0'),'Only the independently tested roof geometry can be cut');
+      if(!offset){
+        assert.ok(!witness.hidden.includes('Stadium roof z -1 1'),'One nearby roof section survives the actual obstruction');
+        assert.ok(witness.eaveCentres.some(([x,z])=>Math.abs(x+34.22)<.015&&z>0),'Matching near eave still has an active instance');
+        assert.ok(!witness.eaveCentres.some(([x,z])=>Math.abs(x+34.22)<.015&&z<0),'The offending eave instance is removed');
+      }
+      for(const hits of witness.hits){
+        assert.ok(hits.roof.length&&hits.roof.every(name=>witness.hidden.includes(name)),
+          'The authored roof triangles on the real ball, body and goal rays are not drawn');
+        assert.deepEqual(hits.eaves,[],'No active trim instance remains in front of real play');
+      }
+      assert.equal(witness.eaveCentres.length,8-witness.hidden.length);
+      assert.ok(witness.drawn.length<=9&&witness.drawn.includes('Stadium eaves')&&
+        witness.drawn.every(name=>!witness.hidden.includes(name))&&witness.led===6);
+      assert.ok(!witness.hidden.some(name=>name.startsWith('Stadium roof z 1 ')),'Far overhead sectors are not blanket-hidden');
+      assert.ok(witness.drawn.some(name=>name.startsWith('Stadium roof z 1 ')),'Native draw callbacks confirm far roof geometry still draws');
+      await captureNativeCanvas(viewport.name+'-roof-sightline'+(offset?'-seam':''),await canvasHandle(app));
+      const canvas=await canvasHandle(app);
+      const before=await canvas.evaluate(node=>node.getBoundingClientRect().width);
+      await app.page.setViewportSize({width:viewport.touch?460:1180,height:viewport.height});
+      const after=await canvas.evaluate(node=>node.getBoundingClientRect().width);
+      assert.notEqual(after,before,'The real CSS canvas width changed');
+      // The public quality path invokes the same resize synchronously, even
+      // when the synthetic clock stalls the native ResizeObserver callback.
+      await app.page.getByTestId('football-iq-graphics-quality').selectOption('economy');await advance(app,180);
+      const resized=(await sample()).findLast(frame=>frame.mode==='follow'&&Math.abs(frame.pose[0]+34.7)<.015&&
+        Math.abs(frame.aspect-witness.aspect)>.001);
+      assert.ok(resized,'A second native follow draw uses the new canvas aspect');
+      assert.deepEqual(resized.hidden,witness.hidden,'Position-matched resize does not flicker roof state');
+      await camera(app,'player');await advance(app,120);
+      const onPitch=(await sample()).findLast(frame=>frame.mode==='player');
+      assert.ok(onPitch&&onPitch.hidden.length===0,'Player-eye view restores roof sectors on returning to the field');
+      assert.ok(onPitch.drawn.length>0&&onPitch.drawn.length<=9&&onPitch.eaveCentres.length===8,'Native draw callbacks confirm restored roof geometry renders from the pitch');
+      app.state.overhead={witness,resized,onPitch};
+      await expectTick(app,0);assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
+    });
+  }
 
   if(report.failures.length)throw new Error(`Player school 3D acceptance failed: ${report.failures.map(failure=>failure.name).join(', ')}. See ${path.join(artifacts,'player-school-3d-report.json')}`);
   return report;
