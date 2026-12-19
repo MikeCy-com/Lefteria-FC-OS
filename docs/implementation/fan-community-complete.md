@@ -1,5 +1,26 @@
 # Fan community implementation — owner request, 19 December 2026
 
+## Published continuation — PR #983
+
+The owner approved publication of the recovered implementation on 19 December
+2026. All 96 source paths were restored from the saved patch and independently
+matched against its manifest. The local recovery and initial GitHub commit have
+the same tree, `75415dae56ee723a4970706affe368212e0f5b9e`.
+
+The implementation is now published in
+[PR #983](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/983), initially at
+`f58b97cf55aa76edfe515d784d964db3de653f2d`, based on
+`905ff6fb3faec8f309ef96e84f117bb21c71a837`. The local-only and uncommitted status
+statements below describe the earlier implementation checkpoint; current
+publication, exact-head CI and merge disposition are tracked by that PR.
+
+Recovery checks passed: the complete frontend suite (2,096 pass with the
+build-dependent case subsequently accepted in the three-case compiled SSR run),
+58 focused community/advertising/workflow/edge checks, 25 video checks, type
+checking, production build and local production-only smoke. This continuation
+did not establish a deployed worker or physical-device acceptance. Video
+admission remains default-off under the rollout gates below.
+
 ## Owner direction and implementation gate
 
 The owner authorizes implementation of the complete fan experience described in the 19 December fan audit: profiles and names/usernames, photo/video capture and upload, explicit publication, following fans/official pages/eligible public players, friends messaging, one social feed with club content, events, public announcements, matches/votes, sponsor placements and attractive real shop products. TikTok creator payments, coins and gifts are excluded. Existing store/payment journeys remain the store's responsibility.

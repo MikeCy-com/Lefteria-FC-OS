@@ -45,7 +45,14 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(response.Headers.CacheControl?.NoStore == true, "Ad image became public cache content.");
                 Check.True((await response.Content.ReadAsByteArrayAsync()).SequenceEqual(image), "Image response did not bind published bytes.");
             }
-            await ExpectAsync(await fan.GetAsync(root + "/" + id + "/image?revision=1"), 404);
+            async Task MissingImage(string imagePath)
+            {
+                using var response = await fan.GetAsync(imagePath);
+                Check.Equal(HttpStatusCode.NotFound, response.StatusCode, "Unavailable creative did not return 404.");
+                Check.True(response.Headers.CacheControl is { NoStore: true, Private: true }, "Unavailable creative lost its private no-store policy.");
+                Check.Equal(0, (await response.Content.ReadAsByteArrayAsync()).Length, "Unavailable creative returned content.");
+            }
+            await MissingImage(root + "/" + id + "/image?revision=1");
             var privateReplacement = AvatarImage(100, 100, SKEncodedImageFormat.Jpeg);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE marketing.fan_ad_placements SET draft_image={privateReplacement},revision=3 WHERE id={id}");
             using (var response = await fan.GetAsync(imageUrl))
@@ -53,7 +60,7 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE public_content.sponsorship_editorial SET published_json=NULL,published_at=NULL WHERE item_id={source}");
             page = await ExpectAsync(await fan.GetAsync(root), 200);
             Check.True(!page.GetProperty("items").EnumerateArray().Any(v => v.GetProperty("id").GetGuid() == id), "Withdrawn source remained an active advertisement.");
-            await ExpectAsync(await fan.GetAsync(imageUrl), 404);
+            await MissingImage(imageUrl);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity.mobile_identities SET is_active=false WHERE id={fanId}");
             await ExpectAsync(await fan.GetAsync(root), 403);
         }

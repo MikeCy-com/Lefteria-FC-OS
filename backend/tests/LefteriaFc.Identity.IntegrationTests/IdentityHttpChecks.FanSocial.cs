@@ -126,6 +126,9 @@ internal sealed partial class IdentityHttpChecks
         using (var disabledHost = host.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["FanCommunity:VideoProcessingEnabled"] = "false" }))))
         using (var disabled = disabledHost.CreateClient(new() { AllowAutoRedirect = false })) {
+            var sequence = ++clientSequence;
+            database.TrackClient(sequence);
+            disabled.DefaultRequestHeaders.Add("X-Identity-Test-Client", sequence.ToString());
             disabled.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
             var unavailable = await ExpectAsync(await disabled.GetAsync(root + "/capabilities"), 200);
             Check.True(!unavailable.GetProperty("video_upload_enabled").GetBoolean(), "Disabled processor advertised video availability.");

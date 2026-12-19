@@ -188,6 +188,14 @@ try {
           if(apiPath==='/api/mobile/auth/me' && request.method()==='GET'){
             meChecks++;
             await route.fulfill({...response,status:200,body:JSON.stringify(identity)});
+          }else if(role==='fan' && request.method()==='GET' && apiPath==='/api/mobile/fan-community/social/feed'){
+            await route.fulfill({json:{items:[],next_offset:null}});
+          }else if(role==='fan' && request.method()==='GET' && apiPath==='/api/mobile/fan-community/social/advertisements'){
+            await route.fulfill({json:{items:[],server_time:new Date().toISOString(),refresh_after_seconds:30}});
+          }else if(role==='fan' && request.method()==='GET' && apiPath==='/api/mobile/fan-community/social/capabilities'){
+            await route.fulfill({json:{video_upload_enabled:true,max_video_bytes:50*1024*1024,max_video_seconds:60}});
+          }else if(role==='fan' && request.method()==='GET' && apiPath==='/api/mobile/fan-reels'){
+            await route.fulfill({json:{items:[],next_offset:null}});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/calendar'){
             const month=new URL(request.url()).searchParams.get('month');
             const session={id:'session-a',kind:'training',event_type:'training',organization_id:'lefteria_fc_academy',
@@ -240,8 +248,8 @@ try {
         assert.equal(response?.status(),200);
         const shell=page.getByTestId('mobile-app');
         await shell.waitFor({state:'visible',timeout:60000});
-        await page.getByTestId(role==='parent'
-          ? 'parent-dashboard-home' : role+'-dashboard-home').waitFor({
+        const homeTestId=role==='fan'?'fan-social-home':role+'-dashboard-home';
+        await page.getByTestId(homeTestId).waitFor({
           state:'visible',timeout:25000
         });
         const homeTypefaces = {
@@ -288,6 +296,17 @@ try {
           assert.deepEqual(duplicateLinks,[],role+' Home repeats bottom navigation');
         }
         if(role==='fan'){
+          const community=page.getByTestId('fan-social-home');
+          const communityTabs=community.getByRole('navigation',{name:'Ροή κοινότητας'});
+          assert.deepEqual(await communityTabs.getByRole('link').allTextContents(),['Για εσένα','Ακολουθείς','Φίλοι','Οι στιγμές μου']);
+          assert.equal(await communityTabs.getByRole('link',{name:'Για εσένα',exact:true}).getAttribute('aria-current'),'page');
+          await community.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
+          assert.match(await community.getByRole('link',{name:/Είδηση δοκιμής/}).getAttribute('href'),/tab=news.*article=club-story.*organization_id=lefteria_fc/);
+          assert.equal(await community.locator('.feed-warning').count(),0,'Canonical empty community responses must not show a load failure');
+          // Explicit publication channels retain the club feed and its detail
+          // history; the default Home now presents the community feed.
+          expectedMeChecks++;
+          await page.goto(origin+'/app?tab=home&channel=story');
           const feed=page.getByTestId('mobile-club-preview');
           await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.match(await feed.getByRole('link',{name:/Είδηση δοκιμής/}).getAttribute('href'),/tab=news.*article=club-story.*organization_id=lefteria_fc/);
@@ -327,7 +346,8 @@ try {
           assert.equal(await page.getByTestId('bottom-tab-home').getAttribute('aria-current'),'page');
           if (!await channels.evaluate(el=>el.open)) await channels.locator('summary').click();
           await feed.getByRole('link',{name:'Όλα',exact:true}).click();
-          await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
+          await community.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
+          assert.equal(await page.getByTestId('mobile-club-preview').count(),0,'All publications must return to the community Home');
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         if(role==='coach'){
@@ -456,6 +476,26 @@ try {
           const beforeComposer=privateWrites;
           await composer.click();
           if(role==='fan'){
+            const socialEditor=page.getByRole('dialog',{name:'Μοιράσου τη στιγμή',exact:true});
+            await socialEditor.waitFor();
+            assert.equal(new URL(page.url()).searchParams.get('channel'),'community');
+            assert.equal(new URL(page.url()).searchParams.get('view'),'mine');
+            const caption=socialEditor.getByRole('textbox',{name:'Η λεζάντα σου',exact:true});
+            assert.equal(await socialEditor.getByRole('combobox',{name:'Ποιος θα το βλέπει;',exact:true}).inputValue(),'private');
+            await caption.fill('Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
+            await socialEditor.getByRole('button',{name:'Κλείσιμο δημιουργίας',exact:true}).click();
+            await socialEditor.getByRole('button',{name:'Συνέχεια επεξεργασίας',exact:true}).click();
+            assert.equal(await caption.inputValue(),'Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
+            await page.keyboard.press('Escape');
+            await socialEditor.getByRole('button',{name:'Κλείσιμο',exact:true}).click();
+            await socialEditor.waitFor({state:'hidden'});
+            await page.waitForURL(url=>url.searchParams.get('channel')==='community' && url.searchParams.get('view')==='mine' && !url.searchParams.has('write'));
+            assert.equal(privateWrites,beforeComposer,'Discarding a community draft must not publish or save it');
+            assert.equal(meChecks,expectedMeChecks,'Community composer navigation must reuse the verified session');
+            // Existing private drafts remain reachable by their explicit legacy
+            // route, including preview and unsaved-change cancellation.
+            expectedMeChecks++;
+            await page.goto(origin+'/app?tab=home&channel=mine&write=1&from=home');
             const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
             await editor.waitFor();
             assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
@@ -477,7 +517,8 @@ try {
             await page.getByRole('button',{name:'Πίσω',exact:true}).click();
           }
           assert.equal(privateWrites,beforeComposer,'Opening a composer must not publish a post');
-          await page.getByTestId(role+'-dashboard-home').waitFor({state:'visible'});
+          await page.getByTestId(homeTestId).waitFor({state:'visible'});
+          assert.equal(meChecks,expectedMeChecks,'Closing a composer must reuse the verified session');
         }
         const extra=page.getByTestId('desktop-extra-nav');
         assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
@@ -550,7 +591,7 @@ try {
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='shop');
           assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'shop');
           await page.getByTestId('bottom-tab-home').click();
-          await page.getByTestId('fan-dashboard-home').waitFor({state:'visible',timeout:20000});
+          await page.getByTestId(homeTestId).waitFor({state:'visible',timeout:20000});
         }
         const screenshot='authenticated-app-'+role+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,screenshot),
