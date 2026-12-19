@@ -139,7 +139,7 @@ internal sealed partial class IdentityHttpChecks
         async Task<JsonElement> Upload(byte[] bytes, int expected)
         {
             using var content = new ByteArrayContent(bytes);
-            content.Headers.ContentType = MediaTypeHeaderValue.Parse("video/webm;codecs=vp8,opus");
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse("video/webm;codecs=\"vp8,opus\"");
             return await ExpectAsync(await owner.PutAsync(videoPath + "?version=6", content), expected);
         }
         saved = await Upload([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0], 202);
