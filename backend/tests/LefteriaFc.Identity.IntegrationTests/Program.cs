@@ -8,6 +8,11 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.SequenceEqual(["--fan-ad-codec-policy"], StringComparer.Ordinal))
+        {
+            try { IdentityHttpChecks.RunFanAdvertisementCodecChecks(); return 0; }
+            catch (Exception error) { Console.Error.WriteLine("FAIL fan-ad codec: " + error.Message); return 1; }
+        }
         if (args.SequenceEqual(["--public-fixture-clock-policy"], StringComparer.Ordinal))
         {
             try { PublicFixtureClockChecks.Run(); return 0; }

@@ -26,4 +26,9 @@ public interface IAvatarImageSanitizer
     // Decodes only a bounded first frame. Never persists the original bytes/name.
     SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? declaredContentType,
         CancellationToken cancellationToken);
+
+    // Trusted server-only profile. Legacy avatars retain their1024px limit.
+    // Advertisement creative preserves aspect ratio at up to1920px without upscaling.
+    SanitizedMobileAvatar SanitizeAdvertisement(ReadOnlyMemory<byte> input, string? declaredContentType,
+        CancellationToken cancellationToken);
 }

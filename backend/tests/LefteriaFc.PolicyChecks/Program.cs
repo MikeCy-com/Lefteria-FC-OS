@@ -187,7 +187,7 @@ var checks = new (string Name, Action Check)[]
 };
 
 var failures = 0;
-var allChecks = checks.Concat(AdminPermissionChecks.Checks()).Concat(AcademyLeadChecks.Checks()).Concat(AcademyLeadSubmissionChecks.Checks()).Concat(AcademyLeadFingerprintChecks.Checks()).Concat(AcademyEnquiryActivationGateChecks.Checks()).Concat(AcademyEnquiryOriginPolicyChecks.Checks()).Concat(FirstTeamTrialsSettingsChecks.Checks()).Concat(FirstTeamTrialsAdminAccessChecks.Checks()).Concat(PublicMediaPolicyChecks.Checks()).Concat(PublicClubSocialGroupChecks.Checks()).Concat(FacebookPublishingChecks.Checks()).Concat(FacebookDispatchCycleChecks.Checks()).Concat(SocialAuthorizationChecks.Checks()).ToArray();
+var allChecks = checks.Concat(FanMediaInputChecks.Checks()).Concat(AdminPermissionChecks.Checks()).Concat(AcademyLeadChecks.Checks()).Concat(AcademyLeadSubmissionChecks.Checks()).Concat(AcademyLeadFingerprintChecks.Checks()).Concat(AcademyEnquiryActivationGateChecks.Checks()).Concat(AcademyEnquiryOriginPolicyChecks.Checks()).Concat(FirstTeamTrialsSettingsChecks.Checks()).Concat(FirstTeamTrialsAdminAccessChecks.Checks()).Concat(PublicMediaPolicyChecks.Checks()).Concat(PublicClubSocialGroupChecks.Checks()).Concat(FacebookPublishingChecks.Checks()).Concat(FacebookDispatchCycleChecks.Checks()).Concat(SocialAuthorizationChecks.Checks()).ToArray();
 foreach (var (name, check) in allChecks)
 {
     try
@@ -231,6 +231,8 @@ static void Throws<TException>(Action action) where TException : Exception
 sealed class DrillTestSanitizer : IAvatarImageSanitizer
 {
     public int Calls { get; private set; }
+    public SanitizedMobileAvatar SanitizeAdvertisement(ReadOnlyMemory<byte> input, string? declaredContentType, CancellationToken cancellationToken)
+        => throw new InvalidOperationException("The drill fixture must not call the advertising profile.");
     public SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? declaredContentType, CancellationToken cancellationToken)
     {
         Calls++;

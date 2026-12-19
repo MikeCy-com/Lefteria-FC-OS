@@ -64,6 +64,19 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/fan-reels/{id}/comments/{comment}'],
   ['get','/api/admin/social/fan-profiles'],['post','/api/admin/social/fan-profiles'],
   ['get','/api/admin/social/fan-profiles/messaging'],['put','/api/admin/social/fan-profiles/messaging'],
+  ['get','/api/admin/social/fan-content/posts'],
+  ['post','/api/admin/social/fan-content/posts/{postId}/review'],
+  ['get','/api/admin/social/fan-content/comments'],
+  ['post','/api/admin/social/fan-content/comments/{commentId}/review'],
+  ['get','/api/admin/social/fan-content/posts/{postId}/images/{slot}'],
+  ['get','/api/admin/social/fan-content/posts/{postId}/video/{videoId}/{kind}'],
+  ['get','/api/admin/marketing/fan-feed-placements'],
+  ['get','/api/admin/marketing/fan-feed-placements/sources'],
+  ['put','/api/admin/marketing/fan-feed-placements/{id}'],
+  ['post','/api/admin/marketing/fan-feed-placements/{id}/publication'],
+  ['post','/api/admin/marketing/fan-feed-placements/{id}/image'],
+  ['delete','/api/admin/marketing/fan-feed-placements/{id}/image'],
+  ['get','/api/admin/marketing/fan-feed-placements/{id}/image'],
   ['get','/api/admin/academy/drills'],
   ['post','/api/admin/academy/drills'],
   ['get','/api/admin/academy/drills/proposals'],
@@ -325,6 +338,19 @@ export const reviewedHiddenAdminEntries = [
 
 const reelUuid='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
+function fanSocialParameter(path, parameter) {
+  if (parameter === 'id' && (path.startsWith('/api/admin/marketing/fan-feed-placements/') ||
+      path.startsWith('/api/mobile/fan-community/social/advertisements/'))) return reelUuid;
+  if (!path.startsWith('/api/mobile/fan-community/social/') &&
+      !path.startsWith('/api/admin/social/fan-content/')) return null;
+  if (['postId','videoId','commentId'].includes(parameter)) return reelUuid;
+  if (parameter === 'slot') return '[1-4]';
+  if (parameter === 'kind' && path.includes('/video/')) return '(?:content|thumbnail)';
+  if (parameter === 'kind' && path.includes('/targets/')) return '(?:fan|official|player)';
+  if (parameter === 'targetId' || parameter === 'playerId') return '[^/]{1,128}';
+  return null;
+}
+
 function entryPattern(path,operation) {
   if(!path.startsWith('/api/') || path.includes('//') || path.endsWith('/'))
     throw new Error('Unsafe preview entry route');
@@ -337,6 +363,8 @@ function entryPattern(path,operation) {
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      const social = fanSocialParameter(path, parameter);
+      if (social) return social;
       return pdf?'[0-9a-fA-F-]{36}[.]pdf':'[^/]+';
     }
     if(!/^[A-Za-z0-9_-]+(?:[.]pdf)?$/.test(segment))
@@ -394,6 +422,8 @@ export function protectedOperations(document) {
             throw new Error('A path parameter must be explicitly required.');
           }
           if (path.startsWith('/api/mobile/fan-reels/')) return reelUuid;
+          const social = fanSocialParameter(path, parameter[1]);
+          if (social) return social;
           if (path.startsWith('/api/mobile/fan-community/network/members/') && parameter[1] === 'memberId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
           if (path.startsWith('/api/mobile/fan-community/posts/')) {
             if (parameter[1] === 'postId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';

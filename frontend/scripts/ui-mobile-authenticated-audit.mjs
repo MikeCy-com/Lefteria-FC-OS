@@ -22,6 +22,8 @@ import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
 import {verifyOfficialReels} from './ui-fan-reels-check.mjs';
 import {verifyFanPredictions} from './ui-fan-predictions-check.mjs';
+import {verifyFanSocial} from './ui-fan-social-check.mjs';
+import {verifyFanAdvertising} from './ui-fan-advertising-check.mjs';
 import {verifyFanSubscriptions} from './ui-mobile-fan-subscription-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
@@ -75,7 +77,7 @@ try {
     await delay(250);
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
-  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
+  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader',...(process.argv.includes('--fan-social-only')?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[])],
     ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   const school3d=async()=>{
@@ -115,6 +117,10 @@ try {
     await verifyPostmatchReport(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--postmatch-report-only')){
     await verifyPostmatchReport(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--fan-social-only')){
+    await verifyFanSocial(browser,origin,viewports,results,failures,artifacts);
+  }else if(process.argv.includes('--fan-advertising-only')){
+    await verifyFanAdvertising(browser,origin,viewports,results,failures,artifacts);
   }else if(process.argv.includes('--fan-reels-only')){
     await verifyOfficialReels(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-predictions-only')){

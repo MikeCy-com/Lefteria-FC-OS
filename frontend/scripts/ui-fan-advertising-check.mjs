@@ -1,0 +1,131 @@
+/** Actual manager/fan routes with deterministic synthetic API responses. This is not database or hosted-backend acceptance. */
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+
+const base='/api/admin/marketing/fan-feed-placements',mobile='/api/mobile/fan-community/social',owner='lefteria_fc';
+const time='2026-12-19T10:00:00Z',fanId='11111111-1111-4111-8111-111111111111';
+const creative={source_kind:'sponsor',source_id:'approved-partner',organization_id:owner,title:'Δίπλα στη Λευτεριά',summary:'Η επίσημη συνεργασία μας στην κερκίδα.',image_url:'/club/logo512.png',website:'https://example.test/partner',price_eur:null,provider:null,media_url:null};
+const product={...creative,source_kind:'product',source_id:'official-kit',title:'Η επίσημη εμφάνιση',price_eur:35,website:null};
+const reel={...creative,source_kind:'reel',source_id:'55555555-5555-4555-8555-555555555555',title:'Μαζί στο γήπεδο',provider:'youtube',media_url:'https://www.youtube.com/watch?v=abcdefghijk',website:null};
+const posts=Array.from({length:6},(_,index)=>({id:`66666666-6666-4666-8666-66666666666${index}`,body:'Μια στιγμή από την κερκίδα '+(index+1),tags:[],revision:1,created_at:time,changed_at:time,audience:'public',state:'published',published_at:time,own:false,author:{member_id:'22222222-2222-4222-8222-222222222222',handle:'maria_lfc',display_name:'Μαρία Κερκίδας',avatar_url:null},images:[],video:null,likes_count:0,comments_count:0,liked:false}));
+
+export async function verifyFanAdvertising(browser,origin,viewports,results,failures,artifacts){
+  const photoFile=path.join(artifacts,'synthetic-fan-advertisement.jpg');
+  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',fileURLToPath(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url)),'-frames:v','1',photoFile]);
+  const photo=await readFile(photoFile);
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
+    context.setDefaultTimeout(15000);context.setDefaultNavigationTimeout(30000);
+    const state={rows:new Map(),sourcesAvailable:true,now:time,blockReads:null,wrongReceipt:false,feedReads:0,feedReceipts:0,imageReads:0,uploads:0,mutations:[],leaseRemovalMs:null};
+    const contexts=[context],pages=[],errors=[];
+    const currentSource=draft=>[creative,product,reel].find(item=>item.source_kind===draft.source_kind&&item.source_id===draft.source_id)??null;
+    const project=row=>({...row,draft_creative:state.sourcesAvailable?currentSource(row.draft):null,published_creative:row.published&&state.sourcesAvailable?currentSource(row.published):null});
+    const active=()=>[...state.rows.values()].filter(row=>row.published&&state.sourcesAvailable&&Date.parse(row.published.starts_at)<=Date.parse(state.now)&&Date.parse(row.published.ends_at)>Date.parse(state.now)).map(row=>({id:row.id,organization_id:owner,revision:row.published_revision,starts_at:row.published.starts_at,ends_at:row.published.ends_at,every_n:row.published.every_n,priority:row.published.priority,creative:{...currentSource(row.published),image_url:row.published_has_image?mobile+'/advertisements/'+row.id+'/image?revision='+row.published_revision:currentSource(row.published).image_url}}));
+    async function setup(target,role='manager'){
+      await target.addInitScript(()=>{
+        localStorage.setItem('mobile_token','ad-fan');window.__adRevoked=[];window.__adUploads=[];
+        const revoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.__adRevoked.push(url);revoke(url);};
+        // CDP may omit file bytes from multipart postData. Observe the actual native File handed to fetch, then send it unchanged.
+        const send=window.fetch.bind(window);window.fetch=async(input,init)=>{
+          if(String(input).includes('/marketing/fan-feed-placements/')&&init?.body instanceof FormData){
+            const file=init.body.get('file'),bytes=await file.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
+            window.__adUploads.push({name:file.name,type:file.type,bytes:bytes.byteLength,fields:[...init.body.keys()],sha256:[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,'0')).join('')});
+          }
+          return send(input,init);
+        };
+      });
+      await target.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[
+        {owner,kind:'announcement',id:'notice',title:'Ραντεβού στο γήπεδο',summary:'Η Κυριακή είναι δική μας.',image:null,date:time,website:null},
+        {owner,kind:'product',id:'official-kit',title:product.title,summary:'Τα χρώματα της ομάδας μας',image:'/club/logo512.png',date:null,website:null,priceEur:35,inStock:true},
+        {owner,kind:'sponsor',id:creative.source_id,title:creative.title,summary:creative.summary,image:creative.image_url,date:null,website:creative.website}
+      ]}}));
+      await target.route('**/api/mobile/**',async route=>{
+        const request=route.request(),url=new URL(request.url()),p=url.pathname;
+        if(request.headers().authorization!=='Bearer ad-fan')return route.fulfill({status:401,json:{}});
+        if(p.endsWith('/auth/me'))return route.fulfill({json:{id:fanId,phone:'+35799123456',role:'fan',name:'Φίλαθλος Λευτεριάς',platform:'Web/PWA',created_at:time,last_login:time,available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,linked_player_ids:[],academy_group_ids:[]}});
+        if(p==='/api/mobile/polls')return route.fulfill({json:[]});
+        if(p==='/api/mobile/fan-reels')return route.fulfill({json:{items:[],next_offset:null}});
+        if(p===mobile+'/feed')return route.fulfill({json:{items:posts,next_offset:null}});
+        if(p===mobile+'/advertisements'){
+          state.feedReads++;if(state.blockReads){await state.blockReads.promise;return route.fulfill({status:503,json:{}}).catch(()=>{});}
+          state.feedReceipts++;return route.fulfill({json:{items:active(),server_time:state.now,refresh_after_seconds:30}});
+        }
+        const image=p.match(/\/advertisements\/([\da-f-]+)\/image$/);
+        if(image){const ad=active().find(item=>item.id===image[1]&&String(item.revision)===url.searchParams.get('revision'));if(!ad||!state.rows.get(ad.id).published_has_image)return route.fulfill({status:404,json:{}});state.imageReads++;return route.fulfill({body:photo,contentType:'image/jpeg'});}
+        const post=p.match(/\/social\/posts\/([\da-f-]+)$/);if(post)return route.fulfill({json:posts.find(item=>item.id===post[1])});
+        return route.fulfill({status:503,json:{}});
+      });
+      await target.route('**/api/admin/**',async route=>{
+        const request=route.request(),url=new URL(request.url()),p=url.pathname,method=request.method();
+        if(p==='/api/admin/auth/me')return route.fulfill({json:{user:{id:'qa-'+role,username:'qa',name:'Έλεγχος διαφημίσεων',role,permissions:['sponsors:read','marketing:read',...(role==='editor'?[]:['marketing:write'])],organizations:[{id:owner,name:'Λευτεριά FC'}]},expires_at:'2099-01-01T00:00:00Z'}});
+        if(p==='/api/admin/website/sponsorships')return route.fulfill({json:[]});
+        if(!p.startsWith(base))return route.fulfill({status:503,json:{}});
+        assert.equal(url.searchParams.get('organization_id'),owner,'Every placement request carries its explicit authorized organization');
+        if(p===base)return route.fulfill({json:{items:[...state.rows.values()].map(project)}});
+        if(p===base+'/sources')return route.fulfill({json:{items:state.sourcesAvailable?[creative,product,reel]:[]}});
+        const match=p.slice(base.length).match(/^\/([\da-f-]+)(\/image|\/publication)?$/);assert.ok(match);
+        const [,id,suffix='']=match;let row=state.rows.get(id);
+        if(suffix==='/image'&&method==='GET'){
+          if(!row?.draft_has_image||url.searchParams.get('version')!==String(row.revision))return route.fulfill({status:404,json:{}});
+          return route.fulfill({body:photo,contentType:'image/jpeg'});
+        }
+        assert.equal(request.headers()['x-lefteria-admin'],'1');state.mutations.push({method,path:p});
+        if(role==='editor'||suffix==='/publication'&&role!=='manager')return route.fulfill({status:403,json:{}});
+        if(!suffix&&method==='PUT'){
+          const change=request.postDataJSON();if(change.expected_revision!==(row?.revision??0))return route.fulfill({status:409,json:{}});
+          assert.ok(currentSource(change.draft));assert.ok(Date.parse(change.draft.ends_at)>Date.parse(change.draft.starts_at));
+          row=Object.assign(row??{id,organization_id:owner,published:null,published_revision:null,published_at:null,draft_has_image:false,published_has_image:false},{revision:(row?.revision??0)+1,draft:change.draft,updated_at:state.now});state.rows.set(id,row);return route.fulfill({json:project(row)});
+        }
+        if(!row)return route.fulfill({status:404,json:{}});
+        if(suffix==='/image'){
+          if(url.searchParams.get('version')!==String(row.revision))return route.fulfill({status:409,json:{}});
+          if(method==='POST'){assert.match(request.headers()['content-type'],/^multipart\/form-data; boundary=/);state.uploads++;}
+          row.draft_has_image=method==='POST';row.revision++;return route.fulfill({json:project(row)});
+        }
+        const change=request.postDataJSON();if(change.expected_revision!==row.revision)return route.fulfill({status:409,json:{}});
+        row.revision++;row.published=change.publish?structuredClone(row.draft):null;row.published_revision=change.publish?row.revision:null;row.published_at=change.publish?state.now:null;row.published_has_image=change.publish&&row.draft_has_image;
+        const receipt=project(row);if(state.wrongReceipt&&receipt.published){state.wrongReceipt=false;receipt.published={...receipt.published,every_n:receipt.published.every_n===7?8:7};}
+        return route.fulfill({json:receipt});
+      });
+    }
+    async function fresh(fan){const receipt=fan.waitForResponse(response=>new URL(response.url()).pathname===mobile+'/advertisements');await fan.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await receipt;}
+    async function approve(panel){await panel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση δημοσίευσης',exact:true}).click();}
+    try{
+      await setup(context);const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));admin.on('dialog',dialog=>dialog.accept());await admin.clock.setFixedTime(new Date(time));
+      await admin.goto(origin+'/admin/sponsors');const panel=admin.getByTestId('admin-fan-advertisements');await panel.getByRole('button',{name:'＋ Νέα διαφήμιση',exact:true}).click();
+      await panel.getByLabel('Εγκεκριμένο περιεχόμενο διαφήμισης').selectOption('sponsor:'+creative.source_id);await panel.getByLabel('Έναρξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T13:00');await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T14:00');await panel.getByLabel('Συχνότητα διαφήμισης').fill('3');await panel.getByLabel('Προτεραιότητα διαφήμισης').fill('70');
+      await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();
+      const saved=[...state.rows.values()][0];assert.ok(saved);assert.equal(saved.published,null);assert.equal(saved.draft.starts_at,'2026-12-19T11:00:00.000Z','Cyprus time is stored as the corresponding UTC instant');
+      await panel.getByLabel('Εικόνα διαφήμισης',{exact:true}).setInputFiles(photoFile);await panel.getByRole('button',{name:'Μεταφόρτωση εικόνας',exact:true}).click();await panel.getByText('Η εικόνα ελέγχθηκε και αποθηκεύτηκε στο ιδιωτικό πρόχειρο. Δημοσίευσε για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(state.uploads,1);assert.equal(saved.published_has_image,false);
+      assert.deepEqual(await admin.evaluate(()=>window.__adUploads.at(-1)),{name:path.basename(photoFile),type:'image/jpeg',bytes:photo.length,fields:['file'],sha256:createHash('sha256').update(photo).digest('hex')},'The exact selected native File is passed to the actual multipart fetch');
+      const fan=await context.newPage();pages.push(fan);fan.on('pageerror',error=>errors.push(error.message));await fan.goto(origin+'/app?tab=home');await fan.getByTestId('fan-social-post').first().waitFor();assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Private draft is absent from the fan route');
+      await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Future published placement is not yet active');
+      await panel.getByLabel('Έναρξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T11:59');await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T12:05');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.starts_at,'2026-12-19T11:00:00.000Z','Saving a draft preserves the previously approved publication');await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0);
+      await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);
+      const advertised=fan.getByTestId('fan-advertisement').first();await advertised.waitFor();await advertised.scrollIntoViewIfNeeded();await advertised.locator('img[src^="blob:"]').waitFor();assert.ok(state.imageReads>0);assert.match(await advertised.innerText(),/ΔΙΑΦΗΜΙΣΗ/);assert.equal(await advertised.getByRole('link',{name:'Περισσότερα',exact:true}).getAttribute('href'),creative.website);
+      assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),3,'Cadence follows the completed creator/official mix');
+      assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0);assert.ok(await fan.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      if(viewport.width<768)assert.ok(await fan.evaluate(()=>document.querySelector('.feed-viewport').getBoundingClientRect().bottom<=document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect().top));
+      await fan.screenshot({path:path.join(artifacts,'fan-advertisement-'+viewport.name+'.png')});await panel.evaluate(element=>element.scrollIntoView({block:'start'}));await admin.screenshot({path:path.join(artifacts,'fan-advertisement-manager-'+viewport.name+'.png')});
+      const oldImage=await advertised.locator('img').getAttribute('src');await panel.getByRole('button',{name:'Αφαίρεση εικόνας προχείρου',exact:true}).click();await panel.getByText('Η εικόνα αφαιρέθηκε από το πρόχειρο. Δημοσίευσε για να αλλάξει και η ενεργή διαφήμιση.',{exact:true}).waitFor();assert.equal(saved.published_has_image,true,'Private image edits do not mutate approved media');
+      await panel.getByLabel('Συχνότητα διαφήμισης').fill('5');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.every_n,3);
+      state.wrongReceipt=true;await approve(panel);await panel.getByRole('alert').filter({hasText:'Η νέα έκδοση δεν επιβεβαιώθηκε.'}).waitFor();assert.equal(await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).count(),0,'A mismatched publication receipt never claims success');
+      await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();await fresh(fan);await advertised.waitFor();assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),5);assert.ok(await fan.evaluate(url=>window.__adRevoked.includes(url),oldImage),'Previously loaded creative is revoked on new publication revision');
+      state.rows.get(saved.id).revision++;await panel.getByLabel('Προτεραιότητα διαφήμισης').fill('71');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByRole('alert').filter({hasText:'Η διαφήμιση άλλαξε από άλλον διαχειριστή.'}).waitFor();await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();
+      await panel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση απόσυρσης',exact:true}).click();await panel.getByText('Η διαφήμιση αποσύρθηκε. Οι ανοιχτές ροές ενημερώνονται το αργότερο σε 30 δευτερόλεπτα.',{exact:true}).waitFor();await fresh(fan);await fan.getByTestId('fan-advertisement').waitFor({state:'detached'});assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0,'Withdrawal cannot fall back to an automatic sponsor promotion');
+      await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);await advertised.waitFor();state.sourcesAvailable=false;await fresh(fan);await fan.getByTestId('fan-advertisement').waitFor({state:'detached'});state.sourcesAvailable=true;
+      await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T12:01');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();state.now='2026-12-19T10:00:58Z';await fresh(fan);await advertised.waitFor();const beforeExpiry=state.feedReceipts;state.blockReads=Promise.withResolvers();await fan.getByTestId('fan-advertisement').waitFor({state:'detached',timeout:5000});assert.equal(state.feedReceipts,beforeExpiry,'Known end removes a placement without waiting for another successful response');state.blockReads.resolve();state.blockReads=null;
+      if(viewport.name==='phone'){
+        state.now=time;await fresh(fan);await advertised.waitFor();state.blockReads=Promise.withResolvers();const before=state.feedReads,started=performance.now();
+        await fan.waitForFunction(()=>document.querySelectorAll('[data-testid="fan-advertisement"]').length===0,{},{timeout:35000});state.leaseRemovalMs=Math.round(performance.now()-started);assert.ok(state.leaseRemovalMs<=31000,'A stalled renewal cannot retain the previous ad beyond its30s lease');assert.ok(state.feedReads>before,'One background renewal was attempted before the hard lease expired');state.blockReads.resolve();state.blockReads=null;
+        const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
+      }
+      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
+    }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
+    finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
+  }
+}

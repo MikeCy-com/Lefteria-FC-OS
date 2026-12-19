@@ -29,7 +29,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   for(const count of [1,21]) {
     scenario.newer=0;
     await page.goto(home);
-    const preview=page.getByTestId('fan-reel-preview').getByRole('link');
+    const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
     await preview.getByText(reel.title).waitFor();
     assert.equal(new URL(await preview.getAttribute('href'),origin).searchParams.get('reel'),reel.id);
     scenario.newer=count;
@@ -109,7 +109,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   await expectActive(newest);
   scenario.newer=0;
   await viewer.getByRole('link',{name:'Κερκίδα'}).click();
-  const preview=page.getByTestId('fan-reel-preview').getByRole('link');
+  const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
   await preview.getByText(reel.title).waitFor();
   const pending=Promise.withResolvers();
   scenario.holdExact=pending.promise;
@@ -206,7 +206,7 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
         ?route.fulfill({path:clip,contentType:'video/webm'}):route.fulfill({status:404,body:''}));
       await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[]}}));
       const page=await context.newPage();await page.goto(origin+'/app?tab=home');
-      await page.getByTestId('fan-reel-preview').getByRole('link').click();
+      await page.getByTestId('fan-reel-open').filter({hasText:reel.title}).click();
       const viewer=page.getByTestId('fan-reels'), first=viewer.getByRole('article',{name:reel.title});
       await first.getByRole('link',{name:'Προβολή στο YouTube'}).waitFor();
       assert.equal(await viewer.locator('iframe').count(),0);

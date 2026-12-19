@@ -7,6 +7,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import PublishedMediaBrowser from '../../../lib/admin/PublishedMediaBrowser.svelte';
+  import AdminFanAdvertisements from '../../../lib/admin/AdminFanAdvertisements.svelte';
   import { publishedMediaUrl, type PublishedMediaAsset } from '../../../lib/admin/published-media.ts';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
   import { catalogHref, withCatalogSlugs } from '../../../lib/public/PublicCatalog.ts';
@@ -27,6 +28,7 @@
   let draft=$state<Copy|null>(null);
   let loading=$state(false);
   let saving=$state(false);
+  let adBusy=$state(false),adDirty=$state(false);
   let error=$state('');
   let notice=$state('');
   let reload=$state(0);
@@ -103,8 +105,8 @@
       typeof row.is_native==='boolean'&&(!row.is_native||/^cms-[0-9a-f]{32}$/.test(row.item_id));
   }
   function setOrganization(value:PublicOrganization){
-    if(saving||value===organization||!allowed.some(o=>o.id===value))return;
-    if(dirty&&!window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Αλλαγή οργανισμού;'))return;
+    if(saving||adBusy||value===organization||!allowed.some(o=>o.id===value))return;
+    if((dirty||adDirty)&&!window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Αλλαγή οργανισμού;'))return;
     organization=value;resetEditor();items=[];createOpen=false;newName='';createError='';
   }
   function selectItem(item:Item){
@@ -242,17 +244,18 @@
 
 <svelte:head><title>Χορηγοί & συνεργάτες | Διαχείριση Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
-  <AdminFrame user={$auth.session.user} active="sponsors" busy={$auth.busy||saving} onLogout={()=>void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="sponsors" busy={$auth.busy||saving||adBusy} onLogout={()=>void auth.logout()}>
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
       <header class="sponsorship-header admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΣΥΝΕΡΓΑΣΙΕΣ</p>
         <h1>Χορηγοί & συνεργάτες</h1>
         <p class="admin-muted">Διαχείριση εγκεκριμένων συνεργασιών Πρώτης Ομάδας και Ακαδημίας με χωριστές άδειες, ιδιωτικά πρόχειρα και ελεγχόμενη δημοσίευση.</p>
-        <p class="sponsorship-safety">Νέοι χορηγοί και συνεργάτες δημιουργούνται ιδιωτικά και εμφανίζονται δημόσια μόνο μετά από έγκριση. Συμβάσεις, οικονομικά, μεταφορτώσεις και διαγραφή δεν έχουν ενεργοποιηθεί.</p>
+        <p class="sponsorship-safety">Νέοι χορηγοί και συνεργάτες δημιουργούνται ιδιωτικά και εμφανίζονται δημόσια μόνο μετά από έγκριση. Οι εικόνες των συνεργασιών επιλέγονται από δημοσιευμένο υλικό. Συμβάσεις, οικονομικά και διαγραφή δεν έχουν ενεργοποιηθεί.</p>
+        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>
       {#if allowed.length&&organization}
         <section class="admin-panel sponsorship-target">
-          <label>Οργανισμός <select value={organization} onchange={e=>setOrganization(e.currentTarget.value as PublicOrganization)}
+          <label>Οργανισμός <select value={organization} disabled={saving||adBusy} onchange={e=>setOrganization(e.currentTarget.value as PublicOrganization)}
             aria-label="Οργανισμός χορηγιών">
             {#each allowed as item (item.id)}
               <option value={item.id}>{item.id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
@@ -397,6 +400,11 @@
             {/if}
           </div>
         </div>
+        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}
+          {#key organization+':'+$auth.session.user.id+':'+$auth.session.user.role+':'+$auth.session.user.permissions.join(',')}
+            <AdminFanAdvertisements {auth} {organization} onDirty={value=>adDirty=value} onBusy={value=>adBusy=value}/>
+          {/key}
+        {/if}
       {:else}
         <section class="admin-panel"><p role="alert">Δεν έχετε δικαίωμα sponsors:read ή εξουσιοδοτημένο οργανισμό.</p></section>
       {/if}

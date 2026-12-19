@@ -92,6 +92,7 @@ services:
       Database__Username: ${DATABASE_APP_USER:?Set DATABASE_APP_USER in .env}
       Database__Password: ${DATABASE_APP_PASSWORD:?Set DATABASE_APP_PASSWORD in .env}
       WebAdmin__Enabled: "${WEB_ADMIN_ENABLED:-false}"
+      FanCommunity__VideoProcessingEnabled: "${FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED:-false}"
       SocialMeta__Enabled: "${SOCIAL_META_ENABLED:-false}"
       SocialMeta__GraphVersion: "${SOCIAL_META_GRAPH_VERSION:-}"
       SocialMeta__AppId: "${SOCIAL_META_APP_ID:-}"

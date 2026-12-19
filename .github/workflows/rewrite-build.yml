@@ -62,6 +62,24 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
             --user 65532:65532 lefteria-drill-video-test --self-test
 
+  fan-video:
+    name: Isolated fan video processor
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test fan worker leases and cleanup with disposable adapters
+        run: python3 ops/fan-video/test_orchestrator.py
+      - name: Build fan codec image
+        run: docker build --tag lefteria-fan-video-test ops/fan-video
+      - name: Process actual MP4, MOV and browser WebM in the isolated codec
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --user 65532:65532 --entrypoint /usr/bin/python3 lefteria-fan-video-test \
+            -I -B -m unittest discover -s /opt/fan-video -p test_processor.py -v
+
   api:
     name: ASP.NET Core API
     runs-on: ubuntu-latest
@@ -338,6 +356,19 @@ jobs:
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-registration-intake-security-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-office-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-enrollment-checks.sql
+      - name: Verify fan publication, media, follows and moderation boundaries
+        run: |
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+            -f /opt/lefteria-postgres/fan-social-grants.sql
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+            -f /opt/lefteria-postgres/fan-social-checks.sql
+      - name: Verify scheduled fan advertisements and private creative boundaries
+        run: |
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+            -f /opt/lefteria-postgres/fan-advertising-checks.sql
       - name: Verify organization polls stay private to checked functions
         run: |
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -390,6 +421,8 @@ jobs:
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --web-admin-password-policy
       - name: Independent admin credential and origin configuration
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --web-admin-configuration-policy
+      - name: Verify native Full HD advertising image processing and unchanged avatar limits
+        run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --fan-ad-codec-policy
       - name: Payabl sandbox gateway and notification signatures (offline only)
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --payabl-adapter-policy
       - name: Cyprus fixture time and daylight-saving boundaries

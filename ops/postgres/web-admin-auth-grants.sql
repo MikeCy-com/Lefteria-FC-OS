@@ -717,6 +717,10 @@ BEGIN
                   'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)'::regprocedure,
                   'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
+                  'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)'::regprocedure,
+                  'club.fan_social_moderator_media(text,uuid,integer,uuid,text)'::regprocedure,
+                  'marketing.fan_ad_admin(text,text,text,uuid,integer,jsonb,bytea)'::regprocedure,
+                  'marketing.fan_ad_admin_image(text,text,uuid,integer)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
                   'marketing.social_authorization_select(text,text,text)'::regprocedure,
                   'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
@@ -895,3 +899,7 @@ GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,t
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) TO :"admin_auth_role";
 COMMIT;
+-- Keep the existing app/admin provisioning entry point complete. The fan
+-- bindings run in their own guarded transaction and never grant worker access.
+\ir fan-social-grants.sql
+\ir fan-advertising-grants.sql
