@@ -30,6 +30,8 @@ const pairedMaster = 'PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ADMIN_ENABLED';
 const pairedPrepare = 'PREVIEW_TRAINING_HUB_ACADEMY_CONTINUATION_PREPARE_ENABLED';
 const pairedEnable = 'PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ENABLE_ENABLED';
 const webAdmin = 'PREVIEW_WEB_ADMIN_ENABLED';
+const fanVideoInput = 'PREVIEW_FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED';
+const fanVideoApi = 'FanCommunity__VideoProcessingEnabled';
 const apiEnv = key => key === 'WebAdmin__Enabled' ? webAdmin
   : 'PREVIEW_' + key.replace('TrainingHub__', 'TRAINING_HUB_').replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 const modes = [
@@ -52,7 +54,15 @@ const modes = [
   { label: 'edge only', mobile: true, admin: false, enabled: [], accepted: false, coherent: false },
   { label: 'Web only', mobile: false, admin: false, enabled: [webKey], accepted: false, coherent: false },
   { label: 'joint with independent admin', mobile: true, admin: true,
-    enabled: [webKey, ...allMobile, ...adminFlags], accepted: true, coherent: true }
+    enabled: [webKey, ...allMobile, ...adminFlags], accepted: true, coherent: true },
+  { label: 'fan video empty input stays disabled', enabled: [], accepted: true,
+    variables: { [fanVideoInput]: '' }, fanOnly: true },
+  { label: 'fan video explicit false stays disabled', enabled: [], accepted: true,
+    variables: { [fanVideoInput]: 'false' }, fanOnly: true },
+  { label: 'fan video explicit preview opt-in', enabled: [], accepted: true,
+    variables: { [fanVideoInput]: 'true' }, fanOnly: true, fanAdmission: true },
+  { label: 'root fan video opt-in does not enable preview', enabled: [], accepted: true,
+    variables: { FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED: 'true' }, fanOnly: true }
 ];
 
 async function main() {
@@ -69,11 +79,12 @@ async function main() {
       PREVIEW_APP_PASSWORD: 'synthetic-only', PREVIEW_OWNER_PASSWORD: 'synthetic-only',
       PREVIEW_SIGNING_KEY: 'synthetic-only', PREVIEW_OTP_KEY: 'synthetic-only', PREVIEW_GATE_HASH: 'synthetic-only'
     };
+    let fanBaseline;
     for (const mode of modes) {
       const flags = Object.fromEntries(mode.enabled.map(key => [key, 'true']));
       const envFile = join(temp, 'preview.env');
       const edgeFile = join(temp, 'Caddyfile');
-      await writeFile(envFile, Object.entries({ ...fixtures, ...flags }).map(([k, v]) => k + '=' + v).join('\n') + '\n', { mode: 0o600 });
+      await writeFile(envFile, Object.entries({ ...fixtures, ...flags, ...(mode.variables ?? {}) }).map(([k, v]) => k + '=' + v).join('\n') + '\n', { mode: 0o600 });
       await writeFile(edgeFile, generateEdge(contract, preview, digest, {
         academyAgePathwayMobile: mode.mobile ?? false, adultEditorial: mode.admin ?? false, academyExactReminder: mode.exact ?? false,
         academyAdultLearnerRelease: mode.learnerRelease ?? false, academyPairedCutoff: mode.paired ?? false
@@ -85,6 +96,17 @@ async function main() {
       // Never print renderer stdout/stderr, even if a fixture is malformed.
       assert.equal(rendered.status, 0);
       assert.ok(rendered.stdout?.length > 0);
+      const renderedConfig = JSON.parse(rendered.stdout);
+      assert.equal(renderedConfig.services.api.environment[fanVideoApi], mode.fanAdmission ? 'true' : 'false');
+      for (const [serviceName, service] of Object.entries(renderedConfig.services)) {
+        if (serviceName !== 'api') assert.equal(Object.hasOwn(service.environment ?? {}, fanVideoApi), false);
+      }
+      if (mode.label === 'all dark' || mode.fanOnly) {
+        const withoutFanAdmission = structuredClone(renderedConfig);
+        delete withoutFanAdmission.services.api.environment[fanVideoApi];
+        if (mode.label === 'all dark') fanBaseline = withoutFanAdmission;
+        else assert.deepEqual(withoutFanAdmission, fanBaseline, 'Fan admission must not change any other preview configuration');
+      }
       const checked = spawnSync(process.execPath, [fromHere('./check-academy-age-pathway.mjs'), contractPath, edgeFile, preview],
         { input: rendered.stdout, encoding: 'utf8', env: environment, maxBuffer: 64 * 1024, timeout: 30000 });
       assert.equal(checked.status, mode.accepted ? 0 : 1);

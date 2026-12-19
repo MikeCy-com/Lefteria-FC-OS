@@ -15,6 +15,13 @@ explains that video upload is unavailable; text, images and existing ready-video
 playback keep their own authorization. If processing is unhealthy, disable new
 admissions while restoring the worker and recovering queued leases.
 
+The isolated `deploy/preview/compose.yaml` uses the separate
+`PREVIEW_FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED` input for this same API setting.
+It defaults to false when unset or empty; the preview example also sets false.
+The root stack's unprefixed input does not enable preview uploads. Set the
+preview input to true only after the installed-worker lifecycle and device
+acceptance below pass. This mapping does not install or start a worker.
+
 ## Accepted media and output
 
 The API quarantines MP4, WebM or QuickTime/MOV sources up to 50 MiB. The processor

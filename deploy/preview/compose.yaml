@@ -71,6 +71,8 @@ services:
       Database__Username: lefteria_os_preview_app
       Database__Password: ${PREVIEW_APP_PASSWORD:?Set a fresh runtime password}
       WebAdmin__Enabled: "${PREVIEW_WEB_ADMIN_ENABLED:-false}"
+      # Enable only after the installed fan worker and device acceptance pass.
+      FanCommunity__VideoProcessingEnabled: "${PREVIEW_FAN_COMMUNITY_VIDEO_PROCESSING_ENABLED:-false}"
       # Preview-only opt-in; database release approvals remain mandatory.
       TrainingHub__EnrollmentEnabled: "${PREVIEW_TRAINING_HUB_ENROLLMENT_ENABLED:-false}"
       TrainingHub__FanEnrollmentEnabled: "${PREVIEW_TRAINING_HUB_FAN_ENROLLMENT_ENABLED:-false}"
