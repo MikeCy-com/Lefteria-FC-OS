@@ -9,6 +9,12 @@ public sealed class MobileRequestSchemaTransformer : IOpenApiSchemaTransformer
 {
     public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
     {
+        if (context.JsonTypeInfo.Type == typeof(FanVideoUploadBody))
+        {
+            schema.Type = JsonSchemaType.String;
+            schema.Format = "binary";
+            schema.Description = "One raw MP4, WebM or QuickTime source, at most 50 MiB; quarantined until isolated decoding succeeds.";
+        }
         if (context.JsonTypeInfo.Type == typeof(MobileAvatarUploadBody))
         {
             schema.Type = JsonSchemaType.Object;

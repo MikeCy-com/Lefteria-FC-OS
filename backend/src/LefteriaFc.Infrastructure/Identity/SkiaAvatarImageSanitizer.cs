@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using LefteriaFc.Application.MobileAuth;
 using SkiaSharp;
 
@@ -11,16 +12,28 @@ public sealed class SkiaAvatarImageSanitizer : IAvatarImageSanitizer
     private readonly SemaphoreSlim slots = new(2, 2);
 
     public SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? declaredContentType,
+        CancellationToken cancellationToken) => Sanitize(input, declaredContentType, cancellationToken, MobileAvatarLimits.OutputSide);
+
+    public SanitizedMobileAvatar SanitizeAdvertisement(ReadOnlyMemory<byte> input, string? declaredContentType,
         CancellationToken cancellationToken)
+    {
+        if (declaredContentType is not ("image/jpeg" or "image/png" or "image/webp") || input.Span.StartsWith("GIF8"u8)) throw Invalid();
+        return Sanitize(input, declaredContentType, cancellationToken, 1920);
+    }
+
+    private SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? declaredContentType,
+        CancellationToken cancellationToken, int outputSide)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (input.IsEmpty || input.Length > MobileAvatarLimits.InputBytes) throw Invalid();
         if (!slots.Wait(0, cancellationToken))
             throw new MobileAuthException(MobileAuthFaultKind.TooManyRequests, MobileAuthErrorCode.AvatarProcessingBusy,
                 "Image processing is busy. Try again shortly.", 1);
+        byte[]? source = null;
         try
         {
-            using var stream = new MemoryStream(input.ToArray(), writable: false);
+            source = input.ToArray();
+            using var stream = new MemoryStream(source, writable: false);
             using var codec = SKCodec.Create(stream, out var created);
             if (codec is null || created != SKCodecResult.Success) throw Invalid();
             var actualMime = codec.EncodedFormat switch
@@ -46,7 +59,7 @@ public sealed class SkiaAvatarImageSanitizer : IAvatarImageSanitizer
             var rotated = (int)codec.EncodedOrigin is >= 5 and <= 8;
             var orientedWidth = rotated ? info.Height : info.Width;
             var orientedHeight = rotated ? info.Width : info.Height;
-            var ratio = Math.Min(1d, (double)MobileAvatarLimits.OutputSide / Math.Max(orientedWidth, orientedHeight));
+            var ratio = Math.Min(1d, (double)outputSide / Math.Max(orientedWidth, orientedHeight));
             var width = Math.Max(1, (int)Math.Round(orientedWidth * ratio));
             var height = Math.Max(1, (int)Math.Round(orientedHeight * ratio));
             using var destination = new SKBitmap();
@@ -73,7 +86,7 @@ public sealed class SkiaAvatarImageSanitizer : IAvatarImageSanitizer
             throw Unavailable();
         }
         catch (ArgumentException) { throw Invalid(); }
-        finally { slots.Release(); }
+        finally { if (source is not null) CryptographicOperations.ZeroMemory(source); slots.Release(); }
     }
 
     private static bool CompleteContainer(ReadOnlySpan<byte> bytes, SKEncodedImageFormat format) => format switch

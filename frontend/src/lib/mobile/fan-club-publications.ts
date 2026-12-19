@@ -4,7 +4,7 @@ import { publicLogoUrl } from './club-branding.ts';
 import { articlePublicSlug } from '../public/content.ts';
 
 export const FAN_PUBLICATION_LABELS = {
-  story: 'Νέα', photo: 'Φωτογραφίες', sponsor: 'Χορηγοί', product: 'Κατάστημα'
+  story: 'Νέα', announcement: 'Ανακοινώσεις', photo: 'Φωτογραφίες', sponsor: 'Χορηγοί', product: 'Κατάστημα', event: 'Εκδηλώσεις'
 } as const;
 
 export type FanPublicationKind = keyof typeof FAN_PUBLICATION_LABELS;
@@ -28,6 +28,10 @@ export type FanPublication = {
   image: string | null;
   date: string | null;
   website: string | null;
+  priceEur?:number;
+  inStock?:boolean;
+  sizes?:string[];
+  location?:string|null;
 };
 
 export type FanPublishingScope = {
@@ -77,8 +81,12 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
     };
 
     if (articles === null) partial = true;
-    for (const row of articles ?? [])
-      add(dated, 'story', row, row.title, row.excerpt, row.image_url, row.created_at, null, articlePublicSlug(row) ?? undefined);
+    for (const row of articles ?? []) {
+      // Only already-public articles can become fan announcements. App/group announcements stay private.
+      const category=(row.category??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      const kind=['ανακοινωση','ανακοινωσεις','announcement','announcements'].includes(category)?'announcement':'story';
+      add(dated, kind, row, row.title, row.excerpt, row.image_url, row.created_at, null, articlePublicSlug(row) ?? undefined);
+    }
 
     if (sections?.organization_id !== owner) {
       partial = true;
@@ -88,8 +96,21 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
       add(dated, 'photo', row, row.title, row.description, row.image_url, row.created_at);
     for (const row of [...sections.sponsors].sort((a,b) => Number(a.display_order)-Number(b.display_order)))
       add(partners, 'sponsor', row, row.name, row.description, publicLogoUrl(row.banner_url) ?? row.logo_url, null, row.website);
-    for (const row of sections.products)
+    for (const row of sections.products){
+      const before=products.length;
       add(products, 'product', row, row.name, row.description, row.image_url);
+      if(products.length>before){
+        const price=Number(row.price);
+        if(Number.isFinite(price)&&price>=0)products.at(-1)!.priceEur=price;
+        if(typeof row.in_stock==='boolean')products.at(-1)!.inStock=row.in_stock;
+        if(Array.isArray(row.sizes))products.at(-1)!.sizes=row.sizes.filter(size=>typeof size==='string'&&size.length<=30).slice(0,20);
+      }
+    }
+    for(const row of sections.events??[]){
+      const before=dated.length;
+      add(dated,'event',row,row.title,row.description,row.cover_image_url,row.start_at);
+      if(dated.length>before)dated.at(-1)!.location=clean(row.location,300);
+    }
   }
 
   dated.sort((a,b) => (b.date ? Date.parse(b.date) : 0) - (a.date ? Date.parse(a.date) : 0));

@@ -65,6 +65,46 @@ try {
   if (!response?.ok) throw new Error(`OpenAPI endpoint was unavailable: ${lastAttempt}. ${logs}`);
   const document = await response.json();
   assert.ok(document.paths['/api/health/live']);
+  // The social API uses the existing mobile and moderator identities. Preserve
+  // binary ingestion and asynchronous acceptance in the generated client.
+  const fanSocial = '/api/mobile/fan-community/social';
+  const fanAdvertising = '/api/admin/marketing/fan-feed-placements';
+  for (const [path, methods] of Object.entries(document.paths)) {
+    if (path.startsWith(`${fanSocial}/`)) {
+      for (const method of ['get', 'put', 'post', 'delete'])
+        if (methods[method]) assert.deepEqual(methods[method].security, [{ Mobile: [] }]);
+    }
+    if (path.startsWith('/api/admin/social/fan-content/')) {
+      for (const method of ['get', 'post'])
+        if (methods[method]) assert.deepEqual(methods[method].security, [{ WebAdmin: [] }]);
+    }
+    if (path === fanAdvertising || path.startsWith(`${fanAdvertising}/`)) {
+      for (const method of ['get', 'put', 'post', 'delete']) {
+        if (!methods[method]) continue;
+        assert.deepEqual(methods[method].security, [{ WebAdmin: [] }]);
+        assert.equal(methods[method].parameters.filter(p => p.name === 'organization_id' && p.in === 'query' && p.required).length, 1,
+          `${method.toUpperCase()} ${path} must declare the required organization query`);
+      }
+    }
+  }
+  assert.equal(document.paths[`${fanSocial}/capabilities`].get.responses['200'].content['application/json'].schema.$ref,
+    '#/components/schemas/FanSocialCapabilities');
+  assert.deepEqual(Object.keys(document.components.schemas.FanSocialCapabilities.properties).sort(),
+    ['max_video_bytes', 'max_video_seconds', 'video_upload_enabled']);
+  const fanVideoUpload = document.paths[`${fanSocial}/posts/{postId}/video/{videoId}`].put;
+  assert.deepEqual(Object.keys(fanVideoUpload.requestBody.content).sort(), ['video/mp4', 'video/quicktime', 'video/webm']);
+  assert.equal(document.components.schemas.FanVideoUploadBody.type, 'string');
+  assert.equal(document.components.schemas.FanVideoUploadBody.format, 'binary');
+  for (const status of ['202', '401', '403', '409', '413', '422', '429', '503'])
+    assert.ok(fanVideoUpload.responses[status], `Fan video upload must document ${status}`);
+  assert.equal(document.components.schemas.FanSocialPost.properties.own.type, 'boolean');
+  assert.ok(document.components.schemas.FanSocialPost.required.includes('audience'));
+  assert.ok(document.components.schemas.FanSocialPost.required.includes('state'));
+  assert.deepEqual(Object.keys(document.paths[fanAdvertising]).sort(), ['get']);
+  assert.deepEqual(Object.keys(document.paths[`${fanAdvertising}/{id}/image`]).sort(), ['delete', 'get', 'post']);
+  assert.ok(document.paths[`${fanAdvertising}/{id}/image`].post.requestBody.content['multipart/form-data']);
+  assert.deepEqual(Object.keys(document.paths[`${fanSocial}/advertisements`]), ['get']);
+  assert.deepEqual(Object.keys(document.paths[`${fanSocial}/advertisements/{id}/image`]), ['get']);
   assert.deepEqual(document.paths['/api/admin/auth/me'].get.security, [{ WebAdmin: [] }]);
   assert.equal(document.components.securitySchemes.WebAdmin.in, 'cookie');
   assert.equal(document.components.securitySchemes.WebAdmin.name, '__Host-lefteria-admin');

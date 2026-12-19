@@ -143,10 +143,22 @@ try{
         available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,
         academy_group_ids:[],linked_player_ids:[]
       }}));
+      const fanReads=new Map([
+        ['/api/mobile/fan-community/social/feed',{items:[],next_offset:null}],
+        ['/api/mobile/fan-community/social/advertisements',{items:[],server_time:new Date().toISOString(),refresh_after_seconds:30}],
+        ['/api/mobile/fan-reels',{items:[],next_offset:null}]
+      ]);
+      await context.route(url=>url.origin===origin && fanReads.has(url.pathname),route=>{
+        assert.equal(route.request().method(),'GET');
+        assert.equal(route.request().headers().authorization,'Bearer isolated-news-fan');
+        return route.fulfill({json:fanReads.get(new URL(route.request().url()).pathname)});
+      });
       const page=await context.newPage();
       await page.goto(origin+'/app?tab=home');
-      const cards=page.getByTestId('mobile-club-preview').getByTestId('fan-publication-link');
+      const feed=page.getByTestId('fan-social-home');
+      const cards=feed.getByTestId('fan-publication-link');
       await cards.nth(2).waitFor();
+      assert.equal(await feed.locator('.feed-warning').count(),0,'Canonical empty community responses must not show a load failure');
       for(const [index,entry] of [newer,older,permanent].entries()){
         const link=cards.nth(index);
         assert.ok((await link.innerText()).includes(entry.title));

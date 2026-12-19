@@ -96,6 +96,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<AdminNewsDraftOperationTransformer>();
     options.AddOperationTransformer<AdminPosCatalogOperationTransformer>();
     options.AddOperationTransformer<AdminAudienceOperationTransformer>();
+    options.AddOperationTransformer<FanFeedPlacementOperationTransformer>();
 });
 builder.Services.AddLefteriaInfrastructure();
 builder.Services.AddScoped<PostgresMobileGroupChatStore>();

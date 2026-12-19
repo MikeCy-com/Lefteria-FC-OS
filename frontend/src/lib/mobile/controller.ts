@@ -10,6 +10,9 @@ import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
+import {readFanSocialPost,readFanSocialPage,readFanTargetPage,readFanSocialComments,readFanSocialComment,readFanSocialMedia,
+  fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
+import {readFanAdvertisementPage,fanAdImagePath,fanAdInteger} from './fan-advertisements.ts';
 import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
@@ -363,16 +366,17 @@ export function createMobileAuthController(options: {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'|'empty'='json'):Promise<unknown> {
+  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'|'empty'|'fan-image'|'fan-video'='json',signal?:AbortSignal):Promise<unknown> {
     const current=state.user;
     if(state.status!=='authenticated' || !current?.current_role_available || !token)
       throw new ApiFailure(401,'Απαιτείται ενεργή σύνδεση.');
     const sessionToken=token, opRevision=revision;
     const multipart=typeof FormData!=='undefined' && content instanceof FormData;
+    const binary=typeof Blob!=='undefined' && content instanceof Blob;
     const reply=await (options.fetch??globalThis.fetch)(options.baseUrl+path,{
-      method,cache:'no-store',
-      headers:{...requestHeaders,...authorization(),...(content===undefined||multipart?{}:{'Content-Type':'application/json'})},
-      ...(content===undefined?{}:multipart?{body:content}:{body:JSON.stringify(content)})
+      method,cache:'no-store',signal,
+      headers:{...(content===undefined||multipart?{}:{'Content-Type':binary?content.type.split(';')[0]:'application/json'}),...requestHeaders,...authorization()},
+      ...(content===undefined?{}:multipart||binary?{body:content}:{body:JSON.stringify(content)})
     });
     // The network request and JSON stream can each resolve after a role,
     // account or token change. Check again *after* parsing; otherwise a
@@ -396,6 +400,11 @@ export function createMobileAuthController(options: {
       const image=await readPrivateFanCover(reply);
       verifyActor();
       return image;
+    }
+    if(responseType==='fan-image'||responseType==='fan-video'){
+      const media=await readFanSocialMedia(reply,responseType==='fan-image'?'image':'video');
+      verifyActor();
+      return media;
     }
     if(responseType==='empty'){
       if(reply.status!==204)throw Error('Η διαγραφή δεν επιβεβαιώθηκε.');
@@ -1625,6 +1634,120 @@ export function createMobileAuthController(options: {
       if(!validCoachGoalPage(result,owner,playerId))
         throw new Error('Unverified private coach goal summary.');
       return result;
+    },
+    async getFanAdvertisements(signal?:AbortSignal){
+      requireCommunityFan();
+      return readFanAdvertisementPage(await chatRequest('/api/mobile/fan-community/social/advertisements','GET',undefined,undefined,'json',signal));
+    },
+    async getFanAdvertisementImage(id:string,version:number,signal?:AbortSignal):Promise<Blob>{
+      requireCommunityFan();if(!fanSocialId(id)||!fanAdInteger(version,1,2147483647))throw Error('Μη έγκυρη διαφήμιση.');
+      return await chatRequest(fanAdImagePath(id,version),'GET',undefined,undefined,'fan-image',signal) as Blob;
+    },
+    async getFanSocialCapabilities(){
+      requireCommunityFan();const value=await chatRequest('/api/mobile/fan-community/social/capabilities');
+      if(!value||typeof value!=='object'||!('video_upload_enabled'in value)||typeof value.video_upload_enabled!=='boolean'||
+        !('max_video_bytes'in value)||value.max_video_bytes!==50*1024*1024||!('max_video_seconds'in value)||value.max_video_seconds!==60)throw Error('Η διαθεσιμότητα βίντεο δεν επαληθεύτηκε.');
+      return {video_upload_enabled:value.video_upload_enabled,max_video_bytes:value.max_video_bytes,max_video_seconds:value.max_video_seconds};
+    },
+    async getFanSocialFeed(view:FanSocialView='for-you',offset=0,author:string|null=null){
+      requireCommunityFan();
+      if(!['for-you','following','mine'].includes(view)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
+      const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);
+      const result=readFanSocialPage(await chatRequest('/api/mobile/fan-community/social/feed?'+query));
+      if(view==='mine'&&result.items.some(post=>!post.own)||author!==null&&result.items.some(post=>post.author.member_id!==author))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
+      if(result.next_offset!==null&&result.next_offset<=offset)throw Error('Η επόμενη σελίδα δεν επαληθεύτηκε.');
+      return result;
+    },
+    async getFanSocialPost(id:string){
+      requireCommunityFan();if(!fanSocialId(id))throw Error('Μη έγκυρη ανάρτηση.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id));
+      if(post.id!==id)throw Error('Η ανάρτηση δεν επαληθεύτηκε.');return post;
+    },
+    async saveFanSocialPost(id:string,body:string,version:number){
+      requireCommunityFan();if(!fanSocialId(id)||!Number.isSafeInteger(version)||version<0||body.length>2000)throw Error('Μη έγκυρη ανάρτηση.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id,'PUT',{body,expected_version:version}));
+      if(post.id!==id||!post.own)throw Error('Η αποθήκευση δεν επαληθεύτηκε.');return post;
+    },
+    async publishFanSocialPost(id:string,audience:FanAudience,version:number){
+      requireCommunityFan();if(!fanSocialId(id)||!fanAudiences.includes(audience)||!Number.isSafeInteger(version)||version<1)throw Error('Μη έγκυρη δημοσίευση.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/publication','POST',{audience,expected_version:version}));
+      if(post.id!==id||!post.own||post.audience!==audience||post.state!==(audience==='private'?'draft':'pending'))throw Error('Η δημοσίευση δεν επαληθεύτηκε.');return post;
+    },
+    async removeFanSocialPost(id:string,version:number){
+      requireCommunityFan();if(!fanSocialId(id)||!Number.isSafeInteger(version)||version<1)throw Error('Μη έγκυρη ανάρτηση.');
+      const result=await chatRequest('/api/mobile/fan-community/social/posts/'+id+'?version='+version,'DELETE');
+      if(!result||typeof result!=='object'||!('deleted' in result)||result.deleted!==true)throw Error('Η διαγραφή δεν επιβεβαιώθηκε.');
+      return result;
+    },
+    async changeFanSocialImage(id:string,slot:number,version:number,file:File|null,signal?:AbortSignal){
+      requireCommunityFan();if(!fanSocialId(id)||!Number.isInteger(slot)||slot<1||slot>4||!Number.isInteger(version)||version<1)throw Error('Μη έγκυρη φωτογραφία.');
+      const path='/api/mobile/fan-community/social/posts/'+id+'/images/'+slot+'?version='+version;
+      if(!file){const post=readFanSocialPost(await chatRequest(path,'DELETE'));if(post.id!==id||!post.own||post.images.includes(slot))throw Error('Η αφαίρεση φωτογραφίας δεν επαληθεύτηκε.');return post;}
+      const invalid=fanSocialFileError(file);if(invalid||!file.type.startsWith('image/'))throw Error(invalid??'Επίλεξε φωτογραφία.');
+      const form=new FormData();form.append('file',file,file.name);
+      const post=readFanSocialPost(await chatRequest(path,'POST',form,undefined,'json',signal));
+      if(post.id!==id||!post.own||!post.images.includes(slot))throw Error('Η φωτογραφία δεν επαληθεύτηκε.');return post;
+    },
+    async getFanSocialImage(id:string,slot:number,signal?:AbortSignal):Promise<Blob>{
+      requireCommunityFan();if(!fanSocialId(id)||!Number.isInteger(slot)||slot<1||slot>4)throw Error('Μη έγκυρη φωτογραφία.');
+      return await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/images/'+slot,'GET',undefined,undefined,'fan-image',signal) as Blob;
+    },
+    async uploadFanSocialVideo(id:string,videoId:string,version:number,file:File,signal?:AbortSignal){
+      requireCommunityFan();if(!fanSocialId(id)||!fanSocialId(videoId)||!Number.isInteger(version)||version<1)throw Error('Μη έγκυρο βίντεο.');
+      const invalid=fanSocialFileError(file);if(invalid||!file.type.startsWith('video/'))throw Error(invalid??'Επίλεξε βίντεο.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/video/'+videoId+'?version='+version,'PUT',file,undefined,'json',signal));
+      if(post.id!==id||!post.own||post.video?.id!==videoId)throw Error('Το ανέβασμα βίντεο δεν επαληθεύτηκε.');return post;
+    },
+    async removeFanSocialVideo(id:string,videoId:string,version:number){
+      requireCommunityFan();if(!fanSocialId(id)||!fanSocialId(videoId)||!Number.isInteger(version)||version<1)throw Error('Μη έγκυρο βίντεο.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/video/'+videoId+'?version='+version,'DELETE'));
+      if(post.id!==id||!post.own||post.video!==null)throw Error('Η αφαίρεση βίντεο δεν επαληθεύτηκε.');return post;
+    },
+    async getFanSocialVideo(id:string,videoId:string,thumbnail=false,signal?:AbortSignal):Promise<Blob>{
+      requireCommunityFan();if(!fanSocialId(id)||!fanSocialId(videoId))throw Error('Μη έγκυρο βίντεο.');
+      return await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/video/'+videoId+'/'+(thumbnail?'thumbnail':'content'),'GET',undefined,undefined,thumbnail?'fan-image':'fan-video',signal) as Blob;
+    },
+    async getFanSocialTargets(kind:FanTargetKind|'all'='all',view:'discover'|'following'='discover',query='',offset=0){
+      requireCommunityFan();if(!['all','fan','official','player'].includes(kind)||!['discover','following'].includes(view)||query.length>64||!Number.isInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη αναζήτηση.');
+      const result=readFanTargetPage(await chatRequest('/api/mobile/fan-community/social/targets?'+new URLSearchParams({kind,view,query,offset:String(offset)})));
+      if(result.next_offset!==null&&result.next_offset<=offset)throw Error('Η επόμενη σελίδα δεν επαληθεύτηκε.');return result;
+    },
+    async changeFanSocialFollow(kind:FanTargetKind,id:string,action:'follow'|'unfollow'){
+      requireCommunityFan();if(!['fan','official','player'].includes(kind)||!id||id.length>128||!['follow','unfollow'].includes(action))throw Error('Μη έγκυρη ακολούθηση.');
+      const result=await chatRequest('/api/mobile/fan-community/social/targets/'+kind+'/'+encodeURIComponent(id)+'/relationships','POST',{action});
+      if(!result||typeof result!=='object'||!('updated'in result)||result.updated!==true)throw Error('Η ακολούθηση δεν επιβεβαιώθηκε.');return result;
+    },
+    async setFanSocialLike(id:string,liked:boolean){
+      requireCommunityFan();if(!fanSocialId(id))throw Error('Μη έγκυρη ανάρτηση.');
+      return readReelLike(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/like','PUT',{liked}),liked);
+    },
+    async getFanSocialComments(id:string,offset=0){
+      requireCommunityFan();if(!fanSocialId(id)||!Number.isInteger(offset)||offset<0)throw Error('Μη έγκυρα σχόλια.');
+      const page=readFanSocialComments(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/comments?offset='+offset));
+      if(page.next_offset!==null&&page.next_offset<=offset)throw Error('Η επόμενη σελίδα σχολίων δεν επαληθεύτηκε.');return page;
+    },
+    async saveFanSocialComment(postId:string,id:string,body:string,parent_id:string|null=null){
+      requireCommunityFan();if(!fanSocialId(postId)||!fanSocialId(id)||parent_id!==null&&!fanSocialId(parent_id)||!body.trim()||body.length>1000)throw Error('Μη έγκυρο σχόλιο.');
+      const comment=readFanSocialComment(await chatRequest('/api/mobile/fan-community/social/posts/'+postId+'/comments/'+id,'PUT',{body:body.trim(),parent_id}));
+      if(comment.id!==id||!comment.own||comment.parent_id!==parent_id)throw Error('Το σχόλιο δεν επαληθεύτηκε.');return comment;
+    },
+    async removeFanSocialComment(postId:string,id:string){
+      requireCommunityFan();if(!fanSocialId(postId)||!fanSocialId(id))throw Error('Μη έγκυρο σχόλιο.');
+      return await chatRequest('/api/mobile/fan-community/social/posts/'+postId+'/comments/'+id,'DELETE',undefined,undefined,'empty');
+    },
+    async getFanSocialPlayerLinks(){
+      requireCommunityFan();
+      const result=await chatRequest('/api/mobile/fan-community/social/player-links');
+      if(!result||typeof result!=='object'||!('items' in result)||!Array.isArray(result.items)||result.items.length>20)throw Error('Οι συνδέσεις παικτών δεν επαληθεύτηκαν.');
+      return result.items.map((row:unknown)=>{
+        if(!row||typeof row!=='object'||!('player_id' in row)||typeof row.player_id!=='string'||row.player_id.length>128||!('name' in row)||typeof row.name!=='string'||!('linked' in row)||typeof row.linked!=='boolean')throw Error('Μη έγκυρη σύνδεση παίκτη.');
+        return {player_id:row.player_id,name:row.name,linked:row.linked};
+      });
+    },
+    async setFanSocialPlayerLink(id:string,linked:boolean){
+      requireCommunityFan();if(!id||id.length>128)throw Error('Μη έγκυρος παίκτης.');
+      const result=await chatRequest('/api/mobile/fan-community/social/player-links/'+encodeURIComponent(id),'PUT',{linked});
+      if(!result||typeof result!=='object'||!('updated'in result)||result.updated!==true)throw Error('Η σύνδεση δεν επιβεβαιώθηκε.');return result;
     },
     async getFanNetworkOwner(){
       requireCommunityFan();

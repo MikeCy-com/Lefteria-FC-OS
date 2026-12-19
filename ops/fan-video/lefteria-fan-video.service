@@ -1,0 +1,17 @@
+[Unit]
+Description=Process one quarantined LEFTERIA fan video
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lefteria-fc-os
+EnvironmentFile=%h/.config/lefteria-fan-video/worker.env
+ExecStart=/usr/bin/python3 -I -B /opt/lefteria-fc-os/ops/fan-video/orchestrator.py
+UMask=0077
+TimeoutStartSec=330
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+# Install as a dedicated nonroot user's service. Rootless Podman requires its
+# normal user namespace helpers. The codec itself receives the stronger
+# network/filesystem/capability/resource boundary set by orchestrator.py.

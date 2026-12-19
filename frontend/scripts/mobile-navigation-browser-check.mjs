@@ -85,6 +85,11 @@ async function createApp(browser, origin, viewport, role, options = {}) {
       month: url.searchParams.get('month'), organization_id: 'lefteria_fc_academy', sessions_with_marks: 0, present: 0, absent: 0
     });
     if (endpoint === '/api/mobile/fan-reels') return send(200, { items: [], next_offset: null });
+    if (state.role === 'fan' && request.method() === 'GET') {
+      if (endpoint === '/api/mobile/fan-community/social/feed') return send(200, { items: [], next_offset: null });
+      if (endpoint === '/api/mobile/fan-community/social/advertisements')
+        return send(200, { items: [], server_time: new Date().toISOString(), refresh_after_seconds: 30 });
+    }
     if (endpoint === '/api/mobile/auth/logout') return send(200, {});
     state.unhandled.push({ method: request.method(), endpoint });
     return send(503, { code: 'isolated_fixture_unavailable' });

@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 139 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 161 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 139);
+  assert.equal(operations.length, 161);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
     ['GET','/api/mobile/app/announcements'],
@@ -30,8 +30,12 @@ test('only the 139 explicitly reviewed Mobile operations receive Bearer routing'
   assert.equal(permits(contract, 'GET', '/api/mobile/coach/attendance/stats'), true);
   assert.equal(permits(contract, 'POST', '/api/mobile/coach/attendance/stats'), false);
   for (const operation of operations) {
-    const path = operation.path.replace(/\{(?:postId|memberId|invoiceId|reelId|commentId)\}/g,
-      '11111111-2222-4333-8444-555555555555').replace(/\{slot\}/g,'1').replace(/\{[^}]+\}/g, 'record');
+    const path = operation.path.replace(/\{(?:postId|memberId|invoiceId|reelId|commentId|videoId)\}/g,
+      '11111111-2222-4333-8444-555555555555').replace(/\{slot\}/g,'1')
+      .replace(/\{id\}/g, operation.path.startsWith('/api/mobile/fan-community/social/advertisements/')
+        ? '11111111-2222-4333-8444-555555555555' : 'record')
+      .replace(/\{kind\}/g, operation.path.includes('/targets/') ? 'fan' : 'content')
+      .replace(/\{[^}]+\}/g, 'record');
     assert.ok(permits(contract, operation.method, path), `${operation.method} ${path}`);
     assert.equal(permits(contract, 'OPTIONS', path), false);
     assert.equal(permits(contract, operation.method, path + '/extra'), false);
@@ -314,7 +318,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 139);
+  assert.equal(protectedOperations(changed).length, 161);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });

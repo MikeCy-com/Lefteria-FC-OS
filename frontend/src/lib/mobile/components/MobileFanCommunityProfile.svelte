@@ -82,9 +82,12 @@
       {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
     {/if}
     <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
-      <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
+      <a href="/app?tab=home&channel=community&view=mine"><MobileIcon name="grid" size={18}/>Οι στιγμές μου</a>
       <a href="/app?tab=home&channel=members&view=followers"><MobileIcon name="users" size={18}/>Με ακολουθούν</a>
       <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
+      <a href="/app?tab=home&channel=community&view=friends"><MobileIcon name="users" size={18}/>Φίλοι &amp; συνομιλίες</a>
+      <a href="/app?tab=home&channel=community&view=connections"><MobileIcon name="crest" size={18}/>Σελίδες &amp; παίκτες που ακολουθώ</a>
+      <a href="/app?tab=home&channel=community&view=mine&write=1"><MobileIcon name="plus" size={18}/>Δημιουργία στιγμής</a>
       <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
     </nav>
     <a class="network-settings"  href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
