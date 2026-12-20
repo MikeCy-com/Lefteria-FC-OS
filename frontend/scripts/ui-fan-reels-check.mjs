@@ -249,10 +249,31 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
       await modal.getByText('Υπό έλεγχο',{exact:true}).waitFor();
       assert.equal(rows.at(-1).parent_id,second);
       const deleteAction=modal.locator('[data-row-action="delete"]');
+      const moreAction=modal.locator('[data-row-action="more"]');
+      assert.equal(await deleteAction.count(),1,'The pending own comment exposes one Delete control');
+      assert.equal(await moreAction.count(),1,'The approved parent comment exposes one More control');
+      const tooltipFor=async control=>{
+        const id=(await control.getAttribute('aria-describedby'))?.trim().split(/\s+/).at(-1);
+        assert.ok(id&&/^[A-Za-z0-9_:.-]+$/.test(id),'Every icon must reference its DOM tooltip');
+        return modal.locator('[role="tooltip"][id="'+id+'"]');
+      };
+      const deleteTooltip=await tooltipFor(deleteAction);
+      const moreTooltip=await tooltipFor(moreAction);
+      // Dual tooltips are valid while More is hovered and Delete is focused.
+      // The leftover More label must hide after the pointer leaves More.
+      await moreAction.hover();
+      await moreTooltip.waitFor({state:'visible'});
+      assert.equal(await moreTooltip.innerText(),'Περισσότερες ενέργειες');
       await deleteAction.focus();
-      const deleteTooltip=modal.locator('[role="tooltip"][data-visible="true"]');
       await deleteTooltip.waitFor({state:'visible'});
       assert.equal(await deleteTooltip.innerText(),'Διαγραφή');
+      await page.mouse.move(0,0);
+      await moreTooltip.waitFor({state:'hidden'});
+      assert.equal(await moreTooltip.getAttribute('data-visible'),'false','A leftover More tooltip must hide after the pointer leaves More');
+      await deleteAction.focus();
+      await deleteTooltip.waitFor({state:'visible'});
+      assert.equal(await deleteTooltip.innerText(),'Διαγραφή');
+      assert.equal(await moreTooltip.getAttribute('data-visible'),'false','More must stay hidden when it is neither hovered nor focused');
       await deleteTooltip.hover();
       assert.equal(await deleteTooltip.isVisible(),true,'A tooltip remains readable while hovered');
       if(process.env.LEFTERIA_UI_ARTIFACTS)await page.screenshot({path:path.join(process.env.LEFTERIA_UI_ARTIFACTS,`record-action-delete-dialog-${viewport.name}.png`),animations:'disabled'});
