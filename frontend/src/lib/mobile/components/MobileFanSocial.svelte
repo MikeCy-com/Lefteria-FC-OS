@@ -45,7 +45,7 @@
   }
   const ownerName=(owner:string)=>owner==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC':'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑΣ';
   const audienceName={private:'Μόνο εγώ',followers:'Ακόλουθοι',friends:'Φίλοι',public:'Κοινότητα'};
-  const stateName={draft:'Πρόχειρο',pending:'Σε έλεγχο',published:'Δημοσιευμένη',rejected:'Χρειάζεται αλλαγές'};
+  const stateName={draft:'Πρόχειρο',checking:'Αυτόματος έλεγχος',pending:'Χρειάζεται έλεγχο περιεχομένου',published:'Δημοσιευμένη',rejected:'Χρειάζεται αλλαγές'};
   const date=(value:string)=>new Date(value).toLocaleDateString('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short'});
   const money=(value:number)=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(value);
   function fail(cause:unknown){
@@ -150,7 +150,7 @@
     {#if connectionMode}<MobileFanSocialConnections {controller} mode={connectionMode==='connections'?'following':connectionMode} initialQuery={params.get('q')??''}/>
     {:else}
       {#if author&&member}<div class="creator-profile"><div class="creator-avatar"><MobileIcon name="user" size={24}/></div><div><h2>{member.display_name}</h2><span>@{member.handle}</span><p>{member.bio}</p></div><div class="creator-actions">{#if member.allows_follows||member.relationship!=='none'}<button disabled={!!busy} onclick={()=>void followMember()}>{member.relationship==='active'?'Ακολουθείς ✓':member.relationship==='pending'?'Ακύρωση αιτήματος':'Ακολούθησε'}</button>{/if}{#if member.can_message}<a href={'/app?tab=home&channel=members&view=thread&member='+member.member_id}>Μήνυμα</a>{/if}<a href={'/app?tab=home&channel=members&view=member&member='+member.member_id}>Σύνδεση & ορατότητα</a></div></div>{/if}
-      {#if view==='mine'}<div class="mine-intro"><p>Τα πρόχειρά σου παραμένουν ιδιωτικά. Επίλεξε κοινό και υπέβαλε ό,τι θέλεις να μοιραστείς.</p><a href={href('mine')+'&write=1'}><MobileIcon name="plus" size={18}/>Νέα στιγμή</a></div>{/if}
+      {#if view==='mine'}<div class="mine-intro"><p>Τα πρόχειρά σου παραμένουν ιδιωτικά. Επίλεξε κοινό και δημοσίευσε ό,τι θέλεις να μοιραστείς.</p><a href={href('mine')+'&write=1'}><MobileIcon name="plus" size={18}/>Νέα στιγμή</a></div>{/if}
       {#if error||publicError||adError}<div class="feed-warning" role="status"><p>{error||publicError||adError}</p><button disabled={loading} onclick={()=>void load()}>Ανανέωση</button>{#if error}<a href="/app?tab=home&channel=members&view=settings">Το προφίλ της κοινότητας</a>{/if}</div>{/if}
       {#if notice}<div class="feed-notice" role="status">{notice}<button aria-label="Κλείσιμο ενημέρωσης" onclick={()=>notice=''}><MobileIcon name="close" size={16}/></button></div>{/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable feed supports native keyboard scrolling.) -->
@@ -185,7 +185,7 @@
             <article class="feed-card match-card" data-testid="mobile-club-next-match"><span class="eyebrow">{match.status==='Live'?'ΖΩΝΤΑΝΑ':match.status==='Half Time'?'ΗΜΙΧΡΟΝΟ':'Η ΕΠΟΜΕΝΗ ΜΑΣ ΣΤΙΓΜΗ'}</span><MobileIcon name="crest" size={64}/><time datetime={match.date}>{date(match.date)}</time><h2>{match.home}<span>{match.score??'VS'}</span>{match.away}</h2><a class="match-main" href={match.slug?publicAppHref('matches',{match:match.slug}):publicAppHref('fixtures')}>Όλα για τον αγώνα <MobileIcon name="arrow"/></a><div class="match-actions"><a href="/app?tab=predict"><MobileIcon name="target" size={18}/>Κάνε πρόβλεψη</a><a href="/app?tab=potm"><MobileIcon name="star" size={18}/>Ψήφισε MVP</a></div></article>
           {:else}<div class="feed-polls"><MobilePolls {controller} inFeed organization={card.owner} title={card.owner==='lefteria_fc'?'Η γνώμη της κερκίδας':'Η φωνή της Ακαδημίας'}/></div>{/if}
         {/each}
-        {#if !loading&&!cards.some(card=>card.kind!=='polls')&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι εγκεκριμένες δημοσιεύσεις εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
+        {#if !loading&&!cards.some(card=>card.kind!=='polls')&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
         {#if limit<cards.length||next!==null}<button class="load-more" disabled={loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
       </section>
     {/if}

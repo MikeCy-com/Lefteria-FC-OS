@@ -11,13 +11,18 @@
   let post=$state<FanSocialPost|null>(untrack(()=>initial)),files=$state<File[]>([]),previews=$state<string[]>([]),busy=$state(false),step=$state(''),error=$state('');
   let capture=$state<FanCapture|null>(null),photoStream=$state<MediaStream|null>(null),openingCamera=$state(false),seconds=$state(0),microphone=$state(true),facing=$state<'user'|'environment'>('environment');
   let videoEnabled=$state<boolean|null>(null);
+  let refreshing=$state(false),pollingPaused=$state(false),statusPolls=0,refreshVersion=0;
+  const STATUS_POLL_LIMIT=30;
   let confirmClose=$state(false),invalidDuration=$state(false),alive=false,leaving=false,poll:ReturnType<typeof setTimeout>|undefined,upload:AbortController|null=null,captureAbort:AbortController|null=null;
   let draftId='',videoId='',savedBody=$state(untrack(()=>initial?.body??''));
   const isVideo=$derived(files[0]?.type.startsWith('video/')??false);
   const processing=$derived(post?.video?.state==='quarantined'||post?.video?.state==='processing');
-  const dirty=$derived(body!==savedBody||files.length>0);
+  const checking=$derived(post?.state==='checking');
+  const checkUnavailable=$derived(checking&&post?.moderation?.status==='unavailable');
+  const dirty=$derived(body!==savedBody||files.length>0||audience!==(post?.audience??'private'));
   const hasContent=$derived(!invalidDuration&&(!!body.trim()||files.length>0||!!post?.images.length||!!post?.video));
-  const canPublish=$derived(!busy&&!processing&&post?.video?.state!=='rejected');
+  const canPublish=$derived(!busy&&!processing&&post?.video?.state!=='rejected'&&(!checking||audience==='private'));
+  const canRetry=$derived(checkUnavailable&&!busy&&!dirty&&!processing&&post?.video?.state!=='rejected'&&post?.audience!=='private');
   function clearPreviews(){for(const url of previews)URL.revokeObjectURL(url);previews=[];}
   function stopCapture(){captureAbort?.abort();capture?.cancel();capture=null;photoStream?.getTracks().forEach(track=>track.stop());photoStream=null;if(camera)camera.srcObject=null;openingCamera=false;}
   function close(){if(busy)return;if(dirty||capture||photoStream||openingCamera){stopCapture();confirmClose=true;return;}leaving=true;onClose();}
@@ -72,26 +77,77 @@
     stopCapture();if(!blob){error='Η φωτογραφία δεν αποθηκεύτηκε. Δοκίμασε ξανά.';return;}
     selectFiles([new File([blob],'lefteria-photo-'+Date.now()+'.jpg',{type:'image/jpeg'})]);
   }
-  async function refresh(){
-    if(!post||!alive)return;
-    try{const current=await controller.getFanSocialPost(post.id);if(!alive)return;post=current;onSaved(current);}
-    catch(cause){if(alive)error=failure(cause);return;}
-    if(alive&&(post.video?.state==='quarantined'||post.video?.state==='processing'))poll=setTimeout(refresh,4000);
+  function statusMessage(current:FanSocialPost){
+    if(current.state==='published')return 'Η ανάρτηση δημοσιεύτηκε.';
+    if(current.state==='pending')return 'Η ανάρτηση επισημάνθηκε βάσει των κανόνων της κοινότητας και στάλθηκε για έλεγχο. Μέχρι τότε είναι ορατή μόνο σε εσένα.';
+    if(current.state==='checking')return current.moderation?.status==='unavailable'
+      ?'Ο αυτόματος έλεγχος δεν ολοκληρώθηκε. Η ανάρτηση παραμένει ιδιωτική. Δοκίμασε ξανά σε λίγο.'
+      :current.moderation?.status==='retry'?'Ο αυτόματος έλεγχος θα επαναληφθεί. Μέχρι να ολοκληρωθεί, η ανάρτηση είναι ορατή μόνο σε εσένα.'
+      :'Ελέγχουμε την ανάρτησή σου. Μέχρι να ολοκληρωθεί ο έλεγχος, είναι ορατή μόνο σε εσένα.';
+    if(current.state==='rejected')return 'Η ανάρτηση χρειάζεται αλλαγές. Επεξεργάσου το περιεχόμενο και δημοσίευσέ το ξανά.';
+    return current.video?.state==='processing'||current.video?.state==='quarantined'
+      ?'Το βίντεο αποθηκεύτηκε και ετοιμάζεται.':'Το πρόχειρο αποθηκεύτηκε μόνο για εσένα.';
+  }
+  function awaitingStatus(current:FanSocialPost|null){return !!current&&(current.video?.state==='quarantined'||current.video?.state==='processing'||
+    current.state==='checking'&&current.moderation?.status!=='unavailable');}
+  function stopStatusWatch(){clearTimeout(poll);refreshVersion++;refreshing=false;}
+  function watchStatus(reset=false){
+    clearTimeout(poll);if(reset){statusPolls=0;pollingPaused=false;}
+    if(!alive||busy||!awaitingStatus(post)){if(!awaitingStatus(post))pollingPaused=false;return;}
+    if(statusPolls>=STATUS_POLL_LIMIT){pollingPaused=true;return;}
+    poll=setTimeout(()=>void refresh(false),4000);
+  }
+  function received(current:FanSocialPost){
+    const changedBody=body!==savedBody;post=current;
+    if(!changedBody)body=current.body;
+    savedBody=current.body;onSaved(current);
+  }
+  async function refresh(manual=true){
+    if(!post||!alive||busy||refreshing)return;
+    clearTimeout(poll);if(manual){statusPolls=0;pollingPaused=false;error='';}else statusPolls++;
+    const id=post.id,request=++refreshVersion;refreshing=true;
+    try{
+      const current=await controller.getFanSocialPost(id);
+      if(!alive||request!==refreshVersion||post?.id!==id)return;
+      received(current);step=statusMessage(current);
+    }catch(cause){if(alive&&request===refreshVersion){error=failure(cause);pollingPaused=awaitingStatus(post);}return;}
+    finally{if(alive&&request===refreshVersion)refreshing=false;}
+    if(alive&&request===refreshVersion)watchStatus();
+  }
+  async function refreshConflict(cause:unknown){
+    if(!post||!cause||typeof cause!=='object'||!('status'in cause)||cause.status!==409)return;
+    const id=post.id;
+    try{const current=await controller.getFanSocialPost(id);if(alive&&post?.id===id)received(current);}
+    catch(refreshError){if(alive)error=failure(refreshError);}
+  }
+  async function retryCheck(){
+    if(!post||!canRetry)return;
+    const id=post.id;busy=true;error='';step='Επανάληψη αυτόματου ελέγχου…';stopStatusWatch();
+    try{
+      const current=await controller.getFanSocialPost(id);if(!alive)return;
+      received(current);audience=current.audience;
+      if(current.state==='checking'&&current.moderation?.status==='unavailable'&&current.audience!=='private'){
+        const saved=await controller.publishFanSocialPost(id,current.audience,current.revision);if(!alive)return;
+        received(saved);audience=saved.audience;step=statusMessage(saved);
+      }else step=statusMessage(current);
+    }catch(cause){if(alive){step='';error=failure(cause);await refreshConflict(cause);}}
+    finally{if(alive){busy=false;watchStatus(true);}}
   }
   async function removeStoredMedia(slot:number|null){
-    if(!post||busy)return;busy=true;error='';
+    if(!post||busy)return;busy=true;error='';stopStatusWatch();
     try{const current=slot!==null?await controller.changeFanSocialImage(post.id,slot,post.revision,null):post.video?await controller.removeFanSocialVideo(post.id,post.video.id,post.revision):post;
       if(alive){post=current;onSaved(current);step='Το αρχείο αφαιρέθηκε. Η ανάρτηση χρειάζεται νέα υποβολή για να δημοσιευτεί.';}}
-    catch(cause){if(alive)error=failure(cause);}finally{if(alive)busy=false;}
+    catch(cause){if(alive){step='';error=failure(cause);await refreshConflict(cause);}}finally{if(alive){busy=false;watchStatus(true);}}
   }
   async function save(publish=false){
     if(busy||capture||photoStream||openingCamera||!hasContent)return;
-    busy=true;error='';upload=new AbortController();const request=upload;
+    busy=true;error='';stopStatusWatch();upload=new AbortController();const request=upload;
     try{
       step='Αποθήκευση λεζάντας…';
       let saved=post;
-      if(!saved||saved.body!==body.trim())saved=await controller.saveFanSocialPost(saved?.id??draftId,body.trim(),saved?.revision??0);
-      if(!alive||request.signal.aborted)return;post=saved;savedBody=saved.body;
+      if(!saved||saved.body!==body.trim()||saved.state==='checking'&&audience!==saved.audience)
+        saved=await controller.saveFanSocialPost(saved?.id??draftId,body.trim(),saved?.revision??0);
+      if(!alive||request.signal.aborted)return;post=saved;body=saved.body;savedBody=saved.body;
       if(files.length){
         if(saved.video){step='Αντικατάσταση βίντεο…';saved=await controller.removeFanSocialVideo(saved.id,saved.video.id,saved.revision);if(!alive)return;post=saved;}
         for(const slot of [...saved.images]){saved=await controller.changeFanSocialImage(saved.id,slot,saved.revision,null,request.signal);if(!alive)return;post=saved;}
@@ -105,18 +161,17 @@
       }
       if(publish){
         if(saved.video&&saved.video.state!=='ready'){step='Το βίντεο αποθηκεύτηκε και ετοιμάζεται. Μπορείς να το δημοσιεύσεις μόλις είναι έτοιμο.';}
-        else{step=audience==='private'?'Αποθήκευση ιδιωτικής ανάρτησης…':'Υποβολή ανάρτησης…';saved=await controller.publishFanSocialPost(saved.id,audience,saved.revision);if(!alive)return;post=saved;}
+        else{step=audience==='private'?'Αποθήκευση ιδιωτικής ανάρτησης…':'Έλεγχος ανάρτησης για δημοσίευση…';saved=await controller.publishFanSocialPost(saved.id,audience,saved.revision);if(!alive)return;post=saved;}
       }
       onSaved(saved);
-      if(saved.video?.state==='quarantined'||saved.video?.state==='processing'){clearTimeout(poll);poll=setTimeout(refresh,4000);}
-      step=saved.state==='published'?'Η ανάρτηση δημοσιεύτηκε.':saved.state==='pending'?'Η ανάρτηση στάλθηκε για έλεγχο.':saved.video?.state==='processing'||saved.video?.state==='quarantined'?'Το βίντεο αποθηκεύτηκε και ετοιμάζεται.':'Το πρόχειρο αποθηκεύτηκε μόνο για εσένα.';
-    }catch(cause){if(alive){error=request.signal.aborted?'Το ανέβασμα ακυρώθηκε. Το αποθηκευμένο πρόχειρο παραμένει δικό σου.':failure(cause);}}
-    finally{if(alive){busy=false;upload=null;}}
+      step=statusMessage(saved);
+    }catch(cause){if(alive){step='';error=request.signal.aborted?'Το ανέβασμα ακυρώθηκε. Το αποθηκευμένο πρόχειρο παραμένει δικό σου.':failure(cause);await refreshConflict(cause);}}
+    finally{if(alive){busy=false;upload=null;watchStatus(true);}}
   }
   onMount(()=>{alive=true;draftId=crypto.randomUUID();videoId=crypto.randomUUID();dialog?.showModal();
     void controller.getFanSocialCapabilities().then(value=>{if(alive)videoEnabled=value.video_upload_enabled;}).catch(()=>{if(alive)videoEnabled=false;});
-    if(processing)poll=setTimeout(refresh,4000);
-    return()=>{alive=false;clearTimeout(poll);upload?.abort();stopCapture();clearPreviews();};});
+    if(post&&(checking||post.state==='pending'))step=statusMessage(post);watchStatus(true);
+    return()=>{alive=false;stopStatusWatch();upload?.abort();stopCapture();clearPreviews();};});
   $effect(()=>{if(camera&&(capture||photoStream)){camera.srcObject=capture?.stream??photoStream;void camera.play().catch(()=>{});}});
 </script>
 
@@ -154,17 +209,20 @@
       <section class="post-details"><label for="social-caption">Η λεζάντα σου</label><textarea id="social-caption" bind:value={body} rows="4" maxlength="2000" placeholder="Το γκολ, η ομάδα, η στιγμή σου… #Λευτεριά" disabled={busy}></textarea><small>{body.length}/2000</small>
         <label for="social-audience">Ποιος θα το βλέπει;</label><select id="social-audience" bind:value={audience} disabled={busy}>
           <option value="private">Μόνο εγώ · πρόχειρο</option><option value="followers">Οι ακόλουθοί μου</option><option value="friends">Φίλοι · ακολουθούμε ο ένας τον άλλο</option><option value="public">Όλη η κοινότητα</option></select>
-        <p class="publication-note">{audience==='private'?'Το περιεχόμενο παραμένει ιδιωτικό.':'Η ομάδα ελέγχει τις νέες δημοσιεύσεις πριν εμφανιστούν στην κοινότητα.'}</p>
-        {#if post}<div class="saved-state" data-testid="fan-social-save-state"><strong>{post.state==='published'?'Δημοσιευμένη':post.state==='pending'?'Σε έλεγχο':post.state==='rejected'?'Χρειάζεται αλλαγές':'Αποθηκευμένο πρόχειρο'}</strong>
+        <p class="publication-note">{audience==='private'?'Το περιεχόμενο παραμένει ιδιωτικό.':'Η ανάρτηση δημοσιεύεται στο κοινό που επέλεξες. Αν εντοπιστεί περιεχόμενο που χρειάζεται έλεγχο, παραμένει ιδιωτική μέχρι να ελεγχθεί.'}</p>
+        {#if post}<div class="saved-state" data-testid="fan-social-save-state"><strong>{post.state==='published'?'Δημοσιευμένη':post.state==='checking'?'Αυτόματος έλεγχος':post.state==='pending'?'Χρειάζεται έλεγχο περιεχομένου':post.state==='rejected'?'Χρειάζεται αλλαγές':'Αποθηκευμένο πρόχειρο'}</strong>
           {#if post.video}<span>Βίντεο: {post.video.state==='ready'?'έτοιμο':post.video.state==='rejected'?'δεν έγινε δεκτό':'σε επεξεργασία'}</span>{/if}
-          {#if processing}<button disabled={busy} onclick={()=>void refresh()}>Έλεγχος βίντεο</button>{/if}</div>{/if}
+          {#if processing}<button disabled={busy||refreshing} onclick={()=>void refresh()}>Έλεγχος βίντεο</button>{/if}
+          {#if checking&&!checkUnavailable}<button disabled={busy||refreshing} onclick={()=>void refresh()}>Ανανέωση κατάστασης</button>{/if}
+          {#if checkUnavailable}<button disabled={!canRetry} onclick={()=>void retryCheck()}>Επανάληψη αυτόματου ελέγχου</button>{#if dirty}<small>Αποθήκευσε τις αλλαγές του προχείρου πριν ζητήσεις νέο έλεγχο.</small>{/if}{/if}</div>{/if}
+        {#if pollingPaused}<p class="publication-note" role="status">Η επεξεργασία συνεχίζεται. Μπορείς να ανανεώσεις την κατάσταση ή να επιστρέψεις αργότερα.</p>{/if}
         {#if step}<p role="status">{step}</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{#if post}<button disabled={busy} onclick={()=>void refresh()}>Ανανέωση προχείρου</button>{/if}{/if}
         <a href="/app?tab=home&channel=members&view=settings" onclick={event=>{if(dirty){event.preventDefault();confirmClose=true;}}}>Ορατότητα προφίλ και επικοινωνία</a>
       </section>
     </div>
     <footer>{#if busy}<button onclick={()=>upload?.abort()}>Ακύρωση ανεβάσματος</button>{/if}
       <button disabled={busy||!hasContent||!!capture||!!photoStream||openingCamera} onclick={()=>void save(false)}>Αποθήκευση προχείρου</button>
-      <button class="primary" disabled={!canPublish||!hasContent||!!capture||!!photoStream||openingCamera} onclick={()=>void save(true)}>{audience==='private'?'Αποθήκευση μόνο για εμένα':'Υποβολή για δημοσίευση'}<MobileIcon name="arrow" size={18}/></button></footer>
+      <button class="primary" disabled={!canPublish||!hasContent||!!capture||!!photoStream||openingCamera} onclick={()=>void save(true)}>{audience==='private'?'Αποθήκευση μόνο για εμένα':'Δημοσίευση'}<MobileIcon name="arrow" size={18}/></button></footer>
   {/if}
 </dialog>
 <style>

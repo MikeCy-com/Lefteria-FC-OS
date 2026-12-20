@@ -65,6 +65,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/social/fan-profiles'],['post','/api/admin/social/fan-profiles'],
   ['get','/api/admin/social/fan-profiles/messaging'],['put','/api/admin/social/fan-profiles/messaging'],
   ['get','/api/admin/social/fan-content/posts'],
+  ['get','/api/admin/social/fan-content/policy'],['put','/api/admin/social/fan-content/policy'],
   ['post','/api/admin/social/fan-content/posts/{postId}/review'],
   ['get','/api/admin/social/fan-content/comments'],
   ['post','/api/admin/social/fan-content/comments/{commentId}/review'],

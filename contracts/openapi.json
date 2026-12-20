@@ -3920,6 +3920,98 @@
         ],
         "type": "object"
       },
+      "FanContentPolicy": {
+        "properties": {
+          "blocked_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "queued_count": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "review_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unavailable_count": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "worker_last_seen_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "blocked_terms",
+          "review_categories",
+          "updated_at",
+          "worker_last_seen_at",
+          "queued_count",
+          "unavailable_count"
+        ],
+        "type": "object"
+      },
+      "FanContentPolicyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expected_version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "review_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "blocked_terms",
+          "review_categories"
+        ],
+        "type": "object"
+      },
       "FanMatchBallot": {
         "properties": {
           "closes_at": {
@@ -4923,6 +5015,32 @@
         ],
         "type": "object"
       },
+      "FanSocialModeration": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason_codes",
+          "checked_at"
+        ],
+        "type": "object"
+      },
       "FanSocialPlayerLink": {
         "properties": {
           "linked": {
@@ -5019,6 +5137,16 @@
             "type": [
               "integer",
               "string"
+            ]
+          },
+          "moderation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FanSocialModeration"
+              }
             ]
           },
           "own": {
@@ -24814,6 +24942,88 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Fan content moderation"
+        ]
+      }
+    },
+    "/api/admin/social/fan-content/policy": {
+      "get": {
+        "operationId": "ReadFanContentPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanContentPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Fan content moderation"
+        ]
+      },
+      "put": {
+        "operationId": "WriteFanContentPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FanContentPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanContentPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "409": {
             "description": "Conflict"

@@ -1,0 +1,139 @@
+# Fan posts: conditional content review
+
+## Owner direction and scope
+
+The owner requested normal fan posting without blanket administrator approval on
+20 December 2026. A positive word/rule or semantic-content flag is the reason to
+request human review. Following, bilateral messaging consent, reviewed adult
+profile eligibility and comment moderation retain their existing separate rules.
+Standing owner authorization covers source fixes, tests and eligible merges;
+security checks, CI and an independent exact-commit review remain mandatory.
+This document is not evidence of an installed worker or a live deployment.
+
+Baseline: `3e706d83f8516c48506936b563179ef2be3ab39e` (PR #987).
+
+## Publication authority
+
+An explicit nonprivate publication request keeps the existing session, ownership,
+expected-revision, audience, eligible-profile, nonempty-content and processed-video
+checks. It increments the revision and creates a `checking` assessment. Saving or
+editing a private draft never requests publication.
+
+The worker claims a bounded snapshot of the caption, every sanitized image and the
+processed video, together with the versioned policy. The database binds the lease
+to the post revision and a digest of its text, audience and complete media bytes.
+External analysis runs outside the database transaction. Completion locks policy
+then post, verifies current revision, snapshot, lease and author/media eligibility,
+and commits one of these outcomes:
+
+| Outcome | Post behavior |
+| --- | --- |
+| All required checks completed without a selected flag | `published`, with `published_revision = revision`; no administrator action |
+| A configured literal phrase or selected semantic category was flagged | `pending`, with bounded reason codes; the existing human queue can review that exact revision |
+| A transient provider failure | `checking` with delayed automatic retry, up to three attempts |
+| Missing configuration, malformed/incomplete analysis or exhausted retries | `checking` / `unavailable`; remains nonpublic and can be explicitly retried |
+| Content, audience, media or author eligibility changed | Discard the stale result; never restore withdrawn content |
+| Policy changed while analysis was running | Requeue under the current policy before any automatic publication |
+
+Existing shared-feed and protected-media visibility continues to require the exact
+published revision, current author eligibility and the selected follow/friend/block
+boundaries. A clean result is not a lasting permission to read content after a block,
+profile withdrawal or edit. Neither the fan API nor the normal app/admin database
+roles may submit a trusted worker verdict.
+
+Only owner/admin projections include assessment status and reason codes. Other
+readers receive `moderation: null`. No raw transcript or provider response is stored
+in the assessment ledger. A human approval remains an explicit current-revision
+decision after an actual flag; administrators cannot approve `checking` items.
+
+## Administrator policy
+
+`GET/PUT /api/admin/social/fan-content/policy` uses the existing First Team
+SuperAdmin cookie, Origin/header and database authorization boundary. Writes are
+optimistic (`expected_version`) and audited. Policy fields are a maximum of 100
+literal words/phrases of 80 Unicode scalars and an allowlisted category selection;
+`sexual/minors` remains required. Literal terms must contain a letter or digit.
+There are no administrator-supplied regular expressions.
+
+The comparison form uses NFKC, Unicode case folding, accent/default-ignorable
+removal and token/phrase matching. Display text is preserved. This handles common
+Greek case/tonos/final-sigma variations without treating an ordinary substring as
+a banned word. Greeklish and deliberate spelling variants may need explicit terms
+or semantic detection; normalization does not guarantee their detection.
+
+The policy response includes last worker contact and counts of current queued or
+unavailable assessments. Last contact does not prove provider health. Completed
+published posts and already flagged human-review decisions are not retroactively
+reclassified by a settings edit. New submissions and unfinished automatic checks
+use the current policy.
+
+## Media analysis and limits
+
+`ops/fan-moderation` is a separate trusted host worker with a dedicated database
+role. The existing video transcoder remains responsible for creating playable,
+bounded media. Semantic analysis uses the actual sanitized attachments, not file
+names or a browser-supplied verdict.
+
+The moderation adapter uses the established OpenAI moderation API for text and
+images. Some categories are text-only in that API. The adapter checks supported
+input-type coverage and does not claim that every configured text category is
+visually detectable. Provider requests, responses and logs are bounded, and tests
+use fake providers rather than real user content or live API calls.
+
+Video profile `fan-content-v1` extracts the first frame at/after each second plus
+the final decoded frame, at most 61 frames for the existing 60-second limit. It
+also extracts bounded audio, verifies absent/digital-silent audio or transcribes
+speech, and checks that transcript for literal rules and semantic flags. Recorded
+coverage and timestamps describe samples and speech transcription. This is not
+exhaustive video certification or recognition of every nonspeech sound. Brief
+between-sample content, transcription errors and classifier errors remain possible.
+
+Decoding stays in a rootless, read-only, resource-limited, networkless container.
+The decoder receives no API key, database credentials or container-management
+socket. The trusted orchestrator validates its bounded output before provider
+calls. Extraction failure, missing audio analysis, incomplete batches and malformed
+provider results cannot become a clean decision. A positive flag may stop further
+analysis early because the exact content will require human review.
+
+## Migration and recovery
+
+Append-only migration `20261220120000_FanConditionalModeration` adds policy and
+assessment tables, `checking`, and narrowly authorized functions. Existing pending
+submissions are queued for automatic assessment; existing private drafts and
+published history stay unchanged. No normal API startup performs migration.
+
+Deployment prerequisites are the compatible API/client, applied migration and
+runtime grants, and an installed/configured moderation worker. Its separate
+credential receives only `claim_fan_content_check` and `finish_fan_content_check`
+through `ops/postgres/fan-content-worker-grants.sql`. API/admin roles receive no
+direct assessment-table or worker authority. Provider credentials belong only in
+the worker's protected environment. Existing fan video upload still requires its
+separate processing capability and installed codec worker.
+
+Use forward recovery. The migration deliberately refuses a destructive `Down` so
+private history and moderation evidence cannot be erased by rollback. On worker
+failure, pause the worker and keep the compatible schema/API/client: unfinished
+posts stay nonpublic. Correct configuration/code, then retry unavailable assessments
+through the author's explicit publication action. Do not mark checks clean with a
+SQL update or switch unavailable items to routine human approval. A policy edit
+invalidates in-flight results automatically.
+
+## Verification surfaces
+
+- PostgreSQL `fan-content-checks.sql`: clean publication, flags, unavailable/retry,
+  policy version conflict, role boundaries, incomplete image coverage, wrong lease,
+  edit/media/withdrawal/deletion/eligibility races and assessment privacy.
+- Existing `fan-social-checks.sql`: flagged review plus audience, media, profile,
+  following, engagement and codec queue boundaries.
+- Identity HTTP suite: real authenticated publication/lease/completion path using
+  a fake semantic verdict, current audience/media delivery, and cookie-authenticated
+  policy reads/writes, invalid input, unauthorized roles and stale versions.
+- Worker tests: Unicode phrase matching, provider format/coverage failures, all
+  images, late frame/audio flags, bounded retries/output and actual generated-media
+  extraction without live provider calls.
+- Frontend tests/browser fixture: clean/checking/flagged receipt handling, finite
+  refresh, unavailable retry, versioned administrator controls, separate flagged
+  review, desktop/phone playback and existing following/messaging flows.
+- Required release gates remain Rewrite CI, browser CI, policy checks and an
+  independent review of the exact candidate commit. Local extraction or a green
+  source test does not establish a deployed provider or worker.

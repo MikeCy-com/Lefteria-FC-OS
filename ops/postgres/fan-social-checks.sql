@@ -17,7 +17,7 @@ DECLARE
   token text:=repeat('1',64); manager_token text:=repeat('2',64);
   post uuid:=gen_random_uuid(); old_post uuid:=gen_random_uuid(); video_post uuid:=gen_random_uuid();
   job uuid:=gen_random_uuid(); ready_job uuid:=gen_random_uuid(); cancel_job uuid:=gen_random_uuid();
-  comment uuid:=gen_random_uuid(); answer uuid:=gen_random_uuid(); result jsonb; page jsonb; lease_row record;
+  comment uuid:=gen_random_uuid(); answer uuid:=gen_random_uuid(); result jsonb; page jsonb; content_job jsonb; lease_row record;
   jpeg bytea:=decode('ffd8ffd9','hex'); source bytea:=decode('1a45dfa300000000','hex');
   mp4 bytea:=decode('000000186674797069736f6d00000000','hex'); status text; n integer;
 BEGIN
@@ -61,7 +61,10 @@ BEGIN
     OR club.fan_social_media(sb,1,b,pb,'fan',expires,post,1,NULL,'image') IS NOT NULL
     THEN RAISE EXCEPTION 'private post or photo escaped'; END IF;
   result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
-  IF result->>'state'<>'pending' THEN RAISE EXCEPTION 'submission bypassed moderation'; END IF;
+  IF result->>'state'<>'checking' THEN RAISE EXCEPTION 'submission bypassed automatic checking'; END IF;
+  content_job:=club.claim_fan_content_check();
+  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
+    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
   IF club.fan_social_posts(sb,1,b,pb,'fan',expires,'read',post,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL) IS NOT NULL
     THEN RAISE EXCEPTION 'pending post escaped'; END IF;
   BEGIN PERFORM club.fan_social_moderate(manager_token,'post_review',post,3,NULL,true,NULL,NULL);
@@ -89,6 +92,9 @@ BEGIN
   IF club.fan_social_media(sb,1,b,pb,'fan',expires,post,1,NULL,'image') IS NOT NULL
     THEN RAISE EXCEPTION 'edit failed to revoke old publication'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,5,NULL,'followers',NULL,NULL,NULL,NULL,NULL);
+  content_job:=club.claim_fan_content_check();
+  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
+    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
   PERFORM club.fan_social_moderate(token,'post_review',post,6,NULL,true,NULL,NULL);
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'non-follower received followers post'; END IF;
   PERFORM club.fan_network_relation(sb,1,b,pb,'fan',expires,'follow',ma);
@@ -99,6 +105,9 @@ BEGIN
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'unreviewed viewer retained protected audience'; END IF;
   UPDATE club.fan_community_profiles SET revision=1 WHERE identity_id=b;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,7,NULL,'friends',NULL,NULL,NULL,NULL,NULL);
+  content_job:=club.claim_fan_content_check();
+  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
+    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
   PERFORM club.fan_social_moderate(token,'post_review',post,8,NULL,true,NULL,NULL);
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'one-way follow counted as friend'; END IF;
   PERFORM club.fan_network_relation(sa,1,a,pa,'fan',expires,'follow',mb);
@@ -199,6 +208,9 @@ BEGIN
   IF status<>'ready' OR EXISTS(SELECT 1 FROM club.fan_social_video_sources WHERE job_id=ready_job)
     THEN RAISE EXCEPTION 'processed output missing or source retained'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',video_post,3,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  content_job:=club.claim_fan_content_check();
+  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
+    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
   PERFORM club.fan_social_moderate(token,'post_review',video_post,4,NULL,true,NULL,NULL);
   IF club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'content') IS DISTINCT FROM mp4
     OR club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'thumbnail') IS DISTINCT FROM jpeg

@@ -1671,7 +1671,8 @@ export function createMobileAuthController(options: {
     async publishFanSocialPost(id:string,audience:FanAudience,version:number){
       requireCommunityFan();if(!fanSocialId(id)||!fanAudiences.includes(audience)||!Number.isSafeInteger(version)||version<1)throw Error('Μη έγκυρη δημοσίευση.');
       const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/publication','POST',{audience,expected_version:version}));
-      if(post.id!==id||!post.own||post.audience!==audience||post.state!==(audience==='private'?'draft':'pending'))throw Error('Η δημοσίευση δεν επαληθεύτηκε.');return post;
+      const expectedState=audience==='private'?post.state==='draft':['checking','pending','published'].includes(post.state);
+      if(post.id!==id||!post.own||post.audience!==audience||!expectedState)throw Error('Η δημοσίευση δεν επαληθεύτηκε.');return post;
     },
     async removeFanSocialPost(id:string,version:number){
       requireCommunityFan();if(!fanSocialId(id)||!Number.isSafeInteger(version)||version<1)throw Error('Μη έγκυρη ανάρτηση.');

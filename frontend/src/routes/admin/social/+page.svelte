@@ -6,6 +6,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminFanContentReview from '../../../lib/admin/AdminFanContentReview.svelte';
+  import AdminFanModerationPolicy from '../../../lib/admin/AdminFanModerationPolicy.svelte';
   import {networkId} from '../../../lib/mobile/fan-community-network.ts';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -108,7 +109,7 @@
             <button disabled={busy} onclick={()=>{if(policy)void change(endpoint+'/messaging','PUT',{enabled:!policy.messaging_enabled,expected_version:policy.version});}}>{policy.messaging_enabled?'Απενεργοποίηση μηνυμάτων':'Ενεργοποίηση μηνυμάτων'}</button>
           </section>{/if}
         {/if}
-        {#key actor}<AdminFanContentReview {auth}/>{/key}
+        {#key actor}<AdminFanModerationPolicy {auth}/><AdminFanContentReview {auth}/>{/key}
       {/if}
     </section>
   </AdminFrame>

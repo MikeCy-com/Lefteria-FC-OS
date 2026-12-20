@@ -65,17 +65,30 @@ internal sealed partial class IdentityHttpChecks
             saved = await ExpectAsync(await owner.PostAsync(path + "/images/1?version=1", form), 200);
         Status(await reader.GetAsync(path + "/images/1"), 404);
         saved = await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "public", expected_version = 2 }), 200);
-        Check.Equal("pending", saved.GetProperty("state").GetString(), "Publication bypassed moderation.");
+        Check.Equal("checking", saved.GetProperty("state").GetString(), "Publication bypassed automatic checking.");
+        Check.Equal("queued", saved.GetProperty("moderation").GetProperty("status").GetString(), "Automatic assessment was not queued.");
         await ExpectAsync(await reader.GetAsync(path), 404);
         await ExpectAsync(await owner.GetAsync("/api/mobile/fan-community/posts/" + id), 404);
         await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "public", expected_version = 2 }), 409);
         async Task FixturePublish()
         {
             await using var db = database.CreateContext();
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.fan_community_posts SET publication_state='published',published_revision=revision,published_at=clock_timestamp() WHERE id={id} AND author_id={a.Id}");
+            // Fake semantic provider verdict, real queue/lease/finish authority. No provider is contacted.
+            var raw = await db.Database.SqlQueryRaw<string>("SELECT coalesce(club.claim_fan_content_check()::text,'null') AS \"Value\"").SingleAsync();
+            using var claim = JsonDocument.Parse(raw);
+            var row = claim.RootElement;
+            Check.Equal(id, row.GetProperty("post_id").GetGuid(), "Moderation claim was not this submitted fixture.");
+            var contentJob = row.GetProperty("job_id").GetGuid(); var lease = row.GetProperty("lease").GetGuid();
+            var videoAttached = row.GetProperty("video").ValueKind != JsonValueKind.Null;
+            var coverage = videoAttached ? new[] { "text", "images", "video_frames", "video_audio" } : new[] { "text", "images" };
+            var detail = videoAttached ? "{\"profile\":\"fan-content-v1\",\"audio\":\"silent\",\"video_frame_count\":2,\"video_sample_interval_ms\":1000,\"sample_timestamps_ms\":[0,967]}" :
+                "{\"profile\":\"fan-content-v1\",\"audio\":\"not_applicable\"}";
+            var result = await db.Database.SqlQuery<string>($"SELECT club.finish_fan_content_check({contentJob},{lease},'clean',ARRAY[]::text[],{coverage},NULL,{detail}::jsonb) AS \"Value\"").SingleAsync();
+            Check.Equal("clean", result, "A clean checked revision did not publish automatically.");
         }
         await FixturePublish();
         var shared = await ExpectAsync(await reader.GetAsync(path), 200);
+        Check.Equal(JsonValueKind.Null, shared.GetProperty("moderation").ValueKind, "Reader received the author's assessment details.");
         Check.True(!shared.GetProperty("own").GetBoolean(), "Second reader became owner.");
         Check.True(!shared.ToString().Contains("Private city", StringComparison.Ordinal), "Shared post exposed private profile fields.");
         using (var response = await reader.GetAsync(path + "/images/1")) {
