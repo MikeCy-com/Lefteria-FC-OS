@@ -112,7 +112,7 @@
   });
 </script>
 
-<svelte:head><title>Εκδοθείσα απόδειξη | Lefteria FC OS</title></svelte:head>
+<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC OS</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
 <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy}
   onLogout={()=>void auth.logout()}>
@@ -136,7 +136,7 @@
     </div>
     {#if receipt}
       <article class="pos-print-receipt" aria-label="Εκδοθείσα απόδειξη">
-        <h2>Λευτεριά FC</h2>
+        <h2>ΛΕΥΤΕΡΙΑ FC</h2>
         <p>Απόδειξη #{receipt.receipt_number}</p>
         <p>{new Date(receipt.issued_at).toLocaleString('el-CY')}</p>
         <p>Ταμείο: {receipt.register_id}</p>
