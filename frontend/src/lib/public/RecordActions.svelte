@@ -69,7 +69,7 @@
   $effect(()=>{
     if(!surface)return;
     const inspect=()=>{
-      hasMore=!!surface?.querySelector('button,a[href],input,select,textarea');
+      hasMore=controls().length>0;
       untrack(()=>close(false));
     };
     inspect();

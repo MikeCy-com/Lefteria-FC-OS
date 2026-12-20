@@ -313,6 +313,13 @@ export async function verifyRecordActions(browser,base,artifacts) {
             record('genuine CDP 200% page scaling keeps tooltip and overflow inside the visual viewport');
           }finally{await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});await cdp.detach();}
         }else checks.push({name:'CDP page scaling unavailable',viewport:viewport.name,status:'not applicable'});
+        // All-disabled overflow actions must not leave a dead-end "more" icon.
+        await surface.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{node.disabled=true;}));
+        await more.waitFor({state:'detached'});
+        assert.equal(await surface.locator('button:disabled').count()>0,true);
+        await surface.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{node.disabled=false;}));
+        await more.waitFor({state:'visible'});
+        record('overflow trigger disappears when every option is disabled and returns when permission becomes actionable');
         await more.click();await surface.waitFor({state:'visible'});
         user={...user,permissions:['training:read']};await refreshIdentity();
         await page.waitForFunction(()=>document.querySelector('[data-testid="drill-library-card"]')&&
