@@ -105,7 +105,7 @@ public final class MatchService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MatchActivity.class),
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder=new Notification.Builder(this,due?"match-due":"match-monitor")
-            .setSmallIcon(R.drawable.clock).setContentTitle("Λευτεριά · Αγώνας")
+            .setSmallIcon(R.drawable.clock).setContentTitle("ΛΕΥΤΕΡΙΑ · Αγώνας")
             .setContentText(due?"Ώρα για την επόμενη αλλαγή.":"Παρακολούθηση αγώνα")
             .setContentIntent(open).setLocalOnly(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(!due).setShowWhen(due).setAutoCancel(false);

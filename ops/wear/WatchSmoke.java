@@ -29,6 +29,8 @@ import org.json.JSONObject;
 public final class WatchSmoke extends Instrumentation {
     // The Wear system can recreate the activity as its display configuration settles after boot.
     // Keep the current resumed instance. A view tree returned on first launch can be detached.
+    private static final String MATCH_TITLE = "ΛΕΥΤΕΡΙΑ · Αγώνας";
+    private static final String TRAINING_TITLE = "ΛΕΥΤΕΡΙΑ · Προπόνηση";
     private volatile Activity activity;
     private int resumes, pauses, destroys;
 
@@ -64,6 +66,7 @@ public final class WatchSmoke extends Instrumentation {
             fixtureCommand("pair", new JSONObject().put("code", displayed.get()));
             waitText(Pattern.compile("00:00"));
             waitText(Pattern.compile(".*Αναμονή για τη σέντρα.*"));
+            requireClockMonitor(MatchService.LIVE, "match-monitor", MATCH_TITLE);
             fixtureCommand("kickoff", new JSONObject());
             waitText(Pattern.compile("[0-9]{2}:[0-9]{2}"));
             waitText(Pattern.compile("(?s).*Fixture In.*Fixture Out.*"));
@@ -79,6 +82,7 @@ public final class WatchSmoke extends Instrumentation {
             waitText(Pattern.compile("Έτοιμο πλάνο"));
             click("Έναρξη προπόνησης");
             waitText(Pattern.compile("1/5 · Άσκηση δοκιμής"));
+            requireClockMonitor(501, "training-monitor", TRAINING_TITLE);
             requireNoTrainingReminder();
             verifyRemoteDrill();
             // The next boundary leads into the existing recovery and reconnect scenario.
@@ -257,10 +261,12 @@ public final class WatchSmoke extends Instrumentation {
         Notification note = posted.getNotification();
         Notification redacted = note.publicVersion;
         if (note.visibility != Notification.VISIBILITY_PRIVATE
+                || !hasTitle(note, TRAINING_TITLE)
                 || note.actions != null && note.actions.length > 0
                 || !note.extras.getCharSequence(Notification.EXTRA_TEXT, "")
                     .toString().contentEquals(note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""))
                 || redacted == null || redacted.visibility != Notification.VISIBILITY_PUBLIC
+                || !hasTitle(redacted, TRAINING_TITLE)
                 || redacted.actions != null && redacted.actions.length > 0
                 || !"Άνοιξε την προπόνηση για την ενημέρωση.".contentEquals(
                     redacted.extras.getCharSequence(Notification.EXTRA_TEXT, "")))
@@ -334,6 +340,26 @@ public final class WatchSmoke extends Instrumentation {
         } finally { bitmap.recycle(); }
     }
 
+    private static boolean hasTitle(Notification note, String expected) {
+        return expected.contentEquals(note.extras.getCharSequence(Notification.EXTRA_TITLE, ""));
+    }
+
+    private void requireClockMonitor(int id, String channel, String title) throws Exception {
+        NotificationManager manager = getTargetContext().getSystemService(NotificationManager.class);
+        long deadline = SystemClock.elapsedRealtime() + 12000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            for (StatusBarNotification active : manager.getActiveNotifications()) {
+                Notification note = active.getNotification();
+                if (active.getId() != id || !channel.equals(note.getChannelId())) continue;
+                if (note.visibility != Notification.VISIBILITY_PRIVATE || !hasTitle(note, title))
+                    throw new IllegalStateException("Unexpected notification monitor title or visibility: " + channel);
+                return;
+            }
+            Thread.sleep(150);
+        }
+        throw new IllegalStateException("Android did not post the notification monitor: " + channel);
+    }
+
     private Notification.Action notificationConfirmation(boolean training) throws Exception {
         NotificationManager manager = getTargetContext().getSystemService(NotificationManager.class);
         long deadline = SystemClock.elapsedRealtime() + 5000;
@@ -345,11 +371,13 @@ public final class WatchSmoke extends Instrumentation {
                     !(training ? "training-boundary" : "match-due").equals(note.getChannelId())) continue;
                 String title = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TITLE));
                 String text = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TEXT));
-                if (note.visibility != Notification.VISIBILITY_PRIVATE || !(training ? "Λευτεριά · Προπόνηση" : "Λευτεριά · Αγώνας").equals(title)
+                if (note.visibility != Notification.VISIBILITY_PRIVATE || !(training ? TRAINING_TITLE : MATCH_TITLE).equals(title)
                     || !(training ? "Διάλειμμα. Επόμενη άσκηση: Αποκατάσταση δοκιμής" : "Ώρα για την επόμενη αλλαγή.").equals(text))
                     throw new IllegalStateException("Unexpected due notification: visibility=" + note.visibility + ", title=" + title + ", text=" + text);
                 if (training && (!text.contentEquals(note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""))
-                        || note.publicVersion == null || note.publicVersion.actions != null && note.publicVersion.actions.length > 0
+                        || note.publicVersion == null || note.publicVersion.visibility != Notification.VISIBILITY_PUBLIC
+                        || !hasTitle(note.publicVersion, TRAINING_TITLE)
+                        || note.publicVersion.actions != null && note.publicVersion.actions.length > 0
                         || !"Άνοιξε την προπόνηση για την ενημέρωση.".contentEquals(note.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT, ""))))
                     throw new IllegalStateException("Training reminder must name the drill privately and redact the lock screen");
                 if (note.actions == null || note.actions.length != 1 || !(training ? "Επόμενη άσκηση" : "Έγινε").contentEquals(note.actions[0].title)
