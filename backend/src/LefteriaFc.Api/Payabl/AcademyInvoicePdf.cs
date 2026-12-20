@@ -79,8 +79,8 @@ public static class AcademyInvoicePdf
         using(var document=SKDocument.CreatePdf(stream))
         {
             if(document is null) throw new InvalidOperationException("PDF generator unavailable.");
-            using var regular=SKTypeface.FromFamilyName("DejaVu Sans") ?? SKTypeface.Default;
-            using var bold=SKTypeface.FromFamilyName("DejaVu Sans",SKFontStyle.Bold) ?? regular;
+            using var regular=LoadInvoiceTypeface(bold:false);
+            using var bold=LoadInvoiceTypeface(bold:true);
             using var logo=LoadLogo(logoPath);
             var items=invoice.Items.OrderBy(i=>i.FeeMonth)
                 .ThenBy(i=>i.PlayerName,StringComparer.Ordinal).ThenBy(i=>i.Id).ToArray();
@@ -101,6 +101,33 @@ public static class AcademyInvoicePdf
         if(stream.Length<500 || stream.Length>2_000_000)
             throw new InvalidOperationException("Generated invoice PDF is outside expected bounds.");
         return stream.ToArray();
+    }
+
+    private static SKTypeface LoadInvoiceTypeface(bool bold)
+    {
+        // The packaged Linux NoDependencies runtime cannot resolve installed fonts by family.
+        // Load the two OS-owned fonts already shipped by the backend image.
+        var linux=OperatingSystem.IsLinux();
+        var typeface=linux
+            ? SKTypeface.FromFile(bold
+                ? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+                : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+            : SKTypeface.FromFamilyName("DejaVu Sans",bold?SKFontStyle.Bold:SKFontStyle.Normal);
+        if(typeface is null)
+            throw new InvalidOperationException("The invoice typeface is unavailable.");
+        try
+        {
+            using var font=new SKFont(typeface,11);
+            if(typeface.IsBold!=bold || (linux && typeface.FamilyName!="DejaVu Sans") ||
+                !font.ContainsGlyphs("Invoice 0123456789 € ΛΕΥΤΕΡΙΑ αβγ ΆΈΉΊΌΎΏ άέήίόύώ •"))
+                throw new InvalidOperationException("The invoice typeface is unavailable.");
+            return typeface;
+        }
+        catch
+        {
+            typeface.Dispose();
+            throw;
+        }
     }
 
     private static SKBitmap? LoadLogo(string? path)
@@ -351,12 +378,12 @@ public static class AcademyInvoicePdf
         }
 
         var thankTop=paymentTop+34;
-        Txt(c,"Thank you for being part of the Lefteria FC Academy family!",
+        Txt(c,"Thank you for being part of the ΛΕΥΤΕΡΙΑ FC Academy family!",
             U(20),U(thankTop),bold,11,Ink,U(170));
         Txt(c,"Together we build a brighter future for our players.",
             U(20),U(thankTop+6),regular,10,Muted);
         Rule(c,U(20),U(thankTop+10),U(100),U(thankTop+10),Gold,1.5f);
-        Txt(c,"Lefteria FC Academy",U(20),U(thankTop+16),bold,11,Ink);
+        Txt(c,"ΛΕΥΤΕΡΙΑ FC Academy",U(20),U(thankTop+16),bold,11,Ink);
         Txt(c,"One Team   One Dream",U(20),U(thankTop+21),regular,9,Muted);
         if(pageCount>1)
             Txt(c,$"Page {index+1} of {pageCount}",Width-U(20),U(263),
