@@ -3,6 +3,8 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {FanSocialComment} from '../fan-social.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import IconAction from '../../public/IconAction.svelte';
+  import RecordActions from '../../public/RecordActions.svelte';
   let {controller,postId,onClose,onChanged,onUnavailable}:{controller:MobileAuthController;postId:string;onClose:()=>void;onChanged:()=>void;onUnavailable:()=>void}=$props();
   let dialog=$state<HTMLDialogElement>(),rows=$state<FanSocialComment[]>([]),next=$state<number|null>(null),loading=$state(true),busy=$state(false),draft=$state(''),error=$state(''),reply=$state<FanSocialComment|null>(null);
   let alive=false,writeId='',lastBody='';
@@ -27,7 +29,10 @@
 <dialog bind:this={dialog} class="social-comments" aria-labelledby="fan-social-comments-title" oncancel={event=>{event.preventDefault();onClose();}} data-testid="fan-social-comments">
   <header><h2 id="fan-social-comments-title">Η κερκίδα μιλά</h2><button aria-label="Κλείσιμο σχολίων" onclick={onClose}><MobileIcon name="close"/></button></header>
   <div class="comment-list">{#each rows as row(row.id)}<article class:reply={!!row.parent_id}><strong>{row.author_name}</strong><p>{row.body}</p><small>{row.state==='pending'?'Σε έλεγχο · ορατό μόνο σε εσένα':new Date(row.created_at).toLocaleDateString('el-CY',{timeZone:'Asia/Nicosia'})}</small>
-    <div>{#if row.state==='approved'&&!row.parent_id}<button disabled={busy} onclick={()=>reply=row}>Απάντηση</button>{/if}{#if row.own}<button disabled={busy} onclick={()=>void remove(row)}>Διαγραφή</button>{/if}</div></article>{/each}
+    <RecordActions label={'Σχόλιο: '+row.author_name} context={`${$controller.user?.id}:${$controller.user?.role}:${postId}:${row.id}:${row.state}:${row.own}`}>
+      {#snippet primary()}{#if row.own}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>void remove(row)}/>{/if}{/snippet}
+      {#snippet more()}{#if row.state==='approved'&&!row.parent_id}<button type="button" disabled={busy} onclick={()=>reply=row}>Απάντηση</button>{/if}{/snippet}
+    </RecordActions></article>{/each}
     {#if loading}<p role="status">Φόρτωση σχολίων…</p>{:else if !rows.length&&!error}<p>Άνοιξε τη συζήτηση με το πρώτο σχόλιο.</p>{/if}
     {#if next!==null}<button disabled={loading} onclick={()=>next!==null&&void load(next)}>Περισσότερα σχόλια</button>{/if}
     {#if error}<p role="alert">{error}</p><button disabled={loading||busy} onclick={()=>void load()}>Ανανέωση</button>{/if}
@@ -40,7 +45,7 @@
 <style>
   .social-comments{box-sizing:border-box;width:min(34rem,calc(100% - 24px));max-height:88dvh;margin:auto;padding:0;border:1px solid var(--lf-line);border-radius:16px;background:var(--lf-bg);color:var(--lf-text)}
   .social-comments::backdrop{background:color-mix(in srgb,var(--lf-bg) 80%,transparent)}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--lf-line)}h2{font:800 28px/1 var(--lf-heading);margin:0}
-  .comment-list{padding:0 20px;max-height:48dvh;overflow:auto}article{padding:16px 0;border-bottom:1px solid var(--lf-line)}article.reply{margin-left:20px}article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}article>div{display:flex;gap:8px}
+  .comment-list{padding:0 20px;max-height:48dvh;overflow:auto}article{padding:16px 0;border-bottom:1px solid var(--lf-line)}article.reply{margin-left:20px}article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
   button,textarea{min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit}button{cursor:pointer}header button{display:grid;place-items:center;border:0}small{display:block;color:var(--lf-muted);font-size:11px;line-height:1.5}form{display:grid;gap:10px;padding:20px}form p{margin:0;font-size:12px}textarea{width:100%;resize:vertical}.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
   @media(max-width:767px){.social-comments{position:fixed;inset:auto 0 0;width:100%;max-height:88dvh;margin:0;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../../public/RecordActions.svelte';
   import { untrack } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
   import { validParentTrainingFees, validTrainingFeePreferences, trainingFeeSummary, payablHostedLink,
@@ -128,6 +129,7 @@
               {:else}
                 <p class="fee-status due">Οφειλή σε εκκρεμότητα</p>
               {/if}
+              <RecordActions label="Παραστατικό διδάκτρων" context={`${$controller.user?.id}:${$controller.user?.role}:${$controller.organization?.organization_id}:${fee.id}:${fee.status}:${fee.payment_status}`} >{#snippet more()}
               <button type="button" class="fee-secondary" disabled={downloading!==null}
                 onclick={()=>void downloadPdf([fee.id])}
                 data-testid="parent-download-invoice">
@@ -136,9 +138,8 @@
               {#if fee.status==='issued'&&fee.payment_status==='ready'&&payablHostedLink(fee.checkout_url)}
                 <a class="fee-pay" href={fee.checkout_url} target="_blank" rel="noopener noreferrer"
                   data-testid="parent-fee-click-to-pay">Πληρωμή με κάρτα · payabl.</a>
-              {:else if fee.status==='issued'&&fee.payment_status==='not_created'}
-                <p class="fee-notice">Ο ασφαλής σύνδεσμος πληρωμής δεν έχει εκδοθεί ακόμη.</p>
-              {/if}
+              {/if}{/snippet}</RecordActions>
+              {#if fee.status==='issued'&&fee.payment_status==='not_created'}<p class="fee-notice">Ο ασφαλής σύνδεσμος πληρωμής δεν έχει εκδοθεί ακόμη.</p>{/if}
             </li>
           {/each}
         </ul>

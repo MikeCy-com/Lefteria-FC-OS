@@ -6,6 +6,7 @@
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
  import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
  import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
+ import RecordActions from '../../../../lib/public/RecordActions.svelte';
  import {socialProviders,validSocialSettings,officialMetaAuthorization,type SocialOwner,type SocialSettings,type SocialConnection,type SocialCandidate} from '../../../../lib/admin/social-settings.ts';
 
  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -121,7 +122,13 @@
             <div><strong>{account.display_name}</strong><small>{account.external_account_id}</small><small>{account.authorized?'Αποθηκευμένη εξουσιοδότηση · απαιτείται έλεγχος δικαιωμάτων':'Αποσυνδεδεμένος'}</small>
              {#if account.linked_instagram_id}<small>Instagram ID: {account.linked_instagram_id} · όχι ενεργή σύνδεση</small>{/if}
             </div>
-            {#if account.authorized}<button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>disconnect(org.id,account)}>Αποσύνδεση</button>{/if}
+            {#if account.authorized}
+              <RecordActions label={'Ενέργειες σύνδεσης: '+account.display_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),org.id,account.id,account.revision,account.authorized].join(':')} disabled={!!busy}>
+                {#snippet more()}
+                  <button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>disconnect(org.id,account)}>Αποσύνδεση</button>
+                {/snippet}
+              </RecordActions>
+            {/if}
            </div>
           {/each}
          </section>

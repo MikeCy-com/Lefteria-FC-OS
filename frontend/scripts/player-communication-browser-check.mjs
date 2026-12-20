@@ -10,6 +10,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 import {achievementDefinitions} from '../src/lib/mobile/matchday.ts';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
+import {clickRecordAction,revealRecordAction} from './record-actions-browser-helpers.mjs';
 
 const uuid=n=>'44444444-4444-4444-8444-'+String(n).padStart(12,'0');
 const owner='lefteria_fc_academy',group='u12-test',now='2026-12-16T08:30:00Z';
@@ -139,12 +140,15 @@ export async function verifyPlayerCommunication(browser,base,artifacts){
 
         await page.goto(origin+'/app?tab=chat&chat_mode=private&compose=invite',{waitUntil:'domcontentloaded'});
         const privateChat=page.getByTestId('mobile-private-chat');
-        await privateChat.getByRole('button',{name:'Αποδοχή',exact:true}).waitFor();
+        const acceptInvitation=privateChat.getByRole('button',{name:'Αποδοχή',exact:true,includeHidden:true});
+        const writesBeforeDisclosure=state.writes.length;
+        await revealRecordAction(acceptInvitation);
+        assert.equal(state.writes.length,writesBeforeDisclosure,'Opening invitation actions must not accept or write');
         assert.equal(await privateChat.getByRole('button',{name:'Νέα ιδιωτική συνομιλία',exact:true}).count(),0);
         assert.equal(await privateChat.getByLabel('Παραλήπτης',{exact:true}).count(),0);
         assert.equal(state.requests.filter(item=>item.endpoint==='/api/mobile/private/contacts').length,0);
         await capture(page,'player-staff-invitation-'+view.name);
-        await privateChat.getByRole('button',{name:'Αποδοχή',exact:true}).click();
+        await clickRecordAction(acceptInvitation);
         await privateChat.getByRole('button',{name:new RegExp(roleNames.coach)}).first().click();
         await page.getByLabel('Νέο ιδιωτικό μήνυμα',{exact:true}).fill('Ευχαριστώ, κόουτς.');
         await privateChat.getByRole('button',{name:'Αποστολή',exact:true}).click();
@@ -255,7 +259,7 @@ export async function verifyPlayerCommunication(browser,base,artifacts){
             await page.getByTestId('announcement-audience-choice').evaluate(element=>window.scrollTo({top:Math.max(0,element.getBoundingClientRect().top+scrollY-140),behavior:'instant'}));
             await capture(page,'announcement-audience-'+view.name);
           }
-          await draft.getByTestId('announcement-publish').click();
+          await clickRecordAction(draft.getByTestId('announcement-publish'));
           await page.getByTestId('app-announcement-published-list').getByText('Ενημέρωση '+label,{exact:true}).waitFor();
           assert.ok(confirmations.at(-1).includes(label));assert.ok(confirmations.at(-1).includes('U12 · Η ομάδα μας'));
         }

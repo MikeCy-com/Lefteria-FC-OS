@@ -1,5 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import {untrack} from 'svelte';
   import type {PublicFixture} from '../public/types.ts';
   import {greekDate,fixtureStatus} from '../public/content.ts';
@@ -83,7 +85,11 @@
               {#if fixture.match_time}<small>{fixture.match_time}</small>{/if}</td>
             <th scope="row">{fixture.home_team} <span class="group-score">{fixture.home_score!==null&&fixture.away_score!==null?fixture.home_score+' : '+fixture.away_score:'–'}</span> {fixture.away_team}</th>
             <td>{fixture.venue??'—'}</td><td>{fixtureStatus(fixture)}</td>
-            <td>{#if fixturePublicLink(fixture)}<a href={fixturePublicLink(fixture)}>Προβολή ↗</a>{:else}—{/if}</td>
+            <td>{#if fixturePublicLink(fixture)}
+              <RecordActions label={'Ενέργειες αγώνα: '+fixture.home_team+' – '+fixture.away_team} context={JSON.stringify([actorId,organization,groupId,fixture.id])}>
+                {#snippet primary()}<IconAction action="view" label="Προβολή ↗" href={fixturePublicLink(fixture)}/>{/snippet}
+              </RecordActions>
+            {:else}—{/if}</td>
           </tr>
         {/each}</tbody>
       </table>

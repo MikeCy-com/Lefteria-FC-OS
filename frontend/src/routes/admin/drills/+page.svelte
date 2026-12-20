@@ -9,6 +9,8 @@
   import AdminDrillContentFields from '../../../lib/admin/AdminDrillContentFields.svelte';
   import {normalizeDrillContent,validDrillCoachingContent,validDrillMediaUrl,type DrillCoachingContent} from '../../../lib/admin/drill-coaching-content.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import {drillCategories,drillAges,drillDifficulties,type DrillDifficulty,validDrillForm,validDrill,validDrillPage,canReadDrillLibrary,
@@ -296,20 +298,28 @@
                   {/if}
                 </details>
                 {#if view==='proposals'&&canPropose}<p class="muted">{row.applied_version?'Εφαρμόστηκε στην αρχική άσκηση · έκδοση '+row.applied_version:row.status==='draft'?'Αναμένει έλεγχο':row.status==='approved'?'Εγκρίθηκε για κοινή χρήση':'Αρχειοθετήθηκε'} · Έκδοση {row.version}</p>{/if}
-                {#if canPropose&&view==='catalogue'&&row.status==='approved'}<div class="actions">
-                  <button type="button" disabled={saving||loading} onclick={()=>proposeFrom(row,'revision')}>Πρόταση αλλαγής</button>
-                  <button type="button" disabled={saving||loading} onclick={()=>proposeFrom(row,'variant')}>Νέα παραλλαγή</button>
-                </div>{/if}
-                {#if canWrite}
-                  <p class="muted">{labels[row.status]} · Έκδοση {row.version}</p>
-                  <div class="actions">
-                    {#if row.status!=='archived'}
-                      <button type="button" disabled={saving} onclick={()=>edit(row)}>Επεξεργασία</button>
-                      {#if row.status==='draft'&&row.proposal_kind==='revision'}<button type="button" disabled={saving} onclick={()=>void applyRevision(row)}>Έγκριση αλλαγής αρχικής άσκησης</button>
-                      {:else if row.status==='draft'}<button type="button" disabled={saving} onclick={()=>void write('approve',row)}>Έγκριση έκδοσης</button>{/if}
-                      <button type="button" disabled={saving} onclick={()=>void write('archive',row)}>Αρχειοθέτηση</button>
-                    {:else if !row.applied_version}<button type="button" disabled={saving} onclick={()=>void write('restore',row)}>Επαναφορά ως πρόχειρο</button>{/if}
-                  </div>
+                {#if canWrite}<p class="muted">{labels[row.status]} · Έκδοση {row.version}</p>{/if}
+                {#if canWrite||(canPropose&&view==='catalogue'&&row.status==='approved')}
+                  <RecordActions label={'Ενέργειες άσκησης: '+row.title} context={[scope,$auth.session?.user.permissions.join(','),'lefteria_fc_academy',row.id,row.version,row.status,view,canWrite,canPropose].join(':')} disabled={saving}>
+                    {#snippet primary()}
+                      {#if canWrite&&row.status!=='archived'}
+                        <IconAction action="edit" label="Επεξεργασία" aria-label={'Επεξεργασία άσκησης '+row.title} type="button" disabled={saving} onclick={()=>edit(row)}/>
+                      {/if}
+                    {/snippet}
+                    {#snippet more()}
+                      {#if canPropose&&view==='catalogue'&&row.status==='approved'}
+                        <button type="button" disabled={saving||loading} onclick={()=>proposeFrom(row,'revision')}>Πρόταση αλλαγής</button>
+                        <button type="button" disabled={saving||loading} onclick={()=>proposeFrom(row,'variant')}>Νέα παραλλαγή</button>
+                      {/if}
+                      {#if canWrite}
+                        {#if row.status!=='archived'}
+                          {#if row.status==='draft'&&row.proposal_kind==='revision'}<button type="button" disabled={saving} onclick={()=>void applyRevision(row)}>Έγκριση αλλαγής αρχικής άσκησης</button>
+                          {:else if row.status==='draft'}<button type="button" disabled={saving} onclick={()=>void write('approve',row)}>Έγκριση έκδοσης</button>{/if}
+                          <button type="button" disabled={saving} onclick={()=>void write('archive',row)}>Αρχειοθέτηση</button>
+                        {:else if !row.applied_version}<button type="button" disabled={saving} onclick={()=>void write('restore',row)}>Επαναφορά ως πρόχειρο</button>{/if}
+                      {/if}
+                    {/snippet}
+                  </RecordActions>
                 {/if}
               </article>
             {/each}

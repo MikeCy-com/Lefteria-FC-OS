@@ -1,5 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   let {owner,groupId,groupName,actorId,allowed,onExpired,onRevoked,onChanged}:{
     owner:Owner;groupId:string;groupName:string;actorId:string;allowed:boolean;
@@ -45,7 +47,13 @@
   <section class="admin-panel group-name-editor" data-testid="admin-group-name-editor">
     <div class="group-name-heading">
       <div><h3>Όνομα ομάδας / τμήματος</h3><p>{groupName}</p></div>
-      {#if !editing}<button type="button" class="admin-secondary" onclick={()=>{name=groupName;editing=true;error='';notice='';}}>Αλλαγή ονόματος</button>{/if}
+      {#if !editing}
+        <RecordActions label={'Ενέργειες ομάδας: '+groupName} context={JSON.stringify([actorId,owner,groupId,allowed,groupName])}>
+          {#snippet primary()}
+            <IconAction action="edit" label="Αλλαγή ονόματος" type="button" class="admin-secondary" onclick={()=>{name=groupName;editing=true;error='';notice='';}}/>
+          {/snippet}
+        </RecordActions>
+      {/if}
     </div>
     {#if editing}
       <form onsubmit={event=>{event.preventDefault();void save();}}>

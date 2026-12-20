@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublicImage from '../public/PublicImage.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import type { PublicOrganization } from '../public/types.ts';
   import { collectPublishedMedia, collectPublishedNewsMedia, mergePublishedMedia, type PublishedMediaAsset, type MediaSource } from './published-media.ts';
   let { organization, onPick, embedded=false }: {
@@ -98,9 +99,15 @@
               <p class="media-source">{categories.find(item=>item.value===asset.source)?.label??'Δημοσιευμένο'}</p>
               <h3>{asset.label}</h3>
               <div class="published-media-actions">
-                {#if onPick}<button type="button" class="media-select"
-                  onclick={()=>{if(asset.organization_id===organization)onPick?.(asset);}}>Χρήση εικόνας</button>{/if}
-                <button type="button" onclick={()=>void copyUrl(asset)}>Αντιγραφή URL</button>
+                <RecordActions label={'Ενέργειες εικόνας: '+asset.label} context={[organization,asset.id,asset.url,!!onPick].join(':')}>
+                  {#snippet primary()}
+                    {#if onPick}<button type="button" class="media-select"
+                      onclick={()=>{if(asset.organization_id===organization)onPick?.(asset);}}>Χρήση εικόνας</button>{/if}
+                  {/snippet}
+                  {#snippet more()}
+                    <button type="button" onclick={()=>void copyUrl(asset)}>Αντιγραφή URL</button>
+                  {/snippet}
+                </RecordActions>
               </div>
             </div>
           </article>

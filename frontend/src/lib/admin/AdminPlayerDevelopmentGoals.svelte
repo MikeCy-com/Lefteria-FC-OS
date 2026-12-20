@@ -1,5 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import GoalFamilySharing from './GoalFamilySharing.svelte';
   import {buildPlayerDevelopmentTimeline,type DevelopmentTimelineEvent} from './player-development-timeline.ts';
 
@@ -305,14 +307,24 @@
         {/if}
       </details>
       {#if goal.status!=='archived'&&!readOnly}
-        <button type="button" class="admin-secondary" disabled={saving}
-          onclick={()=>editing===goal.id?editing=null:edit(goal)}>
-          {editing===goal.id?'Ακύρωση':'Ενημέρωση προόδου'}
-        </button>
+        <RecordActions label={'Ενέργειες στόχου: '+goal.title} context={JSON.stringify([actorId,owner,playerId,goal.id,goal.version,goal.status,readOnly])}>
+          {#snippet primary()}
+            {#if editing!==goal.id}
+              <IconAction action="edit" label="Ενημέρωση προόδου" type="button" class="admin-secondary" disabled={saving} onclick={()=>editing===goal.id?editing=null:edit(goal)}/>
+            {/if}
+          {/snippet}
+          {#snippet more()}
+            {#if owner==='lefteria_fc_academy'}
+              <button type="button" class="admin-secondary" aria-expanded={sharingGoal===goal.id} disabled={saving}
+                onclick={()=>sharingGoal=sharingGoal===goal.id?null:goal.id}>Κοινοποίηση στόχου</button>
+            {/if}
+          {/snippet}
+        </RecordActions>
+        {#if editing===goal.id}
+          <button type="button" class="admin-secondary" disabled={saving} onclick={()=>editing===goal.id?editing=null:edit(goal)}>Ακύρωση</button>
+        {/if}
       {/if}
       {#if owner==='lefteria_fc_academy'&&!readOnly&&goal.status!=='archived'}
-        <button type="button" class="admin-secondary" aria-expanded={sharingGoal===goal.id} disabled={saving}
-          onclick={()=>sharingGoal=sharingGoal===goal.id?null:goal.id}>Κοινοποίηση στόχου</button>
         {#if sharingGoal===goal.id}
           {#key JSON.stringify([owner,actorId,playerId,goal.id,goal.version])}
             <GoalFamilySharing {goal} {playerId} {onExpired} {onRevoked} onRefresh={()=>refresh++}/>

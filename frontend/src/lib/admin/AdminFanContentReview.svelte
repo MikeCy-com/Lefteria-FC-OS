@@ -3,6 +3,7 @@
   import type {AdminAuthController} from './controller.ts';
   import {readFanSocialPage,readFanSocialPost,readFanSocialComment,fanSocialId,type FanSocialPost,type FanSocialComment} from '../mobile/fan-social.ts';
   import AdminFanContentMedia from './AdminFanContentMedia.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   let {auth}:{auth:AdminAuthController}=$props();
   const base='/api/admin/social/fan-content';
   const states={pending:'Σε έλεγχο',published:'Δημοσιευμένες',rejected:'Απορριφθείσες'} as const;
@@ -44,12 +45,28 @@
   <div class="review-grid">{#each rows as post(post.id+':'+post.revision)}<article><header><h3>{post.author.display_name}</h3><span>{post.author.handle?'@'+post.author.handle:'Φίλαθλος'} · {new Date(post.changed_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})}</span></header>
     {#if post.body}<p class="post-body">{post.body}</p>{/if}{#if post.images.length||post.video}<AdminFanContentMedia {post} onDenied={denied}/>{/if}
     <p class="audience">Κοινό: {post.audience==='public'?'Όλη η κοινότητα':post.audience==='followers'?'Ακόλουθοι':post.audience==='friends'?'Αμοιβαίες συνδέσεις':'Μόνο δημιουργός'} · Έκδοση {post.revision}</p>
-    <div class="actions">{#if post.state==='pending'}<button class="approve" disabled={!!busy||!!post.video&&post.video.state!=='ready'} onclick={()=>void review(post,true)}>Έγκριση δημοσίευσης</button>{/if}{#if post.state!=='rejected'}<button disabled={!!busy} onclick={()=>void review(post,false)}>{post.state==='published'?'Αφαίρεση από τη ροή':'Απόρριψη'}</button>{:else}<p>Ο δημιουργός χρειάζεται να υποβάλει ξανά την ανάρτηση για νέο έλεγχο.</p>{/if}</div>
+    <div class="actions">
+      {#if post.state!=='rejected'}
+        <RecordActions label={'Ενέργειες ανάρτησης: '+post.author.display_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc',post.id,post.revision,post.state].join(':')} disabled={!!busy}>
+          {#snippet more()}
+            {#if post.state==='pending'}<button class="approve" disabled={!!busy||!!post.video&&post.video.state!=='ready'} onclick={()=>void review(post,true)}>Έγκριση δημοσίευσης</button>{/if}
+            <button disabled={!!busy} onclick={()=>void review(post,false)}>{post.state==='published'?'Αφαίρεση από τη ροή':'Απόρριψη'}</button>
+          {/snippet}
+        </RecordActions>
+      {:else}<p>Ο δημιουργός χρειάζεται να υποβάλει ξανά την ανάρτηση για νέο έλεγχο.</p>{/if}
+    </div>
   </article>{/each}</div>
   <div class="pagination">{#if offset>0}<button disabled={loading||!!busy} onclick={()=>void load(Math.max(0,offset-20))}>Προηγούμενες</button>{/if}{#if next!==null}<button disabled={loading||!!busy} onclick={()=>next!==null&&void load(next)}>Επόμενες</button>{/if}</div>
   <section class="comment-review"><header><h2>Σχόλια κοινότητας</h2><p>Η έγκριση σχολίου δεν αλλάζει το κοινό της ανάρτησης.</p></header><nav aria-label="Κατάσταση σχολίων"><button aria-pressed={commentState==='pending'} disabled={!!busy||commentsLoading} onclick={()=>{commentState='pending';void loadComments();}}>Σε έλεγχο</button><button aria-pressed={commentState==='approved'} disabled={!!busy||commentsLoading} onclick={()=>{commentState='approved';void loadComments();}}>Εγκεκριμένα</button><button disabled={!!busy||commentsLoading} onclick={()=>void loadComments(commentOffset)}>Ανανέωση σχολίων</button></nav>
     {#if commentsLoading}<p role="status">Φόρτωση σχολίων…</p>{:else if !comments.length}<p>Δεν υπάρχουν σχόλια σε αυτή την κατάσταση.</p>{/if}
-    {#each comments as comment(comment.id)}<article><h3>{comment.author_name}</h3><p class="post-body">{comment.body}</p><small>Ανάρτηση {comment.post_id}{comment.parent_id?' · Απάντηση σε σχόλιο':''}</small><div class="actions">{#if comment.state==='pending'}<button class="approve" disabled={!!busy} onclick={()=>void reviewComment(comment,true)}>Έγκριση σχολίου</button>{/if}<button disabled={!!busy} onclick={()=>void reviewComment(comment,false)}>Αφαίρεση</button></div></article>{/each}
+    {#each comments as comment(comment.id)}<article><h3>{comment.author_name}</h3><p class="post-body">{comment.body}</p><small>Ανάρτηση {comment.post_id}{comment.parent_id?' · Απάντηση σε σχόλιο':''}</small><div class="actions">
+      <RecordActions label={'Ενέργειες σχολίου: '+comment.author_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc',comment.post_id,comment.id,comment.state].join(':')} disabled={!!busy}>
+        {#snippet more()}
+          {#if comment.state==='pending'}<button class="approve" disabled={!!busy} onclick={()=>void reviewComment(comment,true)}>Έγκριση σχολίου</button>{/if}
+          <button disabled={!!busy} onclick={()=>void reviewComment(comment,false)}>Αφαίρεση</button>
+        {/snippet}
+      </RecordActions>
+    </div></article>{/each}
     <div class="pagination">{#if commentOffset>0}<button disabled={commentsLoading||!!busy} onclick={()=>void loadComments(Math.max(0,commentOffset-20))}>Προηγούμενα σχόλια</button>{/if}{#if commentNext!==null}<button disabled={commentsLoading||!!busy} onclick={()=>commentNext!==null&&void loadComments(commentNext)}>Επόμενα σχόλια</button>{/if}</div>
   </section>
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../../public/RecordActions.svelte';
   import {onMount} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
@@ -290,10 +291,12 @@
                   <small>{ROLE_NAMES[conv.partner_role]} · {conv.is_initiator?'Αναμονή αποδοχής':'Νέα αίτηση συνομιλίας'}</small>
                 </div>
                 {#if !conv.is_initiator}
-                  <div class="decisions">
+                  <RecordActions label={'Συνομιλία: '+conv.partner_name} context={`${actorId}:${role}:${conv.id}:${conv.status}:${conv.is_initiator}`}>
+                    {#snippet more()}
                     <button type="button" class="gold" disabled={busy} onclick={()=>void respond(conv,true)}>Αποδοχή</button>
                     <button type="button" class="outline" disabled={busy} onclick={()=>void respond(conv,false)}>Απόρριψη</button>
-                  </div>
+                    {/snippet}
+                  </RecordActions>
                 {/if}
               {/if}
             </div>
@@ -404,7 +407,6 @@
   .conversation-target strong{color:white;font-size:14px;font-weight:500;overflow-wrap:anywhere}
   .conversation-target small{color:var(--lf-muted);font-size:11px;margin-top:4px}
   .conversation-target:focus-visible{outline:2px solid var(--lf-gold)}
-  .decisions{display:flex;gap:8px}.decisions .gold{margin:0}
   .older{width:100%;margin:8px 0}
   .messages li.deleted{opacity:.7}
   .read-action{margin-top:8px;font-size:12px;text-align:left}.read-confirmed{display:block;margin-top:7px;color:var(--lf-gold-light);font-size:12px}

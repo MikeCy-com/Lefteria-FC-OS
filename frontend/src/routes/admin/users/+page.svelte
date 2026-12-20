@@ -1,5 +1,6 @@
 <script lang="ts">
   import {getContext,untrack} from 'svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
   import {page as routePage} from '$app/state';
@@ -397,15 +398,28 @@
                     <div class="access-status">
                       <span>{account.active?'Ενεργός':'Ανενεργός'}</span>
                       {#if account.invitation_pending}<span>Εκκρεμεί πρόσκληση</span>{/if}
+                      <RecordActions label={'Ενέργειες λογαριασμού: '+(account.name||'Χωρίς εμφανιζόμενο όνομα')} context={JSON.stringify([$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id),account.id,account.role,account.active,account.invitation_pending])}>
+                        {#snippet more()}
+                          {#if permitted&&$auth.session}
+                          {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                            <button type="button" class="admin-secondary access-status-button"
+                              data-testid="admin-account-status-toggle"
+                              disabled={resetBusy||!!statusPending||!!rolePending||loading}
+                              onclick={()=>void setAccountActive(account)}>
+                              {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
+                            </button>
+                            <button type="button" class="admin-secondary access-status-button" data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
+                          {/if}
+                          {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
+                            {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
+                              <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
+                            {/each}
+                          {/if}
+                          {/if}
+                        {/snippet}
+                      </RecordActions>
                       {#if account.role!=='super_admin' && !account.invitation_pending &&
                         account.id!==$auth.session.user.id}
-                        <button type="button" class="admin-secondary access-status-button"
-                          data-testid="admin-account-status-toggle"
-                          disabled={resetBusy||!!statusPending||!!rolePending||loading}
-                          onclick={()=>void setAccountActive(account)}>
-                          {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
-                        </button>
-                        <button type="button" class="admin-secondary access-status-button" data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
                         <div class="access-role-controls">
                           <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
                           <select id={'change-role-'+account.id}
@@ -435,11 +449,6 @@
                         <span>{organizationName(org)}</span>
                       {/each}
                       {#if !account.organizations.length}<span>Χωρίς οργανισμό</span>{/if}
-                      {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
-                        {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
-                          <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
-                        {/each}
-                      {/if}
                     </div>
                   </li>
                 {/each}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getContext, onMount } from 'svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -378,7 +379,11 @@
                     </small>
                   {/if}
                   {#if trustedLink(payment.checkout_url) && payment.status === 'ready'}
-                    <a href={payment.checkout_url} target="_blank" rel="noreferrer noopener">Δοκιμαστικός σύνδεσμος</a>
+                    <RecordActions label={'Ενέργειες πληρωμής: '+payment.purpose} context={JSON.stringify([$auth.session?.user.id,owner,payment.id,payment.status,$auth.session?.user.permissions])}>
+                      {#snippet more()}
+                        <a href={payment.checkout_url} target="_blank" rel="noreferrer noopener">Δοκιμαστικός σύνδεσμος</a>
+                      {/snippet}
+                    </RecordActions>
                   {/if}
                 </li>
               {/each}
