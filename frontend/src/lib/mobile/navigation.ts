@@ -10,7 +10,7 @@ export const TAB_NAMES = {
   profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Ενότητες συλλόγου',
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
-  teams: 'Ομάδες', squad: 'Ρόστερ', reports: 'Αναφορές', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
+  teams: 'Ομάδες', squad: 'Ρόστερ', reports: 'Αναφορές', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'Εκπαίδευση', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
   standings: 'Βαθμολογία', predict: 'Προβλέψεις', potm: 'Παίκτης του μήνα',
   academy:'Ακαδημία', events:'Εκδηλώσεις', about:'Ο σύλλογος', contact:'Επικοινωνία'
 } as const;
@@ -21,7 +21,6 @@ export type MobileTab = keyof typeof TAB_NAMES;
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'parent' && tab === 'financials') return 'Πληρωμές';
-  if (role === 'player' && tab === 'traininghub') return 'HUB';
   if (role === 'player' && tab === 'hub') return 'Εκπαίδευση παίκτη';
   if (role === 'fan' && tab === 'hub') return 'Εκπαίδευση & συνδρομές';
   if (role === 'player' && tab === 'team') return 'Ομάδα';
@@ -171,7 +170,7 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // borrow another role's tab. A header destination is selected only when the
 // active role explicitly includes it in primary navigation (the player profile).
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
-  fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
+  fan: {team:'matches', fixtures:'matches', standings:'matches', potm:'gamehub', predict:'gamehub'},
   player: {hub:'traininghub'},
   parent: {children:'home', hub:'home'},
   coach: {announcements:'chat'},

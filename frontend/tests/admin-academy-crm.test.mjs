@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 
 const read=(file)=>readFileSync(new URL('../../'+file,import.meta.url),'utf8');
 const api=read('backend/src/LefteriaFc.Api/Crm/AcademyLeadAdminEndpoints.cs');
@@ -52,7 +53,22 @@ test('private admin route validates server results and does not expose leads to 
   assert.match(page,/X-Lefteria-Admin/);
   assert.doesNotMatch(page,/@html|innerHTML|localStorage\./);
   assert.match(catalog,/href: '\/admin\/leads'/);
-  assert.match(frame,/href="\/admin\/leads"/);
+  const actor=(role,permissions,organizations)=>({id:'fixture',username:'fixture',name:'Fixture',role,permissions,
+    organizations:organizations.map(id=>({id,name:id}))});
+  const destination=user=>workspaceDirectoryFor(user).flatMap(area=>area.links
+    .filter(link=>link.id==='leads').map(link=>({area:area.id,href:link.href})));
+  for(const role of ['manager','super_admin'])
+    assert.deepEqual(destination(actor(role,['marketing:read'],['lefteria_fc_academy'])),
+      [{area:'marketing',href:'/admin/leads'}]);
+  for(const user of [actor('manager',[],['lefteria_fc_academy']),
+    actor('manager',['marketing:read'],['lefteria_fc']),actor('manager',['marketing:read'],[]),
+    actor('marketing',['marketing:read'],['lefteria_fc_academy']),actor('coach',['*:*'],['lefteria_fc_academy'])])
+    assert.deepEqual(destination(user),[],'Marketing grouping does not grant access to Academy leads');
+  assert.match(frame,/workspaceDirectoryFor\(user\)/);
+  assert.match(frame,/workspaceAreas\.filter\(item=>\[[^\]]*'marketing'[^\]]*\]\.includes\(item\.id\)\)/);
+  assert.match(frame,/data-workspace-domain=\{domain\.id\}/);
+  assert.match(frame,/\{#each domain\.links as link,index \(link\.id\)\}/);
+  assert.match(frame,/href=\{link\.href\}/);
   assert.match(program,/app\.MapAcademyLeadAdmin\(\)/);
 });
 

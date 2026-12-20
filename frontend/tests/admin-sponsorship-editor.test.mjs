@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {adminSectionsFor} from '../src/lib/admin/module-catalog.ts';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const actor=(permissions,organizations=['lefteria_fc'],role='editor')=>({
   id:'fixture',username:'fixture',name:'Fixture',role,permissions,
@@ -16,9 +17,18 @@ test('sponsor admin navigation uses the exact current sponsor capability and org
   assert.ok(!listing(actor(['sponsors:read'],[])).some(item=>item.id==='sponsors'));
   assert.equal(listing(actor(['sponsors:read'],['lefteria_fc_academy']))
     .find(item=>item.id==='sponsors')?.status,'live');
+  const destination=user=>workspaceDirectoryFor(user).flatMap(area=>area.links
+    .filter(link=>link.id==='sponsors').map(link=>({area:area.id,href:link.href})));
+  for(const owner of ['lefteria_fc','lefteria_fc_academy'])
+    assert.deepEqual(destination(actor(['sponsors:read'],[owner])),[{area:'marketing',href:'/admin/sponsors'}]);
+  for(const user of [actor(['gallery:read']),actor(['news:read']),actor(['sponsors:read'],[]),actor(['sponsors:write'])])
+    assert.deepEqual(destination(user),[],'Sponsors remain gated by the current read grant and owner');
   const frame=read('frontend/src/lib/admin/AdminFrame.svelte');
-  assert.match(frame,/liveIds\.has\('sponsors'\)/);
-  assert.match(frame,/href="\/admin\/sponsors"/);
+  assert.match(frame,/workspaceDirectoryFor\(user\)/);
+  assert.match(frame,/workspaceAreas\.filter\(item=>\[[^\]]*'marketing'[^\]]*\]\.includes\(item\.id\)\)/);
+  assert.match(frame,/data-workspace-domain=\{domain\.id\}/);
+  assert.match(frame,/\{#each domain\.links as link,index \(link\.id\)\}/);
+  assert.match(frame,/href=\{link\.href\}/);
 });
 test('admin Svelte screen is real, scope-controlled and distinguishes draft vs approved state',()=>{
   const page=read('frontend/src/routes/admin/sponsors/+page.svelte');

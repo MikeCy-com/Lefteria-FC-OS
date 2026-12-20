@@ -25,7 +25,7 @@ test('role and tab labels retain the Greek source navigation contract', () => {
   assert.equal(tabNameFor('squad', 'coach'), 'Καθοδήγηση');
   assert.equal(tabNameFor('squad', 'management'), 'Ρόστερ');
   assert.equal(tabNameFor('squad'), 'Ρόστερ');
-  assert.equal(tabNameFor('traininghub', 'player'), 'HUB');
+  assert.equal(tabNameFor('traininghub', 'player'), 'Training Hub');
   assert.equal(tabNameFor('hub', 'player'), 'Εκπαίδευση παίκτη');
   assert.equal(tabNameFor('hub', 'fan'), 'Εκπαίδευση & συνδρομές');
   assert.equal(tabNameFor('team', 'player'), 'Ομάδα');
@@ -36,7 +36,7 @@ test('role and tab labels retain the Greek source navigation contract', () => {
 test('player primary tabs follow Home Schedule Hub Team Profile while other roles retain their order', () => {
   assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
   assert.deepEqual(primaryTabs('player'), ['home', 'calendar', 'traininghub', 'team', 'profile']);
-  assert.deepEqual(primaryTabs('player').map(tab => tabNameFor(tab, 'player')), ['Αρχική', 'Πρόγραμμα', 'HUB', 'Ομάδα', 'Προφίλ']);
+  assert.deepEqual(primaryTabs('player').map(tab => tabNameFor(tab, 'player')), ['Αρχική', 'Πρόγραμμα', 'Training Hub', 'Ομάδα', 'Προφίλ']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'announcements', 'chat', 'financials']);
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
@@ -218,7 +218,7 @@ test('contextual destinations highlight only their own role-specific parent sect
   assert.equal(contextualBottomTabFor('children', 'coach'), null);
   assert.equal(contextualBottomTabFor('announcements', 'fan'), null);
   assert.equal(contextualBottomTabFor('hub', 'fan'), null);
-  assert.equal(contextualBottomTabFor('traininghub','fan'),'gamehub');
+  assert.equal(contextualBottomTabFor('traininghub','fan'),null,'Football School is an education destination, not a game');
   assert.equal(contextualBottomTabFor('traininghub','player'),'traininghub');
   assert.equal(contextualBottomTabFor('hub','player'),'traininghub');
   assert.equal(contextualBottomTabFor('shop','player'),null);

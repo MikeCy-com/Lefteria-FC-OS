@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 const home=read('lib/admin/AdminWorkspace.svelte');
@@ -25,10 +26,13 @@ test('overview contains verified metrics, not duplicate admin navigation and cre
 test('authorized admin links and creation controls remain in their actual modules',()=>{
   for(const [name,source] of Object.entries({frame,settings,groups,territories,users}))
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100,name);
+  const authorized=workspaceDirectoryFor({id:'synthetic',username:'synthetic',name:'Synthetic',role:'super_admin',permissions:['*:*'],
+    organizations:['lefteria_fc','lefteria_fc_academy'].map(id=>({id,name:id}))}).flatMap(area=>area.links);
+  assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
   for(const href of ['/admin/groups','/admin/territories','/admin/news',
     '/admin/website-pages','/admin/academy-office','/admin/finance','/admin/pos',
     '/admin/leads','/admin/hub','/admin/communications','/admin/settings'])
-    assert.ok(frame.includes('href="'+href+'"')||(['/admin/groups','/admin/territories'].includes(href)&&['lefteria_fc','lefteria_fc_academy'].every(owner=>frame.includes('href="'+href+'?organization_id='+owner+'"'))),href);
+    assert.ok(frame.includes('href="'+href+'"')||authorized.some(link=>link.href===href)||(['/admin/groups','/admin/territories'].includes(href)&&['lefteria_fc','lefteria_fc_academy'].every(owner=>frame.includes('href="'+href+'?organization_id='+owner+'"'))),href);
   assert.match(groups,/data-testid="admin-group-create-form"/);
   assert.match(territories,/id="create-city"/);
   assert.match(territories,/id="create-location"/);

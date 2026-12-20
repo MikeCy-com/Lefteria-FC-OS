@@ -2,7 +2,7 @@ import type { MobileRole, MobileTab } from '../mobile/navigation.ts';
 
 export const ONBOARDING_VERSION = '2026.11.08.1';
 // Admin walkthrough revisions must not erase parents'/players' saved mobile progress.
-export const ADMIN_ONBOARDING_VERSION = '2026.11.15.1';
+export const ADMIN_ONBOARDING_VERSION = '2026.11.15.2';
 
 export type WalkthroughStep = {
   id: string;
@@ -129,9 +129,14 @@ export function adminGuide(user:AdminIdentity):WalkthroughStep[] {
   if(has('shop:read'))
     result.push(adminStep('pos','Κατάλογος POS','Δες τις κατηγορίες και τα προϊόντα. Δεν υπάρχει ενεργό checkout.',
       '/admin/pos'));
-  if(has('news:read'))
+  if(organizations.length && has('news:read'))
     result.push(adminStep('news','Δημόσια νέα ιστοσελίδας','Διάκρινε τη δημόσια ιστοσελίδα από τις ιδιωτικές ανακοινώσεις της εφαρμογής.',
       '/admin/news'));
+  if(user.role==='coach' && has('training:read_assigned') &&
+    organizations.some(o=>o.id==='lefteria_fc_academy'))
+    result.push(adminStep('assigned','Ανατεθειμένα τμήματα & προπονήσεις',
+      'Δες το πρόγραμμα και τις προπονήσεις των τμημάτων Ακαδημίας που σου έχουν ανατεθεί.',
+      '/admin/schedule'));
   if(['coach','assistant_coach'].includes(user.role) && result.length<=2)
     result.push(adminStep('assigned','Ομάδες που σου έχουν ανατεθεί',
       'Η προβολή προπονητή θα ενεργοποιηθεί μετά την εφαρμογή της πολιτικής πρόσβασης στα τμήματα.',

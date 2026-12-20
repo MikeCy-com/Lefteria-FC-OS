@@ -24,5 +24,15 @@ test('contact inbox is an actual owner-scoped super-admin view with verified wri
  assert.match(source,/row.organization_id===scope/);
  assert.match(source,/expected_archived:row.archived/);
  assert.match(source,/\.updated!==true/);
- assert.match(read('routes/admin/communications/+page.svelte'),/<WebsiteContactInbox\s*\/>/);
+ const marketing=read('routes/admin/marketing/contact-inbox/+page.svelte');
+ assert.ok(compile(marketing,{filename:'marketing/contact-inbox/+page.svelte',generate:'server'}).js.code.length>100);
+ assert.match(marketing,/role==='super_admin'/);
+ assert.match(marketing,/org.id==='lefteria_fc'\|\|org.id==='lefteria_fc_academy'/);
+ assert.match(marketing,/\{#if allowed\}\s*<WebsiteContactInbox\s*\/>/);
+ assert.match(marketing,/active="website-contact"/);
+ const communications=read('routes/admin/communications/+page.svelte');
+ assert.doesNotMatch(communications,/<WebsiteContactInbox/);
+ assert.match(communications,/data-testid="website-contact-relocation"/);
+ assert.match(communications,/href="\/admin\/marketing\/contact-inbox"/);
+ assert.match(communications,/\{#if \$auth.session.user.role==='super_admin'/);
 });

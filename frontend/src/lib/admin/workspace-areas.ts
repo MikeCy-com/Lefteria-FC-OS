@@ -9,8 +9,9 @@ const overview = { title: 'Διαχείριση συλλόγου', icon: 'home' 
 const football = { title: 'Αγωνιστικό', icon: 'shield' } satisfies WorkspaceArea;
 const academy = { title: 'Ακαδημία', icon: 'academy' } satisfies WorkspaceArea;
 const crm = { title: 'Παίκτες & εγγραφές', icon: 'users' } satisfies WorkspaceArea;
-const website = { title: 'Ιστοσελίδα & περιεχόμενο', icon: 'news' } satisfies WorkspaceArea;
-const app = { title: 'Εφαρμογή & HUB', icon: 'phone' } satisfies WorkspaceArea;
+const marketing = { title: 'Marketing', icon: 'news' } satisfies WorkspaceArea;
+const education = { title: 'Σχολή Ποδοσφαίρου', icon: 'academy' } satisfies WorkspaceArea;
+const app = { title: 'Εφαρμογή & Επικοινωνία', icon: 'phone' } satisfies WorkspaceArea;
 const configuration = { title: 'Διαχείριση & ρυθμίσεις', icon: 'file' } satisfies WorkspaceArea;
 
 export const ADMIN_AREAS = {
@@ -33,17 +34,19 @@ export const ADMIN_AREAS = {
   territories: football,
   trials: football,
   'academy-office': crm,
-  campaigns: crm,
-  leads: crm,
-  referrals: crm,
-  media: website,
-  news: website,
-  pages: website,
-  sponsors: website,
+  campaigns: marketing,
+  leads: marketing,
+  referrals: marketing,
+  media: marketing,
+  news: marketing,
+  pages: marketing,
+  sponsors: marketing,
+  'website-contact': marketing,
   announcements: app,
   communications: app,
-  hub: app,
-  'hub-subscriptions': app,
+  'family-reports': app,
+  hub: education,
+  'hub-subscriptions': education,
   polls: app
 } satisfies Record<string, WorkspaceArea>;
 

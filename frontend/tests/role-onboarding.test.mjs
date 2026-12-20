@@ -59,6 +59,36 @@ test('admin walkthrough is owner-scoped and never invents publication or checkou
   assert.notEqual(ONBOARDING_VERSION,ADMIN_ONBOARDING_VERSION);
 });
 
+test('assigned Academy coach guide opens the existing schedule with its exact capability and owner',()=>{
+  const coach=(permissions,owners=['lefteria_fc_academy'],role='coach')=>({
+    role,name:'Synthetic coach',permissions,organizations:owners.map(id=>({id,name:id}))
+  });
+  const allowed=adminGuide(coach(['training:read_assigned']));
+  const assigned=allowed.find(entry=>entry.id==='assigned');
+  assert.equal(assigned?.state,'ready');
+  assert.equal(assigned?.destination,'/admin/schedule');
+  assert.equal(allowed.filter(entry=>entry.id==='assigned').length,1);
+  assert.ok(!allowed.some(entry=>entry.id==='drafts'||entry.id==='staff'));
+  for(const denied of [
+    coach([]),coach(['training:read']),coach(['academy:read_assigned']),
+    coach(['training:read_assigned'],[]),coach(['training:read_assigned'],['lefteria_fc']),
+    coach(['training:read_assigned'],['unrelated']),coach(['training:read_assigned'],['lefteria_fc_academy'],'assistant_coach')
+  ])assert.ok(!adminGuide(denied).some(entry=>entry.destination==='/admin/schedule'));
+});
+
+test('news guide needs a current known organization grant as well as read permission',()=>{
+  const editor=(owners,permissions=['news:read'])=>({
+    role:'editor',name:'Synthetic editor',permissions,organizations:owners.map(id=>({id,name:id}))
+  });
+  for(const owner of ['lefteria_fc','lefteria_fc_academy']){
+    const news=adminGuide(editor([owner])).find(entry=>entry.id==='news');
+    assert.equal(news?.state,'ready');
+    assert.equal(news?.destination,'/admin/news');
+  }
+  for(const denied of [editor([]),editor(['unrelated']),editor(['lefteria_fc'],[]),editor(['lefteria_fc'],['news:write'])])
+    assert.ok(!adminGuide(denied).some(entry=>entry.destination==='/admin/news'));
+});
+
 test('mobile onboarding is integrated with real current-role profile, and web onboarding is separate',()=>{
   const app=source('../src/routes/app/[...path]/+page.svelte');
   const profile=source('../src/lib/mobile/components/MobileProfile.svelte');
