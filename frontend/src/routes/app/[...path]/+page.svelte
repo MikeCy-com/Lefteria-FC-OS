@@ -802,13 +802,6 @@
               <button type="button" class="primary" onclick={()=>void openTab('predict')}>Αγώνες και προβλέψεις</button>
             </article>
             <article class="app-surface">
-              <MobileIcon name="grid" size={27}/>
-              <h2>Training Hub</h2>
-              <p>Ασκήσεις Football IQ, μαθήματα και πρόοδος για εγγεγραμμένους συνδρομητές.</p>
-              <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Άνοιγμα Training Hub</button>
-              <button type="button" class="secondary" onclick={()=>void openTab('hub')}>Συνδρομές και μαθήματα φιλάθλων</button>
-            </article>
-            <article class="app-surface">
               <MobileIcon name="users" size={27}/>
               <h2>Παίκτης του αγώνα</h2>
               <p>Άνοιξε έναν ολοκληρωμένο αγώνα της πρώτης ομάδας για να ψηφίσεις ή να δεις το αποτέλεσμα.</p>

@@ -1746,22 +1746,22 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       await sidebar.waitFor({state:'visible',timeout:20000});
       // The new sidebar is deliberately compact: only work-area headers show
       // until a user opens a permission-scoped, single-level disclosure.
-      const websiteCategory = page.getByTestId('admin-website-category');
-      await websiteCategory.waitFor({state:'visible'});
+      const marketingCategory = page.getByTestId('admin-marketing-category');
+      await marketingCategory.waitFor({state:'visible'});
       assert.equal(await page.getByTestId('admin-news-link').isVisible(),false,
-        'Collapsed website category must hide its child links');
-      await websiteCategory.click();
+        'Collapsed Marketing category must hide its child links');
+      await marketingCategory.click();
       await page.getByTestId('admin-news-link').waitFor({state:'visible'});
       assert.equal(await page.getByTestId('admin-hub-link').isVisible(),false,
         'Unselected sections should remain collapsed by default');
       await assertClubTypefaces(page, {
-        '[data-testid="admin-website-category"] > span': 'FiraSansExtraCondensed',
+        '[data-testid="admin-marketing-category"] > span': 'FiraSansExtraCondensed',
         '[data-testid="admin-news-link"]': 'FiraSansExtraCondensed'
       });
       const values = await sidebar.evaluate(nav => {
         const tool = nav.querySelector('[data-testid="admin-news-link"]');
-        const section = nav.querySelector('[data-testid="admin-website-navigation"] .admin-nav-section');
-        const category = nav.querySelector('[data-testid="admin-website-category"]');
+        const section = nav.querySelector('[data-testid="admin-marketing-navigation"] .admin-nav-section');
+        const category = nav.querySelector('[data-testid="admin-marketing-category"]');
         if (!tool || !section || !category) throw new Error('Missing authorized navigation elements');
         const linkCss = getComputedStyle(tool), navCss = getComputedStyle(nav);
         const navRect = nav.getBoundingClientRect();
@@ -2599,7 +2599,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       contentType:'application/json',body:JSON.stringify(new URL(route.request().url()).pathname==='/api/admin/auth/me'?editor:{code:'unavailable'})
     }));
     await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
-    await page.getByTestId('admin-website-category').click();
+    await page.getByTestId('admin-marketing-category').click();
     await page.getByTestId('admin-news-link').waitFor({state:'visible'});
     assert.equal(await page.getByTestId('admin-payabl-link').count(),0,'Editor must not see finance');
     assert.equal(await page.getByTestId('admin-groups-link').count(),0,'Editor must not see Academy groups without grants');

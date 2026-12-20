@@ -11,8 +11,8 @@ export interface MobileSectionGroup {
 
 const groups = [
   { id: 'team', title: 'Ομάδα & πρόγραμμα', tabs: ['calendar', 'team', 'teams', 'matches', 'fixtures', 'standings', 'squad', 'reports'] },
-  { id: 'learning', title: 'Μάθηση & εξέλιξη', tabs: ['traininghub', 'hub', 'education'] },
-  { id: 'communication', title: 'Επικοινωνία', tabs: ['chat', 'announcements', 'notifications', 'social'] },
+  { id: 'learning', title: 'Σχολή Ποδοσφαίρου', tabs: ['traininghub', 'hub', 'education'] },
+  { id: 'communication', title: 'Εφαρμογή & Επικοινωνία', tabs: ['chat', 'announcements', 'notifications', 'social'] },
   { id: 'family', title: 'Οικογένεια', tabs: ['children', 'notifications'] },
   { id: 'club', title: 'Νέα & συμμετοχή', tabs: ['news', 'events', 'gamehub', 'predict', 'potm', 'reels'] },
   { id: 'services', title: 'Υπηρεσίες μελών', tabs: ['financials', 'shop'] },
@@ -32,7 +32,7 @@ const descriptions: Partial<Record<MobileTab, string>> = {
   standings: 'Η πορεία στο πρωτάθλημα',
   squad: 'Παίκτες και καθοδήγηση',
   reports: 'Οι αναφορές της ομάδας σου',
-  traininghub: 'Μαθήματα, γήπεδο και επιτεύγματα',
+  traininghub: 'Μαθήματα, Football IQ και πρόοδος στη Σχολή Ποδοσφαίρου',
   education: 'Εκπαιδευτικό υλικό',
   chat: 'Συζητήσεις και επικοινωνία',
   announcements: 'Ενημερώσεις από τον σύλλογο',

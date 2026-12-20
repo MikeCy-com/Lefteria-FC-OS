@@ -35,9 +35,29 @@ test('coach reports can be discovered on phone; player has distinct education de
   assert.ok(tabsOf(mobileSectionGroups('coach')).includes('reports'));
   const found = filterSectionGroups(mobileSectionGroups('coach'), 'αναφορες', 'coach');
   assert.deepEqual(tabsOf(found), ['reports']);
-  assert.equal(tabNameFor('traininghub', 'player'), 'HUB');
+  assert.equal(tabNameFor('traininghub', 'player'), 'Training Hub');
   assert.equal(tabNameFor('hub', 'player'), 'Εκπαίδευση παίκτη');
   assert.notEqual(sectionLabelFor('hub', 'player'), sectionLabelFor('traininghub', 'player'));
+});
+
+test('Football School and application communication stay distinct for each authorized role', () => {
+  for (const role of roles) {
+    const groups = mobileSectionGroups(role);
+    const school = groups.find(group => group.id === 'learning');
+    const expectedSchool = ['traininghub', 'hub', 'education'].filter(tab => allowedTabs(role).includes(tab));
+    assert.deepEqual(school?.tabs ?? [], expectedSchool, role);
+    if (school) assert.equal(school.title, 'Σχολή Ποδοσφαίρου');
+    const communication = groups.find(group => group.id === 'communication');
+    assert.equal(communication?.title, 'Εφαρμογή & Επικοινωνία', role);
+    assert.ok(communication.tabs.every(tab => !expectedSchool.includes(tab)), role);
+    assert.ok(groups.every(group => !/marketing/i.test(group.title)), 'Member roles do not acquire admin controls');
+    assert.deepEqual(tabsOf(filterSectionGroups(groups, 'σχολη ποδοσφαιρου', role)), expectedSchool, role);
+  }
+  for (const role of ['fan', 'parent', 'player']) {
+    const school = mobileSectionGroups(role, 'desktop').find(group => group.id === 'learning');
+    assert.equal(school?.title, 'Σχολή Ποδοσφαίρου', role);
+    assert.ok(school.tabs.every(tab => !primaryTabs(role).includes(tab)), role);
+  }
 });
 
 test('section search handles Greek case, accents, final sigma, multiple terms and reset', () => {

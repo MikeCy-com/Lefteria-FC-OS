@@ -185,7 +185,7 @@
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab && !primaryDetail ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(guest && tab === 'more' ? 'team' : tab)} size={23} /></span>
-          <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : role === 'parent' || role === 'player' ? tabNameFor(tab,role) : TAB_NAMES[tab]}</span>
+          <span class="nav-label" class:school-label={tab === 'traininghub'}>{guest && tab === 'more' ? 'Σύλλογος' : role === 'parent' || role === 'player' ? tabNameFor(tab,role) : TAB_NAMES[tab]}</span>
         </button>
         {#if hasComposer && role === 'fan' && index === 1}
           <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
@@ -283,6 +283,7 @@
   @media(max-width:767px) {
     [data-mobile-role='player'] .bottom-items { grid-template-columns:1fr 1.35fr .8fr 1fr 1fr; }
     [data-mobile-role='player'] .bottom-items .nav-label { font-size:12px; }
+    .bottom-items .school-label { white-space:normal; line-height:1.1; }
   }
   .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:#080808; }
   .desktop-composer-label { display:none; }

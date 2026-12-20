@@ -20,7 +20,7 @@
   let previousContext:string|undefined;
   const filtered=$derived(searchWorkspaceDirectory(areas,query));
   const resultCount=$derived(filtered.reduce((count,area)=>count+area.links.length,0));
-  const icons:Record<string,PublicIconName>={crm:'users',football:'academy',website:'news',app:'phone',finance:'scale',pos:'bag',management:'lock'};
+  const icons:Record<string,PublicIconName>={crm:'users',football:'academy',marketing:'news',education:'academy',app:'phone',finance:'scale',pos:'bag',management:'lock'};
 
   function release(restore=true) {
     opened=false;
