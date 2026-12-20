@@ -2,6 +2,7 @@
  import {getContext} from 'svelte';
  import {browser} from '$app/env';
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
+ import RecordActions from '../public/RecordActions.svelte';
  type Owner='lefteria_fc'|'lefteria_fc_academy';
  type Message={id:string;organization_id:Owner;sender_name:string;sender_email:string;subject:string;message:string;received_at:string;archived:boolean};
  type Inbox={organization_id:Owner;offset:number;limit:number;total:number;items:Message[]};
@@ -73,7 +74,11 @@
    {#each data.items as row (row.id)}
     <article><header><strong>{subjects[row.subject]} · {row.sender_name}</strong><span>{row.archived?'Αρχειοθετημένο':'Ενεργό'} · {new Date(row.received_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})}</span></header>
      <p class="sender">{row.sender_email}</p><p class="message">{row.message}</p>
-     <button class="admin-secondary" disabled={busy} onclick={()=>void archive(row)}>{row.archived?'Επαναφορά':'Αρχειοθέτηση'}</button>
+     <RecordActions label={'Ενέργειες μηνύματος: '+subjects[row.subject]+' · '+row.sender_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,row.id,row.archived].join(':')} disabled={busy}>
+       {#snippet more()}
+         <button class="admin-secondary" disabled={busy} onclick={()=>void archive(row)}>{row.archived?'Επαναφορά':'Αρχειοθέτηση'}</button>
+       {/snippet}
+     </RecordActions>
     </article>
    {:else}<p>Δεν υπάρχουν μηνύματα στη σελίδα.</p>{/each}
    <div class="inbox-tools"><button class="admin-secondary" disabled={offset===0||busy} onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενη</button><button class="admin-secondary" disabled={offset+limit>=data.total||offset+limit>20000||busy} onclick={()=>offset+=limit}>Επόμενη</button></div>

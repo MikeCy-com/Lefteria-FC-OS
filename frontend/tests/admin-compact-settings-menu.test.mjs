@@ -13,11 +13,15 @@ test('all admin roles share compact one-level navigation and one account header'
   assert.match(frame,/data-testid="admin-settings-link"/);
   assert.match(frame,/data-testid="admin-first-team-navigation"/);
   assert.match(frame,/data-testid="admin-academy-navigation"/);
-  assert.match(frame,/data-testid="admin-website-navigation"/);
-  assert.match(frame,/data-testid="admin-member-app-navigation"/);
+  assert.match(frame,/const domains=\$derived\(workspaceAreas.filter\(item=>\['marketing','education','app'\].includes\(item.id\)\)\)/);
+  assert.match(frame,/marketing:'admin-marketing',education:'admin-education',app:'admin-member-app'/);
+  assert.match(frame,/\{#each domains as domain \(domain.id\)\}/);
+  assert.match(frame,/data-workspace-domain=\{domain.id\}/);
+  assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
   assert.match(frame,/data-testid="admin-crm-navigation"/);
   assert.match(frame,/data-testid="admin-commerce-navigation"/);
-  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,8);
+  assert.doesNotMatch(frame,/Εφαρμογή & HUB|Εφαρμογή & εκπαίδευση/);
+  assert.match(frame,/open=\{currentDestination\?\.area.id===domain.id\}/);
   assert.doesNotMatch(frame,/data-testid="admin-settings-submenu"/);
   assert.doesNotMatch(frame,/class="admin-nav-settings-details"/);
   assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category, \.admin-nav-home, \.admin-nav-settings-home\)/);

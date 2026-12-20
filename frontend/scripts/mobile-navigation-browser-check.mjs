@@ -89,6 +89,8 @@ async function createApp(browser, origin, viewport, role, options = {}) {
       if (endpoint === '/api/mobile/fan-community/social/feed') return send(200, { items: [], next_offset: null });
       if (endpoint === '/api/mobile/fan-community/social/advertisements')
         return send(200, { items: [], server_time: new Date().toISOString(), refresh_after_seconds: 30 });
+      if (endpoint === '/api/mobile/hub/training-enrollment')
+        return send(200, { status: 'not_started', created: false });
     }
     if (endpoint === '/api/mobile/auth/logout') return send(200, {});
     state.unhandled.push({ method: request.method(), endpoint });
@@ -200,10 +202,26 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');
       assert.equal(new Set(displayed).size, displayed.length);
       assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'Directory does not highlight an unrelated primary destination');
+      const schoolTabs = expected.filter(tab => ['traininghub', 'hub', 'education'].includes(tab));
+      const school = directory.locator('[data-directory-group="learning"]');
+      assert.equal(await school.count(), Number(schoolTabs.length > 0), 'School appears only for authorized education destinations');
+      if (schoolTabs.length) {
+        assert.equal(await school.getByRole('heading').textContent(), 'Σχολή Ποδοσφαίρου');
+        const displayedSchool = await school.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
+        assert.deepEqual(sorted(displayedSchool), sorted(schoolTabs));
+        if (viewport.width >= 1024)
+          assert.equal(await page.getByTestId('desktop-extra-nav').getByRole('heading', { name: 'Σχολή Ποδοσφαίρου', exact: true }).count(), 1);
+      }
+      assert.equal(await directory.locator('[data-directory-group="communication"]').getByRole('heading').textContent(), 'Εφαρμογή & Επικοινωνία');
       report.screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true));
       if (role === 'player') {
-        assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'HUB');
+        assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'Training Hub');
         assert.equal(await directory.getByTestId('directory-tab-hub').getAttribute('aria-label'), 'Εκπαίδευση παίκτη');
+        const label = await page.getByTestId('bottom-tab-traininghub').locator('.nav-label').evaluate(node => ({
+          text: node.textContent, width: node.clientWidth, contentWidth: node.scrollWidth, height: node.clientHeight, contentHeight: node.scrollHeight
+        }));
+        assert.equal(label.text, 'Training Hub');
+        assert.ok(label.contentWidth <= label.width + 1 && label.contentHeight <= label.height + 1, 'The full Training Hub label fits the primary navigation: ' + JSON.stringify(label));
       }
       await search.fill('no-such-navigation-section');
       await page.getByTestId('mobile-directory-empty').waitFor();
@@ -220,6 +238,13 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await directory.getByTestId('directory-tab-' + destination).click();
       await page.waitForURL(url => url.searchParams.get('tab') === destination);
       if (role !== 'fan') await page.getByTestId('calendar-empty').waitFor();
+      else {
+        const games = page.getByTestId('mobile-gamehub');
+        assert.equal(await games.getByRole('heading', { name: 'Training Hub', exact: true }).count(), 0, 'School is discovered in its education group');
+        assert.equal(await games.getByRole('button', { name: /Training Hub|Συνδρομές και μαθήματα/ }).count(), 0);
+        assert.equal(await games.getByRole('button', { name: 'Αγώνες και προβλέψεις', exact: true }).count(), 1);
+        report.screenshots.push(await capture(app, artifacts, 'fan-games-' + viewport.name, true));
+      }
       assert.equal(await page.getByTestId('bottom-tab-' + destination).getAttribute('aria-current'), 'page');
       const entry = page.locator('[data-mobile-directory]');
       await entry.focus(); await page.keyboard.press('Enter');
@@ -238,6 +263,25 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         await page.getByTestId('coach-reports-page').getByText('Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.', { exact: true }).waitFor();
         assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'A secondary page must not highlight an unrelated primary destination');
         if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-reports').getAttribute('aria-current'), 'page');
+        await page.getByTestId('mobile-header-back').click();
+        await page.waitForURL(url => url.searchParams.get('tab') === 'more');
+        assert.equal(await search.inputValue(), '');
+      }
+      if (role === 'fan') {
+        const beforeSchool = state.requests.length;
+        if (viewport.width >= 1024) await page.getByTestId('desktop-tab-traininghub').click();
+        else {
+          await search.fill('σχολή ποδοσφαίρου');
+          await directory.getByTestId('directory-tab-traininghub').click();
+        }
+        await page.waitForURL(url => url.searchParams.get('tab') === 'traininghub');
+        await page.getByTestId('training-hub-workspace').getByRole('button', { name: 'Έναρξη μάθησης', exact: true }).waitFor();
+        assert.equal(await page.getByTestId('bottom-tab-gamehub').getAttribute('aria-current'), null, 'School never highlights Games');
+        if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-traininghub').getAttribute('aria-current'), 'page');
+        assert.ok(state.requests.slice(beforeSchool).some(request => request.endpoint === '/api/mobile/hub/training-enrollment' && request.method === 'GET'));
+        assert.ok(state.requests.slice(beforeSchool).every(request => request.method === 'GET'), 'Opening School must not enroll a learner or write preferences');
+        await geometry(app);
+        report.screenshots.push(await capture(app, artifacts, 'fan-school-' + viewport.name, true));
         await page.getByTestId('mobile-header-back').click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'more');
         assert.equal(await search.inputValue(), '');

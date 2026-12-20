@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {collectPublishedMedia,collectPublishedNewsMedia,mergePublishedMedia,publishedMediaUrl} from '../src/lib/admin/published-media.ts';
 import {adminSectionsFor} from '../src/lib/admin/module-catalog.ts';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const file=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const owner='lefteria_fc',academy='lefteria_fc_academy';
 const photo=(id,organization_id,image_url)=>({id,organization_id,title:id,image_url});
@@ -46,13 +47,23 @@ test('media module, page and image picker require organization grants and leave 
   assert.ok(ids(user(['gallery:read'],[academy])).includes('media'));
   assert.ok(!ids(user(['news:read'],[academy])).includes('media'));
   assert.ok(!ids(user(['gallery:read'],[])).includes('media'));
+  const destination=actor=>workspaceDirectoryFor(actor).flatMap(area=>area.links
+    .filter(link=>link.id==='media').map(link=>({area:area.id,href:link.href})));
+  for(const organization of [owner,academy])
+    assert.deepEqual(destination(user(['gallery:read'],[organization])),[{area:'marketing',href:'/admin/media'}]);
+  for(const actor of [user(['news:read'],[academy]),user(['gallery:read'],[]),user(['gallery:write'],[academy])])
+    assert.deepEqual(destination(actor),[],'Marketing grouping does not replace the media read grant');
   const page=file('frontend/src/routes/admin/media/+page.svelte');
   const frame=file('frontend/src/lib/admin/AdminFrame.svelte');
   const editor=file('frontend/src/routes/admin/website-pages/+page.svelte');
   const browser=file('frontend/src/lib/admin/PublishedMediaBrowser.svelte');
   assert.match(page,/hasAdminPermission\(\$auth\.session\.user\.permissions,'gallery:read'\)/);
   assert.match(page,/permitted\.some\(o=>o\.id===next\)/);
-  assert.match(frame,/href="\/admin\/media"/);
+  assert.match(frame,/workspaceDirectoryFor\(user\)/);
+  assert.match(frame,/workspaceAreas\.filter\(item=>\[[^\]]*'marketing'[^\]]*\]\.includes\(item\.id\)\)/);
+  assert.match(frame,/data-workspace-domain=\{domain\.id\}/);
+  assert.match(frame,/\{#each domain\.links as link,index \(link\.id\)\}/);
+  assert.match(frame,/href=\{link\.href\}/);
   assert.match(browser,/credentials:'omit'/);
   assert.match(browser,/collectPublishedMedia\(data,owner\)/);
   assert.match(editor,/asset\.organization_id!==organization/);

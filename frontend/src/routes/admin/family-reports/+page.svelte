@@ -9,7 +9,7 @@
 </script>
 <svelte:head><title>Αναφορές προς οικογένειες | Λευτεριά FC OS</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
-  <AdminFrame user={$auth.session.user} active="evaluations" busy={$auth.busy} onLogout={()=>void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="family-reports" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="admin-record-workspace">
       <header class="admin-workspace-intro"><h1>Αναφορές προς οικογένειες</h1></header>
       {#if $auth.session.user.role==='coach' && hasAdminPermission($auth.session.user.permissions,'messages:write_assigned')}

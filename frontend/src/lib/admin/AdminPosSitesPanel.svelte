@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import RecordActions from '../public/RecordActions.svelte';
   import AdminPosRecoveryReviewPanel from './AdminPosRecoveryReviewPanel.svelte';
   import AdminPosStockReconciliationPanel from './AdminPosStockReconciliationPanel.svelte';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -519,10 +520,14 @@
           </label>
           <p class="admin-muted">Απαιτείται επιπλέον ενεργό δικαίωμα στην ίδια πόλη/τοποθεσία από τη διαχείριση προσωπικού.</p>
           <div class="pos-config-buttons">
+            <RecordActions label={'Ενέργειες χειριστή ταμείου: '+(setup.operator_accounts.find(account=>account.id===accountId)?.name??'Επιλογή προσωπικού')} context={JSON.stringify([actorId,owner,terminalId,accountId,canProvision,selectedAccount?.active])}>
+              {#snippet more()}
             <button type="button" class="admin-secondary" disabled={writing||selectedAccount?.active}
               onclick={()=>void write('operator',true)}>Εξουσιοδότηση</button>
             <button type="button" class="admin-secondary" disabled={writing||!selectedAccount?.active}
               onclick={()=>void write('operator',false)}>Ανάκληση</button>
+              {/snippet}
+            </RecordActions>
           </div>
           {#if selectedTerminal}
             <p class="admin-muted">Ενεργοί χειριστές: {selectedTerminal.operators.filter(o=>o.active).map(o=>o.name).join(', ')||'Κανένας'}</p>

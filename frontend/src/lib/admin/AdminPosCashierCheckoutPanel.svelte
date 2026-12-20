@@ -1,5 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import {cashierBasketState,filterCashierStock} from './pos-quick-basket.ts';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   type Item={product_id:string;variant_id:string;product_name:string;
@@ -255,9 +257,13 @@
     <div class="cashier-success" role="status">
       <p><strong>Απόδειξη #{complete.receipt_number}</strong></p>
       <p>Εισπραχθέν σύνολο: {euro(complete.total_cents)} · Ρέστα: {euro(complete.change_cents)}</p>
-      <a class="admin-secondary" href={'/admin/pos/receipts/'+
-        encodeURIComponent(complete.receipt_id)+'?'+
-        new URLSearchParams({organization_id:owner})}>Προβολή & εκτύπωση αποθηκευμένης απόδειξης</a>
+      <RecordActions label={'Ενέργειες απόδειξης: #'+complete.receipt_number} context={JSON.stringify([actorId,owner,registerId,shiftId,complete.receipt_id])}>
+        {#snippet primary()}
+          {#if complete}
+          <IconAction action="view" label="Προβολή & εκτύπωση αποθηκευμένης απόδειξης" class="admin-secondary" href={'/admin/pos/receipts/'+encodeURIComponent(complete.receipt_id)+'?'+new URLSearchParams({organization_id:owner})}/>
+          {/if}
+        {/snippet}
+      </RecordActions>
       <button type="button" class="admin-secondary" onclick={()=>{
         complete=null;selected={};cashAmount='';tenderFrozen=false;
       }}>Νέα πώληση</button>

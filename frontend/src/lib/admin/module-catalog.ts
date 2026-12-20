@@ -2,13 +2,14 @@ import type { WebAdminSession } from './controller.ts';
 import { hasAdminPermission } from './permissions.ts';
 import { canReadClub } from './club-controller.ts';
 import { canViewFirstTeamTrials } from './trials-access.ts';
+import { trainingHubOrganizations } from './hub-workspace-access.ts';
 
 type AdminUser = WebAdminSession['user'];
-export type AdminSectionId = 'website' | 'hub' | 'app' | 'crm' | 'pos' | 'finance' | 'football' | 'operations';
+export type AdminSectionId = 'marketing' | 'education' | 'app' | 'crm' | 'pos' | 'finance' | 'football' | 'operations';
 export interface AdminModule {
   id: string; name: string; description: string;
   status: 'live' | 'planned';
-  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
+  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/marketing/contact-inbox' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
 }
 export interface AdminSection {
   id: AdminSectionId; name: string; description: string; modules: AdminModule[];
@@ -21,18 +22,22 @@ interface Section {
   id: AdminSectionId; name: string; description: string; modules: readonly Entry[];
 }
 const catalog: readonly Section[] = [
-  { id: 'website', name: 'Ιστοσελίδα', description: 'Δημόσια παρουσία, περιεχόμενο και ταυτότητα συλλόγου.', modules: [
+  { id: 'marketing', name: 'Marketing', description: 'Ιστοσελίδα, δημόσιο περιεχόμενο, χορηγοί, καμπάνιες και αιτήματα ενδιαφέροντος.', modules: [
     { id: 'pages', name: 'Σελίδες · Visual Builder', description: 'Δημιουργία σελίδων, οπτική προεπισκόπηση, διάταξη μενού και δημοσίευση με έγκριση ανά οργανισμό.', status: 'live', href: '/admin/website-pages', scope: 'any', anyPermission: ['news:read'] },
     { id: 'news', name: 'Άρθρα & νέα', description: 'Επεξεργασία δημοσιευμένων άρθρων και ιδιωτικά πρόχειρα ανά οργανισμό. Νέα δημοσίευση και έγκριση εκκρεμούν.', status: 'live', href: '/admin/news', scope: 'any', anyPermission: ['news:read'] },
     { id: 'sponsors', name: 'Χορηγοί & συνεργάτες', description: 'Επαληθευμένες και νέες εγγραφές ανά οργανισμό, με ιδιωτικά πρόχειρα, έγκριση, ιστορικό έκδοσης και ελεγχόμενη δημοσίευση. Συμβάσεις και πληρωμές παραμένουν ανενεργές.', status: 'live', href: '/admin/sponsors', scope: 'any', anyPermission: ['sponsors:read'] },
     { id: 'media', name: 'Βιβλιοθήκη εικόνων', description: 'Πραγματικό αρχείο ήδη δημοσιευμένων εικόνων ανά οργανισμό και ασφαλής επιλογή στον Visual Builder. Μεταφορτώσεις και διαγραφές παραμένουν ανενεργές.', status: 'live', href: '/admin/media', scope: 'any', anyPermission: ['gallery:read'] },
-    { id: 'social', name: 'Social Control Centre', description: 'Επίσημοι κοινωνικοί λογαριασμοί.', status: 'planned', scope: 'any', anyPermission: ['social:write'] }
+    { id: 'social', name: 'Social Control Centre', description: 'Επίσημοι κοινωνικοί λογαριασμοί.', status: 'planned', scope: 'any', anyPermission: ['social:write'] },
+    { id: 'campaigns', name: 'Καμπάνιες · Σχεδιασμός', description: 'Ιδιωτικά σχέδια προώθησης, στόχοι, ημερομηνίες, κανάλια και προϋπολογισμός ανά οργανισμό. Χωρίς αποστολή ή χρέωση.', status: 'live', href: '/admin/campaigns', scope: 'any', anyPermission: ['marketing:read'] },
+    { id: 'leads', name: 'Ενδιαφερόμενοι Ακαδημίας', description: 'Ιδιωτικός κατάλογος αιτημάτων και ελεγχόμενη καταχώριση επικοινωνίας (χωρίς αυτόματη εγγραφή ή αποστολή).', status: 'live', href: '/admin/leads', scope: 'academy', anyPermission: ['marketing:read'] },
+    { id: 'referrals', name: 'Συστάσεις συνεργατών', description: 'Επαληθευμένη αναφορά συστάσεων Ακαδημίας ανά κατάσταση και συνεργάτη.', status: 'live', href: '/admin/referrals', scope: 'academy', anyPermission: ['marketing:read'] },
+    { id: 'website_contact', name: 'Μηνύματα ιστοσελίδας', description: 'Ιδιωτικά αιτήματα από τη δημόσια φόρμα επικοινωνίας, ανά εξουσιοδοτημένο οργανισμό.', status: 'live', href: '/admin/marketing/contact-inbox', scope: 'any', anyPermission: [] }
   ] },
-  { id: 'hub', name: 'HUB · Περιεχόμενο & συνδρομές', description: 'Ασφαλές εκπαιδευτικό περιεχόμενο για γονείς και αθλητές, με προαιρετική συνδρομή φιλάθλων και υποχρεωτική ανθρώπινη έγκριση.', modules: [
-    { id: 'hub_editorial', name: 'AI πρόχειρα & έγκριση περιεχομένου', description: 'Πραγματική λίστα, κείμενα, έλεγχος εικόνων, ανθρώπινη έγκριση και δημοσίευση. Η παραγωγή AI ενεργοποιείται ξεχωριστά μόνο σε απομονωμένη δοκιμή.', status: 'live', href: '/admin/hub', scope: 'any', anyPermission: ['news:read'] },
+  { id: 'education', name: 'Σχολή Ποδοσφαίρου', description: 'Training Hub: εκπαιδευτικό υλικό, μαθήματα, αξιολόγηση, ρυθμός παράδοσης και συνδρομές σχολής.', modules: [
+    { id: 'hub_editorial', name: 'Training Hub', description: 'Μαθήματα, εκπαιδευτικό υλικό, εγκρίσεις και διαχείριση της Σχολής Ποδοσφαίρου σύμφωνα με τον ρόλο.', status: 'live', href: '/admin/hub', scope: 'any', anyPermission: ['news:read','academy:read'] },
     { id: 'hub_subscriptions', name: 'Συνδρομές HUB φιλάθλων', description: 'Μόνο Super Admin: πραγματική συγκεντρωτική εικόνα ενεργών επαληθευμένων συνδρομών και sandbox τιμοκαταλόγου ανά οργανισμό. Χωρίς στοιχεία συνδρομητών, επαναλαμβανόμενες χρεώσεις ή μεταβολές.', status: 'live', href: '/admin/hub/subscriptions', scope: 'any', anyPermission: ['finance:read'] }
   ] },
-  { id: 'app', name: 'Εφαρμογή · Επικοινωνία', description: 'Μόνο η ιδιωτική εφαρμογή μελών: μηνύματα, ανακοινώσεις, ειδοποιήσεις και κανόνες ορατότητας. Δεν αφορά τη δημόσια ιστοσελίδα.', modules: [
+  { id: 'app', name: 'Εφαρμογή & Επικοινωνία', description: 'Επικοινωνία Ακαδημίας και Πρώτης Ομάδας με γονείς, παίκτες και μέλη: ομάδες, μηνύματα, ανακοινώσεις και ειδοποιήσεις.', modules: [
     { id: 'communications', name: 'Κέντρο επικοινωνίας εφαρμογής', description: 'Ενοποιημένη εικόνα ανακοινώσεων, ιδιωτικών συνομιλιών, ειδοποιήσεων και συνημμένων με πραγματικές καταστάσεις υλοποίησης.', status: 'live', href: '/admin/communications', scope: 'any', anyPermission: ['teams:write','academy:write'] },
     { id: 'fan_network', name: 'Κερκίδα φιλάθλων', description: 'Έλεγχος προφίλ και επικοινωνίας φιλάθλων.', status: 'live', href: '/admin/social', scope: 'first-team', anyPermission: ['users:read'] },
     { id: 'announcements', name: 'Ανακοινώσεις εφαρμογής', description: 'Πρόχειρα, εικόνες και PDF, δημοσίευση ανά ομάδα, αναγνώστες και απόσυρση από την εφαρμογή.', status: 'live', href: '/admin/announcements', scope: 'any', anyPermission: ['teams:write','academy:write'] },
@@ -41,11 +46,8 @@ const catalog: readonly Section[] = [
     { id: 'app_notifications', name: 'Ειδοποιήσεις εφαρμογής', description: 'Ειδοποιήσεις προς τρέχοντα και επιτρεπόμενα μέλη, με απόπειρες και επαναλήψεις.', status: 'planned', scope: 'any', anyPermission: ['messages:write'] },
     { id: 'app_media', name: 'Συνημμένα εφαρμογής', description: 'Προστατευμένα αρχεία και banner ανακοινώσεων. Καμία δημόσια ανάρτηση.', status: 'planned', scope: 'any', anyPermission: ['messages:write'] }
   ] },
-  { id: 'crm', name: 'CRM & επαφές', description: 'Εγγραφές, οικογένειες, εξυπηρέτηση και ενδιαφερόμενοι· διακριτά από την επικοινωνία της εφαρμογής.', modules: [
-    { id: 'leads', name: 'Ενδιαφερόμενοι Ακαδημίας', description: 'Ιδιωτικός κατάλογος αιτημάτων και ελεγχόμενη καταχώριση επικοινωνίας (χωρίς αυτόματη εγγραφή ή αποστολή).', status: 'live', href: '/admin/leads', scope: 'academy', anyPermission: ['marketing:read'] },
-    { id: 'registrations', name: 'Εγγραφές Ακαδημίας', description: 'Ενιαία λίστα ηλεκτρονικών και χειροκίνητων αιτήσεων, έλεγχος κηδεμόνων και εσωτερικές παραγγελίες. Η εγκεκριμένη αίτηση δεν προσθέτει ακόμη τον παίκτη στο ρόστερ.', status: 'live', href: '/admin/academy-office', scope: 'academy', anyPermission: ['academy:read', 'academy:read_assigned'] },
-    { id: 'referrals', name: 'Συστάσεις συνεργατών', description: 'Επαληθευμένη αναφορά συστάσεων Ακαδημίας ανά κατάσταση και συνεργάτη.', status: 'live', href: '/admin/referrals', scope: 'academy', anyPermission: ['marketing:read'] },
-    { id: 'campaigns', name: 'Καμπάνιες · Σχεδιασμός', description: 'Ιδιωτικά σχέδια προώθησης, στόχοι, ημερομηνίες, κανάλια και προϋπολογισμός ανά οργανισμό. Χωρίς αποστολή ή χρέωση.', status: 'live', href: '/admin/campaigns', scope: 'any', anyPermission: ['marketing:read'] }
+  { id: 'crm', name: 'Παίκτες & εγγραφές', description: 'Εγγραφές, φάκελοι παικτών, οικογένειες και ένταξη σε ομάδα.', modules: [
+    { id: 'registrations', name: 'Εγγραφές Ακαδημίας', description: 'Ενιαία λίστα ηλεκτρονικών και χειροκίνητων αιτήσεων, έλεγχος κηδεμόνων και εσωτερικές παραγγελίες. Η εγκεκριμένη αίτηση δεν προσθέτει ακόμη τον παίκτη στο ρόστερ.', status: 'live', href: '/admin/academy-office', scope: 'academy', anyPermission: ['academy:read', 'academy:read_assigned'] }
   ] },
   { id: 'pos', name: 'POS & κατάστημα', description: 'Σημεία πώλησης, κατάλογος και παραγγελίες.', modules: [
     { id: 'registers', name: 'Ταμεία & σημεία πώλησης', description: 'Υφιστάμενη διαχείριση σημείων πώλησης και εξουσιοδοτημένων βαρδιών στο POS. Η πρόσβαση στις ενέργειες ελέγχεται από το API.', status: 'live', href: '/admin/pos', scope: 'any', anyPermission: ['shop:read'] },
@@ -105,6 +107,8 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
       if (['payabl','charges','reports'].includes(item.id)) return ['super_admin','accountant'].includes(user.role) &&
         hasAdminPermission(user.permissions,'finance:read');
       if (item.id === 'users' || item.id === 'fan_network') return user.role === 'super_admin' && hasAdminPermission(user.permissions,'users:read');
+      if (item.id === 'website_contact') return user.role==='super_admin';
+      if (item.id === 'hub_editorial') return trainingHubOrganizations(user).length>0;
       if (item.id === 'hub_subscriptions') return user.role==='super_admin' && hasAdminPermission(user.permissions,'finance:read');
       if (item.id === 'facilities') return ['manager','super_admin'].includes(user.role) && (
         (organizations.includes('lefteria_fc') && hasAdminPermission(user.permissions,'teams:read')) ||

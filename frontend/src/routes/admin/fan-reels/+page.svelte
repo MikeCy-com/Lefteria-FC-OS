@@ -4,6 +4,8 @@
   import {goto} from '$app/navigation';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
 
@@ -116,21 +118,30 @@
           <article class="admin-panel"><h2>{row.title}</h2>
             <p>{row.published_at?(row.published_matches_draft?'Δημοσιευμένο':'Δημοσιευμένο · Υπάρχει νέο πρόχειρο'):'Πρόχειρο'}</p>
             {#if row.caption}<p>{row.caption}</p>{/if}
-            <div class="actions"><a href={row.media_url} target="_blank" rel="noopener noreferrer">Προεπισκόπηση βίντεο ↗</a>
-              {#if canEdit}<button disabled={busy} onclick={()=>edit(row)}>Επεξεργασία</button>{/if}
+            {#snippet reelMore()}
               {#if canPublish}
                 {#if !row.published_matches_draft}<button class="admin-primary" disabled={busy} onclick={()=>publication(row,true)}>Δημοσίευση</button>{/if}
                 {#if row.published_at}<button disabled={busy} onclick={()=>publication(row,false)}>Απόσυρση</button>{/if}
                 <button disabled={busy} onclick={()=>{reviewing=row;editing=null;commentOffset=0;}}>Έλεγχος σχολίων</button>
               {/if}
-            </div>
+            {/snippet}
+            <RecordActions label={'Ενέργειες: '+row.title} context={[user?.id,user?.role,user?.permissions.join(','),owner,row.id,row.revision,canEdit,canPublish].join(':')} disabled={busy} more={canPublish?reelMore:undefined}>
+              {#snippet primary()}
+                <IconAction action="view" label="Προεπισκόπηση βίντεο" aria-label={'Προεπισκόπηση βίντεο '+row.title} href={row.media_url} target="_blank" rel="noopener noreferrer"/>
+                {#if canEdit}<IconAction action="edit" label="Επεξεργασία" aria-label={'Επεξεργασία Reel '+row.title} disabled={busy} onclick={()=>edit(row)}/>{/if}
+              {/snippet}
+            </RecordActions>
             {#if reviewing?.id===row.id}
               <section aria-label="Έλεγχος σχολίων"><h3>Σχόλια</h3>
                 {#if commentsLoading}<p role="status">Φόρτωση…</p>{:else if !comments.length}<p>Δεν υπάρχουν σχόλια.</p>
                 {:else}{#each comments as comment (comment.id)}<div class="comment">
                   <small>{comment.state==='pending'?'Υπό έλεγχο':'Εγκεκριμένο'}{comment.parent_id?' · Απάντηση':''}</small><p>{comment.body}</p>
-                  <div class="actions">{#if comment.state==='pending'}<button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:true},'Το σχόλιο εγκρίθηκε.')}>Έγκριση</button>{/if}
-                  <button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:false},'Το σχόλιο αφαιρέθηκε.')}>Αφαίρεση</button></div>
+                  <RecordActions label={'Ενέργειες σχολίου: '+comment.body.slice(0,60)} context={[user?.id,user?.role,user?.permissions.join(','),owner,row.id,comment.id,comment.state,canPublish].join(':')} disabled={busy}>
+                    {#snippet more()}
+                      {#if comment.state==='pending'}<button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:true},'Το σχόλιο εγκρίθηκε.')}>Έγκριση</button>{/if}
+                      <button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:false},'Το σχόλιο αφαιρέθηκε.')}>Αφαίρεση</button>
+                    {/snippet}
+                  </RecordActions>
                 </div>{/each}{/if}
                 <div class="actions">{#if commentOffset>0}<button onclick={()=>commentOffset=Math.max(0,commentOffset-50)}>Προηγούμενα σχόλια</button>{/if}
                 {#if commentNext!==null}<button onclick={()=>commentOffset=commentNext??0}>Επόμενα σχόλια</button>{/if}
@@ -153,6 +164,6 @@
   label {display:grid;gap:5px}
   input,textarea,select,button {font:inherit;color:var(--admin-text);background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:5px;padding:9px}
   button {cursor:pointer;min-height:44px} .admin-primary{background:var(--admin-accent);color:#16130d}
-  a {color:var(--admin-accent)} .comment {border-top:1px solid var(--admin-line)}
+  .comment {border-top:1px solid var(--admin-line)}
   section{display:grid;gap:10px}textarea{resize:vertical}
 </style>

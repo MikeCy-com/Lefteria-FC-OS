@@ -8,7 +8,8 @@
   const assigned=$derived(user.organizations.filter(org=>
     org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'));
   const areas: Record<AdminRoleAction['area'], string> = {
-    academy: 'Ακαδημία', finance: 'Οικονομικά', content: 'Περιεχόμενο',
+    academy: 'Ακαδημία', finance: 'Οικονομικά', marketing: 'Marketing',
+    education: 'Σχολή Ποδοσφαίρου', app: 'Εφαρμογή & Επικοινωνία',
     team: 'Αγωνιστικό', operations: 'Λειτουργίες'
   };
 </script>

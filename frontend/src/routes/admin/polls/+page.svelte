@@ -8,6 +8,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminFieldHint from '../../../lib/admin/AdminFieldHint.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owners = $derived(($auth.session?.user.organizations ?? [])
@@ -149,9 +150,13 @@
                 <strong>{poll.question}</strong>
                 <span>{poll.is_active ? 'Ενεργή' : 'Κλειστή'} · {poll.total_votes} ψήφοι</span>
                 {#if canWrite}
-                  <button type="button" class="admin-secondary" onclick={() => void setActive(poll, !poll.is_active)}>
-                    {poll.is_active ? 'Κλείσιμο' : 'Άνοιγμα'}
-                  </button>
+                  <RecordActions label={'Ενέργειες δημοσκόπησης: '+poll.question} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,poll.id,poll.is_active,canWrite].join(':')}>
+                    {#snippet more()}
+                      <button type="button" class="admin-secondary" onclick={() => void setActive(poll, !poll.is_active)}>
+                        {poll.is_active ? 'Κλείσιμο' : 'Άνοιγμα'}
+                      </button>
+                    {/snippet}
+                  </RecordActions>
                 {/if}
               </li>
             {/each}

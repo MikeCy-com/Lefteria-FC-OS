@@ -1,5 +1,7 @@
 <script lang="ts">
   import { getContext, setContext } from 'svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -1072,8 +1074,13 @@
                     <div class="admin-audiences-count">
                       <strong>{group.active_players}</strong><span>ενεργοί παίκτες</span>
                     </div>
-                    <a class="admin-secondary" href={'/admin/groups?'+new URLSearchParams({organization_id:organization??directory.organization_id,group_id:group.id}).toString()}
-                      data-testid="admin-open-group">Άνοιγμα <span aria-hidden="true">›</span></a>
+                    <RecordActions label={'Ενέργειες ομάδας: '+group.name} context={JSON.stringify([$auth.session?.user.id,organization??directory.organization_id,group.id,$auth.session?.user.role,$auth.session?.user.permissions])}>
+                      {#snippet primary()}
+                        {#if directory}
+                        <IconAction action="view" label="Άνοιγμα" class="admin-secondary" href={'/admin/groups?'+new URLSearchParams({organization_id:organization??directory.organization_id,group_id:group.id}).toString()} data-testid="admin-open-group"/>
+                        {/if}
+                      {/snippet}
+                    </RecordActions>
                   </li>
                 {/each}
               </ul>
@@ -1177,8 +1184,6 @@
     color:var(--admin-success-ink);border-radius:5px;font-weight:750}
   .admin-audiences-list .admin-audiences-count{align-items:center;align-self:end}
   .admin-audiences-list .admin-audiences-count strong{font-size:21px}
-  .admin-audiences-list .admin-secondary{min-height:38px;padding:7px 11px;font-size:12px;
-    border-radius:7px;align-self:end}
   .admin-focused-group-header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
   .admin-focused-group-header .admin-secondary{min-height:40px}
   @media(max-width:1020px){.admin-audiences-list{grid-template-columns:repeat(2,minmax(0,1fr))}}

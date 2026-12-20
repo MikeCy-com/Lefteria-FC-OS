@@ -11,12 +11,13 @@ export function normalizeWorkspaceSearch(value:string):string {
 /** Local discovery over the already-authorized directory. No result grants access. */
 export function searchWorkspaceDirectory(areas:readonly WorkspaceArea[],query:string):WorkspaceArea[] {
   const words=normalizeWorkspaceSearch(query).split(/\s+/u).filter(Boolean);
-  const aliases:Readonly<Record<string,string>>={crm:'CRM',football:'Ποδόσφαιρο',website:'Web',app:'App HUB Training Hub',pos:'Shop κατάστημα',finance:'Finance'};
+  const aliases:Readonly<Record<string,string>>={crm:'CRM',football:'Ποδόσφαιρο',marketing:'Web website ιστοσελίδα προώθηση',education:'HUB Training Hub School εκπαίδευση μαθήματα',app:'App application επικοινωνία μελών',pos:'Shop κατάστημα',finance:'Finance'};
   const toolAliases:Readonly<Record<string,string>>={
     drills:'ασκήσεις άσκηση drills προπόνηση',assigned_groups:'τμήματα προπονήσεις πρόγραμμα πλάνα',
     'academy-players':'παίκτης αθλητές αθλητής','first-team-players':'παίκτης αθλητές αθλητής',
     'supplier-bills':'τιμολόγιο προμηθευτές έξοδα','academy-fees':'δίδακτρα χρέωση πληρωμή',
-    announcements:'ανακοίνωση',communications:'μηνύματα μήνυμα',registrations:'εγγραφή',
+    announcements:'ανακοίνωση',communications:'μηνύματα μήνυμα γονείς παίκτες ομάδες',registrations:'εγγραφή',
+    website_contact:'φόρμα αιτήματα επικοινωνία ιστοσελίδας',campaigns:'campaign προώθηση',
     staff:'προπονητής προπονητές',users:'χρήστης λογαριασμοί'
   };
   return areas.map(area=>({...area,links:area.links.filter(link=>{

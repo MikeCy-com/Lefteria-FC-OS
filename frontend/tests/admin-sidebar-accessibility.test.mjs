@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 
 const read = path=>readFileSync(new URL('../src/lib/admin/'+path,import.meta.url),'utf8');
 const css=read('admin-shell.css');
@@ -14,7 +15,8 @@ test('admin navigation distinguishes work areas and tools and permits multiline 
 
 test('native one-level category disclosures expose keyboard focus and selected-page contrast',()=>{
   assert.ok(compile(frame,{filename:'AdminFrame.svelte',generate:'server'}).js.code.length>100);
-  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,8);
+  assert.match(frame,/\{#each domains as domain \(domain.id\)\}\s*<details class="admin-nav-disclosure"/);
+  assert.match(frame,/data-workspace-domain=\{domain.id\}/);
   assert.match(frame,/<details class="admin-nav-disclosure"/);
   assert.match(frame,/<summary class="admin-nav-category"/);
   assert.match(css,/\.admin-nav-disclosure:not\(\[open\]\) > \.admin-nav-links/);
@@ -43,9 +45,14 @@ test('narrow admin navigation uses a labelled modal drawer and the shared role-s
 test('visibility remains driven only by live modules, verified roles and organizations',()=>{
   for(const check of [
     'adminSectionsFor(user)',"module.status==='live'","liveIds.has('groups')",
-    "liveIds.has('pages')","liveIds.has('news')","liveIds.has('announcements')",
-    "liveIds.has('products')","liveIds.has('sponsors')",'canViewFirstTeamTrials(user)'
+    'workspaceDirectoryFor(user)',"liveIds.has('products')",'canViewFirstTeamTrials(user)'
   ]) assert.ok(frame.includes(check),check);
+  const account={id:'fixture',username:'fixture',name:'Fixture',role:'super_admin',permissions:['*:*'],organizations:[{id:'lefteria_fc',name:'Club'},{id:'lefteria_fc_academy',name:'Academy'}]};
+  const directory=workspaceDirectoryFor(account);
+  for(const id of ['pages','news','announcements','sponsors','hub_subscriptions'])
+    assert.ok(directory.flatMap(area=>area.links).some(link=>link.id===id),id);
+  assert.deepEqual(workspaceDirectoryFor({...account,organizations:[]}),[]);
+  assert.match(read('workspace-directory.ts'),/m.status==='live'&&m.href/);
   for(const id of ['admin-news-link','admin-announcements-link','admin-payabl-link',
     'admin-groups-link','admin-territories-link','admin-hub-subscriptions-link',
     'admin-settings-link'])assert.ok(frame.includes(id),id);

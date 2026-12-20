@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import RecordActions from '../../../../../lib/public/RecordActions.svelte';
   import {page} from '$app/state';
   import {getContext} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../../lib/admin/controller.ts';
@@ -167,9 +168,15 @@
         <p class="small">Έκδοση φορολογικού κανόνα: {receipt.receipt.fiscal_policy_version}</p>
         <p class="small">Ακεραιότητα: {receipt.payload_sha256}</p>
       </article>
-      <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>
-        Εκτύπωση
-      </button>
+      <div class="no-print">
+        <RecordActions label={'Ενέργειες απόδειξης: #'+receipt.receipt_number} context={JSON.stringify([$auth.session?.user.id,owner,receipt.receipt_id,allowed])}>
+          {#snippet more()}
+            <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>
+              Εκτύπωση
+            </button>
+          {/snippet}
+        </RecordActions>
+      </div>
     {/if}
   </section>
 </AdminFrame>

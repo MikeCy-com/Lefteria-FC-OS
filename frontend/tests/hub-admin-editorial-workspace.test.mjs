@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const page=read('frontend/src/routes/admin/hub/+page.svelte');
+const access=read('frontend/src/lib/admin/hub-workspace-access.ts');
 const policy=read('frontend/src/lib/admin/hub-editorial.ts');
 const catalog=read('frontend/src/lib/admin/module-catalog.ts');
 const workspace=read('frontend/src/lib/admin/AdminWorkspace.svelte');
 test('HUB admin workspace remains session and manager-authorized',()=>{
  assert.match(page,/ADMIN_AUTH_CONTEXT/);
- assert.match(page,/hasAdminPermission\(\$auth\.session\.user\.permissions,'news:read'\)/);
- assert.match(page,/\['manager','super_admin','editor'\]/);
+ assert.match(access,/hasAdminPermission\(user\.permissions,'news:read'\)/);
+ assert.match(access,/\['manager','super_admin','editor'\]/);
+ assert.match(page,/editorialOrganizations=\$derived\(hubEditorialOrganizations\(workspaceUser\)\)/);
+ assert.match(page,/manager=\$derived\(canReadEditorial&&/);
  assert.match(page,/const manager=\$derived/);
  assert.match(page,/if\(!source\|\|!owner\|\|source\.organization_id!==owner\|\|!manager\|\|busy\)return/);
  assert.match(page,/credentials:'same-origin',cache:'no-store'/);
