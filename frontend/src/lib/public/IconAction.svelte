@@ -3,7 +3,7 @@
   import type {HTMLAnchorAttributes,HTMLButtonAttributes} from 'svelte/elements';
   import PublicIcon from './PublicIcon.svelte';
   import type {PublicIconName} from './icon-types';
-  import {placeActionSurface,actionSurfaceGeometry} from './action-surface.ts';
+  import {placeActionSurface,actionSurfaceGeometry,visualViewportBounds} from './action-surface.ts';
 
   type Action='view'|'edit'|'delete'|'more';
   type Props=Omit<HTMLButtonAttributes,'children'|'onclick'> &
@@ -41,18 +41,31 @@
   }
   $effect(()=>{
     if(!visible||!tooltip)return;
+    const focusMode=focused;
     let active=true;
     placedGeometry=undefined;
-    void tick().then(()=>{
-      if(!active||!tooltip?.isConnected)return;
+    const reveal=()=>{
+      if(!active||!tooltip?.isConnected||!control?.isConnected)return;
+      const rect=control.getBoundingClientRect(),viewport=visualViewportBounds(window);
+      // At pinch zoom, native focus can pan the viewport after the focus event.
+      // Keep the label closed until its focused control is actually in view.
+      if(focusMode&&(rect.left<viewport.left-1||rect.top<viewport.top-1||
+        rect.right>viewport.left+viewport.width+1||rect.bottom>viewport.top+viewport.height+1)){
+        tooltip.hidePopover?.();placedGeometry=undefined;return;
+      }
       // The top layer keeps the label visible inside scrolling tables and dialogs.
       tooltip.showPopover?.();position();
-    });
+    };
+    void tick().then(reveal);
     const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();dismiss();}};
     const move=(event:Event)=>{
       if(event.target instanceof Node&&tooltip?.contains(event.target))return;
-      // Focusing a zoomed control can queue scroll events after the label opens.
-      if(control&&placedGeometry!==undefined&&placedGeometry!==actionSurfaceGeometry(control))dismiss();
+      if(!active||!control)return;
+      // Keyboard focus follows native viewport panning. Pointer hover is
+      // dismissed on real movement; queued unchanged-geometry events do neither.
+      if(placedGeometry===undefined||placedGeometry!==actionSurfaceGeometry(control)){
+        if(focusMode)reveal();else if(placedGeometry!==undefined)dismiss();
+      }
     };
     document.addEventListener('keydown',escape,true);
     window.addEventListener('scroll',move,true);window.addEventListener('resize',move);
