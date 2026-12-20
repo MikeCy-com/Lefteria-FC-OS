@@ -5,9 +5,9 @@
 </script>
 <svelte:head>
   <title>ΔΟΚΙΜΑΣΤΙΚΑ | ΛΕΥΤΕΡΙΑ FC</title>
-  <meta name="description" content="Γνώρισε από κοντά τη Λευτεριά FC Academy μέσα από προπονήσεις και μάθε για τα ηλικιακά τμήματα, τους προπονητές και την καθημερινότητά μας." />
+  <meta name="description" content="Γνώρισε από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy μέσα από προπονήσεις και μάθε για τα ηλικιακά τμήματα, τους προπονητές και την καθημερινότητά μας." />
 </svelte:head>
-<PublicJourney {data} eyebrow="ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC" title="ΔΟΚΙΜΑΣΤΙΚΑ" description="Γνώρισε από κοντά τη Λευτεριά FC Academy μέσα από προπονήσεις και μάθε για τα ηλικιακά τμήματα, τους προπονητές και την καθημερινότητά μας."
+<PublicJourney {data} eyebrow="ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC" title="ΔΟΚΙΜΑΣΤΙΚΑ" description="Γνώρισε από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy μέσα από προπονήσεις και μάθε για τα ηλικιακά τμήματα, τους προπονητές και την καθημερινότητά μας."
   status="Στείλε μας μήνυμα για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε δοκιμαστική προπόνηση." primaryHref="/academy/groups" primaryLabel="ΔΕΣ ΤΑ ΤΜΗΜΑΤΑ"
   secondaryHref="/contact?organization_id=lefteria_fc_academy&topic=academy" secondaryLabel="ΕΠΙΚΟΙΝΩΝΙΑ ΜΕ ΑΚΑΔΗΜΙΑ"
   organization="lefteria_fc_academy" partnerReferral={data.partnerReferral ?? null} />
