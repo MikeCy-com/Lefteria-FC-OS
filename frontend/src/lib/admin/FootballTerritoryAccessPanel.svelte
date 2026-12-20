@@ -1,6 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
   import {scopedAccessAccounts,scopedAccessGrants} from './managed-account-access.ts';
+  import RecordActions from '../public/RecordActions.svelte';
 
   type Owner='lefteria_fc_academy'|'lefteria_fc';
   type Kind='city'|'location'|'team';
@@ -211,11 +212,15 @@
           <li>
             <span><strong>{accountName(grant.admin_account_id)}</strong>
               <small>{scopeName(grant)} · {grant.role}</small></span>
-            <button type="button" disabled={busy}
-              onclick={()=>void apply(grant,false)}
-              aria-label={'Ανάκληση δικαιώματος '+accountName(grant.admin_account_id)+' σε '+scopeName(grant)}>
-              Ανάκληση
-            </button>
+            <RecordActions label={'Ενέργειες πρόσβασης: '+accountName(grant.admin_account_id)+' · '+scopeName(grant)} context={[actorId,organization,revision,focusAccountId,grant.admin_account_id,grant.kind,grant.scope_id,grant.role].join(':')} disabled={busy}>
+              {#snippet more()}
+                <button type="button" disabled={busy}
+                  onclick={()=>void apply(grant,false)}
+                  aria-label={'Ανάκληση δικαιώματος '+accountName(grant.admin_account_id)+' σε '+scopeName(grant)}>
+                  Ανάκληση
+                </button>
+              {/snippet}
+            </RecordActions>
           </li>
         {/each}
       </ul>

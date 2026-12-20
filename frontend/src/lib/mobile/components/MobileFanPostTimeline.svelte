@@ -4,6 +4,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {FanPost} from '../fan-community-post.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import IconAction from '../../public/IconAction.svelte';
   import MobileFanPostEditor from './MobileFanPostEditor.svelte';
   import MobilePrivatePostImage from './MobilePrivatePostImage.svelte';
 
@@ -114,8 +115,8 @@
           onchange={event=>file=event.currentTarget.files?.[0]??null}/></label>
         {#if file}<button disabled={busy} onclick={()=>nextSlot&&changeImage(nextSlot,file)}>Αποθήκευση φωτογραφίας</button>{/if}
       {/if}
-      <div class="actions"><button disabled={busy} onclick={()=>{body=detail?.body??'';editing=true;}}>Επεξεργασία</button>
-      <button disabled={busy} onclick={()=>confirming=true}>Διαγραφή</button></div>
+      <div class="actions"><IconAction action="edit" label="Επεξεργασία" disabled={busy} onclick={()=>{body=detail?.body??'';editing=true;}}/>
+      <IconAction action="delete" label="Διαγραφή" disabled={busy} onclick={()=>confirming=true}/></div>
       {#if confirming}<div class="confirm"><p>Να διαγραφεί η ανάρτηση μαζί με τις φωτογραφίες της;</p>
         <button disabled={busy} onclick={remove}>Οριστική διαγραφή</button><button disabled={busy} onclick={()=>confirming=false}>Ακύρωση</button></div>{/if}
     </article>

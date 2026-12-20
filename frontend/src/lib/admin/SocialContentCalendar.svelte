@@ -4,6 +4,8 @@
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
  import {cyprusLocal,cyprusInstant} from './social-plan-time.ts';
  import SocialHeldDelivery from './SocialHeldDelivery.svelte';
+ import IconAction from '../public/IconAction.svelte';
+ import RecordActions from '../public/RecordActions.svelte';
  type Owner='lefteria_fc'|'lefteria_fc_academy';
  type Account={id:string;provider:string;display_name:string;revision:number;authorized:boolean};
  type Target={connection_id:string;connection_revision:number;caption:string};
@@ -150,7 +152,16 @@
     {#key owner+':'+plan.id+':'+plan.revision}
      <SocialHeldDelivery {owner} planId={plan.id} revision={plan.revision} archived={plan.archived} canWrite={canWrite&&!busy&&!editing}/>
     {/key}
-    {#if canWrite}<div class="toolbar"><button type="button" class="admin-secondary" disabled={busy} onclick={()=>open(plan)}>{plan.archived?'Επαναφορά / Επεξεργασία':'Επεξεργασία'}</button>{#if !plan.archived}<button type="button" class="admin-secondary" disabled={busy||editing} onclick={()=>void save(plan)}>Αρχειοθέτηση</button>{/if}</div>{/if}
+    {#if canWrite}
+      {#snippet archivePlan()}
+        {#if !plan.archived}<button type="button" class="admin-secondary" disabled={busy||editing} onclick={()=>void save(plan)}>Αρχειοθέτηση</button>{/if}
+      {/snippet}
+      <RecordActions label={'Ενέργειες: '+plan.title} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,plan.id,plan.revision,canWrite].join(':')} disabled={busy} more={plan.archived?undefined:archivePlan}>
+        {#snippet primary()}
+          <IconAction action="edit" label={plan.archived?'Επαναφορά / Επεξεργασία':'Επεξεργασία'} aria-label={(plan.archived?'Επαναφορά / Επεξεργασία ':'Επεξεργασία ')+plan.title} type="button" class="admin-secondary" disabled={busy} onclick={()=>open(plan)}/>
+        {/snippet}
+      </RecordActions>
+    {/if}
    </article>
   {:else}<p>Δεν υπάρχουν σχέδια στο επιλεγμένο διάστημα.</p>{/each}
  {/if}

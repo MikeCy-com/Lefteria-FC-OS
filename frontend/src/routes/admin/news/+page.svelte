@@ -12,6 +12,7 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminNewsEditor from '../../../lib/admin/AdminNewsEditor.svelte';
   import AdminNewsDraftWorkspace from '../../../lib/admin/AdminNewsDraftWorkspace.svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
 
   type Article = components['schemas']['PublicArticle'];
   type Result = { items: Article[]; total: number; offset: number; limit: number };
@@ -221,9 +222,9 @@
                   </div>
                   <div class="admin-news-article-actions">
                     <span class="admin-news-status">Δημοσιευμένο</span>
-                    <button type="button" class="admin-secondary"
+                    <IconAction action="view" label={canWrite?'Προβολή & επεξεργασία':'Προβολή άρθρου'} type="button" class="admin-secondary"
                       aria-label={'Προβολή και επεξεργασία άρθρου ' + item.title}
-                      onclick={() => editingId = item.id}>Προβολή {canWrite ? '& επεξεργασία' : 'άρθρου'}</button>
+                      onclick={() => editingId = item.id}/>
                   </div>
                 </li>
               {/each}
@@ -278,7 +279,6 @@
   .admin-news-article time{font-size:11px;color:var(--admin-muted)}
   .admin-news-status{flex:0 0 auto;color:var(--admin-accent);border:1px solid var(--admin-line);background:var(--admin-tint);border-radius:7px;padding:5px 8px;font-size:11px}
   .admin-news-article-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:10px}
-  .admin-news-article-actions button{min-height:40px;white-space:nowrap;font:800 13px/1.2 'Fira Sans Extra Condensed',sans-serif}
   .admin-news-state{padding:23px;color:var(--admin-muted)}
   .admin-news-pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .admin-news-pagination span{color:var(--admin-muted);font-size:12px}

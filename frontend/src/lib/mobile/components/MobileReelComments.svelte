@@ -2,6 +2,8 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {ReelComment} from '../fan-reels.ts';
+  import IconAction from '../../public/IconAction.svelte';
+  import RecordActions from '../../public/RecordActions.svelte';
   let {id,controller,onClose,onWithdrawn,onDenied,onChanged}:{id:string;controller:MobileAuthController;
     onClose:()=>void;onWithdrawn:()=>void;onDenied:(cause:unknown)=>void;onChanged:()=>void}=$props();
   let sheet:HTMLDialogElement, rows=$state<ReelComment[]>([]), next=$state<number|null>(null);
@@ -61,13 +63,14 @@
         {#if row.state==='pending'}<small>Υπό έλεγχο</small>{/if}
         {#if row.parent_id}<small>Απάντηση{#if rows.find(item=>item.id===row.parent_id)} στον χρήστη {rows.find(item=>item.id===row.parent_id)?.author_name}{/if}</small>{/if}
         <p>{row.body}</p>
-        {#if row.state==='approved'}
-          <button disabled={busy} onclick={()=>{reply=row;requestId='';}}>Απάντηση</button>
-        {/if}
+        <RecordActions label={'Σχόλιο: '+row.author_name} context={`${$controller.user?.id}:${$controller.user?.role}:${id}:${row.id}:${row.state}:${row.own}`}>
+          {#snippet primary()}{#if row.own&&remove!==row.id}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>remove=row.id}/>{/if}{/snippet}
+          {#snippet more()}{#if row.state==='approved'}<button type="button" disabled={busy} onclick={()=>{reply=row;requestId='';}}>Απάντηση</button>{/if}{/snippet}
+        </RecordActions>
         {#if row.own}
           {#if remove===row.id}<button disabled={busy} onclick={()=>erase(row.id)}>Επιβεβαίωση διαγραφής</button>
             <button disabled={busy} onclick={()=>remove=null}>Άκυρο</button>
-          {:else}<button disabled={busy} onclick={()=>remove=row.id}>Διαγραφή</button>{/if}
+          {/if}
         {/if}
       </article>
     {:else}{#if loaded}<p>Δεν υπάρχουν σχόλια.</p>{/if}{/each}

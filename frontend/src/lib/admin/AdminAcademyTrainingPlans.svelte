@@ -2,6 +2,8 @@
   import {getContext,untrack} from 'svelte';
   import AdminTrainingDrillBuilder from './AdminTrainingDrillBuilder.svelte';
   import AdminTrainingSeriesPanel from './AdminTrainingSeriesPanel.svelte';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import {browser} from '$app/env';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {validTrainingPlanPage,validTrainingPlanForm,matchingTrainingPlanWrite,matchingTrainingMetadata,emptyTrainingMetadata,
@@ -408,18 +410,29 @@
           </div>
           {#if typeof plan.delivery_complete==='boolean'}<small class="delivery-status" class:complete={plan.delivery_complete}><strong>{plan.delivery_complete?'Πλήρες πλάνο':'Ελλιπές πλάνο'}</strong><span>Παιχνίδι {plan.delivery_game_minutes??0}/20′</span></small>{/if}
           <div class="plan-actions">
-          {#if allowed&&typeof plan.delivery_drill_count==='number'}
-            <button type="button" disabled={saving||loading||previewing||!!drillTarget}
-              onclick={()=>{drillTarget=plan;drillReviewMode=false;editing=null;preview=null;submitTarget=null;reviewConfirmed=null;publishConfirmed=false;}}>
-              {deliveryEditable(plan)?'Σχεδιασμός ασκήσεων':'Προβολή ασκήσεων'} · {plan.delivery_drill_count}</button>
-          {/if}
-          {#if canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
-            <button type="button" disabled={saving||loading}
-              onclick={()=>{cancellationTarget=plan;cancellationReason='';cancellationConfirmed=false;preview=null;}}
-              data-testid="academy-native-cancel-open">Ακύρωση δημοσιευμένης</button>
+          {#if (allowed&&typeof plan.delivery_drill_count==='number')||
+            (canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled)||
+            (canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan))}
+            <RecordActions label={'Ενέργειες προπόνησης: '+plan.title} context={[actor,$auth.session?.user.role,$auth.session?.user.permissions.join(','),org,groupId,plan.id,plan.version,entry.status,allowed,canWrite,coachMode].join(':')} disabled={saving}>
+              {#snippet primary()}
+                {#if allowed&&typeof plan.delivery_drill_count==='number'}
+                  <IconAction action={deliveryEditable(plan)?'edit':'view'} label={(deliveryEditable(plan)?'Σχεδιασμός ασκήσεων':'Προβολή ασκήσεων')+' · '+plan.delivery_drill_count} aria-label={(deliveryEditable(plan)?'Σχεδιασμός ασκήσεων: ':'Προβολή ασκήσεων: ')+plan.title} type="button" disabled={saving||loading||previewing||!!drillTarget}
+                    onclick={()=>{drillTarget=plan;drillReviewMode=false;editing=null;preview=null;submitTarget=null;reviewConfirmed=null;publishConfirmed=false;}}/>
+                {/if}
+                {#if canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan)}
+                  <IconAction action="edit" label="Επεξεργασία προπόνησης" aria-label={'Επεξεργασία προπόνησης '+plan.title} type="button" disabled={saving||!!drillTarget} onclick={()=>edit(plan)}/>
+                {/if}
+              {/snippet}
+              {#snippet more()}
+                {#if canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
+                  <button type="button" disabled={saving||loading}
+                    onclick={()=>{cancellationTarget=plan;cancellationReason='';cancellationConfirmed=false;preview=null;}}
+                    data-testid="academy-native-cancel-open">Ακύρωση δημοσιευμένης</button>
+                {/if}
+              {/snippet}
+            </RecordActions>
           {/if}
           {#if canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan)}
-            <button type="button" disabled={saving||!!drillTarget} onclick={()=>edit(plan)}>Επεξεργασία</button>
             {#if coachMode}
               {#if plan.delivery_complete!==true}<small>Συμπληρώστε όλη τη διάρκεια και τουλάχιστον 20′ παιχνιδιού.</small>{/if}
               {#if plan.submitted_version!==plan.version}
@@ -431,7 +444,7 @@
               {:else}<small>Η αλλαγή του πρόχειρου απαιτεί νέα υποβολή.</small>{/if}
             {:else if !approvedIds.includes(plan.id)}
               {#if typeof plan.drill_count==='number'&&plan.drill_count>0}
-                <button type="button" disabled={saving||previewing||!!drillTarget} onclick={()=>{drillTarget=plan;drillReviewMode=true;editing=null;preview=null;reviewConfirmed=null;publishConfirmed=false;cancellationTarget=null;}}>Προαιρετικός έλεγχος περίληψης μελών</button>
+                <IconAction action="view" label="Προαιρετικός έλεγχος περίληψης μελών" aria-label={'Προαιρετικός έλεγχος περίληψης μελών: '+plan.title} type="button" disabled={saving||previewing||!!drillTarget} onclick={()=>{drillTarget=plan;drillReviewMode=true;editing=null;preview=null;reviewConfirmed=null;publishConfirmed=false;cancellationTarget=null;}}/>
               {/if}
               <label class="review-confirm"><input type="checkbox"
                 checked={reviewConfirmed===reviewKey(plan)} disabled={saving||loading||!!drillTarget}
@@ -441,8 +454,8 @@
               <button type="button" disabled={saving||loading||!!drillTarget||reviewConfirmed!==reviewKey(plan)}
                 onclick={()=>void approve(plan)}>Έγκριση προγράμματος {plan.version}</button>
             {:else}
-              <button type="button" disabled={saving||previewing||!!drillTarget}
-                onclick={()=>void inspect(plan)}>Προεπισκόπηση αποδεκτών</button>
+              <IconAction action="view" label="Προεπισκόπηση αποδεκτών" aria-label={'Προεπισκόπηση αποδεκτών: '+plan.title} type="button" disabled={saving||previewing||!!drillTarget}
+                onclick={()=>void inspect(plan)}/>
             {/if}
           {/if}
           </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import RecordActions from '../public/RecordActions.svelte';
 
   type Fee={
     id:string;player_id:string;child_name:string;fee_month:string;amount_cents:number;
@@ -519,31 +520,17 @@
               {/if}
             </div>
             <div class="fee-actions">
+              <RecordActions label={'Ενέργειες χρέωσης: '+fee.child_name+' · '+fee.fee_month.slice(0,7)} context={JSON.stringify([sessionId,owner,fee.player_id,fee.id,fee.status,fee.payment_status,fee.payment_request_id,fee.sms_status,canWrite,configured])}>
+                {#snippet more()}
               <button type="button" class="fee-pdf" disabled={downloading||fee.status==='cancelled'}
                 onclick={()=>void downloadInvoice([fee.id])}
                 data-testid="admin-download-invoice">Λήψη PDF παραστατικού</button>
-              {#if canCancelFuture(fee)}
-                {#if cancellationDraft===fee.id}
-                  <div class="fee-cancel-editor" data-testid="admin-fee-cancel-editor">
-                    <label for={'future-fee-cancel-'+fee.id}>Αιτιολογία ακύρωσης</label>
-                    <textarea id={'future-fee-cancel-'+fee.id} bind:value={cancellationReason}
-                      maxlength="240" rows="3" placeholder="Π.χ. Αποχώρηση αθλητή από την Ακαδημία"></textarea>
-                    <p>Ακυρώνει μόνο τον συγκεκριμένο μελλοντικό μήνα. Δεν διαγράφει ιστορικό και δεν επιστρέφει χρήματα.</p>
-                    <button type="button" disabled={cancelling!==null||pending||
-                        cancellationReason.trim().length<8}
-                      onclick={()=>void cancelFuture(fee)}>
-                      {cancelling===fee.id?'Ακύρωση…':'Επιβεβαίωση ακύρωσης'}
-                    </button>
-                    <button type="button" class="admin-secondary" disabled={cancelling!==null}
-                      onclick={()=>{cancellationDraft=null;cancellationReason='';}}>Επιστροφή</button>
-                  </div>
-                {:else}
+              {#if canCancelFuture(fee)&&cancellationDraft!==fee.id}
                   <button type="button" class="admin-secondary"
                     data-testid="admin-cancel-future-fee" disabled={cancelling!==null||pending}
                     onclick={()=>{cancellationDraft=fee.id;cancellationReason='';}}>
                     Ακύρωση μελλοντικής χρέωσης
                   </button>
-                {/if}
               {/if}
               {#if fee.status==='issued'&&fee.payment_request_id===null&&canWrite}
                 <button type="button" disabled={cashBusy!==null||pending}
@@ -559,17 +546,37 @@
                     onclick={()=>void sendSms(fee)}>
                     {sendingId===fee.id?'Αποστολή…':'Αποστολή συνδέσμου με Twilio SMS'}
                   </button>
-                {:else if fee.sms_status==='accepted'}
-                  <small>SMS αποδεκτό από Twilio · όχι επιβεβαιωμένη παράδοση</small>
-                {:else if fee.sms_status}
-                  <small>SMS: χρειάζεται έλεγχος πριν από επανάληψη</small>
                 {/if}
               {:else if canWrite&&configured&&fee.status==='issued'&&fee.payment_request_id===null}
                 <button type="button" disabled={pending}
                   onclick={()=>void createCheckout(fee).catch(error=>{
                     message=error instanceof Error?error.message:'Σφάλμα δημιουργίας συνδέσμου';
                   })}>Δημιουργία συνδέσμου πληρωμής</button>
-              {:else if fee.status==='issued'&&fee.payment_status==='initiating'}
+              {/if}
+                {/snippet}
+              </RecordActions>
+              {#if canCancelFuture(fee)&&cancellationDraft===fee.id}
+                <div class="fee-cancel-editor" data-testid="admin-fee-cancel-editor">
+                  <label for={'future-fee-cancel-'+fee.id}>Αιτιολογία ακύρωσης</label>
+                  <textarea id={'future-fee-cancel-'+fee.id} bind:value={cancellationReason}
+                    maxlength="240" rows="3" placeholder="Π.χ. Αποχώρηση αθλητή από την Ακαδημία"></textarea>
+                  <p>Ακυρώνει μόνο τον συγκεκριμένο μελλοντικό μήνα. Δεν διαγράφει ιστορικό και δεν επιστρέφει χρήματα.</p>
+                  <button type="button" disabled={cancelling!==null||pending||
+                      cancellationReason.trim().length<8}
+                    onclick={()=>void cancelFuture(fee)}>
+                    {cancelling===fee.id?'Ακύρωση…':'Επιβεβαίωση ακύρωσης'}
+                  </button>
+                  <button type="button" class="admin-secondary" disabled={cancelling!==null}
+                    onclick={()=>{cancellationDraft=null;cancellationReason='';}}>Επιστροφή</button>
+                </div>
+              {/if}
+              {#if fee.status==='issued'&&fee.payment_status==='ready'&&secure(fee.checkout_url)}
+                {#if fee.sms_status==='accepted'}
+                  <small>SMS αποδεκτό από Twilio · όχι επιβεβαιωμένη παράδοση</small>
+                {:else if fee.sms_status}
+                  <small>SMS: χρειάζεται έλεγχος πριν από επανάληψη</small>
+                {/if}
+              {:else if !(canWrite&&configured&&fee.status==='issued'&&fee.payment_request_id===null)&&fee.status==='issued'&&fee.payment_status==='initiating'}
                 <small>Εκκρεμεί αρχικοποίηση · ελέγξτε την συναλλαγή, όχι νέα απόπειρα</small>
               {/if}
             </div>

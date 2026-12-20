@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import RecordActions from '../public/RecordActions.svelte';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   type City={id:string;name:string;active:boolean;version:number};
   type Location={id:string;city_id:string;name:string;code:string;
@@ -303,11 +304,15 @@
           </select>
         </label>
         <p class="admin-muted">Στο σημείο: {currentAssignment?.enabled?'Ενεργό':'Μη ενεργό'}</p>
-        <button type="button" class="admin-secondary"
-          disabled={assignmentBusy||!chosenProduct||!chosenLocation}
-          onclick={()=>void assignProduct()}>
-          {currentAssignment?.enabled?'Απενεργοποίηση προϊόντος':'Ενεργοποίηση προϊόντος στο σημείο'}
-        </button>
+        <RecordActions label={'Ενέργειες προϊόντος στο σημείο: '+(chosenProduct?.name??'Επιλογή προϊόντος')} context={JSON.stringify([actorId,owner,selectedLocation,selectedProduct,currentAssignment?.version,canWrite])}>
+          {#snippet more()}
+            <button type="button" class="admin-secondary"
+              disabled={assignmentBusy||!chosenProduct||!chosenLocation}
+              onclick={()=>void assignProduct()}>
+              {currentAssignment?.enabled?'Απενεργοποίηση προϊόντος':'Ενεργοποίηση προϊόντος στο σημείο'}
+            </button>
+          {/snippet}
+        </RecordActions>
         {#if currentAssignment?.enabled&&chosenProduct}
           <form class="pos-location-form" onsubmit={e=>{e.preventDefault();void receiveStock();}}>
             <label>Παραλλαγή
