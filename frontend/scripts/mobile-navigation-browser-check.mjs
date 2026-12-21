@@ -181,12 +181,15 @@ async function assertRenderedDestination(page, role, tab) {
       getComputedStyle(node).visibility!=='hidden' && getComputedStyle(node).display!=='none';
     const meaningful=Array.from(element.querySelectorAll('h1,h2,h3,p,a,button,[role="alert"],[role="status"]'))
       .filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
-    return {text:element.innerText.trim(),meaningful:meaningful.length};
+    const fallback=element.querySelector('[data-testid="under-developments"]');
+    return {text:element.innerText.trim(),meaningful:meaningful.length,
+      unfinished:!!fallback&&visible(fallback)};
   });
   assert.ok(actual.text.length>=8&&actual.meaningful>0,
     role+'/'+tab+' mounted an empty main panel: '+JSON.stringify(actual));
-  assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found|Under Developments/i,
-    role+'/'+tab+' opened a missing or unfinished destination');
+  assert.equal(actual.unfinished,false,role+'/'+tab+' unexpectedly opened the unfinished-page fallback');
+  assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found/i,
+    role+'/'+tab+' opened a missing destination');
 }
 
 export async function verifyMobileNavigation(browser, origin, artifacts) {
