@@ -69,12 +69,19 @@
   $effect(()=>{
     if(!surface)return;
     const inspect=()=>{
-      hasMore=controls().length>0;
-      untrack(()=>close(false));
+      const available=controls();
+      hasMore=available.length>0;
+      if(!opened)return;
+      // A change to a *different* option must not interrupt the user while
+      // the currently focused action is still allowed.
+      if(!hasMore){close(true);return;}
+      const focused=document.activeElement;
+      if(focused instanceof HTMLElement&&surface?.contains(focused)&&
+         !available.includes(focused))available[0]?.focus({preventScroll:true});
     };
     inspect();
     const observer=new MutationObserver(inspect);
-    observer.observe(surface,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','aria-disabled','href','hidden']});
+    observer.observe(surface,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','aria-disabled','href','hidden','tabindex']});
     return ()=>observer.disconnect();
   });
   $effect(()=>{

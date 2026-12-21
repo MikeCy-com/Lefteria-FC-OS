@@ -313,6 +313,27 @@ export async function verifyRecordActions(browser,base,artifacts) {
             record('genuine CDP 200% page scaling keeps tooltip and overflow inside the visual viewport');
           }finally{await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});await cdp.detach();}
         }else checks.push({name:'CDP page scaling unavailable',viewport:viewport.name,status:'not applicable'});
+        // Changing an unrelated action must not dismiss a usable keyboard menu.
+        await more.click();await surface.waitFor({state:'visible'});
+        const archive=surface.getByRole('button',{name:'Αρχειοθέτηση',exact:true});
+        await surface.evaluate(element=>{
+          const button=document.createElement('button');button.type='button';
+          button.textContent='Synthetic secondary action';button.dataset.syntheticAction='true';
+          element.appendChild(button);
+        });
+        await surface.locator('[data-synthetic-action]').waitFor();
+        await archive.focus();
+        await surface.locator('[data-synthetic-action]').evaluate(button=>{button.disabled=true;});
+        assert.equal(await surface.getAttribute('data-open'),'true',
+          'Disabling an unrelated overflow option must not close the open menu');
+        assert.equal(await archive.evaluate(element=>document.activeElement===element),true,
+          'The still-enabled action must retain keyboard focus');
+        await surface.locator('[data-synthetic-action]').evaluate(button=>button.remove());
+        await archive.evaluate(button=>{button.disabled=true;});
+        await more.waitFor({state:'detached'});
+        await archive.evaluate(button=>{button.disabled=false;});
+        await more.waitFor({state:'visible'});
+        record('unrelated disable retains open keyboard menu; last disabled option closes it');
         // All-disabled overflow actions must not leave a dead-end "more" icon.
         await surface.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{node.disabled=true;}));
         await more.waitFor({state:'detached'});
