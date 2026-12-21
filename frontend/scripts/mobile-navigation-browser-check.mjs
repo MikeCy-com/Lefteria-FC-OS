@@ -178,14 +178,18 @@ async function assertRenderedDestination(page, role, tab) {
   await main.waitFor({state:'visible'});
   const actual=await main.evaluate(element=>{
     const visible=node=>node.getClientRects().length>0 &&
-      getComputedStyle(node).visibility!=='hidden' && getComputedStyle(node).display!=='none';
+      node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
     const meaningful=Array.from(element.querySelectorAll('h1,h2,h3,p,a,button,[role="alert"],[role="status"]'))
       .filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
-    const fallback=element.querySelector('[data-testid="under-developments"]');
+    const details=meaningful.filter(node=>!/^H[1-6]$/.test(node.tagName));
+    const unfinished=Array.from(element.querySelectorAll('[data-testid="under-developments"]'))
+      .some(visible);
+    const loadingOnly=details.length>0&&details.every(node=>
+      /^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??''));
     return {text:element.innerText.trim(),meaningful:meaningful.length,
-      unfinished:!!fallback&&visible(fallback)};
+      details:details.length,unfinished,loadingOnly};
   });
-  assert.ok(actual.text.length>=8&&actual.meaningful>0,
+  assert.ok(actual.text.length>=8&&actual.meaningful>0&&actual.details>0&&!actual.loadingOnly,
     role+'/'+tab+' mounted an empty main panel: '+JSON.stringify(actual));
   assert.equal(actual.unfinished,false,role+'/'+tab+' unexpectedly opened the unfinished-page fallback');
   assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found/i,

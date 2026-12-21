@@ -104,12 +104,25 @@ test('all authorized admin workspace links resolve to an existing SvelteKit page
   ];
   const checked=new Set();
   for(const actor of roles)for(const link of links(actor)){
-    const {pathname}=new URL(link.href,'https://example.test');
+    assert.ok(link.href.startsWith('/admin/')&&!link.href.startsWith('//'),
+      link.id+' must use an internal absolute admin URL');
+    const target=new URL(link.href,'https://example.test');
+    const {pathname,searchParams,hash}=target;
+    assert.equal(target.origin,'https://example.test',link.id+' points outside the current origin');
     assert.match(pathname,/^\/admin(?:\/|$)/,link.id+' must remain an internal admin destination');
-    if(checked.has(pathname))continue;
+    const allowedOrganizations=['lefteria_fc','lefteria_fc_academy'];
+    if(searchParams.has('organization_id'))
+      assert.ok(allowedOrganizations.includes(searchParams.get('organization_id')),
+        link.id+' contains an unknown organization scope');
+    const pageFile=new URL('../src/routes'+pathname+'/+page.svelte',import.meta.url);
+    assert.ok(existsSync(pageFile),link.id+' points to an unregistered admin page: '+pathname);
+    if(hash){
+      const anchor=decodeURIComponent(hash.slice(1));
+      assert.match(anchor,/^[a-z0-9][a-z0-9-]*$/i,link.id+' has an invalid fragment');
+      assert.ok(readFileSync(pageFile,'utf8').includes('id="'+anchor+'"'),
+        link.id+' points to a missing page section: '+hash);
+    }
     checked.add(pathname);
-    assert.ok(existsSync(new URL('../src/routes'+pathname+'/+page.svelte',import.meta.url)),
-      link.id+' points to an unregistered admin page: '+pathname);
   }
   assert.ok(checked.size>=20,'The route regression audit must cover the real admin directory');
 });
