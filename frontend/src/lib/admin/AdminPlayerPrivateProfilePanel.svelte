@@ -1,5 +1,7 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import {untrack,onDestroy} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import {profileEditState,mayLeaveProfile,profileRequestCurrent,confirmedProfileWrite,type ProfileEditState,type ProfileRequestScope} from './player360-edit-guard.ts';
@@ -358,8 +360,11 @@
             {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
           </button>
           {#if profile.has_portrait}
-            <button type="button" class="admin-secondary" disabled={officialEditBusy||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
-              onclick={()=>void changePortrait(true)}>Αφαίρεση φωτογραφίας</button>
+            <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
+              {#snippet primary()}
+                <IconAction action="delete" label="Αφαίρεση φωτογραφίας" type="button" class="admin-secondary" disabled={officialEditBusy||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact} onclick={()=>void changePortrait(true)}/>
+              {/snippet}
+            </RecordActions>
           {/if}
         {/if}
       </div>
@@ -368,7 +373,11 @@
           <strong>Τρέχοντα επίσημα στοιχεία ρόστερ</strong>
           <span>{profile.official_name}</span>
           {#if allowWrite&&!editingName}
-            <button type="button" class="admin-secondary" disabled={officialEditBusy||saving||uploading||savingContact||editingContact||sportingDirty} onclick={()=>{newName=profile?.official_name??'';editingName=true;error='';notice='';}}>Διόρθωση ονόματος</button>
+            <RecordActions label={'Ενέργειες ονόματος: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision])}>
+              {#snippet primary()}
+                <IconAction action="edit" label="Διόρθωση ονόματος" type="button" class="admin-secondary" disabled={officialEditBusy||saving||uploading||savingContact||editingContact||sportingDirty} onclick={()=>{newName=profile?.official_name??'';editingName=true;error='';notice='';}}/>
+              {/snippet}
+            </RecordActions>
           {/if}
           {#if allowWrite&&editingName}
             <form class="name-correction" onsubmit={event=>{event.preventDefault();void correctName();}}>
@@ -382,7 +391,11 @@
           {/if}
           <span>Αριθμός: {profile.official_number??'—'} · Θέση: {positionLabels[profile.official_position??'']??profile.official_position??'—'}</span>
           {#if allowWrite&&!editingOfficialSporting}
-            <button type="button" class="admin-secondary" disabled={saving||uploading||editingName||savingName||editingContact||savingContact||sportingDirty||savingOfficialSporting} onclick={editOfficialSporting}>Επεξεργασία θέσης & αριθμού</button>
+            <RecordActions label={'Ενέργειες αγωνιστικών στοιχείων: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision])}>
+              {#snippet primary()}
+                <IconAction action="edit" label="Επεξεργασία θέσης & αριθμού" type="button" class="admin-secondary" disabled={saving||uploading||editingName||savingName||editingContact||savingContact||sportingDirty||savingOfficialSporting} onclick={editOfficialSporting}/>
+              {/snippet}
+            </RecordActions>
           {/if}
           {#if allowWrite&&editingOfficialSporting}
             <form class="name-correction" data-testid="admin-player-official-sporting-form" onsubmit={event=>{event.preventDefault();void saveOfficialSporting();}}>
@@ -451,7 +464,11 @@
       <div class="contact-header">
         <h3>Τρέχοντα στοιχεία επικοινωνίας γονέα / κηδεμόνα</h3>
         {#if allowWrite&&!editingContact}
-          <button type="button" class="admin-secondary" disabled={officialEditBusy||saving||uploading||savingContact||editingName||savingName||sportingDirty} onclick={editContact}>Επεξεργασία επικοινωνίας</button>
+          <RecordActions label={'Ενέργειες επικοινωνίας κηδεμόνα: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,currentContact?.revision])}>
+            {#snippet primary()}
+              <IconAction action="edit" label="Επεξεργασία επικοινωνίας" type="button" class="admin-secondary" disabled={officialEditBusy||saving||uploading||savingContact||editingName||savingName||sportingDirty} onclick={editContact}/>
+            {/snippet}
+          </RecordActions>
         {/if}
       </div>
       <p class="admin-muted">Οι διορθώσεις αφορούν μόνο την επικοινωνία της Ακαδημίας. Δεν αλλάζουν την αρχική αίτηση, την ταυτοποίηση, την πρόσβαση στην εφαρμογή ή τα οικονομικά στοιχεία.</p>
@@ -511,7 +528,11 @@
           <div><dt>Ημερομηνία έγκρισης</dt><dd>{new Date(profile.registration.approved_at).toLocaleDateString('el-CY')}</dd></div>
         </dl>
         {#if allowGuardianReview}
-          <button type="button" class="admin-secondary" disabled={editingContact||savingContact} aria-expanded={showGuardianReview} onclick={()=>showGuardianReview=!showGuardianReview}>{showGuardianReview?'Κλείσιμο ελέγχου':'Έλεγχος ταυτότητας κηδεμόνα'}</button>
+          <RecordActions label={'Ενέργειες ελέγχου κηδεμόνα: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,profile.registration.id,allowGuardianReview])}>
+            {#snippet more()}
+              <button type="button" class="admin-secondary" disabled={editingContact||savingContact} aria-expanded={showGuardianReview} onclick={()=>showGuardianReview=!showGuardianReview}>{showGuardianReview?'Κλείσιμο ελέγχου':'Έλεγχος ταυτότητας κηδεμόνα'}</button>
+            {/snippet}
+          </RecordActions>
           {#if showGuardianReview}
             {#key actorId+':'+playerId+':'+profile.registration.id}
               <AcademyGuardianProofReview registrationId={profile.registration.id} guardianPhone={profile.registration.guardian_phone} expectedPlayerId={playerId}/>

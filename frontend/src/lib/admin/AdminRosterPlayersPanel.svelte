@@ -1,5 +1,7 @@
 <script lang="ts">
   import {getContext,onMount,untrack} from 'svelte';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
   import {mayLeaveProfile,player360ReturnHref,verifiedPlayer360ReturnGroup,PLAYER360_WORKSPACE_GUARDS,type Player360WorkspaceGuards,type ProfileEditState} from './player360-edit-guard.ts';
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
@@ -465,14 +467,18 @@
             </div>
             <div class="admin-player-actions">
               <span class="admin-player-team-label">{groupLabels(player)}</span>
-              {#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
-                <button type="button" class="admin-primary admin-player360-open" disabled={saving||loading||editing!==null}
-                  data-testid="admin-open-player-360"
-                  aria-expanded={selectedPlayer360===player.id}
-                  onclick={()=>{if(selectedPlayer360===player.id)closePlayer360();else{closePlayer360();selectedPlayer360=player.id;}}}>
-                  {selectedPlayer360===player.id?'Κλείσιμο φακέλου':'Player 360 · Προφίλ'} <span aria-hidden="true">›</span>
-                </button>
-              {/if}
+              <RecordActions label={'Ενέργειες αθλητή: '+player.name} context={JSON.stringify([actorId,owner,player.id,allowPrivate,allowGoalRead,allowFinance,allowAssignments,currentGroup])}>
+                {#snippet primary()}
+                  {#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+                    <IconAction action="view" label={selectedPlayer360===player.id?'Κλείσιμο φακέλου':'Player 360 · Προφίλ'} type="button" class="admin-primary admin-player360-open" disabled={saving||loading||editing!==null}
+                      data-testid="admin-open-player-360" aria-expanded={selectedPlayer360===player.id}
+                      onclick={()=>{if(selectedPlayer360===player.id)closePlayer360();else{closePlayer360();selectedPlayer360=player.id;}}}/>
+                  {/if}
+                  {#if editing!==player.id && !currentGroup && allowAssignments}
+                    <IconAction action="edit" label="Αλλαγή ανάθεσης" type="button" class="admin-secondary" disabled={saving || loading || groups.length===0} onclick={()=>startEditing(player)}/>
+                  {/if}
+                {/snippet}
+              </RecordActions>
               {#if editing===player.id}
                 <div class="admin-player-editor" data-testid="admin-player-assignment-editor">
                   {#if owner==='lefteria_fc'}
@@ -520,10 +526,7 @@
                     <button type="button" class="admin-secondary" disabled={saving} onclick={cancelEditing}>Ακύρωση</button>
                   </div>
                 </div>
-              {:else if !currentGroup && allowAssignments}
-                <button type="button" class="admin-secondary" disabled={saving || loading || groups.length===0}
-                  onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης</button>
-              {:else if allowAssignments}
+              {:else if currentGroup && allowAssignments}
                 <span class="admin-group-minimal-roster-note">Οι αναθέσεις σε περισσότερα τμήματα
                   εμφανίζονται μόνο στη λειτουργία «Εύρεση αθλητή για ανάθεση».</span>
               {/if}
@@ -583,14 +586,22 @@
                   {#if owner==='lefteria_fc_academy'&&allowAssignments&&!currentGroup&&requestedPlayerId===null&&groups.length}
                     <div class="admin-player-departure-link">
                       <strong>Αλλαγή τμήματος / μετακίνηση</strong>
-                      <button type="button" class="admin-secondary" data-testid="admin-player360-transfer" disabled={saving||loading} onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης ›</button>
+                      <RecordActions label={'Ενέργειες ανάθεσης: '+player.name} context={JSON.stringify([actorId,owner,player.id,allowAssignments,currentGroup])}>
+                        {#snippet primary()}
+                          <IconAction action="edit" label="Αλλαγή ανάθεσης ›" type="button" class="admin-secondary" data-testid="admin-player360-transfer" disabled={saving||loading} onclick={()=>startEditing(player)}/>
+                        {/snippet}
+                      </RecordActions>
                     </div>
                   {/if}
                   {#if allowFinance&&owner==='lefteria_fc_academy'}
                     <div class="admin-player-departure-link">
                       <strong>Αποχώρηση / αλλαγή κατάστασης</strong>
                       <p class="admin-muted">Ελέγξτε πρώτα το πλήρες οικονομικό ιστορικό και τις μελλοντικές χρεώσεις. Η αποχώρηση δεν εκτελείται από αυτή την οθόνη.</p>
-                      <a class="admin-secondary" data-testid="admin-player-departure-review-link" href={'/admin/finance?'+new URLSearchParams({organization_id:owner,player_id:player.id}).toString()+'#academy-departure-review'}>Οικονομικός έλεγχος αποχώρησης ›</a>
+                      <RecordActions label={'Έλεγχος αποχώρησης: '+player.name} context={JSON.stringify([actorId,owner,player.id,allowFinance])}>
+                        {#snippet more()}
+                          <a class="admin-secondary" data-testid="admin-player-departure-review-link" href={'/admin/finance?'+new URLSearchParams({organization_id:owner,player_id:player.id}).toString()+'#academy-departure-review'}>Οικονομικός έλεγχος αποχώρησης ›</a>
+                        {/snippet}
+                      </RecordActions>
                     </div>
                   {/if}
                   <details><summary>Κωδικός αναφοράς αθλητή</summary><small>{player.id}</small></details>
@@ -739,7 +750,6 @@
     .admin-player360-layout{gap:16px}
   }
   .admin-player-attendance-group{display:grid;gap:6px;max-width:420px;margin-block:12px}.admin-player-attendance-group select{min-height:44px;width:100%}
-  .admin-player360-open{min-height:44px}
   .admin-player-name-link{background:none;border:0;padding:4px 0;color:inherit;text-align:left;font:inherit;font-weight:700;cursor:pointer;overflow-wrap:anywhere;min-height:44px}
   .admin-player-name-link:hover,.admin-player-name-link:focus-visible{color:var(--admin-accent);text-decoration:underline}
   .admin-player-list>li.admin-player-focused{display:block;padding:0;border:0;background:transparent}

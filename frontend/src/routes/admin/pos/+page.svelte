@@ -1,5 +1,7 @@
 <script lang="ts">
   import { getContext, onMount } from 'svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -615,8 +617,11 @@
                       <div class="admin-pos-category-actions">
                         <span class:inactive={!category.active} class="admin-pos-state">{category.active ? 'Ενεργή' : 'Αρχειοθετημένη'}</span>
                         {#if canEdit}
-                          <button type="button" class="admin-secondary" disabled={writing}
-                            onclick={() => editCategory(category)}>Επεξεργασία</button>
+                          <RecordActions label={'Ενέργειες κατηγορίας: '+category.name} context={JSON.stringify([$auth.session?.user.id,owner,category.id,category.version,canEdit])}>
+                            {#snippet primary()}
+                              <IconAction action="edit" label="Επεξεργασία" type="button" class="admin-secondary" disabled={writing} onclick={() => editCategory(category)}/>
+                            {/snippet}
+                          </RecordActions>
                         {/if}
                       </div>
                     </li>
@@ -637,8 +642,11 @@
                         <div class="admin-pos-category-actions">
                           <span class:inactive={!product.active} class="admin-pos-state">{product.active ? 'Ενεργό' : 'Αρχειοθετημένο'}</span>
                           {#if canEdit}
-                            <button type="button" class="admin-secondary" disabled={productWriting || writing}
-                              onclick={() => editProduct(product)}>Επεξεργασία</button>
+                            <RecordActions label={'Ενέργειες προϊόντος: '+product.name} context={JSON.stringify([$auth.session?.user.id,owner,product.id,product.version,canEdit])}>
+                              {#snippet primary()}
+                                <IconAction action="edit" label="Επεξεργασία" type="button" class="admin-secondary" disabled={productWriting || writing} onclick={() => editProduct(product)}/>
+                              {/snippet}
+                            </RecordActions>
                           {/if}
                         </div>
                       </div>
@@ -694,7 +702,6 @@
   .admin-pos-checkbox input{width:20px;height:20px}
   .admin-pos-form-actions{display:flex;flex-wrap:wrap;gap:9px}
   .admin-pos-category-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-  .admin-pos-category-actions button{min-height:44px}
   .admin-pos-write-error{color:var(--admin-error-ink);margin-top:12px}
 
   .admin-pos-product-form{display:grid;gap:18px;margin-top:18px}

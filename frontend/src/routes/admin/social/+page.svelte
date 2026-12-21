@@ -7,6 +7,7 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminFanContentReview from '../../../lib/admin/AdminFanContentReview.svelte';
   import AdminFanModerationPolicy from '../../../lib/admin/AdminFanModerationPolicy.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {networkId} from '../../../lib/mobile/fan-community-network.ts';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -97,8 +98,14 @@
                   Επιβεβαίωσα την ενηλικίωση του συγκεκριμένου μέλους.</label>
                 <div class="actions"><button disabled={busy||!row.current_version||!row.age_eligible||!verified.includes(row.member_id)} onclick={()=>decide(row,'approve')}>Έγκριση</button>
                 <button disabled={busy} onclick={()=>decide(row,'decline')}>Απόρριψη</button></div>
-              {:else if filter==='suspended'}<button disabled={busy} onclick={()=>decide(row,'release')}>Άρση αναστολής</button>
-              {:else if filter==='listed'}<button disabled={busy} onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
+              {:else if filter==='suspended'||filter==='listed'}
+                <RecordActions label={'Ενέργειες προφίλ: '+row.display_name} context={[actor,user?.role,user?.permissions.join(','),'lefteria_fc',row.member_id,row.revision,filter,permitted].join(':')} disabled={busy}>
+                  {#snippet more()}
+                    {#if filter==='suspended'}<button disabled={busy} onclick={()=>decide(row,'release')}>Άρση αναστολής</button>
+                    {:else if filter==='listed'}<button disabled={busy} onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
+                  {/snippet}
+                </RecordActions>
+              {/if}
             </article>
           {/each}
           {#if !rows.length&&!error}<p>Δεν υπάρχουν προφίλ σε αυτή την κατάσταση.</p>{/if}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {snapshotDrill} from '../src/lib/admin/academy-training-drills.ts';
+import {revealRecordAction} from './record-actions-browser-helpers.mjs';
 
 // Used by the existing isolated UI audit. Fixtures never reach a real API.
 export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
@@ -126,7 +127,10 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
 
       await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
       const plans=page.getByTestId('academy-private-training-plans');
-      await plans.getByRole('button',{name:'Σχεδιασμός ασκήσεων · 2'}).waitFor();
+      const designPlan=plans.getByRole('button',{name:'Σχεδιασμός ασκήσεων: Πάσα, κίνηση και συνεργασία',exact:true});
+      await designPlan.waitFor();
+      assert.equal((await plans.locator('.plan-facts > div').filter({has:page.getByText('Ασκήσεις',{exact:true})}).locator('dd').textContent()).trim(),'2',
+        'The plan must retain its visible frozen drill count');
       const dateLayout=await plans.locator('.plan-date strong').first().evaluate(element=>{
         const range=document.createRange();range.selectNodeContents(element);
         const rectangles=[...range.getClientRects()],container=element.parentElement.getBoundingClientRect();
@@ -135,7 +139,7 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       assert.equal(dateLayout.lines,1,'session day/month must remain on one line at '+viewport.name);
       assert.ok(dateLayout.right<=dateLayout.containerRight,'session date must fit its column at '+viewport.name);
       await assertFit('plan list');await capture('plans');
-      await plans.getByRole('button',{name:'Σχεδιασμός ασκήσεων · 2'}).click();
+      await designPlan.click();
       const builder=page.getByTestId('academy-training-drill-builder'),flow=builder.locator('.sequence');
       await builder.locator('.catalogue>li').last().waitFor();
       assert.equal(await flow.locator('>li').count(),2);
@@ -175,8 +179,15 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       assert.ok(!writes.some(write=>write.path.endsWith('/publish')),'approval must not publish');
 
       role='coach';await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});await cards.nth(3).waitFor();
-      assert.equal(await page.getByRole('button',{name:'Επεξεργασία',exact:true}).count(),0);
-      assert.equal(await page.getByRole('button',{name:'Πρόταση αλλαγής',exact:true}).count(),4);
+      assert.equal(await page.locator('[data-row-action=edit]').count(),0);
+      const proposals=page.getByRole('button',{name:'Πρόταση αλλαγής',exact:true,includeHidden:true});
+      assert.equal(await proposals.count(),4);
+      const writesBeforeProposals=writes.length;
+      for(let index=0;index<4;index++){
+        await revealRecordAction(proposals.nth(index));
+        assert.equal(await proposals.nth(index).isVisible(),true);
+      }
+      assert.equal(writes.length,writesBeforeProposals,'Revealing coach proposal actions must not write');
       role='editor';const before=reads.filter(read=>read==='/api/admin/academy/drills').length;
       await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('alert').filter({hasText:'Δεν έχετε δικαίωμα πρόσβασης'}).waitFor();
       assert.equal(await cards.count(),0);assert.equal(reads.filter(read=>read==='/api/admin/academy/drills').length,before);

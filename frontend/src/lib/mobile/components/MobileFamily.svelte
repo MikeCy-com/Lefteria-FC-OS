@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../../public/RecordActions.svelte';
   import { tick, untrack } from 'svelte';
   import { childProfileHref } from '../parent-child-progress.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -252,7 +253,7 @@
           {@const active = activeStatus === 'ready' && activeDelegations?.items.some(item =>
             item.player_id === child.id && item.organization_id === child.organization_id)}
           {@const pending = linkedInvitations.find(item=>item.player_id===child.id)}
-          <article class="family-child" data-testid="family-child">
+          <article class="family-child" id={id+'-access-'+child.id} tabindex="-1" data-testid="family-child">
             <a class="child-identity" id={id+'-calendar-'+child.id} href={busy ? undefined : '/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})}
               aria-label={`Πρόγραμμα για ${child.name}`} aria-disabled={busy}
               onclick={(event)=>{ if (!busy) followLink(event,()=>onCalendar(child.id)); }} data-testid="family-child-calendar">
@@ -276,13 +277,23 @@
               {:else if !active && onCreatePermission}
                 <p>Προσθέστε το δικό του κινητό για πρόσβαση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
               {/if}
+              <RecordActions label={'Πρόσβαση παιδιού: '+child.name} context={`${id}:${child.id}:${!!active}:${!!pending}:${!!onCreatePermission}:${!!onRevokeDelegation}`}>
+                {#snippet more()}
               {#if onCreatePermission}
                 {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
-                <button type="button" id={id+'-access-'+child.id} class="family-access" disabled={busy||submitting||guardianPending}
+                <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
                   aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
                   <MobileIcon name="phone" size={15}/>{actionLabel}
                 </button>
               {/if}
+                {#if onRevokeDelegation&&active&&confirmingRevokeId!==child.id}
+                  <button type="button" class="family-cancel-start"
+                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
+                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
+                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
+                {/if}
+                {/snippet}
+              </RecordActions>
               {#if onRevokeDelegation && active}
                 {#if confirmingRevokeId === child.id}
                   <div class="family-cancel-confirm" data-testid="family-revoke-confirm">
@@ -296,11 +307,6 @@
                       </button>
                     </div>
                   </div>
-                {:else}
-                  <button type="button" class="family-cancel-start"
-                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
-                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
-                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
                 {/if}
               {/if}
             </div>
@@ -419,10 +425,12 @@
                       </button>
                     </div>
                   {:else}
-                    <button type="button" class="family-cancel-start"
+                    <RecordActions label={'Άδεια κηδεμόνα: '+(child?.name??'Παιδί')} context={`${id}:${permission.organization_id}:${permission.id}`}>
+                      {#snippet more()}                    <button type="button" class="family-cancel-start"
                       onclick={()=>confirmingGuardianId=permission.id}>
                       Διαγραφή άδειας
-                    </button>
+                    </button>{/snippet}
+                    </RecordActions>
                   {/if}
                 {/if}
               </article>
@@ -481,11 +489,13 @@
                         </div>
                       </div>
                     {:else}
-                      <button type="button" class="family-cancel-start"
+                      <RecordActions label={'Πρόσκληση: '+(child?.name??'Παιδί')} context={`${id}:${item.id}:${item.player_id}`}>
+                        {#snippet more()}                      <button type="button" class="family-cancel-start"
                         disabled={busy || !!outgoingCancellingId}
                         onclick={() => { confirmingId = item.id; }}
                         aria-label={'Ακύρωση εκκρεμούς πρόσκλησης για ' + (child?.name ?? 'παιδί')}
-                        data-testid="family-cancel-start">Ακύρωση καταχώρισης</button>
+                        data-testid="family-cancel-start">Ακύρωση καταχώρισης</button>{/snippet}
+                      </RecordActions>
                     {/if}
                   {/if}
                 </article>

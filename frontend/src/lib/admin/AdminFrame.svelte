@@ -7,6 +7,7 @@
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
   import AdminToolSearch from './AdminToolSearch.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
+  import type { PublicIconName } from '../public/icon-types.ts';
   import { canViewFirstTeamTrials } from './trials-access.ts';
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
@@ -86,6 +87,15 @@
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
   const workspaceAreas=$derived(workspaceDirectoryFor(user));
+  // These three domains share the authorized directory used by search and
+  // location breadcrumbs, on both the desktop rail and the compact drawer.
+  const domains=$derived(workspaceAreas.filter(item=>['marketing','education','app'].includes(item.id)));
+  const domainIcons:Record<string,PublicIconName>={marketing:'news',education:'academy',app:'phone'};
+  const domainTestIds:Record<string,string>={marketing:'admin-marketing',education:'admin-education',app:'admin-member-app'};
+  const linkTestIds:Record<string,string>={news:'admin-news-link',media:'admin-media-link',sponsors:'admin-sponsors-link',
+    leads:'admin-marketing-leads-link',referrals:'admin-marketing-referrals-link',campaigns:'admin-marketing-campaigns-link',
+    communications:'admin-communications-link',announcements:'admin-announcements-link',hub_editorial:'admin-hub-link',
+    hub_subscriptions:'admin-hub-subscriptions-link','family-reports':'admin-coach-family-reports-link'};
   const navigationLocation=$derived.by(()=>{
     const url=new URL(navigationHref||page.url.href);
     if(workspaceOwner&&['groups','territories'].includes(active)&&!url.searchParams.has('organization_id'))
@@ -114,11 +124,8 @@
   const canManageFirstTeamPlayers=$derived(firstTeamGroups&&user.role==='super_admin'&&hasAdminPermission(user.permissions,'teams:write'));
   const selectedOwner=$derived(workspaceOwner??user.organizations.find(org=>(org.id==='lefteria_fc'&&firstTeamGroups)||(org.id==='lefteria_fc_academy'&&academyGroups))?.id??null);
   const footballActive=$derived(['groups','territories','matches','evaluations','documents'].includes(active));
-  const area=$derived(playerView ? ADMIN_AREAS.leads : ADMIN_AREAS[active]);
+  const area=$derived(playerView ? ADMIN_AREAS['academy-office'] : ADMIN_AREAS[active]);
   const workspaceName=$derived(workspaceOwner && user.organizations.find(organization=>organization.id===workspaceOwner)?.name);
-  // The club profile is reachable from Settings. An editorial menu is shown
-  // only when it contains at least one real, authorized editorial destination.
-  const hasWebsite=$derived(liveIds.has('pages')||liveIds.has('news')||liveIds.has('media')||liveIds.has('sponsors'));
 </script>
 
 <svelte:window onkeydown={closeMenuOnEscape}/>
@@ -178,12 +185,8 @@
       <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
-      {#if user.role==='coach' && hasAdminPermission(user.permissions,'messages:write_assigned') && user.organizations.some(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')}
-        <a class="admin-nav-home" href="/admin/family-reports" aria-current={currentLink('/admin/family-reports')}
-          data-testid="admin-coach-family-reports-link"><PublicIcon name="users" size={19}/><span>Αναφορές προς οικογένειες</span></a>
-      {/if}
-      {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
-        <details class="admin-nav-disclosure" open={['academy-office','leads','referrals','campaigns'].includes(active)||(active==='groups'&&playerView)}
+      {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations')}
+        <details class="admin-nav-disclosure" open={active==='academy-office'||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
             <PublicIcon name="users" size={19}/><span>Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
@@ -202,16 +205,6 @@
             {#if liveIds.has('registrations')}
               <a class="admin-nav-section" href="/admin/academy-office"
                 aria-current={active==='academy-office'?'page':undefined}>Εγγραφές Ακαδημίας</a>
-            {/if}
-            {#if liveIds.has('leads')}
-              <a class="admin-nav-tool" href="/admin/leads" aria-current={active==='leads'?'page':undefined}
-                data-testid="admin-crm-leads-link">Ενδιαφερόμενοι Ακαδημίας</a>
-            {/if}
-            {#if liveIds.has('referrals')}
-              <a class="admin-nav-tool" href="/admin/referrals" aria-current={active==='referrals'?'page':undefined} data-testid="admin-crm-referrals-link">Συστάσεις συνεργατών</a>
-            {/if}
-            {#if liveIds.has('campaigns')}
-              <a class="admin-nav-tool" href="/admin/campaigns" aria-current={active==='campaigns'?'page':undefined} data-testid="admin-crm-campaigns-link">Καμπάνιες · Σχεδιασμός</a>
             {/if}
             {#each linksFor('crm',['archive']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} data-sveltekit-reload aria-current={active==='groups'&&archiveView?'page':undefined} data-testid={'workspace-link-'+link.id}>{link.name}</a>
@@ -281,70 +274,21 @@
         </details>
       {/if}
 
-      {#if hasWebsite}
+      {#each domains as domain (domain.id)}
         <details class="admin-nav-disclosure"
-          open={['pages','news','media','sponsors'].includes(active)}
-          data-testid="admin-website-navigation">
-          <summary class="admin-nav-category" data-testid="admin-website-category">
-            <PublicIcon name="news" size={19}/><span>Ιστοσελίδα & περιεχόμενο</span><PublicIcon name="chevron" size={13}/>
+          open={currentDestination?.area.id===domain.id}
+          data-workspace-domain={domain.id} data-testid={domainTestIds[domain.id]+'-navigation'}>
+          <summary class="admin-nav-category" data-testid={domainTestIds[domain.id]+'-category'}>
+            <PublicIcon name={domainIcons[domain.id]} size={19}/><span>{domain.name}</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
-            {#if liveIds.has('pages')}
-              <a class="admin-nav-section" href="/admin/website-pages" aria-current={active==='pages'?'page':undefined}>
-                Σελίδες & Visual Builder</a>
-            {/if}
-            {#if liveIds.has('news')}
-              <a class="admin-nav-tool" href="/admin/news" aria-current={active==='news'&&page.url.pathname!=='/admin/fan-reels'?'page':undefined}
-                data-testid="admin-news-link">Άρθρα & νέα</a>
-              <a class="admin-nav-tool" href="/admin/fan-reels" aria-current={page.url.pathname==='/admin/fan-reels'?'page':undefined}>Επίσημα Reels</a>
-            {/if}
-            {#if liveIds.has('media')}
-              <a class="admin-nav-tool" href="/admin/media" aria-current={active==='media'?'page':undefined}
-                data-testid="admin-media-link">Εικόνες & αρχεία</a>
-            {/if}
-            {#if liveIds.has('sponsors')}
-              <a class="admin-nav-tool" href="/admin/sponsors" aria-current={active==='sponsors'?'page':undefined}
-                data-testid="admin-sponsors-link">Χορηγοί & συνεργάτες</a>
-            {/if}
-            <!-- Public club identity is configured in Settings, not repeated here. -->
-          </div>
-        </details>
-      {/if}
-
-      {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications') || liveIds.has('polls')}
-        <details class="admin-nav-disclosure"
-          open={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
-          data-testid="admin-member-app-navigation">
-          <summary class="admin-nav-category" data-testid="admin-member-app-category">
-            <PublicIcon name="phone" size={19}/><span>Εφαρμογή & HUB</span><PublicIcon name="chevron" size={13}/>
-          </summary>
-          <div class="admin-nav-links">
-            {#if liveIds.has('communications')}
-              <a class="admin-nav-section" href="/admin/communications"
-                aria-current={active==='communications'?'page':undefined}
-                data-testid="admin-communications-link">Επικοινωνία</a>
-            {/if}
-            {#if liveIds.has('announcements')}
-              <a class="admin-nav-tool" href="/admin/announcements"
-                aria-current={active==='announcements'?'page':undefined}
-                data-testid="admin-announcements-link">Ανακοινώσεις</a>
-            {/if}
-            {#if liveIds.has('hub_editorial')}
-              <a class="admin-nav-tool" href="/admin/hub" aria-current={currentLink('/admin/hub')}
-                data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
-            {/if}
-            {#each linksFor('app',['hub-quizzes','polls']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
-                data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {#each domain.links as link,index (link.id)}
+              <a class={index===0?'admin-nav-section':'admin-nav-tool'} href={link.href} aria-current={currentLink(link.href)}
+                data-testid={linkTestIds[link.id]??'workspace-link-'+link.id}>{link.name}</a>
             {/each}
-            {#if liveIds.has('hub_subscriptions')}
-              <a class="admin-nav-tool" href="/admin/hub/subscriptions"
-                aria-current={active==='hub-subscriptions'?'page':undefined}
-                data-testid="admin-hub-subscriptions-link">Συνδρομές HUB</a>
-            {/if}
           </div>
         </details>
-      {/if}
+      {/each}
 
       {#if liveIds.has('payabl')}
         <details class="admin-nav-disclosure" open={active==='finance'||currentDestination?.area.id==='finance'}

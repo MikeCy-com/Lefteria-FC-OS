@@ -3,6 +3,7 @@ import {adminSectionsFor} from './module-catalog.ts';
 import {hasAdminPermission} from './permissions.ts';
 import {footballNavigationFor} from './football-navigation.ts';
 import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
+import {hubEditorialOrganizations,schoolManagementOrganizations} from './hub-workspace-access.ts';
 type User=WebAdminSession['user'];
 export type WorkspaceLink={id:string;name:string;href:string};
 export type WorkspaceArea={id:string;name:string;links:WorkspaceLink[]};
@@ -30,7 +31,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
   section('crm','Παίκτες & εγγραφές',[
     custom(football.academyGroups&&has('academy:write'),'academy-players','Παίκτες Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy&view=players'),
     custom(football.firstTeamGroups&&admin&&has('teams:write'),'first-team-players','Παίκτες Πρώτης Ομάδας','/admin/groups?organization_id=lefteria_fc&view=players'),
-    entry('registrations'),entry('leads'),entry('referrals'),entry('campaigns'),
+    entry('registrations'),
     custom(football.academyGroups&&canOpenAcademyArchive(user,'lefteria_fc_academy'),'archive','Αρχείο & επανενεργοποίηση αθλητών',academyArchiveHref)
   ]);
   section('football','Ομάδες & Ακαδημία',[
@@ -38,9 +39,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(football.academyGroups,'academy','Τμήματα Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy'),
     custom(football.firstTeamGroups,'first-team-venues','Αντίπαλοι & γήπεδα πρώτης ομάδας','/admin/territories?organization_id=lefteria_fc'),
     custom(football.academyGroups,'academy-venues','Πόλεις, τοποθεσίες & γήπεδα','/admin/territories?organization_id=lefteria_fc_academy'),
-    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills'),
-    custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
-      'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')
+    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills')
   ]);
   section('finance','Οικονομικά',[
     custom(finance,'finance-overview','Οικονομική επισκόπηση','/admin/finance#finance-overview'),
@@ -59,14 +58,18 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(shop&&manager&&has('shop:write'),'pos-shifts','Βάρδιες ταμείων','/admin/pos#pos-shifts'),
     custom(shop&&admin,'pos-stock','Απόθεμα ανά τοποθεσία','/admin/pos#pos-stock')
   ]);
-  section('website','Ιστοσελίδα & περιεχόμενο',[entry('pages'),entry('news'),
-    custom(links.has('news'),'fan-reels','Επίσημα Reels','/admin/fan-reels'),entry('media'),entry('sponsors')]);
-  section('app','Εφαρμογή & εκπαίδευση',[entry('communications'),entry('fan_network'),entry('announcements'),entry('polls'),
-    entry('hub_editorial'),
-    custom(links.has('hub_editorial')&&['manager','super_admin','editor'].includes(user.role),'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'),
+  section('marketing','Marketing',[entry('pages'),entry('news'),
+    custom(links.has('news'),'fan-reels','Επίσημα Reels','/admin/fan-reels'),entry('media'),entry('sponsors'),
+    entry('campaigns'),entry('leads'),entry('referrals'),entry('website_contact')]);
+  section('education','Σχολή Ποδοσφαίρου',[entry('hub_editorial'),
+    custom(schoolManagementOrganizations(user).length>0,'school-settings','Ρυθμίσεις σχολής & παράδοσης μαθημάτων','/admin/hub?organization_id=lefteria_fc_academy#hub-settings'),
+    custom(hubEditorialOrganizations(user).length>0,'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'),
     entry('hub_subscriptions')]);
+  section('app','Εφαρμογή & Επικοινωνία',[entry('communications'),entry('announcements'),entry('polls'),entry('fan_network'),
+    custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
+      'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')]);
   section('management','Διαχείριση & ρυθμίσεις',[entry('staff'),entry('users'),entry('club'),
     custom(admin&&user.organizations.length>0,'providers','SMS / OTP & πάροχοι','/admin/settings/providers'),entry('onboarding')]);
-  const order=['crm','football','website','app','finance','pos','management'];
+  const order=['crm','football','marketing','education','app','finance','pos','management'];
   return areas.sort((left,right)=>order.indexOf(left.id)-order.indexOf(right.id));
 }

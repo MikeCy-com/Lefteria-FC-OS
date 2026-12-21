@@ -3,6 +3,7 @@
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
+  import IconAction from '../../../../lib/public/IconAction.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -369,9 +370,9 @@
                     {:else}
                       <small>Εκκρεμεί ανεξάρτητος έλεγχος · {item.requested_at}</small>
                       {#if canReview}
-                        <button type="button" class="admin-secondary"
+                        <IconAction action="view" label="Ανεξάρτητος έλεγχος" aria-label={'Ανεξάρτητος έλεγχος: '+item.product_id+' · '+item.variant_id} type="button" class="admin-secondary"
                           onclick={()=>{reviewTarget=item.id;reviewNote='';}}
-                          data-testid="vat-review-open">Ανεξάρτητος έλεγχος</button>
+                          data-testid="vat-review-open"/>
                       {/if}
                     {/if}
                   </article>

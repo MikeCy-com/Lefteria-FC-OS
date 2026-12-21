@@ -39,6 +39,21 @@ test('search cannot expand a cashier, coach, editor or missing organization gran
   assert.deepEqual(results(workspaceDirectoryFor(user('super_admin',['*:*'],[])),''),[]);
 });
 
+test('School and application search aliases never mix the domains',()=>{
+  for(const query of ['Training Hub','HUB','School','εκπαιδευση'])
+    assert.deepEqual(searchWorkspaceDirectory(areas,query).map(area=>area.id),['education']);
+  for(const query of ['App','application'])
+    assert.deepEqual(searchWorkspaceDirectory(areas,query).map(area=>area.id),['app']);
+  assert.deepEqual(searchWorkspaceDirectory(areas,'Marketing').map(area=>area.id),['marketing']);
+  const url='/admin/hub?organization_id=lefteria_fc_academy#hub-settings';
+  assert.equal(currentWorkspaceDestination(areas,url)?.area.id,'education');
+  assert.equal(currentWorkspaceDestination(areas,url)?.link.id,'school-settings');
+  assert.equal(workspaceLinkCurrent('/admin/hub',url,areas),'location');
+  assert.equal(currentWorkspaceDestination(areas,'/admin/marketing/contact-inbox')?.area.id,'marketing');
+  assert.equal(currentWorkspaceDestination(areas,'/admin/social')?.area.id,'app');
+  assert.equal(currentWorkspaceDestination(areas,'/admin/groups?organization_id=lefteria_fc_academy&view=players')?.area.id,'crm');
+});
+
 test('a finance fragment selects exactly one destination and marks the overview as parent location',()=>{
   const url='/admin/finance#finance-supplier-bills';
   const selected=currentWorkspaceDestination(areas,url);

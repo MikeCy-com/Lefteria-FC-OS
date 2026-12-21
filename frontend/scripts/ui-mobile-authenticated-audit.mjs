@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
+import {clickRecordAction} from './record-actions-browser-helpers.mjs';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
@@ -421,7 +422,7 @@ try {
           assert.deepEqual(goalReads,['lefteria_fc_academy']);
           await lastPlayer.click();
           const beforeFeedback=privateWrites;
-          await panel.getByRole('button',{name:'Ιδιωτική ανατροφοδότηση · Ανδρέας Δοκιμή'}).click();
+          await clickRecordAction(panel.getByRole('button',{name:'Ιδιωτική ανατροφοδότηση · Ανδρέας Δοκιμή',includeHidden:true}));
           const recipient='lefteria_fc_academy:directory-10';
           await page.waitForURL(url=>url.searchParams.get('recipient')===recipient);
           const recipientSelect=page.getByLabel('Παίκτης',{exact:true});

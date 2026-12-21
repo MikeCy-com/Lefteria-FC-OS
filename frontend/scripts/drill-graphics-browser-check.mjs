@@ -368,7 +368,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.equal(await page.getByTestId('drill-3d-canvas').count(),0,'readonly preview waits for explicit3D choice');
       await editor().getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();await ready();
       await editor().getByTestId('drill-3d-canvas').click({position:{x:140,y:220}});
-      assert.equal(writes.length,1);await card.getByRole('button',{name:'Επεξεργασία',exact:true}).click();
+      assert.equal(writes.length,1);await card.locator('[data-row-action=edit]').click();
       await page.getByRole('button',{name:'Διάγραμμα & κίνηση',exact:true}).click();await ready();
       for(let i=0;i<kinds.length;i++){await select(i);assert.deepEqual(await coords(),initialPositions[i]);}
       await editor().locator('.timeline[aria-label="Βήματα κίνησης"] button').nth(1).click();
@@ -399,7 +399,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       role='manager';saved={...saved,status:'approved'};
       await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});await card.waitFor();
       assert.equal(await page.getByTestId('admin-new-drill').count(),0,'read-only manager must not receive editing controls');
-      assert.equal(await card.getByRole('button',{name:'Επεξεργασία',exact:true}).count(),0);
+      assert.equal(await card.locator('[data-row-action=edit]').count(),0);
       await card.locator('summary').click();await editor().getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();await ready();
       await editor().getByTestId('drill-3d-canvas').click({position:{x:140,y:220}});
       assert.equal(writes.length,1);assert.deepEqual(saved.coaching_content.animation,expected);

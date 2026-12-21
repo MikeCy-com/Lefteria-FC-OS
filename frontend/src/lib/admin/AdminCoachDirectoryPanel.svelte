@@ -1,5 +1,7 @@
 <script lang="ts">
   import { browser } from '$app/env';
+  import IconAction from '../public/IconAction.svelte';
+  import RecordActions from '../public/RecordActions.svelte';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   type Group={id:string;name:string;kind:'team'|'academy_group';active_players:number};
@@ -209,8 +211,18 @@
                   </div>
                 </fieldset>
               {:else}
-                <button type="button" class="admin-secondary" disabled={saving || loading || groups.length===0}
-                  onclick={()=>editCoach(coach)}>{focusGroupId?(coach.group_ids.includes(focusGroupId)?'Επεξεργασία ανάθεσης':'Προσθήκη στο τμήμα'):'Αλλαγή ανάθεσης'}</button>
+                <RecordActions label={'Ενέργειες προπονητή: '+coach.name} context={JSON.stringify([actorId,owner,coach.id,focusGroupId,coach.group_ids,revision])}>
+                  {#snippet primary()}
+                    {#if !focusGroupId||coach.group_ids.includes(focusGroupId)}
+                      <IconAction action="edit" label={focusGroupId?'Επεξεργασία ανάθεσης':'Αλλαγή ανάθεσης'} type="button" class="admin-secondary" disabled={saving || loading || groups.length===0} onclick={()=>editCoach(coach)}/>
+                    {/if}
+                  {/snippet}
+                  {#snippet more()}
+                    {#if focusGroupId&&!coach.group_ids.includes(focusGroupId)}
+                      <button type="button" class="admin-secondary" disabled={saving || loading || groups.length===0} onclick={()=>editCoach(coach)}>Προσθήκη στο τμήμα</button>
+                    {/if}
+                  {/snippet}
+                </RecordActions>
               {/if}
             </div>
           </li>

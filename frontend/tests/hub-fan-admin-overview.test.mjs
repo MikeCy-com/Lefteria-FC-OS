@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const sql=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261115920000_HubFanAdminOverview.cs');
@@ -90,8 +91,12 @@ test('admin workspace is read-only, role-gated and rejects unverified summary pa
   assert.match(dto,/counts\.verified_active as number/);
   assert.match(catalog,/id === 'hub_subscriptions'\) return user\.role==='super_admin'/);
   assert.match(catalog,/status: 'live', href: '\/admin\/hub\/subscriptions'/);
-  assert.match(frame,/liveIds\.has\('hub_subscriptions'\)/);
-  assert.match(frame,/href="\/admin\/hub\/subscriptions"/);
+  assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
+  const actor={id:'fixture',username:'fixture',name:'Fixture',role:'super_admin',permissions:['finance:read'],organizations:[{id:'lefteria_fc',name:'Club'}]};
+  const school=workspaceDirectoryFor(actor).find(area=>area.id==='education');
+  assert.deepEqual(school?.links.map(link=>[link.id,link.href]),[['hub_subscriptions','/admin/hub/subscriptions']]);
+  for(const role of ['manager','accountant','editor'])assert.ok(!workspaceDirectoryFor({...actor,role}).some(area=>area.id==='education'),role);
+  assert.ok(!workspaceDirectoryFor({...actor,organizations:[]}).some(area=>area.id==='education'));
   assert.match(app,/active="hub-subscriptions"/);
 });
 

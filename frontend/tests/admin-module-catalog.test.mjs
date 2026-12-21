@@ -13,12 +13,12 @@ const groups = session => adminSectionsFor(session).map(section => section.id);
 const legacyIds = session => ids(session).filter(id => id !== 'onboarding' && !id.startsWith('hub_'));
 const read = path => readFileSync(new URL('../src/lib/admin/' + path, import.meta.url), 'utf8');
 
-test('admin categories follow legacy website, CRM, POS, finance and football ownership', () => {
+test('admin categories separate Marketing, School and App from operational ownership', () => {
   const all = user(['*:*'], ['lefteria_fc', 'lefteria_fc_academy'], 'super_admin');
-  assert.deepEqual(groups(all), ['website', 'hub', 'app', 'crm', 'pos', 'finance', 'football', 'operations']);
+  assert.deepEqual(groups(all), ['marketing', 'education', 'app', 'crm', 'pos', 'finance', 'football', 'operations']);
   const available = modules(all).filter(module => module.status === 'live');
   assert.deepEqual(available.map(module => [module.id, module.href]), [
-    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['leads', '/admin/leads'], ['registrations', '/admin/academy-office'], ['referrals', '/admin/referrals'], ['campaigns', '/admin/campaigns'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
+    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['campaigns', '/admin/campaigns'], ['leads', '/admin/leads'], ['referrals', '/admin/referrals'], ['website_contact', '/admin/marketing/contact-inbox'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['registrations', '/admin/academy-office'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
   ]);
   const planned = modules(all).filter(module => module.status === 'planned');
   assert.ok(planned.length >= 8, 'remaining placeholder modules are explicitly planned');
@@ -26,7 +26,7 @@ test('admin categories follow legacy website, CRM, POS, finance and football own
   assert.ok(planned.some(module => module.id === 'social'));
   for(const item of modules(all)) {
     assert.equal(item.status === 'live', item.href !== undefined, item.id);
-    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/social', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
+    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/social', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/marketing/contact-inbox', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
   }
 });
 
@@ -47,7 +47,7 @@ test('the dashboard cannot leak first-team, financial, POS or Academy modules ac
   assert.ok(!ids(user(['finance:read'], ['lefteria_fc'], 'manager')).includes('hub_subscriptions'));
   assert.ok(!ids(user(['finance:read'], ['lefteria_fc'], 'accountant')).includes('hub_subscriptions'));
   assert.deepEqual(ids(user(['shop:read'])).filter(id => id.startsWith('hub_')), []);
-  assert.deepEqual(groups(user(['news:*', 'gallery:*'], ['lefteria_fc_academy'], 'editor')), ['website','hub']);
+  assert.deepEqual(groups(user(['news:*', 'gallery:*'], ['lefteria_fc_academy'], 'editor')), ['marketing','education']);
   assert.deepEqual(legacyIds(user(['news:*'], ['lefteria_fc_academy'], 'editor')), ['pages','news']);
   assert.deepEqual(legacyIds(user(['settings:read'], ['lefteria_fc_academy'], 'editor')), ['club', 'organization']);
   assert.deepEqual(legacyIds(user(['settings:read'], ['lefteria_fc'], 'editor')), ['trials', 'club', 'organization']);
@@ -143,12 +143,20 @@ test('announcement drafting is visible only to authorized owners and managers',(
 });
 
 
-test('application communications are isolated from the public website and CRM',()=>{
+test('application communications are isolated from Marketing, School and CRM',()=>{
   const sections=adminSectionsFor(user(['*:*'],['lefteria_fc','lefteria_fc_academy'],'super_admin'));
   const app=sections.find(s=>s.id==='app');
-  const website=sections.find(s=>s.id==='website');
+  const website=sections.find(s=>s.id==='marketing');
+  const education=sections.find(s=>s.id==='education');
   const crm=sections.find(s=>s.id==='crm');
-  assert.ok(app && website && crm);
+  assert.ok(app && website && education && crm);
+  assert.ok(education.modules.some(m=>m.id==='hub_editorial'));
+  assert.ok(!app.modules.some(m=>m.id.startsWith('hub_')));
+  assert.ok(!education.modules.some(m=>['announcements','communications','fan_network'].includes(m.id)));
+  for(const id of ['leads','referrals','campaigns','website_contact']){
+    assert.ok(website.modules.some(m=>m.id===id));
+    assert.ok(!crm.modules.some(m=>m.id===id));
+  }
   assert.ok(app.modules.some(m=>m.id==='announcements' && m.href==='/admin/announcements'));
   assert.ok(app.modules.some(m=>m.id==='fan_network' && m.href==='/admin/social'));
   assert.ok(!website.modules.some(m=>m.id==='fan_network'));
@@ -175,7 +183,9 @@ test('live workflows are reachable in contextual groups and authorized standalon
   // advertised as standalone modules in the administration information architecture.
   for(const href of ['/admin/schedule','/admin/attendance','/admin/evaluations','/admin/documents','/admin/matches'])
     assert.match(readFileSync(new URL('../src/routes'+href+'/+page.svelte',import.meta.url),'utf8'),/ADMIN_AUTH_CONTEXT/);
-  for(const href of ['/admin/hub','/admin/academy-office','/admin/groups'])
+  assert.ok(all.some(item=>item.href==='/admin/hub'));
+  assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
+  for(const href of ['/admin/academy-office','/admin/groups'])
     assert.ok(frame.includes('href="'+href+'"')||(['/admin/groups','/admin/territories'].includes(href)&&['lefteria_fc','lefteria_fc_academy'].every(owner=>frame.includes('href="'+href+'?organization_id='+owner+'"'))),href);
   const settings=readFileSync(new URL('../src/routes/admin/settings/+page.svelte',import.meta.url),'utf8');
   assert.match(frame,/href="\/admin\/settings"/);

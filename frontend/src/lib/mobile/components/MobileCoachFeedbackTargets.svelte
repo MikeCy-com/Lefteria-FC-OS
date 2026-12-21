@@ -5,6 +5,7 @@
   import {coachFeedbackTargetKey as key} from '../coach-feedback-composer.ts';
   import type {CoachPlayerGoal,CoachGoalOwner} from '../coach-player-goals.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import RecordActions from '../../public/RecordActions.svelte';
   import './mobile-theme.css';
 
   let {controller,onOpenFeedback}:{
@@ -161,9 +162,11 @@
                     {/each}
                   </ul>
                 {/if}
-                <button type="button" class="goal-action" data-testid="coach-player-feedback"
+                <RecordActions label={'Παίκτης: '+target.name} context={`${$controller.user?.id}:${$controller.user?.role}:${target.organization_id}:${target.id}:${goalKey}`}>
+                {#snippet more()}<button type="button" class="goal-action" data-testid="coach-player-feedback"
                   aria-label={'Ιδιωτική ανατροφοδότηση · '+target.name}
-                  onclick={()=>void onOpenFeedback(target)}>Ιδιωτική ανατροφοδότηση <MobileIcon name="arrow" size={16}/></button>
+                  onclick={()=>void onOpenFeedback(target)}>Ιδιωτική ανατροφοδότηση <MobileIcon name="arrow" size={16}/></button>{/snippet}
+                </RecordActions>
               </div>
             {/if}
           </li>

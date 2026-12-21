@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../../public/RecordActions.svelte';
   import { untrack } from 'svelte';
   import type { components } from '../../api/schema';
   import type { AvailabilityStatus, MobileCalendar, CalendarLoadStatus, MobileCalendarItem } from '../calendar.ts';
@@ -139,6 +140,22 @@
           <h3>{label(item.organization_id)}</h3>
           <p>Ισχύει έως {formatExpiry(item.expires_at)}</p>
           <p class="recipient-note">Μετά την αποδοχή και τον έλεγχο της σύνδεσης μπορείς να δεις το πρόγραμμα του συγκεκριμένου αθλητή και να δηλώσεις συμμετοχή. Δεν δημιουργείται λογαριασμός αθλητή.</p>
+          <RecordActions label={'Οικογενειακή σύνδεση: '+label(item.organization_id)} context={`${item.id}:${item.organization_id}:${!!onAccept}:${!!onDecline}`}>
+            {#snippet more()}
+              {#if onAccept&&confirmingAcceptId!==item.id}
+              <button type="button" class="recipient-refresh" disabled={busy || !!acceptingId || !!decliningId}
+                onclick={() => { confirmingAcceptId = item.id; confirmingId = null; }}
+                data-testid="recipient-accept-start">Αποδοχή οικογενειακής σύνδεσης</button>
+              {/if}
+              {#if onDecline&&confirmingId!==item.id}
+              <button type="button" class="recipient-decline-start"
+                disabled={busy || !!decliningId}
+                aria-label={'Απόρριψη εκκρεμούς πρόσκλησης από ' + label(item.organization_id)}
+                onclick={() => { confirmingId = item.id; }}
+                data-testid="recipient-decline-start">Απόρριψη καταχώρισης</button>
+              {/if}
+            {/snippet}
+          </RecordActions>
           {#if onAccept}
             {#if confirmingAcceptId === item.id}
               <div class="recipient-decline-confirm" data-testid="recipient-accept-confirm">
@@ -153,10 +170,6 @@
                   </button>
                 </div>
               </div>
-            {:else}
-              <button type="button" class="recipient-refresh" disabled={busy || !!acceptingId || !!decliningId}
-                onclick={() => { confirmingAcceptId = item.id; confirmingId = null; }}
-                data-testid="recipient-accept-start">Αποδοχή οικογενειακής σύνδεσης</button>
             {/if}
           {/if}
           {#if onDecline}
@@ -172,12 +185,6 @@
                   </button>
                 </div>
               </div>
-            {:else}
-              <button type="button" class="recipient-decline-start"
-                disabled={busy || !!decliningId}
-                aria-label={'Απόρριψη εκκρεμούς πρόσκλησης από ' + label(item.organization_id)}
-                onclick={() => { confirmingId = item.id; }}
-                data-testid="recipient-decline-start">Απόρριψη καταχώρισης</button>
             {/if}
           {/if}
         </article>
