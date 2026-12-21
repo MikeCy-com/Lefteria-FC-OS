@@ -1,14 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {compile} from 'svelte/compiler';
+import {compile,parse} from 'svelte/compiler';
 import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
 const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
-/** Read only literal HTML id attributes, not data-*-id or text fragments. */
-const literalHtmlIds=source=>[...source.matchAll(/(?:^|[\s<])id\s*=\s*(["'])([a-z0-9][a-z0-9-]*)\1/gi)]
-  .map(match=>match[2]);
+/** Inspect native Svelte markup, excluding comments, scripts, text and component props.
+ * Static template presence does not replace checking an actual rendered deep link.
+ */
+const literalHtmlIds=source=>{
+  const ids=[];
+  const visit=node=>{
+    if(!node||typeof node!=='object')return;
+    if(node.type==='RegularElement'){
+      for(const attr of node.attributes??[]){
+        if(attr.type==='Attribute'&&attr.name==='id'&&Array.isArray(attr.value)&&
+           attr.value.length===1&&attr.value[0].type==='Text')
+          ids.push(attr.value[0].data);
+      }
+    }
+    if(node.type==='Fragment')for(const child of node.nodes)visit(child);
+    for(const slot of ['fragment','body','consequent','alternate','pending','then','catch','fallback'])
+      if(node[slot])visit(node[slot]);
+  };
+  visit(parse(source,{modern:true}).fragment);
+  return ids;
+};
 test('Marketing, School and App have separate authorized destinations with no duplicates',()=>{
  const areas=workspaceDirectoryFor(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
  const ids=area=>areas.find(a=>a.id===area)?.links.map(l=>l.id)??[];
@@ -130,7 +148,7 @@ test('all authorized admin workspace links resolve to an existing SvelteKit page
       const occurrences=literalHtmlIds(readFileSync(pageFile,'utf8'))
         .filter(id=>id===anchor).length;
       assert.equal(occurrences,1,
-        link.id+' must target one literal HTML id (not text or data-attribute): '+hash);
+        link.id+' must target one native Svelte element with a literal id: '+hash);
     }
     checked.add(pathname);
   }
@@ -143,4 +161,14 @@ test('fragment matching ignores lookalike attributes and requires a real unique 
   assert.deepEqual(literalHtmlIds("<section id='finance-provider'>"),['finance-provider']);
   assert.deepEqual(literalHtmlIds('<section id="finance-provider"><div id="finance-provider">'),['finance-provider','finance-provider']);
   assert.deepEqual(literalHtmlIds('<section custom-id="finance-provider" xid="finance-provider">'),[]);
+  for(const fixture of [
+    '<!-- <section id="finance-provider"></section> -->',
+    `<script>const sample = '<section id="finance-provider"></section>';</script>`,
+    `<section title='id="finance-provider"'></section>`,
+    '<p>id="finance-provider"</p>',
+    '<SomeComponent id="finance-provider" />',
+    `<p>{false ? 'id="finance-provider"' : ''}</p>`
+  ])assert.deepEqual(literalHtmlIds(fixture),[],fixture);
+  assert.deepEqual(literalHtmlIds('{#if show}<section id="finance-provider"></section>{/if}'),
+    ['finance-provider'],'Static AST confirms markup presence, not runtime visibility');
 });
