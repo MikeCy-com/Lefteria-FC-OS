@@ -45,6 +45,7 @@ public static partial class MobileIdentityEndpoints
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/app/announcements") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/fan-community/network") ||
+                IsFanSocialJsonWrite(context.Request) ||
                 (HttpMethods.IsPut(context.Request.Method) && context.Request.Path.StartsWithSegments("/api/mobile/fan-community/posts")) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/fan-community/profile", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/profile", StringComparison.OrdinalIgnoreCase))
@@ -119,7 +120,18 @@ public static partial class MobileIdentityEndpoints
         MapFanCommunityPosts(endpoints);
         MapOfficialFanReels(endpoints);
         MapFanCommunityNetwork(endpoints);
+        MapFanSocial(endpoints);
         return endpoints;
+    }
+
+    private static bool IsFanSocialJsonWrite(HttpRequest request)
+    {
+        if (!request.Path.StartsWithSegments("/api/mobile/fan-community/social", out var remaining)) return false;
+        var parts = remaining.Value?.Trim('/').ToLowerInvariant().Split('/') ?? [];
+        if (HttpMethods.IsPut(request.Method))
+            return parts is ["posts", _] or ["posts", _, "like"] or ["posts", _, "comments", _] or ["player-links", _];
+        return HttpMethods.IsPost(request.Method) &&
+            parts is ["posts", _, "publication"] or ["targets", _, _, "relationships"];
     }
 
     public static RememberDeviceSelection ParseRemember(JsonElement value) => value.ValueKind switch

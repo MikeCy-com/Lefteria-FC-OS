@@ -37,8 +37,10 @@ internal sealed partial class WebAdminHttpChecks
                 if(operation.Method is not ("GET" or "HEAD"))
                 {
                     // Endpoint selection checks declared media type before auth.
-                    // Exercise the real avatar route rather than a 415 selector.
-                    if(operation.Method=="POST" && (operation.Path is ("/api/mobile/profile/avatar" or "/api/mobile/fan-community/profile/cover") ||
+                    // Send each reviewed upload type so the real auth guard is exercised.
+                    if(operation.Method=="POST" && (operation.Path is ("/api/mobile/profile/avatar" or "/api/mobile/fan-community/profile/cover" or
+                        "/api/mobile/fan-community/social/posts/{postId:guid}/images/{slot:int}" or
+                        "/api/admin/marketing/fan-feed-placements/{id:guid}/image") ||
                         operation.Path.StartsWith("/api/mobile/fan-community/posts/",StringComparison.Ordinal) && operation.Path.Contains("/images/",StringComparison.Ordinal)))
                     {
                         var multipart=new MultipartFormDataContent();
@@ -46,6 +48,12 @@ internal sealed partial class WebAdminHttpChecks
                         sample.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
                         multipart.Add(sample,"file","fixture.jpg");
                         request.Content=multipart;
+                    }
+                    else if(operation.Method=="PUT" && operation.Path=="/api/mobile/fan-community/social/posts/{postId:guid}/video/{videoId:guid}")
+                    {
+                        var sample=new ByteArrayContent([0x1a,0x45,0xdf,0xa3]);
+                        sample.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("video/webm");
+                        request.Content=sample;
                     }
                     else request.Content=JsonContent.Create(new{});
                     request.Headers.Add("Origin",WebAdminApplicationFactory.Origin);

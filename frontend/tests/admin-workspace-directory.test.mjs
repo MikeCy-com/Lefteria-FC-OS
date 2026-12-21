@@ -6,6 +6,35 @@ import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
 const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
+test('Marketing, School and App have separate authorized destinations with no duplicates',()=>{
+ const areas=workspaceDirectoryFor(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
+ const ids=area=>areas.find(a=>a.id===area)?.links.map(l=>l.id)??[];
+ assert.deepEqual(ids('marketing'),['pages','news','fan-reels','media','sponsors','campaigns','leads','referrals','website_contact']);
+ assert.deepEqual(ids('education'),['hub_editorial','school-settings','hub-quizzes','hub_subscriptions']);
+ assert.deepEqual(ids('app'),['communications','announcements','polls','fan_network']);
+ assert.equal(areas.find(a=>a.id==='education')?.name,'Σχολή Ποδοσφαίρου');
+ assert.equal(areas.find(a=>a.id==='app')?.name,'Εφαρμογή & Επικοινωνία');
+ const destinations=areas.flatMap(a=>a.links.map(l=>l.href));
+ assert.equal(new Set(destinations).size,destinations.length);
+ for(const id of ['leads','referrals','campaigns'])assert.ok(!ids('crm').includes(id));
+});
+
+test('domain grouping preserves exact role authority and separates School-only entry from editorial',()=>{
+ const marketing=workspaceDirectoryFor(user('marketing',['news:*','marketing:*','gallery:*','sponsors:*']));
+ assert.deepEqual(marketing.map(a=>a.id),['marketing']);
+ assert.ok(!marketing.flatMap(a=>a.links).some(l=>['hub_editorial','hub-quizzes','school-settings','website_contact','leads','referrals'].includes(l.id)));
+ const school=workspaceDirectoryFor(user('manager',['academy:read'])).find(a=>a.id==='education');
+ assert.deepEqual(school?.links.map(l=>l.id),['hub_editorial','school-settings']);
+ assert.equal(school?.links.find(l=>l.id==='school-settings')?.href,'/admin/hub?organization_id=lefteria_fc_academy#hub-settings');
+ assert.ok(!links(user('manager',['academy:read'],['lefteria_fc'])).some(l=>l.id==='school-settings'));
+ for(const role of ['manager','editor','marketing','coach','accountant','cashier','matchday_editor'])
+   assert.ok(!links(user(role,['*:*'])).some(l=>l.id==='website_contact'),role);
+ assert.ok(links(user('super_admin',[],['lefteria_fc'])).some(l=>l.id==='website_contact'));
+ assert.ok(!links(user('super_admin',['*:*'],['unknown'])).some(l=>l.id==='website_contact'));
+ const coach=workspaceDirectoryFor(user('coach',['messages:write_assigned']));
+ assert.deepEqual(coach.map(a=>a.id),['app']);
+ assert.deepEqual(coach[0].links.map(l=>l.id),['family-reports']);
+});
 test('workspace navigation exposes real existing workflows without escalating role or organization',()=>{
  const admin=links(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
  for(const id of ['academy-players','archive','academy-fees','supplier-bills','supplier-payments','vat','pos-install','pos-stock','providers','staff'])assert.ok(admin.some(x=>x.id===id),id);

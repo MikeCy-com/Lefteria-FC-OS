@@ -7,8 +7,8 @@
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
-  let {actorId,canEdit,canReview,canWriteContent,onExpired,onRevoked}:{
-    actorId:string;canEdit:boolean;canReview:boolean;canWriteContent:boolean;
+  let {actorId,canEdit,canReview,canReadContent=false,canWriteContent,onExpired,onRevoked}:{
+    actorId:string;canEdit:boolean;canReview:boolean;canReadContent?:boolean;canWriteContent:boolean;
     onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let calendar=$state.raw<SchoolCalendar|null>(null);
@@ -164,6 +164,7 @@
   <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>{cadenceRevision++;historyRevision++;}}/>
   <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision} onSaved={()=>historyRevision++}/>
   <AdminTrainingSchoolSettingsHistory {actorId} canViewReasons={canEdit} refreshRevision={historyRevision} {onExpired} {onRevoked}/>
+  {#if canReadContent}
   <section class="settings-links" aria-labelledby="school-related-settings">
     <h3 id="school-related-settings">Υπόλοιπες ρυθμίσεις της σχολής</h3>
     <div class="link-grid">
@@ -177,6 +178,7 @@
       <a href="#hub-fans"><strong>Συνδρομές</strong><span>Ξεχωριστή πρόσβαση εκπαιδευτικού περιεχομένου φιλάθλων.</span></a>
     </div>
   </section>
+  {/if}
 </section>
 <style>
   .school-settings{display:grid;gap:22px;min-width:0}

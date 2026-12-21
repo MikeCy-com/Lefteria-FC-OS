@@ -155,6 +155,7 @@ test('late family response after logout cannot restore private children', async 
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if(specifier==='$app/state')return {url:'data:text/javascript,export const page={url:new URL("http://localhost/app")}',shortCircuit:true};
     if (specifier.endsWith('.css'))
       return {url:'data:text/javascript,export%20default%20%7B%7D',shortCircuit:true};
     return nextResolve(specifier, context);

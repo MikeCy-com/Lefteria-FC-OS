@@ -20,7 +20,7 @@ const viewports=[
   {name:'desktop',width:1440,height:1000,touch:false}
 ];
 const primary=['home','calendar','traininghub','team','profile'];
-const labels=['Αρχική','Πρόγραμμα','HUB','Ομάδα','Προφίλ'];
+const labels=['Αρχική','Πρόγραμμα','Training Hub','Ομάδα','Προφίλ'];
 
 export async function verifyPlayerTeam(browser,base,artifacts) {
   const origin=new URL(base).origin;

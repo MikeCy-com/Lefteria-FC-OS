@@ -1,5 +1,7 @@
 <script lang="ts">
   import {fixturePublicLink} from '../../../lib/public/public-urls';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -229,10 +231,15 @@
                     <small>{fixture.competition ?? 'Διοργάνωση μη διαθέσιμη'}</small>
                     <small>{fixture.venue ?? 'Γήπεδο μη διαθέσιμο'}</small>
                   </div>
-                  {#if fixturePublicLink(fixture)}<a class="admin-match-detail" href={fixturePublicLink(fixture)}
-                    aria-label={'Λεπτομέρειες αγώνα ' + fixture.home_team + ' – ' + fixture.away_team}>
-                    ΛΕΠΤΟΜΕΡΕΙΕΣ <span aria-hidden="true">↗</span>
-                  </a>{/if}
+                  {#if fixturePublicLink(fixture)}
+                    <div class="admin-match-actions">
+                    <RecordActions label={'Ενέργειες αγώνα: '+fixture.home_team+' – '+fixture.away_team} context={JSON.stringify([$auth.session?.user.id,organization,fixture.id,canRead])}>
+                      {#snippet primary()}
+                        <IconAction action="view" label="ΛΕΠΤΟΜΕΡΕΙΕΣ" class="admin-match-detail" href={fixturePublicLink(fixture)} aria-label={'Λεπτομέρειες αγώνα ' + fixture.home_team + ' – ' + fixture.away_team}/>
+                      {/snippet}
+                    </RecordActions>
+                    </div>
+                  {/if}
                 </article>
               {/each}
             </div>
@@ -279,9 +286,9 @@
   .admin-match-meta{display:flex;flex-direction:column;gap:6px}
   .admin-match-meta small{font-size:11px;color:var(--admin-muted)}
   .admin-match-status{font:800 14px/1.2 'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent)}
-  .admin-match-detail{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px;border:1px solid var(--admin-accent-border);color:var(--admin-accent)!important;text-decoration:none;font:800 14px/1.2 'Fira Sans Extra Condensed',sans-serif}
+  .admin-match-actions{justify-self:end}
   .admin-matches-footnote{margin:0;padding:15px 20px;border-top:1px solid var(--admin-line);font-size:12px;color:var(--admin-muted)}
-  @media(max-width:1100px){.admin-match-card{grid-template-columns:125px minmax(0,1fr);}.admin-match-meta{grid-column:1}.admin-match-detail{grid-column:2;justify-self:end}}
+  @media(max-width:1100px){.admin-match-card{grid-template-columns:125px minmax(0,1fr);}.admin-match-meta{grid-column:1}.admin-match-actions{grid-column:2;justify-self:end}}
   @media(max-width:700px){
     .admin-matches-heading h1{font-size:36px}
     .admin-matches-overview>div{padding:11px;flex-direction:column;align-items:start}
@@ -295,7 +302,7 @@
     .admin-match-team{flex-direction:column;text-align:center;gap:6px}
     .admin-match-pair{width:100%}.admin-match-team strong{font-size:15px}
     .admin-match-meta{flex-direction:row;flex-wrap:wrap;align-items:center}
-    .admin-match-detail{align-self:flex-end}
+    .admin-match-actions{align-self:flex-end}
   }
   @media(prefers-reduced-motion:reduce){.admin-matches *{scroll-behavior:auto}}
 </style>

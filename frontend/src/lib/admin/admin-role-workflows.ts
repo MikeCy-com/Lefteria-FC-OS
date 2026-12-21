@@ -5,7 +5,7 @@ import {hasAdminPermission} from './permissions.ts';
 type AdminUser=WebAdminSession['user'];
 export type AdminRoleAction={
   id:string;title:string;description:string;href:string;
-  area:'academy'|'finance'|'operations'|'content'|'team';
+  area:'academy'|'finance'|'operations'|'marketing'|'education'|'app'|'team';
 };
 
 // This is an affordance list, never an authorization grant. We intersect
@@ -35,25 +35,25 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
     area:'finance'},
   communications:{id:'communications',title:'Επικοινωνία μελών',
     description:'Καταστάσεις επικοινωνίας και επιτρεπόμενες ανακοινώσεις.',
-    area:'operations'},
+    area:'app'},
   announcements:{id:'announcements',title:'Ανακοινώσεις',
     description:'Διαχείριση εσωτερικών ανακοινώσεων ανά επιτρεπόμενο οργανισμό.',
-    area:'operations'},
+    area:'app'},
   leads:{id:'leads',title:'Αιτήματα ενδιαφέροντος',
     description:'Επαληθευμένες επαφές και κατάσταση παρακολούθησης.',
-    area:'academy'},
+    area:'marketing'},
   pages:{id:'pages',title:'Σελίδες ιστοσελίδας',
     description:'Επεξεργασία του περιεχομένου με τα υφιστάμενα εργαλεία δημοσίευσης.',
-    area:'content'},
+    area:'marketing'},
   news:{id:'news',title:'Άρθρα & νέα',
     description:'Επεξεργασία άρθρων και πρόχειρων, ανά εξουσιοδοτημένο οργανισμό.',
-    area:'content'},
-  hub_editorial:{id:'hub_editorial',title:'HUB & εγκρίσεις',
-    description:'Εκπαιδευτικό περιεχόμενο με ανθρώπινο έλεγχο.',
-    area:'content'},
+    area:'marketing'},
+  hub_editorial:{id:'hub_editorial',title:'Training Hub',
+    description:'Μαθήματα, εκπαιδευτικό υλικό και ρυθμίσεις της Σχολής Ποδοσφαίρου.',
+    area:'education'},
   sponsors:{id:'sponsors',title:'Χορηγοί',
     description:'Διαχείριση περιεχομένου και εγκεκριμένων συνεργασιών.',
-    area:'content'},
+    area:'marketing'},
   users:{id:'users',title:'Χρήστες & δικαιώματα',
     description:'Διαχείριση λογαριασμών με τις προστασίες του Super Admin.',
     area:'operations'},
@@ -73,7 +73,7 @@ const BY_ROLE:Readonly<Record<string,readonly string[]>>={
   accountant:['payabl','onboarding'],
   cashier:['registers'],
   editor:['news','pages','hub_editorial','sponsors','club'],
-  marketing:['leads','news','pages','sponsors','hub_editorial'],
+  marketing:['leads','news','pages','sponsors'],
   coach:['assigned_groups','onboarding'],
   matchday_editor:['groups','announcements','onboarding']
 };

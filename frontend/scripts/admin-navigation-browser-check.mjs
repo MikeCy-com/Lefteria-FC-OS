@@ -47,6 +47,14 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       if(pathname==='/api/admin/auth/me')return anonymous?send(401,{}):send(200,{user,expires_at:'2090-01-01T00:00:00Z'});
       if(pathname==='/api/admin/auth/setup'&&request.method()==='GET')return send(200,{available:false});
       if(pathname==='/api/admin/auth/profile/photo')return send(404,{code:'synthetic_no_profile_photo'});
+      if(pathname==='/api/admin/website/contact-inbox')return send(200,{organization_id:url.searchParams.get('organization_id'),offset:0,limit:25,total:0,items:[]});
+      if(pathname==='/api/admin/communications/announcement-drafts')return send(200,{organization_id:url.searchParams.get('organization_id'),drafts:[]});
+      if(pathname==='/api/admin/communications/app-announcements')return send(200,{organization_id:url.searchParams.get('organization_id'),announcements:[]});
+      if(pathname==='/api/admin/hub/editorial')return send(200,{organization_id:url.searchParams.get('organization_id'),items:[]});
+      // Navigation remains usable when the existing School service is unavailable.
+      // These fixtures exercise entry and scope, not calendar business operations.
+      if(['/api/admin/hub/school-calendar','/api/admin/hub/school-cadence','/api/admin/hub/school-assessment'].includes(pathname))
+        return send(503,{code:'synthetic_school_service_unavailable'});
       if(pathname==='/api/admin/academy/drills')return catalogueState==='error'?send(503,{code:'synthetic_unavailable'}):
         send(200,{organization_id:academy,drills:catalogueState==='empty'?[]:drills,next_offset:null});
       if(pathname==='/api/admin/finance/payabl/status')return send(200,{configured:false,environment:'sandbox',payment_links:false,subscriptions:false,employee_card_payouts:false,refunds:false,live_transactions:false});
@@ -84,8 +92,21 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       const hierarchy=await page.getByTestId('admin-structured-navigation').evaluate(nav=>[...nav.querySelectorAll('details')].map(element=>element.getAttribute('data-testid')));
       assert.ok(hierarchy.indexOf('admin-crm-navigation')<hierarchy.indexOf('admin-pos-navigation'));
       assert.ok(hierarchy.indexOf('admin-academy-navigation')<hierarchy.indexOf('admin-pos-navigation'));
+      const domains=await page.getByTestId('admin-structured-navigation').locator('[data-workspace-domain]').evaluateAll(elements=>
+        elements.map(element=>({id:element.getAttribute('data-workspace-domain'),name:element.querySelector('summary > span')?.textContent,
+          links:[...element.querySelectorAll('a')].map(link=>link.getAttribute('href'))})));
+      assert.deepEqual(domains.map(domain=>[domain.id,domain.name]),[
+        ['marketing','Marketing'],['education','Σχολή Ποδοσφαίρου'],['app','Εφαρμογή & Επικοινωνία']]);
+      assert.ok(domains.find(domain=>domain.id==='marketing').links.includes('/admin/campaigns'));
+      assert.ok(domains.find(domain=>domain.id==='marketing').links.includes('/admin/marketing/contact-inbox'));
+      assert.ok(domains.find(domain=>domain.id==='education').links.every(href=>href.startsWith('/admin/hub')));
+      assert.ok(domains.find(domain=>domain.id==='app').links.every(href=>!href.startsWith('/admin/hub')));
+      assert.ok(domains.find(domain=>domain.id==='app').links.includes('/admin/social'));
+      await page.getByTestId('admin-marketing-category').click();
+      await page.getByTestId('admin-marketing-campaigns-link').waitFor({state:'visible'});
+      await fit('separate workspace domains');await capture('domains');
       if(viewport.width<1024)await page.keyboard.press('Escape');
-      record('populated workspace, football-first hierarchy and current location');
+      record('populated workspace, separate Marketing/School/App hierarchy and current location');
 
       await open();const all=await resultLinks.count();assert.ok(all>20);await fit('grouped tool directory');await capture('directory');
       await input.fill('τιμολογια');assert.equal(await resultLinks.count(),1);
@@ -93,6 +114,10 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       await input.fill('ΤΙΜΟΛΌΓΙΑ');assert.equal(await resultLinks.count(),1);
       await input.fill('CRM');assert.ok(await page.getByTestId('admin-tool-result-academy-players').isVisible());
       assert.equal(await page.getByTestId('admin-tool-result-academy-players').getAttribute('href'),'/admin/groups?organization_id=lefteria_fc_academy&view=players');
+      await input.fill('Training Hub');assert.ok(await resultLinks.count()>=3);
+      assert.ok((await resultLinks.evaluateAll(links=>links.map(link=>link.getAttribute('href')))).every(href=>href.startsWith('/admin/hub')));
+      await input.fill('App');assert.ok(await resultLinks.count()>=3);
+      assert.ok((await resultLinks.evaluateAll(links=>links.map(link=>link.getAttribute('href')))).every(href=>!href.startsWith('/admin/hub')));
       await input.fill('ανύπαρκτο-εργαλείο');await page.getByTestId('admin-tool-search-empty').waitFor();
       await fit('empty tool search');await capture('empty-search');
       await dialog.getByRole('button',{name:'Όλα τα εργαλεία',exact:true}).click();assert.equal(await input.inputValue(),'');assert.equal(await resultLinks.count(),all);
@@ -108,6 +133,70 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       await open();await input.fill('βιβλιοθηκη');await page.getByTestId('admin-tool-result-drills').click();
       await page.waitForURL(url=>url.pathname==='/admin/drills');await page.getByTestId('drill-library-card').nth(1).waitFor();
       record('tool discovery works across existing workspaces');
+
+      const contactReads=()=>reads.filter(path=>path==='/api/admin/website/contact-inbox').length;
+      const hubReads=()=>reads.filter(path=>path==='/api/admin/hub/editorial').length;
+      await page.goto(base+'/admin/communications',{waitUntil:'domcontentloaded'});
+      await page.getByTestId('app-communications-centre').waitFor();
+      await page.getByTestId('website-contact-relocation').waitFor();
+      assert.equal(await page.getByTestId('website-contact-inbox').count(),0);
+      assert.equal(contactReads(),0,'member communications must not load public-site enquiries');
+      await page.getByTestId('website-contact-relocation').getByRole('link').click();
+      await page.waitForURL(url=>url.pathname==='/admin/marketing/contact-inbox');
+      await page.getByText('Δεν υπάρχουν μηνύματα στη σελίδα.',{exact:true}).waitFor();
+      assert.equal(await page.getByTestId('admin-current-location').innerText(),'Μηνύματα ιστοσελίδας');
+      assert.ok(contactReads()>0);await fit('Marketing website inbox');await capture('marketing-inbox');
+      const loadedContactReads=contactReads();
+      user=makeUser('marketing',['news:read','marketing:read']);await refreshIdentity();
+      await page.getByTestId('website-contact-access-denied').waitFor();
+      assert.equal(await page.getByTestId('website-contact-inbox').count(),0);
+      assert.equal(contactReads(),loadedContactReads,'a Marketing role does not inherit Super Admin enquiries');
+      assert.deepEqual(await page.locator('[data-workspace-domain]').evaluateAll(elements=>elements.map(el=>el.getAttribute('data-workspace-domain'))),['marketing']);
+      await open();await input.fill('Training Hub');assert.equal(await resultLinks.count(),0);await close();
+      const deniedHubReads=hubReads();
+      await page.goto(base+'/admin/hub',{waitUntil:'domcontentloaded'});
+      await page.getByText('Δεν έχετε δικαιώματα διαχείρισης Σχολής Ποδοσφαίρου ή εκπαιδευτικού υλικού σε κάποιον οργανισμό.',{exact:true}).waitFor();
+      assert.equal(hubReads(),deniedHubReads,'Marketing cannot fetch educational editorial through a direct URL');
+      record('website enquiries move to Marketing while member communications and Super Admin access remain separate');
+
+      user=makeUser('editor',['news:read']);await refreshIdentity();
+      await page.getByTestId('admin-hub-workspace-navigation').waitFor();
+      assert.deepEqual(await page.locator('[data-workspace-domain]').evaluateAll(elements=>elements.map(el=>el.getAttribute('data-workspace-domain'))),['marketing','education']);
+      assert.equal(await page.getByTestId('workspace-link-school-settings').count(),0);
+      assert.equal(await page.getByTestId('training-school-settings').count(),0);
+      user={...makeUser('manager',['academy:read','news:read']),organizations:[organizations[1],organizations[0]]};
+      await page.goto(base+'/admin/hub?organization_id='+academy+'#hub-settings',{waitUntil:'domcontentloaded'});
+      await page.getByTestId('training-school-settings').waitFor();
+      const ownerSelect=page.getByTestId('admin-hub-organization-select');
+      assert.equal(await ownerSelect.inputValue(),academy,'the School link selects Academy for an FC-first user');
+      assert.equal(await page.getByTestId('workspace-link-school-settings').getAttribute('aria-current'),'page');
+      assert.equal(await page.getByTestId('admin-hub-link').getAttribute('aria-current'),'location');
+      page.once('dialog',dialog=>dialog.accept());await ownerSelect.selectOption(club);
+      await page.waitForURL(url=>url.searchParams.get('organization_id')===club);
+      await page.getByTestId('training-school-settings').waitFor({state:'hidden'});
+      await page.goBack();await page.getByTestId('training-school-settings').waitFor();
+      assert.equal(await ownerSelect.inputValue(),academy);
+      user={...user,permissions:['academy:read']};await refreshIdentity();
+      await page.getByTestId('training-school-settings').waitFor();
+      await page.getByTestId('admin-hub-organization-select').waitFor({state:'hidden'});
+      const schoolOnlyReads=hubReads();
+      assert.deepEqual(await page.getByTestId('admin-hub-workspace-navigation').locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#hub-settings']);
+      assert.equal(await page.getByTestId('workspace-link-hub-quizzes').count(),0);
+      assert.equal(await page.locator('#hub-library').count(),0);
+      assert.equal(await page.getByTestId('training-school-settings').locator('a[href="#hub-library"],a[href="#hub-fans"],a[href="/admin/hub/player-quizzes"]').count(),0);
+      await page.reload({waitUntil:'domcontentloaded'});await page.getByTestId('training-school-settings').waitFor();
+      assert.equal(hubReads(),schoolOnlyReads,'School-only entry never fetches editorial content');
+      await fit('School-only management');await capture('school-only');
+      record('editorial and School-only management keep distinct grants, organization hints and back navigation');
+
+      for(const [role,permissions] of [['accountant',['finance:read']],['matchday_editor',['fixtures:read']]]){
+        user=makeUser(role,permissions);await refreshIdentity();
+        await page.getByTestId('training-school-settings').waitFor({state:'hidden'});
+        assert.equal(await page.locator('[data-workspace-domain]').count(),0,role+' has no unrelated domain');
+      }
+      user=makeUser();await page.goto(base+'/admin/settings',{waitUntil:'domcontentloaded'});
+      await page.getByTestId('admin-settings-home').waitFor();
+      record('accountant and matchday roles do not inherit Marketing, School or communication controls');
 
       await page.goto(base+'/admin/finance#finance-supplier-bills',{waitUntil:'domcontentloaded'});
       await page.getByText('Δοκιμαστικός προμηθευτής · SYNTHETIC-01',{exact:true}).waitFor();

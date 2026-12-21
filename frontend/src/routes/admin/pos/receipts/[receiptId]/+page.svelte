@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import RecordActions from '../../../../../lib/public/RecordActions.svelte';
   import {page} from '$app/state';
   import {getContext} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../../lib/admin/controller.ts';
@@ -112,7 +113,7 @@
   });
 </script>
 
-<svelte:head><title>Εκδοθείσα απόδειξη | Lefteria FC OS</title></svelte:head>
+<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC OS</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
 <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy}
   onLogout={()=>void auth.logout()}>
@@ -136,7 +137,7 @@
     </div>
     {#if receipt}
       <article class="pos-print-receipt" aria-label="Εκδοθείσα απόδειξη">
-        <h2>Λευτεριά FC</h2>
+        <h2>ΛΕΥΤΕΡΙΑ FC</h2>
         <p>Απόδειξη #{receipt.receipt_number}</p>
         <p>{new Date(receipt.issued_at).toLocaleString('el-CY')}</p>
         <p>Ταμείο: {receipt.register_id}</p>
@@ -167,9 +168,15 @@
         <p class="small">Έκδοση φορολογικού κανόνα: {receipt.receipt.fiscal_policy_version}</p>
         <p class="small">Ακεραιότητα: {receipt.payload_sha256}</p>
       </article>
-      <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>
-        Εκτύπωση
-      </button>
+      <div class="no-print">
+        <RecordActions label={'Ενέργειες απόδειξης: #'+receipt.receipt_number} context={JSON.stringify([$auth.session?.user.id,owner,receipt.receipt_id,allowed])}>
+          {#snippet more()}
+            <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>
+              Εκτύπωση
+            </button>
+          {/snippet}
+        </RecordActions>
+      </div>
     {/if}
   </section>
 </AdminFrame>

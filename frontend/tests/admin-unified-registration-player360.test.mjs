@@ -9,8 +9,12 @@ test('unified CRM connects approved registration to exact canonical Player 360',
     assert.ok(compile(source,{filename:path,generate:'server'}).js.code.length>100);
   }
   const frame=read('frontend/src/lib/admin/AdminFrame.svelte');
-  const crm=frame.slice(frame.indexOf('data-testid="admin-crm-navigation"'));
-  for(const id of ['admin-player-crm-link','admin-first-team-players-link','admin-crm-leads-link'])assert.ok(crm.includes(id));
+  const crm=frame.slice(frame.indexOf('data-testid="admin-crm-navigation"'),frame.indexOf('{#if firstTeamGroups || firstTeamTrials}'));
+  for(const id of ['admin-player-crm-link','admin-first-team-players-link'])assert.ok(crm.includes(id));
+  assert.doesNotMatch(crm,/\/admin\/(?:leads|referrals|campaigns)/);
+  const contextual=read('frontend/src/lib/admin/AdminCrmWorkspaceNav.svelte');
+  assert.match(contextual,/\['leads','referrals'\].includes\(link.id\)===marketing/);
+  assert.match(contextual,/Marketing · Επαφές/);
   assert.ok(crm.includes('/admin/academy-office'));
   const office=read('frontend/src/routes/admin/academy-office/+page.svelte');
   assert.match(office,/openedRegistration===row\.id/);

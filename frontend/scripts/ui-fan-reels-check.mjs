@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import {clickRecordAction} from './record-actions-browser-helpers.mjs';
 import {fileURLToPath} from 'node:url';
 const clip=fileURLToPath(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
 const user={id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'fan',name:'Φίλαθλος',
@@ -29,7 +31,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   for(const count of [1,21]) {
     scenario.newer=0;
     await page.goto(home);
-    const preview=page.getByTestId('fan-reel-preview').getByRole('link');
+    const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
     await preview.getByText(reel.title).waitFor();
     assert.equal(new URL(await preview.getAttribute('href'),origin).searchParams.get('reel'),reel.id);
     scenario.newer=count;
@@ -109,7 +111,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   await expectActive(newest);
   scenario.newer=0;
   await viewer.getByRole('link',{name:'Κερκίδα'}).click();
-  const preview=page.getByTestId('fan-reel-preview').getByRole('link');
+  const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
   await preview.getByText(reel.title).waitFor();
   const pending=Promise.withResolvers();
   scenario.holdExact=pending.promise;
@@ -159,7 +161,7 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
     const reel={id,title:'Στιγμές αγώνα',caption:'Το γκολ του αγώνα',organization_id:'lefteria_fc',likes_count:0,liked:false,
       comments_count:1,published_at:'2026-12-08T11:00:00Z',provider:'youtube',media_url:'https://www.youtube.com/watch?v=abcdefghijk'};
     let rows=[{id:second,author_name:'Κερκίδα',body:'Πάμε ομάδα!',own:false,state:'approved',parent_id:null,created_at:reel.published_at}];
-    let throttled=true,withdrawn=false,providerRequests=0;
+    let throttled=true,withdrawn=false,providerRequests=0,commentDeletes=0;
     const scenario={newer:0,exactStatus:200,listStatus:200,commentWriteStatus:200,holdExact:null,holdList:null,offsets:[]};
     try{
       await context.addInitScript(()=>localStorage.setItem('mobile_token','reel-qa'));
@@ -195,7 +197,7 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
           const row={...req.postDataJSON(),id:path.split('/').at(-1),author_name:'Φίλαθλος',own:true,state:'pending',created_at:reel.published_at};
           rows.push(row);reel.comments_count=rows.length;return route.fulfill({json:row});
         }
-        if(path.includes('/comments/')&&method==='DELETE'){rows=rows.filter(row=>row.id!==path.split('/').at(-1));reel.comments_count=rows.length;return route.fulfill({status:204,body:''});}
+        if(path.includes('/comments/')&&method==='DELETE'){commentDeletes++;rows=rows.filter(row=>row.id!==path.split('/').at(-1));reel.comments_count=rows.length;return route.fulfill({status:204,body:''});}
         return route.fulfill({status:503,json:{}});
       });
       await context.route('https://www.youtube.com/**',route=>{
@@ -206,7 +208,7 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
         ?route.fulfill({path:clip,contentType:'video/webm'}):route.fulfill({status:404,body:''}));
       await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[]}}));
       const page=await context.newPage();await page.goto(origin+'/app?tab=home');
-      await page.getByTestId('fan-reel-preview').getByRole('link').click();
+      await page.getByTestId('fan-reel-open').filter({hasText:reel.title}).click();
       const viewer=page.getByTestId('fan-reels'), first=viewer.getByRole('article',{name:reel.title});
       await first.getByRole('link',{name:'Προβολή στο YouTube'}).waitFor();
       assert.equal(await viewer.locator('iframe').count(),0);
@@ -240,15 +242,50 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
       assert.equal(await viewer.locator('iframe').count(),0,'Returning must not reload a provider');
       assert.equal(providerRequests,1);
       await first.getByRole('button',{name:'Σχόλια'}).click();
-      const modal=page.getByRole('dialog');await modal.getByRole('button',{name:'Απάντηση',exact:true}).click();
+      const modal=page.getByRole('dialog');await clickRecordAction(modal.getByRole('button',{name:'Απάντηση',exact:true,includeHidden:true}));
       await modal.getByLabel('Το σχόλιό σου').fill('Ωραίο γκολ');
       await modal.getByRole('button',{name:'Αποστολή σχολίου'}).click();await modal.getByRole('alert').waitFor();
       await modal.getByRole('button',{name:'Αποστολή σχολίου'}).click();
       await modal.getByText('Υπό έλεγχο',{exact:true}).waitFor();
       assert.equal(rows.at(-1).parent_id,second);
-      await modal.getByRole('button',{name:'Διαγραφή',exact:true}).click();await modal.getByRole('button',{name:'Επιβεβαίωση διαγραφής'}).click();
+      const deleteAction=modal.locator('[data-row-action="delete"]');
+      const moreAction=modal.locator('[data-row-action="more"]');
+      assert.equal(await deleteAction.count(),1,'The pending own comment exposes one Delete control');
+      assert.equal(await moreAction.count(),1,'The approved parent comment exposes one More control');
+      const tooltipFor=async control=>{
+        const id=(await control.getAttribute('aria-describedby'))?.trim().split(/\s+/).at(-1);
+        assert.ok(id&&/^[A-Za-z0-9_:.-]+$/.test(id),'Every icon must reference its DOM tooltip');
+        return modal.locator('[role="tooltip"][id="'+id+'"]');
+      };
+      const deleteTooltip=await tooltipFor(deleteAction);
+      const moreTooltip=await tooltipFor(moreAction);
+      // Dual tooltips are valid while More is hovered and Delete is focused.
+      // The leftover More label must hide after the pointer leaves More.
+      await moreAction.hover();
+      await moreTooltip.waitFor({state:'visible'});
+      assert.equal(await moreTooltip.innerText(),'Περισσότερες ενέργειες');
+      await deleteAction.focus();
+      await deleteTooltip.waitFor({state:'visible'});
+      assert.equal(await deleteTooltip.innerText(),'Διαγραφή');
+      await page.mouse.move(0,0);
+      await moreTooltip.waitFor({state:'hidden'});
+      assert.equal(await moreTooltip.getAttribute('data-visible'),'false','A leftover More tooltip must hide after the pointer leaves More');
+      await deleteAction.focus();
+      await deleteTooltip.waitFor({state:'visible'});
+      assert.equal(await deleteTooltip.innerText(),'Διαγραφή');
+      assert.equal(await moreTooltip.getAttribute('data-visible'),'false','More must stay hidden when it is neither hovered nor focused');
+      await deleteTooltip.hover();
+      assert.equal(await deleteTooltip.isVisible(),true,'A tooltip remains readable while hovered');
+      if(process.env.LEFTERIA_UI_ARTIFACTS)await page.screenshot({path:path.join(process.env.LEFTERIA_UI_ARTIFACTS,`record-action-delete-dialog-${viewport.name}.png`),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await deleteTooltip.waitFor({state:'hidden'});
+      assert.equal(await modal.isVisible(),true,'Tooltip Escape must not dismiss its enclosing dialog');
+      await deleteAction.click();
+      await modal.getByRole('button',{name:'Άκυρο',exact:true}).click();
+      assert.equal(commentDeletes,0,'Cancelling the existing delete confirmation makes no request');
+      await deleteAction.click();await modal.getByRole('button',{name:'Επιβεβαίωση διαγραφής'}).click();
       await modal.getByText('Υπό έλεγχο',{exact:true}).waitFor({state:'detached'});
-      await modal.getByRole('button',{name:'Απάντηση',exact:true}).click();
+      await clickRecordAction(modal.getByRole('button',{name:'Απάντηση',exact:true,includeHidden:true}));
       const draft=modal.getByLabel('Το σχόλιό σου');
       await draft.fill('Η επόμενη φάση');
       // The parent comment has just been moderated. The Reel and its comment

@@ -161,12 +161,12 @@ public final class TrainingService extends Service {
     private Notification.Builder note(String text,boolean alert,TrainingState state,String fingerprint){
         PendingIntent open=PendingIntent.getActivity(this,51,new Intent(this,TrainingActivity.class),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n=new Notification.Builder(this,alert?ALERT_CHANNEL:MONITOR_CHANNEL).setSmallIcon(R.drawable.clock)
-            .setContentTitle("Λευτεριά · Προπόνηση").setContentText(text).setContentIntent(open)
+            .setContentTitle("ΛΕΥΤΕΡΙΑ · Προπόνηση").setContentText(text).setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(true).setOngoing(!alert).setAutoCancel(alert);
         if (alert) {
             String publicText = "Άνοιξε την προπόνηση για την ενημέρωση.";
             Notification redacted = new Notification.Builder(this, ALERT_CHANNEL)
-                .setSmallIcon(R.drawable.clock).setContentTitle("Λευτεριά · Προπόνηση").setContentText(publicText)
+                .setSmallIcon(R.drawable.clock).setContentTitle("ΛΕΥΤΕΡΙΑ · Προπόνηση").setContentText(publicText)
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setLocalOnly(true).build();
             n.setStyle(new Notification.BigTextStyle().bigText(text)).setPublicVersion(redacted);
         }

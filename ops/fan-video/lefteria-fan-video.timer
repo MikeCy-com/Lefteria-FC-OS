@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll the durable LEFTERIA fan video queue
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=3s
+AccuracySec=1s
+Unit=lefteria-fan-video.service
+
+[Install]
+WantedBy=timers.target

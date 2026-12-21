@@ -114,13 +114,13 @@
         <div><span>Δημοσιευμένα άρθρα</span><strong>{news?.publishedArticles ?? '—'}</strong><small>Περιεχόμενο τρέχοντος οργανισμού</small></div>
       {/if}
       {#if canSeeNewLeads}
-        <a class="admin-metric-link" href="/admin/leads"><span>Νέα αιτήματα ενδιαφέροντος</span><strong>{pendingLeads ?? '—'}</strong><small>Επαληθευμένες εκκρεμότητες CRM</small></a>
+        <a class="admin-metric-link" href="/admin/leads"><span>Νέα αιτήματα ενδιαφέροντος</span><strong>{pendingLeads ?? '—'}</strong><small>Marketing · Προσέλκυση νέων μελών</small></a>
       {/if}
     </div>
     {#if leadIncrease !== null && leadIncrease > 0}
       <div class="admin-metric-notice" role="status" data-testid="admin-new-leads-notice">
         <strong>Νέα αιτήματα Ακαδημίας: +{leadIncrease}</strong>
-        <a href="/admin/leads">Άνοιγμα CRM</a>
+        <a href="/admin/leads">Άνοιγμα Marketing · Προσέλκυση</a>
         <button type="button" aria-label="Κλείσιμο ειδοποίησης" onclick={() => leadIncrease = null}>×</button>
       </div>
     {/if}

@@ -124,6 +124,8 @@ internal sealed class GatedAvatarSanitizer : IAvatarImageSanitizer
     private int calls;
     public int Calls => Volatile.Read(ref calls);
     public Gate HoldNext() { var gate = new Gate(); gates.Enqueue(gate); return gate; }
+    public SanitizedMobileAvatar SanitizeAdvertisement(ReadOnlyMemory<byte> input, string? contentType, CancellationToken token)
+        => inner.SanitizeAdvertisement(input, contentType, token);
     public SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? contentType, CancellationToken token)
     {
         Interlocked.Increment(ref calls);

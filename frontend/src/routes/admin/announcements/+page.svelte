@@ -8,6 +8,8 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import IconAction from '../../../lib/public/IconAction.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {ANNOUNCEMENT_AUDIENCE_LABELS,validAnnouncementAudience,type AnnouncementAudience} from '../../../lib/mobile/app-announcements.ts';
 
   type Organization='lefteria_fc'|'lefteria_fc_academy';
@@ -473,14 +475,18 @@
                   <div class="media-row">
                     <span>{file.kind==='banner'?'🖼️ Banner':'📎 '+file.file_name}
                       · {Math.ceil(file.size/1024)} KB</span>
-                    <button type="button" class="admin-secondary" disabled={busy||loading}
-                      onclick={()=>void removeDraftMedia(draft,file)}>Αφαίρεση</button>
+                    <IconAction action="delete" label={file.kind==='banner'?'Αφαίρεση banner':'Αφαίρεση συνημμένου'} aria-label={'Αφαίρεση '+file.file_name} type="button" class="admin-secondary" disabled={busy||loading}
+                      onclick={()=>void removeDraftMedia(draft,file)}/>
                   </div>
                 {/each}
               </div>
-              <button type="button" class="admin-primary" disabled={busy||loading||
-                !groups.some(g=>g.id===draft.group_id)} onclick={()=>void publishDraft(draft)}
-                data-testid="announcement-publish">Δημοσίευση στην εφαρμογή</button>
+              <RecordActions label={'Ενέργειες ανακοίνωσης: '+draft.title} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),organization,draft.id,draft.version].join(':')} disabled={busy||loading}>
+                {#snippet more()}
+                  <button type="button" class="admin-primary" disabled={busy||loading||
+                    !groups.some(g=>g.id===draft.group_id)} onclick={()=>void publishDraft(draft)}
+                    data-testid="announcement-publish">Δημοσίευση στην εφαρμογή</button>
+                {/snippet}
+              </RecordActions>
             </li>
           {/each}
         </ul>
@@ -502,13 +508,17 @@
                   {/each}
                 </div>
               {/if}
-              <button type="button" class="admin-secondary" disabled={busy||loading||readerBusy}
-                onclick={()=>void showReaders(item)} data-testid="announcement-readers">
-                Διαβάστηκε από
-              </button>
-              <button type="button" class="admin-secondary" disabled={busy||loading}
-                onclick={()=>void removeAnnouncement(item)}
-                data-testid="announcement-remove">Απόσυρση ανακοίνωσης</button>
+              <RecordActions label={'Ενέργειες ανακοίνωσης: '+item.title} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),organization,item.id,item.version].join(':')} disabled={busy||loading}>
+                {#snippet more()}
+                  <button type="button" class="admin-secondary" disabled={busy||loading||readerBusy}
+                    onclick={()=>void showReaders(item)} data-testid="announcement-readers">
+                    Διαβάστηκε από
+                  </button>
+                  <button type="button" class="admin-secondary" disabled={busy||loading}
+                    onclick={()=>void removeAnnouncement(item)}
+                    data-testid="announcement-remove">Απόσυρση ανακοίνωσης</button>
+                {/snippet}
+              </RecordActions>
             </li>
           {/each}
         </ul>

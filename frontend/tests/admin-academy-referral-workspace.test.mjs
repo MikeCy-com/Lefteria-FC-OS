@@ -28,14 +28,14 @@ test('referrals match existing API role and organization access',()=>{
  assert.equal(canReadAcademyReferrals('marketing',['marketing:read'],['lefteria_fc_academy']),false);
  assert.equal(canReadAcademyReferrals('manager',[],['lefteria_fc_academy']),false);
 });
-test('CRM report is reachable and loads only the existing private read endpoint',()=>{
+test('Marketing referral report is reachable and loads only the existing private read endpoint',()=>{
  const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
  const page=read('routes/admin/referrals/+page.svelte'),frame=read('lib/admin/AdminFrame.svelte'),nav=read('lib/admin/AdminCrmWorkspaceNav.svelte'),catalog=read('lib/admin/module-catalog.ts');
  for(const [name,source] of [['referrals',page],['frame',frame],['nav',nav]])assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
  assert.ok(page.includes('/api/admin/crm/academy/leads/referrals/report?organization_id=lefteria_fc_academy'));
  assert.ok(page.includes('validReferralReport(raw)'));
  assert.ok(page.includes('abort.signal.aborted'));
- assert.ok(frame.includes("liveIds.has('referrals')"));
+ assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
  assert.ok(nav.includes("allowed:live.has('referrals')"));
  assert.ok(catalog.includes("item.id === 'leads' || item.id === 'referrals'"));
 });

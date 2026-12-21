@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import RecordActions from '../public/RecordActions.svelte';
   import {getContext,untrack,onDestroy} from 'svelte';
   import MatchSeasonOptions from './MatchSeasonOptions.svelte';
   import { matchSeasonChoices, matchTypeLabels, type MatchSeason } from './match-seasons';
@@ -347,12 +348,16 @@
               {#if draft.publication?.status==='Completed'||draft.publication?.status==='PrivateResult'}<strong>{draft.publication.home_score} : {draft.publication.away_score}</strong>{/if}
               {#if publicationWritable&&draft.publication!==undefined}
                 <div class="publication-actions">
+                  <RecordActions label={'Ενέργειες αγώνα: '+draft.match_date+' · '+draft.kickoff_local} context={JSON.stringify([actorId,organization,groupId,draft.id,publicationWritable,draft.publication])}>
+                    {#snippet more()}
                   {#if allowedMatchPublicationAction(draft.publication,'publish')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish')}>Δημοσίευση</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'stage_score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'stage_score')}>{draft.publication?.status==='PrivateResult'?'Διόρθωση ιδιωτικού σκορ':'Ιδιωτικό σκορ'}</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'publish_result')}<button type="button" class="admin-primary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish_result')}>Δημοσίευση αποτελέσματος</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'clear_private')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'clear_private')}>Αφαίρεση ιδιωτικού σκορ</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'score')}>{draft.publication?.status==='Completed'?'Διόρθωση σκορ':'Καταχώριση σκορ'}</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'cancel')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'cancel')}>Ακύρωση αγώνα</button>{/if}
+                    {/snippet}
+                  </RecordActions>
                 </div>
               {/if}
               {#if publicationAction&&publicationTarget?.id===draft.id}

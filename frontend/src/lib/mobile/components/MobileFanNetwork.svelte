@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../../public/RecordActions.svelte';
   import {onMount} from 'svelte';
   import {goto} from '$app/navigation';
   import type {MobileAuthController} from '../controller.ts';
@@ -123,11 +124,12 @@
       <input bind:value={query} type="search" maxlength="64" aria-label="Όνομα ή όνομα χρήστη"/><button>Αναζήτηση</button></form>{/if}
     {#each rows as row (row.member_id)}
       <article>
-        {#if view==='blocked'||view==='muted'}<h2>@{row.handle}</h2><button disabled={busy} onclick={()=>relationship(row,view==='blocked'?'unblock':'unmute')}>{view==='blocked'?'Άρση αποκλεισμού':'Άρση σίγασης'}</button>
+        {#if view==='blocked'||view==='muted'}<h2>@{row.handle}</h2><RecordActions label={'Σύνδεση: @'+row.handle} context={`${$controller.user?.id}:${$controller.user?.role}:${view}:${row.member_id}`} >{#snippet more()}<button type="button" disabled={busy} onclick={()=>relationship(row,view==='blocked'?'unblock':'unmute')}>{view==='blocked'?'Άρση αποκλεισμού':'Άρση σίγασης'}</button>{/snippet}</RecordActions>
         {:else}
           <h2><a href={href('member',row.member_id)}>{row.display_name}</a> <small>@{row.handle}</small></h2>
           {#if row.bio}<p>{row.bio}</p>{/if}
-          <div class="actions">
+          <RecordActions label={'Σύνδεση: '+row.display_name} context={`${$controller.user?.id}:${$controller.user?.role}:${view}:${row.member_id}:${row.relationship}:${row.inbound}:${row.can_message}:${row.allows_follows}`}>
+            {#snippet more()}
             {#if row.inbound==='pending'}<button disabled={busy} class="primary" onclick={()=>relationship(row,'accept')}>Αποδοχή</button><button disabled={busy} onclick={()=>relationship(row,'decline')}>Απόρριψη</button>{/if}
             {#if row.relationship==='active'||row.relationship==='pending'}<button disabled={busy} onclick={()=>relationship(row,'unfollow')}>{row.relationship==='pending'?'Ακύρωση αιτήματος':'Διακοπή ακολούθησης'}</button>
             {:else if row.allows_follows}<button disabled={busy} onclick={()=>relationship(row,'follow')}>Αίτημα ακολούθησης</button>{/if}
@@ -136,7 +138,8 @@
               {#if row.inbound==='active'}<button disabled={busy} onclick={()=>relationship(row,'remove_follower')}>Αφαίρεση ακολούθου</button>{/if}
               <button disabled={busy} onclick={()=>relationship(row,'mute')}>Σίγαση</button><button disabled={busy} onclick={()=>relationship(row,'block')}>Αποκλεισμός</button>
             {/if}
-          </div>
+            {/snippet}
+          </RecordActions>
         {/if}
       </article>
     {/each}

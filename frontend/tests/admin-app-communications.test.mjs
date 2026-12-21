@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
+import {workspaceLinkCurrent} from '../src/lib/admin/workspace-navigation.ts';
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const page=read('frontend/src/routes/admin/communications/+page.svelte');
 const catalog=read('frontend/src/lib/admin/module-catalog.ts');
 const frame=read('frontend/src/lib/admin/AdminFrame.svelte');
 const dashboard=read('frontend/src/lib/admin/AdminWorkspace.svelte');
+const manager={id:'fixture',username:'fixture',name:'Fixture',role:'manager',permissions:['teams:write'],organizations:[{id:'lefteria_fc',name:'Club'}]};
+const directory=workspaceDirectoryFor(manager);
 
 test('communication centre compiles and is an app-only administration area',()=>{
   compile(page,{filename:'communications/+page.svelte',generate:'server'});
@@ -39,9 +43,11 @@ test('only currently granted management may navigate, counts are organization sc
 test('the admin navigation links to the centre while preserving announcement editor',()=>{
   compile(frame,{filename:'AdminFrame.svelte',generate:'server'});
   compile(dashboard,{filename:'AdminWorkspace.svelte',generate:'server'});
-  assert.match(frame,/data-testid="admin-communications-link"/);
-  assert.match(frame,/data-testid="admin-announcements-link"/);
-  assert.match(frame,/aria-current=\{active==='communications'/);
+  assert.match(frame,/communications:'admin-communications-link',announcements:'admin-announcements-link'/);
+  assert.match(frame,/\{#each domain.links as link,index \(link.id\)\}/);
+  assert.match(frame,/href=\{link.href\} aria-current=\{currentLink\(link.href\)\}/);
+  assert.equal(workspaceLinkCurrent('/admin/communications','/admin/communications',directory),'page');
+  assert.deepEqual(directory.find(area=>area.id==='app')?.links.map(link=>link.href),['/admin/communications','/admin/announcements']);
   assert.doesNotMatch(dashboard,/admin-quick-navigation|href:'\/admin\/communications'/);
   assert.match(page,/href="\/admin\/announcements"/);
   assert.doesNotMatch(page,/href="\/admin\/news"|href="\/admin\/leads"/);
@@ -59,6 +65,7 @@ test('private message and push admin writes are not falsely advertised as live',
 test('every live communication navigation entry has the restored route file',()=>{
   assert.ok(existsSync(new URL('../src/routes/admin/communications/+page.svelte',import.meta.url)));
   assert.match(catalog,/id: 'communications'[\s\S]*?href: '\/admin\/communications'/);
-  assert.match(frame,/href="\/admin\/communications"/);
+  assert.ok(directory.find(area=>area.id==='app')?.links.some(link=>link.id==='communications'&&link.href==='/admin/communications'));
+  assert.ok(!workspaceDirectoryFor({...manager,organizations:[]}).some(area=>area.id==='app'));
   assert.doesNotMatch(dashboard,/admin-quick-navigation|href:'\/admin\/communications'/);
 });

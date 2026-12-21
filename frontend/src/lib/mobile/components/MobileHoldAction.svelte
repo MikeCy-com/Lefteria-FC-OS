@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import IconAction from '../../public/IconAction.svelte';
   let {children,onOpen,enabled=true,label='Επιλογές μηνύματος'}:{
     children:Snippet;
     onOpen:()=>void;
@@ -64,17 +65,17 @@
   role="group" aria-label={label}>
   <div class="chat-hold-content">{@render children()}</div>
   {#if enabled}
-    <button type="button" class="chat-menu-trigger" data-chat-menu-trigger="true"
+    <IconAction action="more" label={label} type="button" class="chat-menu-trigger" data-chat-menu-trigger="true"
       aria-haspopup="dialog" aria-label={label} onclick={onOpen}
-      data-testid="mobile-chat-menu-trigger">•••</button>
+      data-testid="mobile-chat-menu-trigger"/>
   {/if}
 </div>
 <style>
   .chat-hold-action{display:flex;align-items:center;gap:6px;min-width:0;touch-action:pan-y}
   .chat-hold-content{min-width:0;flex:1;overflow-wrap:anywhere}
-  .chat-menu-trigger{display:grid;place-items:center;flex:0 0 38px;min-height:44px;
+  .chat-hold-action :global(.chat-menu-trigger){display:grid;place-items:center;flex:0 0 44px;min-height:44px;
     border:0;border-radius:8px;background:transparent;color:#b6b7ba;
     font-size:16px;letter-spacing:2px;cursor:pointer}
-  .chat-menu-trigger:is(:hover,:focus-visible){background:var(--lf-accent-wash);color:var(--lf-accent-bright)}
-  .chat-menu-trigger:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:2px}
+  .chat-hold-action :global(.chat-menu-trigger:is(:hover,:focus-visible)){background:var(--lf-accent-wash);color:var(--lf-accent-bright)}
+  .chat-hold-action :global(.chat-menu-trigger:focus-visible){outline:2px solid var(--lf-accent-bright);outline-offset:2px}
 </style>

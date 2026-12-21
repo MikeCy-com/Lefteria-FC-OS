@@ -68,6 +68,7 @@
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
+  import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
   import {BOTH_ORGANIZATIONS,combinedManagement,managementReady,managementPollOwners} from '../../../lib/mobile/management-scope.ts';
@@ -374,7 +375,7 @@
     onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
-      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
+      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);
       composing = true;
     } : undefined}
     >
@@ -439,6 +440,10 @@
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine' && !composing}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
+        {/key}
+      {:else if activeTab==='home' && role==='fan' && user.current_role_available && !composing && !page.url.searchParams.get('publication') && (!page.url.searchParams.get('channel')||page.url.searchParams.get('channel')==='community')}
+        {#key user.id+':'+role+':'+page.url.search}
+          <MobileFanSocial {controller} params={page.url.searchParams} preview={clubHome} onNavigate={navigateFromApp}/>
         {/key}
       {:else if activeTab==='team' && role==='player' && !composing}
         {#key user.id+':'+role+':'+page.url.search+':'+clubToday()}
@@ -795,13 +800,6 @@
               <h2>Πρόβλεψε το σκορ</h2>
               <p>Δώσε το σκορ του αγώνα της πρώτης ομάδας και δες τη θέση σου στην κατάταξη.</p>
               <button type="button" class="primary" onclick={()=>void openTab('predict')}>Αγώνες και προβλέψεις</button>
-            </article>
-            <article class="app-surface">
-              <MobileIcon name="grid" size={27}/>
-              <h2>Training Hub</h2>
-              <p>Ασκήσεις Football IQ, μαθήματα και πρόοδος για εγγεγραμμένους συνδρομητές.</p>
-              <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Άνοιγμα Training Hub</button>
-              <button type="button" class="secondary" onclick={()=>void openTab('hub')}>Συνδρομές και μαθήματα φιλάθλων</button>
             </article>
             <article class="app-surface">
               <MobileIcon name="users" size={27}/>

@@ -17,7 +17,8 @@ const artifacts = process.env.LEFTERIA_UI_ARTIFACTS;
 assert.ok(artifacts, 'Set LEFTERIA_UI_ARTIFACTS to an isolated evidence directory.');
 const adminOnly = process.argv.includes('--admin-only');
 const mobileOnly = process.argv.includes('--mobile-only');
-assert.ok(!(adminOnly && mobileOnly), 'Choose one isolated scope, or neither for the combined gate.');
+const actionsOnly = process.argv.includes('--actions-only');
+assert.ok([adminOnly,mobileOnly,actionsOnly].filter(Boolean).length<=1, 'Choose one isolated scope, or none for the combined gate.');
 const results = [], failures = [];
 let server, browser, logs = '';
 
@@ -42,7 +43,7 @@ try {
   while (Date.now() < deadline) {
     assert.equal(server.exitCode, null, 'Isolated Vite server stopped: ' + logs);
     try {
-      const response = await fetch(origin + (adminOnly ? '/admin/login' : '/app'),
+      const response = await fetch(origin + (adminOnly||actionsOnly ? '/admin/login' : '/app'),
         { signal: AbortSignal.timeout(60_000) });
       if (response.ok) { ready = true; break; }
     } catch { /* Wait for the isolated development server and first compilation. */ }
@@ -52,17 +53,23 @@ try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
       ? { executablePath: process.env.LEFTERIA_UI_BROWSER_EXECUTABLE } : {}) });
-  if (!mobileOnly) {
+  if (!mobileOnly&&!actionsOnly) {
     try {
       const { verifyAdminNavigation } = await import('./admin-navigation-browser-check.mjs');
       results.push({ surface: 'admin', ...await verifyAdminNavigation(browser, origin, artifacts) });
     } catch (error) { failures.push('Admin navigation: ' + (error.stack || error.message)); }
   }
-  if (!adminOnly) {
+  if (!adminOnly&&!actionsOnly) {
     try {
       const { verifyMobileNavigation } = await import('./mobile-navigation-browser-check.mjs');
       results.push({ surface: 'app', ...await verifyMobileNavigation(browser, origin, artifacts) });
     } catch (error) { failures.push('App navigation: ' + (error.stack || error.message)); }
+  }
+  if (!mobileOnly) {
+    try {
+      const { verifyRecordActions } = await import('./record-actions-browser-check.mjs');
+      results.push({ surface: 'record-actions', ...await verifyRecordActions(browser, origin, artifacts) });
+    } catch (error) { failures.push('Record actions: ' + (error.stack || error.message)); }
   }
   await writeFile(path.join(artifacts, 'experience-navigation-report.json'), JSON.stringify({
     kind: 'actual-routes-with-synthetic-api-identities', results, failures
