@@ -313,7 +313,8 @@ export async function verifyRecordActions(browser,base,artifacts) {
             record('genuine CDP 200% page scaling keeps tooltip and overflow inside the visual viewport');
           }finally{await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});await cdp.detach();}
         }else checks.push({name:'CDP page scaling unavailable',viewport:viewport.name,status:'not applicable'});
-        // Changing an unrelated action must not dismiss a usable keyboard menu.
+        // A disabled or removed focused option should recover focus without
+        // interrupting still-enabled actions or exposing a dead-end menu.
         await more.click();await surface.waitFor({state:'visible'});
         const archive=surface.getByRole('button',{name:'Αρχειοθέτηση',exact:true});
         await surface.evaluate(element=>{
@@ -321,25 +322,36 @@ export async function verifyRecordActions(browser,base,artifacts) {
           button.textContent='Synthetic secondary action';button.dataset.syntheticAction='true';
           element.appendChild(button);
         });
-        await surface.locator('[data-synthetic-action]').waitFor();
+        const secondary=surface.locator('[data-synthetic-action]');
+        await secondary.waitFor();
         await archive.focus();
-        await surface.locator('[data-synthetic-action]').evaluate(button=>{button.disabled=true;});
+        await secondary.evaluate(button=>{button.disabled=true;});
         assert.equal(await surface.getAttribute('data-open'),'true',
           'Disabling an unrelated overflow option must not close the open menu');
         assert.equal(await archive.evaluate(element=>document.activeElement===element),true,
           'The still-enabled action must retain keyboard focus');
-        await surface.locator('[data-synthetic-action]').evaluate(button=>button.remove());
+        await secondary.evaluate(button=>{button.disabled=false;});
+        await archive.evaluate(button=>{button.disabled=true;});
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('data-synthetic-action')==='true');
+        assert.equal(await surface.getAttribute('data-open'),'true',
+          'Disabling the focused option must preserve an available menu');
+        await archive.evaluate(button=>{button.disabled=false;});
+        await secondary.evaluate(button=>button.remove());
+        await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Αρχειοθέτηση');
+        // Make the primary action unavailable before closing the final option:
+        // focus must return to the row group, not native BODY or the disappearing More.
+        const editAction=drillRow.locator('[data-row-action="edit"]');
+        await editAction.evaluate(el=>el.setAttribute('aria-disabled','true'));
         await archive.evaluate(button=>{button.disabled=true;});
         await more.waitFor({state:'detached'});
         assert.equal(await drillRow.locator('[data-record-actions]').evaluate(element=>
-          element===document.activeElement||
-          element.contains(document.activeElement)),true,
-          'Removing the final available action must not strand keyboard focus on BODY');
-        // The native popover is now hidden; getByRole intentionally filters
-        // hidden content. Keep a DOM-scoped locator for toggling its test option.
+          element===document.activeElement),true,
+          'Disabled primary must return focus to the row group, not BODY or More');
+        await editAction.evaluate(el=>el.removeAttribute('aria-disabled'));
+        // The native popover is now hidden; use a DOM locator for test recovery.
         await surface.locator('button').first().evaluate(button=>{button.disabled=false;});
         await more.waitFor({state:'visible'});
-        record('unrelated disable retains open keyboard menu; last disabled option closes it');
+        record('keyboard focus survives unrelated disable, focused removal, and final unavailable action');
         // All-disabled overflow actions must not leave a dead-end "more" icon.
         await surface.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{node.disabled=true;}));
         await more.waitFor({state:'detached'});

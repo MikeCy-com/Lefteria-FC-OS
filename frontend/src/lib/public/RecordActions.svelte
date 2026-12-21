@@ -14,10 +14,21 @@
   let opened=$state(false),hasMore=$state(false);
   let previousContext:string|undefined;
   let placedGeometry:string|undefined;
+  let lastMenuFocus:HTMLElement|null=null;
 
   function close(restore=false){
-    opened=false;placedGeometry=undefined;surface?.hidePopover?.();
+    opened=false;placedGeometry=undefined;lastMenuFocus=null;surface?.hidePopover?.();
     if(restore&&trigger?.element()?.isConnected)trigger.focus();
+  }
+  function focusRow(){
+    const candidates=[...(container?.querySelectorAll<HTMLElement>('[data-row-action]:not([data-record-actions-trigger])')??[])];
+    for(const element of candidates){
+      if(!element.isConnected||element.matches(':disabled,[aria-disabled="true"]')||
+        element.closest('[hidden],[inert]'))continue;
+      element.focus({preventScroll:true});
+      if(document.activeElement===element)return;
+    }
+    container?.focus({preventScroll:true});
   }
   function controls(){
     return [...(surface?.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex="0"]')??[])]
@@ -64,7 +75,10 @@
     if(!surface)return;
     // Delegate only from native child controls. Svelte's on() preserves child callback order.
     const offClick=on(surface,'click',select),offKey=on(surface,'keydown',key);
-    return ()=>{offClick();offKey();};
+    const offFocus=on(surface,'focusin',event=>{
+      if(event.target instanceof HTMLElement)lastMenuFocus=event.target;
+    });
+    return ()=>{offClick();offKey();offFocus();};
   });
   $effect(()=>{
     if(!surface)return;
@@ -74,25 +88,25 @@
       if(!opened)return;
       // A change to a *different* option must not interrupt the user while
       // the currently focused action is still allowed.
+      const focused=document.activeElement;
+      // A focused native button loses focus synchronously on disable/removal,
+      // before this observer runs. Remember the previously focused menu control,
+      // but never recapture focus after intentional navigation to another target.
+      const lostFromMenu=focused===document.body&&!!lastMenuFocus&&
+        (!lastMenuFocus.isConnected||
+          lastMenuFocus.matches(':disabled,[aria-disabled="true"]')||
+          !!lastMenuFocus.closest('[hidden],[inert]'));
+      const ownsFocus=surface?.contains(focused)||lostFromMenu;
       if(!hasMore){
-        const focused=document.activeElement;
-        // Disabling a focused native button can immediately move focus to
-        // BODY before MutationObserver fires. Treat that as lost menu focus.
-        // Do not steal focus if the user already moved to another control.
-        const recoverFocus=surface?.contains(focused) ||
-          focused===document.body || focused===trigger?.element();
-        // The More trigger will unmount; return focus to an existing action
-        // or to the row group itself, not the disappearing trigger.
         close(false);
-        if(recoverFocus){
-          const primary=container?.querySelector<HTMLElement>('[data-row-action]:not([aria-disabled="true"])');
-          (primary??container)?.focus({preventScroll:true});
-        }
+        if(ownsFocus)focusRow();
         return;
       }
-      const focused=document.activeElement;
-      if(focused instanceof HTMLElement&&surface?.contains(focused)&&
-         !available.includes(focused))available[0]?.focus({preventScroll:true});
+      if(ownsFocus&&!available.includes(focused as HTMLElement)){
+        const next=available[0];
+        next?.focus({preventScroll:true});
+        if(document.activeElement!==next)focusRow();
+      }
     };
     inspect();
     const observer=new MutationObserver(inspect);
