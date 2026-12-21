@@ -170,6 +170,25 @@ export async function captureMobileNavigationBaseline(browser, origin, artifacts
   return { kind: 'actual-app-synthetic-navigation-baseline', screenshots };
 }
 
+/** Reject shell-only role destinations without a visible explanation or recovery action.
+ * This intentionally inspects the actual rendered main region rather than navigation chrome.
+ */
+async function assertRenderedDestination(page, role, tab) {
+  const main=page.locator('[data-testid="mobile-app"] main.mobile-content');
+  await main.waitFor({state:'visible'});
+  const actual=await main.evaluate(element=>{
+    const visible=node=>node.getClientRects().length>0 &&
+      getComputedStyle(node).visibility!=='hidden' && getComputedStyle(node).display!=='none';
+    const meaningful=Array.from(element.querySelectorAll('h1,h2,h3,p,a,button,[role="alert"],[role="status"]'))
+      .filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
+    return {text:element.innerText.trim(),meaningful:meaningful.length};
+  });
+  assert.ok(actual.text.length>=8&&actual.meaningful>0,
+    role+'/'+tab+' mounted an empty main panel: '+JSON.stringify(actual));
+  assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found|Under Developments/i,
+    role+'/'+tab+' opened a missing or unfinished destination');
+}
+
 export async function verifyMobileNavigation(browser, origin, artifacts) {
   await mkdir(artifacts, { recursive: true });
   const report = { kind: 'actual-app-synthetic-navigation-api', checks: [], screenshots: [], failures: [], contexts: [] };
@@ -195,6 +214,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     for (const role of roles) await check(role + '-' + viewport.name, viewport, role, {}, async app => {
       const { page, state } = app;
       await geometry(app);
+      await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
       const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
@@ -245,6 +265,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         assert.equal(await games.getByRole('button', { name: 'Αγώνες και προβλέψεις', exact: true }).count(), 1);
         report.screenshots.push(await capture(app, artifacts, 'fan-games-' + viewport.name, true));
       }
+      await assertRenderedDestination(page,role,destination);
       assert.equal(await page.getByTestId('bottom-tab-' + destination).getAttribute('aria-current'), 'page');
       const entry = page.locator('[data-mobile-directory]');
       await entry.focus(); await page.keyboard.press('Enter');
@@ -261,6 +282,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         await directory.getByTestId('directory-tab-reports').click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'reports');
         await page.getByTestId('coach-reports-page').getByText('Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.', { exact: true }).waitFor();
+        await assertRenderedDestination(page,role,'reports');
         assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'A secondary page must not highlight an unrelated primary destination');
         if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-reports').getAttribute('aria-current'), 'page');
         await page.getByTestId('mobile-header-back').click();
@@ -276,6 +298,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         }
         await page.waitForURL(url => url.searchParams.get('tab') === 'traininghub');
         await page.getByTestId('training-hub-workspace').getByRole('button', { name: 'Έναρξη μάθησης', exact: true }).waitFor();
+        await assertRenderedDestination(page,role,'traininghub');
         assert.equal(await page.getByTestId('bottom-tab-gamehub').getAttribute('aria-current'), null, 'School never highlights Games');
         if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-traininghub').getAttribute('aria-current'), 'page');
         assert.ok(state.requests.slice(beforeSchool).some(request => request.endpoint === '/api/mobile/hub/training-enrollment' && request.method === 'GET'));
