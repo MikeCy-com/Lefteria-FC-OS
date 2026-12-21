@@ -156,11 +156,11 @@ test('all authorized admin workspace links resolve to an existing SvelteKit page
 });
 
 test('fragment matching ignores lookalike attributes and requires a real unique literal id',()=>{
-  assert.deepEqual(literalHtmlIds('<section data-qa-id="finance-provider" aria-labelledby="finance-provider">'),[]);
-  assert.deepEqual(literalHtmlIds('<section id="finance-provider">'),['finance-provider']);
-  assert.deepEqual(literalHtmlIds("<section id='finance-provider'>"),['finance-provider']);
-  assert.deepEqual(literalHtmlIds('<section id="finance-provider"><div id="finance-provider">'),['finance-provider','finance-provider']);
-  assert.deepEqual(literalHtmlIds('<section custom-id="finance-provider" xid="finance-provider">'),[]);
+  assert.deepEqual(literalHtmlIds('<section data-qa-id="finance-provider" aria-labelledby="finance-provider"></section>'),[]);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider"></section>'),['finance-provider']);
+  assert.deepEqual(literalHtmlIds("<section id='finance-provider'></section>"),['finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider"></section><div id="finance-provider"></div>'),['finance-provider','finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section custom-id="finance-provider" xid="finance-provider"></section>'),[]);
   for(const fixture of [
     '<!-- <section id="finance-provider"></section> -->',
     `<script>const sample = '<section id="finance-provider"></section>';</script>`,
