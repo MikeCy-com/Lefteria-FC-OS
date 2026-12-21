@@ -331,6 +331,10 @@ export async function verifyRecordActions(browser,base,artifacts) {
         await surface.locator('[data-synthetic-action]').evaluate(button=>button.remove());
         await archive.evaluate(button=>{button.disabled=true;});
         await more.waitFor({state:'detached'});
+        assert.equal(await drillRow.locator('[data-record-actions]').evaluate(element=>
+          element===document.activeElement||
+          element.contains(document.activeElement)),true,
+          'Removing the final available action must not strand keyboard focus on BODY');
         // The native popover is now hidden; getByRole intentionally filters
         // hidden content. Keep a DOM-scoped locator for toggling its test option.
         await surface.locator('button').first().evaluate(button=>{button.disabled=false;});

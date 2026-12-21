@@ -74,7 +74,17 @@
       if(!opened)return;
       // A change to a *different* option must not interrupt the user while
       // the currently focused action is still allowed.
-      if(!hasMore){close(true);return;}
+      if(!hasMore){
+        const hadFocus=surface?.contains(document.activeElement)??false;
+        // The More trigger will unmount; focusing it would strand keyboard
+        // users on BODY. Return focus to the remaining row action or group.
+        close(false);
+        if(hadFocus){
+          const primary=container?.querySelector<HTMLElement>('[data-row-action]:not([aria-disabled="true"])');
+          (primary??container)?.focus({preventScroll:true});
+        }
+        return;
+      }
       const focused=document.activeElement;
       if(focused instanceof HTMLElement&&surface?.contains(focused)&&
          !available.includes(focused))available[0]?.focus({preventScroll:true});
@@ -111,7 +121,7 @@
   });
 </script>
 
-<div bind:this={container} class="lf-record-actions" role="group" aria-label={label} data-record-actions>
+<div bind:this={container} class="lf-record-actions" role="group" aria-label={label} tabindex="-1" data-record-actions>
   {@render primary?.()}
   {#if more}
     {#if hasMore}
