@@ -75,11 +75,16 @@
       // A change to a *different* option must not interrupt the user while
       // the currently focused action is still allowed.
       if(!hasMore){
-        const hadFocus=surface?.contains(document.activeElement)??false;
-        // The More trigger will unmount; focusing it would strand keyboard
-        // users on BODY. Return focus to the remaining row action or group.
+        const focused=document.activeElement;
+        // Disabling a focused native button can immediately move focus to
+        // BODY before MutationObserver fires. Treat that as lost menu focus.
+        // Do not steal focus if the user already moved to another control.
+        const recoverFocus=surface?.contains(focused) ||
+          focused===document.body || focused===trigger?.element();
+        // The More trigger will unmount; return focus to an existing action
+        // or to the row group itself, not the disappearing trigger.
         close(false);
-        if(hadFocus){
+        if(recoverFocus){
           const primary=container?.querySelector<HTMLElement>('[data-row-action]:not([aria-disabled="true"])');
           (primary??container)?.focus({preventScroll:true});
         }
