@@ -6,6 +6,9 @@ import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
 const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
+/** Read only literal HTML id attributes, not data-*-id or text fragments. */
+const literalHtmlIds=source=>[...source.matchAll(/(?:^|[\s<])id\s*=\s*(["'])([a-z0-9][a-z0-9-]*)\1/gi)]
+  .map(match=>match[2]);
 test('Marketing, School and App have separate authorized destinations with no duplicates',()=>{
  const areas=workspaceDirectoryFor(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
  const ids=area=>areas.find(a=>a.id===area)?.links.map(l=>l.id)??[];
@@ -124,10 +127,20 @@ test('all authorized admin workspace links resolve to an existing SvelteKit page
     if(hash){
       const anchor=decodeURIComponent(hash.slice(1));
       assert.match(anchor,/^[a-z0-9][a-z0-9-]*$/i,link.id+' has an invalid fragment');
-      assert.ok(readFileSync(pageFile,'utf8').includes('id="'+anchor+'"'),
-        link.id+' points to a missing page section: '+hash);
+      const occurrences=literalHtmlIds(readFileSync(pageFile,'utf8'))
+        .filter(id=>id===anchor).length;
+      assert.equal(occurrences,1,
+        link.id+' must target one literal HTML id (not text or data-attribute): '+hash);
     }
     checked.add(pathname);
   }
   assert.ok(checked.size>=20,'The route regression audit must cover the real admin directory');
+});
+
+test('fragment matching ignores lookalike attributes and requires a real unique literal id',()=>{
+  assert.deepEqual(literalHtmlIds('<section data-qa-id="finance-provider" aria-labelledby="finance-provider">'),[]);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider">'),['finance-provider']);
+  assert.deepEqual(literalHtmlIds("<section id='finance-provider'>"),['finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider"><div id="finance-provider">'),['finance-provider','finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section custom-id="finance-provider" xid="finance-provider">'),[]);
 });
