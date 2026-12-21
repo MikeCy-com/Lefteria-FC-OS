@@ -359,6 +359,27 @@ export async function verifyRecordActions(browser,base,artifacts) {
         await surface.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{node.disabled=false;}));
         await more.waitFor({state:'visible'});
         record('overflow trigger disappears when every option is disabled and returns when permission becomes actionable');
+        // A focused, *closed* More trigger must also transfer keyboard focus
+        // before conditional removal (not only when the popover is open).
+        await more.focus();
+        await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-record-actions-trigger'));
+        await surface.locator('button').first().evaluate(button=>{button.disabled=true;});
+        await more.waitFor({state:'detached'});
+        assert.equal(await editAction.evaluate(el=>document.activeElement===el),true,
+          'Closed More must hand focus to an enabled primary when its last option disappears');
+        await surface.locator('button').first().evaluate(button=>{button.disabled=false;});
+        await more.waitFor({state:'visible'});
+        // With no enabled primary, the focusable group is the safe fallback.
+        await editAction.evaluate(el=>el.setAttribute('aria-disabled','true'));
+        await more.focus();
+        await surface.locator('button').first().evaluate(button=>{button.disabled=true;});
+        await more.waitFor({state:'detached'});
+        assert.equal(await drillRow.locator('[data-record-actions]').evaluate(el=>document.activeElement===el),true,
+          'Closed More with disabled primary must focus row group rather than BODY');
+        await editAction.evaluate(el=>el.removeAttribute('aria-disabled'));
+        await surface.locator('button').first().evaluate(button=>{button.disabled=false;});
+        await more.waitFor({state:'visible'});
+        record('focused closed overflow restores keyboard focus for enabled and disabled primary');
         await more.click();await surface.waitFor({state:'visible'});
         user={...user,permissions:['training:read']};await refreshIdentity();
         await page.waitForFunction(()=>document.querySelector('[data-testid="drill-library-card"]')&&

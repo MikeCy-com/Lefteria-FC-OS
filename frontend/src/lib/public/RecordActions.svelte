@@ -84,8 +84,15 @@
     if(!surface)return;
     const inspect=()=>{
       const available=controls();
-      hasMore=available.length>0;
-      if(!opened)return;
+      const nextHasMore=available.length>0;
+      // The More trigger may hold keyboard focus while its popover is closed.
+      // Move focus BEFORE Svelte removes it when the final option is disabled.
+      const triggerHadFocus=document.activeElement===trigger?.element();
+      hasMore=nextHasMore;
+      if(!opened){
+        if(!nextHasMore&&triggerHadFocus)focusRow();
+        return;
+      }
       // A change to a *different* option must not interrupt the user while
       // the currently focused action is still allowed.
       const focused=document.activeElement;
