@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -89,4 +89,27 @@ test('discovery includes existing referrals, campaigns, reels and assigned famil
   assert.ok(!links(user('manager',['messages:write_assigned'])).some(link=>link.id==='family-reports'));
   assert.ok(!links(user('coach',['messages:write_assigned'],[])).some(link=>link.id==='family-reports'));
   assert.ok(!links(user('cashier',['shop:operate','shop:read'])).some(link=>['referrals','campaigns','fan-reels','family-reports'].includes(link.id)));
+});
+
+test('all authorized admin workspace links resolve to an existing SvelteKit page',()=>{
+  const roles=[
+    user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']),
+    user('manager',['academy:*','finance:read','messages:write_assigned']),
+    user('coach',['training:read_assigned','messages:write_assigned']),
+    user('editor',['news:read']),
+    user('marketing',['marketing:*','news:read']),
+    user('accountant',['finance:read']),
+    user('cashier',['shop:operate','shop:read']),
+    user('matchday_editor',['fixtures:read'])
+  ];
+  const checked=new Set();
+  for(const actor of roles)for(const link of links(actor)){
+    const {pathname}=new URL(link.href,'https://example.test');
+    assert.match(pathname,/^\/admin(?:\/|$)/,link.id+' must remain an internal admin destination');
+    if(checked.has(pathname))continue;
+    checked.add(pathname);
+    assert.ok(existsSync(new URL('../src/routes'+pathname+'/+page.svelte',import.meta.url)),
+      link.id+' points to an unregistered admin page: '+pathname);
+  }
+  assert.ok(checked.size>=20,'The route regression audit must cover the real admin directory');
 });
