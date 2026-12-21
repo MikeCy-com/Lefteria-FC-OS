@@ -111,9 +111,14 @@ test('all authorized admin workspace links resolve to an existing SvelteKit page
     assert.equal(target.origin,'https://example.test',link.id+' points outside the current origin');
     assert.match(pathname,/^\/admin(?:\/|$)/,link.id+' must remain an internal admin destination');
     const allowedOrganizations=['lefteria_fc','lefteria_fc_academy'];
-    if(searchParams.has('organization_id'))
-      assert.ok(allowedOrganizations.includes(searchParams.get('organization_id')),
+    const scopes=searchParams.getAll('organization_id');
+    assert.ok(scopes.length<=1,link.id+' contains duplicate organization scopes');
+    if(scopes.length===1){
+      assert.ok(allowedOrganizations.includes(scopes[0]),
         link.id+' contains an unknown organization scope');
+      assert.ok(actor.organizations.some(owner=>owner.id===scopes[0]),
+        link.id+' exposes an organization outside the active role grants');
+    }
     const pageFile=new URL('../src/routes'+pathname+'/+page.svelte',import.meta.url);
     assert.ok(existsSync(pageFile),link.id+' points to an unregistered admin page: '+pathname);
     if(hash){
