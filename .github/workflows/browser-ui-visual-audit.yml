@@ -92,8 +92,8 @@ jobs:
     name: Browser routes, roles and viewport checks
     runs-on: ubuntu-24.04
     # The full protected-route, tablet and keyboard suites must all finish.
-    # The 30-minute cap cancelled the last keyboard audit on a passing app run.
-    timeout-minutes: 40
+    # The 40-minute cap cancelled the last keyboard audit on a passing app run.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

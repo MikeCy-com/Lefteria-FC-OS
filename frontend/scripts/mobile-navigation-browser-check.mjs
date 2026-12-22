@@ -15,6 +15,10 @@ const viewports = [
 const bearer = 'synthetic-experience-navigation';
 const actorId = role => '44444444-4444-4444-8444-' + String(roles.indexOf(role) + 1).padStart(12, '0');
 const sorted = items => [...items].sort();
+function isAppLocation(value, origin) {
+  const url = new URL(value);
+  return url.origin === origin && (url.pathname === '/app' || url.pathname.startsWith('/app/'));
+}
 
 async function createApp(browser, origin, viewport, role, options = {}) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname), 'Only loopback app verification is allowed');
@@ -23,7 +27,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     locale: 'el-GR', timezoneId: 'Asia/Nicosia', colorScheme: 'dark', reducedMotion: 'reduce' });
   const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
     unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
-    calendarFailure: false, holdCalendar: false, releaseCalendar: null };
+    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [] };
   const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
     phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
     available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
@@ -37,6 +41,14 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     const request = route.request(), url = new URL(request.url()), endpoint = url.pathname;
     const send = (status, body) => route.fulfill({ status, contentType: 'application/json',
       headers: { 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
+    // Record a top-level escape attempt even if the isolated network guard blocks it.
+    if (request.isNavigationRequest()) {
+      let topLevel = true;
+      try { topLevel = request.frame().parentFrame() === null; }
+      catch { /* An initial navigation may not yet have a frame. Fail closed. */ }
+      if (topLevel && !isAppLocation(url, origin))
+        state.navigationEscapes.push({ kind: 'navigation-request', origin: url.origin, path: url.pathname });
+    }
     if (url.origin !== origin) return route.abort();
     if (endpoint === '/api/public/site') {
       const owner = url.searchParams.get('organization_id') ?? 'lefteria_fc';
@@ -97,6 +109,13 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     return send(503, { code: 'isolated_fixture_unavailable' });
   });
   const page = await context.newPage();
+  context.on('page', () => state.navigationEscapes.push({ kind: 'new-page' }));
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame() && !isAppLocation(frame.url(), origin)) {
+      const url = new URL(frame.url());
+      state.navigationEscapes.push({ kind: 'navigation-commit', origin: url.origin, path: url.pathname });
+    }
+  });
   page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => state.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') state.consoleErrors.push(message.text()); });
@@ -148,6 +167,7 @@ async function geometry(app, guest = false) {
 }
 
 function assertClean(state) {
+  assert.deepEqual(state.navigationEscapes, [], 'App navigation must not leave the application or open another browser page');
   assert.deepEqual(state.errors, [], 'No uncaught app errors');
   assert.deepEqual(state.unhandled, [], 'Every API request has an explicit isolated fixture');
   assert.deepEqual(state.failures.filter(failure => !state.expectedFailures.some(expected =>
@@ -170,35 +190,96 @@ export async function captureMobileNavigationBaseline(browser, origin, artifacts
   return { kind: 'actual-app-synthetic-navigation-baseline', screenshots };
 }
 
-/** Reject shell-only role destinations without a visible explanation or recovery action.
- * This intentionally inspects the actual rendered main region rather than navigation chrome.
+/** Scope evidence to the intended destination, not unrelated app chrome.
+ * This is a rendered smoke witness, not a complete occlusion or device audit.
  */
-async function assertRenderedDestination(page, role, tab) {
-  const main=page.locator('[data-testid="mobile-app"] main.mobile-content');
-  await main.waitFor({state:'visible'});
-  const actual=await main.evaluate(element=>{
-    const visible=node=>node.getClientRects().length>0 &&
-      node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
-    const meaningful=Array.from(element.querySelectorAll('h1,h2,h3,p,a,button,[role="alert"],[role="status"]'))
-      .filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
-    const details=meaningful.filter(node=>!/^H[1-6]$/.test(node.tagName));
-    const unfinished=Array.from(element.querySelectorAll('[data-testid="under-developments"]'))
-      .some(visible);
-    const loadingOnly=details.length>0&&details.every(node=>
-      /^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??''));
-    return {text:element.innerText.trim(),meaningful:meaningful.length,
-      details:details.length,unfinished,loadingOnly};
+function inspectRenderedMain(element, marker) {
+  const visible=node=>node.getClientRects().length>0 &&
+    node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !node.closest('[hidden],[inert]');
+  const destination=Array.from(element.querySelectorAll('[data-testid]'))
+    .find(node=>node.dataset.testid===marker&&visible(node));
+  const selector='h1,h2,h3,p,a,button,[role="alert"],[role="status"]';
+  const candidates=destination?[...(destination.matches(selector)?[destination]:[]),
+    ...destination.querySelectorAll(selector)]:[];
+  const meaningful=candidates.filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
+  const details=meaningful.filter(node=>{
+    if(/^H[1-6]$/.test(node.tagName))return false;
+    if(node.matches('a,button'))return !node.matches(':disabled')&&!node.closest('[aria-disabled="true"]')&&
+      !/^(?:[‹←]\s*)?(?:πίσω|επιστροφή|back)(?:\s|$)/iu.test(node.textContent?.trim()??'');
+    return true;
   });
+  const unfinished=Array.from(element.querySelectorAll('[data-testid="under-developments"]')).some(visible);
+  const loadingOnly=details.length>0&&details.every(node=>
+    /^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??''));
+  return {text:element.innerText.trim(),expectedDestination:!!destination,
+    meaningful:meaningful.length,details:details.length,unfinished,loadingOnly};
+}
+
+function assertDestinationEvidence(actual, label) {
+  assert.ok(actual.expectedDestination, label+' did not mount the intended destination');
   assert.ok(actual.text.length>=8&&actual.meaningful>0&&actual.details>0&&!actual.loadingOnly,
-    role+'/'+tab+' mounted an empty main panel: '+JSON.stringify(actual));
-  assert.equal(actual.unfinished,false,role+'/'+tab+' unexpectedly opened the unfinished-page fallback');
+    label+' mounted an empty or loading-only destination: '+JSON.stringify(actual));
+  assert.equal(actual.unfinished,false,label+' unexpectedly opened the unfinished-page fallback');
   assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found/i,
-    role+'/'+tab+' opened a missing destination');
+    label+' opened a missing destination');
+}
+
+const destinationMarkers={
+  more:'mobile-more-workspace',calendar:'calendar-empty',gamehub:'mobile-gamehub',
+  reports:'coach-reports-page',traininghub:'training-hub-workspace'
+};
+async function assertRenderedDestination(page, role, tab) {
+  const url=new URL(page.url()), label=role+'/'+tab;
+  assert.equal(url.pathname,'/app',label+' left the application route');
+  assert.equal(url.searchParams.get('tab'),tab,label+' opened the wrong tab');
+  const app=page.getByTestId('mobile-app');
+  assert.equal(await app.getAttribute('data-mobile-role'),role,label+' changed the active role');
+  const main=app.locator('main.mobile-content'),marker=destinationMarkers[tab];
+  assert.ok(marker,label+' requires a route-specific marker');
+  await main.waitFor({state:'visible'});
+  await main.getByTestId(marker).waitFor({state:'visible'});
+  assertDestinationEvidence(await main.evaluate(inspectRenderedMain,marker),label);
+}
+
+async function verifyRenderedDestinationOracle(browser, origin) {
+  assert.equal(isAppLocation(origin+'/app?tab=home',origin),true);
+  assert.equal(isAppLocation(origin+'/app/login',origin),true);
+  assert.equal(isAppLocation(origin+'/news',origin),false);
+  assert.equal(isAppLocation(origin+'/application',origin),false);
+  assert.equal(isAppLocation('https://example.invalid/app',origin),false);
+  const wrap=body=>'<section data-testid="expected"><h2>Πρόγραμμα</h2>'+body+'</section>';
+  const cases=[
+    ['empty state',wrap('<p>Δεν υπάρχουν γεγονότα για αυτή την ημέρα.</p>'),true],
+    ['recovery',wrap('<p role="alert">Το πρόγραμμα δεν είναι διαθέσιμο.</p><button>Δοκίμασε ξανά</button>'),true],
+    ['heading only',wrap(''),false],
+    ['disabled only',wrap('<button disabled>Αποθήκευση</button>'),false],
+    ['loading plus Back',wrap('<p>Φόρτωση προγράμματος…</p><button>Πίσω</button>'),false],
+    ['wrong destination','<section data-testid="wrong"><h2>Προφίλ</h2><p>Το προφίλ είναι διαθέσιμο.</p></section>',false],
+    ['hidden destination','<section data-testid="expected" style="display:none"><p>Δεν υπάρχουν γεγονότα.</p></section>',false],
+    ['unfinished',wrap('<p>Περιεχόμενο.</p><div data-testid="under-developments">Σε εξέλιξη</div>'),false],
+    ['404',wrap('<p>Η σελίδα δεν βρέθηκε</p>'),false],
+    ['inert only',wrap('<div inert><button>Αποθήκευση</button></div>'),false],
+    ['ARIA-disabled only',wrap('<button aria-disabled="true">Αποθήκευση</button>'),false]
+  ];
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height}});
+    try{
+      const page=await context.newPage();
+      for(const [name,html,accepted] of cases){
+        await page.setContent('<main>'+html+'</main>');
+        const actual=await page.locator('main').evaluate(inspectRenderedMain,'expected');
+        if(accepted)assert.doesNotThrow(()=>assertDestinationEvidence(actual,name));
+        else assert.throws(()=>assertDestinationEvidence(actual,name),{name:'AssertionError'},name);
+      }
+    }finally{await context.close();}
+  }
 }
 
 export async function verifyMobileNavigation(browser, origin, artifacts) {
   await mkdir(artifacts, { recursive: true });
   const report = { kind: 'actual-app-synthetic-navigation-api', checks: [], screenshots: [], failures: [], contexts: [] };
+  await verifyRenderedDestinationOracle(browser, origin);
+  report.checks.push('route-specific rendered witness negative controls at three viewports');
   async function check(name, viewport, role, options, run) {
     let app;
     try {
@@ -212,7 +293,8 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       if (app) {
         app.state.releaseCalendar?.();
         report.contexts.push({ name, errors: app.state.errors, consoleErrors: app.state.consoleErrors,
-          unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests });
+          unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests,
+          navigationEscapes: app.state.navigationEscapes });
         await app.context.close();
       }
     }
