@@ -3,7 +3,6 @@
  import type {MobileAuthController} from '../controller.ts';
  import type {FanHubOrganization,FanHubTrack,FanHubAudience,FanHubStatus,
    FanHubLessonPage,FanHubDeliverySchedule,FanHubDeliveryInbox,FanHubPlan} from '../fan-payabl.ts';
- import {validHostedPayablUrl} from '../fan-payabl.ts';
  import './mobile-theme.css';
 
  let {controller,onOpenTraining}:{
@@ -17,8 +16,6 @@
  let lesson=$state<FanHubLessonPage|null>(null);
  let schedule=$state<FanHubDeliverySchedule|null>(null);
  let inbox=$state<FanHubDeliveryInbox|null>(null);
- let email=$state(''),firstName=$state(''),lastName=$state('');
- let consent=$state(false);
  let busy=$state(true),error=$state<string|null>(null);
  let alive=$state(false),epoch=0,lessonEpoch=0;
  let legacyPlayerLessons=$state(false);
@@ -83,24 +80,6 @@
    }catch{
      if(alive&&lessonEpoch===token)error='Το εγκεκριμένο μάθημα δεν είναι διαθέσιμο. Έλεγξε τη συνδρομή.';
    }
- }
- async function checkout(){
-   if(busy||!consent||!selectedPlan)return;
-   const token=++epoch,owner=organization;busy=true;error=null;lesson=null;
-   try{
-     const data=await controller.startFanHubCheckout(owner,track,
-       email,firstName,lastName,consent,selectedPlan.monthly_price_cents);
-     if(!alive||epoch!==token||organization!==owner)return;
-     await refresh(owner);
-     if(!alive||organization!==owner||!status)return;
-     if(status.status==='pending'&&status.checkout_url===data.checkout_url&&validHostedPayablUrl(data.checkout_url)){
-       window.location.assign(data.checkout_url);
-     }else if(status.status==='pending'){
-       error='Υπάρχει ήδη αίτημα πληρωμής. Δεν θα ξεκινήσουμε δεύτερη χρέωση. Επικοινώνησε με τη διαχείριση.';
-     }
-   }catch{
-     if(alive&&epoch===token)error='Η δοκιμαστική πληρωμή δεν ξεκίνησε. Δεν έγινε επιβεβαίωση χρέωσης.';
-   }finally{if(alive&&epoch===token)busy=false;}
  }
  async function completeLesson(){
    if(!lesson?.next||busy)return;
@@ -181,13 +160,9 @@
   {:else}
    <p>Για συνδρομή παίκτη με προπόνηση και ποδοσφαιρική τάξη, επίλεξε «Ακαδημία».</p>
   {/if}
-  {#if status?.status==='pending'&&status.checkout_url}
+  {#if status?.status==='pending'}
    <p>Η συνδρομή σου αναμένει πληρωμή. Δεν έχει ενεργοποιηθεί.</p>
-   {#if validHostedPayablUrl(status.checkout_url)}
-    <a href={status.checkout_url} rel="noopener noreferrer">Συνέχεια στην ασφαλή δοκιμαστική πληρωμή Payabl</a>
-   {/if}
-  {:else if status?.status==='pending'}
-   <p role="status">Η προηγούμενη πληρωμή είναι σε εκκρεμότητα. Επικοινώνησε με τη γραμματεία για έλεγχο της συναλλαγής πριν από νέα πληρωμή.</p>
+   <p role="status" data-testid="fan-in-app-payment-pending">Η ασφαλής πληρωμή δεν είναι ακόμη διαθέσιμη μέσα στην εφαρμογή. Δεν θα ανοίξει εξωτερικός ιστότοπος ή θα ξεκινήσει δεύτερη συναλλαγή. Επικοινώνησε με τη γραμματεία για έλεγχο της υπάρχουσας συναλλαγής.</p>
   {:else if status.status==='past_due'}
    <p role="status">Η συνδρομή σου έχει λήξει. Επικοινώνησε με τη γραμματεία για ανανέωση.</p>
   {:else if !error}
@@ -196,7 +171,7 @@
    {:else}
    <div class="form">
     <label>Ενδιαφέρον συνδρομής
-     <select bind:value={track} onchange={()=>consent=false}>
+     <select bind:value={track}>
       {#each plans as plan (plan.track)}
        <option value={plan.track}>{plan.track==='parent'?'Μαθήματα γονέων':plan.track==='player'?'Μαθήματα αθλητών':'Και οι δύο διαδρομές'} · {(plan.monthly_price_cents/100).toFixed(2)} € / 30 ημέρες</option>
       {/each}
@@ -204,19 +179,11 @@
     </label>
     {#if selectedPlan}
      <p class="note" data-testid="fan-exact-plan-price">
-       Προς πληρωμή στο δοκιμαστικό Payabl: {(selectedPlan.monthly_price_cents/100).toFixed(2)} € για 30 ημέρες.
+       Κόστος προγράμματος: {(selectedPlan.monthly_price_cents/100).toFixed(2)} € για 30 ημέρες.
        Δεν ενεργοποιείται αυτόματη ανανέωση.
      </p>
     {/if}
-    <label>Email πληρωτή <input type="email" maxlength="50" bind:value={email} autocomplete="email"/></label>
-    <label>Όνομα πληρωτή <input maxlength="50" bind:value={firstName} autocomplete="given-name"/></label>
-    <label>Επώνυμο πληρωτή <input maxlength="50" bind:value={lastName} autocomplete="family-name"/></label>
-    <label class="consent"><input type="checkbox" bind:checked={consent}/>
-     <span>Συναινώ στη δημιουργία μηνιαίας συνδρομής μέσω δοκιμαστικού περιβάλλοντος Payabl.
-      Η ανανέωση δεν είναι ακόμη αυτόματη. Δεν θα χρεωθώ από παραγωγικό Payabl.</span></label>
-    <button type="button" class="primary" disabled={!selectedPlan||!consent||busy||!email.includes('@')||
-      firstName.trim().length===0||lastName.trim().length===0}
-      onclick={()=>void checkout()}>Συνέχεια στο Payabl Sandbox</button>
+    <p role="status" data-testid="fan-in-app-checkout-unavailable">Η πληρωμή με κάρτα δεν υποστηρίζεται ακόμη μέσα στην εφαρμογή. Δεν ξεκινά συναλλαγή και δεν ανοίγει εξωτερικός ιστότοπος. Επικοινώνησε με τη γραμματεία για την ολοκλήρωση της συνδρομής.</p>
    </div>
    {/if}
   {/if}

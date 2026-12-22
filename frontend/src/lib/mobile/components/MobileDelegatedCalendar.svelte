@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, clubToday,
-    formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
+    formatCalendarDate, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem } from '../calendar.ts';
   import './mobile-theme.css';
 
@@ -82,14 +82,13 @@
     {:else}
       <div class="events">
         {#each items as item (`${item.kind}:${item.id}`)}
-          {@const mapUrl=safeCalendarLink(item.location_url)}
           <article class="event" data-testid="delegated-calendar-event">
             <p class="eyebrow">{CALENDAR_KIND_LABELS[item.kind as CalendarKind]}</p>
             <h4>{item.title}</h4>
             <time datetime={item.date}>{formatCalendarDate(item.date)}</time>
             {#if item.start_time}<p>{item.start_time}</p>{/if}
             {#if item.location}<p>{item.location}</p>{/if}
-            {#if mapUrl}<a href={mapUrl} rel="noopener noreferrer" target="_blank">Χάρτης</a>{/if}
+            {#if item.location_url}<p class="map-unavailable" data-testid="delegated-calendar-map-in-app-unavailable">Ο χάρτης δεν ανοίγει εκτός εφαρμογής.</p>{/if}
             {#if item.is_cancelled}<p>Ακυρώθηκε</p>{/if}
             {#if item.member_summary}<p>{item.member_summary}</p>{/if}
             {#if item.preparation}<p>{item.preparation}</p>{/if}

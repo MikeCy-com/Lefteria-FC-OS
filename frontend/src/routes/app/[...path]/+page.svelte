@@ -879,15 +879,17 @@
             {#if publicClubBrand.address}<p>{publicClubBrand.address}</p>{/if}
             <div class="club-mobile-contact-links">
               {#if publicClubBrand.email}
-                <a href={'mailto:'+publicClubBrand.email} data-testid="mobile-club-email">{publicClubBrand.email}</a>
+                <p data-testid="mobile-club-email"><strong>Email:</strong> {publicClubBrand.email}</p>
               {/if}
               {#if publicClubBrand.phone}
-                <a href={'tel:'+publicClubBrand.phone} data-testid="mobile-club-phone">{publicClubBrand.phone}</a>
+                <p data-testid="mobile-club-phone"><strong>Τηλέφωνο:</strong> {publicClubBrand.phone}</p>
               {/if}
               {#each Object.entries(publicClubBrand.socialLinks) as [network,url] (network)}
-                {#if url}<a href={url} target="_blank" rel="noopener noreferrer"
-                  data-testid={'mobile-club-social-'+network}>{network}</a>{/if}
+                {#if url}<span data-testid={'mobile-club-social-'+network}>{network}</span>{/if}
               {/each}
+              {#if Object.values(publicClubBrand.socialLinks).some(Boolean)}
+                <p role="status" data-testid="mobile-club-social-in-app-unavailable">Οι εξωτερικοί λογαριασμοί δεν ανοίγουν εκτός της εφαρμογής.</p>
+              {/if}
             </div>
           </section>
         {/if}

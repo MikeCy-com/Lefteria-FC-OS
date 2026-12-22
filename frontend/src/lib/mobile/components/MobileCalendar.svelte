@@ -4,7 +4,7 @@
   import { followChildLink } from '../parent-child-progress.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
-    calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
+    calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileCoachTrainingClock from './MobileCoachTrainingClock.svelte';
@@ -304,7 +304,6 @@
         {#each agendaItems as item (calendarItemKey(item))}
           {@const key = calendarItemKey(item)}
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
-          {@const mapUrl = safeCalendarLink(item.location_url)}
           {@const teams = matchList ? calendarMatchTeams(item.title) : null}
           {@const matchHref = eventHref(item)}
           {@const typeLabel = CALENDAR_KIND_LABELS[item.kind as CalendarKind]}
@@ -338,7 +337,7 @@
               {#if item.arrival_time}<span>Άφιξη: {item.arrival_time}</span>{/if}
               {#if item.duration_minutes != null}<span>{item.duration_minutes} λεπτά</span>{/if}
               {#if item.location}<span><span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span>{item.location}</span>{/if}
-              {#if mapUrl}<a href={mapUrl} target="_blank" rel="noopener noreferrer">Χάρτης ↗</a>{/if}
+              {#if item.location_url}<span class="map-unavailable" data-testid="calendar-map-in-app-unavailable">Ο χάρτης δεν ανοίγει εκτός εφαρμογής.</span>{/if}
             </div>
             </div>
             {#if teams && (staff || !calendar.selected_player_id)}

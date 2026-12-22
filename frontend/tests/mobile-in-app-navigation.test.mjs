@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
+
+test('ordinary navigation in the mobile application never launches a website or a second browser tab',()=>{
+  const surfaces=[
+    'lib/mobile/components/MobileFanAdvertisement.svelte',
+    'lib/mobile/components/MobileFanClubFeed.svelte',
+    'lib/mobile/components/MobileFanReels.svelte',
+    'lib/mobile/components/MobileFanPayablHub.svelte',
+    'lib/mobile/components/MobileTrainingFees.svelte',
+    'lib/mobile/components/MobileCalendar.svelte',
+    'lib/mobile/components/MobileDelegatedCalendar.svelte',
+    'routes/app/[...path]/+page.svelte'
+  ];
+  for(const path of surfaces){
+    const source=read(path);
+    assert.doesNotMatch(source,/target\s*=\s*(?:['_"]_blank['"]|\{[^}]*_blank)/,path+' must not open another browser page');
+    assert.doesNotMatch(source,/window\.location\.(?:assign|replace)|location\.assign\(/,path+' must not redirect the application shell');
+  }
+  assert.doesNotMatch(read(surfaces[1]),/href=\{(?:selected\.website|link\.url)\}/);
+  assert.doesNotMatch(read(surfaces[2]),/href=\{row\.media_url\}/);
+  assert.doesNotMatch(read(surfaces[3]),/href=\{status\.checkout_url\}|startFanHubCheckout/);
+  assert.doesNotMatch(read(surfaces[4]),/href=\{fee\.checkout_url\}/);
+  assert.doesNotMatch(read(surfaces[5]),/href=\{mapUrl\}/);
+  assert.doesNotMatch(read(surfaces[6]),/href=\{mapUrl\}/);
+  assert.doesNotMatch(read(surfaces[7]),/href=\{'mailto:'|href=\{'tel:'|href=\{url\}.*target/);
+});
+
+test('unsupported external destinations have honest in-app states while supported destinations stay internal',()=>{
+  const advertisement=read('lib/mobile/fan-advertisements.ts');
+  const fanFeed=read('lib/mobile/components/MobileFanClubFeed.svelte');
+  const reels=read('lib/mobile/components/MobileFanReels.svelte');
+  const fanHub=read('lib/mobile/components/MobileFanPayablHub.svelte');
+  const fees=read('lib/mobile/components/MobileTrainingFees.svelte');
+  const calendar=read('lib/mobile/components/MobileCalendar.svelte');
+  const delegated=read('lib/mobile/components/MobileDelegatedCalendar.svelte');
+  assert.match(advertisement,/publication:\['sponsor',creative\.organization_id,creative\.source_id\]\.join\(':\'\)/);
+  assert.match(fanFeed,/fan-sponsor-website-in-app/);
+  assert.match(fanFeed,/social-notice/);
+  assert.match(reels,/fan-reel-embed-unavailable/);
+  assert.match(fanHub,/fan-in-app-checkout-unavailable/);
+  assert.match(fanHub,/fan-in-app-payment-pending/);
+  assert.match(fees,/parent-fee-in-app-payment-unavailable/);
+  assert.match(calendar,/calendar-map-in-app-unavailable/);
+  assert.match(delegated,/delegated-calendar-map-in-app-unavailable/);
+});

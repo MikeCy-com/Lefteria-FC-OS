@@ -201,8 +201,9 @@
                   referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"></iframe>
               {:else if playerUrl}
                 <button class="play" disabled={i!==active} onclick={()=>playingProvider=row.id}>Αναπαραγωγή εδώ · {labels[row.provider]}</button>
+              {:else}
+                <p role="status" data-testid="fan-reel-embed-unavailable">Η αναπαραγωγή αυτού του βίντεο δεν υποστηρίζεται μέσα στην εφαρμογή.</p>
               {/if}
-              <a href={row.media_url} target="_blank" rel="noopener noreferrer">Προβολή στο {labels[row.provider]} ↗</a>
             </div>
           {/if}
           <div class="caption"><small>{row.organization_id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</small>
@@ -245,7 +246,8 @@
   .caption p{margin:5px 0;white-space:pre-line}
   small {color:var(--lf-accent)} .actions{justify-content:start;margin-top:8px;flex-wrap:wrap}
   a,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1px solid var(--lf-line);border-radius:6px;color:var(--lf-text);background:var(--lf-surface);text-decoration:none}
-  [aria-pressed=true],.provider a{color:var(--lf-accent)}
+  [aria-pressed=true]{color:var(--lf-accent)}
+  .provider p{max-width:28rem;padding:16px;color:var(--lf-muted);font-size:13px;text-align:center}
   nav{margin-top:8px}
   @media(prefers-reduced-motion:reduce){.slides{scroll-snap-type:y proximity}}
 </style>
