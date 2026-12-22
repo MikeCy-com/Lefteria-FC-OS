@@ -25,6 +25,10 @@ Work in small, reviewable vertical slices. Map old routes, features, collections
 
 Old production security policy: https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/memory/SECURITY.md
 
+## Platinum engineering and experience standard
+
+Apply the [Platinum Engineering & Experience Standard](docs/engineering/platinum-engineering-experience-standard.md) across all modules and roles. Track evidence under #996 alongside Fan App #485 and Football School #626/#947. Record applicable quality, resilience, accessibility, security, device, CI and release gates; do not claim maturity or readiness without evidence. The standard adds quality requirements without weakening the existing team, review, authorization, privacy or deployment rules.
+
 ## Engineering workflow
 
 Inspect current implementation and callers on GitHub before changing a module. Record behavior, authorization, compatibility and acceptance criteria. Follow ADRs; update them when evidence changes a decision.
