@@ -15,6 +15,10 @@ const viewports = [
 const bearer = 'synthetic-experience-navigation';
 const actorId = role => '44444444-4444-4444-8444-' + String(roles.indexOf(role) + 1).padStart(12, '0');
 const sorted = items => [...items].sort();
+function isAppLocation(value, origin) {
+  const url = new URL(value);
+  return url.origin === origin && (url.pathname === '/app' || url.pathname.startsWith('/app/'));
+}
 
 async function createApp(browser, origin, viewport, role, options = {}) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname), 'Only loopback app verification is allowed');
@@ -23,7 +27,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     locale: 'el-GR', timezoneId: 'Asia/Nicosia', colorScheme: 'dark', reducedMotion: 'reduce' });
   const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
     unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
-    calendarFailure: false, holdCalendar: false, releaseCalendar: null };
+    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [] };
   const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
     phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
     available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
@@ -37,6 +41,14 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     const request = route.request(), url = new URL(request.url()), endpoint = url.pathname;
     const send = (status, body) => route.fulfill({ status, contentType: 'application/json',
       headers: { 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
+    // Record a top-level escape attempt even if the isolated network guard blocks it.
+    if (request.isNavigationRequest()) {
+      let topLevel = true;
+      try { topLevel = request.frame().parentFrame() === null; }
+      catch { /* An initial navigation may not yet have a frame. Fail closed. */ }
+      if (topLevel && !isAppLocation(url, origin))
+        state.navigationEscapes.push({ kind: 'navigation-request', origin: url.origin, path: url.pathname });
+    }
     if (url.origin !== origin) return route.abort();
     if (endpoint === '/api/public/site') {
       const owner = url.searchParams.get('organization_id') ?? 'lefteria_fc';
@@ -97,6 +109,13 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     return send(503, { code: 'isolated_fixture_unavailable' });
   });
   const page = await context.newPage();
+  context.on('page', () => state.navigationEscapes.push({ kind: 'new-page' }));
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame() && !isAppLocation(frame.url(), origin)) {
+      const url = new URL(frame.url());
+      state.navigationEscapes.push({ kind: 'navigation-commit', origin: url.origin, path: url.pathname });
+    }
+  });
   page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => state.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') state.consoleErrors.push(message.text()); });
@@ -148,6 +167,7 @@ async function geometry(app, guest = false) {
 }
 
 function assertClean(state) {
+  assert.deepEqual(state.navigationEscapes, [], 'App navigation must not leave the application or open another browser page');
   assert.deepEqual(state.errors, [], 'No uncaught app errors');
   assert.deepEqual(state.unhandled, [], 'Every API request has an explicit isolated fixture');
   assert.deepEqual(state.failures.filter(failure => !state.expectedFailures.some(expected =>
@@ -170,9 +190,160 @@ export async function captureMobileNavigationBaseline(browser, origin, artifacts
   return { kind: 'actual-app-synthetic-navigation-baseline', screenshots };
 }
 
+/** Scope evidence to the intended destination, not unrelated app chrome.
+ * This is a rendered smoke witness, not a complete occlusion or device audit.
+ */
+function inspectRenderedMain(element, marker) {
+  const visible=node=>node.getClientRects().length>0 &&
+    node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !node.closest('[hidden],[inert]');
+  const destination=Array.from(element.querySelectorAll('[data-testid]'))
+    .find(node=>node.dataset.testid===marker&&visible(node));
+  const selector='h1,h2,h3,p,a,button,[role="alert"],[role="status"]';
+  const candidates=destination?[...(destination.matches(selector)?[destination]:[]),
+    ...destination.querySelectorAll(selector)]:[];
+  const meaningful=candidates.filter(node=>visible(node)&&Boolean(node.textContent?.trim()));
+  const details=meaningful.filter(node=>{
+    if(/^H[1-6]$/.test(node.tagName))return false;
+    if(node.matches('a,button'))return !node.matches(':disabled')&&!node.closest('[aria-disabled="true"]')&&
+      !/^(?:[‹←]\s*)?(?:πίσω|επιστροφή|back)(?:\s|$)/iu.test(node.textContent?.trim()??'');
+    return true;
+  });
+  const unfinished=Array.from(element.querySelectorAll('[data-testid="under-developments"]')).some(visible);
+  const loading=node=>/^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??'');
+  const loadingOnly=details.length>0&&details.every(loading);
+  // A bounded reachability witness, not a general pixel-visibility or WCAG oracle.
+  // Scroll as a user could, reject changes to non-user-scrollable clipping
+  // ancestors, and always restore the original scroll positions.
+  const reachable=node=>{
+    const ancestors=[];
+    for(let parent=node.parentElement;parent;parent=parent.parentElement){
+      const css=getComputedStyle(parent);
+      ancestors.push({parent,x:parent.scrollLeft,y:parent.scrollTop,
+        userX:parent===document.scrollingElement||/^(auto|scroll|overlay)$/.test(css.overflowX),
+        userY:parent===document.scrollingElement||/^(auto|scroll|overlay)$/.test(css.overflowY)});
+    }
+    const hasHit=()=>{
+      if(!visible(node))return false;
+      const boxes=[];
+      if(node.matches('a,button')){
+        for(const rect of node.getClientRects())boxes.push({rect,owner:node});
+      }else{
+        // Sample actual text lines, not the empty area of a large status box.
+        const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+          const text=walker.currentNode,owner=text.parentElement;
+          if(!text.textContent?.trim()||!owner||!visible(owner))continue;
+          const range=document.createRange();range.selectNodeContents(text);
+          for(const rect of range.getClientRects())boxes.push({rect,owner});
+        }
+      }
+      for(const {rect,owner} of boxes){
+        const left=Math.max(0,rect.left),right=Math.min(innerWidth,rect.right);
+        const top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
+        if(right-left<1||bottom-top<1)continue;
+        for(const fx of [.2,.5,.8])for(const fy of [.25,.5,.75]){
+          const hit=document.elementFromPoint(left+(right-left)*fx,top+(bottom-top)*fy);
+          if(hit&&(hit===owner||owner.contains(hit)))return true;
+        }
+      }
+      return false;
+    };
+    if(hasHit())return true;
+    try{
+      node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+      if(ancestors.some(({parent,x,y,userX,userY})=>
+        (!userX&&Math.abs(parent.scrollLeft-x)>1)||(!userY&&Math.abs(parent.scrollTop-y)>1)))return false;
+      return hasHit();
+    }finally{
+      for(const {parent,x,y} of ancestors)if(parent.scrollLeft!==x||parent.scrollTop!==y)
+        parent.scrollTo({left:x,top:y,behavior:'instant'});
+    }
+  };
+  const hasReachableDetail=details.filter(node=>!loading(node)).some(reachable);
+  return {text:element.innerText.trim(),expectedDestination:!!destination,
+    meaningful:meaningful.length,details:details.length,unfinished,loadingOnly,hasReachableDetail};
+}
+
+function assertDestinationEvidence(actual, label) {
+  assert.ok(actual.expectedDestination, label+' did not mount the intended destination');
+  assert.ok(actual.text.length>=8&&actual.meaningful>0&&actual.details>0&&!actual.loadingOnly,
+    label+' mounted an empty or loading-only destination: '+JSON.stringify(actual));
+  assert.ok(actual.hasReachableDetail,label+' has no reachable non-loading content witness');
+  assert.equal(actual.unfinished,false,label+' unexpectedly opened the unfinished-page fallback');
+  assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found/i,
+    label+' opened a missing destination');
+}
+
+const destinationMarkers={
+  more:'mobile-more-workspace',calendar:'calendar-empty',gamehub:'mobile-gamehub',
+  reports:'coach-reports-page',traininghub:'training-hub-workspace'
+};
+async function assertRenderedDestination(page, role, tab) {
+  const url=new URL(page.url()), label=role+'/'+tab;
+  assert.equal(url.pathname,'/app',label+' left the application route');
+  assert.equal(url.searchParams.get('tab'),tab,label+' opened the wrong tab');
+  const app=page.getByTestId('mobile-app');
+  assert.equal(await app.getAttribute('data-mobile-role'),role,label+' changed the active role');
+  const main=app.locator('main.mobile-content'),marker=destinationMarkers[tab];
+  assert.ok(marker,label+' requires a route-specific marker');
+  await main.waitFor({state:'visible'});
+  await main.getByTestId(marker).waitFor({state:'visible'});
+  assertDestinationEvidence(await main.evaluate(inspectRenderedMain,marker),label);
+}
+
+async function verifyRenderedDestinationOracle(browser, origin) {
+  assert.equal(isAppLocation(origin+'/app?tab=home',origin),true);
+  assert.equal(isAppLocation(origin+'/app/login',origin),true);
+  assert.equal(isAppLocation(origin+'/news',origin),false);
+  assert.equal(isAppLocation(origin+'/application',origin),false);
+  assert.equal(isAppLocation('https://example.invalid/app',origin),false);
+  const wrap=body=>'<section data-testid="expected"><h2>Πρόγραμμα</h2>'+body+'</section>';
+  const cases=[
+    ['empty state',wrap('<p>Δεν υπάρχουν γεγονότα για αυτή την ημέρα.</p>'),true],
+    ['recovery',wrap('<p role="alert">Το πρόγραμμα δεν είναι διαθέσιμο.</p><button>Δοκίμασε ξανά</button>'),true],
+    ['heading only',wrap(''),false],
+    ['disabled only',wrap('<button disabled>Αποθήκευση</button>'),false],
+    ['loading plus Back',wrap('<p>Φόρτωση προγράμματος…</p><button>Πίσω</button>'),false],
+    ['wrong destination','<section data-testid="wrong"><h2>Προφίλ</h2><p>Το προφίλ είναι διαθέσιμο.</p></section>',false],
+    ['hidden destination','<section data-testid="expected" style="display:none"><p>Δεν υπάρχουν γεγονότα.</p></section>',false],
+    ['unfinished',wrap('<p>Περιεχόμενο.</p><div data-testid="under-developments">Σε εξέλιξη</div>'),false],
+    ['404',wrap('<p>Η σελίδα δεν βρέθηκε</p>'),false],
+    ['inert only',wrap('<div inert><button>Αποθήκευση</button></div>'),false],
+    ['ARIA-disabled only',wrap('<button aria-disabled="true">Αποθήκευση</button>'),false],
+    ['loading and disabled',wrap('<p>Φόρτωση προγράμματος…</p><button disabled>Αποθήκευση</button>'),false],
+    ['paragraph marker','<p data-testid="expected">Δεν υπάρχουν γεγονότα.</p>',true],
+    ['nested scroll',wrap('<div style="height:80px;overflow:auto"><div style="height:600px"></div><p>Περιεχόμενο.</p></div>'),true],
+    ['clipped zero height',wrap('<div style="height:0;overflow:clip"><p>Περιεχόμενο.</p></div>'),false],
+    ['opaque overlay',wrap('<p>Περιεχόμενο.</p><div style="position:fixed;inset:0;background:#000;z-index:99"></div>'),false],
+    ['absolute outside clip',wrap('<div style="position:relative;height:100px;overflow:clip"><p style="position:absolute;top:800px">Περιεχόμενο.</p></div>'),false],
+    ['programmatic hidden scroll',wrap('<div style="height:80px;overflow:hidden"><div style="height:600px"></div><p>Περιεχόμενο.</p></div>'),false],
+    ['ordinary page scroll',wrap('<div style="height:1600px"></div><p>Περιεχόμενο.</p>'),true],
+    ['partial overlay with visible line',wrap('<p>Περιεχόμενο.</p><div style="position:fixed;top:0;left:0;right:0;height:20px;background:#000;z-index:99"></div>'),true],
+    ['visible text inside status box',wrap('<div role="status" style="height:100px"><span>Επιτυχής φόρτωση.</span></div>'),true],
+    ['visible control with icon',wrap('<button><span>Δοκίμασε ξανά</span></button>'),true]
+  ];
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height}});
+    try{
+      const page=await context.newPage();
+      for(const [name,html,accepted] of cases){
+        await page.setContent('<main>'+html+'</main>');
+        const before=await page.evaluate(()=>Array.from(document.querySelectorAll('*'),node=>[node.scrollLeft,node.scrollTop]));
+        const actual=await page.locator('main').evaluate(inspectRenderedMain,'expected');
+        const after=await page.evaluate(()=>Array.from(document.querySelectorAll('*'),node=>[node.scrollLeft,node.scrollTop]));
+        assert.deepEqual(after,before,name+' must restore scroll position');
+        if(accepted)assert.doesNotThrow(()=>assertDestinationEvidence(actual,name));
+        else assert.throws(()=>assertDestinationEvidence(actual,name),{name:'AssertionError'},name);
+      }
+    }finally{await context.close();}
+  }
+}
+
 export async function verifyMobileNavigation(browser, origin, artifacts) {
   await mkdir(artifacts, { recursive: true });
   const report = { kind: 'actual-app-synthetic-navigation-api', checks: [], screenshots: [], failures: [], contexts: [] };
+  await verifyRenderedDestinationOracle(browser, origin);
+  report.checks.push('route-specific rendered witness negative controls at three viewports');
   async function check(name, viewport, role, options, run) {
     let app;
     try {
@@ -186,7 +357,8 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       if (app) {
         app.state.releaseCalendar?.();
         report.contexts.push({ name, errors: app.state.errors, consoleErrors: app.state.consoleErrors,
-          unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests });
+          unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests,
+          navigationEscapes: app.state.navigationEscapes });
         await app.context.close();
       }
     }
@@ -195,6 +367,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     for (const role of roles) await check(role + '-' + viewport.name, viewport, role, {}, async app => {
       const { page, state } = app;
       await geometry(app);
+      await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
       const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
@@ -245,6 +418,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         assert.equal(await games.getByRole('button', { name: 'Αγώνες και προβλέψεις', exact: true }).count(), 1);
         report.screenshots.push(await capture(app, artifacts, 'fan-games-' + viewport.name, true));
       }
+      await assertRenderedDestination(page,role,destination);
       assert.equal(await page.getByTestId('bottom-tab-' + destination).getAttribute('aria-current'), 'page');
       const entry = page.locator('[data-mobile-directory]');
       await entry.focus(); await page.keyboard.press('Enter');
@@ -261,6 +435,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         await directory.getByTestId('directory-tab-reports').click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'reports');
         await page.getByTestId('coach-reports-page').getByText('Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.', { exact: true }).waitFor();
+        await assertRenderedDestination(page,role,'reports');
         assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'A secondary page must not highlight an unrelated primary destination');
         if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-reports').getAttribute('aria-current'), 'page');
         await page.getByTestId('mobile-header-back').click();
@@ -276,6 +451,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         }
         await page.waitForURL(url => url.searchParams.get('tab') === 'traininghub');
         await page.getByTestId('training-hub-workspace').getByRole('button', { name: 'Έναρξη μάθησης', exact: true }).waitFor();
+        await assertRenderedDestination(page,role,'traininghub');
         assert.equal(await page.getByTestId('bottom-tab-gamehub').getAttribute('aria-current'), null, 'School never highlights Games');
         if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-traininghub').getAttribute('aria-current'), 'page');
         assert.ok(state.requests.slice(beforeSchool).some(request => request.endpoint === '/api/mobile/hub/training-enrollment' && request.method === 'GET'));
