@@ -135,9 +135,10 @@
                 data-testid="parent-download-invoice">
                 {downloading===fee.id?'Λήψη…':'Λήψη PDF τιμολογίου / απόδειξης'}
               </button>
+              {/snippet}</RecordActions>
               {#if fee.status==='issued'&&fee.payment_status==='ready'}
                 <p class="fee-notice" role="status" data-testid="parent-fee-in-app-payment-unavailable">Η πληρωμή με κάρτα δεν είναι διαθέσιμη μέσα στην εφαρμογή ακόμη. Η οφειλή δεν θεωρείται εξοφλημένη μέχρι να επιβεβαιωθεί από την payabl. Επικοινώνησε με τη γραμματεία.</p>
-              {/if}{/snippet}</RecordActions>
+              {/if}
               {#if fee.status==='issued'&&fee.payment_status==='not_created'}<p class="fee-notice">Ο ασφαλής σύνδεσμος πληρωμής δεν έχει εκδοθεί ακόμη.</p>{/if}
             </li>
           {/each}

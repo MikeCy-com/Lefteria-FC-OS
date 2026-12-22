@@ -52,6 +52,11 @@ test('unsupported external destinations have honest in-app states while supporte
   assert.match(fanHub,/fan-in-app-checkout-unavailable/);
   assert.match(fanHub,/fan-in-app-payment-pending/);
   assert.match(fees,/parent-fee-in-app-payment-unavailable/);
+  const paymentNotice=fees.indexOf('data-testid="parent-fee-in-app-payment-unavailable"');
+  const invoiceMenu=fees.indexOf('<RecordActions label="Παραστατικό διδάκτρων"');
+  const menuEnd=fees.indexOf('</RecordActions>',invoiceMenu);
+  assert.ok(invoiceMenu>=0&&menuEnd>invoiceMenu&&paymentNotice>menuEnd,
+    'The essential payment status is outside the optional invoice actions menu');
   assert.match(calendar,/calendar-map-in-app-unavailable/);
   assert.match(delegated,/delegated-calendar-map-in-app-unavailable/);
 });

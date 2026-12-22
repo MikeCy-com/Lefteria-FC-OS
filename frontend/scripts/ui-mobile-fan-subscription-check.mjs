@@ -13,7 +13,8 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
     const context = await browser.newContext({viewport: {width: viewport.width, height: viewport.height},
       locale: 'el-GR', colorScheme: 'dark', reducedMotion: 'reduce'});
     const scopes = {[academy]: 'none', [club]: 'none'};
-    const reads = [], writes = [], errors = [];
+    const reads = [], writes = [], errors = [], paymentRequests = [], popups = [], departures = [];
+    const hostedFixture = 'https://sandbox.payabl.com/synthetic-pending-checkout';
     const before = new Date(Date.now() - 86400000).toISOString();
     const after = new Date(Date.now() + 7 * 86400000).toISOString();
     try {
@@ -30,7 +31,7 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
           const scope = scopes[owner], active = scope === 'parent' || scope === 'player';
           return json({organization_id: owner, status: active ? 'active' : scope,
             audience_parent: scope === 'parent', audience_player: scope === 'player',
-            expires_at: active ? after : null, checkout_url: null});
+            expires_at: active ? after : null, checkout_url: scope === 'pending' ? hostedFixture : null});
         }
         if (url.pathname === '/api/mobile/hub/fan-subscription/plans')
           return json({organization_id: owner, plans: owner === academy ? [
@@ -52,7 +53,18 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
           return json({organization_id: owner, audience, items: []});
         return route.fulfill({status: 503, json: {}});
       });
+      await context.route(/^https:\/\/(?:pay4\.)?sandbox\.payabl\.com(?:\/|$)/, route => {
+        paymentRequests.push(route.request().url());
+        return route.abort();
+      });
       const page = await context.newPage();
+      context.on('page', extra => popups.push(extra));
+      page.on('framenavigated', frame => {
+        if (frame === page.mainFrame()) {
+          const url = new URL(frame.url());
+          if (url.origin !== origin || url.pathname !== '/app') departures.push(frame.url());
+        }
+      });
       page.setDefaultTimeout(10000);
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/app?tab=gamehub');
@@ -72,6 +84,29 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
       await track.waitFor();
       assert.deepEqual(await track.locator('option').evaluateAll(options => options.map(option => option.value)), ['player']);
       assert.equal(await hub.locator('input[type=date]').count(), 0);
+      await hub.getByTestId('fan-in-app-checkout-unavailable').waitFor();
+      assert.match(await hub.getByTestId('fan-exact-plan-price').innerText(), /12\.00/);
+      const hubUrl = page.url();
+      async function assertNoCheckout() {
+        assert.equal(await hub.locator('a[href*="payabl"]').count(), 0);
+        assert.equal(await hub.getByRole('button', {name: /Payabl|Συνέχεια στην ασφαλή/i}).count(), 0);
+        assert.equal(await hub.locator('input[type=email]').count(), 0);
+        assert.equal(await hub.getByRole('button', {name: 'Άνοιγμα προπόνησης και τάξης'}).count(), 0);
+        assert.equal(page.url(), hubUrl);
+        assert.equal(context.pages().length, 1);
+        assert.deepEqual(paymentRequests, []);
+        assert.deepEqual(popups, []);
+        assert.deepEqual(departures, []);
+        assert.deepEqual(reads, []);
+        assert.deepEqual(writes, []);
+      }
+      await assertNoCheckout();
+      scopes[academy] = 'pending';
+      await hub.getByRole('button', {name: 'Ανανέωση κατάστασης', exact: true}).click();
+      await hub.getByTestId('fan-in-app-payment-pending').waitFor();
+      assert.match(await hub.getByTestId('fan-in-app-payment-pending').innerText(), /δεν είναι ακόμη διαθέσιμη/);
+      assert.equal(await track.count(), 0, 'Pending payment cannot start another subscription');
+      await assertNoCheckout();
       await hub.getByRole('button', {name: 'Lefteria FC', exact: true}).click();
       await hub.getByText('Για συνδρομή παίκτη', {exact: false}).waitFor();
       await hub.getByText('Δεν υπάρχει διαθέσιμο πρόγραμμα', {exact: false}).waitFor();
@@ -102,8 +137,13 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
       assert.equal(await hub.getByRole('combobox').count(), 0);
       assert.equal(writes.length, 1);
       assert.deepEqual(errors, []);
+      assert.deepEqual(paymentRequests, []);
+      assert.deepEqual(popups, []);
+      assert.deepEqual(departures, []);
       results.push({kind: 'synthetic-fan-subscriptions', viewport: viewport.name,
-        route: '/app?tab=hub', parentScheduleWrites: writes.length, paymentWrites: 0});
+        route: '/app?tab=hub', parentScheduleWrites: writes.length,
+        paymentWrites: writes.filter(write => write.path === '/api/mobile/hub/fan-subscription/checkout').length,
+        checks: ['no-checkout-for-new-subscription','pending-hosted-url-not-opened','verified-entitlements-preserved']});
     } catch (error) {
       failures.push('Fan subscriptions ' + viewport.name + ': ' + (error.stack || error.message));
     } finally { await context.close(); }

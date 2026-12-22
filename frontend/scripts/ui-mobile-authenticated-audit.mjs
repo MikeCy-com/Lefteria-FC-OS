@@ -627,6 +627,79 @@ try {
         const secondaryScreenshot='authenticated-app-'+role+'-'+viewport.name+'-'+secondary+'.png';
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});
+        if(role==='parent'){
+          const fixtureFee={id:'10000000-1000-4000-8000-000000000001',player_id:'fixture-child',
+            child_name:'Synthetic ready fee',fee_month:'2026-12-01',due_date:'2026-12-10',amount_cents:6000,
+            currency:'EUR',status:'issued',payment_status:'ready',checkout_url:'https://sandbox.payabl.com/synthetic-fee'};
+          const fees=[fixtureFee,
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000002',child_name:'Synthetic paid fee',status:'paid',payment_status:'paid',checkout_url:null},
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000003',child_name:'Synthetic settlement fee',payment_status:'awaiting_settlement',checkout_url:null},
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000004',child_name:'Synthetic uncreated fee',payment_status:'not_created',checkout_url:null}];
+          const paymentRequests=[],paymentPopups=[],departures=[];
+          const deferred=Promise.withResolvers();
+          let invoiceReads=0;
+          await context.route('**/api/mobile/finance/training-fees',route=>{
+            assert.equal(route.request().headers().authorization,bearer);
+            assert.equal(route.request().method(),'GET');
+            return route.fulfill({json:{preferred_day:5,save_card_requested:false,automatic_collection_requested:false,
+              automatic_collection_active:false,saved_card_available:false,fees}});
+          });
+          await context.route(/\/api\/mobile\/finance\/invoices\/multi\.pdf(?:\?|$)/,async route=>{
+            assert.equal(route.request().headers().authorization,bearer);
+            assert.equal(route.request().method(),'GET');
+            assert.equal(new URL(route.request().url()).searchParams.get('ids'),fees.map(row=>row.id).join(','));
+            invoiceReads++;
+            await deferred.promise;
+            return route.fulfill({status:503,json:{code:'synthetic_invoice_unavailable'}}).catch(()=>{});
+          });
+          await context.route(/^https:\/\/(?:pay4\.)?sandbox\.payabl\.com(?:\/|$)/,route=>{
+            paymentRequests.push(route.request().url());return route.abort();
+          });
+          context.on('page',extra=>paymentPopups.push(extra));
+          page.on('framenavigated',frame=>{
+            if(frame===page.mainFrame()){
+              const url=new URL(frame.url());
+              if(url.origin!==origin||url.pathname!=='/app')departures.push(frame.url());
+            }
+          });
+          const writesBefore=privateWrites;
+          try{
+            await page.goto(origin+'/app?tab=financials');
+            const finance=page.getByTestId('parent-training-fees');
+            const ready=finance.locator('.fee-list>li').filter({hasText:fixtureFee.child_name});
+            const warning=ready.getByTestId('parent-fee-in-app-payment-unavailable');
+            await warning.waitFor({state:'visible'});
+            assert.equal(await finance.getByTestId('parent-fee-in-app-payment-unavailable').count(),1);
+            assert.equal(await warning.locator('xpath=ancestor::*[@data-record-actions-more]').count(),0);
+            assert.equal(await finance.locator('a[href*="payabl"]').count(),0);
+            await finance.getByText('Εξοφλήθηκε · επιβεβαιωμένη συναλλαγή',{exact:true}).waitFor();
+            await finance.getByText('Σε αναμονή εκκαθάρισης · δεν έχει εξοφληθεί',{exact:true}).waitFor();
+            await finance.getByText('Ο ασφαλής σύνδεσμος πληρωμής δεν έχει εκδοθεί ακόμη.',{exact:true}).waitFor();
+            const family=finance.getByTestId('parent-download-family-invoice');
+            const requested=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/mobile/finance/invoices/multi.pdf');
+            await family.click();
+            await requested;
+            assert.equal(await family.isDisabled(),true);
+            assert.equal(await warning.isVisible(),true,'Payment status remains visible while invoice controls are disabled');
+            const response=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/mobile/finance/invoices/multi.pdf'&&res.status()===503);
+            deferred.resolve();
+            await response;
+            await page.waitForFunction(()=>!document.querySelector('[data-testid="parent-download-family-invoice"]')?.disabled);
+            assert.equal(invoiceReads,1);
+            assert.equal(await warning.isVisible(),true);
+            assert.equal(await finance.locator('a[href*="payabl"]').count(),0);
+            assert.equal(await ready.getByText('Οφειλή σε εκκρεμότητα',{exact:true}).count(),1);
+            assert.equal(new URL(page.url()).origin,origin);
+            assert.equal(new URL(page.url()).pathname,'/app');
+            assert.equal(new URL(page.url()).searchParams.get('tab'),'financials');
+            assert.equal(privateWrites,writesBefore,'Reading fees and a failed invoice read cannot initiate a payment');
+            assert.deepEqual(paymentRequests,[]);
+            assert.deepEqual(paymentPopups,[]);
+            assert.deepEqual(departures,[]);
+            assert.equal(context.pages().length,1);
+            await page.screenshot({path:path.join(artifacts,'parent-in-app-payment-unavailable-'+viewport.name+'.png')});
+          }finally{deferred.resolve();}
+        }
         if(role==='coach' && !desktop)await verifyChatHistory(page,origin,bearer);
         if(role==='coach'){
           // Cold event links must expose the app header Back even if the scoped
