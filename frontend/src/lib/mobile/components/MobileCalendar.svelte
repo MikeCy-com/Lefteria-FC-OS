@@ -520,7 +520,7 @@
   .event-type { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; color:var(--lf-gold-light); font-size:10px; }
   .event-card h3 { margin:0 0 4px; font:500 14px/1.4 var(--lf-body); }
   .event-meta { display:flex; flex-wrap:wrap; gap:7px 12px; color:#d5d7d8; font-size:13px; line-height:1.5; }
-  .event-meta a { color:var(--lf-gold-light); }
+  .event-meta .map-unavailable { color:var(--lf-muted); font-size:12px; }
   .event-text,.member-detail p { margin:12px 0 0; color:#d5d7d8; font-size:14px; line-height:1.6; white-space:pre-wrap; }
   .member-detail h4 { margin:14px 0 0; color:var(--lf-gold-light); font-size:11px; font-weight:500; }
   .member-detail p { margin-top:5px; }

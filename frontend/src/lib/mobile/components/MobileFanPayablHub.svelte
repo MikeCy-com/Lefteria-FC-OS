@@ -39,7 +39,7 @@
  });
  async function refresh(owner=organization){
    const token=++epoch;lessonEpoch++;busy=true;error=null;status=null;
-   lesson=null;schedule=null;inbox=null;plans=[];consent=false;
+   lesson=null;schedule=null;inbox=null;plans=[];
    try{
      const data=await controller.getFanHubSubscription(owner);
      if(alive&&epoch===token&&organization===owner){
@@ -200,9 +200,8 @@
  button:disabled{opacity:.5;cursor:default}.chosen,.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
  .form{display:grid;gap:12px;max-width:560px;margin:20px 0}
  label{display:grid;gap:7px;font-size:14px;font-weight:600}
- input,select{background:#0f1111;color:white;border:1px solid #777;border-radius:9px;padding:10px;min-height:44px;font:inherit}
- .consent{display:flex;gap:12px;align-items:flex-start}.consent input{width:20px;min-height:20px}
+ select{background:#0f1111;color:white;border:1px solid #777;border-radius:9px;padding:10px;min-height:44px;font:inherit}
  .note{font-size:12px;color:#c6beb0}.error{color:#ffbfb0}.success{color:#d8efa8}
  .lesson{padding-top:14px;border-top:1px solid #575047}.body{white-space:pre-wrap;overflow-wrap:anywhere}
- a{color:var(--lf-accent-bright)}button:focus-visible,a:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
+ button:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
 </style>

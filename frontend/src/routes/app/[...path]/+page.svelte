@@ -983,7 +983,7 @@
   .club-mobile-contact, .os-install-card { display:grid; gap:9px; }
   .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
-  .club-mobile-contact-links a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
+  .club-mobile-contact-links p, .club-mobile-contact-links span { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
   .more-workspace { margin-bottom:24px; gap:24px; }
   .more-workspace .app-workspace-heading { min-height:0; gap:8px; padding:0 0 24px; border:0; border-bottom:1px solid var(--lf-line); background:none; }
   .more-workspace .app-workspace-heading::before { content:none; }
