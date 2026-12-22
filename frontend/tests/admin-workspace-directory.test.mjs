@@ -1,11 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {compile} from 'svelte/compiler';
+import {readFileSync,existsSync} from 'node:fs';
+import {compile,parse} from 'svelte/compiler';
 import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
 const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
+/** Inspect native Svelte markup, excluding comments, scripts, text and component props.
+ * Static template presence does not replace checking an actual rendered deep link.
+ */
+const literalHtmlIds=source=>{
+  const ids=[];
+  const visit=node=>{
+    if(!node||typeof node!=='object')return;
+    if(node.type==='RegularElement'){
+      for(const attr of node.attributes??[]){
+        if(attr.type==='Attribute'&&attr.name==='id'&&Array.isArray(attr.value)&&
+           attr.value.length===1&&attr.value[0].type==='Text')
+          ids.push(attr.value[0].data);
+      }
+    }
+    if(node.type==='Fragment')for(const child of node.nodes)visit(child);
+    for(const slot of ['fragment','body','consequent','alternate','pending','then','catch','fallback'])
+      if(node[slot])visit(node[slot]);
+  };
+  visit(parse(source,{modern:true}).fragment);
+  return ids;
+};
 test('Marketing, School and App have separate authorized destinations with no duplicates',()=>{
  const areas=workspaceDirectoryFor(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
  const ids=area=>areas.find(a=>a.id===area)?.links.map(l=>l.id)??[];
@@ -89,4 +110,65 @@ test('discovery includes existing referrals, campaigns, reels and assigned famil
   assert.ok(!links(user('manager',['messages:write_assigned'])).some(link=>link.id==='family-reports'));
   assert.ok(!links(user('coach',['messages:write_assigned'],[])).some(link=>link.id==='family-reports'));
   assert.ok(!links(user('cashier',['shop:operate','shop:read'])).some(link=>['referrals','campaigns','fan-reels','family-reports'].includes(link.id)));
+});
+
+test('all authorized admin workspace links resolve to an existing SvelteKit page',()=>{
+  const roles=[
+    user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']),
+    user('manager',['academy:*','finance:read','messages:write_assigned']),
+    user('coach',['training:read_assigned','messages:write_assigned']),
+    user('editor',['news:read']),
+    user('marketing',['marketing:*','news:read']),
+    user('accountant',['finance:read']),
+    user('cashier',['shop:operate','shop:read']),
+    user('matchday_editor',['fixtures:read'])
+  ];
+  const checked=new Set();
+  for(const actor of roles)for(const link of links(actor)){
+    assert.ok(link.href.startsWith('/admin/')&&!link.href.startsWith('//'),
+      link.id+' must use an internal absolute admin URL');
+    const target=new URL(link.href,'https://example.test');
+    const {pathname,searchParams,hash}=target;
+    assert.equal(target.origin,'https://example.test',link.id+' points outside the current origin');
+    assert.match(pathname,/^\/admin(?:\/|$)/,link.id+' must remain an internal admin destination');
+    const allowedOrganizations=['lefteria_fc','lefteria_fc_academy'];
+    const scopes=searchParams.getAll('organization_id');
+    assert.ok(scopes.length<=1,link.id+' contains duplicate organization scopes');
+    if(scopes.length===1){
+      assert.ok(allowedOrganizations.includes(scopes[0]),
+        link.id+' contains an unknown organization scope');
+      assert.ok(actor.organizations.some(owner=>owner.id===scopes[0]),
+        link.id+' exposes an organization outside the active role grants');
+    }
+    const pageFile=new URL('../src/routes'+pathname+'/+page.svelte',import.meta.url);
+    assert.ok(existsSync(pageFile),link.id+' points to an unregistered admin page: '+pathname);
+    if(hash){
+      const anchor=decodeURIComponent(hash.slice(1));
+      assert.match(anchor,/^[a-z0-9][a-z0-9-]*$/i,link.id+' has an invalid fragment');
+      const occurrences=literalHtmlIds(readFileSync(pageFile,'utf8'))
+        .filter(id=>id===anchor).length;
+      assert.equal(occurrences,1,
+        link.id+' must target one native Svelte element with a literal id: '+hash);
+    }
+    checked.add(pathname);
+  }
+  assert.ok(checked.size>=20,'The route regression audit must cover the real admin directory');
+});
+
+test('fragment matching ignores lookalike attributes and requires a real unique literal id',()=>{
+  assert.deepEqual(literalHtmlIds('<section data-qa-id="finance-provider" aria-labelledby="finance-provider"></section>'),[]);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider"></section>'),['finance-provider']);
+  assert.deepEqual(literalHtmlIds("<section id='finance-provider'></section>"),['finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section id="finance-provider"></section><div id="finance-provider"></div>'),['finance-provider','finance-provider']);
+  assert.deepEqual(literalHtmlIds('<section custom-id="finance-provider" xid="finance-provider"></section>'),[]);
+  for(const fixture of [
+    '<!-- <section id="finance-provider"></section> -->',
+    `<script>const sample = '<section id="finance-provider"></section>';</script>`,
+    `<section title='id="finance-provider"'></section>`,
+    '<p>id="finance-provider"</p>',
+    '<SomeComponent id="finance-provider" />',
+    `<p>{false ? 'id="finance-provider"' : ''}</p>`
+  ])assert.deepEqual(literalHtmlIds(fixture),[],fixture);
+  assert.deepEqual(literalHtmlIds('{#if show}<section id="finance-provider"></section>{/if}'),
+    ['finance-provider'],'Static AST confirms markup presence, not runtime visibility');
 });
