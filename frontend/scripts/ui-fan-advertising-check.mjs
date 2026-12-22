@@ -108,13 +108,34 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);
       const advertised=fan.getByTestId('fan-advertisement').first();await advertised.waitFor();await advertised.scrollIntoViewIfNeeded();await advertised.locator('img[src^="blob:"]').waitFor();assert.ok(state.imageReads>0);assert.match(await advertised.innerText(),/ΔΙΑΦΗΜΙΣΗ/);const sponsorHref=await advertised.getByRole('link',{name:'Περισσότερα',exact:true}).getAttribute('href');
       const sponsorDestination=new URL(sponsorHref,origin);
+      const sponsorCta=advertised.getByRole('link',{name:'Περισσότερα',exact:true});
+      assert.equal(sponsorDestination.origin,origin,'Sponsor CTAs must be same-origin');
       assert.equal(sponsorDestination.pathname,'/app','Sponsor CTAs must stay inside the app');
+      assert.equal(await sponsorCta.getAttribute('target'),null,'Sponsor CTAs must not open another browsing context');
       assert.equal(sponsorDestination.searchParams.get('tab'),'home');
       assert.equal(sponsorDestination.searchParams.get('publication'),`sponsor:${creative.organization_id}:${creative.source_id}`);
       assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),3,'Cadence follows the completed creator/official mix');
       assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0);assert.ok(await fan.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       if(viewport.width<768)assert.ok(await fan.evaluate(()=>document.querySelector('.feed-viewport').getBoundingClientRect().bottom<=document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect().top));
       await fan.screenshot({path:path.join(artifacts,'fan-advertisement-'+viewport.name+'.png')});await panel.evaluate(element=>element.scrollIntoView({block:'start'}));await admin.screenshot({path:path.join(artifacts,'fan-advertisement-manager-'+viewport.name+'.png')});
+      // Exercise the real CTA and Back without changing the existing publication/lease assertions.
+      const initialFeedUrl=fan.url(),initialPages=context.pages().length;
+      let sponsorPopups=0,sponsorExternalRequests=0;
+      fan.on('popup',()=>sponsorPopups++);
+      await context.route('https://example.test/**',route=>{sponsorExternalRequests++;return route.abort();});
+      await sponsorCta.click();
+      await fan.waitForURL(url=>url.origin===origin&&url.pathname==='/app'&&url.searchParams.get('tab')==='home'&&url.searchParams.get('publication')===`sponsor:${creative.organization_id}:${creative.source_id}`);
+      const sponsorDetail=fan.getByTestId('fan-publication-detail');
+      await sponsorDetail.getByRole('heading',{name:creative.title,exact:true}).waitFor();
+      const sponsorInfo=sponsorDetail.getByTestId('fan-sponsor-website-in-app');
+      await sponsorInfo.getByText('example.test',{exact:true}).waitFor();
+      assert.equal(await sponsorInfo.locator('a').count(),0);
+      assert.equal(context.pages().length,initialPages);
+      assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
+      await fan.goBack();await fan.waitForURL(initialFeedUrl);
+      await advertised.waitFor();await advertised.scrollIntoViewIfNeeded();await advertised.locator('img[src^="blob:"]').waitFor();
+      assert.equal(context.pages().length,initialPages);
+      assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
       const oldImage=await advertised.locator('img').getAttribute('src');await panel.getByRole('button',{name:'Αφαίρεση εικόνας προχείρου',exact:true}).click();await panel.getByText('Η εικόνα αφαιρέθηκε από το πρόχειρο. Δημοσίευσε για να αλλάξει και η ενεργή διαφήμιση.',{exact:true}).waitFor();assert.equal(saved.published_has_image,true,'Private image edits do not mutate approved media');
       await panel.getByLabel('Συχνότητα διαφήμισης').fill('5');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.every_n,3);
       state.wrongReceipt=true;await approve(panel);await panel.getByRole('alert').filter({hasText:'Η νέα έκδοση δεν επιβεβαιώθηκε.'}).waitFor();assert.equal(await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).count(),0,'A mismatched publication receipt never claims success');
@@ -128,7 +149,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         await fan.waitForFunction(()=>document.querySelectorAll('[data-testid="fan-advertisement"]').length===0,{},{timeout:35000});state.leaseRemovalMs=Math.round(performance.now()-started);assert.ok(state.leaseRemovalMs<=31000,'A stalled renewal cannot retain the previous ad beyond its30s lease');assert.ok(state.feedReads>before,'One background renewal was attempted before the hard lease expired');state.blockReads.resolve();state.blockReads=null;
         const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
       }
-      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
+      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
     }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
     finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
   }

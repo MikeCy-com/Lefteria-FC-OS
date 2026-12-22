@@ -322,7 +322,11 @@ try {
           await sponsorLink.click();
           const detail=feed.getByTestId('fan-publication-detail');
           await detail.getByRole('heading',{name:'Χορηγός δοκιμής'}).waitFor();
-          assert.equal(await detail.getByRole('link',{name:'Ιστότοπος χορηγού'}).getAttribute('href'),'https://example.test/partner');
+          const websiteInfo=detail.getByTestId('fan-sponsor-website-in-app');
+          await websiteInfo.getByText('example.test',{exact:true}).waitFor();
+          assert.equal(await websiteInfo.locator('a').count(),0,'Sponsor domain is informational, not an external link');
+          assert.equal(new URL(page.url()).origin,origin);
+          assert.equal(new URL(page.url()).pathname,'/app');
           await page.goBack();
           await page.waitForURL(url=>url.searchParams.get('channel')==='sponsor' && !url.searchParams.has('publication'));
           await feed.getByRole('heading',{name:'Χορηγοί',exact:true}).waitFor();
