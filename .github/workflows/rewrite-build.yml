@@ -81,6 +81,33 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
             --user 65532:65532 --entrypoint /usr/bin/python3 lefteria-fan-moderation-test \
             -I -B -m unittest discover -s /opt/fan-moderation -p test_extractor.py -v
+      - name: Require real moderation worker and extractor boundary checks offline
+        run: |
+          # Keep the production extractor image unchanged. Mount only the five
+          # reviewed source/test modules, without credentials, in this CI container.
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf "$test_dir"' EXIT
+          chmod 755 "$test_dir"
+          cp ops/fan-moderation/{policy,provider,worker,test_worker,test_policy_provider}.py "$test_dir/"
+          chmod 644 "$test_dir"/*.py
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --mount "type=bind,source=$test_dir,target=/test-fan-moderation,readonly" \
+            --user 65532:65532 --entrypoint /usr/bin/python3 lefteria-fan-moderation-test \
+            -I -B -c '
+          import shutil, sys, unittest
+          sys.path[:0] = ["/opt/fan-moderation", "/test-fan-moderation"]
+          if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+              raise SystemExit("Required offline codec tools are missing")
+          names = [
+              "test_worker.WorkerChecks.test_real_extractor_manifest_and_media_validate_at_host_boundary",
+              "test_worker.WorkerChecks.test_real_antiphase_stereo_is_unavailable_without_audio_clearance",
+          ]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          if not result.wasSuccessful() or result.testsRun != len(names) or result.skipped:
+              raise SystemExit("Required offline worker/codec checks did not all execute and pass")
+          '
       - name: Build fan codec image
         run: docker build --tag lefteria-fan-video-test ops/fan-video
       - name: Process actual MP4, MOV and browser WebM in the isolated codec
