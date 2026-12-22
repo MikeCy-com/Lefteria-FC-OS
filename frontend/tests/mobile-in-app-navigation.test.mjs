@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fanAdvertisementHref} from '../src/lib/mobile/fan-advertisements.ts';
+import {sponsorWebsiteLabel} from '../src/lib/mobile/fan-club-publications.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 
@@ -37,7 +39,13 @@ test('unsupported external destinations have honest in-app states while supporte
   const fees=read('lib/mobile/components/MobileTrainingFees.svelte');
   const calendar=read('lib/mobile/components/MobileCalendar.svelte');
   const delegated=read('lib/mobile/components/MobileDelegatedCalendar.svelte');
-  assert.match(advertisement,/publication:\['sponsor',creative\.organization_id,creative\.source_id\]\.join\(':\'\)/);
+  const sponsor={source_kind:'sponsor',source_id:'approved-partner',organization_id:'lefteria_fc',title:'Partner',summary:null,image_url:null,website:'https://example.test',price_eur:null,provider:null,media_url:null};
+  const destination=new URL(fanAdvertisementHref(sponsor),'https://club.example');
+  assert.equal(destination.pathname,'/app');
+  assert.equal(destination.searchParams.get('tab'),'home');
+  assert.equal(destination.searchParams.get('publication'),'sponsor:lefteria_fc:approved-partner');
+  assert.equal(sponsorWebsiteLabel('https://www.example.test/partner'),'example.test');
+  assert.equal(sponsorWebsiteLabel('javascript:alert(1)'),null);
   assert.match(fanFeed,/fan-sponsor-website-in-app/);
   assert.match(fanFeed,/social-notice/);
   assert.match(reels,/fan-reel-embed-unavailable/);
