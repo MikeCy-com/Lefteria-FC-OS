@@ -14,10 +14,21 @@
   let opened=$state(false),hasMore=$state(false);
   let previousContext:string|undefined;
   let placedGeometry:string|undefined;
+  let lastMenuFocus:HTMLElement|null=null;
 
   function close(restore=false){
-    opened=false;placedGeometry=undefined;surface?.hidePopover?.();
+    opened=false;placedGeometry=undefined;lastMenuFocus=null;surface?.hidePopover?.();
     if(restore&&trigger?.element()?.isConnected)trigger.focus();
+  }
+  function focusRow(){
+    const candidates=[...(container?.querySelectorAll<HTMLElement>('[data-row-action]:not([data-record-actions-trigger])')??[])];
+    for(const element of candidates){
+      if(!element.isConnected||element.matches(':disabled,[aria-disabled="true"]')||
+        element.closest('[hidden],[inert]'))continue;
+      element.focus({preventScroll:true});
+      if(document.activeElement===element)return;
+    }
+    container?.focus({preventScroll:true});
   }
   function controls(){
     return [...(surface?.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex="0"]')??[])]
@@ -64,17 +75,49 @@
     if(!surface)return;
     // Delegate only from native child controls. Svelte's on() preserves child callback order.
     const offClick=on(surface,'click',select),offKey=on(surface,'keydown',key);
-    return ()=>{offClick();offKey();};
+    const offFocus=on(surface,'focusin',event=>{
+      if(event.target instanceof HTMLElement)lastMenuFocus=event.target;
+    });
+    return ()=>{offClick();offKey();offFocus();};
   });
   $effect(()=>{
     if(!surface)return;
     const inspect=()=>{
-      hasMore=!!surface?.querySelector('button,a[href],input,select,textarea');
-      untrack(()=>close(false));
+      const available=controls();
+      const nextHasMore=available.length>0;
+      // The More trigger may hold keyboard focus while its popover is closed.
+      // Move focus BEFORE Svelte removes it when the final option is disabled.
+      const triggerHadFocus=document.activeElement===trigger?.element();
+      hasMore=nextHasMore;
+      if(!opened){
+        if(!nextHasMore&&triggerHadFocus)focusRow();
+        return;
+      }
+      // A change to a *different* option must not interrupt the user while
+      // the currently focused action is still allowed.
+      const focused=document.activeElement;
+      // A focused native button loses focus synchronously on disable/removal,
+      // before this observer runs. Remember the previously focused menu control,
+      // but never recapture focus after intentional navigation to another target.
+      const lostFromMenu=focused===document.body&&!!lastMenuFocus&&
+        (!lastMenuFocus.isConnected||
+          lastMenuFocus.matches(':disabled,[aria-disabled="true"]')||
+          !!lastMenuFocus.closest('[hidden],[inert]'));
+      const ownsFocus=surface?.contains(focused)||lostFromMenu;
+      if(!hasMore){
+        close(false);
+        if(ownsFocus)focusRow();
+        return;
+      }
+      if(ownsFocus&&!available.includes(focused as HTMLElement)){
+        const next=available[0];
+        next?.focus({preventScroll:true});
+        if(document.activeElement!==next)focusRow();
+      }
     };
     inspect();
     const observer=new MutationObserver(inspect);
-    observer.observe(surface,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','aria-disabled','href','hidden']});
+    observer.observe(surface,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','aria-disabled','href','hidden','tabindex']});
     return ()=>observer.disconnect();
   });
   $effect(()=>{
@@ -104,7 +147,7 @@
   });
 </script>
 
-<div bind:this={container} class="lf-record-actions" role="group" aria-label={label} data-record-actions>
+<div bind:this={container} class="lf-record-actions" role="group" aria-label={label} tabindex="-1" data-record-actions>
   {@render primary?.()}
   {#if more}
     {#if hasMore}
