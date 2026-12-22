@@ -209,16 +209,66 @@ function inspectRenderedMain(element, marker) {
     return true;
   });
   const unfinished=Array.from(element.querySelectorAll('[data-testid="under-developments"]')).some(visible);
-  const loadingOnly=details.length>0&&details.every(node=>
-    /^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??''));
+  const loading=node=>/^(?:Φόρτωση|Έλεγχος σύνδεσης|Αναμονή)/iu.test(node.textContent?.trim()??'');
+  const loadingOnly=details.length>0&&details.every(loading);
+  // A bounded reachability witness, not a general pixel-visibility or WCAG oracle.
+  // Scroll as a user could, reject changes to non-user-scrollable clipping
+  // ancestors, and always restore the original scroll positions.
+  const reachable=node=>{
+    const ancestors=[];
+    for(let parent=node.parentElement;parent;parent=parent.parentElement){
+      const css=getComputedStyle(parent);
+      ancestors.push({parent,x:parent.scrollLeft,y:parent.scrollTop,
+        userX:parent===document.scrollingElement||/^(auto|scroll|overlay)$/.test(css.overflowX),
+        userY:parent===document.scrollingElement||/^(auto|scroll|overlay)$/.test(css.overflowY)});
+    }
+    const hasHit=()=>{
+      if(!visible(node))return false;
+      const boxes=[];
+      if(node.matches('a,button')){
+        for(const rect of node.getClientRects())boxes.push({rect,owner:node});
+      }else{
+        // Sample actual text lines, not the empty area of a large status box.
+        const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+          const text=walker.currentNode,owner=text.parentElement;
+          if(!text.textContent?.trim()||!owner||!visible(owner))continue;
+          const range=document.createRange();range.selectNodeContents(text);
+          for(const rect of range.getClientRects())boxes.push({rect,owner});
+        }
+      }
+      for(const {rect,owner} of boxes){
+        const left=Math.max(0,rect.left),right=Math.min(innerWidth,rect.right);
+        const top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
+        if(right-left<1||bottom-top<1)continue;
+        for(const fx of [.2,.5,.8])for(const fy of [.25,.5,.75]){
+          const hit=document.elementFromPoint(left+(right-left)*fx,top+(bottom-top)*fy);
+          if(hit&&(hit===owner||owner.contains(hit)))return true;
+        }
+      }
+      return false;
+    };
+    if(hasHit())return true;
+    try{
+      node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+      if(ancestors.some(({parent,x,y,userX,userY})=>
+        (!userX&&Math.abs(parent.scrollLeft-x)>1)||(!userY&&Math.abs(parent.scrollTop-y)>1)))return false;
+      return hasHit();
+    }finally{
+      for(const {parent,x,y} of ancestors)if(parent.scrollLeft!==x||parent.scrollTop!==y)
+        parent.scrollTo({left:x,top:y,behavior:'instant'});
+    }
+  };
+  const hasReachableDetail=details.filter(node=>!loading(node)).some(reachable);
   return {text:element.innerText.trim(),expectedDestination:!!destination,
-    meaningful:meaningful.length,details:details.length,unfinished,loadingOnly};
+    meaningful:meaningful.length,details:details.length,unfinished,loadingOnly,hasReachableDetail};
 }
 
 function assertDestinationEvidence(actual, label) {
   assert.ok(actual.expectedDestination, label+' did not mount the intended destination');
   assert.ok(actual.text.length>=8&&actual.meaningful>0&&actual.details>0&&!actual.loadingOnly,
     label+' mounted an empty or loading-only destination: '+JSON.stringify(actual));
+  assert.ok(actual.hasReachableDetail,label+' has no reachable non-loading content witness');
   assert.equal(actual.unfinished,false,label+' unexpectedly opened the unfinished-page fallback');
   assert.doesNotMatch(actual.text,/Η σελίδα δεν βρέθηκε|404 Not Found/i,
     label+' opened a missing destination');
@@ -259,7 +309,18 @@ async function verifyRenderedDestinationOracle(browser, origin) {
     ['unfinished',wrap('<p>Περιεχόμενο.</p><div data-testid="under-developments">Σε εξέλιξη</div>'),false],
     ['404',wrap('<p>Η σελίδα δεν βρέθηκε</p>'),false],
     ['inert only',wrap('<div inert><button>Αποθήκευση</button></div>'),false],
-    ['ARIA-disabled only',wrap('<button aria-disabled="true">Αποθήκευση</button>'),false]
+    ['ARIA-disabled only',wrap('<button aria-disabled="true">Αποθήκευση</button>'),false],
+    ['loading and disabled',wrap('<p>Φόρτωση προγράμματος…</p><button disabled>Αποθήκευση</button>'),false],
+    ['paragraph marker','<p data-testid="expected">Δεν υπάρχουν γεγονότα.</p>',true],
+    ['nested scroll',wrap('<div style="height:80px;overflow:auto"><div style="height:600px"></div><p>Περιεχόμενο.</p></div>'),true],
+    ['clipped zero height',wrap('<div style="height:0;overflow:clip"><p>Περιεχόμενο.</p></div>'),false],
+    ['opaque overlay',wrap('<p>Περιεχόμενο.</p><div style="position:fixed;inset:0;background:#000;z-index:99"></div>'),false],
+    ['absolute outside clip',wrap('<div style="position:relative;height:100px;overflow:clip"><p style="position:absolute;top:800px">Περιεχόμενο.</p></div>'),false],
+    ['programmatic hidden scroll',wrap('<div style="height:80px;overflow:hidden"><div style="height:600px"></div><p>Περιεχόμενο.</p></div>'),false],
+    ['ordinary page scroll',wrap('<div style="height:1600px"></div><p>Περιεχόμενο.</p>'),true],
+    ['partial overlay with visible line',wrap('<p>Περιεχόμενο.</p><div style="position:fixed;top:0;left:0;right:0;height:20px;background:#000;z-index:99"></div>'),true],
+    ['visible text inside status box',wrap('<div role="status" style="height:100px"><span>Επιτυχής φόρτωση.</span></div>'),true],
+    ['visible control with icon',wrap('<button><span>Δοκίμασε ξανά</span></button>'),true]
   ];
   for(const viewport of viewports){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height}});
@@ -267,7 +328,10 @@ async function verifyRenderedDestinationOracle(browser, origin) {
       const page=await context.newPage();
       for(const [name,html,accepted] of cases){
         await page.setContent('<main>'+html+'</main>');
+        const before=await page.evaluate(()=>Array.from(document.querySelectorAll('*'),node=>[node.scrollLeft,node.scrollTop]));
         const actual=await page.locator('main').evaluate(inspectRenderedMain,'expected');
+        const after=await page.evaluate(()=>Array.from(document.querySelectorAll('*'),node=>[node.scrollLeft,node.scrollTop]));
+        assert.deepEqual(after,before,name+' must restore scroll position');
         if(accepted)assert.doesNotThrow(()=>assertDestinationEvidence(actual,name));
         else assert.throws(()=>assertDestinationEvidence(actual,name),{name:'AssertionError'},name);
       }
