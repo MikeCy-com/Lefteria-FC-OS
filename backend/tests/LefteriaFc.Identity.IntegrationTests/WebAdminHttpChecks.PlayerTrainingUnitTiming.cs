@@ -658,6 +658,34 @@ internal sealed partial class WebAdminDatabaseFixture
             """);
         foreach(var source in f.Sources)
         {
+            await Execute("""
+                DO $fixture$ BEGIN
+                  IF current_database()<>'lefteria_rewrite_identity_tests' OR current_user<>'lefteria_tests'
+                    OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='hub.training_unit_delivery_shapes'::regclass
+                       AND tgname='training_unit_delivery_shape_immutable' AND tgenabled='O')
+                  THEN RAISE EXCEPTION 'Refusing legacy seal cleanup outside the disposable owner fixture'; END IF;
+                END $fixture$;
+                ALTER TABLE hub.training_unit_delivery_shapes DISABLE TRIGGER training_unit_delivery_shape_immutable;
+                """);
+            await using(var seal=new NpgsqlCommand("""
+                DELETE FROM hub.training_unit_delivery_shapes s USING hub.training_unit_versions v
+                  WHERE s.unit_version_id=v.id AND s.delivery_mode='legacy' AND s.item_count=0
+                    AND s.reviewed_by IS NULL AND s.reviewed_at IS NULL AND s.review_reason IS NULL
+                    AND v.id=@unit AND v.policy_version=@policy AND v.age_band='U14'
+                  AND v.locale='el' AND v.position='all' AND v.unit_number=@number AND v.version=1 AND v.action='approved'
+                  AND v.lesson_content_id=@content AND v.lesson_decision_version=1 AND v.quiz_id=@quiz
+                  AND v.reviewed_by=@actor AND v.review_reason='Synthetic player timing fixture'
+                    AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v.id)
+                    AND NOT EXISTS(SELECT 1 FROM hub.training_unit_pack_items p WHERE p.unit_version_id=v.id);
+                """,con,tx))
+            {
+                PlayerTimingParameters(seal,f);seal.Parameters.AddWithValue("unit",source.Unit);
+                seal.Parameters.AddWithValue("quiz",source.Quiz);seal.Parameters.AddWithValue("number",source.Number);
+                if(await seal.ExecuteNonQueryAsync()>1)throw new InvalidOperationException("Unexpected legacy shape count; refusing timing cleanup.");
+            }
+            await Execute("""
+                ALTER TABLE hub.training_unit_delivery_shapes ENABLE TRIGGER training_unit_delivery_shape_immutable;
+                """);
             await using var cmd=new NpgsqlCommand("""
                 DELETE FROM hub.training_unit_versions WHERE id=@unit AND policy_version=@policy AND age_band='U14'
                   AND locale='el' AND position='all' AND unit_number=@number AND version=1 AND action='approved'
