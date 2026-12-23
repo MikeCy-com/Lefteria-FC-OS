@@ -112,3 +112,18 @@ test('finance scope epochs permanently invalidate delayed reads and receipts on 
   assert.equal(scope.capture(),null);
   assert.equal(scope.current(null),false);
 });
+
+test('capped family rows are only a visible subset, not an authoritative child balance',()=>{
+  const roster=[{id:'child-one',name:'Older due child'},{id:'child-two',name:'Settled sibling'}];
+  const newest=Array.from({length:100},(_,i)=>({...fee,
+    id:'10000000-1000-4000-8000-'+String(1000+i).padStart(12,'0'),
+    player_id:'child-two',child_name:'Settled sibling',amount_cents:6500,
+    fee_month:`${2020+Math.floor(i/12)}-${String(i%12+1).padStart(2,'0')}-01`,
+    status:'paid',payment_status:'paid'}));
+  const omitted={...fee,amount_cents:6500,fee_month:'2019-12-01',due_date:'2019-12-10'};
+  assert.equal(parentFinanceChildren(newest,roster).length,2);
+  assert.equal(parentFinanceView(newest,'child-one','2026-12-23').fees.length,0);
+  assert.equal(parentFinanceView(newest,null,'2026-12-23').dueCents,0);
+  assert.equal(parentFinanceView([...newest,omitted],'child-one','2026-12-23').dueCents,6500);
+  assert.equal(parentFinanceView(newest,'child-two','2026-12-23').paidCents,650000);
+});
