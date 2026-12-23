@@ -30,17 +30,19 @@ after(()=>{
   if(previousImage===undefined)delete globalThis.Image;else globalThis.Image=previousImage;
 });
 
-const prefix='Stadium upper deck ',endPrefix=prefix+'end ';
+const prefix='Stadium upper deck ',endPrefix=prefix+'end ',backingPrefix='Stadium backing ';
 // Side-tier signatures were measured from exact main
 // 7d0817f7227f7b74211c6a1db3faf2925a77b9ed, environment blob b4ac59c.
 // They pin actual merged attributes, transforms and materials, not source text.
 const dimensions=[
-  {width:1200,height:800,sideTriangles:3696,endTriangles:3696,sideDigest:'bdb66a22017d91a939bf0418ee90eadb6537bb54115b747a21bbbdb2e289fe54'},
-  {width:2400,height:1600,sideTriangles:6384,endTriangles:4704,sideDigest:'92dd185da28710e98180831b56e9efb3f90368c31938c0d19d24304c65b39f67'},
-  {width:6000,height:4000,sideTriangles:8064,endTriangles:8064,sideDigest:'8fb13d1c5486b646ef1dba3f436c33695c5ea94e5b41d2dcb467ae4aa56556a0'},
-  {width:1200,height:4000,sideTriangles:3696,endTriangles:8064,sideDigest:'adeb95ac0cdbebe23c5942aff59d343a966c4f399b1e05f3f9d07fc33c5acf08'},
-  {width:6000,height:800,sideTriangles:8064,endTriangles:3696,sideDigest:'e48e8d42348d148715a80f754b30f8aee99d3ad476f74339f70d8c25e774430b'},
+  {width:1200,height:800,sideTriangles:3696,endTriangles:3696,sideDigest:'bdb66a22017d91a939bf0418ee90eadb6537bb54115b747a21bbbdb2e289fe54',tierDigest:'92e8192fa60e07224bb23144e728ee80aa47066731e94acc6cb0a0874bb36415'},
+  {width:2400,height:1600,sideTriangles:6384,endTriangles:4704,sideDigest:'92dd185da28710e98180831b56e9efb3f90368c31938c0d19d24304c65b39f67',tierDigest:'4dec3258d704bee541a8c31b54d7b673241fa55ce6286496359988fe49435a8a'},
+  {width:6000,height:4000,sideTriangles:8064,endTriangles:8064,sideDigest:'8fb13d1c5486b646ef1dba3f436c33695c5ea94e5b41d2dcb467ae4aa56556a0',tierDigest:'bb7ef17916b8142c035e95cba8c464022e500014b6befb7e9505d9b3e902220b'},
+  {width:1200,height:4000,sideTriangles:3696,endTriangles:8064,sideDigest:'adeb95ac0cdbebe23c5942aff59d343a966c4f399b1e05f3f9d07fc33c5acf08',tierDigest:'92899c76da2f7aff51aa217651fa41f53495d12f5f49a407e21dd1cfd3fd5b3d'},
+  {width:6000,height:800,sideTriangles:8064,endTriangles:3696,sideDigest:'e48e8d42348d148715a80f754b30f8aee99d3ad476f74339f70d8c25e774430b',tierDigest:'1453213d38766f4869cb3d1f6cfbac8d225554994532a9423e1dd8f0588574f8'},
 ];
+// All-eight-tier signatures above were independently measured before editing
+// main be3c97ab, environment blob 89bfced, including both existing goal ends.
 
 function environment(scenario,options){
   const imageStart=images.length;let wakeups=0,cleaned=false;
@@ -58,13 +60,23 @@ function environment(scenario,options){
   const canvasMap=r.canvasMap;r.canvasMap=(...args)=>{const value=canvasMap(...args);record(value.map);return value;};
   // batch closes over its original registry. Inspect its actual merged return
   // values as well; wrapping r.geometry alone would miss those allocations.
-  const batch=r.batch;r.batch=(...args)=>{
-    const meshes=batch(...args);for(const mesh of meshes){record(mesh.geometry);record(mesh.material);}return meshes;
+  const batches=[],batch=r.batch;r.batch=(...args)=>{
+    const meshes=batch(...args),parts=[];
+    for(const mesh of meshes){
+      record(mesh.geometry);record(mesh.material);let start=0;
+      for(const piece of args[0].filter(piece=>piece.surface===mesh.material)){
+        const count=piece.shape.index?.count??piece.shape.getAttribute('position').count;
+        parts.push({mesh,start,count,shape:piece.shape});start+=count;
+      }
+      assert.equal(start,mesh.geometry.getAttribute('position').count,'Every actual merged vertex belongs to a measured primitive');
+    }
+    batches.push({parent:args[1],parts});return meshes;
   };
   const scene=new THREE.Scene(),update=createFootballEnvironment(scene,r,scenario,options);
   scene.updateMatrixWorld(true);
   const decks=scene.children.filter(object=>object.name.startsWith(prefix));
-  return {scene,r,update,owned,decks,ends:decks.filter(group=>group.name.startsWith(endPrefix)),
+  const backings=scene.children.filter(object=>object.name.startsWith(backingPrefix));
+  return {scene,r,update,owned,batches,decks,backings,ends:decks.filter(group=>group.name.startsWith(endPrefix)),
     sides:decks.filter(group=>!group.name.startsWith(endPrefix)),images:images.slice(imageStart),wakeups:()=>wakeups,
     cleanup(){
       if(cleaned)return;cleaned=true;
@@ -110,7 +122,7 @@ function nonDeckSnapshot(scene){
     })):null,
     instances:object.isInstancedMesh?[object.count,bufferDigest(object.instanceMatrix),bufferDigest(object.instanceColor)]:null,
     light:object.isLight?[object.color.getHex(),object.intensity,object.groundColor?.getHex()]:null,
-    children:object.children.filter(child=>!child.name.startsWith(prefix)).map(visit)
+    children:object.children.filter(child=>!child.name.startsWith(prefix)&&!child.name.startsWith(backingPrefix)).map(visit)
   });
   return visit(scene);
 }
@@ -121,6 +133,35 @@ const triangleCount=groups=>groups.flatMap(group=>group.children).reduce((total,
 function worldVertices(mesh){
   const position=mesh.geometry.getAttribute('position');
   return Array.from({length:position.count},(_,i)=>new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld));
+}
+function partBounds({mesh,start,count}){
+  const box=new THREE.Box3(),point=new THREE.Vector3(),position=mesh.geometry.getAttribute('position');
+  for(let i=start;i<start+count;i++)box.expandByPoint(point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld));
+  return box;
+}
+function instanceBounds(mesh,index){
+  const matrix=new THREE.Matrix4();mesh.getMatrixAt(index,matrix);matrix.premultiply(mesh.matrixWorld);
+  const box=new THREE.Box3(),point=new THREE.Vector3(),position=mesh.geometry.getAttribute('position');
+  for(let i=0;i<position.count;i++)box.expandByPoint(point.fromBufferAttribute(position,i).applyMatrix4(matrix));
+  return box;
+}
+const axes=['x','y','z'],overlap=(a,b)=>axes.map(axis=>Math.min(a.max[axis],b.max[axis])-Math.max(a.min[axis],b.min[axis]));
+const separation=(a,b)=>Math.hypot(...overlap(a,b).map(value=>Math.max(0,-value)));
+const positiveVolume=(a,b)=>overlap(a,b).every(value=>value>1e-5);
+const batchParts=(fixture,parent)=>fixture.batches.filter(batch=>batch.parent===parent).flatMap(batch=>batch.parts);
+function backingCoordinates(group,size){
+  const end=group.name.startsWith(backingPrefix+'end '),radial=end?'x':'z',across=end?'z':'x';
+  const box=bounds(group),centre=box.getCenter(new THREE.Vector3()),side=Math.sign(centre[radial]);
+  const radius=(end?size.width:size.height)/200,length=((end?size.height:size.width)/100+2.92)/2;
+  const local=world=>new THREE.Box3().setFromPoints([
+    new THREE.Vector3(world.min[across]-centre[across],world.min.y,side*world.min[radial]-radius),
+    new THREE.Vector3(world.max[across]-centre[across],world.max.y,side*world.max[radial]-radius)
+  ]);
+  return {end,radial,across,centre,side,radius,length,local};
+}
+function finiteMeshHits(camera,target,objects){
+  const direction=target.clone().sub(camera),length=direction.length();
+  return new THREE.Raycaster(camera,direction.divideScalar(length),0,length).intersectObjects(objects,true);
 }
 // A planar box face may use the other diagonal after reflection, repeating
 // its same spatial corners with different triangle-index multiplicities.
@@ -134,33 +175,76 @@ function finiteSegmentHits(camera,target,box){
   const hit=new THREE.Ray(camera,direction.divideScalar(length)).intersectBox(box,new THREE.Vector3());
   return hit!==null&&camera.distanceTo(hit)<=length+1e-7;
 }
+// Independent convex-hull oracle: enumerate all triples of the camera and
+// expanded play vertices, rather than the product guard's fixed edges/faces.
+function playSweep(size,camera){
+  const w=size.width/200+.24,d=size.height/200+.24,tolerance=1e-9;
+  const vertices=[camera.clone(),...Array.from({length:8},(_,i)=>
+    new THREE.Vector3(i&1?w:-w,i&2?2.2:-.08,i&4?d:-d))],planes=[];
+  for(let i=0;i<vertices.length;i++)for(let j=i+1;j<vertices.length;j++)for(let k=j+1;k<vertices.length;k++){
+    const plane=new THREE.Plane().setFromCoplanarPoints(vertices[i],vertices[j],vertices[k]);
+    if(plane.normal.lengthSq()<.5)continue;
+    const distances=vertices.map(point=>plane.distanceToPoint(point)),min=Math.min(...distances),max=Math.max(...distances);
+    if(min< -tolerance&&max>tolerance)continue;
+    if(max>tolerance)plane.negate();
+    // Expand outward by the measured residual and a numerical margin. Every
+    // hull vertex stays inside; a positive separation cannot be a rounding gap.
+    plane.constant-=Math.max(0,...vertices.map(point=>plane.distanceToPoint(point)))+tolerance;
+    planes.push(plane);
+  }
+  return {vertices,planes};
+}
+function separatedFromSweep(planes,box){
+  const corners=Array.from({length:8},(_,i)=>new THREE.Vector3(
+    i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z));
+  return planes.some(plane=>corners.every(point=>plane.distanceToPoint(point)>1e-7));
+}
 const pitchTargets=scenario=>[-scenario.width/200,scenario.width/200].flatMap(x=>[0,2].flatMap(y=>
   [-scenario.height/200,scenario.height/200].map(z=>new THREE.Vector3(x,y,z))));
 const hiddenNames=groups=>groups.filter(group=>!group.visible).map(group=>group.name).sort();
 function visibilitySnapshot(fixture){
   const eaves=fixture.scene.getObjectByName('Stadium eaves');
-  return {decks:hiddenNames(fixture.decks),roofs:hiddenNames(fixture.scene.children.filter(object=>object.name.startsWith('Stadium roof '))),
+  return {decks:hiddenNames(fixture.decks),backings:hiddenNames(fixture.backings),roofs:hiddenNames(fixture.scene.children.filter(object=>object.name.startsWith('Stadium roof '))),
     eaves:eaves.count,trimVisible:eaves.visible,matrices:Array.from(eaves.instanceMatrix.array.slice(0,eaves.count*16))};
 }
 
-for(const size of dimensions)test(`${size.width/100}x${size.height/100} stadium adds four finite end halves within the shared resource budget`,()=>{
+for(const size of dimensions)test(`${size.width/100}x${size.height/100} stadium preserves its eight tiers and adds bounded rear backing`,()=>{
   const plain=environment(size),off=environment(size,{upperDeck:false}),full=environment(size,{upperDeck:true});
   try{
     assert.equal(plain.decks.length,0);assert.equal(off.decks.length,0);
+    assert.equal(plain.backings.length,0);assert.equal(off.backings.length,0);
     assert.deepEqual(nonDeckSnapshot(off.scene),nonDeckSnapshot(plain.scene),'The default Drill path stays lightweight');
     assert.deepEqual(nonDeckSnapshot(full.scene),nonDeckSnapshot(off.scene),'Roofs, lower seating, crowd, LED geometry and transforms stay unchanged');
     assert.equal(full.decks.length,8);assert.equal(full.sides.length,4);assert.equal(full.ends.length,4);
     assert.equal(tierDigest(full.sides),size.sideDigest,'Existing side tiers retain their exact main geometry and surfaces');
+    assert.equal(tierDigest(full.decks),size.tierDigest,'All eight accepted tiers retain their actual merged attributes, transforms and surfaces');
     const meshes=full.decks.flatMap(group=>group.children),materials=new Set(meshes.map(mesh=>mesh.material));
     const endMeshes=full.ends.flatMap(group=>group.children),sideMaterials=new Set(full.sides.flatMap(group=>group.children).map(mesh=>mesh.material));
     assert.equal(meshes.length,16);assert.equal(endMeshes.length,8);
     assert.equal(new Set(meshes.map(mesh=>mesh.geometry)).size,16);assert.equal(materials.size,2);
     assert.ok(endMeshes.every(mesh=>sideMaterials.has(mesh.material)),'All ends reuse the two actual side-tier material identities');
-    assert.equal(full.owned.geometries.size-off.owned.geometries.size,16);
+    assert.equal(full.owned.geometries.size-off.owned.geometries.size,24);
     assert.equal(full.owned.materials.size-off.owned.materials.size,2);
     assert.equal(full.owned.textures.size,off.owned.textures.size,'Enabling every tier creates no maps');
     assert.equal(triangleCount(full.sides),size.sideTriangles);assert.equal(triangleCount(full.ends),size.endTriangles);
     assert.equal(triangleCount(full.decks),size.sideTriangles+size.endTriangles);
+    assert.equal(full.backings.length,8);assert.equal(triangleCount(full.backings),576);
+    const backingMeshes=full.backings.flatMap(group=>group.children),stone=full.decks[0].children.find(mesh=>mesh.material.color.getHex()===0x82908c).material;
+    assert.equal(backingMeshes.length,8);assert.equal(new Set(backingMeshes.map(mesh=>mesh.geometry)).size,8);
+    assert.ok(backingMeshes.every(mesh=>mesh.material===stone),'Every backing reuses the actual original stone identity');
+    for(const group of full.backings){
+      assert.equal(group.children.length,1);const mesh=group.children[0],box=bounds(group),coordinates=backingCoordinates(group,size);
+      assert.ok(mesh instanceof THREE.Mesh&&!mesh.isInstancedMesh&&full.owned.geometries.has(mesh.geometry));
+      assert.equal(mesh.castShadow,false);assert.equal(mesh.receiveShadow,false);
+      assert.equal(mesh.material.transparent,false);assert.equal(mesh.material.opacity,1);
+      assert.ok(!Object.values(mesh.material).some(value=>value?.isTexture));
+      for(const attribute of Object.values(mesh.geometry.attributes))assert.ok([...attribute.array].every(Number.isFinite));
+      assert.equal(mesh.geometry.getAttribute('position').count,216,'Exactly six closed boxes are merged into one opaque batch');
+      const local=coordinates.local(box);
+      close(local.min.x,-coordinates.length/2+.12,'Inset transverse start');close(local.max.x,coordinates.length/2-.12,'Inset transverse end');
+      close(local.min.z,8.65,'Backing inner radial bound');close(local.max.z,9.05,'Backing outer radial bound');
+      close(box.min.y,-.04,'Pier base');close(box.max.y,7.70,'Pier rear-wall joint');
+    }
     for(const group of full.decks){
       assert.equal(group.children.length,2);
       const box=bounds(group),isEnd=group.name.startsWith(endPrefix),radial=isEnd?'x':'z',across=isEnd?'z':'x';
@@ -192,6 +276,172 @@ for(const size of dimensions)test(`${size.width/100}x${size.height/100} stadium 
       close(positive.min.z-negative.max.z,.68,'The central end gap remains open');
     }
   }finally{plain.cleanup();off.cleanup();full.cleanup();}
+});
+
+test('actual backing boxes retain recessed open bays without self-intersection or exposed coplanar faces',()=>{
+  for(const size of dimensions){
+    const fixture=environment(size,{upperDeck:true});
+    try{
+      assert.equal(fixture.backings.length,8);let joints=0;
+      for(const group of fixture.backings){
+        const coordinates=backingCoordinates(group,size),{length,local,centre,radial,across,side,radius}=coordinates,clear=length-.88;
+        const parts=batchParts(fixture,group);assert.equal(parts.length,6);
+        assert.ok(parts.every(part=>part.shape===fixture.r.box&&part.count===36));
+        const boxes=parts.map(part=>local(partBounds(part)));
+        const expected=[
+          [[-length/2+.12,-.04,8.65],[-length/2+.44,7.70,9.05]],
+          [[length/2-.44,-.04,8.65],[length/2-.12,7.70,9.05]],
+          [[-clear/2,2.64,8.65],[clear/2,2.80,9.05]],
+          [[-clear/2,3.90,8.65],[clear/2,4.05,9.05]],
+          [[-clear/2,2.80,8.73],[-clear*.22,3.90,8.89]],
+          [[clear*.22,2.80,8.73],[clear/2,3.90,8.89]]
+        ];
+        for(const [min,max] of expected)assert.equal(boxes.filter(box=>[
+          ...box.min.toArray().map((value,i)=>Math.abs(value-min[i])),...box.max.toArray().map((value,i)=>Math.abs(value-max[i]))
+        ].every(delta=>delta<1e-5)).length,1,'Each approved interval matches one actual merged box');
+        const panels=boxes.filter(box=>Math.abs(box.max.y-box.min.y-1.10)<1e-5).sort((a,b)=>a.min.x-b.min.x);
+        assert.equal(panels.length,2);close(panels[1].min.x-panels[0].max.x,clear*.44,'The central bay remains 44% open');
+        close(panels[0].min.z-8.65,.08,'Panel fronts are recessed behind the frame');
+        const world=(t,y,q)=>{
+          const point=new THREE.Vector3();point[across]=centre[across]+t;point[radial]=side*(radius+q);point.y=y;return point;
+        };
+        assert.equal(finiteMeshHits(world(0,3.35,9.6),world(0,3.35,8.0),[group]).length,0,'A finite ray passes through the actual open bay');
+        for(const panel of panels){
+          const t=(panel.min.x+panel.max.x)/2;
+          assert.ok(finiteMeshHits(world(t,3.35,9.6),world(t,3.35,8.0),[group]).length>0,'The adjacent recessed panel is real solid geometry');
+        }
+        for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+          const a=boxes[i],b=boxes[j],depths=overlap(a,b);
+          assert.equal(positiveVolume(a,b),false,'Backing pieces must not intersect in volume');
+          if(depths.filter(value=>Math.abs(value)<1e-5).length===1&&depths.filter(value=>value>1e-5).length===2)joints++;
+          for(let axis=0;axis<3;axis++)for(const face of ['min','max']){
+            const samePlane=Math.abs(a[face][axes[axis]]-b[face][axes[axis]])<1e-5;
+            assert.ok(!samePlane||depths.some((value,index)=>index!==axis&&value<=1e-5),
+              'Equal outward faces cannot overlap with positive exposed area');
+          }
+        }
+      }
+      assert.equal(joints,80,'Ten actual internal butt-face joints per backing frame');
+    }finally{fixture.cleanup();}
+  }
+});
+
+test('backing preserves lower geometry clearances and classifies actual ground, roof and rear-wall joints',()=>{
+  for(const size of dimensions){
+    const fixture=environment(size,{upperDeck:true});
+    try{
+      assert.equal(fixture.backings.length,8);
+      const rootBatches=fixture.batches.filter(batch=>batch.parent===fixture.scene);
+      const colour=part=>part.mesh.material.color.getHex();
+      const lower=rootBatches.filter(batch=>batch.parts.some(part=>colour(part)===0x788482));
+      const dugouts=rootBatches.filter(batch=>batch.parts.some(part=>colour(part)===0x50646b));
+      const fittings=rootBatches.filter(batch=>batch.parts.some(part=>colour(part)===0xeee2bd));
+      assert.equal(lower.length,1);assert.equal(dugouts.length,1);assert.equal(fittings.length,1);
+      const seats=[],crowd=[];
+      for(const mesh of fixture.scene.children.filter(object=>object.isInstancedMesh&&object.name!=='Stadium eaves')){
+        const destination=mesh.material.roughness===.82?seats:crowd;
+        for(let index=0;index<mesh.count;index++)destination.push(instanceBounds(mesh,index));
+      }
+      assert.ok(seats.length>100&&crowd.length>100,'Actual transformed seat and spectator instances are measured');
+      const led=fixture.scene.children.filter(object=>object.name.startsWith('Stadium LED '));assert.equal(led.length,6);
+      const eaves=fixture.scene.getObjectByName('Stadium eaves');assert.equal(eaves.count,8);
+      const buckets=[
+        ['lower treads',lower[0].parts.filter(part=>colour(part)===0x788482).map(partBounds),.059],
+        ['lower seats and backs',seats,.229],['crowd',crowd,.337],
+        ['dugouts',dugouts[0].parts.map(partBounds),4.51],['LED panels',led.map(bounds),6.12],
+        ['roof posts and barriers',lower[0].parts.filter(part=>colour(part)!==0x788482).map(partBounds),.547],
+        ['floodlights and corner fittings',fittings[0].parts.map(partBounds),4.958],
+        ['eaves',Array.from({length:eaves.count},(_,index)=>instanceBounds(eaves,index)),4.374]
+      ];
+      const frameParts=fixture.backings.flatMap(group=>batchParts(fixture,group)),frames=frameParts.map(partBounds);
+      assert.equal(frames.length,48);
+      for(const [name,existing,minimum] of buckets){
+        assert.ok(existing.length>0);let nearest=Infinity;
+        for(const frame of frames)for(const box of existing){
+          assert.equal(positiveVolume(frame,box),false,`No unintended contact with ${name}`);
+          nearest=Math.min(nearest,separation(frame,box));
+        }
+        assert.ok(nearest>minimum,`${name} retains measured clearance: ${nearest}m`);
+      }
+      const roofs=fixture.scene.children.filter(object=>object.name.startsWith('Stadium roof '));assert.equal(roofs.length,8);
+      const roofBounds=roofs.map(bounds),upper=fixture.decks.flatMap(group=>batchParts(fixture,group));
+      const ground=fixture.scene.children.find(object=>object.isMesh&&object.geometry.type==='PlaneGeometry'&&object.material.color.getHex()===0x52663c);
+      assert.ok(ground);const groundBounds=bounds(ground);close(groundBounds.min.y,-.018,'Actual surrounding ground level');
+      let rearJoints=0,roofJoints=0,groundJoints=0;
+      for(let index=0;index<frameParts.length;index++){
+        const part=frameParts[index],frame=frames[index],pier=frame.max.y-frame.min.y>7;
+        for(const old of upper){
+          const oldBox=partBounds(old);if(!positiveVolume(frame,oldBox))continue;
+          assert.ok(pier&&old.mesh.parent.name===part.mesh.parent.name.replace('Stadium backing','Stadium upper deck'));
+          assert.equal(old.mesh.material.color.getHex(),0x82908c);close(oldBox.min.y,7.67,'Only the accepted rear stone is joined');
+          const joint=overlap(frame,oldBox).sort((a,b)=>a-b);
+          for(const [i,wanted] of [.03,.09,.32].entries())close(joint[i],wanted,'Designed rear-wall joint dimension');
+          rearJoints++;
+        }
+        if(!pier){
+          assert.ok(roofBounds.every(roof=>separation(frame,roof)>.074),'Headers, sills and panels retain roof clearance');continue;
+        }
+        assert.ok(frame.min.y<groundBounds.min.y&&frame.max.y>groundBounds.max.y,'Pier crosses the real ground plane');
+        for(const axis of ['x','z'])assert.ok(frame.min[axis]>groundBounds.min[axis]&&frame.max[axis]<groundBounds.max[axis]);
+        assert.ok(groundBounds.min.y-frame.min.y>.021,'No exposed coplanar pier bottom');groundJoints++;
+        const axis=frame.getCenter(new THREE.Vector3()),above=axis.clone(),below=axis.clone();above.y=10;below.y=-1;
+        const down=finiteMeshHits(above,below,roofs),up=finiteMeshHits(below,above,roofs);
+        assert.ok(down.length&&up.length,'Both roof slab faces are hit by the actual vertical pier axis');
+        assert.equal(down[0].object,up[0].object,'Both hits belong to the same actual roof section');
+        assert.ok(up[0].point.y>4.42&&up[0].point.y<4.44&&down[0].point.y>4.56&&down[0].point.y<4.58);
+        close(down[0].point.y-up[0].point.y,.14/Math.cos(.065),'Actual sloped roof thickness along the pier');
+        const normal=down[0].face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(down[0].object.matrixWorld));
+        close(Math.acos(Math.abs(normal.y)),.065,'Pier is not parallel to the contacted roof surface');roofJoints++;
+      }
+      assert.equal(groundJoints,16);assert.equal(roofJoints,16);assert.equal(rearJoints,16);
+    }finally{fixture.cleanup();}
+  }
+});
+
+test('full camera-to-play sweep detects an obstruction missed by all eight corner rays',()=>{
+  const size={width:200,height:200},camera=new THREE.Vector3(0,1.1,-5),{vertices,planes}=playSweep(size,camera);
+  const obstruction=new THREE.Box3(new THREE.Vector3(-.05,1.05,-2.05),new THREE.Vector3(.05,1.15,-1.95));
+  assert.ok(vertices.slice(1).every(point=>!finiteSegmentHits(camera,point,obstruction)),'Every corner ray misses the central obstruction');
+  assert.ok(finiteSegmentHits(camera,new THREE.Vector3(0,1.1,0),obstruction),'An interior play ray hits the obstruction');
+  assert.ok(planes.length>0&&planes.every(plane=>vertices.every(point=>plane.distanceToPoint(point)<=0)));
+  assert.equal(separatedFromSweep(planes,obstruction),false,'The complete hull cannot separate an interior obstruction');
+  const clear=new THREE.Box3(new THREE.Vector3(3,.8,-2.1),new THREE.Vector3(3.1,1.2,-1.9));
+  assert.equal(separatedFromSweep(planes,clear),true,'All eight corners of a clear box have a strict separating plane');
+});
+
+test('every backing sector has an actual solid-pier obstruction while its seven neighbours and far sectors survive',()=>{
+  for(const size of dimensions){
+    const fixture=environment(size,{upperDeck:true});
+    try{
+      assert.equal(fixture.backings.length,8);
+      for(const group of fixture.backings){
+        const {radial,across,side,radius,end}=backingCoordinates(group,size);
+        const piers=batchParts(fixture,group).map(partBounds).filter(box=>box.max.y-box.min.y>7);
+        assert.equal(piers.length,2);
+        const pier=piers.sort((a,b)=>Math.abs(a.getCenter(new THREE.Vector3())[across])-Math.abs(b.getCenter(new THREE.Vector3())[across]))[0];
+        const centre=pier.getCenter(new THREE.Vector3()),acrossPitch=(end?size.height:size.width)/200,half=Math.sign(centre[across]);
+        const camera=centre.clone();camera[radial]=side*(radius+9.2);camera.y=1.6;
+        // Wide pitches need a slightly more transverse eye to keep the full
+        // play sweep clear of the seam. The ray still crosses the inner pier.
+        camera[across]=half*Math.max(Math.abs(centre[across]),acrossPitch*.05+.1);
+        const target=camera.clone();target[radial]=side*(radius-.1);target.y=1.1;
+        target[across]=camera[across]+(centre[across]-camera[across])*(target[radial]-camera[radial])/(centre[radial]-camera[radial]);
+        assert.ok(Math.abs(target.x)<size.width/200&&Math.abs(target.z)<size.height/200,'The target is inside the real pitch');
+        const hits=finiteMeshHits(camera,target,[group]);assert.ok(hits.length>0,'The witness hits real solid triangles, not the empty bay');
+        assert.ok(pier.clone().expandByScalar(1e-5).containsPoint(hits[0].point),'The hit is on the measured inner pier');
+        const {planes}=playSweep(size,camera);
+        fixture.update(camera);assert.deepEqual(hiddenNames(fixture.backings),[group.name],'Only the obstructing backing sector is hidden');
+        assert.deepEqual(hiddenNames(fixture.decks),[],'The original upper tiers remain visible above this low camera');
+        for(const neighbour of fixture.backings.filter(value=>value!==group)){
+          assert.ok(pitchTargets(size).every(point=>!finiteSegmentHits(camera,point,bounds(neighbour))),'Independent finite play rays clear the other seven bounds');
+          assert.ok(separatedFromSweep(planes,bounds(neighbour)),
+            'All eight actual neighbour AABB corners are strictly separated from the complete expanded play sweep');
+          assert.equal(neighbour.visible,true);
+        }
+      }
+      fixture.update(new THREE.Vector3(0,1.6,0));assert.deepEqual(hiddenNames(fixture.backings),[],'Returning onto the pitch restores all eight backings');
+    }finally{fixture.cleanup();}
+  }
 });
 
 test('every merged end half has positive separation from the actual tilted roof top plane',()=>{
@@ -313,8 +563,8 @@ test('actual merged and shared resources dispose once, and saved late image call
     }
   });
   try{
-    const merged=fixture.decks.flatMap(group=>group.children.map(mesh=>mesh.geometry));
-    assert.equal(merged.length,16);assert.ok(merged.every(geometry=>counts.has(geometry)));
+    const merged=[...fixture.decks,...fixture.backings].flatMap(group=>group.children.map(mesh=>mesh.geometry));
+    assert.equal(merged.length,24);assert.ok(merged.every(geometry=>counts.has(geometry)));
     const callbacks=fixture.images.map(image=>({image,load:image.onload,error:image.onerror}));
     assert.equal(callbacks.length,3);assert.ok(callbacks.every(({load})=>typeof load==='function'));
     const textures=[...fixture.owned.textures].map(map=>({map,image:map.image,version:map.version}));

@@ -191,10 +191,21 @@ BEGIN
   IF result->>'state'<>'checking' OR result->'moderation'->>'status'<>'unavailable'
     OR club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,media_post)
     THEN RAISE EXCEPTION 'visual media escaped the private hold'; END IF;
-  UPDATE club.fan_content_checks SET state='queued',error_code=NULL WHERE post_id=media_post AND post_revision=3;
-  IF club.claim_fan_content_check() IS NOT NULL OR
-    (SELECT state FROM club.fan_content_checks WHERE post_id=media_post AND post_revision=3)<>'unavailable'
-    THEN RAISE EXCEPTION 'unexpected queued image was returned to worker'; END IF;
+  UPDATE club.fan_content_checks SET state='queued',error_code=NULL,available_at=clock_timestamp()-interval '1 second'
+    WHERE post_id=media_post AND post_revision=3;
+  IF (SELECT count(*) FROM club.fan_content_checks WHERE state IN ('queued','retry') AND available_at<=clock_timestamp())<>1
+    THEN RAISE EXCEPTION 'queued image probe requires exactly one eligible job'; END IF;
+  -- A VOLATILE claim mutates the row. Execute it in its own statement:
+  -- a sibling subquery in the same SQL expression can use the earlier
+  -- snapshot, and boolean-expression evaluation order is not guaranteed.
+  SET LOCAL ROLE ci_fan_content_worker;
+  content_job:=club.claim_fan_content_check();
+  RESET ROLE;
+  IF content_job IS NOT NULL THEN RAISE EXCEPTION 'unexpected queued image was returned to worker'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.fan_content_checks WHERE post_id=media_post AND post_revision=3
+      AND state='unavailable' AND error_code='analysis_unavailable' AND attempts=0
+      AND lease_token IS NULL AND lease_expires_at IS NULL AND checked_at IS NOT NULL)
+    THEN RAISE EXCEPTION 'unexpected queued image did not transition to a private unavailable hold'; END IF;
   -- Privileged, rolled-back lease fixture exercises the independent completion guard.
   UPDATE club.fan_content_checks SET state='processing',lease_token=gen_random_uuid(),
     lease_expires_at=clock_timestamp()+interval '1 minute',source_sha256=club.fan_content_snapshot(media_post)

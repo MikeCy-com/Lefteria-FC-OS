@@ -201,7 +201,8 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           if(options.noUpper)source=source.replace(enabled,'upperDeck:false');
           source=source.replace(draw,drawCall=>`{
             const decks=scene.children.filter(child=>child.name.startsWith('Stadium upper deck '));
-            const meshes=decks.flatMap(deck=>deck.children),drawn=new Set();
+            const backings=scene.children.filter(child=>child.name.startsWith('Stadium backing '));
+            const meshes=[...decks,...backings].flatMap(group=>group.children),drawn=new Set();
             const callbacks=meshes.map(mesh=>mesh.onBeforeRender);
             meshes.forEach((mesh,index)=>{mesh.onBeforeRender=function(...args){
               if(args[2]===camera)drawn.add(mesh.parent.name);
@@ -217,14 +218,16 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
                 const ndc=point.clone().project(camera);
                 return Math.max(Math.abs(ndc.x),Math.abs(ndc.y),Math.abs(ndc.z))<1;
               });
-              const visible=decks.filter(deck=>deck.visible);
+              const visible=[...decks,...backings].filter(group=>group.visible);
               const blocked=targets.some(point=>{
                 const delta=point.clone().sub(camera.position);
                 return new THREE.Raycaster(camera.position,delta.clone().normalize(),.08,delta.length())
                   .intersectObjects(visible,true).length>0;
               });
               trace.push({mode,pose:camera.position.toArray(),aspect:camera.aspect,total:decks.length,
-                drawn:[...drawn],endDrawn:[...drawn].filter(name=>name.startsWith('Stadium upper deck end ')),
+                backingTotal:backings.length,backingDrawn:[...drawn].filter(name=>name.startsWith('Stadium backing ')),
+                drawn:[...drawn].filter(name=>name.startsWith('Stadium upper deck ')),
+                endDrawn:[...drawn].filter(name=>name.startsWith('Stadium upper deck end ')),
                 calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
                 textures:renderer.info.memory.textures,hasDeckMap:meshes.some(mesh=>!!mesh.material.map),
                 targets:targets.length,blocked});
@@ -249,13 +252,15 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
             overhead.forEach((piece,index)=>{piece.onBeforeRender=original[index];});
             const trace=globalThis.__stadiumRoofFrames??=[];
             if(trace.length<160){
+              const visibleBackings=scene.children.filter(child=>child.name.startsWith('Stadium backing ')&&child.visible);
               const points=[ball.getWorldPosition(new THREE.Vector3()),models.get(1).pick.getWorldPosition(new THREE.Vector3()),
                 new THREE.Vector3(-fieldWidth/2+.27,.9,0)];
               const hits=points.map(point=>{
                 const delta=point.clone().sub(camera.position);
                 const ray=new THREE.Raycaster(camera.position,delta.clone().normalize(),.08,delta.length());
                 return {roof:ray.intersectObjects(roofs,false).map(hit=>hit.object.name),
-                  eaves:ray.intersectObject(eaves,false).map(hit=>hit.instanceId)};
+                  eaves:ray.intersectObject(eaves,false).map(hit=>hit.instanceId),
+                  backing:ray.intersectObjects(visibleBackings,true).map(hit=>hit.object.parent.name)};
               });
               const trim=new THREE.Matrix4(),eaveCentres=[];
               for(let i=0;i<eaves.count;i++){eaves.getMatrixAt(i,trim);eaveCentres.push([trim.elements[12],trim.elements[14]]);}
@@ -1760,6 +1765,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         assert.ok(hits.roof.length&&hits.roof.every(name=>witness.hidden.includes(name)),
           'The authored roof triangles on the real ball, body and goal rays are not drawn');
         assert.deepEqual(hits.eaves,[],'No active trim instance remains in front of real play');
+        assert.deepEqual(hits.backing,[],'No visible backing triangles cover the real play targets');
       }
       assert.equal(witness.eaveCentres.length,8-witness.hidden.length);
       assert.ok(witness.drawn.length<=9&&witness.drawn.includes('Stadium eaves')&&
@@ -1779,10 +1785,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         Math.abs(frame.aspect-witness.aspect)>.001);
       assert.ok(resized,'A second native follow draw uses the new canvas aspect');
       assert.deepEqual(resized.hidden,witness.hidden,'Position-matched resize does not flicker roof state');
+      assert.ok(resized.hits.every(hits=>hits.backing.length===0),'Resized play rays remain clear of visible backing');
       await camera(app,'player');await advance(app,120);
       const onPitch=(await sample()).findLast(frame=>frame.mode==='player');
       assert.ok(onPitch&&onPitch.hidden.length===0,'Player-eye view restores roof sectors on returning to the field');
       assert.ok(onPitch.drawn.length>0&&onPitch.drawn.length<=9&&onPitch.eaveCentres.length===8,'Native draw callbacks confirm restored roof geometry renders from the pitch');
+      assert.ok(onPitch.hits.every(hits=>hits.backing.length===0),'Restored Player view remains clear of visible backing');
       app.state.overhead={witness,resized,onPitch};
       await expectTick(app,0);assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0);
     });
@@ -1801,12 +1809,17 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
             await advance(app,180);
             const frame=await snapshot(mode);
             assert.ok(frame&&frame.targets>0,'An actual frame contains at least one visible play target');
-            assert.equal(frame.blocked,false,'A premium deck cannot cover a visible ball, player or goal target');
+            assert.equal(frame.blocked,false,'A premium tier or backing cannot cover a visible ball, player or goal target');
             assert.equal(frame.hasDeckMap,false);assert.equal(frame.total,noUpper?0:8);
+            assert.equal(frame.backingTotal,noUpper?0:8);
             if(!noUpper){
               assert.ok(frame.endDrawn.length>0,'Goal-end tiers draw in the existing '+mode+' view');
-              if(mode==='follow'||mode==='player')assert.ok(frame.endDrawn.some(name=>name.startsWith('Stadium upper deck end 1 ')),
-                'The far goal-end tier participates at the unchanged '+mode+' camera');
+              if(mode==='follow'||mode==='player'){
+                assert.ok(frame.endDrawn.some(name=>name.startsWith('Stadium upper deck end 1 ')),
+                  'The far goal-end tier participates at the unchanged '+mode+' camera');
+                assert.ok(frame.backingDrawn.some(name=>name.startsWith('Stadium backing end 1 ')),
+                  'Actual far goal-end backing draws at the unchanged '+mode+' camera');
+              }
             }
             frames[mode]=frame;
             if(mode==='broadcast'){
@@ -1822,7 +1835,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
             assert.ok(before,'A matched no-tier frame was measured first');
             assert.deepEqual(after.pose,before.pose,'The premium tier may not reposition the actual camera');
             assert.equal(after.aspect,before.aspect);
-            assert.ok(after.calls-before.calls<=16,'At most sixteen extra native draw calls');
+            assert.ok(after.calls-before.calls<=24,'At most twenty-four extra native draw calls');
             assert.ok(after.triangles-before.triangles<=12000,'At most 12,000 extra submitted triangles');
             assert.ok(after.textures-before.textures<=0,'The upper tier may not allocate extra textures');
           }
