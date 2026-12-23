@@ -70,6 +70,10 @@ public sealed class TrainingHubWeeklyPackMembership : Migration
         ON hub.training_unit_delivery_shapes FOR EACH ROW EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
       CREATE TRIGGER training_unit_pack_item_immutable BEFORE UPDATE OR DELETE
         ON hub.training_unit_pack_items FOR EACH ROW EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
+      CREATE TRIGGER training_unit_delivery_shape_no_truncate BEFORE TRUNCATE
+        ON hub.training_unit_delivery_shapes FOR EACH STATEMENT EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
+      CREATE TRIGGER training_unit_pack_item_no_truncate BEFORE TRUNCATE
+        ON hub.training_unit_pack_items FOR EACH STATEMENT EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
 
       -- Seal only complete ordered memberships for an as-yet-unissued
       -- approved version. The first item is the existing reviewed anchor.
@@ -122,7 +126,7 @@ public sealed class TrainingHubWeeklyPackMembership : Migration
         RETURN NEW;
       END $guard$;
       REVOKE ALL ON FUNCTION hub.guard_training_unit_delivery_shape() FROM PUBLIC;
-      CREATE TRIGGER training_unit_delivery_shape_guard BEFORE INSERT ON hub.training_learner_units
+      CREATE TRIGGER training_00_unit_delivery_shape_guard BEFORE INSERT ON hub.training_learner_units
         FOR EACH ROW EXECUTE FUNCTION hub.guard_training_unit_delivery_shape();
 
       -- Private preparatory writer: authenticate through the existing Academy
@@ -208,7 +212,7 @@ public sealed class TrainingHubWeeklyPackMembership : Migration
           OR EXISTS(SELECT 1 FROM hub.training_unit_pack_items)
           THEN RAISE EXCEPTION 'training_pack_history_requires_forward_recovery'; END IF;
       END $protect$;
-      DROP TRIGGER training_unit_delivery_shape_guard ON hub.training_learner_units;
+      DROP TRIGGER training_00_unit_delivery_shape_guard ON hub.training_learner_units;
       DROP FUNCTION hub.guard_training_unit_delivery_shape();
       DROP FUNCTION hub.admin_prepare_training_unit_pack(text,uuid,jsonb,text,boolean);
       DROP TRIGGER training_unit_pack_seal ON hub.training_unit_delivery_shapes;

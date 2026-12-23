@@ -45,6 +45,7 @@ DECLARE
   v_lessons uuid[]:=ARRAY[]::uuid[];v_quizzes uuid[]:=ARRAY[]::uuid[];
   v_pack_version uuid;v_legacy_version uuid;v_pack jsonb;v_pack_items jsonb;v_bad_items jsonb;
   v_pack_order uuid[];v_disciplines text[];
+  v_header_count bigint;v_item_count bigint;v_assignment_count bigint;v_role text;
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
     VALUES(v_writer,'ci-pilot-writer-'||v_writer,'Synthetic curriculum reviewer','super_admin',true,'fixture_only'),
@@ -252,6 +253,18 @@ BEGIN
       VALUES(v_pack_version,5,v_policy,'U10','el',4,v_lessons[1],1,'technical');
     RAISE EXCEPTION 'training_pack_late_item_accepted';
   EXCEPTION WHEN check_violation OR unique_violation THEN NULL; END;
+  -- Assert actual enabled BEFORE INSERT trigger ordering, not just names
+  -- in the migration. The existing strict learner pinning must remain.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_trigger g JOIN pg_catalog.pg_trigger a
+      ON a.tgrelid=g.tgrelid
+    WHERE g.tgrelid='hub.training_learner_units'::regclass
+      AND g.tgname='training_00_unit_delivery_shape_guard' AND a.tgname='training_school_assessment_guard'
+      AND NOT g.tgisinternal AND NOT a.tgisinternal
+      AND (g.tgtype::integer & 7)=7 AND (a.tgtype::integer & 7)=7
+      AND g.tgenabled IN ('O','A') AND a.tgenabled IN ('O','A')
+      AND g.tgname::text COLLATE "C" < a.tgname::text COLLATE "C"
+  ) THEN RAISE EXCEPTION 'training_pack_guard_precedence_missing'; END IF;
   BEGIN
     -- The shape guard must deny the old scalar writer before any enrollment
     -- foreign key; no learner or assignment is provisioned by this probe.
@@ -264,6 +277,18 @@ BEGIN
 
   -- Existing legacy shape is an exclusive seal, not a curriculum review.
   v_legacy_version:=hub.current_training_unit_version(v_policy,'U10','el','all',1);
+  -- An early legacy seal must roll back if existing strict learner
+  -- validation rejects the assignment. No learner is provisioned.
+  IF EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id=v_legacy_version)
+    THEN RAISE EXCEPTION 'training_pack_legacy_fixture_already_sealed'; END IF;
+  BEGIN
+    INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
+      VALUES(gen_random_uuid(),gen_random_uuid(),v_legacy_version,1,clock_timestamp());
+    RAISE EXCEPTION 'training_pack_missing_learner_accepted';
+  EXCEPTION WHEN no_data_found THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id=v_legacy_version)
+    OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE unit_version_id=v_legacy_version)
+    THEN RAISE EXCEPTION 'training_pack_failed_legacy_insert_left_evidence'; END IF;
   INSERT INTO hub.training_unit_delivery_shapes(unit_version_id,policy_version,age_band,locale,delivery_mode,item_count)
     VALUES(v_legacy_version,v_policy,'U10','el','legacy',0);
   BEGIN
@@ -273,6 +298,43 @@ BEGIN
   IF EXISTS(SELECT 1 FROM hub.training_unit_pack_items WHERE unit_version_id=v_legacy_version)
     THEN RAISE EXCEPTION 'training_pack_legacy_membership_modified'; END IF;
   PERFORM pg_temp.assert_pilot_slots(v_policy,'U10','el','all','academy_player',v_all,'training_pack_legacy_pilot_changed');
+  -- Immutable evidence must survive statement-level TRUNCATE, which
+  -- does not fire DELETE triggers. This is a rollback-only database.
+  SELECT count(*) INTO v_header_count FROM hub.training_unit_delivery_shapes;
+  SELECT count(*) INTO v_item_count FROM hub.training_unit_pack_items;
+  SELECT count(*) INTO v_assignment_count FROM hub.training_learner_units;
+  BEGIN
+    TRUNCATE hub.training_unit_pack_items;
+    RAISE EXCEPTION 'training_pack_item_truncate_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    TRUNCATE hub.training_unit_pack_items,hub.training_unit_delivery_shapes;
+    RAISE EXCEPTION 'training_pack_joint_truncate_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF (SELECT count(*) FROM hub.training_unit_delivery_shapes)<>v_header_count
+    OR (SELECT count(*) FROM hub.training_unit_pack_items)<>v_item_count
+    OR (SELECT count(*) FROM hub.training_learner_units)<>v_assignment_count
+    OR NOT EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes
+      WHERE unit_version_id=v_pack_version AND delivery_mode='pack_prepared' AND item_count=4)
+    OR (SELECT array_agg(lesson_content_id ORDER BY sequence) FROM hub.training_unit_pack_items
+      WHERE unit_version_id=v_pack_version) IS DISTINCT FROM v_pack_order
+    THEN RAISE EXCEPTION 'training_pack_truncate_changed_evidence'; END IF;
+
+  -- Verify effective privileges of both actual restricted CI API roles,
+  -- including inherited and column grants, not only the PUBLIC ACL.
+  FOREACH v_role IN ARRAY ARRAY['lefteria_identity_tests_app','lefteria_admin_auth_tests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=v_role)
+      THEN RAISE EXCEPTION 'training_pack_fixture_role_missing: %',v_role; END IF;
+    IF EXISTS(SELECT 1 FROM (VALUES
+          ('hub.training_unit_delivery_shapes'),('hub.training_unit_pack_items')) AS t(name)
+        WHERE has_table_privilege(v_role,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          OR has_any_column_privilege(v_role,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+      OR EXISTS(SELECT 1 FROM (VALUES
+          ('hub.admin_prepare_training_unit_pack(text,uuid,jsonb,text,boolean)'),
+          ('hub.guard_training_unit_delivery_shape()'),('hub.validate_training_unit_pack_seal()')) AS f(signature)
+        WHERE has_function_privilege(v_role,f.signature,'EXECUTE'))
+      THEN RAISE EXCEPTION 'training_pack_private_role_privileges: %',v_role; END IF;
+  END LOOP;
   -- Neither the new tables nor the private writer grant PUBLIC access.
   IF EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='hub' AND c.relname IN ('training_unit_delivery_shapes','training_unit_pack_items')
