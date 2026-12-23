@@ -52,7 +52,14 @@ test('mobile projection accepts only active server-filtered advertisements and e
   assert.equal(readFanAdvertisementPage(page(bothOrganizations)).items.length,200,'Both authorized organizations can supply their100 published placements');
   assert.throws(()=>readFanAdvertisementPage(page([...bothOrganizations,ad()])),'The combined projection remains bounded at200');
   const product=creative({source_kind:'product',source_id:'kit',website:'https://example.test/ignore',price_eur:35});
-  const target=new URL(fanAdvertisementHref(product),'https://club.example');assert.equal(target.searchParams.get('tab'),'shop');assert.equal(target.searchParams.get('catalog'),'merchandise');
+  const target=new URL(fanAdvertisementHref(product),'https://club.example');
+  assert.equal(target.origin,'https://club.example');assert.equal(target.pathname,'/app');
+  assert.equal(target.searchParams.get('tab'),'home');assert.equal(target.searchParams.get('publication'),'product:lefteria_fc:kit');
+  const academyProduct=creative({source_kind:'product',source_id:'kit:yellow&view=mine#x',organization_id:'lefteria_fc_academy'});
+  const exact=new URL(fanAdvertisementHref(academyProduct),'https://club.example');
+  assert.equal(exact.searchParams.get('publication'),'product:lefteria_fc_academy:kit:yellow&view=mine#x');
+  assert.equal(exact.searchParams.size,2);assert.equal(exact.hash,'');
+  assert.equal(new URL(fanAdvertisementHref(creative()),'https://club.example').searchParams.get('publication'),'sponsor:lefteria_fc:approved-partner');
   const reel=readFanAdCreative(creative({source_kind:'reel',source_id:id,provider:'youtube',media_url:'https://www.youtube.com/watch?v=abcdefghijk'}),owner);
   assert.equal(new URL(fanAdvertisementHref(reel),'https://club.example').searchParams.get('reel'),id);
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import { greekDate } from '../../public/content.ts';
   import PublicImage from '../../public/PublicImage.svelte';
@@ -10,7 +10,7 @@
   import { guestLoginHref, type FanMemberChannel } from '../guest-navigation.ts';
   import { publicAppHref } from '../navigation.ts';
   import type { ClubHomePreview } from '../club-home.ts';
-  import { FAN_PUBLICATION_LABELS, publicationKey, sponsorWebsiteLabel, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
+  import { FAN_PUBLICATION_LABELS, publicationKey, sponsorWebsiteLabel, publicProductFacts, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
 
   import MobileReelVideo from './MobileReelVideo.svelte';
   import type {FanReel} from '../fan-reels.ts';
@@ -39,7 +39,12 @@
   const filters = Object.entries(FAN_PUBLICATION_LABELS) as [FanPublicationKind,string][];
   const filter = $derived(filters.find(([kind]) => kind === page.url.searchParams.get('channel'))?.[0] ?? null);
   const selectedKey = $derived(page.url.searchParams.get('publication'));
-  const selected = $derived(feed?.items.find(item => publicationKey(item) === selectedKey));
+  let loadedKey=$state<string|null>(null);
+  const selected = $derived(!loading&&!failed&&loadedKey===selectedKey?
+    feed?.items.find(item => publicationKey(item) === selectedKey):undefined);
+  const productFacts=$derived(selected?.kind==='product'?
+    publicProductFacts(selected.priceEur,selected.inStock,selected.sizes):null);
+  const euro=new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'});
   const filtered = $derived((feed?.items ?? []).filter(item => !filter || item.kind === filter));
 
   function memberHref(channel: FanMemberChannel) {
@@ -60,6 +65,7 @@
   async function loadFeed() {
     pending?.abort();
     const request = new AbortController();
+    const requestedKey=selectedKey;
     pending = request;
     loading = true;
     failed = false;
@@ -67,15 +73,21 @@
       const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal:request.signal });
       if (!result.ok) throw new Error('Publications unavailable');
       const data: FanPublishingFeed = await result.json();
-      if (!request.signal.aborted) feed = data;
+      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) {
+        feed=data;loadedKey=requestedKey;
+      }
     } catch {
-      if (!request.signal.aborted) failed = true;
+      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) failed=true;
     } finally {
-      if (!request.signal.aborted) loading = false;
+      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) loading=false;
     }
   }
+  // A new exact publication key always gets its own fresh public read.
+  $effect(()=>{
+    void selectedKey;
+    untrack(()=>void loadFeed());
+  });
   onMount(() => {
-    void loadFeed();
     let active=true;
     void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     now=Date.now();
@@ -101,12 +113,21 @@
         {#if selected.image}<div class="detail-media"><PublicImage src={selected.image} alt={selected.title} eager/></div>{/if}
         {#if selected.date}<time datetime={selected.date}>{greekDate(selected.date)}</time>{/if}
         {#if selected.summary}<p class="body">{selected.summary}</p>{/if}
-        {#if selected.kind==='product'}<a class="action" href={publicAppHref('shop',{catalog:'merchandise'})}>Επίσημο κατάστημα <MobileIcon name="arrow" size={17}/></a>{/if}
+        {#if selected.kind==='product'&&productFacts}
+          <dl class="product-facts" data-testid="fan-product-facts">
+            <div><dt>Τιμή καταλόγου</dt><dd data-testid="fan-product-price">{productFacts.priceEur===undefined?'Μη διαθέσιμη':euro.format(productFacts.priceEur)}</dd></div>
+            <div><dt>Διαθεσιμότητα</dt><dd data-testid="fan-product-stock">{productFacts.inStock===true?'Διαθέσιμο':productFacts.inStock===false?'Εξαντλήθηκε':'Μη επιβεβαιωμένη'}</dd></div>
+            <div><dt>Μεγέθη</dt><dd data-testid="fan-product-sizes">{productFacts.sizes.length?productFacts.sizes.join(' · '):'Δεν έχουν καταχωριστεί'}</dd></div>
+          </dl>
+          <p class="product-note">Τα στοιχεία προέρχονται από τον δημοσιευμένο κατάλογο. Δεν αποτελούν κράτηση προϊόντος.</p>
+          <button type="button" class="action" onclick={()=>void loadFeed()} data-testid="fan-product-refresh">Ανανέωση στοιχείων</button>
+          <a class="action" href={publicAppHref('shop',{catalog:'merchandise',organization_id:selected.owner})}>Επίσημο κατάστημα <MobileIcon name="arrow" size={17}/></a>
+        {/if}
         {#if selected.website}<div class="sponsor-website" data-testid="fan-sponsor-website-in-app"><strong>Ιστότοπος χορηγού</strong><span>{sponsorWebsiteLabel(selected.website)}</span><small>Οι εξωτερικοί ιστότοποι δεν ανοίγουν μέσα από την εφαρμογή.</small></div>{/if}
       </article>
     {:else}
       <h1 id={headingId}>Δημοσίευση</h1>
-      {#if loading}<p role="status">Φόρτωση δημοσίευσης…</p>
+      {#if loading||(!failed&&loadedKey!==selectedKey)}<p role="status">Φόρτωση δημοσίευσης…</p>
       {:else if failed || feed?.partial}<p role="status">Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
       {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{/if}
     {/if}
@@ -236,6 +257,11 @@
   .empty-feed span { width:48px; height:48px; display:grid; place-items:center; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
   .empty-feed p { margin:8px 0 0; color:var(--lf-muted); font-size:14px; }
   .publication-detail { padding-top:8px; }
+  .product-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin:16px 0}
+  .product-facts>div{border:1px solid var(--lf-line);border-radius:8px;padding:12px;min-width:0}
+  .product-facts dt,.product-note{font-size:12px;color:var(--lf-muted)}
+  .product-facts dd{margin:6px 0 0;font-weight:700;overflow-wrap:anywhere}
+  button.action{margin-right:12px;background:transparent;color:var(--lf-accent);border:1px solid var(--lf-line);border-radius:8px;padding:8px 12px;cursor:pointer}
   h1 { margin:0 0 12px; font:800 clamp(30px,5vw,46px)/1.04 var(--lf-heading); }
   .feed-sections { min-width:0; }
   .feed-sections summary { width:fit-content; color:var(--lf-muted); font-size:12px; padding:6px 0; cursor:pointer; }
