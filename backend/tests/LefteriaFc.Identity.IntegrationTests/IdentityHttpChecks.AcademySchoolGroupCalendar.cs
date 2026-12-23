@@ -548,6 +548,20 @@ internal sealed partial class IdentityHttpChecks
                     DELETE FROM hub.training_lesson_ready_notices n USING hub.training_learner_units a
                       WHERE n.assignment_id=a.id AND a.learner_id=ANY({learners});
                     DELETE FROM hub.training_learner_units WHERE learner_id=ANY({learners});
+                    DO $fixture$ BEGIN
+                      IF current_database()<>'lefteria_rewrite_identity_tests' OR current_user<>'lefteria_tests'
+                        OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='hub.training_unit_delivery_shapes'::regclass
+                           AND tgname='training_unit_delivery_shape_immutable' AND tgenabled='O')
+                      THEN RAISE EXCEPTION 'Refusing legacy seal cleanup outside the disposable owner fixture'; END IF;
+                    END $fixture$;
+                    ALTER TABLE hub.training_unit_delivery_shapes DISABLE TRIGGER training_unit_delivery_shape_immutable;
+                    DELETE FROM hub.training_unit_delivery_shapes s USING hub.training_unit_versions v
+                      WHERE s.unit_version_id=v.id AND s.delivery_mode='legacy' AND s.item_count=0
+                        AND s.reviewed_by IS NULL AND s.reviewed_at IS NULL AND s.review_reason IS NULL
+                        AND v.policy_version={policy} AND v.reviewed_by={owner} AND v.lesson_content_id=ANY({contentIds})
+                        AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v.id)
+                        AND NOT EXISTS(SELECT 1 FROM hub.training_unit_pack_items p WHERE p.unit_version_id=v.id);
+                    ALTER TABLE hub.training_unit_delivery_shapes ENABLE TRIGGER training_unit_delivery_shape_immutable;
                     DELETE FROM hub.training_unit_versions WHERE policy_version={policy} AND reviewed_by={owner} AND lesson_content_id=ANY({contentIds});
                     DELETE FROM hub.training_lesson_band_events WHERE policy_version={policy} AND reviewed_by={owner} AND content_id=ANY({contentIds});
                     """);

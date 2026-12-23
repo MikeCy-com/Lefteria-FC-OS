@@ -182,6 +182,45 @@ internal sealed partial class TestDatabase(FixtureConfiguration fixture, string 
         Check.True(await reader.ReadAsync(), "Restricted application role was not found.");
         for (var column = 0; column < 14; column++)
             Check.True(reader.GetBoolean(column), "The application role has unexpected database privileges.");
+        // This integration suite runs after the disposable runtime roles and grants
+        // have been provisioned; the earlier owner-only readiness fixture does not.
+        await AssertWeeklyPackRestrictedRolesAsync();
+    }
+
+    private async Task AssertWeeklyPackRestrictedRolesAsync()
+    {
+        const string webAdminRole = "lefteria_admin_auth_tests";
+        Check.True(fixture.AppUsername != webAdminRole && fixture.AdminUsername != webAdminRole,
+            "The weekly pack fixture requires distinct restricted app and web-admin roles.");
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            SELECT r.rolname::text,
+                   NOT EXISTS (SELECT 1 FROM (VALUES
+                       ('hub.training_unit_delivery_shapes'),('hub.training_unit_pack_items')) AS t(name)
+                     WHERE has_table_privilege(r.oid,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                        OR has_any_column_privilege(r.oid,t.name,'SELECT,INSERT,UPDATE,REFERENCES')),
+                   NOT EXISTS (SELECT 1 FROM (VALUES
+                       ('hub.admin_prepare_training_unit_pack(text,uuid,jsonb,text,boolean)'),
+                       ('hub.guard_training_unit_delivery_shape()'),
+                       ('hub.validate_training_unit_pack_seal()')) AS f(signature)
+                     WHERE has_function_privilege(r.oid,f.signature,'EXECUTE'))
+            FROM pg_catalog.pg_roles r
+            WHERE r.rolname::text IN (@app_role,@web_admin_role)
+            """, connection);
+        command.Parameters.AddWithValue("app_role", fixture.AppUsername);
+        command.Parameters.AddWithValue("web_admin_role", webAdminRole);
+        await using var reader = await command.ExecuteReaderAsync();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync())
+        {
+            var role = reader.GetString(0);
+            found.Add(role);
+            Check.True(reader.GetBoolean(1), $"Unexpected weekly pack table or column privilege for {role}.");
+            Check.True(reader.GetBoolean(2), $"Unexpected weekly pack function privilege for {role}.");
+        }
+        Check.True(found.SetEquals(new[] { fixture.AppUsername, webAdminRole }),
+            "The actual restricted weekly pack fixture roles were not both found.");
     }
 
     public async Task AssertRejectedSqlAsync(string sql, string expectedState, params NpgsqlParameter[] parameters)

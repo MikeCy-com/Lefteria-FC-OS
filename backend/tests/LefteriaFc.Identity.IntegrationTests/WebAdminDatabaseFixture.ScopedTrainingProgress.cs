@@ -129,6 +129,20 @@ internal sealed partial class WebAdminDatabaseFixture
           DELETE FROM hub.training_enrollments WHERE learner_id=@learner AND policy_version=@policy;
           DELETE FROM hub.training_learners WHERE id=@learner AND kind='academy_player';
           ALTER TABLE hub.training_unit_versions DISABLE TRIGGER training_unit_version_immutable;
+          DO $fixture$ BEGIN
+            IF current_database()<>'lefteria_rewrite_identity_tests' OR current_user<>'lefteria_tests'
+              OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='hub.training_unit_delivery_shapes'::regclass
+                 AND tgname='training_unit_delivery_shape_immutable' AND tgenabled='O')
+            THEN RAISE EXCEPTION 'Refusing legacy seal cleanup outside the disposable owner fixture'; END IF;
+          END $fixture$;
+          ALTER TABLE hub.training_unit_delivery_shapes DISABLE TRIGGER training_unit_delivery_shape_immutable;
+          DELETE FROM hub.training_unit_delivery_shapes s USING hub.training_unit_versions v
+            WHERE s.unit_version_id=v.id AND s.delivery_mode='legacy' AND s.item_count=0
+              AND s.reviewed_by IS NULL AND s.reviewed_at IS NULL AND s.review_reason IS NULL
+              AND v.id=@unit AND v.policy_version=@policy AND v.reviewed_by=@reviewer
+              AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v.id)
+              AND NOT EXISTS(SELECT 1 FROM hub.training_unit_pack_items p WHERE p.unit_version_id=v.id);
+          ALTER TABLE hub.training_unit_delivery_shapes ENABLE TRIGGER training_unit_delivery_shape_immutable;
           DELETE FROM hub.training_unit_versions WHERE id=@unit AND policy_version=@policy AND reviewed_by=@reviewer;
           ALTER TABLE hub.training_unit_versions ENABLE TRIGGER training_unit_version_immutable;
           ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
