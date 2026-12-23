@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectFanPublications, publicationKey, fanPublicationBackHref } from '../src/lib/mobile/fan-club-publications.ts';
+import { projectFanPublications, publicationKey, fanPublicationBackHref, publicProductFacts } from '../src/lib/mobile/fan-club-publications.ts';
 
 const first='lefteria_fc', academy='lefteria_fc_academy';
 const source=(owner)=>({owner,articles:[],sections:{organization_id:owner,gallery:[],sponsors:[],products:[]}});
@@ -40,4 +40,19 @@ test('publication return keeps only a supported public feed channel',()=>{
   assert.equal(back('publication=x&channel=members'),null);
   assert.equal(back('publication=x&channel=mine'),null);
   assert.equal(back('channel=sponsor'),null);
+});
+
+test('public product facts do not turn missing or invalid values into free or available merchandise',()=>{
+  for(const price of [null,undefined,'',' ',false,true,'0x20','Infinity',-1,NaN,{}])
+    assert.equal(publicProductFacts(price,undefined,[]).priceEur,undefined);
+  assert.equal(publicProductFacts(0,false,[]).priceEur,0);
+  assert.deepEqual(publicProductFacts(' 39.50 ',false,[' S ','S','M','',42]),{priceEur:39.5,inStock:false,sizes:['S','M']});
+  assert.equal(publicProductFacts(12,'true',null).inStock,undefined);
+  const club=source(first),school=source(academy);
+  club.sections.products=[{...row(first,'kit'),price:39,in_stock:true,sizes:['S','M']}];
+  school.sections.products=[{...row(academy,'kit'),price:'45.00',in_stock:false,sizes:['XL']}];
+  const items=projectFanPublications([club,school]).items;
+  assert.equal(items.find(item=>publicationKey(item)==='product:lefteria_fc:kit').priceEur,39);
+  assert.equal(items.find(item=>publicationKey(item)==='product:lefteria_fc_academy:kit').inStock,false);
+  assert.equal(items.find(item=>publicationKey(item)==='product:lefteria_fc_academy:kit').priceEur,45);
 });

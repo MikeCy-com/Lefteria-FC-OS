@@ -68,6 +68,18 @@ export function publicationKey(item: Pick<FanPublication, 'kind' | 'owner' | 'id
   return [item.kind, item.owner, item.id].join(':');
 }
 
+/** Public product facts are optional; unknown values must not become free,
+ * in-stock products or invented size options. No checkout authority here. */
+export function publicProductFacts(price:unknown,inStock:unknown,sizes:unknown){
+  const value=typeof price==='number'?price:
+    typeof price==='string'&&/^\d+(?:\.\d+)?$/.test(price.trim())?Number(price.trim()):NaN;
+  return {priceEur:Number.isFinite(value)&&value>=0?value:undefined,
+    inStock:typeof inStock==='boolean'?inStock:undefined,
+    sizes:Array.isArray(sizes)?[...new Set(sizes.flatMap(size=>
+      typeof size==='string'&&size.trim()&&size.trim().length<=30&&!/[\u0000-\u001f\u007f]/.test(size)
+        ?[size.trim()]:[]))].slice(0,20):[]};
+}
+
 export function projectFanPublications(scopes: FanPublishingScope[]): FanPublishingFeed {
   const dated: FanPublication[] = [];
   const partners: FanPublication[] = [];
@@ -109,10 +121,11 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
       const before=products.length;
       add(products, 'product', row, row.name, row.description, row.image_url);
       if(products.length>before){
-        const price=Number(row.price);
-        if(Number.isFinite(price)&&price>=0)products.at(-1)!.priceEur=price;
-        if(typeof row.in_stock==='boolean')products.at(-1)!.inStock=row.in_stock;
-        if(Array.isArray(row.sizes))products.at(-1)!.sizes=row.sizes.filter(size=>typeof size==='string'&&size.length<=30).slice(0,20);
+        const facts=publicProductFacts(row.price,row.in_stock,row.sizes);
+        const item=products.at(-1)!;
+        if(facts.priceEur!==undefined)item.priceEur=facts.priceEur;
+        if(facts.inStock!==undefined)item.inStock=facts.inStock;
+        item.sizes=facts.sizes;
       }
     }
     for(const row of sections.events??[]){
