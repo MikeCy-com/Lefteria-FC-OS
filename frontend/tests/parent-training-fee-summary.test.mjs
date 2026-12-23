@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingFeeSummary, validParentTrainingFees, validTrainingFee, validTrainingFeePreferences, parentFinanceChildren, parentFinanceView, parentFeeBucket } from '../src/lib/mobile/finance.ts';
+import { trainingFeeSummary, validParentTrainingFees, validTrainingFee, validTrainingFeePreferences, parentFinanceChildren, parentFinanceView, parentFeeBucket, createParentFinanceScopeGuard } from '../src/lib/mobile/finance.ts';
 
 const fee = {
   id: '10000000-1000-4000-8000-000000000001', player_id: 'child-one', child_name: 'Παίκτης Α',
@@ -79,4 +79,36 @@ test('duplicate invoice identities fail closed rather than doubling totals or pr
   const id='abcdefab-1000-4000-8000-000000000001';
   assert.equal(validParentTrainingFees({...preferences,fees:[{...fee,id},{...fee,id:id.toUpperCase()}]}),false);
   assert.equal(validParentTrainingFees({...preferences,fees:[fee,{...fee,id:'10000000-1000-4000-8000-000000000002'}]}),true);
+});
+
+test('finance scope epochs permanently invalidate delayed reads and receipts on observed family or actor changes',()=>{
+  const scope=createParentFinanceScopeGuard();
+  const both={children:[{id:'child-one'},{id:'child-two'}]};
+  const one={children:[{id:'child-one'}]};
+  assert.equal(scope.capture(),null);
+  assert.equal(scope.observe('parent-a',both),true);
+  const old=scope.capture();
+  assert.equal(scope.current(old),true);
+  assert.equal(scope.observe('parent-a',both),false);
+  assert.equal(scope.current(old),true);
+  assert.equal(scope.observe('parent-a',one),true);
+  assert.equal(scope.current(old),false);
+  const narrowed=scope.capture();
+  assert.equal(scope.current(narrowed),true);
+  assert.equal(scope.observe('parent-a',null),true);
+  assert.equal(scope.capture(),null);
+  assert.equal(scope.current(old),false);
+  assert.equal(scope.current(narrowed),false);
+  assert.equal(scope.observe('parent-a',null),false);
+  assert.equal(scope.current(old),false);
+  assert.equal(scope.observe('parent-a',both),true);
+  const fresh=scope.capture();
+  assert.equal(scope.current(old),false);
+  assert.equal(scope.current(narrowed),false);
+  assert.equal(scope.current(fresh),true);
+  assert.equal(scope.observe('parent-b',both),true);
+  assert.equal(scope.current(fresh),false);
+  assert.equal(scope.observe(null,both),true);
+  assert.equal(scope.capture(),null);
+  assert.equal(scope.current(null),false);
 });

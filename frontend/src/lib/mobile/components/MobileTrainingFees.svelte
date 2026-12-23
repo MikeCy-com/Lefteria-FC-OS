@@ -2,7 +2,7 @@
   import RecordActions from '../../public/RecordActions.svelte';
   import { flushSync, onMount, untrack } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
-  import { validParentTrainingFees, validTrainingFeePreferences, parentFinanceChildren, parentFinanceView,
+  import { validParentTrainingFees, validTrainingFeePreferences, parentFinanceChildren, parentFinanceView, createParentFinanceScopeGuard,
     type ParentTrainingFees, type TrainingFee, type ParentFeeBucket } from '../finance.ts';
   import { clubToday, formatCalendarDate } from '../calendar.ts';
   import './mobile-theme.css';
@@ -16,14 +16,18 @@
   let saveCard=$state(false),automatic=$state(false),initialized=$state(false);
   let selectedChild=$state('');
   let today=$state(clubToday()),visible=$state(false);
-  let alive=false,pageAway=false,generation=0,downloadSequence=0;
-  const familyVerified=$derived($controller.familyStatus==='ready'&&$controller.family!==null);
+  let alive=false,pageAway=false,generation=0,downloadSequence=0,refreshRun=0,loadingFamilyFor=0;
+  const scope=createParentFinanceScopeGuard();
+  let loadedScope:number|null=null;
+  const familyVerified=$derived($controller.status==='authenticated'&&$controller.user?.role==='parent'&&
+    !!$controller.user.current_role_available&&!$controller.busy&&!$controller.familyRevokingPlayerId&&
+    !$controller.guardianRevokingId&&$controller.familyStatus==='ready'&&$controller.family!==null);
   const familyChildren=$derived(familyVerified?($controller.family?.children??[]).filter(child=>
     child.organization_id==='lefteria_fc_academy'&&child.team_type==='Academy'):[]);
-  // The financial endpoint is the payer authority. Family data only narrows
-  // a completed financial response, and adds labels for children without fees.
-  const scopedFees=$derived((snapshot?.fees??[]).filter(fee=>
-    !familyVerified||familyChildren.some(child=>child.id===fee.player_id)));
+  // Finance data is payer-authoritative; a verified current family is a
+  // mandatory additional scope for this wallet. Never widen cached rows.
+  const scopedFees=$derived(familyVerified?(snapshot?.fees??[]).filter(fee=>
+    familyChildren.some(child=>child.id===fee.player_id)):[]);
   const scopeMismatch=$derived(!!snapshot&&scopedFees.length!==snapshot.fees.length);
   const children=$derived(parentFinanceChildren(scopedFees,familyChildren));
   const childId=$derived(selectedChild|| (children.length===1?children[0].id:null));
@@ -38,21 +42,43 @@
   const money=(cents:number)=>new Intl.NumberFormat('el-CY',
     {style:'currency',currency:'EUR'}).format(cents/100);
 
+  function invalidateWallet(){
+    generation++;downloadSequence++;loadedScope=null;
+    snapshot=null;downloading=null;downloadError='';initialized=false;
+  }
+  function requestRefresh(){
+    refreshRun++;loadingFamilyFor=0;invalidateWallet();
+    status='loading';readError='';refresh++;
+  }
   function suspend(){
     if(!alive)return;
-    generation++;downloadSequence++;
+    refreshRun++;loadingFamilyFor=0;
     flushSync(()=>{
-      visible=false;snapshot=null;status='loading';
-      readError='';downloadError='';message='';downloading=null;initialized=false;
+      invalidateWallet();visible=false;status='loading';
+      readError='';message='';
     });
   }
   function resume(){
     if(alive&&!pageAway&&document.visibilityState==='visible'&&!visible){
-      today=clubToday();visible=true;refresh++;
+      today=clubToday();visible=true;requestRefresh();
     }
   }
   onMount(()=>{
     alive=true;
+    // Store subscriptions are synchronous. Even a change which recovers
+    // before the next render must permanently invalidate old completions.
+    const unsubscribe=controller.subscribe(state=>{
+      const actor=state.status==='authenticated'&&state.user?.role==='parent'&&state.user.current_role_available
+        ?JSON.stringify([state.user.id,state.user.phone,state.user.role]):null;
+      const verified=actor!==null&&!state.busy&&!state.familyRevokingPlayerId&&!state.guardianRevokingId&&
+        state.familyStatus==='ready'?state.family:null;
+      if(scope.observe(actor,verified)){
+        invalidateWallet();
+        if(visible&&!loadingFamilyFor){
+          status='error';readError='Η πρόσβαση στα οικονομικά άλλαξε. Ανανέωσε για επαλήθευση.';
+        }
+      }
+    });
     function visibility(){if(document.visibilityState==='visible')resume();else suspend();}
     function hide(){pageAway=true;suspend();}
     function show(){pageAway=false;resume();}
@@ -62,47 +88,58 @@
     const timer=window.setInterval(()=>{if(visible)today=clubToday();},60000);
     resume();
     return()=>{
-      alive=false;generation++;downloadSequence++;
-      window.clearInterval(timer);
+      alive=false;refreshRun++;generation++;downloadSequence++;
+      unsubscribe();window.clearInterval(timer);
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('pageshow',show);
     };
   });
 
+  async function readWallet(){
+    const run=++refreshRun;
+    loadingFamilyFor=run;invalidateWallet();status='loading';
+    today=clubToday();readError='';
+    let marker:number|null=null;
+    const active=()=>alive&&visible&&run===refreshRun;
+    try{
+      // Complete a fresh family verification BEFORE starting the fee read.
+      // Loading/error is never authority to display a prior fee response.
+      const verified=await controller.loadFamily();
+      if(!active())return;
+      loadingFamilyFor=0;
+      marker=scope.capture();
+      if(!verified||marker===null)throw new Error('Δεν επιβεβαιώθηκε η πρόσβαση στα παιδιά. Δοκίμασε ξανά.');
+      const result=await controller.getTrainingFees();
+      if(!active()||!scope.current(marker))return;
+      if(!validParentTrainingFees(result))throw new Error('Μη επαληθευμένα στοιχεία χρεώσεων.');
+      loadedScope=marker;snapshot=result;
+      if(!initialized){
+        day=result.preferred_day;saveCard=result.save_card_requested;
+        automatic=result.automatic_collection_requested;initialized=true;
+      }
+      status='ready';
+    }catch(error){
+      if(!active()||(marker!==null&&!scope.current(marker)))return;
+      invalidateWallet();status='error';
+      readError=error instanceof Error?error.message:'Η οικονομική καρτέλα δεν είναι διαθέσιμη.';
+    }finally{
+      if(loadingFamilyFor===run)loadingFamilyFor=0;
+    }
+  }
   $effect(()=>{
     void refresh;
     if(!visible)return;
-    const marker=++generation;
-    let valid=true;
-    status='loading';snapshot=null;
-    untrack(()=>{
-      today=clubToday();readError='';downloadError='';
-      void controller.loadFamily();
-      void controller.getTrainingFees().then(result=>{
-        if(!valid||!alive||!visible||marker!==generation)return;
-        if(!validParentTrainingFees(result))throw new Error('Μη επαληθευμένα στοιχεία χρεώσεων.');
-        snapshot=result;
-        if(!initialized){
-          day=result.preferred_day;saveCard=result.save_card_requested;
-          automatic=result.automatic_collection_requested;initialized=true;
-        }
-        status='ready';
-      }).catch(error=>{
-        if(!valid||!alive||!visible||marker!==generation)return;
-        status='error';snapshot=null;
-        readError=error instanceof Error?error.message:'Η οικονομική καρτέλα δεν είναι διαθέσιμη.';
-      });
-    });
-    return()=>{valid=false;};
+    untrack(()=>{void readWallet();});
+    return()=>{refreshRun++;loadingFamilyFor=0;};
   });
 
   async function downloadPdf(ids:string[],receipt=false) {
-    if(!alive||!visible||status!=='ready'||downloading||selectionMissing||
+    if(!alive||!visible||status!=='ready'||!scope.current(loadedScope)||downloading||selectionMissing||
       ids.length<1||ids.length>20||new Set(ids).size!==ids.length||
       !ids.every(id=>view.fees.some(fee=>fee.id===id&&(!receipt||fee.status==='paid'))))return;
-    const marker=generation,operation=++downloadSequence,loaded=snapshot;
-    const current=()=>alive&&visible&&operation===downloadSequence&&marker===generation&&snapshot===loaded&&
+    const marker=generation,operation=++downloadSequence,loaded=snapshot,authorization=loadedScope;
+    const current=()=>alive&&visible&&scope.current(authorization)&&operation===downloadSequence&&marker===generation&&snapshot===loaded&&
       ids.every(id=>view.fees.some(fee=>fee.id===id&&(!receipt||fee.status==='paid')));
     downloading=ids.join(',');downloadError='';
     try{
@@ -120,7 +157,7 @@
   }
   async function savePreference(event:SubmitEvent){
     event.preventDefault();
-    if(!alive||!visible||status!=='ready'||saving||!Number.isInteger(day)||day<1||day>31||
+    if(!alive||!visible||status!=='ready'||!scope.current(loadedScope)||saving||!Number.isInteger(day)||day<1||day>31||
        (automatic&&!saveCard))return;
     const marker=generation;
     saving=true;message='';
@@ -131,7 +168,7 @@
          response.save_card_requested!==saveCard || response.automatic_collection_requested!==automatic)
         throw new Error('Δεν επιβεβαιώθηκαν οι προτιμήσεις.');
       message='Οι προτιμήσεις καταχωρίστηκαν. Αυτόματες χρεώσεις δεν είναι ενεργές.';
-      refresh+=1;
+      requestRefresh();
     }catch(error){
       if(alive&&visible&&marker===generation)message=error instanceof Error?error.message:'Η αποθήκευση δεν ολοκληρώθηκε.';
     }finally{if(alive)saving=false;}
@@ -187,8 +224,8 @@
     <p class="fee-notice" role="status">Έλεγχος οφειλών και επαληθευμένης κηδεμονίας…</p>
   {:else if status==='error'}
     <p class="fee-notice" role="alert">{readError}</p>
-    <button class="fee-secondary" type="button" onclick={()=>refresh+=1}>Δοκιμή ξανά</button>
-  {:else if snapshot}
+    <button class="fee-secondary" type="button" onclick={requestRefresh} data-testid="parent-finance-retry">Δοκιμή ξανά</button>
+  {:else if snapshot&&familyVerified}
     <div class="finance-toolbar">
       {#if children.length>1||selectionMissing}
         <label for="parent-finance-child">Παιδί
@@ -204,10 +241,9 @@
       {:else}
         <p class="fee-caption">Δεν υπάρχουν διαθέσιμα στοιχεία παιδιών με χρεώσεις.</p>
       {/if}
-      <button class="fee-secondary" type="button" disabled={saving||downloading!==null}
-        onclick={()=>refresh+=1} data-testid="parent-finance-refresh">Ανανέωση</button>
+      <button class="fee-secondary" type="button" disabled={saving}
+        onclick={requestRefresh} data-testid="parent-finance-refresh">Ανανέωση</button>
     </div>
-    {#if !familyVerified}<p class="fee-caption" role="status">Εμφανίζονται μόνο τα παιδιά από τις διαθέσιμες χρεώσεις. Η πλήρης λίστα παιδιών δεν έχει επιβεβαιωθεί ακόμη.</p>{/if}
     {#if scopeMismatch}<p class="fee-notice" role="alert">Ορισμένα στοιχεία δεν συμφωνούν με την τρέχουσα πρόσβαση στα παιδιά και δεν εμφανίζονται. Ανανέωσε τα οικονομικά.</p>{/if}
     {#if selectionMissing}
       <p class="fee-notice" role="status">Η πρόσβαση στο επιλεγμένο παιδί δεν είναι πλέον διαθέσιμη. Επίλεξε άλλο παιδί ή όλα τα παιδιά.</p>
@@ -284,6 +320,9 @@
 
       </div>
     {/if}
+  {:else}
+    <p class="fee-notice" role="status">Η πρόσβαση στα οικονομικά χρειάζεται νέα επαλήθευση.</p>
+    <button class="fee-secondary" type="button" onclick={requestRefresh} data-testid="parent-finance-retry">Δοκιμή ξανά</button>
   {/if}
 </section>
 

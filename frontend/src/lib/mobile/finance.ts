@@ -33,6 +33,22 @@ export function parentFinanceChildren(fees:readonly TrainingFee[],family:readonl
     return {id,name,label:(counts.get(name)??0)>1?name+' ('+order+')':name};
   });
 }
+/** A completed family read authorizes only its own financial read lifetime.
+ * Invalidation is monotonic, even if an identical family later becomes ready. */
+export function createParentFinanceScopeGuard(){
+  let actor:string|null=null,family:unknown=null,epoch=0;
+  return {
+    observe(nextActor:string|null,nextFamily:unknown){
+      const verified=nextActor!==null&&nextFamily!=null?nextFamily:null;
+      if(actor===nextActor&&family===verified)return false;
+      actor=nextActor;family=verified;epoch++;
+      return true;
+    },
+    capture(){return family===null?null:epoch;},
+    current(marker:number|null){return marker!==null&&family!==null&&marker===epoch;}
+  };
+}
+
 export type ParentFeeBucket='due'|'upcoming'|'pending'|'review'|'paid';
 
 /** The canonical invoice status, not a hosted checkout result, proves payment.
