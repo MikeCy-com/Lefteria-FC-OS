@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {flushSync,onMount} from 'svelte';
   import MobileWebPushControls from './MobileWebPushControls.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {AppNotification} from '../notification-inbox.ts';
@@ -20,28 +20,73 @@
   let currentOffset=$state(0);
   let request=0,alive=false;
 
-  onMount(()=>{
-    alive=true;void refresh();
-    function refreshVisiblePage(){
-      if(document.visibilityState==='visible'&&!busy)
-        void loadPage(currentOffset,[...previousOffsets]);
+  let suspended=true,pageAway=false;
+  function pageVisible(){
+    return alive&&!pageAway&&document.visibilityState==='visible';
+  }
+  function pageAvailable(){
+    return pageVisible()&&navigator.onLine;
+  }
+  function current(marker:number,scope:string|null){
+    return pageAvailable()&&!suspended&&marker===request&&scope===scopeKey;
+  }
+  function clearPrivatePage(){
+    request++;suspended=true;
+    items=[];nextOffset=null;previousOffsets=[];currentOffset=0;
+    enabled=true;busy=true;error=null;
+    if(pageVisible()&&!navigator.onLine){
+      busy=false;error='Είσαι εκτός σύνδεσης. Οι ειδοποιήσεις θα επαληθευτούν μόλις συνδεθείς.';
     }
-    document.addEventListener('visibilitychange',refreshVisiblePage);
-    window.addEventListener('focus',refreshVisiblePage);
+  }
+  function suspendPage(){
+    if(alive)flushSync(clearPrivatePage);
+  }
+  function resumePage(){
+    if(pageAvailable()&&suspended){suspended=false;void refresh();}
+  }
+  onMount(()=>{
+    alive=true;
+    function availability(){
+      if(pageAvailable())resumePage();
+      else suspendPage();
+    }
+    function focus(){
+      if(!pageAvailable())return;
+      if(suspended)resumePage();
+      else if(!busy)void loadPage(currentOffset,[...previousOffsets]);
+    }
+    function pagehide(){pageAway=true;suspendPage();}
+    function pageshow(){pageAway=false;availability();}
+    document.addEventListener('visibilitychange',availability);
+    window.addEventListener('focus',focus);
+    window.addEventListener('pagehide',pagehide);
+    window.addEventListener('pageshow',pageshow);
+    window.addEventListener('offline',availability);
+    window.addEventListener('online',availability);
+    // Initial state has no private rows. Event-time suspension flushes
+    // synchronously before a background or stored page can retain them.
+    if(pageAvailable())resumePage();
+    else clearPrivatePage();
     return()=>{
       alive=false;request++;
-      document.removeEventListener('visibilitychange',refreshVisiblePage);
-      window.removeEventListener('focus',refreshVisiblePage);
+      document.removeEventListener('visibilitychange',availability);
+      window.removeEventListener('focus',focus);
+      window.removeEventListener('pagehide',pagehide);
+      window.removeEventListener('pageshow',pageshow);
+      window.removeEventListener('offline',availability);
+      window.removeEventListener('online',availability);
     };
   });
   async function loadPage(offset:number,history:number[]){
+    if(!pageAvailable()||suspended)return;
     const marker=++request,scope=scopeKey;
     // Each page is a fresh server-authorized view. Never append private
     // rows from earlier pages whose audience access may have changed.
     busy=true;error=null;items=[];nextOffset=null;enabled=true;
     try{
+      if(!scope)throw new Error('Unverified notification scope.');
       const page=await controller.getAppNotificationInbox(offset);
-      if(!alive||marker!==request||scope!==scopeKey)return;
+      if(!current(marker,scope))return;
       if(page.next_offset!==null&&page.next_offset<=offset)
         throw new Error('Non-advancing notification page.');
       enabled=page.enabled;
@@ -52,12 +97,12 @@
       currentOffset=page.enabled?offset:0;
       onUnreadChange?.(scope,page.unread_count);
     }catch{
-      if(alive&&marker===request&&scope===scopeKey){
+      if(current(marker,scope)){
         items=[];nextOffset=null;previousOffsets=[];currentOffset=0;
         error='Δεν ήταν δυνατή η επαλήθευση των ειδοποιήσεων. Δοκίμασε ξανά.';
         onUnreadChange?.(scope,0);
       }
-    }finally{if(alive&&marker===request)busy=false;}
+    }finally{if(current(marker,scope))busy=false;}
   }
   function refresh(){return loadPage(0,[]);}
   function loadMore(){
