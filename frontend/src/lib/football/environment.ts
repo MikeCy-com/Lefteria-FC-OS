@@ -275,7 +275,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
   }
 
   /** Game-only upper deck: two independent halves on each of four sides,
-   * each with two opaque batches; no detailed second crowd or extra maps. */
+   * with separate rear backing; no detailed second crowd or extra maps. */
   function createUpperDeck(){
     const sections:UpperDeckSection[]=[],stone=r.paint('#82908c',.85),detail=r.paint('#293a42',.68,.16);
     for(const alongX of [true,false]){
@@ -308,6 +308,24 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
         r.batch(pieces,group,false);
         const box=new THREE.Box3().setFromObject(group);
         sections.push({group,centre:box.getCenter(new THREE.Vector3()),half:box.getSize(new THREE.Vector3()).multiplyScalar(.5)});
+
+        // Recessed panels leave open bays behind the lower seats. Keep their
+        // bounds separate so a local cut never removes the tier above them.
+        const backing=new THREE.Group(),parts:MeshPiece[]=[],radial=(alongX?depth:width)/2,clear=length-.88;
+        backing.name=alongX?`Stadium backing ${side} ${end}`:`Stadium backing end ${side} ${end}`;scene.add(backing);
+        const part=(x:number,y:number,q:number,w:number,h:number,l:number)=>
+          parts.push({shape:r.box,surface:stone,position:alongX?[centre+x,y,side*(radial+q)]:[side*(radial+q),y,centre+x],
+            scale:alongX?[w,h,l]:[l,h,w]});
+        // The piers cross the ground and existing roof, then meet the rear
+        // upper stone; these are deliberate structural joints.
+        for(const pier of [-1,1])part(pier*(length/2-.28),3.83,8.85,.32,7.74,.40);
+        part(0,2.72,8.85,clear,.16,.40);
+        part(0,3.975,8.85,clear,.15,.40);
+        for(const panel of [-1,1])part(panel*clear*.36,3.35,8.81,clear*.28,1.10,.16);
+        r.batch(parts,backing,false);
+        const backingBox=new THREE.Box3().setFromObject(backing);
+        sections.push({group:backing,centre:backingBox.getCenter(new THREE.Vector3()),
+          half:backingBox.getSize(new THREE.Vector3()).multiplyScalar(.5)});
       }
     }
     return sections;
