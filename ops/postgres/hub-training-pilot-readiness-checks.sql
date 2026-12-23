@@ -43,6 +43,8 @@ DECLARE
   v_previous integer;v_policy integer;v_other_policy integer;v_week integer;
   v_lesson uuid;v_revision uuid;v_quiz uuid;v_position text;
   v_lessons uuid[]:=ARRAY[]::uuid[];v_quizzes uuid[]:=ARRAY[]::uuid[];
+  v_pack_version uuid;v_legacy_version uuid;v_pack jsonb;v_pack_items jsonb;v_bad_items jsonb;
+  v_pack_order uuid[];v_disciplines text[];
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
     VALUES(v_writer,'ci-pilot-writer-'||v_writer,'Synthetic curriculum reviewer','super_admin',true,'fixture_only'),
@@ -149,6 +151,138 @@ BEGIN
     PERFORM pg_temp.assert_pilot_slots(v_policy,'U10','el','all','academy_player',v_all,'training_pilot_academy_separate_gate');
     RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
   EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+
+  -- Prepared pack membership is not a pilot release. Use the existing
+  -- synthetic reviewed sources and one new, canonical version/capstone.
+  v_quiz:=gen_random_uuid();
+  INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+    reviewed_by,reviewed_at,published_at,created_by)
+    VALUES(v_quiz,'lefteria_fc_academy',5,'passing','all','Synthetic pack capstone',
+      'published',v_writer,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',v_writer);
+  INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+    SELECT gen_random_uuid(),v_quiz,n,'Synthetic pack question '||n,'["One","Two","Three","Four"]'::jsonb,
+      0,'Synthetic explanation' FROM generate_series(1,3) n;
+  PERFORM hub.admin_review_training_unit(v_writer_digest,'approve',v_policy,'U10','el','all',5,
+    0,v_lessons[1],1,v_quiz,hub.training_quiz_fingerprint(v_quiz),'Synthetic weekly pack objective',10,v_reason,true);
+  v_pack_version:=hub.current_training_unit_version(v_policy,'U10','el','all',5);
+  IF v_pack_version IS NULL THEN RAISE EXCEPTION 'training_pack_fixture_version_missing'; END IF;
+  v_pack_items:=jsonb_build_array(
+    jsonb_build_object('lesson_content_id',v_lessons[1],'lesson_decision_version',1,'discipline','technical'),
+    jsonb_build_object('lesson_content_id',v_lessons[2],'lesson_decision_version',1,'discipline','technical'),
+    jsonb_build_object('lesson_content_id',v_lessons[3],'lesson_decision_version',1,'discipline','tactical'),
+    jsonb_build_object('lesson_content_id',v_lessons[4],'lesson_decision_version',1,'discipline','physical'));
+
+  BEGIN
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,jsonb_build_array(v_pack_items->0),v_reason,true);
+    RAISE EXCEPTION 'training_pack_single_item_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_pack_items,v_reason,false);
+    RAISE EXCEPTION 'training_pack_unattested_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    v_bad_items:=jsonb_set(v_pack_items,'{1,discipline}','"unknown"'::jsonb);
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_bad_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_unknown_discipline_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    v_bad_items:=jsonb_set(v_pack_items,'{1}',v_pack_items->0);
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_bad_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_duplicate_lesson_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    v_bad_items:=jsonb_set(v_pack_items,'{1,lesson_decision_version}','2'::jsonb);
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_bad_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_stale_lesson_decision_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    v_bad_items:=jsonb_set(v_pack_items,'{1,lesson_content_id}',to_jsonb(gen_random_uuid()));
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_bad_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_unknown_lesson_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    v_bad_items:=jsonb_build_array(v_pack_items->1,v_pack_items->0,v_pack_items->2,v_pack_items->3);
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_bad_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_anchor_mismatch_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    DELETE FROM identity.admin_organization_grants WHERE admin_account_id=v_writer AND organization_id='lefteria_fc_academy';
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_pack_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_revoked_reviewer_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_unit_pack_items WHERE unit_version_id=v_pack_version)
+    OR EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id=v_pack_version)
+    THEN RAISE EXCEPTION 'training_pack_rejected_attempt_left_partial_membership'; END IF;
+
+  v_pack:=hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_pack_items,v_reason,true);
+  IF v_pack->>'status' IS DISTINCT FROM 'prepared' OR (v_pack->>'unit_version_id')::uuid IS DISTINCT FROM v_pack_version
+    OR (v_pack->>'item_count')::integer IS DISTINCT FROM 4 OR (v_pack->>'delivery_enabled')::boolean IS DISTINCT FROM false
+    THEN RAISE EXCEPTION 'training_pack_preparation_receipt_invalid'; END IF;
+  -- Execute the real deferred composite FK check in the rolled-back fixture,
+  -- rather than relying on an outer transaction that never commits.
+  SET CONSTRAINTS hub.training_unit_pack_item_shape_fk IMMEDIATE;
+  SET CONSTRAINTS hub.training_unit_pack_item_shape_fk DEFERRED;
+  SELECT array_agg(lesson_content_id ORDER BY sequence),array_agg(discipline ORDER BY sequence)
+    INTO v_pack_order,v_disciplines FROM hub.training_unit_pack_items WHERE unit_version_id=v_pack_version;
+  IF v_pack_order IS DISTINCT FROM v_lessons OR v_disciplines IS DISTINCT FROM ARRAY['technical','technical','tactical','physical']
+    OR NOT EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes s WHERE s.unit_version_id=v_pack_version
+      AND s.delivery_mode='pack_prepared' AND s.item_count=4 AND s.reviewed_by=v_writer
+      AND s.policy_version=v_policy AND s.age_band='U10' AND s.locale='el')
+    OR EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v_pack_version)
+    THEN RAISE EXCEPTION 'training_pack_exact_membership_not_preserved'; END IF;
+  BEGIN
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_pack_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_reseal_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  BEGIN
+    UPDATE hub.training_unit_pack_items SET discipline='physical' WHERE unit_version_id=v_pack_version AND sequence=1;
+    RAISE EXCEPTION 'training_pack_item_mutation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    DELETE FROM hub.training_unit_pack_items WHERE unit_version_id=v_pack_version AND sequence=1;
+    RAISE EXCEPTION 'training_pack_item_deletion_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    UPDATE hub.training_unit_delivery_shapes SET item_count=5 WHERE unit_version_id=v_pack_version;
+    RAISE EXCEPTION 'training_pack_shape_mutation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_unit_pack_items(unit_version_id,sequence,policy_version,age_band,locale,item_count,
+      lesson_content_id,lesson_decision_version,discipline)
+      VALUES(v_pack_version,5,v_policy,'U10','el',4,v_lessons[1],1,'technical');
+    RAISE EXCEPTION 'training_pack_late_item_accepted';
+  EXCEPTION WHEN check_violation OR unique_violation THEN NULL; END;
+  BEGIN
+    -- The shape guard must deny the old scalar writer before any enrollment
+    -- foreign key; no learner or assignment is provisioned by this probe.
+    INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
+      VALUES(gen_random_uuid(),gen_random_uuid(),v_pack_version,5,clock_timestamp());
+    RAISE EXCEPTION 'training_pack_legacy_assignment_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    IF SQLERRM<>'training_pack_delivery_not_enabled' THEN RAISE; END IF;
+  END;
+
+  -- Existing legacy shape is an exclusive seal, not a curriculum review.
+  v_legacy_version:=hub.current_training_unit_version(v_policy,'U10','el','all',1);
+  INSERT INTO hub.training_unit_delivery_shapes(unit_version_id,policy_version,age_band,locale,delivery_mode,item_count)
+    VALUES(v_legacy_version,v_policy,'U10','el','legacy',0);
+  BEGIN
+    PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_legacy_version,v_pack_items,v_reason,true);
+    RAISE EXCEPTION 'training_pack_legacy_shape_repurposed';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_unit_pack_items WHERE unit_version_id=v_legacy_version)
+    THEN RAISE EXCEPTION 'training_pack_legacy_membership_modified'; END IF;
+  PERFORM pg_temp.assert_pilot_slots(v_policy,'U10','el','all','academy_player',v_all,'training_pack_legacy_pilot_changed');
+  -- Neither the new tables nor the private writer grant PUBLIC access.
+  IF EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='hub' AND c.relname IN ('training_unit_delivery_shapes','training_unit_pack_items')
+        AND (NOT c.relrowsecurity OR EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee=0)))
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname='hub' AND p.proname='admin_prepare_training_unit_pack'
+        AND EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0))
+    THEN RAISE EXCEPTION 'training_pack_public_privileges'; END IF;
+  RAISE NOTICE 'Prepared weekly pack: ordered exact membership, rejected invalid/revoked/duplicate inputs, immutable seal, blocked scalar delivery and legacy compatibility passed';
+
   PERFORM hub.admin_manage_training_age_policy(v_writer_digest,'disable',v_policy,v_policy,
     NULL,NULL,NULL,NULL,NULL,NULL,NULL,true);
   PERFORM pg_temp.assert_pilot_slots(v_policy,'U10','el','all','academy_player',v_none,'training_pilot_disabled_policy');
