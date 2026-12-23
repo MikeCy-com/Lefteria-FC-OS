@@ -167,7 +167,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();
       await fan.goto(origin+'/app?tab=home');
       const productAd=fan.getByTestId('fan-advertisement').filter({hasText:product.title}).first();
-      const cta=productAd.getByRole('link',{name:'Περισσότερα',exact:true});
+      const cta=productAd.getByRole('link',{name:'Στο επίσημο κατάστημα',exact:true});
       await cta.waitFor();
       const returnUrl=fan.url(),pagesBefore=context.pages().length;
       const expectedProduct=new URL(await cta.getAttribute('href'),origin);
