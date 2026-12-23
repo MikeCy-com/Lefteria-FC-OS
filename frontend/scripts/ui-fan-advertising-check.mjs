@@ -21,6 +21,15 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
     context.setDefaultTimeout(15000);context.setDefaultNavigationTimeout(30000);
     const state={rows:new Map(),sourcesAvailable:true,now:time,blockReads:null,wrongReceipt:false,feedReads:0,feedReceipts:0,imageReads:0,uploads:0,mutations:[],leaseRemovalMs:null};
+    const academy='lefteria_fc_academy';
+    const productRow={owner,kind:'product',id:product.source_id,title:product.title,summary:'Τα χρώματα της ομάδας μας',image:'/club/logo512.png',date:null,website:null,priceEur:39,inStock:true,sizes:['S','M']};
+    const academyProduct={...productRow,owner:academy,title:'Εμφάνιση Ακαδημίας',priceEur:45,inStock:false,sizes:['XL']};
+    const publicationRows=[
+      {owner,kind:'announcement',id:'notice',title:'Ραντεβού στο γήπεδο',summary:'Η Κυριακή είναι δική μας.',image:null,date:time,website:null},
+      productRow,academyProduct,
+      {owner,kind:'sponsor',id:creative.source_id,title:creative.title,summary:creative.summary,image:creative.image_url,date:null,website:creative.website}
+    ];
+    let currentPublications=publicationRows,publicationsPartial=false,publicationsUnavailable=false;
     const contexts=[context],pages=[],errors=[];
     const currentSource=draft=>[creative,product,reel].find(item=>item.source_kind===draft.source_kind&&item.source_id===draft.source_id)??null;
     const project=row=>({...row,draft_creative:state.sourcesAvailable?currentSource(row.draft):null,published_creative:row.published&&state.sourcesAvailable?currentSource(row.published):null});
@@ -38,11 +47,9 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
           return send(input,init);
         };
       });
-      await target.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[
-        {owner,kind:'announcement',id:'notice',title:'Ραντεβού στο γήπεδο',summary:'Η Κυριακή είναι δική μας.',image:null,date:time,website:null},
-        {owner,kind:'product',id:'official-kit',title:product.title,summary:'Τα χρώματα της ομάδας μας',image:'/club/logo512.png',date:null,website:null,priceEur:35,inStock:true},
-        {owner,kind:'sponsor',id:creative.source_id,title:creative.title,summary:creative.summary,image:creative.image_url,date:null,website:creative.website}
-      ]}}));
+      await target.route('**/app/fan-feed.json',route=>publicationsUnavailable
+        ?route.fulfill({status:503,json:{}})
+        :route.fulfill({json:{partial:publicationsPartial,items:currentPublications}}));
       await target.route('**/api/mobile/**',async route=>{
         const request=route.request(),url=new URL(request.url()),p=url.pathname;
         if(request.headers().authorization!=='Bearer ad-fan')return route.fulfill({status:401,json:{}});
@@ -149,7 +156,69 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         await fan.waitForFunction(()=>document.querySelectorAll('[data-testid="fan-advertisement"]').length===0,{},{timeout:35000});state.leaseRemovalMs=Math.round(performance.now()-started);assert.ok(state.leaseRemovalMs<=31000,'A stalled renewal cannot retain the previous ad beyond its30s lease');assert.ok(state.feedReads>before,'One background renewal was attempted before the hard lease expired');state.blockReads.resolve();state.blockReads=null;
         const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
       }
-      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
+      // The exact promoted product, not the general shop or ad snapshot price,
+      // is the destination. Retain all preceding campaign/lease assertions.
+      state.now=time;
+      await panel.getByLabel('Εγκεκριμένο περιεχόμενο διαφήμισης').selectOption('product:'+product.source_id);
+      await panel.getByLabel('Συχνότητα διαφήμισης').fill('3');
+      await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();
+      await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();
+      await approve(panel);
+      await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();
+      await fan.goto(origin+'/app?tab=home');
+      const productAd=fan.getByTestId('fan-advertisement').filter({hasText:product.title}).first();
+      const cta=productAd.getByRole('link',{name:'Περισσότερα',exact:true});
+      await cta.waitFor();
+      const returnUrl=fan.url(),pagesBefore=context.pages().length;
+      const expectedProduct=new URL(await cta.getAttribute('href'),origin);
+      assert.equal(expectedProduct.origin,origin);assert.equal(expectedProduct.pathname,'/app');
+      assert.equal(expectedProduct.searchParams.get('publication'),'product:'+owner+':'+product.source_id);
+      assert.equal(expectedProduct.searchParams.size,2);
+      assert.equal(await cta.getAttribute('target'),null);
+      await cta.click();await fan.waitForURL(expectedProduct.href);
+      const detail=fan.getByTestId('fan-publication-detail');
+      const formatEuro=value=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(value);
+      await detail.getByRole('heading',{name:product.title,exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-price').innerText(),formatEuro(39));
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Διαθέσιμο');
+      assert.equal(await detail.getByTestId('fan-product-sizes').innerText(),'S · M');
+      const shop=new URL(await detail.getByRole('link',{name:'Επίσημο κατάστημα'}).getAttribute('href'),origin);
+      assert.equal(shop.pathname,'/app');assert.equal(shop.searchParams.get('organization_id'),owner);
+      assert.equal(context.pages().length,pagesBefore);assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
+      await fan.screenshot({path:path.join(artifacts,'fan-exact-product-'+viewport.name+'.png')});
+      currentPublications=publicationRows.map(row=>row===productRow?{...row,priceEur:41,inStock:false,sizes:['L']}:row);
+      await detail.getByTestId('fan-product-refresh').click();
+      await detail.getByTestId('fan-product-price').getByText(formatEuro(41),{exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Εξαντλήθηκε');
+      assert.equal(await detail.getByTestId('fan-product-sizes').innerText(),'L');
+      // Failed refresh cannot retain the old catalog facts.
+      publicationsUnavailable=true;
+      await detail.getByTestId('fan-product-refresh').click();
+      await fan.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      publicationsUnavailable=false;
+      await fan.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await detail.getByTestId('fan-product-price').getByText(formatEuro(41),{exact:true}).waitFor();
+      // Same logical product ID in the other organization is never used as
+      // fallback. The other organization has its own price/stock/sizes.
+      await fan.goBack();await fan.waitForURL(returnUrl);await productAd.waitFor();
+      assert.equal(context.pages().length,pagesBefore);
+      const academyUrl=new URL(expectedProduct.href);
+      academyUrl.searchParams.set('publication','product:'+academy+':'+product.source_id);
+      await fan.goto(academyUrl.href);
+      await detail.getByRole('heading',{name:academyProduct.title,exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-price').innerText(),formatEuro(45));
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Εξαντλήθηκε');
+      currentPublications=publicationRows.filter(row=>row!==academyProduct);
+      await detail.getByTestId('fan-product-refresh').click();
+      await fan.getByText('Η δημοσίευση δεν βρέθηκε.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      publicationsPartial=true;await fan.reload();
+      await fan.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      assert.equal(context.pages().length,pagesBefore);
+      assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
+      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','exact-product-cta','current-product-facts','failed-refresh-clears-product','same-id-organization-isolation','withdrawn-partial-product-recovery','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
     }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
     finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
   }
