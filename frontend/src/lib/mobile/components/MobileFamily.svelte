@@ -333,7 +333,7 @@
         <h2 class="panel-title" id={id+'-management'}>Διαχείριση οικογένειας</h2>
         <p class="management-hint">Η πρόσβαση σε παιδιά και οικονομικά ακολουθεί τις συνδέσεις που έχει ορίσει ο σύλλογος.</p>
         <a class="family-destination" href="/app?tab=children" onclick={followLink}><MobileIcon name="users" size={18}/><span><strong>Πρόγραμμα &amp; πρόσβαση παιδιών</strong><small>Άνοιξε το πρόγραμμα και τις άδειες για κάθε παιδί.</small></span><MobileIcon name="arrow" size={15}/></a>
-        <a class="family-destination" href="/app?tab=financials" onclick={followLink}><MobileIcon name="wallet" size={18}/><span><strong>Πληρωμές &amp; αποδείξεις</strong><small>Δίδακτρα, ιστορικό πληρωμών και παραστατικά.</small></span><MobileIcon name="arrow" size={15}/></a>
+        <a class="family-destination" href="/app?tab=financials" onclick={followLink}><MobileIcon name="wallet" size={18}/><span><strong>Οικονομικά &amp; αποδείξεις</strong><small>Δίδακτρα, ιστορικό πληρωμών και παραστατικά.</small></span><MobileIcon name="arrow" size={15}/></a>
         <a class="family-destination" href="/app?tab=chat" onclick={followLink}><MobileIcon name="messages" size={18}/><span><strong>Επικοινωνία οικογένειας</strong><small>Άνοιξε τις συνομιλίες της ομάδας σου.</small></span><MobileIcon name="arrow" size={15}/></a>
       </nav>
     {:else if parentName}

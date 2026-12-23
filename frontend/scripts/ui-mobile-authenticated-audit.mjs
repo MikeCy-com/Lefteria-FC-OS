@@ -628,30 +628,63 @@ try {
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});
         if(role==='parent'){
-          const fixtureFee={id:'10000000-1000-4000-8000-000000000001',player_id:'fixture-child',
-            child_name:'Synthetic ready fee',fee_month:'2026-12-01',due_date:'2026-12-10',amount_cents:6000,
+
+          const childA={id:'fixture-child',name:'Synthetic sibling',organization_id:'lefteria_fc_academy',team_type:'Academy',team_id:null,academy_group_ids:[]};
+          const childB={...childA,id:'fixture-sibling'};
+          const childC={...childA,id:'fixture-no-fees',name:'Synthetic child without fees'};
+          let familyChildren=[childA,childB,childC],familyUnavailable=false;
+          const fixtureFee={id:'10000000-1000-4000-8000-000000000001',player_id:childA.id,
+            child_name:childA.name,fee_month:'2020-12-01',due_date:'2020-12-10',amount_cents:6000,
             currency:'EUR',status:'issued',payment_status:'ready',checkout_url:'https://sandbox.payabl.com/synthetic-fee'};
           const fees=[fixtureFee,
-            {...fixtureFee,id:'10000000-1000-4000-8000-000000000002',child_name:'Synthetic paid fee',status:'paid',payment_status:'paid',checkout_url:null},
-            {...fixtureFee,id:'10000000-1000-4000-8000-000000000003',child_name:'Synthetic settlement fee',payment_status:'awaiting_settlement',checkout_url:null},
-            {...fixtureFee,id:'10000000-1000-4000-8000-000000000004',child_name:'Synthetic uncreated fee',payment_status:'not_created',checkout_url:null}];
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000002',player_id:childB.id,amount_cents:4000,status:'paid',payment_status:'paid',checkout_url:null},
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000003',payment_status:'awaiting_settlement',checkout_url:null},
+            {...fixtureFee,id:'10000000-1000-4000-8000-000000000004',player_id:childB.id,amount_cents:4000,payment_status:'not_created',checkout_url:null}];
+          const freshReceipt={...fees[1],id:'10000000-1000-4000-8000-000000000005',player_id:childA.id,amount_cents:5000};
+          let returnedFees=fees,expectedInvoiceIds=fees.map(row=>row.id);
+          const formatEuro=cents=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(cents/100);
           const paymentRequests=[],paymentPopups=[],departures=[];
           const deferred=Promise.withResolvers();
-          let invoiceReads=0;
+          let invoiceReads=0,receiptReads=0,receiptPause=null;
+          await context.route('**/api/mobile/family',route=>{
+            assert.equal(route.request().headers().authorization,bearer);
+            assert.equal(route.request().method(),'GET');
+            if(familyUnavailable)return route.fulfill({status:503,json:{code:'synthetic_family_unavailable'}});
+            return route.fulfill({json:{children:familyChildren}});
+          });
           await context.route('**/api/mobile/finance/training-fees',route=>{
             assert.equal(route.request().headers().authorization,bearer);
             assert.equal(route.request().method(),'GET');
             return route.fulfill({json:{preferred_day:5,save_card_requested:false,automatic_collection_requested:false,
-              automatic_collection_active:false,saved_card_available:false,fees}});
+              automatic_collection_active:false,saved_card_available:false,fees:returnedFees}});
           });
           await context.route(/\/api\/mobile\/finance\/invoices\/multi\.pdf(?:\?|$)/,async route=>{
             assert.equal(route.request().headers().authorization,bearer);
             assert.equal(route.request().method(),'GET');
-            assert.equal(new URL(route.request().url()).searchParams.get('ids'),fees.map(row=>row.id).join(','));
+            assert.equal(new URL(route.request().url()).searchParams.get('ids'),expectedInvoiceIds.join(','));
             invoiceReads++;
             await deferred.promise;
             return route.fulfill({status:503,json:{code:'synthetic_invoice_unavailable'}}).catch(()=>{});
           });
+          const serveReceipt=async route=>{
+            assert.equal(route.request().headers().authorization,bearer);
+            assert.equal(route.request().method(),'GET');
+            receiptReads++;
+            const hold=receiptPause;
+            if(hold)await hold.promise;
+            // A small generated PDF fixture, never a real person's receipt.
+            const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+              '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>'];
+            let pdf='%PDF-1.4\n%'+'.'.repeat(512)+'\n';
+            const offsets=[0];
+            for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+            const xref=Buffer.byteLength(pdf);
+            pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+
+              'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+            return route.fulfill({contentType:'application/pdf',body:Buffer.from(pdf)});
+          };
+          await context.route('**/api/mobile/finance/invoices/'+fees[1].id+'.pdf',serveReceipt);
+          await context.route('**/api/mobile/finance/invoices/'+freshReceipt.id+'.pdf',serveReceipt);
           await context.route(/^https:\/\/(?:pay4\.)?sandbox\.payabl\.com(?:\/|$)/,route=>{
             paymentRequests.push(route.request().url());return route.abort();
           });
@@ -666,7 +699,17 @@ try {
           try{
             await page.goto(origin+'/app?tab=financials');
             const finance=page.getByTestId('parent-training-fees');
-            const ready=finance.locator('.fee-list>li').filter({hasText:fixtureFee.child_name});
+            await finance.getByRole('heading',{name:'Οικονομικά',exact:true}).waitFor();
+            assert.equal(await page.getByTestId('bottom-tab-financials').locator('.nav-label').innerText(),'Οικονομικά');
+            const filter=finance.getByTestId('parent-finance-child-filter');
+            await filter.locator('option[value="'+childC.id+'"]').waitFor({state:'attached'});
+            assert.deepEqual(await filter.locator('option').allTextContents(),['Όλα τα παιδιά','Synthetic sibling (1)','Synthetic sibling (2)','Synthetic child without fees']);
+            const ready=finance.locator('[data-fee-id="'+fixtureFee.id+'"]');
+            const paid=finance.getByTestId('parent-finance-history').locator('[data-fee-id="'+fees[1].id+'"]');
+            await paid.waitFor();
+            assert.equal(await finance.getByTestId('parent-finance-due-total').innerText(),formatEuro(10000));
+            assert.equal(await finance.getByTestId('parent-finance-open-total').innerText(),formatEuro(16000));
+            assert.equal(await finance.getByTestId('parent-finance-paid-total').innerText(),formatEuro(4000));
             const warning=ready.getByTestId('parent-fee-in-app-payment-unavailable');
             await warning.waitFor({state:'visible'});
             assert.equal(await finance.getByTestId('parent-fee-in-app-payment-unavailable').count(),1);
@@ -688,7 +731,110 @@ try {
             assert.equal(invoiceReads,1);
             assert.equal(await warning.isVisible(),true);
             assert.equal(await finance.locator('a[href*="payabl"]').count(),0);
+
             assert.equal(await ready.getByText('Οφειλή σε εκκρεμότητα',{exact:true}).count(),1);
+            await finance.getByTestId('parent-finance-download-error').waitFor();
+
+            // Filtering applies to exact child identity, totals and PDF IDs.
+            await filter.selectOption(childA.id);
+            await paid.waitFor({state:'detached'});
+            assert.equal(await finance.getByTestId('parent-finance-due-total').innerText(),formatEuro(6000));
+            assert.equal(await finance.getByTestId('parent-finance-paid-total').innerText(),formatEuro(0));
+            expectedInvoiceIds=fees.filter(row=>row.player_id===childA.id).map(row=>row.id);
+            const filteredResponse=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/mobile/finance/invoices/multi.pdf'&&res.status()===503);
+            await family.click();
+            await filteredResponse;
+            await page.waitForFunction(()=>!document.querySelector('[data-testid="parent-download-family-invoice"]')?.disabled);
+            assert.equal(invoiceReads,2);
+            assert.equal(await warning.isVisible(),true);
+            await filter.selectOption(childB.id);
+            await paid.waitFor();
+            await ready.waitFor({state:'detached'});
+            assert.equal(await finance.getByTestId('parent-finance-due-total').innerText(),formatEuro(4000));
+            assert.equal(await finance.getByTestId('parent-finance-paid-total').innerText(),formatEuro(4000));
+            const receipt=paid.getByRole('button',{name:'Λήψη απόδειξης PDF',exact:true});
+            const downloadingReceipt=page.waitForEvent('download');
+            await receipt.click();
+            const file=await downloadingReceipt;
+            assert.equal(file.suggestedFilename(),'receipt-'+fees[1].id+'.pdf');
+            assert.equal(await file.failure(),null);
+            assert.equal(receiptReads,1);
+            await page.waitForFunction(()=>!document.querySelector('[data-fee-bucket="paid"] [data-testid="parent-download-invoice"]')?.disabled);
+            await filter.selectOption(childC.id);
+            await finance.getByText('Δεν υπάρχουν διαθέσιμες χρεώσεις διδάκτρων στο όνομά σου για αυτή την επιλογή.',{exact:true}).waitFor();
+            assert.equal(await finance.locator('[data-fee-id]').count(),0);
+            assert.equal(await finance.getByTestId('parent-download-family-invoice').count(),0);
+
+            // Hold a previously authorized receipt response across a narrower
+            // family reply and then a failed verification. The fee endpoint
+            // deliberately still returns stale B rows; neither they nor the
+            // old receipt may regain authority. Observe actual Blob validation
+            // and anchor clicks in this isolated browser, not a sleep alone.
+            await filter.selectOption(childB.id);
+            await paid.waitFor();
+            await page.evaluate(()=>{
+              window.__financePdfValidations=0;
+              window.__financeDownloadClicks=[];
+              const text=Blob.prototype.text;
+              Blob.prototype.text=async function(){
+                const value=await text.call(this);
+                if(value==='%PDF-')window.__financePdfValidations++;
+                return value;
+              };
+              const click=HTMLAnchorElement.prototype.click;
+              HTMLAnchorElement.prototype.click=function(){
+                if(this.href.startsWith('blob:')&&this.download)window.__financeDownloadClicks.push(this.download);
+                return click.call(this);
+              };
+            });
+            receiptPause=Promise.withResolvers();
+            const staleRequest=page.waitForRequest(req=>new URL(req.url()).pathname.endsWith('/'+fees[1].id+'.pdf'));
+            await receipt.click();
+            await staleRequest;
+            await page.waitForFunction(()=>document.querySelector('[data-fee-bucket="paid"] [data-testid="parent-download-invoice"]')?.disabled===true);
+            familyChildren=[childA];returnedFees=fees;
+            await finance.getByTestId('parent-finance-refresh').click();
+            await finance.getByText('Η πρόσβαση στο επιλεγμένο παιδί δεν είναι πλέον διαθέσιμη. Επίλεξε άλλο παιδί ή όλα τα παιδιά.',{exact:true}).waitFor();
+            assert.equal(await finance.locator('[data-fee-id]').count(),0);
+            await finance.getByTestId('parent-finance-child-filter').selectOption('');
+            await finance.getByTestId('parent-finance-single-child').waitFor();
+            assert.equal(await finance.getByTestId('parent-finance-child-filter').count(),0);
+            assert.equal(await finance.getByTestId('parent-finance-single-child').locator('strong').innerText(),childA.name);
+            await warning.waitFor();
+            assert.equal(await finance.getByTestId('parent-finance-due-total').innerText(),formatEuro(6000));
+            assert.equal(await finance.locator('[data-player-id="'+childB.id+'"]').count(),0);
+            await finance.getByText('Ορισμένα στοιχεία δεν συμφωνούν με την τρέχουσα πρόσβαση στα παιδιά και δεν εμφανίζονται. Ανανέωσε τα οικονομικά.',{exact:true}).waitFor();
+            familyUnavailable=true;
+            await finance.getByTestId('parent-finance-refresh').click();
+            await finance.getByTestId('parent-finance-retry').waitFor();
+            assert.equal(await finance.locator('[data-fee-id]').count(),0);
+            assert.equal(await finance.getByTestId('parent-finance-due-total').count(),0);
+            assert.equal(await finance.getByTestId('parent-finance-paid-total').count(),0);
+            receiptPause.resolve();
+            receiptPause=null;
+            await page.waitForFunction(()=>window.__financePdfValidations===1);
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            assert.deepEqual(await page.evaluate(()=>window.__financeDownloadClicks),[],'Delayed old receipt cannot download after scope loss, even on family error');
+            assert.equal(receiptReads,2);
+
+            // A new, independently verified family and fee read can still
+            // retrieve an authorized A receipt through the real PDF controller.
+            familyUnavailable=false;
+            returnedFees=[...fees.filter(row=>row.player_id===childA.id),freshReceipt];
+            await finance.getByTestId('parent-finance-retry').click();
+            await finance.getByTestId('parent-finance-single-child').waitFor();
+            await warning.waitFor();
+            assert.equal(await finance.getByTestId('parent-finance-due-total').innerText(),formatEuro(6000));
+            assert.equal(await finance.getByTestId('parent-finance-paid-total').innerText(),formatEuro(5000));
+            assert.equal(await finance.locator('[data-player-id="'+childB.id+'"]').count(),0);
+            const recoveredReceipt=finance.getByTestId('parent-finance-history').locator('[data-fee-id="'+freshReceipt.id+'"]').getByRole('button',{name:'Λήψη απόδειξης PDF',exact:true});
+            const recoveredDownload=page.waitForEvent('download');
+            await recoveredReceipt.click();
+            const recovered=await recoveredDownload;
+            assert.equal(recovered.suggestedFilename(),'receipt-'+freshReceipt.id+'.pdf');
+            assert.equal(await recovered.failure(),null);
+            assert.deepEqual(await page.evaluate(()=>window.__financeDownloadClicks),['receipt-'+freshReceipt.id+'.pdf']);
+            assert.equal(receiptReads,3);
             assert.equal(new URL(page.url()).origin,origin);
             assert.equal(new URL(page.url()).pathname,'/app');
             assert.equal(new URL(page.url()).searchParams.get('tab'),'financials');
@@ -698,7 +844,7 @@ try {
             assert.deepEqual(departures,[]);
             assert.equal(context.pages().length,1);
             await page.screenshot({path:path.join(artifacts,'parent-in-app-payment-unavailable-'+viewport.name+'.png')});
-          }finally{deferred.resolve();}
+          }finally{deferred.resolve();receiptPause?.resolve();}
         }
         if(role==='coach' && !desktop)await verifyChatHistory(page,origin,bearer);
         if(role==='coach'){
