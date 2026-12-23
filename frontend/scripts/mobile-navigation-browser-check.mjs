@@ -5,6 +5,7 @@ import path from 'node:path';
 import { allowedTabs, primaryTabs } from '../src/lib/mobile/navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
 import { achievementDefinitions } from '../src/lib/mobile/matchday.ts';
+import { verifyParentFinanceCap } from './parent-finance-cap-browser-check.mjs';
 
 const roles = ['player', 'parent', 'coach', 'management', 'fan'];
 const viewports = [
@@ -601,6 +602,12 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     assert.ok(state.requests.every(row=>row.method==='GET'),'Reading and restoring notification lists must not acknowledge or send anything');
     report.screenshots.push(await capture(app,artifacts,'notification-lifecycle-'+viewport.name,true));
   });
+  try {
+    report.parentFinanceCap=await verifyParentFinanceCap(browser,origin,path.join(artifacts,'parent-finance-cap'));
+    report.checks.push('parent-finance-partial-history-phone-desktop');
+  } catch (error) {
+    report.failures.push({name:'parent-finance-partial-history',error:error.stack||String(error)});
+  }
   await writeFile(path.join(artifacts, 'mobile-navigation-report.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(report.failures, [], 'Mobile navigation acceptance failed; see report');
   return report;

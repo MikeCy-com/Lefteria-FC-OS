@@ -29,6 +29,8 @@
   const scopedFees=$derived(familyVerified?(snapshot?.fees??[]).filter(fee=>
     familyChildren.some(child=>child.id===fee.player_id)):[]);
   const scopeMismatch=$derived(!!snapshot&&scopedFees.length!==snapshot.fees.length);
+  const historyLimited=$derived((snapshot?.fees.length??0)>=100);
+  const displayedSubset=$derived(historyLimited||scopeMismatch);
   const children=$derived(parentFinanceChildren(scopedFees,familyChildren));
   const childId=$derived(selectedChild|| (children.length===1?children[0].id:null));
   const selectionMissing=$derived(!!selectedChild&&!children.some(child=>child.id===selectedChild));
@@ -41,6 +43,7 @@
   ]);
   const money=(cents:number)=>new Intl.NumberFormat('el-CY',
     {style:'currency',currency:'EUR'}).format(cents/100);
+  const displayedMoney=(cents:number)=>displayedSubset&&cents===0?'Μη επιβεβαιωμένο':money(cents);
 
   function invalidateWallet(){
     generation++;downloadSequence++;loadedScope=null;
@@ -245,19 +248,22 @@
         onclick={requestRefresh} data-testid="parent-finance-refresh">Ανανέωση</button>
     </div>
     {#if scopeMismatch}<p class="fee-notice" role="alert">Ορισμένα στοιχεία δεν συμφωνούν με την τρέχουσα πρόσβαση στα παιδιά και δεν εμφανίζονται. Ανανέωσε τα οικονομικά.</p>{/if}
+    {#if historyLimited}
+      <p class="fee-notice" role="status" data-testid="parent-finance-limited-history">Εμφανίζονται έως 100 πρόσφατες χρεώσεις της οικογένειας. Ενδέχεται να λείπουν παλαιότερες χρεώσεις. Τα ποσά αφορούν μόνο τις εμφανιζόμενες χρεώσεις· δεν έχει επιβεβαιωθεί το πλήρες υπόλοιπο.</p>
+    {/if}
     {#if selectionMissing}
       <p class="fee-notice" role="status">Η πρόσβαση στο επιλεγμένο παιδί δεν είναι πλέον διαθέσιμη. Επίλεξε άλλο παιδί ή όλα τα παιδιά.</p>
+    {:else if (scopeMismatch||historyLimited)&&view.fees.length===0}
+      <p class="fee-notice" role="status" data-testid="parent-finance-incomplete">Δεν έχει επιβεβαιωθεί το υπόλοιπο για αυτή την επιλογή. Ανανέωσε για επαλήθευση.</p>
+      <button class="fee-secondary" type="button" onclick={requestRefresh} data-testid="parent-finance-incomplete-retry">Δοκιμή ξανά</button>
     {:else}
       <p class="fee-caption">Επισκόπηση έως <time datetime={today}>{formatCalendarDate(today,{day:'numeric',month:'long',year:'numeric'})}</time> · διαθέσιμες χρεώσεις διδάκτρων</p>
       <dl class="fee-summary">
-        <div><dt>Οφειλές έως σήμερα</dt><dd data-testid="parent-finance-due-total">{money(view.dueCents)}</dd></div>
-        <div><dt>Σύνολο μη εξοφλημένων</dt><dd data-testid="parent-finance-open-total">{money(view.openCents)}</dd></div>
-        <div><dt>Εξοφλημένα δίδακτρα</dt><dd data-testid="parent-finance-paid-total">{money(view.paidCents)}</dd></div>
+        <div><dt>Οφειλές έως σήμερα{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</dt><dd class:unconfirmed={displayedSubset&&view.dueCents===0} data-testid="parent-finance-due-total">{displayedMoney(view.dueCents)}</dd></div>
+        <div><dt>Σύνολο μη εξοφλημένων{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</dt><dd class:unconfirmed={displayedSubset&&view.openCents===0} data-testid="parent-finance-open-total">{displayedMoney(view.openCents)}</dd></div>
+        <div><dt>Εξοφλημένα δίδακτρα{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</dt><dd class:unconfirmed={displayedSubset&&view.paidCents===0} data-testid="parent-finance-paid-total">{displayedMoney(view.paidCents)}</dd></div>
       </dl>
       <p class="fee-caption">Οι μη εξοφλημένες χρεώσεις περιλαμβάνουν μελλοντικές οφειλές, συναλλαγές υπό επιβεβαίωση και ποσά υπό έλεγχο.</p>
-      {#if snapshot.fees.length===100}
-        <p class="fee-notice" role="status" data-testid="parent-finance-limited-history">Εμφανίζονται έως 100 πρόσφατες χρεώσεις. Τα σύνολα αφορούν μόνο αυτές και δεν αποτελούν πλήρες ιστορικό.</p>
-      {/if}
       <div class="fee-workspace app-split-pane">
         <div class="finance-ledger">
           <section class="fee-card app-surface" data-testid="issued-training-months">
@@ -277,7 +283,7 @@
               {#each sections as section (section.key)}
                 {#if section.key==='due'||section.rows.length}
                   <section class="fee-group" data-testid={'parent-finance-'+section.key}>
-                    <h3>{section.title} <span>{money(section.cents)}</span></h3>
+                    <h3>{section.title}{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if} <span>{displayedMoney(section.cents)}</span></h3>
                     {#if section.rows.length===0}
                       <p class="fee-caption">Δεν υπάρχουν οφειλές έως σήμερα στις εμφανιζόμενες χρεώσεις.</p>
                     {:else}<ul class="fee-list">{#each section.rows as fee (fee.id)}{@render feeRow(fee,section.key)}{/each}</ul>{/if}
@@ -287,7 +293,7 @@
             {/if}
           </section>
           <section class="fee-card app-surface" data-testid="parent-finance-history">
-            <div class="fee-card-title"><h2>Ιστορικό πληρωμών</h2><strong>{money(view.paidCents)}</strong></div>
+            <div class="fee-card-title"><h2>Ιστορικό πληρωμών{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</h2><strong>{displayedMoney(view.paidCents)}</strong></div>
             <p class="fee-caption">Επιβεβαιωμένα εξοφλημένα δίδακτρα κατά περίοδο χρέωσης. Η πραγματική ημερομηνία εξόφλησης και τα στοιχεία συναλλαγής αναγράφονται στο παραστατικό.</p>
             {#if view.groups.paid.length===0}<p class="fee-notice">Δεν υπάρχουν εξοφλημένες χρεώσεις στις διαθέσιμες εγγραφές.</p>
             {:else}<ul class="fee-list">{#each view.groups.paid as fee (fee.id)}{@render feeRow(fee,'paid')}{/each}</ul>{/if}
@@ -366,4 +372,5 @@
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.fee-workspace{grid-template-columns:minmax(0,1.35fr) minmax(260px,.75fr)}}
   @media(max-width:620px){.fee-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.fee-summary>div:first-child{grid-column:1/-1}}
   @media(max-width:360px){.fee-row-title{flex-direction:column}.finance-toolbar select{width:100%}}
+  .fee-summary dd.unconfirmed{font-size:clamp(16px,2.4vw,25px);line-height:1.2}
 </style>
