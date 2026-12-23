@@ -45,7 +45,7 @@ DECLARE
   v_lessons uuid[]:=ARRAY[]::uuid[];v_quizzes uuid[]:=ARRAY[]::uuid[];
   v_pack_version uuid;v_legacy_version uuid;v_pack jsonb;v_pack_items jsonb;v_bad_items jsonb;
   v_pack_order uuid[];v_disciplines text[];
-  v_header_count bigint;v_item_count bigint;v_assignment_count bigint;v_role text;
+  v_header_count bigint;v_item_count bigint;v_assignment_count bigint;
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
     VALUES(v_writer,'ci-pilot-writer-'||v_writer,'Synthetic curriculum reviewer','super_admin',true,'fixture_only'),
@@ -320,21 +320,8 @@ BEGIN
       WHERE unit_version_id=v_pack_version) IS DISTINCT FROM v_pack_order
     THEN RAISE EXCEPTION 'training_pack_truncate_changed_evidence'; END IF;
 
-  -- Verify effective privileges of both actual restricted CI API roles,
-  -- including inherited and column grants, not only the PUBLIC ACL.
-  FOREACH v_role IN ARRAY ARRAY['lefteria_identity_tests_app','lefteria_admin_auth_tests'] LOOP
-    IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=v_role)
-      THEN RAISE EXCEPTION 'training_pack_fixture_role_missing: %',v_role; END IF;
-    IF EXISTS(SELECT 1 FROM (VALUES
-          ('hub.training_unit_delivery_shapes'),('hub.training_unit_pack_items')) AS t(name)
-        WHERE has_table_privilege(v_role,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-          OR has_any_column_privilege(v_role,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
-      OR EXISTS(SELECT 1 FROM (VALUES
-          ('hub.admin_prepare_training_unit_pack(text,uuid,jsonb,text,boolean)'),
-          ('hub.guard_training_unit_delivery_shape()'),('hub.validate_training_unit_pack_seal()')) AS f(signature)
-        WHERE has_function_privilege(v_role,f.signature,'EXECUTE'))
-      THEN RAISE EXCEPTION 'training_pack_private_role_privileges: %',v_role; END IF;
-  END LOOP;
+  -- Effective restricted role grants are checked by the post-provision identity
+  -- integration suite; this owner fixture runs before those roles exist.
   -- Neither the new tables nor the private writer grant PUBLIC access.
   IF EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='hub' AND c.relname IN ('training_unit_delivery_shapes','training_unit_pack_items')
