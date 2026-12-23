@@ -10,7 +10,7 @@
   import { guestLoginHref, type FanMemberChannel } from '../guest-navigation.ts';
   import { publicAppHref } from '../navigation.ts';
   import type { ClubHomePreview } from '../club-home.ts';
-  import { FAN_PUBLICATION_LABELS, publicationKey, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
+  import { FAN_PUBLICATION_LABELS, publicationKey, sponsorWebsiteLabel, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
 
   import MobileReelVideo from './MobileReelVideo.svelte';
   import type {FanReel} from '../fan-reels.ts';
@@ -102,7 +102,7 @@
         {#if selected.date}<time datetime={selected.date}>{greekDate(selected.date)}</time>{/if}
         {#if selected.summary}<p class="body">{selected.summary}</p>{/if}
         {#if selected.kind==='product'}<a class="action" href={publicAppHref('shop',{catalog:'merchandise'})}>Επίσημο κατάστημα <MobileIcon name="arrow" size={17}/></a>{/if}
-        {#if selected.website}<a class="action" href={selected.website} target="_blank" rel="noopener noreferrer">Ιστότοπος χορηγού <MobileIcon name="arrow" size={17}/></a>{/if}
+        {#if selected.website}<div class="sponsor-website" data-testid="fan-sponsor-website-in-app"><strong>Ιστότοπος χορηγού</strong><span>{sponsorWebsiteLabel(selected.website)}</span><small>Οι εξωτερικοί ιστότοποι δεν ανοίγουν μέσα από την εφαρμογή.</small></div>{/if}
       </article>
     {:else}
       <h1 id={headingId}>Δημοσίευση</h1>
@@ -195,9 +195,10 @@
       <nav class="social-links" aria-label="Κοινωνικά δίκτυα του συλλόγου">
         {#each preview.socials as group}
           <div><strong>{group.label}</strong>
-            {#each group.links as link}<a href={link.url} rel="noopener noreferrer" target="_blank">{link.platform}</a>{/each}
+            {#each group.links as link}<span class="social-platform">{link.platform}</span>{/each}
           </div>
         {/each}
+        <p class="social-notice" role="status">Οι εξωτερικοί λογαριασμοί δεν ανοίγουν εκτός της εφαρμογής.</p>
       </nav>
     {/if}
   {/if}
@@ -214,7 +215,10 @@
   .reel-teaser strong {font:700 2rem/1 var(--lf-heading);}
 
   .social-links div {display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:.9rem}
-  .social-links a {color:var(--lf-accent);text-transform:capitalize;padding-block:12px}
+  .social-links .social-platform {color:var(--lf-accent);text-transform:capitalize;padding-block:12px}
+  .social-links .social-notice {flex-basis:100%;margin:4px 0;color:var(--lf-muted);font-size:12px}
+  .sponsor-website {display:grid;gap:4px;padding:12px 0;color:var(--lf-muted);font-size:12px}
+  .sponsor-website strong {color:var(--lf-text)}
   .fan-feed { grid-column:1/-1; width:min(100%,48rem); min-width:0; justify-self:center; color:var(--lf-text); }
   .fan-search, .fan-search label, .fan-search a, .feed-tools button { display:flex; align-items:center; gap:8px; }
   .fan-search { padding:8px 0; }

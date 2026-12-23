@@ -125,9 +125,10 @@ test('parent can see only linked child fees and cannot mark them paid from app',
   assert.match(feeMigration,/WHERE payer_identity_id=_identity/);
   assert.match(feeMigration,/finance\.mark_training_fee_from_capture/);
   assert.match(feeMigration,/IF NEW\.status='paid' AND OLD\.status IS DISTINCT FROM NEW\.status/);
-  assert.match(feeParent,/data-testid="parent-fee-click-to-pay"/);
+  assert.match(feeParent,/data-testid="parent-fee-in-app-payment-unavailable"/);
+  assert.doesNotMatch(feeParent,/parent-fee-click-to-pay|href=\{fee\.checkout_url\}|target="_blank"/);
   assert.match(feePublicPolicy,/payablHostedLink/);
-  assert.match(feeParent,/Το άνοιγμα της σελίδας πληρωμής δεν θεωρείται εξόφληση/);
+  assert.match(feeParent,/Η οφειλή θεωρείται εξοφλημένη μόνον όταν επιβεβαιωθεί από την payabl/);
   assert.doesNotMatch(feeParent,/\/api\/payabl\/webhooks|status\s*=\s*'paid'/);
 });
 

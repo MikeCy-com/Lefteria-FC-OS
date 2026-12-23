@@ -133,3 +133,18 @@ export function groupCalendarMatches(items: readonly MobileCalendarItem[], today
   groups.completed.reverse();
   return groups;
 }
+
+/** Present the verified record's venue without opening or resolving external maps. */
+export function calendarLocationView(location:unknown,locationUrl:unknown){
+  const venue=typeof location==='string'?location.trim():'';
+  const provided=locationUrl!==null&&locationUrl!==undefined&&locationUrl!=='';
+  const safe=typeof locationUrl==='string'?safeCalendarLink(locationUrl):null;
+  let valid=false;
+  if(safe){const url=new URL(safe);valid=!url.username&&!url.password;}
+  const state=provided&&!valid?'invalid':valid?(venue?'map_unavailable':'map_only'):venue?'venue_only':'missing';
+  const message=state==='invalid'?(venue?'Ο καταχωρισμένος σύνδεσμος χάρτη δεν είναι έγκυρος.':'Ο σύνδεσμος τοποθεσίας δεν είναι έγκυρος. Επικοινώνησε με τη γραμματεία για την τοποθεσία.'):
+    state==='map_only'?'Δεν υπάρχουν διαθέσιμα στοιχεία τοποθεσίας μέσα στην εφαρμογή. Επικοινώνησε με τη γραμματεία για την τοποθεσία.':
+    state==='map_unavailable'?'Ο χάρτης δεν είναι ακόμη διαθέσιμος μέσα στην εφαρμογή.':
+    state==='missing'?'Δεν έχουν καταχωριστεί στοιχεία τοποθεσίας. Επικοινώνησε με τη γραμματεία για την τοποθεσία.':null;
+  return {venue,state,message};
+}

@@ -210,13 +210,22 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
       const page=await context.newPage();await page.goto(origin+'/app?tab=home');
       await page.getByTestId('fan-reel-open').filter({hasText:reel.title}).click();
       const viewer=page.getByTestId('fan-reels'), first=viewer.getByRole('article',{name:reel.title});
-      await first.getByRole('link',{name:'Προβολή στο YouTube'}).waitFor();
+      const providerPlay=first.getByRole('button',{name:'Αναπαραγωγή εδώ · YouTube'});
+      await providerPlay.waitFor();
+      assert.equal(await first.getByRole('link',{name:/Προβολή στο YouTube/,includeHidden:true}).count(),0,'No external provider fallback link');
+      const viewerUrl=page.url(),viewerPages=context.pages().length;
+      let providerPopups=0;
+      page.on('popup',()=>providerPopups++);
       assert.equal(await viewer.locator('iframe').count(),0);
       assert.equal(providerRequests,0,'The provider must receive no request before an explicit tap');
-      await first.getByRole('button',{name:'Αναπαραγωγή εδώ · YouTube'}).click();
+      await providerPlay.click();
       await first.frameLocator('iframe').locator('title').waitFor({state:'attached'});
       assert.equal(await first.locator('iframe').getAttribute('src'),'https://www.youtube.com/embed/abcdefghijk?autoplay=1&playsinline=1&rel=0');
       assert.equal(providerRequests,1);
+      assert.equal(page.url(),viewerUrl,'Playback keeps the exact in-app Reel route');
+      assert.equal(new URL(page.url()).origin,origin);
+      assert.equal(context.pages().length,viewerPages);
+      assert.equal(providerPopups,0,'Provider playback must not launch a new page');
 
       await first.getByRole('button',{name:'Μου αρέσει'}).click();
       await first.getByRole('button',{name:'Μου αρέσει · 1',pressed:true}).waitFor();
