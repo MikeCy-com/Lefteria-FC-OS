@@ -452,6 +452,68 @@ try{
     assert.notEqual(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio',kind+' cannot focus an assessment option');
     await page.close();
   }
+  // A second device may submit between the minute-refresh unit read and
+  // the assessment read. Reconcile only the exact canonical grade; the
+  // refresh must neither submit nor restore answers or steal focus.
+  for(const [width,kind] of [[390,'matched'],[1440,'matched'],[390,'receipt-pair'],
+    [390,'canonical-pair'],[390,'canonical-version'],[390,'canonical-locale'],
+    [390,'grade-mismatch'],[390,'missing-grade'],[390,'stale-ready'],
+    [390,'missing-completion'],[390,'denied'],[390,'held'],[390,'session-switch'],
+    [390,'hidden'],[390,'session-switch-without-radio']]){
+    const page=await fixture(width,true);
+    const settled={...unit,assessment:grade,clock:{...unit.clock,quiz_ready:false}};
+    if(kind==='session-switch-without-radio'){
+      await start(page);await respond(page,0,ready);await quiz(page).waitFor();
+      await outside(page).focus();
+      await page.clock.fastForward(60000);
+      await waitCall(page,1,{operation:'read'});
+    }else{
+      await beginMinuteRefresh(page);
+    }
+    await respond(page,1,unit);
+    await waitCall(page,2,{operation:'assessment',...target});
+    await outside(page).focus();
+    await respond(page,2,kind==='receipt-pair'?{...assessed,assignment_id:'another-assignment'}:assessed);
+    if(kind==='receipt-pair'){
+      await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+      assert.equal(await page.evaluate(()=>window.fixture.calls.length),3,'Wrong receipt must not trigger another read');
+    }else{
+      await waitCall(page,3,{operation:'read'});
+      assert.equal(await result(page).count(),0,'Receipt alone cannot authorize a grade');
+      assert.equal(await quiz(page).count(),0);
+      if(kind==='hidden')await page.evaluate(()=>{
+        Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      if(kind.startsWith('session-switch'))await page.evaluate(()=>window.fixture.replaceSession());
+      const response=kind==='canonical-pair'?{...settled,assignment_id:'another-assignment'}:
+        kind==='canonical-version'?{...settled,unit_version_id:'another-revision'}:
+        kind==='canonical-locale'?{...settled,locale:'en'}:
+        kind==='grade-mismatch'?{...settled,assessment:{...grade,score:1}}:
+        kind==='missing-grade'?{...settled,assessment:null}:
+        kind==='stale-ready'?{...settled,clock:{...settled.clock,quiz_ready:true}}:
+        kind==='missing-completion'?{...settled,lesson_completed_at:null}:
+        kind==='denied'?null:kind==='held'?{status:'unit_review_required'}:settled;
+      await respond(page,3,response);
+      if(kind==='matched'){
+        await result(page).waitFor();
+        assert.equal(await explanationHeading(page).count(),0,'A read does not create per-question review feedback');
+        assert.equal(await active(page),'Outside journey','Remote submission cannot steal focus');
+      }else if(kind==='hidden'){
+        await page.locator('[data-testid="training-weekly-learning"][aria-busy="false"]').waitFor();
+        assert.equal(await result(page).count(),0,'Hidden page must not restore a delayed grade');
+      }else{
+        await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+        assert.equal(await result(page).count(),0,kind+' cannot render a grade');
+        assert.equal(await openButton(page).count(),0,kind+' cannot reopen the stale assessment');
+      }
+    }
+    assert.equal(await quiz(page).count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.fixture.calls.map(c=>c.request.operation)),
+      kind==='receipt-pair'?['assessment','read','assessment']:['assessment','read','assessment','read']);
+    await page.close();
+  }
+  console.log('Training journey cross-device assessment reconciliation: 15 mounted scenarios passed');
   for(const width of [390,1440]){
     const page=await fixture(width,false,'en');
     await page.evaluate(()=>sessionStorage.setItem('journey-fixture-hold','unit_review_required'));

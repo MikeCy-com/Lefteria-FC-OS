@@ -160,6 +160,8 @@
     let matchingGrade=false;
     let receipt:Extract<TrainingDelivery,{status:'assessed'}>|null=null;
     const prior=unit,oldQuestions=questions,oldAnswers=answers;
+    const assessmentRefreshSession=request.operation==='read'&&oldQuestions.length
+      ?controller.passingGameSession():null;
     const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
     busy=true;error=false;status=null;unavailable=false;
     // Do not display stale content while authorization is being checked.
@@ -219,18 +221,42 @@
         if(request.operation==='release'&&wasClassified)onClassificationApplied();
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
+          if(!assessmentRefreshSession?.isCurrent()){
+            unit=null;reminderPreference=undefined;unavailable=true;return;
+          }
           const assessment={operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id} as const;
           const q=access&&pending?await access.quietDelivery(assessment,pending.signal):await controller.trainingDelivery(assessment);
-          if(!alive||id!==epoch||pageIsHidden())return;
-          if(q===null||radio&&!focusSession?.isCurrent()||
+          if(!live())return;
+          if(q===null||!assessmentRefreshSession.isCurrent()||radio&&!focusSession?.isCurrent()||
             q.status==='ready'&&(q.assignment_id!==result.assignment_id||q.unit_version_id!==result.unit_version_id)){
-            unit=null;unavailable=true;return;
+            unit=null;reminderPreference=undefined;unavailable=true;return;
           }
           if(q.status==='ready'&&JSON.stringify(q.questions)===JSON.stringify(oldQuestions)){
             questions=q.questions;answers=oldAnswers;
             if(radio)focusResult='option';
           }else if(q.status==='ready'){questions=q.questions;}
-          else if(q.status!=='assessed'){unit=null;status=q.status as TrainingHold;}
+          else if(q.status==='assessed'){
+            // Another authorized session may have submitted since the unit read.
+            // A receipt alone never authorizes rendering a grade.
+            unit=null;reminderPreference=undefined;
+            if(q.assignment_id!==result.assignment_id||q.unit_version_id!==result.unit_version_id){
+              unavailable=true;return;
+            }
+            const current=await read();
+            if(!live())return;
+            if(!assessmentRefreshSession.isCurrent()||radio&&!focusSession?.isCurrent()||
+              !current||current.status!=='released'||
+              current.assignment_id!==q.assignment_id||current.unit_version_id!==q.unit_version_id||
+              current.locale!==result.locale||!current.lesson_completed_at||current.clock.quiz_ready||
+              !sameGrade(q,current.assessment)){
+              unavailable=!unstarted;return;
+            }
+            unit=current;reminderPreference=current.quiz_reminders_enabled;
+          }else{
+            unit=null;reminderPreference=undefined;
+            if(q.status==='released')unavailable=true; // Invalid for an assessment operation.
+            else status=q.status;
+          }
         }
       }else if(result.status==='ready'&&prior&&request.operation==='assessment'){
         unit=prior;questions=result.questions;reminderPreference=oldPreference;
