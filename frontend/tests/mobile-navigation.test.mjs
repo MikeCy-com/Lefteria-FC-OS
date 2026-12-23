@@ -26,6 +26,8 @@ test('role and tab labels retain the Greek source navigation contract', () => {
   assert.equal(tabNameFor('squad', 'management'), 'Ρόστερ');
   assert.equal(tabNameFor('squad'), 'Ρόστερ');
   assert.equal(tabNameFor('traininghub', 'player'), 'Training Hub');
+  assert.equal(tabNameFor('financials', 'parent'), 'Οικονομικά');
+  assert.equal(tabNameFor('financials', 'management'), 'Οικονομικά');
   assert.equal(tabNameFor('hub', 'player'), 'Εκπαίδευση παίκτη');
   assert.equal(tabNameFor('hub', 'fan'), 'Εκπαίδευση & συνδρομές');
   assert.equal(tabNameFor('team', 'player'), 'Ομάδα');
