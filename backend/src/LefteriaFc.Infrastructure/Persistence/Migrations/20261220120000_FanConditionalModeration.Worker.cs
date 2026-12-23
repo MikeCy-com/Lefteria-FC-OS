@@ -33,6 +33,17 @@ public sealed partial class FanConditionalModeration
           UPDATE club.fan_content_checks SET state='discarded',checked_at=occurred WHERE id=j.id;
           RETURN NULL;
         END IF;
+        -- Do not return any visual content or already-held post to the
+        -- generic analysis service. A safety hold survives resubmission.
+        IF EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=p.id AND c.error_code='safety_review_required') THEN
+          UPDATE club.fan_content_checks SET state='unavailable',error_code='safety_review_required',checked_at=occurred WHERE id=j.id;
+          RETURN NULL;
+        END IF;
+        IF p.video_id IS NOT NULL OR EXISTS(SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=p.id) THEN
+          UPDATE club.fan_content_checks SET state='unavailable',error_code='analysis_unavailable',
+            checked_at=occurred,reasons=ARRAY[]::text[],coverage=ARRAY[]::text[],details='{}'::jsonb WHERE id=j.id;
+          RETURN NULL;
+        END IF;
         IF NOT club.fan_network_active(p.author_id) OR p.video_id IS NOT NULL AND NOT EXISTS(
           SELECT 1 FROM club.fan_social_video_jobs v JOIN club.fan_social_video_results r ON r.job_id=v.id
             WHERE v.id=p.video_id AND v.post_id=p.id AND v.state='ready') THEN
@@ -103,6 +114,22 @@ public sealed partial class FanConditionalModeration
           UPDATE club.fan_content_checks SET state='discarded',lease_token=NULL,lease_expires_at=NULL,checked_at=occurred WHERE id=j.id;
           RETURN 'discarded';
         END IF;
+        -- A mandatory child-safety signal is not an ordinary review item.
+        -- Retain the protected signal and block subsequent submissions for
+        -- this post until a separate qualified workflow exists.
+        IF 'sexual/minors'=ANY(_reasons) OR EXISTS(SELECT 1 FROM club.fan_content_checks c
+            WHERE c.post_id=p.id AND c.error_code='safety_review_required') THEN
+          UPDATE club.fan_content_checks SET state='unavailable',error_code='safety_review_required',
+            reasons=ARRAY['sexual/minors'],coverage=ARRAY[]::text[],details='{}'::jsonb,checked_at=occurred,
+            lease_token=NULL,lease_expires_at=NULL WHERE id=j.id;
+          RETURN 'unavailable';
+        END IF;
+        IF p.video_id IS NOT NULL OR EXISTS(SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=p.id) THEN
+          UPDATE club.fan_content_checks SET state='unavailable',error_code='analysis_unavailable',
+            reasons=ARRAY[]::text[],coverage=ARRAY[]::text[],details='{}'::jsonb,checked_at=occurred,
+            lease_token=NULL,lease_expires_at=NULL WHERE id=j.id;
+          RETURN 'unavailable';
+        END IF;
         IF j.policy_version<>policy_row.version THEN
           UPDATE club.fan_content_checks SET state='queued',policy_version=policy_row.version,attempts=0,lease_token=NULL,
             lease_expires_at=NULL,available_at=occurred,reasons=ARRAY[]::text[],coverage=ARRAY[]::text[],details='{}'::jsonb,error_code=NULL WHERE id=j.id;
@@ -113,6 +140,7 @@ public sealed partial class FanConditionalModeration
             _details ? 'audio' AND _details->>'audio' NOT IN ('transcribed','silent','not_applicable') OR
             NOT _reasons<@(policy_row.review_categories||ARRAY['word_filter']) OR
             'word_filter'=ANY(_reasons) AND cardinality(policy_row.blocked_terms)=0 OR
+            _coverage IS DISTINCT FROM ARRAY['text'] OR
             _outcome='clean' AND cardinality(_reasons)<>0 OR _outcome='flagged' AND cardinality(_reasons)=0
             THEN RAISE EXCEPTION 'invalid_verdict' USING ERRCODE='22023'; END IF;
           IF EXISTS(SELECT 1 FROM club.fan_community_post_images WHERE post_id=p.id) THEN required:=required||ARRAY['images']; END IF;

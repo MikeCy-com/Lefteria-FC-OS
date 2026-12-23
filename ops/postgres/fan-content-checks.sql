@@ -20,6 +20,7 @@ DECLARE
   expires timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
   token text:=repeat('1',64); manager_token text:=repeat('2',64);
   post uuid:=gen_random_uuid(); old_post uuid:=gen_random_uuid(); video_post uuid:=gen_random_uuid();
+  media_post uuid:=gen_random_uuid(); safety_post uuid:=gen_random_uuid();
   job uuid:=gen_random_uuid(); ready_job uuid:=gen_random_uuid(); cancel_job uuid:=gen_random_uuid();
   comment uuid:=gen_random_uuid(); answer uuid:=gen_random_uuid(); result jsonb; page jsonb; content_job jsonb; policy_version integer; lease_row record;
   jpeg bytea:=decode('ffd8ffd9','hex'); source bytea:=decode('1a45dfa300000000','hex');
@@ -71,7 +72,7 @@ BEGIN
 
   -- The only human queue contains a positive assessment, never all submissions.
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',post,0,'Ωραία προπόνηση #ΛΕΥΤΕΡΙΑ',NULL,NULL,NULL,NULL,NULL,NULL);
-  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'image_set',post,1,NULL,NULL,1,jpeg,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',post,1,'Ωραία προπόνηση #ΛΕΥΤΕΡΙΑ',NULL,NULL,NULL,NULL,NULL,NULL);
   result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   IF result->>'state'<>'checking' OR result->'moderation'->>'status'<>'queued' OR club.fan_social_visible(b,post)
     THEN RAISE EXCEPTION 'unassessed content escaped or became human pending'; END IF;
@@ -79,15 +80,16 @@ BEGIN
     RAISE EXCEPTION 'admin approved unassessed content'; EXCEPTION WHEN serialization_failure THEN NULL; END;
   SET LOCAL ROLE ci_fan_content_worker;
   content_job:=club.claim_fan_content_check();
-  IF content_job->>'post_id' IS DISTINCT FROM post::text OR jsonb_array_length(content_job->'images')<>1
-    THEN RAISE EXCEPTION 'worker missed exact post or attached image'; END IF;
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,gen_random_uuid(),'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  IF content_job->>'post_id' IS DISTINCT FROM post::text OR jsonb_array_length(content_job->'images')<>0
+    OR content_job->'video' IS DISTINCT FROM 'null'::jsonb
+    THEN RAISE EXCEPTION 'worker missed exact text post or returned media'; END IF;
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,gen_random_uuid(),'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'discarded' THEN RAISE EXCEPTION 'wrong worker lease accepted'; END IF;
-  BEGIN PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
+  BEGIN PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY[]::text[],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
-    RAISE EXCEPTION 'caption-only assessment approved attached images'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+    RAISE EXCEPTION 'assessment without text coverage published'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'clean' THEN RAISE EXCEPTION 'clean assessment not committed'; END IF;
   RESET ROLE;
@@ -126,7 +128,7 @@ BEGIN
   -- Real semantic flags need no literal match. No configured key/provider failure counts as clean.
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,6,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'flagged',ARRAY['sexual'],ARRAY['images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'flagged',ARRAY['sexual'],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1"}');
   IF status<>'flagged' OR (SELECT publication_state FROM club.fan_community_posts WHERE id=post)<>'pending'
     THEN RAISE EXCEPTION 'semantic flag did not enter review'; END IF;
@@ -144,58 +146,106 @@ BEGIN
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,8,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
   result:=club.fan_content_policy(token,'write',policy_version+1,ARRAY['νέος κανόνας'],ARRAY['sexual/minors','sexual']);
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'retry' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'obsolete policy published'; END IF;
   content_job:=club.claim_fan_content_check();
   IF (content_job->>'policy_version')::integer<>policy_version+2 THEN RAISE EXCEPTION 'policy retry used old rules'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',post,9,'Changed during analysis',NULL,NULL,NULL,NULL,NULL,NULL);
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'discarded' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'stale revision published'; END IF;
 
-  -- Media identity is independently bound, even if a trusted fixture changes bytes without a revision.
+  -- Text identity is independently bound, even if a trusted fixture changes bytes without a revision.
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,10,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
-  UPDATE club.fan_community_post_images SET sanitized_jpeg=decode('ffd800ffd9','hex') WHERE post_id=post;
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  UPDATE club.fan_community_posts SET body='Changed trusted fixture bytes' WHERE id=post;
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
-  IF status<>'discarded' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'changed media snapshot published'; END IF;
+  IF status<>'discarded' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'changed content snapshot published'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,11,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,12,NULL,'private',NULL,NULL,NULL,NULL,NULL);
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'discarded' OR (SELECT audience||'/'||publication_state FROM club.fan_community_posts WHERE id=post)<>'private/draft'
     THEN RAISE EXCEPTION 'withdrawn intent resurrected'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,13,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
   UPDATE club.fan_network_members SET state='suspended' WHERE identity_id=a;
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'discarded' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'ineligible author published'; END IF;
   UPDATE club.fan_network_members SET state='listed' WHERE identity_id=a;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,14,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'delete',post,15,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
   IF status<>'discarded' OR club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'deleted post resurrected'; END IF;
 
-  -- The video thumbnail or sampled frames alone cannot attest to the audio track.
+  -- The restricted rollout must never claim or publish new visual media.
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',media_post,0,'Synthetic photo fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'image_set',media_post,1,NULL,NULL,1,jpeg,NULL,NULL,NULL);
+  result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',media_post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  IF result->>'state'<>'checking' OR result->'moderation'->>'status'<>'unavailable'
+    OR club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,media_post)
+    THEN RAISE EXCEPTION 'visual media escaped the private hold'; END IF;
+  UPDATE club.fan_content_checks SET state='queued',error_code=NULL WHERE post_id=media_post AND post_revision=3;
+  IF club.claim_fan_content_check() IS NOT NULL OR
+    (SELECT state FROM club.fan_content_checks WHERE post_id=media_post AND post_revision=3)<>'unavailable'
+    THEN RAISE EXCEPTION 'unexpected queued image was returned to worker'; END IF;
+  -- Privileged, rolled-back lease fixture exercises the independent completion guard.
+  UPDATE club.fan_content_checks SET state='processing',lease_token=gen_random_uuid(),
+    lease_expires_at=clock_timestamp()+interval '1 minute',source_sha256=club.fan_content_snapshot(media_post)
+    WHERE post_id=media_post AND post_revision=3;
+  SELECT id,lease_token INTO lease_row FROM club.fan_content_checks WHERE post_id=media_post AND post_revision=3;
+  status:=club.finish_fan_content_check(lease_row.id,lease_row.lease_token,'clean',ARRAY[]::text[],ARRAY['text','images'],NULL,
+    '{"profile":"fan-content-v1","audio":"not_applicable"}');
+  IF status<>'unavailable' OR club.fan_social_visible(b,media_post)
+    THEN RAISE EXCEPTION 'forged clean visual verdict published'; END IF;
+  UPDATE club.fan_content_checks SET state='flagged',reasons=ARRAY['sexual'],coverage=ARRAY['text'],error_code=NULL WHERE post_id=media_post AND post_revision=3;
+  UPDATE club.fan_community_posts SET publication_state='pending' WHERE id=media_post;
+  BEGIN PERFORM club.fan_social_moderate(token,'post_review',media_post,3,NULL,true,NULL,NULL);
+    RAISE EXCEPTION 'ordinary moderator approved held visual media'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  UPDATE club.fan_community_posts SET publication_state='checking' WHERE id=media_post;
+  UPDATE club.fan_content_checks SET state='unavailable',reasons=ARRAY[]::text[],error_code='analysis_unavailable' WHERE post_id=media_post AND post_revision=3;
+
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',video_post,0,'Video fixture',NULL,NULL,NULL,NULL,NULL,NULL);
   PERFORM club.enqueue_fan_video(sa,1,a,pa,'fan',expires,video_post,1,ready_job,'video/mp4',source);
   SELECT * INTO lease_row FROM club.claim_fan_video();
   PERFORM club.finish_fan_video(ready_job,lease_row.lease,'ready',mp4,jpeg,1000,640,360);
-  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',video_post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',video_post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  IF result->>'state'<>'checking' OR result->'moderation'->>'status'<>'unavailable'
+    OR club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,video_post)
+    OR club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'content') IS NOT NULL
+    THEN RAISE EXCEPTION 'processed video escaped the private hold'; END IF;
+  UPDATE club.fan_content_checks SET state='processing',lease_token=gen_random_uuid(),
+    lease_expires_at=clock_timestamp()+interval '1 minute',source_sha256=club.fan_content_snapshot(video_post)
+    WHERE post_id=video_post AND post_revision=3;
+  SELECT id,lease_token INTO lease_row FROM club.fan_content_checks WHERE post_id=video_post AND post_revision=3;
+  status:=club.finish_fan_content_check(lease_row.id,lease_row.lease_token,'clean',ARRAY[]::text[],ARRAY['text','video_frames','video_audio'],NULL,
+    '{"profile":"fan-content-v1","audio":"silent","video_frame_count":2,"video_sample_interval_ms":1000,"sample_timestamps_ms":[0,967]}');
+  IF status<>'unavailable' OR club.fan_social_visible(b,video_post)
+    THEN RAISE EXCEPTION 'forged complete video verdict published'; END IF;
+
+  -- Only a synthetic category token is used, never actual harmful content.
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',safety_post,0,'Synthetic mandatory-signal fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',safety_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   content_job:=club.claim_fan_content_check();
-  IF content_job->'video'->>'id' IS DISTINCT FROM ready_job::text THEN RAISE EXCEPTION 'processed video absent from analysis snapshot'; END IF;
-  BEGIN PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','video_frames'],NULL,
-    '{"profile":"fan-content-v1","audio":"silent","video_frame_count":2,"video_sample_interval_ms":1000,"sample_timestamps_ms":[0,967]}');
-    RAISE EXCEPTION 'video without audio assessment published'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text','video_frames','video_audio'],NULL,
-    '{"profile":"fan-content-v1","audio":"silent","video_frame_count":2,"video_sample_interval_ms":1000,"sample_timestamps_ms":[0,967]}');
-  IF status<>'clean' OR club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'content') IS DISTINCT FROM mp4
-    THEN RAISE EXCEPTION 'checked processed video not published'; END IF;
+  status:=club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+    '{"profile":"fan-content-v1"}');
+  IF status<>'unavailable' OR club.fan_social_visible(b,safety_post)
+    OR (SELECT publication_state FROM club.fan_community_posts WHERE id=safety_post)<>'checking'
+    OR NOT EXISTS(SELECT 1 FROM club.fan_content_checks WHERE post_id=safety_post AND error_code='safety_review_required')
+    THEN RAISE EXCEPTION 'mandatory child-safety signal entered ordinary approval'; END IF;
+  result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',safety_post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  IF result->'moderation'->>'status'<>'unavailable' OR result->'moderation'->'reason_codes'->>0<>'safety_review_required'
+    OR club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,safety_post)
+    THEN RAISE EXCEPTION 'repeat submission cleared safety hold'; END IF;
+  UPDATE club.fan_content_checks SET state='flagged',reasons=ARRAY['sexual'],coverage=ARRAY['text'],error_code=NULL WHERE post_id=safety_post AND post_revision=3;
+  UPDATE club.fan_community_posts SET publication_state='pending' WHERE id=safety_post;
+  BEGIN PERFORM club.fan_social_moderate(token,'post_review',safety_post,3,NULL,true,NULL,NULL);
+    RAISE EXCEPTION 'ordinary approval cleared earlier mandatory safety signal'; EXCEPTION WHEN serialization_failure THEN NULL; END;
 END $checks$;
 ROLLBACK;

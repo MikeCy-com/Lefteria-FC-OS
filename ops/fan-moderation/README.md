@@ -1,17 +1,11 @@
 # Fan content moderation worker
 
-This opt-in worker checks a submitted fan-post revision against its recorded
-policy. It performs actual OpenAI text and image moderation, plus normalized
-literal rules. For a processed video it checks sampled frames and the transcript
-of its complete audio track. It does not publish directly: the database compares
-the lease, post revision, policy version, content snapshot, audience, author and
-media state before accepting a result.
+This opt-in worker initially accepts text-only submitted fan-post revisions. The database and worker independently hold all new photo/video publication private before any generic provider request. A mandatory child-safety signal is retained by the database outside ordinary approval; resubmission of that post cannot clear it. A literal match still requires the mandatory semantic text check. The image/video analyzer below is retained for isolated synthetic codec and adapter tests only. It is not a qualified visual safety workflow or production publication capability. The database verifies the lease, revision, policy, content snapshot, audience and author before committing text results.
 
 This directory is independent of the existing fan video upload/transcode worker.
-Only processed MP4 output and sanitized attached JPEGs are admitted. The existing
-uploads, private media access and manual review operations remain authoritative.
+The existing upload/transcode, private-media and historical published-media visibility rules remain authoritative. New visual submissions are not admitted to this worker.
 
-## The `fan-content-v1` check profile
+## The `fan-content-v1` analyzer profile (visual stages are isolated-test only)
 
 | Input | Check | Stored evidence |
 | --- | --- | --- |
@@ -46,7 +40,7 @@ regular expressions are performed. Original display content is preserved.
 
 ## Provider contract
 
-Only these fixed HTTPS endpoints are called; no configured URLs, redirects,
+Only the fixed text moderation endpoint is used by production run_once in the restricted rollout. The following lists the retained adapter capabilities; visual/transcription calls occur only with synthetic test transports. No configured URLs, redirects,
 cookies, proxy environment or remote media-fetch URLs are used:
 
 - `https://api.openai.com/v1/moderations`, model `omni-moderation-latest`, explicit
@@ -88,15 +82,13 @@ SELECT club.finish_fan_content_check(
 );
 ```
 
-A claim contains IDs/revisions, caption, the policy's literal terms/categories,
-all sanitized JPEGs, and an optional processed MP4 with expected duration.
+A production claim contains IDs/revisions, caption and the policy's literal terms/categories; its images array is empty and video is null. Unexpected visual claims fail closed before any provider or codec call.
 Completion has seven arguments. `details` uses profile `fan-content-v1`, optional
 `audio`, `video_sample_interval_ms`, `video_frame_count`, and
 `sample_timestamps_ms`. Partial checks never receive complete coverage labels.
 
-- `clean`: every applicable stage completed with no configured positive signal.
-- `flagged`: a configured literal rule or moderation category produced an actual
-  positive signal. Work can stop early; the metadata records only performed work.
+- `clean`: the required text assessment completed with no configured positive signal.
+- `flagged`: a required text assessment plus applicable literal checks produced a positive signal. SQL may return unavailable instead for mandatory child-safety signals, preserving the hold.
 - `retry`: transient provider/network/timeout failure. SQL bounds attempts and
   schedules retry; there are no hidden provider retries inside one job.
 - `unavailable`: disabled/misconfigured provider, rejected provider request,
@@ -190,7 +182,6 @@ provider availability require separately authorized environment validation.
 
 Stop the timer to pause processing; stored jobs/history remain intact. Missing
 or failed checks stay unavailable or retryable and cannot publish. Do not edit
-job rows to clear an unavailable check. After resolving configuration or media
-issues, use the application's authorized resubmission flow. For abandoned
+job rows to clear an unavailable check. After resolving ordinary text configuration failures, use the application's authorized resubmission flow. Visual and mandatory safety holds are not ordinary retries and cannot be cleared by admin approval or repeated submission. Qualified safety handling and actual rollout remain separately gated. For abandoned
 scratch, confirm the named decoder has stopped before an operator removes that
 job directory; do not blindly clear it while the container may still be alive.

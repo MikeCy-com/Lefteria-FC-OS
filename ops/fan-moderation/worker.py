@@ -329,7 +329,7 @@ class Database:
                f"{array(decision.reasons)},{array(decision.coverage)},{error},{details});")
         state = self.query(sql)
         # A concurrent policy edit may requeue any otherwise valid completion.
-        allowed = {decision.outcome, "retry", "discarded"}
+        allowed = {decision.outcome, "retry", "discarded", "unavailable"}
         if decision.outcome == "retry":
             allowed.add("unavailable")
         if state not in allowed:
@@ -343,7 +343,24 @@ def run_once(database, provider, codec, scratch):
         return "idle"
     # Malformed claims never supply identities to a fabricated completion call.
     job = claim_payload(value)
-    decision = analyze(job, provider, codec, scratch)
+    # The visual analyzer above remains available to isolated synthetic
+    # codec tests only. Never send new visual media to a generic provider.
+    details = {"profile": PROFILE, "audio": "not_applicable"}
+    if job.images or job.video is not None or not job.body.strip():
+        decision = Decision("unavailable", (), (), "analysis_unavailable", details)
+    else:
+        try:
+            # Even a local literal match must complete the mandatory text
+            # safety check before it may enter ordinary human approval.
+            provider.require_enabled()
+            reasons = set(provider.moderate(job.body, (), job.review_categories | {"sexual/minors"}))
+            if word_match(job.body, job.blocked_terms):
+                reasons.add("word_filter")
+            decision = Decision("flagged" if reasons else "clean", tuple(sorted(reasons)), ("text",), None, details)
+        except AnalysisError as error:
+            decision = Decision("retry" if error.retry else "unavailable", (), (), error.code, details)
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            decision = Decision("unavailable", (), (), "analysis_unavailable", details)
     # Keep completion outside analysis recovery. A lost commit receipt must not
     # cause a second outcome or repeat an external request on the same lease.
     return database.finish(job, decision)

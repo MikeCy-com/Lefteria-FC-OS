@@ -61,15 +61,19 @@ BEGIN
     OR club.fan_social_media(sb,1,b,pb,'fan',expires,post,1,NULL,'image') IS NOT NULL
     THEN RAISE EXCEPTION 'private post or photo escaped'; END IF;
   result:=club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,2,NULL,'public',NULL,NULL,NULL,NULL,NULL);
-  IF result->>'state'<>'checking' THEN RAISE EXCEPTION 'submission bypassed automatic checking'; END IF;
-  content_job:=club.claim_fan_content_check();
-  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
-    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
+  IF result->>'state'<>'checking' OR result->'moderation'->>'status'<>'unavailable'
+    OR club.claim_fan_content_check() IS NOT NULL THEN RAISE EXCEPTION 'new image did not remain held'; END IF;
   IF club.fan_social_posts(sb,1,b,pb,'fan',expires,'read',post,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL) IS NOT NULL
-    THEN RAISE EXCEPTION 'pending post escaped'; END IF;
+    THEN RAISE EXCEPTION 'held post escaped'; END IF;
   BEGIN PERFORM club.fan_social_moderate(manager_token,'post_review',post,3,NULL,true,NULL,NULL);
     RAISE EXCEPTION 'manager approved fan post'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  result:=club.fan_social_moderate(token,'post_review',post,3,NULL,true,NULL,NULL);
+  BEGIN PERFORM club.fan_social_moderate(token,'post_review',post,3,NULL,true,NULL,NULL);
+    RAISE EXCEPTION 'ordinary moderator approved held media'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  -- Privileged, rolled-back historical-media fixture. Retain the existing
+  -- audience/media visibility tests without claiming new media clearance.
+  UPDATE club.fan_community_posts SET publication_state='published',revision=revision+1,
+    published_revision=revision+1,published_at=clock_timestamp() WHERE id=post;
+  result:=club.fan_social_post_view((SELECT p FROM club.fan_community_posts p WHERE p.id=post),NULL);
   IF result->>'state'<>'published' OR result->'own' IS DISTINCT FROM 'false'::jsonb OR result->>'revision'<>'4'
     THEN RAISE EXCEPTION 'moderation result or owner boolean invalid'; END IF;
   BEGIN PERFORM club.fan_social_moderate(token,'post_review',post,3,NULL,false,NULL,NULL);
@@ -92,10 +96,13 @@ BEGIN
   IF club.fan_social_media(sb,1,b,pb,'fan',expires,post,1,NULL,'image') IS NOT NULL
     THEN RAISE EXCEPTION 'edit failed to revoke old publication'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,5,NULL,'followers',NULL,NULL,NULL,NULL,NULL);
-  content_job:=club.claim_fan_content_check();
-  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
-    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
-  PERFORM club.fan_social_moderate(token,'post_review',post,6,NULL,true,NULL,NULL);
+  IF club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,post)
+    OR (SELECT state FROM club.fan_content_checks WHERE post_id=post AND post_revision=6)<>'unavailable'
+    THEN RAISE EXCEPTION 'new media revision escaped hold'; END IF;
+  -- Existing published media visibility is exercised by a disposable
+  -- historical fixture, not by bypassing a production publication API.
+  UPDATE club.fan_community_posts SET publication_state='published',revision=revision+1,
+    published_revision=revision+1,published_at=clock_timestamp() WHERE id=post;
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'non-follower received followers post'; END IF;
   PERFORM club.fan_network_relation(sb,1,b,pb,'fan',expires,'follow',ma);
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'pending follow received followers post'; END IF;
@@ -105,10 +112,13 @@ BEGIN
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'unreviewed viewer retained protected audience'; END IF;
   UPDATE club.fan_community_profiles SET revision=1 WHERE identity_id=b;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',post,7,NULL,'friends',NULL,NULL,NULL,NULL,NULL);
-  content_job:=club.claim_fan_content_check();
-  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
-    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
-  PERFORM club.fan_social_moderate(token,'post_review',post,8,NULL,true,NULL,NULL);
+  IF club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,post)
+    OR (SELECT state FROM club.fan_content_checks WHERE post_id=post AND post_revision=8)<>'unavailable'
+    THEN RAISE EXCEPTION 'new media revision escaped hold'; END IF;
+  -- Existing published media visibility is exercised by a disposable
+  -- historical fixture, not by bypassing a production publication API.
+  UPDATE club.fan_community_posts SET publication_state='published',revision=revision+1,
+    published_revision=revision+1,published_at=clock_timestamp() WHERE id=post;
   IF club.fan_social_visible(b,post) THEN RAISE EXCEPTION 'one-way follow counted as friend'; END IF;
   PERFORM club.fan_network_relation(sa,1,a,pa,'fan',expires,'follow',mb);
   PERFORM club.fan_network_relation(sb,1,b,pb,'fan',expires,'accept',ma);
@@ -208,10 +218,13 @@ BEGIN
   IF status<>'ready' OR EXISTS(SELECT 1 FROM club.fan_social_video_sources WHERE job_id=ready_job)
     THEN RAISE EXCEPTION 'processed output missing or source retained'; END IF;
   PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',video_post,3,NULL,'public',NULL,NULL,NULL,NULL,NULL);
-  content_job:=club.claim_fan_content_check();
-  PERFORM club.finish_fan_content_check((content_job->>'job_id')::uuid,(content_job->>'lease')::uuid,
-    'flagged',ARRAY['sexual'],ARRAY['text'],NULL,'{"profile":"fan-content-v1"}'::jsonb);
-  PERFORM club.fan_social_moderate(token,'post_review',video_post,4,NULL,true,NULL,NULL);
+  IF club.claim_fan_content_check() IS NOT NULL OR club.fan_social_visible(b,video_post)
+    OR (SELECT state FROM club.fan_content_checks WHERE post_id=video_post AND post_revision=4)<>'unavailable'
+    THEN RAISE EXCEPTION 'new media revision escaped hold'; END IF;
+  -- Existing published media visibility is exercised by a disposable
+  -- historical fixture, not by bypassing a production publication API.
+  UPDATE club.fan_community_posts SET publication_state='published',revision=revision+1,
+    published_revision=revision+1,published_at=clock_timestamp() WHERE id=video_post;
   IF club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'content') IS DISTINCT FROM mp4
     OR club.fan_social_media(sb,1,b,pb,'fan',expires,video_post,NULL,ready_job,'thumbnail') IS DISTINCT FROM jpeg
     THEN RAISE EXCEPTION 'approved processed media unavailable'; END IF;

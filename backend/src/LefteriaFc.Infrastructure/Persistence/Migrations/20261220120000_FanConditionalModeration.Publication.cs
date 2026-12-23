@@ -31,8 +31,16 @@ public sealed partial class FanConditionalModeration
         before:='published_revision=NULL,published_at=NULL,revision=revision+1,changed_at=occurred WHERE id=_post RETURNING * INTO post_row;';
         after:=before||$insert$
           IF _audience<>'private' THEN
-            INSERT INTO club.fan_content_checks(post_id,post_revision,policy_version)
-              SELECT _post,post_row.revision,version FROM club.fan_content_policy_settings WHERE id;
+            INSERT INTO club.fan_content_checks(post_id,post_revision,policy_version,state,error_code)
+              SELECT _post,post_row.revision,version,
+                CASE WHEN hold.safety OR hold.media THEN 'unavailable' ELSE 'queued' END,
+                CASE WHEN hold.safety THEN 'safety_review_required' WHEN hold.media THEN 'analysis_unavailable' END
+              FROM club.fan_content_policy_settings
+              CROSS JOIN LATERAL (SELECT post_row.video_id IS NOT NULL OR EXISTS(
+                SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=_post) AS media,
+                EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=_post
+                  AND c.error_code='safety_review_required') AS safety) hold
+              WHERE id;
           END IF;
         $insert$;
         IF strpos(definition,before)=0 THEN RAISE EXCEPTION 'conditional_publication_queue_anchor_missing'; END IF;
@@ -61,8 +69,12 @@ public sealed partial class FanConditionalModeration
         definition:=replace(definition,before,after);
         before:='IF _approve THEN';
         after:=before||$insert$
-          IF NOT EXISTS(SELECT 1 FROM club.fan_content_checks c
-            WHERE c.post_id=_post AND c.post_revision=_version AND c.state='flagged' AND cardinality(c.reasons)>0)
+          IF post_row.video_id IS NOT NULL OR EXISTS(
+              SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=_post)
+            OR EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=_post AND c.error_code='safety_review_required')
+            OR NOT EXISTS(SELECT 1 FROM club.fan_content_checks c
+              WHERE c.post_id=_post AND c.post_revision=_version AND c.state='flagged'
+                AND cardinality(c.reasons)>0 AND c.coverage=ARRAY['text'] AND NOT 'sexual/minors'=ANY(c.reasons))
             THEN RAISE EXCEPTION 'flagged_revision_required' USING ERRCODE='40001'; END IF;
         $insert$;
         IF strpos(definition,before)=0 THEN RAISE EXCEPTION 'conditional_review_flag_anchor_missing'; END IF;

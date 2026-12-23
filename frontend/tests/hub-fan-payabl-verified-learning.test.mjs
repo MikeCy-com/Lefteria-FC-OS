@@ -121,8 +121,9 @@ test('mobile token role and identity changes reject old fan subscription results
  assert.match(mobile,/async getFanHubNextLesson/);
  assert.match(mobile,/async completeFanHubLesson/);
  assert.match(mobile,/state\.user\?\.id!==identity/);
- assert.match(ui,/consent/);
- assert.match(ui,/controller\.startFanHubCheckout/);
+ assert.doesNotMatch(ui,/consent|controller\.startFanHubCheckout|window\.location\.(?:assign|replace)|href=\{status\.checkout_url\}/);
+ assert.match(ui,/data-testid="fan-in-app-checkout-unavailable"/);
+ assert.match(ui,/data-testid="fan-in-app-payment-pending"/);
  assert.match(ui,/controller\.getFanHubNextLesson/);
  assert.match(app,/<MobileFanPayablHub \{controller\}/);
 });

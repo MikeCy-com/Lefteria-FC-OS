@@ -98,7 +98,13 @@ class WorkerChecks(unittest.TestCase):
         database = FakeDatabase(value if value is not None else claim())
         client = provider.Provider(enabled, KEY, transport)
         with tempfile.TemporaryDirectory() as temp:
-            result = worker.run_once(database, client, codec, Path(temp))
+            job = policy.claim_payload(database.value)
+            # Exercise the retained visual analyzer with synthetic fixtures
+            # only; production run_once has a separate fail-closed boundary.
+            if job.images or job.video is not None:
+                result = database.finish(job, worker.analyze(job, client, codec, Path(temp)))
+            else:
+                result = worker.run_once(database, client, codec, Path(temp))
             self.assertEqual(list(Path(temp).iterdir()), [])
         return result, database.finishes[0][1], codec, transport
 
@@ -146,6 +152,28 @@ class WorkerChecks(unittest.TestCase):
                 self.assertEqual(state, "unavailable")
                 self.assertEqual(decision.error, "media_invalid")
 
+    def test_production_worker_holds_media_without_provider_or_codec_calls(self):
+        for value in (claim(images=[JPEG]), claim(video=True), claim(video=True, images=[JPEG]),
+                      claim(images=[JPEG], body="Blocked phrase", terms=["blocked phrase"])):
+            with self.subTest(video=bool(value["video"]), images=len(value["images"])):
+                database = FakeDatabase(value)
+                codec, transport = FakeCodec(), FakeProviderTransport()
+                with tempfile.TemporaryDirectory() as temp:
+                    state = worker.run_once(database, provider.Provider(True, KEY, transport), codec, Path(temp))
+                    self.assertEqual(list(Path(temp).iterdir()), [])
+                self.assertEqual(state, "unavailable")
+                self.assertEqual(database.finishes[0][1].error, "analysis_unavailable")
+                self.assertFalse(codec.calls)
+                self.assertFalse(transport.calls)
+
+    def test_production_worker_preserves_mandatory_signal_for_server_hold(self):
+        database = FakeDatabase(claim(body="Synthetic signal", terms=["Synthetic"]))
+        def positive(path, body, content_type, timeout):
+            return moderation("text", {"sexual/minors"})
+        self.assertEqual(worker.run_once(database, provider.Provider(True, KEY, positive), None, None), "flagged")
+        self.assertIn("sexual/minors", database.finishes[0][1].reasons)
+        self.assertEqual(database.finishes[0][1].coverage, ("text",))
+
     def test_text_clean_after_real_adapter_response(self):
         state, decision, codec, transport = self.run_job()
         self.assertEqual(state, "clean")
@@ -154,13 +182,18 @@ class WorkerChecks(unittest.TestCase):
         self.assertEqual(codec.calls, [])
         self.assertEqual(len(transport.calls), 1)
 
-    def test_local_rule_flags_without_provider_and_does_not_change_original(self):
+    def test_local_rule_requires_mandatory_text_check_and_does_not_change_original(self):
         value = claim(body="ΜΕΓΆΛΗ ΝΊΚΗ", terms=["μεγαλη νικη"])
         state, decision, _, transport = self.run_job(value, enabled=False)
+        self.assertEqual(state, "unavailable")
+        self.assertEqual(decision.error, "provider_unavailable")
+        self.assertFalse(transport.calls)
+        state, decision, _, transport = self.run_job(value)
         self.assertEqual(state, "flagged")
         self.assertEqual(decision.reasons, ("word_filter",))
+        self.assertEqual(decision.coverage, ("text",))
         self.assertEqual(value["body"], "ΜΕΓΆΛΗ ΝΊΚΗ")
-        self.assertFalse(transport.calls)
+        self.assertEqual(len(transport.calls), 1)
 
     def test_all_attached_images_checked_mixed_flags_hold(self):
         state, decision, _, transport = self.run_job(claim(images=[JPEG, b"\xff\xd8flagged\xff\xd9"]))
@@ -294,7 +327,7 @@ class WorkerChecks(unittest.TestCase):
             raise worker.CleanupUnconfirmed("unconfirmed")
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(worker.CleanupUnconfirmed):
-                worker.run_once(database, provider.Provider(True, KEY, FakeProviderTransport()), broken, Path(temp))
+                worker.analyze(policy.claim_payload(database.value), provider.Provider(True, KEY, FakeProviderTransport()), broken, Path(temp))
             self.assertEqual(len(list(Path(temp).iterdir())), 1)
         self.assertFalse(database.finishes)
 

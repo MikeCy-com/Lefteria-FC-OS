@@ -66,27 +66,22 @@ internal sealed partial class IdentityHttpChecks
         Status(await reader.GetAsync(path + "/images/1"), 404);
         saved = await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "public", expected_version = 2 }), 200);
         Check.Equal("checking", saved.GetProperty("state").GetString(), "Publication bypassed automatic checking.");
-        Check.Equal("queued", saved.GetProperty("moderation").GetProperty("status").GetString(), "Automatic assessment was not queued.");
+        Check.Equal("unavailable", saved.GetProperty("moderation").GetProperty("status").GetString(), "Visual media must remain held.");
         await ExpectAsync(await reader.GetAsync(path), 404);
         await ExpectAsync(await owner.GetAsync("/api/mobile/fan-community/posts/" + id), 404);
         await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "public", expected_version = 2 }), 409);
-        async Task FixturePublish()
+        async Task FixtureHistoricalMedia()
         {
             await using var db = database.CreateContext();
-            // Fake semantic provider verdict, real queue/lease/finish authority. No provider is contacted.
-            var raw = await db.Database.SqlQueryRaw<string>("SELECT coalesce(club.claim_fan_content_check()::text,'null') AS \"Value\"").SingleAsync();
-            using var claim = JsonDocument.Parse(raw);
-            var row = claim.RootElement;
-            Check.Equal(id, row.GetProperty("post_id").GetGuid(), "Moderation claim was not this submitted fixture.");
-            var contentJob = row.GetProperty("job_id").GetGuid(); var lease = row.GetProperty("lease").GetGuid();
-            var videoAttached = row.GetProperty("video").ValueKind != JsonValueKind.Null;
-            var coverage = videoAttached ? new[] { "text", "images", "video_frames", "video_audio" } : new[] { "text", "images" };
-            var detail = videoAttached ? "{\"profile\":\"fan-content-v1\",\"audio\":\"silent\",\"video_frame_count\":2,\"video_sample_interval_ms\":1000,\"sample_timestamps_ms\":[0,967]}" :
-                "{\"profile\":\"fan-content-v1\",\"audio\":\"not_applicable\"}";
-            var result = await db.Database.SqlQuery<string>($"SELECT club.finish_fan_content_check({contentJob},{lease},'clean',ARRAY[]::text[],{coverage},NULL,{detail}::jsonb) AS \"Value\"").SingleAsync();
-            Check.Equal("clean", result, "A clean checked revision did not publish automatically.");
+            var held = await ExpectAsync(await owner.GetAsync(path), 200);
+            Check.Equal("checking", held.GetProperty("state").GetString(), "New visual media left its private hold.");
+            Check.Equal("unavailable", held.GetProperty("moderation").GetProperty("status").GetString(), "Visual media entered the provider queue.");
+            await ExpectAsync(await reader.GetAsync(path), 404);
+            // Privileged disposable historical fixture only. Retain the existing
+            // published-media authorization, Range and withdrawal coverage.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.fan_community_posts SET publication_state='published',published_revision=revision,published_at=clock_timestamp() WHERE id={id}");
         }
-        await FixturePublish();
+        await FixtureHistoricalMedia();
         var shared = await ExpectAsync(await reader.GetAsync(path), 200);
         Check.Equal(JsonValueKind.Null, shared.GetProperty("moderation").ValueKind, "Reader received the author's assessment details.");
         Check.True(!shared.GetProperty("own").GetBoolean(), "Second reader became owner.");
@@ -118,7 +113,7 @@ internal sealed partial class IdentityHttpChecks
         await ExpectAsync(await reader.PostAsJsonAsync(root + "/targets/fan/" + a.Member + "/relationships", new { action = "follow" }), 200);
         await ExpectAsync(await owner.PostAsJsonAsync("/api/mobile/fan-community/network/members/" + b.Member + "/relationships", new { action = "accept" }), 200);
         saved = await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "followers", expected_version = 3 }), 200);
-        await FixturePublish();
+        await FixtureHistoricalMedia();
         await ExpectAsync(await reader.GetAsync(path), 200);
         await ExpectAsync(await child.GetAsync(path), 404);
         await using (var db = database.CreateContext())
@@ -185,7 +180,7 @@ internal sealed partial class IdentityHttpChecks
         }
         await Range(owner, 206); await Range(reader, 404);
         await ExpectAsync(await owner.PostAsJsonAsync(path + "/publication", new { audience = "public", expected_version = 7 }), 200);
-        await FixturePublish();
+        await FixtureHistoricalMedia();
         await Range(reader, 206);
         using (var thumbnail = await reader.GetAsync(videoPath + "/thumbnail")) {
             Check.Equal(HttpStatusCode.OK, thumbnail.StatusCode, "Approved thumbnail unavailable.");
@@ -202,6 +197,27 @@ internal sealed partial class IdentityHttpChecks
             var outputs = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM club.fan_social_video_results WHERE job_id={video}").SingleAsync();
             Check.Equal(0, outputs, "Removed video retained processed output.");
         }
+        // A separate text-only submission exercises real HTTP admission and
+        // canonical worker completion with a synthetic provider result.
+        var textPost = Guid.NewGuid();
+        var textPath = root + "/posts/" + textPost;
+        await ExpectAsync(await owner.PutAsJsonAsync(textPath, new { body = "Synthetic text fixture", expected_version = 0 }), 200);
+        var textSubmission = await ExpectAsync(await owner.PostAsJsonAsync(textPath + "/publication", new { audience = "public", expected_version = 1 }), 200);
+        Check.Equal("queued", textSubmission.GetProperty("moderation").GetProperty("status").GetString(), "Text assessment not queued.");
+        await ExpectAsync(await reader.GetAsync(textPath), 404);
+        await using (var db = database.CreateContext()) {
+            var raw = await db.Database.SqlQueryRaw<string>("SELECT coalesce(club.claim_fan_content_check()::text,'null') AS \"Value\"").SingleAsync();
+            using var claim = JsonDocument.Parse(raw);
+            var row = claim.RootElement;
+            Check.Equal(textPost, row.GetProperty("post_id").GetGuid(), "Text assessment claim mismatch.");
+            var contentJob = row.GetProperty("job_id").GetGuid(); var lease = row.GetProperty("lease").GetGuid();
+            var coverage = new[] { "text" };
+            var detail = "{\"profile\":\"fan-content-v1\",\"audio\":\"not_applicable\"}";
+            var result = await db.Database.SqlQuery<string>($"SELECT club.finish_fan_content_check({contentJob},{lease},'clean',ARRAY[]::text[],{coverage},NULL,{detail}::jsonb) AS \"Value\"").SingleAsync();
+            Check.Equal("clean", result, "Text-only clean revision did not publish.");
+        }
+        await ExpectAsync(await reader.GetAsync(textPath), 200);
+        await ExpectAsync(await owner.DeleteAsync(textPath + "?version=2"), 200);
         var childPost = Guid.NewGuid();
         await ExpectAsync(await child.PutAsJsonAsync(root + "/posts/" + childPost, new { body = "Private text", expected_version = 0 }), 200);
         await ExpectAsync(await child.PostAsJsonAsync(root + "/posts/" + childPost + "/publication", new { audience = "public", expected_version = 1 }), 403);

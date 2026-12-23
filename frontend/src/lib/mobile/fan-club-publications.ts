@@ -55,6 +55,15 @@ function website(value: string | null) {
   } catch { return null; }
 }
 
+/** Display a sponsor's external domain as information without creating an app exit. */
+export function sponsorWebsiteLabel(value: string | null): string | null {
+  try {
+    const url = new URL(value ?? '');
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    return url.hostname.replace(/^www\./i, '');
+  } catch { return null; }
+}
+
 export function publicationKey(item: Pick<FanPublication, 'kind' | 'owner' | 'id'>) {
   return [item.kind, item.owner, item.id].join(':');
 }

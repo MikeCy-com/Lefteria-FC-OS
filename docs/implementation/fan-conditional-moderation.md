@@ -12,6 +12,22 @@ This document is not evidence of an installed worker or a live deployment.
 
 Baseline: `3e706d83f8516c48506936b563179ef2be3ab39e` (PR #987).
 
+## Initial release boundary — text only
+
+Proposed restricted rollout for #988: newly submitted photos and videos remain
+private, including ordinary moderator approval, until qualified visual child-safety
+handling has been implemented and accepted. Media never reaches the generic
+analysis worker in this rollout. Existing published history retains its visibility,
+revocation and withdrawal rules; this is not retrospective safety certification.
+
+A positive mandatory child-safety category is held outside ordinary approval.
+The ledger retains the protected safety signal, and future submissions of the
+same post remain unavailable. A local literal match cannot bypass the required
+semantic text check, even when the provider is unavailable. The UI distinguishes
+permanent rollout/safety holds from a retriable technical failure. Qualified
+handling, false-positive resolution, reporting and operational activation require
+separate review; no automatic media publication or live worker activation is authorized.
+
 ## Publication authority
 
 An explicit nonprivate publication request keeps the existing session, ownership,
@@ -19,8 +35,8 @@ expected-revision, audience, eligible-profile, nonempty-content and processed-vi
 checks. It increments the revision and creates a `checking` assessment. Saving or
 editing a private draft never requests publication.
 
-The worker claims a bounded snapshot of the caption, every sanitized image and the
-processed video, together with the versioned policy. The database binds the lease
+The production worker claims text-only submissions with the versioned policy.
+New visual submissions remain unavailable without a provider request. The database binds the lease
 to the post revision and a digest of its text, audience and complete media bytes.
 External analysis runs outside the database transaction. Completion locks policy
 then post, verifies current revision, snapshot, lease and author/media eligibility,
@@ -28,10 +44,11 @@ and commits one of these outcomes:
 
 | Outcome | Post behavior |
 | --- | --- |
-| All required checks completed without a selected flag | `published`, with `published_revision = revision`; no administrator action |
-| A configured literal phrase or selected semantic category was flagged | `pending`, with bounded reason codes; the existing human queue can review that exact revision |
+| Required text checks completed without a selected flag | `published`, with `published_revision = revision`; no administrator action |
+| A fully checked text submission matched an ordinary literal or semantic flag | `pending`, with bounded reason codes; the existing human queue can review that exact revision |
+| New photo/video submission or mandatory child-safety hold | `checking` / `unavailable`; no ordinary approval, no visual provider request; a mandatory hold survives same-post resubmission |
 | A transient provider failure | `checking` with delayed automatic retry, up to three attempts |
-| Missing configuration, malformed/incomplete analysis or exhausted retries | `checking` / `unavailable`; remains nonpublic and can be explicitly retried |
+| Missing configuration, malformed/incomplete analysis or exhausted retries | `checking` / `unavailable`; remains nonpublic; ordinary technical failures can be explicitly retried |
 | Content, audience, media or author eligibility changed | Discard the stale result; never restore withdrawn content |
 | Policy changed while analysis was running | Requeue under the current policy before any automatic publication |
 
@@ -67,7 +84,9 @@ published posts and already flagged human-review decisions are not retroactively
 reclassified by a settings edit. New submissions and unfinished automatic checks
 use the current policy.
 
-## Media analysis and limits
+## Retained visual analyzer — isolated synthetic tests only
+
+The following describes the existing codec and adapter test capabilities, not production publication clearance. `run_once` refuses visual claims and the canonical SQL admission, claim, completion and ordinary approval paths independently enforce the restriction.
 
 `ops/fan-moderation` is a separate trusted host worker with a dedicated database
 role. The existing video transcoder remains responsible for creating playable,
@@ -92,14 +111,13 @@ Decoding stays in a rootless, read-only, resource-limited, networkless container
 The decoder receives no API key, database credentials or container-management
 socket. The trusted orchestrator validates its bounded output before provider
 calls. Extraction failure, missing audio analysis, incomplete batches and malformed
-provider results cannot become a clean decision. A positive flag may stop further
-analysis early because the exact content will require human review.
+provider results cannot become a clean decision. The isolated visual analyzer can stop on a positive signal. This does not grant ordinary approval or visual clearance in the restricted rollout.
 
 ## Migration and recovery
 
 Append-only migration `20261220120000_FanConditionalModeration` adds policy and
 assessment tables, `checking`, and narrowly authorized functions. Existing pending
-submissions are queued for automatic assessment; existing private drafts and
+text-only submissions are queued; pending visual submissions become unavailable and stay private. Existing private drafts and
 published history stay unchanged. No normal API startup performs migration.
 
 Deployment prerequisites are the compatible API/client, applied migration and
@@ -113,24 +131,22 @@ separate processing capability and installed codec worker.
 Use forward recovery. The migration deliberately refuses a destructive `Down` so
 private history and moderation evidence cannot be erased by rollback. On worker
 failure, pause the worker and keep the compatible schema/API/client: unfinished
-posts stay nonpublic. Correct configuration/code, then retry unavailable assessments
-through the author's explicit publication action. Do not mark checks clean with a
+posts stay nonpublic. Correct configuration/code, then retry eligible text technical failures
+through the author's explicit publication action. Do not retry or remove the separate safety/visual holds through ordinary moderation. Do not mark checks clean with a
 SQL update or switch unavailable items to routine human approval. A policy edit
 invalidates in-flight results automatically.
 
 ## Verification surfaces
 
 - PostgreSQL `fan-content-checks.sql`: clean publication, flags, unavailable/retry,
-  policy version conflict, role boundaries, incomplete image coverage, wrong lease,
-  edit/media/withdrawal/deletion/eligibility races and assessment privacy.
-- Existing `fan-social-checks.sql`: flagged review plus audience, media, profile,
+  policy version conflict, role boundaries, incomplete text coverage, wrong lease,
+  edit/snapshot/withdrawal/deletion/eligibility races, visual admission/claim/forged-verdict/ordinary-approval denials, same-post mandatory hold and assessment privacy.
+- Existing `fan-social-checks.sql`: visual hold and historical synthetic published-media fixtures for audience, media, profile,
   following, engagement and codec queue boundaries.
 - Identity HTTP suite: real authenticated publication/lease/completion path using
-  a fake semantic verdict, current audience/media delivery, and cookie-authenticated
+  a fake text semantic verdict, private visual holds and separately identified historical media delivery fixtures, and cookie-authenticated
   policy reads/writes, invalid input, unauthorized roles and stale versions.
-- Worker tests: Unicode phrase matching, provider format/coverage failures, all
-  images, late frame/audio flags, bounded retries/output and actual generated-media
-  extraction without live provider calls.
+- Worker tests: Unicode phrase matching, required text provider check before ordinary word flags, production media hold with zero provider/codec calls, mandatory safety signal preservation, provider format/coverage failures, and retained synthetic visual analyzer/codec tests without live provider calls.
 - Frontend tests/browser fixture: clean/checking/flagged receipt handling, finite
   refresh, unavailable retry, versioned administrator controls, separate flagged
   review, desktop/phone playback and existing following/messaging flows.

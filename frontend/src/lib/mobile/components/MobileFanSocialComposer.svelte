@@ -18,11 +18,13 @@
   const isVideo=$derived(files[0]?.type.startsWith('video/')??false);
   const processing=$derived(post?.video?.state==='quarantined'||post?.video?.state==='processing');
   const checking=$derived(post?.state==='checking');
+  const mediaPresent=$derived(files.length>0||!!post?.images.length||!!post?.video);
+  const safetyHold=$derived(!!post?.moderation?.reason_codes.includes('safety_review_required'));
   const checkUnavailable=$derived(checking&&post?.moderation?.status==='unavailable');
   const dirty=$derived(body!==savedBody||files.length>0||audience!==(post?.audience??'private'));
   const hasContent=$derived(!invalidDuration&&(!!body.trim()||files.length>0||!!post?.images.length||!!post?.video));
   const canPublish=$derived(!busy&&!processing&&post?.video?.state!=='rejected'&&(!checking||audience==='private'));
-  const canRetry=$derived(checkUnavailable&&!busy&&!dirty&&!processing&&post?.video?.state!=='rejected'&&post?.audience!=='private');
+  const canRetry=$derived(checkUnavailable&&!mediaPresent&&!safetyHold&&!busy&&!dirty&&!processing&&post?.video?.state!=='rejected'&&post?.audience!=='private');
   function clearPreviews(){for(const url of previews)URL.revokeObjectURL(url);previews=[];}
   function stopCapture(){captureAbort?.abort();capture?.cancel();capture=null;photoStream?.getTracks().forEach(track=>track.stop());photoStream=null;if(camera)camera.srcObject=null;openingCamera=false;}
   function close(){if(busy)return;if(dirty||capture||photoStream||openingCamera){stopCapture();confirmClose=true;return;}leaving=true;onClose();}
@@ -40,7 +42,7 @@
     error='';if(!selected.length)return;
     for(const file of selected){const invalid=fanSocialFileError(file);if(invalid){error=invalid;return;}}
     const videos=selected.filter(file=>file.type.startsWith('video/'));
-    if(videos.length&&videoEnabled!==true){error='Το ανέβασμα βίντεο δεν είναι διαθέσιμο για το προφίλ σου αυτή τη στιγμή. Μπορείς να μοιραστείς φωτογραφίες ή κείμενο.';return;}
+    if(videos.length&&videoEnabled!==true){error='Το ανέβασμα βίντεο δεν είναι διαθέσιμο για το προφίλ σου αυτή τη στιγμή. Μπορείς να αποθηκεύσεις φωτογραφίες ιδιωτικά ή να δημοσιεύσεις κείμενο.';return;}
     if(videos.length&&selected.length!==1){error='Επίλεξε ένα βίντεο ή έως τέσσερις φωτογραφίες.';return;}
     if(selected.length>4){error='Μπορείς να προσθέσεις έως τέσσερις φωτογραφίες.';return;}
     clearPreviews();invalidDuration=false;files=selected;previews=selected.map(file=>URL.createObjectURL(file));videoId=crypto.randomUUID();
@@ -80,6 +82,10 @@
   function statusMessage(current:FanSocialPost){
     if(current.state==='published')return 'Η ανάρτηση δημοσιεύτηκε.';
     if(current.state==='pending')return 'Η ανάρτηση επισημάνθηκε βάσει των κανόνων της κοινότητας και στάλθηκε για έλεγχο. Μέχρι τότε είναι ορατή μόνο σε εσένα.';
+    if(current.state==='checking'&&current.moderation?.reason_codes.includes('safety_review_required'))
+      return 'Η ανάρτηση παραμένει ιδιωτική. Ο απαιτούμενος έλεγχος ασφάλειας δεν είναι ακόμη διαθέσιμος.';
+    if(current.state==='checking'&&current.moderation?.status==='unavailable'&&(current.images.length||current.video))
+      return 'Η δημοσίευση φωτογραφιών και βίντεο δεν είναι ακόμη διαθέσιμη. Η ανάρτηση παραμένει ιδιωτική.';
     if(current.state==='checking')return current.moderation?.status==='unavailable'
       ?'Ο αυτόματος έλεγχος δεν ολοκληρώθηκε. Η ανάρτηση παραμένει ιδιωτική. Δοκίμασε ξανά σε λίγο.'
       :current.moderation?.status==='retry'?'Ο αυτόματος έλεγχος θα επαναληφθεί. Μέχρι να ολοκληρωθεί, η ανάρτηση είναι ορατή μόνο σε εσένα.'
@@ -126,7 +132,8 @@
     try{
       const current=await controller.getFanSocialPost(id);if(!alive)return;
       received(current);audience=current.audience;
-      if(current.state==='checking'&&current.moderation?.status==='unavailable'&&current.audience!=='private'){
+      if(current.state==='checking'&&current.moderation?.status==='unavailable'&&current.audience!=='private'&&
+        !current.images.length&&!current.video&&!current.moderation.reason_codes.includes('safety_review_required')){
         const saved=await controller.publishFanSocialPost(id,current.audience,current.revision);if(!alive)return;
         received(saved);audience=saved.audience;step=statusMessage(saved);
       }else step=statusMessage(current);
@@ -160,7 +167,7 @@
         if(!alive)return;post=saved;clearPreviews();files=[];
       }
       if(publish){
-        if(saved.video&&saved.video.state!=='ready'){step='Το βίντεο αποθηκεύτηκε και ετοιμάζεται. Μπορείς να το δημοσιεύσεις μόλις είναι έτοιμο.';}
+        if(saved.video&&saved.video.state!=='ready'){step='Το βίντεο αποθηκεύτηκε και ετοιμάζεται. Η δημοσίευση βίντεο δεν είναι ακόμη διαθέσιμη.';}
         else{step=audience==='private'?'Αποθήκευση ιδιωτικής ανάρτησης…':'Έλεγχος ανάρτησης για δημοσίευση…';saved=await controller.publishFanSocialPost(saved.id,audience,saved.revision);if(!alive)return;post=saved;}
       }
       onSaved(saved);
@@ -202,19 +209,20 @@
           <button disabled={busy||!!capture||!!photoStream||openingCamera||videoEnabled!==true} onclick={record}><MobileIcon name="film" size={18}/>Εγγραφή βίντεο</button>
           <button disabled={busy||!!capture||!!photoStream||openingCamera} onclick={photoCamera}><MobileIcon name="grid" size={18}/>Κάμερα φωτογραφίας</button>
         </div>
-        {#if videoEnabled===false}<p class="publication-note" role="status">Η εγγραφή και το ανέβασμα βίντεο δεν είναι διαθέσιμα για το προφίλ σου αυτή τη στιγμή. Μπορείς να μοιραστείς φωτογραφίες ή κείμενο.</p>{:else if videoEnabled===null}<p class="publication-note" role="status">Έλεγχος διαθεσιμότητας βίντεο…</p>{/if}
+        {#if videoEnabled===false}<p class="publication-note" role="status">Η εγγραφή και το ανέβασμα βίντεο δεν είναι διαθέσιμα για το προφίλ σου αυτή τη στιγμή. Μπορείς να αποθηκεύσεις φωτογραφίες ιδιωτικά ή να δημοσιεύσεις κείμενο.</p>{:else if videoEnabled===null}<p class="publication-note" role="status">Έλεγχος διαθεσιμότητας βίντεο…</p>{/if}
         <div class="camera-preferences"><label><input type="checkbox" bind:checked={microphone} disabled={busy||!!capture||!!photoStream||openingCamera}/>Με ήχο</label>
           <label>Κάμερα<select bind:value={facing} disabled={busy||!!capture||!!photoStream||openingCamera}><option value="environment">Πίσω</option><option value="user">Μπροστά</option></select></label></div>
       </section>
       <section class="post-details"><label for="social-caption">Η λεζάντα σου</label><textarea id="social-caption" bind:value={body} rows="4" maxlength="2000" placeholder="Το γκολ, η ομάδα, η στιγμή σου… #Λευτεριά" disabled={busy}></textarea><small>{body.length}/2000</small>
         <label for="social-audience">Ποιος θα το βλέπει;</label><select id="social-audience" bind:value={audience} disabled={busy}>
           <option value="private">Μόνο εγώ · πρόχειρο</option><option value="followers">Οι ακόλουθοί μου</option><option value="friends">Φίλοι · ακολουθούμε ο ένας τον άλλο</option><option value="public">Όλη η κοινότητα</option></select>
-        <p class="publication-note">{audience==='private'?'Το περιεχόμενο παραμένει ιδιωτικό.':'Η ανάρτηση δημοσιεύεται στο κοινό που επέλεξες. Αν εντοπιστεί περιεχόμενο που χρειάζεται έλεγχο, παραμένει ιδιωτική μέχρι να ελεγχθεί.'}</p>
+        <p class="publication-note">{audience==='private'?'Το περιεχόμενο παραμένει ιδιωτικό.':mediaPresent||safetyHold?'Η υποβολή θα παραμείνει ιδιωτική μέχρι να υπάρχει ο απαιτούμενος έλεγχος ασφάλειας.':'Το κείμενο θα δημοσιευτεί στο κοινό που επέλεξες μετά τον απαιτούμενο έλεγχο. Μέχρι τότε παραμένει ιδιωτικό.'}</p>
+        {#if mediaPresent}<p class="publication-note" role="status" data-testid="fan-media-publication-unavailable">Η δημοσίευση φωτογραφιών και βίντεο δεν είναι ακόμη διαθέσιμη. Μπορείς να τα κρατήσεις ως ιδιωτικό πρόχειρο.</p>{/if}
         {#if post}<div class="saved-state" data-testid="fan-social-save-state"><strong>{post.state==='published'?'Δημοσιευμένη':post.state==='checking'?'Αυτόματος έλεγχος':post.state==='pending'?'Χρειάζεται έλεγχο περιεχομένου':post.state==='rejected'?'Χρειάζεται αλλαγές':'Αποθηκευμένο πρόχειρο'}</strong>
           {#if post.video}<span>Βίντεο: {post.video.state==='ready'?'έτοιμο':post.video.state==='rejected'?'δεν έγινε δεκτό':'σε επεξεργασία'}</span>{/if}
           {#if processing}<button disabled={busy||refreshing} onclick={()=>void refresh()}>Έλεγχος βίντεο</button>{/if}
           {#if checking&&!checkUnavailable}<button disabled={busy||refreshing} onclick={()=>void refresh()}>Ανανέωση κατάστασης</button>{/if}
-          {#if checkUnavailable}<button disabled={!canRetry} onclick={()=>void retryCheck()}>Επανάληψη αυτόματου ελέγχου</button>{#if dirty}<small>Αποθήκευσε τις αλλαγές του προχείρου πριν ζητήσεις νέο έλεγχο.</small>{/if}{/if}</div>{/if}
+          {#if checkUnavailable&&!mediaPresent&&!safetyHold}<button disabled={!canRetry} onclick={()=>void retryCheck()}>Επανάληψη αυτόματου ελέγχου</button>{#if dirty}<small>Αποθήκευσε τις αλλαγές του προχείρου πριν ζητήσεις νέο έλεγχο.</small>{/if}{/if}</div>{/if}
         {#if pollingPaused}<p class="publication-note" role="status">Η επεξεργασία συνεχίζεται. Μπορείς να ανανεώσεις την κατάσταση ή να επιστρέψεις αργότερα.</p>{/if}
         {#if step}<p role="status">{step}</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{#if post}<button disabled={busy} onclick={()=>void refresh()}>Ανανέωση προχείρου</button>{/if}{/if}
         <a href="/app?tab=home&channel=members&view=settings" onclick={event=>{if(dirty){event.preventDefault();confirmClose=true;}}}>Ορατότητα προφίλ και επικοινωνία</a>

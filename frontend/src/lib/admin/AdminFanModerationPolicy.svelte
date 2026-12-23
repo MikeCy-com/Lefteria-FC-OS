@@ -56,13 +56,13 @@
 <section class="moderation-policy" data-testid="admin-fan-moderation-policy" aria-labelledby="fan-moderation-policy-title">
   <header><div><span>ΠΕΡΙΕΧΟΜΕΝΟ ΚΟΙΝΟΤΗΤΑΣ</span><h2 id="fan-moderation-policy-title">Κανόνες ελέγχου περιεχομένου</h2></div>
     <button type="button" disabled={busy||loading} onclick={()=>void load()}>Ανανέωση κανόνων</button></header>
-  <p>Οι κανονικές αναρτήσεις δημοσιεύονται αυτόματα. Μόνο όσες επισημαίνονται οδηγούνται για ανθρώπινο έλεγχο.</p>
+  <p>Στην πρώτη έκδοση, ο αυτόματος έλεγχος δημοσίευσης αφορά μόνο κείμενο. Οι φωτογραφίες, τα βίντεο και οι ειδικές επισημάνσεις ασφάλειας ανηλίκων παραμένουν ιδιωτικά. Οι συνήθεις επισημάνσεις κειμένου οδηγούνται για ανθρώπινο έλεγχο.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if loading}<p role="status">Φόρτωση κανόνων ελέγχου…</p>
   {:else if policy}
     <dl class="service-state"><div><dt>Σε αυτόματο έλεγχο</dt><dd>{policy.queued_count}</dd></div>
-      <div><dt>Αναμένουν επανάληψη</dt><dd>{policy.unavailable_count}</dd></div>
+      <div><dt>Ιδιωτικές · μη διαθέσιμος έλεγχος</dt><dd>{policy.unavailable_count}</dd></div>
       <div><dt>Τελευταία επικοινωνία υπηρεσίας ελέγχου</dt><dd>{policy.worker_last_seen_at?date(policy.worker_last_seen_at):'Δεν έχει καταγραφεί επικοινωνία'}</dd></div></dl>
     <p class="help">Η αναμονή ή προσωρινή διακοπή του αυτόματου ελέγχου δεν αποτελεί επισήμανση περιεχομένου. Οι αντίστοιχες αναρτήσεις παραμένουν ιδιωτικές.</p>
     <form onsubmit={save}>
@@ -73,8 +73,7 @@
         {#each FAN_MODERATION_CATEGORIES as category}<label><input type="checkbox" bind:group={categories} value={category} disabled={category==='sexual/minors'}/>
           <span>{fanModerationCategoryLabel(category)}{#if category==='sexual/minors'}<small>Υποχρεωτικός έλεγχος</small>{/if}</span></label>{/each}
       </div></fieldset>
-      <p class="help">Στα βίντεο ελέγχονται επιλεγμένα καρέ και η αναγνωρισμένη ομιλία, όχι κάθε καρέ. Οι κατηγορίες που αφορούν σεξουαλικό περιεχόμενο με ανηλίκους, ύβρεις ή απειλές, μίσος και παράνομες δραστηριότητες ελέγχονται μόνο στη λεζάντα και στην αναγνωρισμένη ομιλία.</p>
-      <p class="help">Αν επιλέξεις μόνο κατηγορίες κειμένου, οι αναρτήσεις με φωτογραφίες ή βίντεο δεν μπορούν να ολοκληρώσουν τον αυτόματο έλεγχο και παραμένουν ιδιωτικές. Για έλεγχο εικόνας χρειάζεται ενεργή κατηγορία σεξουαλικού περιεχομένου, βίας ή αυτοτραυματισμού.</p>
+      <p class="help">Οι κανόνες ισχύουν για αναρτήσεις κειμένου. Δεν ενεργοποιούν έλεγχο ή δημοσίευση εικόνας και βίντεο. Η εξειδικευμένη διαδικασία ασφάλειας οπτικού περιεχομένου δεν είναι ακόμη διαθέσιμη.</p>
       <p class="help">Οι αλλαγές ισχύουν για νέες υποβολές ελέγχου. Δεν αλλάζουν τις ήδη δημοσιευμένες αναρτήσεις.</p>
       <footer><small>Έκδοση {policy.version} · Αποθηκεύτηκε {date(policy.updated_at)}</small>
         <button class="primary" disabled={busy||!dirty} type="submit">{busy?'Αποθήκευση…':'Αποθήκευση κανόνων'}</button></footer>

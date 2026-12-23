@@ -2,7 +2,7 @@
   import RecordActions from '../../public/RecordActions.svelte';
   import { untrack } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
-  import { validParentTrainingFees, validTrainingFeePreferences, trainingFeeSummary, payablHostedLink,
+  import { validParentTrainingFees, validTrainingFeePreferences, trainingFeeSummary,
     type ParentTrainingFees } from '../finance.ts';
   import { formatCalendarDate } from '../calendar.ts';
   import './mobile-theme.css';
@@ -135,17 +135,16 @@
                 data-testid="parent-download-invoice">
                 {downloading===fee.id?'Λήψη…':'Λήψη PDF τιμολογίου / απόδειξης'}
               </button>
-              {#if fee.status==='issued'&&fee.payment_status==='ready'&&payablHostedLink(fee.checkout_url)}
-                <a class="fee-pay" href={fee.checkout_url} target="_blank" rel="noopener noreferrer"
-                  data-testid="parent-fee-click-to-pay">Πληρωμή με κάρτα · payabl.</a>
-              {/if}{/snippet}</RecordActions>
+              {/snippet}</RecordActions>
+              {#if fee.status==='issued'&&fee.payment_status==='ready'}
+                <p class="fee-notice" role="status" data-testid="parent-fee-in-app-payment-unavailable">Η πληρωμή με κάρτα δεν είναι διαθέσιμη μέσα στην εφαρμογή ακόμη. Η οφειλή δεν θεωρείται εξοφλημένη μέχρι να επιβεβαιωθεί από την payabl. Επικοινώνησε με τη γραμματεία.</p>
+              {/if}
               {#if fee.status==='issued'&&fee.payment_status==='not_created'}<p class="fee-notice">Ο ασφαλής σύνδεσμος πληρωμής δεν έχει εκδοθεί ακόμη.</p>{/if}
             </li>
           {/each}
         </ul>
       {/if}
-      <p class="fee-caption">Το άνοιγμα της σελίδας πληρωμής δεν θεωρείται εξόφληση.
-        Το ποσό ενημερώνεται μόνον όταν επιβεβαιωθεί από την payabl.</p>
+      <p class="fee-caption">Η οφειλή θεωρείται εξοφλημένη μόνον όταν επιβεβαιωθεί από την payabl.</p>
     </section>
 
     <section class="fee-card app-surface">

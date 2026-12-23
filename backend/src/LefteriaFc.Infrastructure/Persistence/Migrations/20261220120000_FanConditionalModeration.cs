@@ -18,8 +18,15 @@ public sealed partial class FanConditionalModeration : Migration
           -- A legacy submission is publication intent, not evidence of a content flag.
           UPDATE club.fan_community_posts SET publication_state='checking',published_revision=NULL,published_at=NULL
             WHERE publication_state='pending' AND audience<>'private' AND deleted_at IS NULL;
-          INSERT INTO club.fan_content_checks(post_id,post_revision,policy_version)
-            SELECT id,revision,1 FROM club.fan_community_posts WHERE publication_state='checking' AND deleted_at IS NULL;
+          -- Initial release: hold all newly submitted visual media private.
+          INSERT INTO club.fan_content_checks(post_id,post_revision,policy_version,state,error_code)
+            SELECT p.id,p.revision,1,
+              CASE WHEN media.present THEN 'unavailable' ELSE 'queued' END,
+              CASE WHEN media.present THEN 'analysis_unavailable' END
+            FROM club.fan_community_posts p
+            CROSS JOIN LATERAL (SELECT p.video_id IS NOT NULL OR EXISTS(
+              SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=p.id) AS present) media
+            WHERE p.publication_state='checking' AND p.deleted_at IS NULL;
           REVOKE ALL ON FUNCTION club.fan_content_policy(text,text,integer,text[],text[]),
             club.fan_content_snapshot(uuid),club.claim_fan_content_check(),
             club.finish_fan_content_check(uuid,uuid,text,text[],text[],text,jsonb) FROM PUBLIC;
