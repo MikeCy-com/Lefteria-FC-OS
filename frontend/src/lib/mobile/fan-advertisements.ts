@@ -94,5 +94,5 @@ export function insertFanAdvertisements<T extends {key:string}>(organic:readonly
 export function fanAdvertisementHref(creative:FanAdCreative):string{
   if(creative.source_kind==='product')return publicAppHref('shop',{catalog:'merchandise',organization_id:creative.organization_id});
   if(creative.source_kind==='reel')return '/app?'+new URLSearchParams({tab:'home',channel:'reels',reel:creative.source_id});
-  return safeWebsite(creative.website)??'/app?'+new URLSearchParams({tab:'home',publication:['sponsor',creative.organization_id,creative.source_id].join(':')});
+  return '/app?'+new URLSearchParams({tab:'home',publication:['sponsor',creative.organization_id,creative.source_id].join(':')});
 }

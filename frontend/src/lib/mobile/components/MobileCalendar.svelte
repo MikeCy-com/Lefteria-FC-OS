@@ -3,8 +3,8 @@
   import type { MobileRole } from '../navigation.ts';
   import { followChildLink } from '../parent-child-progress.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
-  import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
-    calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
+  import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate, calendarLocationView,
+    calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileCoachTrainingClock from './MobileCoachTrainingClock.svelte';
@@ -303,8 +303,8 @@
       <div class="event-list">
         {#each agendaItems as item (calendarItemKey(item))}
           {@const key = calendarItemKey(item)}
+          {@const locationView = calendarLocationView(item.location,item.location_url)}
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
-          {@const mapUrl = safeCalendarLink(item.location_url)}
           {@const teams = matchList ? calendarMatchTeams(item.title) : null}
           {@const matchHref = eventHref(item)}
           {@const typeLabel = CALENDAR_KIND_LABELS[item.kind as CalendarKind]}
@@ -337,8 +337,8 @@
               {#if item.start_time}<span><span class="fixture-meta-icon"><MobileIcon name="clock" size={10}/></span>{item.start_time}</span>{/if}
               {#if item.arrival_time}<span>Άφιξη: {item.arrival_time}</span>{/if}
               {#if item.duration_minutes != null}<span>{item.duration_minutes} λεπτά</span>{/if}
-              {#if item.location}<span><span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span>{item.location}</span>{/if}
-              {#if mapUrl}<a href={mapUrl} target="_blank" rel="noopener noreferrer">Χάρτης ↗</a>{/if}
+              {#if locationView.venue}<span><span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span>{locationView.venue}</span>{/if}
+              {#if !item.is_cancelled&&locationView.message&&(locationView.state!=='missing'||item.kind!=='event')}<span class="map-unavailable" data-testid="calendar-map-in-app-unavailable" data-location-state={locationView.state}>{locationView.message}</span>{/if}
             </div>
             </div>
             {#if teams && (staff || !calendar.selected_player_id)}
@@ -521,7 +521,7 @@
   .event-type { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; color:var(--lf-gold-light); font-size:10px; }
   .event-card h3 { margin:0 0 4px; font:500 14px/1.4 var(--lf-body); }
   .event-meta { display:flex; flex-wrap:wrap; gap:7px 12px; color:#d5d7d8; font-size:13px; line-height:1.5; }
-  .event-meta a { color:var(--lf-gold-light); }
+  .event-meta .map-unavailable { color:var(--lf-muted); font-size:12px; }
   .event-text,.member-detail p { margin:12px 0 0; color:#d5d7d8; font-size:14px; line-height:1.6; white-space:pre-wrap; }
   .member-detail h4 { margin:14px 0 0; color:var(--lf-gold-light); font-size:11px; font-weight:500; }
   .member-detail p { margin-top:5px; }

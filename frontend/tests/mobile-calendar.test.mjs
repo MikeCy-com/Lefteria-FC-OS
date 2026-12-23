@@ -9,7 +9,7 @@ import { createMobileAuthController } from '../src/lib/mobile/controller.ts';
 import { normalizeTab, tabFromLocation, fanPublicDestination } from '../src/lib/mobile/navigation.ts';
 import { createMobileSessionStorage } from '../src/lib/mobile/session.ts';
 import { calendarItemKey, calendarItemOnDate, calendarMonthDays, calendarWeekDays, clubToday,
-  calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
+  calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, calendarLocationView, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
 
 const identityId = '11111111-1111-4111-8111-111111111111';
 const players = [{ id: 'first-child', name: 'First child', organization_id: 'fc' },
@@ -568,6 +568,38 @@ test('club date-only and time values survive browser timezones, DST boundaries a
   assert.equal(safeCalendarLink('https://maps.example/club'), 'https://maps.example/club');
 });
 
+
+const locationCases=[
+  ['venue and map',' Club ground ','https://maps.example/club','map_unavailable','Club ground'],
+  ['map only',null,'https://maps.example/club','map_only',''],
+  ['venue only','Club ground',null,'venue_only','Club ground'],
+  ['neither',null,null,'missing',''],
+  ['unsafe script',null,'javascript:alert(1)','invalid',''],
+  ['malformed',null,'not-a-url','invalid',''],
+  ['invalid with venue','Club ground','not-a-url','invalid','Club ground'],
+  ['whitespace venue','   ','https://maps.example/club','map_only',''],
+  ['whitespace URL','Club ground','   ','invalid','Club ground'],
+  ['empty URL','Club ground','','venue_only','Club ground'],
+  ['URL credentials',null,'https://user:pass@maps.example/club','invalid',''],
+  ['non-string URL',null,123,'invalid',''],
+  ['non-string venue',123,null,'missing',''],
+  ['legacy HTTP','Club ground','http://maps.example/club','map_unavailable','Club ground'],
+  ['short link',null,'https://maps.example/short','map_only','']
+];
+
+test('calendar location presentation distinguishes exact venue, missing, invalid and unavailable map states',()=>{
+  for(const [name,venue,url,state,expectedVenue] of locationCases){
+    const value=calendarLocationView(venue,url);
+    assert.deepEqual(Object.keys(value).sort(),['message','state','venue'],name);
+    assert.equal(value.state,state,name);
+    assert.equal(value.venue,expectedVenue,name);
+    assert.equal(value.message===null,state==='venue_only',name);
+    if(!expectedVenue)assert.match(value.message,/γραμματεία/,name);
+    if(typeof url==='string'&&url.trim())assert.ok(!JSON.stringify(value).includes(url),name);
+  }
+  assert.equal(safeCalendarLink('https://maps.example/club'),'https://maps.example/club');
+});
+
 test('rendered member and staff calendars show real content, safe links, unavailable states and cancellation controls', async () => {
   const hooks = registerHooks({ load(url, context, nextLoad) {
     if (url.endsWith('.svelte')) {
@@ -579,6 +611,7 @@ test('rendered member and staff calendars show real content, safe links, unavail
   } });
   try {
     const { default: MobileCalendar } = await import('../src/lib/mobile/components/MobileCalendar.svelte');
+    const { default: MobileDelegatedCalendar } = await import('../src/lib/mobile/components/MobileDelegatedCalendar.svelte');
     const noop = () => false;
     const base = { status: 'ready', error: null, responses: null, responsesKey: null, responsesStatus: 'idle', responsesError: null,
       onLoad: noop, onLoadMore: noop, onRespond: noop, onLoadResponses: noop, onCloseResponses: noop };
@@ -603,6 +636,42 @@ test('rendered member and staff calendars show real content, safe links, unavail
         assert.ok(body.includes('Απαντήσεις συμμετοχής'));
       }
       assert.equal(body.includes('calendar-player-select'), role === 'parent');
+    }
+
+    // Exercise both real server-rendered calendar templates, using the same
+    // scoped synthetic item contract, rather than testing only source strings.
+    const renderLocation=(patch,role='parent',delegated=false)=>{
+      const result=calendar(role,{items:[item(patch)]});
+      return delegated
+        ?render(MobileDelegatedCalendar,{props:{calendar:result,status:'ready',error:null,onLoad:noop,onRespond:noop}}).body
+        :render(MobileCalendar,{props:{...base,role,initialDate:'2026-10-01',calendar:result}}).body;
+    };
+    for(const [name,location,location_url,state,venue] of locationCases){
+      // Non-string fixtures exercise the helper, not the typed API projection.
+      if(location!==null&&typeof location!=='string'||location_url!==null&&typeof location_url!=='string')continue;
+      for(const [role,delegated] of [['parent',false],['player',false],['coach',false],['management',false],['fan',true]]){
+        const html=renderLocation({location,location_url},role,delegated);
+        const marker=delegated?'delegated-calendar-map-in-app-unavailable':'calendar-map-in-app-unavailable';
+        const label=name+'/'+role;
+        assert.ok(html.includes('Real training'),label);
+        if(venue)assert.ok(html.includes(venue),label);
+        if(state==='venue_only')assert.ok(!html.includes('data-testid="'+marker+'"'),label);
+        else{
+          assert.ok(html.includes('data-testid="'+marker+'"'),label);
+          assert.ok(html.includes('data-location-state="'+state+'"'),label);
+        }
+        assert.doesNotMatch(html,/href="(?:https?:\/\/maps\.example|javascript:)|target="_blank"/,label);
+        if(typeof location_url==='string'&&location_url.trim())assert.ok(!html.includes(location_url),label);
+      }
+    }
+    for(const delegated of [false,true]){
+      const role=delegated?'fan':'parent';
+      const cancelled=renderLocation({location:null,location_url:'https://maps.example/club',is_cancelled:true},role,delegated);
+      assert.ok(cancelled.includes('Ακυρώθηκε')||cancelled.includes('Ακυρωμένη'));
+      assert.ok(!cancelled.includes('data-location-state='));
+      const unspecifiedEvent=renderLocation({kind:'event',event_type:'event',location:null,location_url:null},role,delegated);
+      assert.ok(!unspecifiedEvent.includes('data-location-state='));
+      assert.ok(unspecifiedEvent.includes('Real training'));
     }
     const futureMonth=shiftCalendarMonth(clubToday().slice(0,7),1);
     const laterFixture=item({id:'later-fixture',kind:'match',event_type:'match',status:'Scheduled',

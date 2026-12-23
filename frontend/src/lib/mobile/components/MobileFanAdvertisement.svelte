@@ -7,7 +7,7 @@
   import MobileReelVideo from './MobileReelVideo.svelte';
   let {controller,advertisement,active=true,onUnavailable}:{controller:MobileAuthController;advertisement:FanAdvertisement;active?:boolean;onUnavailable:(id:string)=>void}=$props();
   let element=$state<HTMLElement>(),visible=$state(false),image=$state<string|null>(null),loading=$state(false),error=$state('');
-  const creative=$derived(advertisement.creative),href=$derived(fanAdvertisementHref(creative)),external=$derived(href.startsWith('https://'));
+  const creative=$derived(advertisement.creative),href=$derived(fanAdvertisementHref(creative));
   const uploaded=$derived(creative.image_url===fanAdImagePath(advertisement.id,advertisement.revision));
   const caption=$derived(creative.source_kind==='product'?'Στο επίσημο κατάστημα':creative.source_kind==='reel'?'Δες το βίντεο':'Περισσότερα');
   $effect(()=>{
@@ -24,14 +24,14 @@
   <header><span>ΔΙΑΦΗΜΙΣΗ</span><strong>{advertisement.organization_id==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC':'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑΣ'}</strong></header>
   <div class="ad-visual">
     {#if !uploaded&&creative.source_kind==='reel'&&creative.provider==='direct'&&creative.media_url}<MobileReelVideo src={creative.media_url} title={creative.title} active={active&&visible}/>
-    {:else}<a href={href} target={external?'_blank':undefined} rel={external?'sponsored noopener noreferrer':undefined} aria-label={caption+': '+creative.title}>
+    {:else}<a href={href} aria-label={caption+': '+creative.title}>
       {#if uploaded&&image}<img src={image} alt={creative.title}/>{:else if !uploaded&&creative.image_url}<PublicImage src={creative.image_url} alt={creative.title}/>
       {:else}<div class="ad-placeholder"><MobileIcon name={creative.source_kind==='reel'?'film':creative.source_kind==='product'?'bag':'crest'} size={64}/>{#if loading}<span role="status">Φόρτωση εικόνας…</span>{:else if error}<span role="status">{error}</span>{/if}</div>{/if}
     </a>{/if}
   </div>
   <div class="ad-caption"><h2>{creative.title}</h2>{#if creative.summary}<p>{creative.summary}</p>{/if}
     {#if creative.source_kind==='product'&&creative.price_eur!==null}<strong class="ad-price">{new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(creative.price_eur)}</strong>{/if}
-    <a class="ad-cta" href={href} target={external?'_blank':undefined} rel={external?'sponsored noopener noreferrer':undefined}>{caption}<MobileIcon name={creative.source_kind==='product'?'bag':'arrow'} size={20}/></a>
+    <a class="ad-cta" href={href}>{caption}<MobileIcon name={creative.source_kind==='product'?'bag':'arrow'} size={20}/></a>
   </div>
 </div>
 <style>
