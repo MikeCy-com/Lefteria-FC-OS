@@ -34,6 +34,9 @@ BEGIN
     OR to_regprocedure('finance.issue_admin_training_fee(text,text,uuid,text,date,bigint,text,text,text)') IS NULL
     OR to_regprocedure('finance.read_admin_player_training_fees(text,text,text)') IS NULL
     OR to_regprocedure('finance.read_parent_training_fees(uuid,text,text,timestamptz)') IS NULL
+    OR to_regprocedure('finance.read_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)') IS NULL
+    OR to_regprocedure('finance.mobile_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)') IS NULL
+    OR to_regclass('finance.parent_training_fee_ledger_release') IS NULL
     OR to_regprocedure('finance.read_parent_invoice_pdf(uuid,text,text,timestamptz,uuid[])') IS NULL
     OR to_regprocedure('finance.read_admin_invoice_pdf(text,text,uuid[])') IS NULL
     OR to_regprocedure('finance.record_admin_training_fee_cash(text,text,uuid,uuid,text)') IS NULL
@@ -99,6 +102,10 @@ BEGIN
       OR has_table_privilege(r,'finance.parent_fee_preferences','SELECT,INSERT,UPDATE,DELETE')
       OR has_table_privilege(r,'finance.training_fee_sms_outbox','SELECT,INSERT,UPDATE,DELETE')
       OR has_table_privilege(r,'finance.training_fee_cash_receipts','SELECT,INSERT,UPDATE,DELETE')
+      OR has_table_privilege(r,'finance.parent_training_fee_ledger_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(r,'finance.parent_training_fee_ledger_release','SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_function_privilege(r,'finance.read_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)','EXECUTE')
+      OR has_function_privilege(r,'finance.mobile_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)','EXECUTE')
       OR has_schema_privilege(r,'finance','CREATE')
       THEN
       RAISE EXCEPTION 'Finance privilege boundary exceeded for %',r;
