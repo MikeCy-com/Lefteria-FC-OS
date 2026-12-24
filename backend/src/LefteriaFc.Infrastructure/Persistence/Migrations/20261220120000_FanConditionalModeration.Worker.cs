@@ -19,6 +19,8 @@ public sealed partial class FanConditionalModeration
       BEGIN
         -- Serializes the small claim transaction; never held across a provider/decoder call.
         UPDATE club.fan_content_policy_settings SET worker_last_seen_at=occurred WHERE id RETURNING * INTO policy_row;
+        -- Expired correlation proof cannot authorize even a safety receipt.
+        DELETE FROM club.fan_content_claim_receipts WHERE correlation_until<occurred;
         UPDATE club.fan_content_checks SET state=CASE WHEN attempts>=3 THEN 'unavailable' ELSE 'retry' END,
           error_code='analysis_unavailable',lease_token=NULL,lease_expires_at=NULL,available_at=occurred
           WHERE state='processing' AND lease_expires_at<=occurred;
@@ -35,7 +37,8 @@ public sealed partial class FanConditionalModeration
         END IF;
         -- Do not return any visual content or already-held post to the
         -- generic analysis service. A safety hold survives resubmission.
-        IF EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=p.id AND c.error_code='safety_review_required') THEN
+        IF EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=p.id AND c.error_code='safety_review_required')
+          OR EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals s WHERE s.job_id=j.id) THEN
           UPDATE club.fan_content_checks SET state='unavailable',error_code='safety_review_required',checked_at=occurred WHERE id=j.id;
           RETURN NULL;
         END IF;
@@ -54,6 +57,9 @@ public sealed partial class FanConditionalModeration
           policy_version=policy_row.version,lease_token=gen_random_uuid(),lease_expires_at=occurred+interval '10 minutes',
           source_sha256=club.fan_content_snapshot(p.id),error_code=NULL,reasons=ARRAY[]::text[],coverage=ARRAY[]::text[],details='{}'::jsonb
           WHERE id=j.id RETURNING * INTO j;
+        INSERT INTO club.fan_content_claim_receipts(job_id,lease_digest,policy_version,source_sha256,claimed_at,correlation_until)
+          VALUES(j.id,sha256(convert_to(j.lease_token::text,'UTF8')),j.policy_version,j.source_sha256,
+            occurred,j.lease_expires_at+interval '1 hour');
         RETURN jsonb_build_object('job_id',j.id,'lease',j.lease_token,'post_id',p.id,'post_revision',p.revision,
           'policy_version',j.policy_version,'body',p.body,'blocked_terms',policy_row.blocked_terms,
           'review_categories',policy_row.review_categories,'attempts',j.attempts,
@@ -67,8 +73,10 @@ public sealed partial class FanConditionalModeration
       RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $f$
       DECLARE policy_row club.fan_content_policy_settings%ROWTYPE;j club.fan_content_checks%ROWTYPE;
         p club.fan_community_posts%ROWTYPE;occurred timestamptz:=clock_timestamp();required text[]:=ARRAY['text'];result text;
+        receipt club.fan_content_claim_receipts%ROWTYPE;
+        authenticated boolean;lease_current boolean;post_current boolean;mandatory boolean;
       BEGIN
-        IF _outcome IS NULL OR _outcome NOT IN ('clean','flagged','retry','unavailable') OR _reasons IS NULL OR _coverage IS NULL OR
+        IF _job IS NULL OR _lease IS NULL OR _outcome IS NULL OR _outcome NOT IN ('clean','flagged','retry','unavailable') OR _reasons IS NULL OR _coverage IS NULL OR
           cardinality(_reasons)>32 OR array_ndims(_reasons)>1 OR array_position(_reasons,NULL) IS NOT NULL OR
           cardinality(_coverage)>4 OR array_ndims(_coverage)>1 OR array_position(_coverage,NULL) IS NOT NULL OR
           NOT _coverage<@ARRAY['text','images','video_frames','video_audio'] OR _details IS NULL OR jsonb_typeof(_details)<>'object' OR
@@ -97,6 +105,15 @@ public sealed partial class FanConditionalModeration
             jsonb_array_length(_details->'sample_timestamps_ms') IS DISTINCT FROM (_details->>'video_frame_count')::integer
             THEN RAISE EXCEPTION 'invalid_sample_order' USING ERRCODE='22023'; END IF;
         END IF;
+        -- A malformed category token alone is not a trusted safety signal.
+        mandatory:=coalesce(_outcome='flagged' AND _error IS NULL AND 'sexual/minors'=ANY(_reasons)
+          AND _coverage=ARRAY['text'] AND _details->>'profile'='fan-content-v1'
+          AND coalesce(_details->>'audio','not_applicable')='not_applicable'
+          AND NOT (_details ?| ARRAY['video_frame_count','video_sample_interval_ms','sample_timestamps_ms'])
+          AND _reasons<@ARRAY['sexual','sexual/minors','harassment','harassment/threatening','hate','hate/threatening',
+            'violence','violence/graphic','self-harm','self-harm/intent','self-harm/instructions','illicit','illicit/violent','word_filter'],false);
+        IF 'sexual/minors'=ANY(_reasons) AND NOT mandatory
+          THEN RAISE EXCEPTION 'invalid_mandatory_signal' USING ERRCODE='22023'; END IF;
         SELECT * INTO policy_row FROM club.fan_content_policy_settings WHERE id FOR SHARE;
         SELECT * INTO j FROM club.fan_content_checks WHERE id=_job;
         IF NOT FOUND THEN RETURN 'discarded'; END IF;
@@ -105,20 +122,49 @@ public sealed partial class FanConditionalModeration
         SELECT * INTO j FROM club.fan_content_checks WHERE id=_job FOR UPDATE;
         -- A caller may have waited behind another transaction; lease validity is checked now.
         occurred:=clock_timestamp();
-        IF j.state<>'processing' OR j.lease_token IS DISTINCT FROM _lease OR j.lease_expires_at<=occurred THEN RETURN 'discarded'; END IF;
-        IF p.id IS NULL OR p.deleted_at IS NOT NULL OR p.revision<>j.post_revision OR p.audience='private'
-          OR p.publication_state<>'checking' OR NOT club.fan_network_active(p.author_id)
-          OR j.source_sha256 IS DISTINCT FROM club.fan_content_snapshot(p.id)
-          OR p.video_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM club.fan_social_video_jobs v JOIN club.fan_social_video_results r ON r.job_id=v.id
-            WHERE v.id=p.video_id AND v.post_id=p.id AND v.state='ready') THEN
-          UPDATE club.fan_content_checks SET state='discarded',lease_token=NULL,lease_expires_at=NULL,checked_at=occurred WHERE id=j.id;
+        IF j.id IS NULL THEN RETURN 'discarded'; END IF;
+        lease_current:=coalesce(j.state='processing' AND j.lease_token=_lease AND j.lease_expires_at>occurred,false);
+        post_current:=coalesce(p.id IS NOT NULL AND p.deleted_at IS NULL AND p.revision=j.post_revision AND p.audience<>'private'
+          AND p.publication_state='checking' AND club.fan_network_active(p.author_id)
+          AND j.source_sha256 IS NOT DISTINCT FROM club.fan_content_snapshot(p.id)
+          AND (p.video_id IS NULL OR EXISTS(SELECT 1 FROM club.fan_social_video_jobs v JOIN club.fan_social_video_results r ON r.job_id=v.id
+            WHERE v.id=p.video_id AND v.post_id=p.id AND v.state='ready')),false);
+        -- A genuine issued claim may return after an edit, expiry or another
+        -- claim. Consume its bounded proof once, independently of whether it
+        -- still has authority to publish. A wrong/replayed token cannot signal.
+        UPDATE club.fan_content_claim_receipts SET consumed_at=occurred
+          WHERE job_id=_job AND lease_digest=sha256(convert_to(_lease::text,'UTF8'))
+            AND consumed_at IS NULL AND claimed_at<=occurred AND correlation_until>=occurred
+          RETURNING * INTO receipt;
+        authenticated:=FOUND;
+        IF NOT lease_current OR NOT post_current THEN
+          IF authenticated AND mandatory THEN
+            INSERT INTO club.fan_content_late_safety_signals(job_id,policy_version,recorded_at)
+              VALUES(j.id,receipt.policy_version,occurred) ON CONFLICT(job_id) DO NOTHING;
+            -- Contain only the exact same still-current snapshot. An edited,
+            -- withdrawn or deleted post is never resurrected or overwritten.
+            IF p.id IS NOT NULL AND p.deleted_at IS NULL AND p.revision=j.post_revision
+              AND p.audience<>'private' AND p.publication_state IN ('checking','pending','published')
+              AND receipt.source_sha256 IS NOT DISTINCT FROM club.fan_content_snapshot(p.id) THEN
+              UPDATE club.fan_community_posts SET publication_state='checking',published_revision=NULL,
+                published_at=NULL,changed_at=occurred WHERE id=p.id;
+              UPDATE club.fan_content_checks SET state='unavailable',error_code='safety_review_required',
+                reasons=ARRAY['sexual/minors'],coverage=ARRAY[]::text[],details='{}'::jsonb,
+                lease_token=NULL,lease_expires_at=NULL,checked_at=occurred WHERE id=j.id;
+              RETURN 'discarded';
+            END IF;
+          END IF;
+          IF lease_current THEN
+            UPDATE club.fan_content_checks SET state='discarded',lease_token=NULL,lease_expires_at=NULL,checked_at=occurred WHERE id=j.id;
+          END IF;
           RETURN 'discarded';
         END IF;
         -- A mandatory child-safety signal is not an ordinary review item.
         -- Retain the protected signal and block subsequent submissions for
         -- this post until a separate qualified workflow exists.
-        IF 'sexual/minors'=ANY(_reasons) OR EXISTS(SELECT 1 FROM club.fan_content_checks c
-            WHERE c.post_id=p.id AND c.error_code='safety_review_required') THEN
+        IF mandatory OR EXISTS(SELECT 1 FROM club.fan_content_checks c
+            WHERE c.post_id=p.id AND c.error_code='safety_review_required')
+          OR EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals s WHERE s.job_id=j.id) THEN
           UPDATE club.fan_content_checks SET state='unavailable',error_code='safety_review_required',
             reasons=ARRAY['sexual/minors'],coverage=ARRAY[]::text[],details='{}'::jsonb,checked_at=occurred,
             lease_token=NULL,lease_expires_at=NULL WHERE id=j.id;

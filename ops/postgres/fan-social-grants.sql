@@ -36,7 +36,8 @@ GRANT USAGE ON SCHEMA club TO :"app_role", :"admin_auth_role";
 REVOKE ALL ON club.fan_social_target_follows, club.fan_social_player_links,
   club.fan_social_likes, club.fan_social_comments, club.fan_social_video_jobs,
   club.fan_social_video_sources, club.fan_social_video_results,club.fan_content_checks,
-  club.fan_content_policy_settings FROM PUBLIC, :"app_role", :"admin_auth_role";
+  club.fan_content_policy_settings,club.fan_content_claim_receipts,
+  club.fan_content_late_safety_signals FROM PUBLIC, :"app_role", :"admin_auth_role";
 DO $revoke$
 DECLARE item record; app_name text := current_setting('lefteria.fan_social_app_role');
   admin_name text := current_setting('lefteria.fan_social_admin_role'); columns text;
@@ -44,7 +45,7 @@ BEGIN
   FOR item IN SELECT c.oid,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='club' AND c.relname IN ('fan_social_target_follows','fan_social_player_links','fan_social_likes',
       'fan_social_comments','fan_social_video_jobs','fan_social_video_sources','fan_social_video_results',
-      'fan_content_checks','fan_content_policy_settings')
+      'fan_content_checks','fan_content_policy_settings','fan_content_claim_receipts','fan_content_late_safety_signals')
   LOOP
     SELECT string_agg(format('%I',a.attname),',' ORDER BY a.attnum) INTO columns
       FROM pg_attribute a WHERE a.attrelid=item.oid AND a.attnum>0 AND NOT a.attisdropped;

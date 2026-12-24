@@ -23,6 +23,8 @@ DECLARE
   media_post uuid:=gen_random_uuid(); safety_post uuid:=gen_random_uuid();
   job uuid:=gen_random_uuid(); ready_job uuid:=gen_random_uuid(); cancel_job uuid:=gen_random_uuid();
   comment uuid:=gen_random_uuid(); answer uuid:=gen_random_uuid(); result jsonb; page jsonb; content_job jsonb; policy_version integer; lease_row record;
+  late_post uuid;late_claim jsonb;new_claim jsonb;late_job uuid;late_lease uuid;
+  mode text;before_post jsonb;first_signal_at timestamptz;
   jpeg bytea:=decode('ffd8ffd9','hex'); source bytea:=decode('1a45dfa300000000','hex');
   mp4 bytea:=decode('000000186674797069736f6d00000000','hex'); status text; n integer;
 BEGIN
@@ -57,12 +59,20 @@ BEGIN
     has_function_privilege(current_user,'club.fan_content_snapshot(uuid)','EXECUTE') OR
     has_table_privilege(current_user,'club.fan_content_checks','SELECT,INSERT,UPDATE') OR
     has_table_privilege(current_user,'club.fan_content_policy_settings','SELECT,UPDATE')
+    OR has_table_privilege(current_user,'club.fan_content_claim_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(current_user,'club.fan_content_late_safety_signals','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'club.fan_content_claim_receipts','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.fan_content_late_safety_signals','SELECT,INSERT,UPDATE,REFERENCES')
     THEN RAISE EXCEPTION 'client can forge moderation or read rules'; END IF;
   RESET ROLE;
   SET LOCAL ROLE ci_fan_content_worker;
   IF has_function_privilege(current_user,'club.fan_content_policy(text,text,integer,text[],text[])','EXECUTE') OR
     has_function_privilege(current_user,'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)','EXECUTE') OR
     has_table_privilege(current_user,'club.fan_community_posts','SELECT,UPDATE')
+    OR has_table_privilege(current_user,'club.fan_content_claim_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(current_user,'club.fan_content_late_safety_signals','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'club.fan_content_claim_receipts','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.fan_content_late_safety_signals','SELECT,INSERT,UPDATE,REFERENCES')
     THEN RAISE EXCEPTION 'worker has unrelated administrator or table authority'; END IF;
   RESET ROLE;
 
@@ -258,5 +268,128 @@ BEGIN
   UPDATE club.fan_community_posts SET publication_state='pending' WHERE id=safety_post;
   BEGIN PERFORM club.fan_social_moderate(token,'post_review',safety_post,3,NULL,true,NULL,NULL);
     RAISE EXCEPTION 'ordinary approval cleared earlier mandatory safety signal'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  -- A delayed authentic signal is separate from permission to publish.
+  -- Synthetic category tokens and ordinary invented text only.
+  FOREACH mode IN ARRAY ARRAY['edit','withdraw','delete'] LOOP
+    late_post:=gen_random_uuid();
+    PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,0,'Synthetic correlation fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+    PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',late_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+    SET LOCAL ROLE ci_fan_content_worker;
+    late_claim:=club.claim_fan_content_check();
+    RESET ROLE;
+    IF late_claim->>'post_id' IS DISTINCT FROM late_post::text THEN RAISE EXCEPTION 'late signal fixture claim mismatch'; END IF;
+    late_job:=(late_claim->>'job_id')::uuid;late_lease:=(late_claim->>'lease')::uuid;
+    IF NOT EXISTS(SELECT 1 FROM club.fan_content_claim_receipts
+      WHERE job_id=late_job AND lease_digest=sha256(convert_to(late_lease::text,'UTF8'))
+        AND policy_version=(late_claim->>'policy_version')::integer AND consumed_at IS NULL
+        AND source_sha256=club.fan_content_snapshot(late_post))
+      THEN RAISE EXCEPTION 'issued claim lacks private proof'; END IF;
+    IF mode='edit' THEN
+      PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,2,'Synthetic new revision',NULL,NULL,NULL,NULL,NULL,NULL);
+    ELSIF mode='withdraw' THEN
+      PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',late_post,2,NULL,'private',NULL,NULL,NULL,NULL,NULL);
+    ELSE
+      PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'delete',late_post,2,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+    END IF;
+    SELECT to_jsonb(p) INTO before_post FROM club.fan_community_posts p WHERE p.id=late_post;
+    SET LOCAL ROLE ci_fan_content_worker;
+    status:=club.finish_fan_content_check(late_job,gen_random_uuid(),'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+      '{"profile":"fan-content-v1","audio":"not_applicable"}');
+    IF status<>'discarded' THEN RAISE EXCEPTION 'wrong late token accepted'; END IF;
+    BEGIN
+      PERFORM club.finish_fan_content_check(late_job,late_lease,'flagged',ARRAY['sexual/minors'],ARRAY[]::text[],NULL,
+        '{"profile":"fan-content-v1","audio":"not_applicable"}');
+      RAISE EXCEPTION 'malformed mandatory result accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    RESET ROLE;
+    IF EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals WHERE job_id=late_job)
+      OR EXISTS(SELECT 1 FROM club.fan_content_claim_receipts WHERE job_id=late_job AND consumed_at IS NOT NULL)
+      THEN RAISE EXCEPTION 'invalid result forged or consumed late evidence'; END IF;
+    SET LOCAL ROLE ci_fan_content_worker;
+    status:=club.finish_fan_content_check(late_job,late_lease,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+      '{"profile":"fan-content-v1","audio":"not_applicable"}');
+    RESET ROLE;
+    IF status<>'discarded'
+      OR (SELECT to_jsonb(p) FROM club.fan_community_posts p WHERE p.id=late_post) IS DISTINCT FROM before_post
+      OR club.fan_social_visible(b,late_post)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals
+        WHERE job_id=late_job AND policy_version=(late_claim->>'policy_version')::integer)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_content_claim_receipts WHERE job_id=late_job AND consumed_at IS NOT NULL)
+      THEN RAISE EXCEPTION 'late safety signal lost or changed newer post: %',mode; END IF;
+    SELECT recorded_at INTO first_signal_at FROM club.fan_content_late_safety_signals WHERE job_id=late_job;
+    SET LOCAL ROLE ci_fan_content_worker;
+    status:=club.finish_fan_content_check(late_job,late_lease,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+      '{"profile":"fan-content-v1","audio":"not_applicable"}');
+    RESET ROLE;
+    IF status<>'discarded'
+      OR (SELECT count(*) FROM club.fan_content_late_safety_signals WHERE job_id=late_job)<>1
+      OR (SELECT recorded_at FROM club.fan_content_late_safety_signals WHERE job_id=late_job) IS DISTINCT FROM first_signal_at
+      THEN RAISE EXCEPTION 'late signal replay changed evidence'; END IF;
+  END LOOP;
+
+  -- Re-leased exact snapshots cannot escape an authenticated late signal,
+  -- even when the new lease has already published the same snapshot.
+  FOREACH mode IN ARRAY ARRAY['reclaimed','published'] LOOP
+    late_post:=gen_random_uuid();
+    PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,0,'Synthetic lease rollover fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+    PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',late_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+    late_claim:=club.claim_fan_content_check();
+    IF late_claim->>'post_id' IS DISTINCT FROM late_post::text THEN RAISE EXCEPTION 'rollover fixture claim mismatch'; END IF;
+    late_job:=(late_claim->>'job_id')::uuid;late_lease:=(late_claim->>'lease')::uuid;
+    UPDATE club.fan_content_checks SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=late_job;
+    new_claim:=club.claim_fan_content_check();
+    IF new_claim->>'job_id' IS DISTINCT FROM late_claim->>'job_id'
+      OR new_claim->>'lease' IS NOT DISTINCT FROM late_claim->>'lease'
+      THEN RAISE EXCEPTION 'exact job was not re-leased'; END IF;
+    SET LOCAL ROLE ci_fan_content_worker;
+    IF mode='published' THEN
+      status:=club.finish_fan_content_check(late_job,(new_claim->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
+        '{"profile":"fan-content-v1","audio":"not_applicable"}');
+      IF status<>'clean' THEN RAISE EXCEPTION 'current clean control did not publish'; END IF;
+    END IF;
+    status:=club.finish_fan_content_check(late_job,late_lease,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+      '{"profile":"fan-content-v1","audio":"not_applicable"}');
+    RESET ROLE;
+    IF status<>'discarded' OR club.fan_social_visible(b,late_post)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals WHERE job_id=late_job)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_content_checks WHERE id=late_job
+        AND state='unavailable' AND error_code='safety_review_required' AND lease_token IS NULL)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_community_posts WHERE id=late_post
+        AND revision=2 AND publication_state='checking' AND published_revision IS NULL AND published_at IS NULL)
+      THEN RAISE EXCEPTION 'late same-snapshot signal not contained: %',mode; END IF;
+    SET LOCAL ROLE ci_fan_content_worker;
+    status:=club.finish_fan_content_check(late_job,(new_claim->>'lease')::uuid,'clean',ARRAY[]::text[],ARRAY['text'],NULL,
+      '{"profile":"fan-content-v1","audio":"not_applicable"}');
+    RESET ROLE;
+    IF status<>'discarded' OR club.fan_social_visible(b,late_post)
+      THEN RAISE EXCEPTION 'superseded clean lease cleared the late hold'; END IF;
+  END LOOP;
+
+  -- A claim outside the bounded correlation window cannot create evidence.
+  late_post:=gen_random_uuid();
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,0,'Synthetic expired correlation fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',late_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  late_claim:=club.claim_fan_content_check();
+  IF late_claim->>'post_id' IS DISTINCT FROM late_post::text THEN RAISE EXCEPTION 'expired fixture claim mismatch'; END IF;
+  late_job:=(late_claim->>'job_id')::uuid;late_lease:=(late_claim->>'lease')::uuid;
+  UPDATE club.fan_content_checks SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=late_job;
+  UPDATE club.fan_content_claim_receipts SET claimed_at=clock_timestamp()-interval '2 hours',
+    correlation_until=clock_timestamp()-interval '1 second' WHERE job_id=late_job;
+  SET LOCAL ROLE ci_fan_content_worker;
+  status:=club.finish_fan_content_check(late_job,late_lease,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+    '{"profile":"fan-content-v1","audio":"not_applicable"}');
+  RESET ROLE;
+  IF status<>'discarded' OR EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals WHERE job_id=late_job)
+    THEN RAISE EXCEPTION 'expired proof forged a signal'; END IF;
+  new_claim:=club.claim_fan_content_check();
+  IF new_claim->>'job_id' IS DISTINCT FROM late_job::text
+    OR EXISTS(SELECT 1 FROM club.fan_content_claim_receipts WHERE job_id=late_job
+      AND lease_digest=sha256(convert_to(late_lease::text,'UTF8')))
+    THEN RAISE EXCEPTION 'expired proof not purged'; END IF;
+  PERFORM club.fan_content_policy(token,'write',policy_version+2,ARRAY['synthetic rule'],ARRAY['sexual/minors']);
+  status:=club.finish_fan_content_check(late_job,(new_claim->>'lease')::uuid,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
+    '{"profile":"fan-content-v1","audio":"not_applicable"}');
+  IF status<>'unavailable' OR club.fan_social_visible(b,late_post)
+    THEN RAISE EXCEPTION 'policy change cleared mandatory signal'; END IF;
 END $checks$;
 ROLLBACK;

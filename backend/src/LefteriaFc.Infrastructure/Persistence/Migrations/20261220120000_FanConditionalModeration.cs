@@ -67,7 +67,29 @@ public sealed partial class FanConditionalModeration : Migration
       CREATE INDEX fan_content_check_queue ON club.fan_content_checks(available_at,id) WHERE state IN ('queued','retry','processing');
       ALTER TABLE club.fan_content_policy_settings ENABLE ROW LEVEL SECURITY;
       ALTER TABLE club.fan_content_checks ENABLE ROW LEVEL SECURITY;
-      REVOKE ALL ON club.fan_content_policy_settings,club.fan_content_checks FROM PUBLIC;
+      -- A short-lived, hashed claim receipt authenticates a delayed result
+      -- without extending publication authority. No text, media or raw token.
+      CREATE TABLE club.fan_content_claim_receipts(
+        job_id uuid NOT NULL REFERENCES club.fan_content_checks(id) ON DELETE CASCADE,
+        lease_digest bytea NOT NULL CHECK(octet_length(lease_digest)=32),
+        policy_version integer NOT NULL CHECK(policy_version>0),
+        source_sha256 bytea NOT NULL CHECK(octet_length(source_sha256)=32),
+        claimed_at timestamptz NOT NULL,correlation_until timestamptz NOT NULL,
+        consumed_at timestamptz,
+        PRIMARY KEY(job_id,lease_digest),
+        CHECK(isfinite(claimed_at) AND isfinite(correlation_until) AND correlation_until>claimed_at),
+        CHECK(consumed_at IS NULL OR (isfinite(consumed_at) AND consumed_at>=claimed_at AND consumed_at<=correlation_until)));
+      CREATE INDEX fan_content_claim_receipts_expiry ON club.fan_content_claim_receipts(correlation_until);
+      -- The record itself is the mandatory category signal. Keep it separate
+      -- from the ordinary moderation result and from any newer revision.
+      CREATE TABLE club.fan_content_late_safety_signals(
+        job_id uuid PRIMARY KEY REFERENCES club.fan_content_checks(id) ON DELETE CASCADE,
+        policy_version integer NOT NULL CHECK(policy_version>0),
+        recorded_at timestamptz NOT NULL CHECK(isfinite(recorded_at)));
+      ALTER TABLE club.fan_content_claim_receipts ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE club.fan_content_late_safety_signals ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL ON club.fan_content_policy_settings,club.fan_content_checks,
+        club.fan_content_claim_receipts,club.fan_content_late_safety_signals FROM PUBLIC;
       """;
 
     private const string Policy = """

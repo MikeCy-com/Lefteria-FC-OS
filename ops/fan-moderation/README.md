@@ -5,6 +5,19 @@ This opt-in worker initially accepts text-only submitted fan-post revisions. The
 This directory is independent of the existing fan video upload/transcode worker.
 The existing upload/transcode, private-media and historical published-media visibility rules remain authoritative. New visual submissions are not admitted to this worker.
 
+## Delayed mandatory results
+
+The database keeps a bounded hashed receipt of an issued claim; it consumes
+that receipt once and may record a minimal, private late mandatory signal
+separately from ordinary publication. A stale completion still returns
+`discarded`; it cannot authorize publication. A valid late signal on an
+identical current snapshot retains the private hold, while a changed revision,
+withdrawn or deleted post is not restored or overwritten. No new worker
+permissions, raw tokens, media, provider payload or extra provider requests are
+required. See the implementation document for the proposed correlation window
+and the outstanding qualified safeguarding, retention and operational gates.
+The live worker/provider remains unapproved for activation.
+
 ## The `fan-content-v1` analyzer profile (visual stages are isolated-test only)
 
 | Input | Check | Stored evidence |

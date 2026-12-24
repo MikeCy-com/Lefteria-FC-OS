@@ -63,6 +63,37 @@ readers receive `moderation: null`. No raw transcript or provider response is st
 in the assessment ledger. A human approval remains an explicit current-revision
 decision after an actual flag; administrators cannot approve `checking` items.
 
+## Late mandatory-signal correlation (technical candidate)
+
+A delayed mandatory text result is distinct from authority to publish. Every
+issued text claim stores a private hash of its random lease token, snapshot
+digest, original policy version and timestamps. The proposed correlation window
+is the original ten-minute lease plus one hour. Completion consumes matching
+proof once; wrong tokens, malformed signals, consumed receipts and results
+outside that window cannot create a late safety record. The next claim removes
+expired correlation receipts. This is a technical candidate window, not an
+approved safeguarding retention policy or a guaranteed wall-clock purge when
+the worker is stopped.
+
+An authenticated late mandatory signal records only the old job reference,
+original policy version and receipt timestamp in a separate private table. It
+never publishes or restores any post. An edited, withdrawn or deleted post is
+left unchanged. If the identical submitted revision and snapshot still exist,
+the existing private safety hold contains that exact content, invalidates the
+current lease, and removes any published revision marker; an ordinary moderator
+or a later clean verdict cannot clear it. A late signal on a different revision
+does not impose a new account-wide penalty or automatically alter the newer post.
+Neither table is accessible through the app/admin APIs or direct worker table
+grants. There is no stored body, media, raw lease token or provider payload in
+the new records, and no new external report or notification is sent.
+
+The correlation tests cover old revision, withdrawal/deletion, wrong token,
+malformed result, replay, lease rollover, already-published identical snapshot,
+expiry and policy change. Qualified escalation, evidence retention/deletion,
+false-positive resolution and any live-provider release still need explicit
+safeguarding approval; the code and these synthetic tests do not establish that
+operational decision. Keep live provider activation prohibited.
+
 ## Administrator policy
 
 `GET/PUT /api/admin/social/fan-content/policy` uses the existing First Team

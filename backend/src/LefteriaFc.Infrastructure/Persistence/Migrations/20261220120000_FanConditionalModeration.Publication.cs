@@ -72,6 +72,8 @@ public sealed partial class FanConditionalModeration
           IF post_row.video_id IS NOT NULL OR EXISTS(
               SELECT 1 FROM club.fan_community_post_images i WHERE i.post_id=_post)
             OR EXISTS(SELECT 1 FROM club.fan_content_checks c WHERE c.post_id=_post AND c.error_code='safety_review_required')
+            OR EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals s JOIN club.fan_content_checks c ON c.id=s.job_id
+              WHERE c.post_id=_post AND c.post_revision=_version)
             OR NOT EXISTS(SELECT 1 FROM club.fan_content_checks c
               WHERE c.post_id=_post AND c.post_revision=_version AND c.state='flagged'
                 AND cardinality(c.reasons)>0 AND c.coverage=ARRAY['text'] AND NOT 'sexual/minors'=ANY(c.reasons))
