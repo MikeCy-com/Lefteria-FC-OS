@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { greekDate } from '../../public/content.ts';
   import PublicImage from '../../public/PublicImage.svelte';
@@ -31,6 +31,7 @@
     return Math.floor(minutes/1440)+' ημ. · '+Math.floor(minutes/60)%24+' ώρ. · '+minutes%60+' λ.';
   }
   function revealNearBottom(event: Event) {
+    if(loading||failed||loadedRoute!==routeKey)return;
     const view = event.currentTarget;
     if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<filtered.length)
       limit+=8;
@@ -41,9 +42,15 @@
   const filters = Object.entries(FAN_PUBLICATION_LABELS) as [FanPublicationKind,string][];
   const filter = $derived(filters.find(([kind]) => kind === page.url.searchParams.get('channel'))?.[0] ?? null);
   const selectedKey = $derived(page.url.searchParams.get('publication'));
+  const routeKey = $derived(page.url.pathname+page.url.search);
+  let loadedRoute=$state<string|null>(null);
+  let feedViewport=$state<HTMLElement>();
+  type ReturnAnchor={origin:string;detail:string;key:string;guest:boolean;controller:MobileAuthController|undefined;limit:number;offset:number;entered:boolean};
+  let returnAnchor:ReturnAnchor|null=null;
+  let latestRead:AbortController|null=null;
   const sponsorKey=$derived(isSponsorKey(selectedKey));
   let loadedKey=$state<string|null>(null);
-  const selected = $derived(!loading&&!failed&&loadedKey===selectedKey?
+  const selected = $derived(!loading&&!failed&&loadedKey===selectedKey&&loadedRoute===routeKey?
     feed?.items.find(item => publicationKey(item) === selectedKey):undefined);
   const productFacts=$derived(selected?.kind==='product'?
     publicProductFacts(selected.priceEur,selected.inStock,selected.sizes):null);
@@ -63,6 +70,43 @@
     return item.kind === 'story'||item.kind === 'announcement' ? publicAppHref('news', { article:item.articleSlug ?? item.id, organization_id:item.owner })
       : feedHref(filter, publicationKey(item));
   }
+  // Store only navigation geometry and the exact public key, never publication data.
+  function scrollHost(view:HTMLElement):HTMLElement {
+    for(let node:HTMLElement|null=view;node;node=node.parentElement){
+      if(/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)&&node.clientHeight>0)return node;
+    }
+    return (document.scrollingElement as HTMLElement|null) ?? document.documentElement;
+  }
+  function hostTop(host:HTMLElement) {
+    return host===document.scrollingElement?0:host.getBoundingClientRect().top+host.clientTop;
+  }
+  function rememberReturn(event:MouseEvent,item:FanPublication) {
+    if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    returnAnchor=null;
+    if(!filter||!['sponsor','product'].includes(item.kind)||loading||failed||feed?.partial!==false||loadedRoute!==routeKey||!feedViewport)return;
+    const link=event.currentTarget;
+    if(!(link instanceof HTMLAnchorElement))return;
+    const card=link.closest<HTMLElement>('.publication');if(!card)return;
+    const host=scrollHost(feedViewport);
+    returnAnchor={origin:routeKey,detail:detailHref(item),key:publicationKey(item),guest,controller,limit,offset:card.getBoundingClientRect().top-hostTop(host),entered:false};
+  }
+  function routeAnchor():ReturnAnchor|null {
+    const anchor=returnAnchor;if(!anchor)return null;
+    if(anchor.guest!==guest||anchor.controller!==controller){returnAnchor=null;return null;}
+    if(!anchor.entered&&routeKey===anchor.detail&&selectedKey===anchor.key){anchor.entered=true;return null;}
+    if(anchor.entered&&routeKey===anchor.origin&&!selectedKey){returnAnchor=null;return anchor;}
+    returnAnchor=null;return null;
+  }
+  async function restoreReturn(anchor:ReturnAnchor,request:AbortController,valid:boolean) {
+    await tick();
+    if(request.signal.aborted||latestRead!==request||routeKey!==anchor.origin||selectedKey||anchor.guest!==guest||anchor.controller!==controller||!feedViewport)return;
+    const host=scrollHost(feedViewport);
+    const cards=Array.from(feedViewport.querySelectorAll<HTMLElement>('[data-publication-key]')).filter(card=>card.dataset.publicationKey===anchor.key);
+    if(!valid||cards.length!==1){host.scrollTop=0;return;}
+    const card=cards[0];
+    const offset=Math.max(-card.offsetHeight,Math.min(host.clientHeight,anchor.offset));
+    host.scrollTop=Math.max(0,Math.min(host.scrollHeight-host.clientHeight,host.scrollTop+card.getBoundingClientRect().top-hostTop(host)-offset));
+  }
   const ownerName = (item: FanPublication) => item.owner === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία';
 
   function isSponsorKey(key:string|null) {
@@ -78,38 +122,51 @@
     if(pending&&pendingKey===selectedKey)return;
     void loadFeed();
   }
-  async function loadFeed() {
+  async function loadFeed(anchor:ReturnAnchor|null=null) {
     pending?.abort();
-    const requestedKey=selectedKey;
+    const requestedKey=selectedKey,requestedRoute=routeKey,requestedGuest=guest,requestedController=controller;
+    const isCurrent=()=>!request.signal.aborted&&pending===request&&requestedKey===selectedKey&&requestedRoute===routeKey&&requestedGuest===guest&&requestedController===controller;
     if(isSponsorKey(requestedKey)&&(pageSuspended||document.visibilityState!=='visible'||navigator.onLine===false)){
       invalidateSponsor();
       if(navigator.onLine===false){loading=false;failed=true;}
       return;
     }
     const request = new AbortController();
-    pending = request;pendingKey=requestedKey;
+    pending = request;latestRead=request;pendingKey=requestedKey;
     loading = true;
     failed = false;
+    let restore=false;
     try {
       const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal:request.signal });
       if (!result.ok) throw new Error('Publications unavailable');
       const data: FanPublishingFeed = await result.json();
-      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) {
-        feed=data;loadedKey=requestedKey;
+      if (isCurrent()) {
+        if(!Array.isArray(data.items)||new Set(data.items.map(publicationKey)).size!==data.items.length)throw new Error('Ambiguous publications');
+        if(anchor){
+          const items=data.items.filter(item=>item.kind===filter);
+          const index=items.findIndex(item=>publicationKey(item)===anchor.key);
+          restore=data.partial===false&&index>=0;
+          limit=restore?Math.min(items.length,Math.max(8,anchor.limit,index+1)):8;
+        }
+        feed=data;loadedKey=requestedKey;loadedRoute=requestedRoute;
       }
     } catch {
-      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) failed=true;
+      if (isCurrent()){failed=true;if(anchor)limit=8;}
     } finally {
       if (pending===request){
-        pending=null;pendingKey=null;
-        if(!request.signal.aborted&&requestedKey===selectedKey)loading=false;
+        const current=isCurrent();pending=null;pendingKey=null;
+        if(current){loading=false;if(anchor)void restoreReturn(anchor,request,restore);}
       }
     }
   }
   // A new exact publication key always gets its own fresh public read.
   $effect(()=>{
-    void selectedKey;
-    untrack(()=>void loadFeed());
+    void routeKey;void guest;void controller;
+    untrack(()=>{
+      const anchor=routeAnchor();
+      if(!selectedKey&&!anchor)limit=8;
+      void loadFeed(anchor);
+    });
   });
   onMount(() => {
     let active=true;
@@ -185,9 +242,9 @@
         <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
           <a href={memberHref('members')}>Κερκίδα</a>
           <a href={memberHref('mine')}>Οι αναρτήσεις μου</a>
-          <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
+          <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => {returnAnchor=null;limit=8;}}>Όλα</a>
           {#each filters as [kind,label] (kind)}
-            <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
+            <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => {returnAnchor=null;limit=8;}}>{label}</a>
           {/each}
         </nav>
       </details>
@@ -200,7 +257,7 @@
         <a class="all-reels" href={memberHref('reels')}>Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
         <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
     </header>
-    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
+    <section class="feed-viewport" bind:this={feedViewport} aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
       {#if !filter && latestReel}
         <article class="publication reel-teaser" data-testid="fan-reel-preview">
           {#if latestReel.provider==='direct'}<div class="teaser-media"><MobileReelVideo src={latestReel.media_url} title={latestReel.title}/></div>{/if}
@@ -218,7 +275,7 @@
           </a>
         {/each}
       {/if}
-      {#if loading && !feed}<p role="status">Φόρτωση δημοσιεύσεων…</p>
+      {#if loading||(!failed&&loadedRoute!==routeKey)}<p role="status">Φόρτωση δημοσιεύσεων…</p>
       {:else if failed}
         <p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p>
         <button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
@@ -227,8 +284,8 @@
         {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
         <div class="stream">
           {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
-            <article class="publication" class:illustrated={!!item.image} data-kind={item.kind}>
-              <a href={detailHref(item)} data-testid="fan-publication-link">
+            <article class="publication" class:illustrated={!!item.image} data-kind={item.kind} data-publication-key={publicationKey(item)}>
+              <a href={detailHref(item)} data-testid="fan-publication-link" onclick={(event)=>rememberReturn(event,item)}>
                 {#if item.image}<div class="frame"><PublicImage src={item.image} alt="" eager={index===0}/></div>{/if}
                 <div class="caption"><div>
                   <p class="byline"><span>{FAN_PUBLICATION_LABELS[item.kind]}</span><span>{ownerName(item)}</span></p>
