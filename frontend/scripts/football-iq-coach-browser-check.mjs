@@ -353,6 +353,52 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     await click(app,app.page.getByTestId('football-iq-review-open'));
     await app.page.getByTestId('football-iq-review').waitFor();
   }
+  // Receipt-gated review remains the same verified attempt. Check real browser
+  // controls, both render modes, frame seeking, speed and resource teardown.
+  async function reviewControls(app,expectFallback=false){
+    const review=app.page.getByTestId('football-iq-review');
+    const before={starts:app.state.starts,submissions:structuredClone(app.state.submissions)};
+    const verified=replayPassing(app.definition,before.submissions.at(-1).commands);
+    const received=verified.evidence.filter(e=>e.outcome==='received').length;
+    const intercepted=verified.evidence.filter(e=>e.outcome==='intercepted').length;
+    const open=verified.evidence.filter(e=>e.lane_clear).length;
+    const summary=review.getByTestId('football-iq-review-summary');
+    assert.deepEqual(await summary.locator('dd').allTextContents(),
+      [received+' / '+verified.evidence.length,String(intercepted),open+' / '+verified.evidence.length]);
+    assert.equal(await review.getByRole('button',{name:'Τακτικό διάγραμμα',exact:true}).getAttribute('aria-pressed'),'true');
+    const speed=review.getByTestId('football-iq-review-speed');
+    await speed.selectOption({label:'0.25×'});
+    assert.equal(await speed.inputValue(),'0.25');
+    const timeline=review.getByRole('slider');
+    assert.equal(await timeline.inputValue(),'0');
+    await click(app,review.getByRole('button',{name:'Επόμενο καρέ',exact:true}));
+    assert.equal(await timeline.inputValue(),'1');
+    await click(app,review.getByTestId('football-iq-review-scene-open'));
+    const scene=review.getByTestId('football-iq-scene');
+    await scene.waitFor({state:'visible'});
+    await app.page.waitForFunction(()=>['ready','fallback'].includes(
+      document.querySelector('[data-testid="football-iq-review"] [data-testid="football-iq-scene"]')?.dataset.renderer));
+    assert.equal(await scene.getAttribute('data-renderer'),expectFallback?'fallback':'ready');
+    assert.equal(await timeline.inputValue(),'1','Changing renderer preserves the exact selected frame');
+    if(!expectFallback){
+      await click(app,scene.getByTestId('football-iq-camera-tactical'));
+      assert.equal(await scene.getAttribute('data-camera'),'tactical');
+      await click(app,scene.getByTestId('football-iq-camera-player'));
+      assert.equal(await scene.getAttribute('data-camera'),'player');
+    }else{
+      assert.equal(await scene.getByTestId('football-iq-camera-player').isDisabled(),true);
+    }
+    await click(app,review.getByRole('button',{name:'Προηγούμενο καρέ',exact:true}));
+    assert.equal(await timeline.inputValue(),'0');
+    await click(app,review.getByRole('button',{name:'Τακτικό διάγραμμα',exact:true}));
+    assert.equal(await scene.count(),0,'Leaving 3D removes the replay scene');
+    assert.equal(await timeline.inputValue(),'0');
+    assert.equal(await speed.inputValue(),'0.25','Switching views preserves the speed');
+    await speed.selectOption({label:'1×'});
+    assert.equal(await speed.inputValue(),'1');
+    assert.equal(app.state.starts,before.starts);
+    assert.deepEqual(app.state.submissions,before.submissions,'Replay controls never resubmit or mutate the run');
+  }
   async function runCase(name,viewport,options,exercise){
     let app;
     try{
@@ -398,6 +444,12 @@ export async function verifyFootballIqCoaching(browser,base,artifacts){
     await screenshot(app,'interception');
     await decisionDiagram(app,10);
     await receiptGating(app);
+    await reviewControls(app);
+  });
+  await runCase('fallback-review-phone',viewports[2],{blockScene:true,intercepted:true},async app=>{
+    await pass(app,10);
+    await receiptGating(app);
+    await reviewControls(app,true);
   });
   await runCase('fallback-phone',viewports[2],{blockScene:true},async app=>{
     assert.equal(await app.page.getByTestId('football-iq-scene').getAttribute('data-renderer'),'fallback');
