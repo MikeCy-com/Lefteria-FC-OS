@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text;
 using System.Text.Json;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
@@ -14,6 +15,12 @@ public static partial class MobileIdentityEndpoints
     {
         var group = endpoints.MapGroup("/api/admin/social/fan-content")
             .RequireAuthorization(WebAdminServices.Policy).WithTags("Fan content moderation");
+        group.MapGet("/policy", (HttpContext http, WebAdminService service, IWebAdminSecrets secrets,
+            WebAdminConnections db, CancellationToken ct) => SocialContentPolicy(http, service, secrets, db, null, ct))
+            .WithName("ReadFanContentPolicy").Produces<FanContentPolicy>().Produces(401).Produces(403).Produces(503);
+        group.MapPut("/policy", (FanContentPolicyInput input, HttpContext http, WebAdminService service,
+            IWebAdminSecrets secrets, WebAdminConnections db, CancellationToken ct) => SocialContentPolicy(http, service, secrets, db, input, ct))
+            .WithName("WriteFanContentPolicy").Produces<FanContentPolicy>().Produces(401).Produces(403).Produces(409).Produces(422).Produces(503);
         group.MapGet("/posts", (string? state, int? offset, HttpContext http, WebAdminService service,
             IWebAdminSecrets secrets, WebAdminConnections db, CancellationToken ct) =>
             SocialReview<FanSocialPostPage>(http, service, secrets, db, "posts", state: state ?? "pending", offset: offset ?? 0, ct: ct))
@@ -39,6 +46,24 @@ public static partial class MobileIdentityEndpoints
             SocialModeratorMedia(http, service, secrets, db, postId, null, videoId, kind, ct))
             .WithName("ReadFanSocialReviewVideo").Produces(200, contentType: "video/mp4").Produces(200, contentType: "image/jpeg")
             .Produces(206).Produces(401).Produces(403).Produces(404).Produces(422).Produces(503);
+    }
+
+    private static async Task<IResult> SocialContentPolicy(HttpContext http, WebAdminService service, IWebAdminSecrets secrets,
+        WebAdminConnections db, FanContentPolicyInput? input, CancellationToken ct)
+    {
+        var digest = await FanModeratorDigest(http, service, secrets, ct);
+        if (input is not null && (input.ExpectedVersion < 1 || input.BlockedTerms is null || input.ReviewCategories is null ||
+            input.BlockedTerms.Length > 100 || input.ReviewCategories.Length is < 1 or > 13 ||
+            input.BlockedTerms.Any(term => string.IsNullOrWhiteSpace(term) || term.EnumerateRunes().Count() > 80 ||
+                term.Any(char.IsControl) || !term.Normalize(NormalizationForm.FormKC).EnumerateRunes().Any(Rune.IsLetterOrDigit))))
+            throw new WebAdminException(422, "invalid_policy", "Check the current version and bounded moderation rules.");
+        var result = await SocialAdminCommand(db, "club.fan_content_policy", digest,
+            [("action", NpgsqlDbType.Text, input is null ? "read" : "write"),
+             ("version", NpgsqlDbType.Integer, input?.ExpectedVersion),
+             ("terms", NpgsqlDbType.Array | NpgsqlDbType.Text, input?.BlockedTerms),
+             ("categories", NpgsqlDbType.Array | NpgsqlDbType.Text, input?.ReviewCategories)], false, ct);
+        return result is string json && JsonSerializer.Deserialize<FanContentPolicy>(json, CommunityJson) is { } value
+            ? Results.Ok(value) : Results.Problem(statusCode: 503);
     }
 
     private static async Task<IResult> SocialReview<T>(HttpContext http, WebAdminService service, IWebAdminSecrets secrets,

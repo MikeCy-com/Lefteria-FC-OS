@@ -81,6 +81,46 @@ test('social creation, explicit publication and raw video upload use actual vers
   assert.deepEqual(requests.map(row=>row[0]),['PUT','PUT','POST']);controller.logout();
 });
 
+test('publication receipts accept automatic checking and clean publication without changing the selected audience',async()=>{
+  let audience='public',receipt={state:'published',published_at:time,moderation:{status:'clean',reason_codes:[],checked_at:time}};
+  const {controller}=client(async(request,url)=>{
+    assert.equal(request.method,'POST');assert.equal(url.pathname,'/api/mobile/fan-community/social/posts/'+id+'/publication');
+    assert.deepEqual(await request.json(),{audience,expected_version:1});
+    return Response.json(post({audience,revision:2,...receipt}));
+  });
+  await controller.bootstrap();
+  for(audience of ['public','followers','friends'])assert.equal((await controller.publishFanSocialPost(id,audience,1)).state,'published');
+  for(const status of ['queued','processing','retry','unavailable']){
+    receipt={state:'checking',published_at:null,moderation:{status,reason_codes:status==='unavailable'?['provider_unavailable']:[],checked_at:null}};
+    assert.equal((await controller.publishFanSocialPost(id,audience,1)).moderation.status,status);
+  }
+  receipt={state:'pending',published_at:null,moderation:{status:'flagged',reason_codes:['word_filter'],checked_at:time}};
+  assert.equal((await controller.publishFanSocialPost(id,audience,1)).state,'pending');
+  for(const state of ['draft','rejected']){
+    receipt={state,published_at:null};await assert.rejects(controller.publishFanSocialPost(id,audience,1));
+  }
+  receipt={state:'published',published_at:time,audience:'public'};await assert.rejects(controller.publishFanSocialPost(id,audience,1));
+  receipt={state:'published',published_at:time,id:other};await assert.rejects(controller.publishFanSocialPost(id,audience,1));
+  receipt={state:'published',published_at:time,own:false};await assert.rejects(controller.publishFanSocialPost(id,audience,1));
+  audience='private';receipt={state:'draft',published_at:null};assert.equal((await controller.publishFanSocialPost(id,audience,1)).state,'draft');
+  receipt={state:'published',published_at:time};await assert.rejects(controller.publishFanSocialPost(id,audience,1));
+  controller.logout();
+});
+
+test('moderation receipts remain bounded owner or moderator details and checking never leaks to another fan',()=>{
+  const assessment={status:'queued',reason_codes:[],checked_at:null};
+  const checking=post({state:'checking',audience:'public',moderation:assessment});
+  assert.deepEqual(readFanSocialPost(checking).moderation,assessment);
+  assert.throws(()=>readFanSocialPost({...checking,own:false}));
+  assert.throws(()=>readFanSocialPost(post({own:false,state:'published',audience:'public',moderation:{status:'clean',reason_codes:[],checked_at:time}})));
+  const flagged={status:'flagged',reason_codes:['word_filter','harassment'],checked_at:time};
+  assert.deepEqual(readFanSocialPost(post({own:false,state:'pending',audience:'public',moderation:flagged}),true).moderation,flagged);
+  for(const moderation of [{...assessment,status:'approved'},{...assessment,reason_codes:Array(33).fill('word_filter')},
+    {...assessment,reason_codes:['x'.repeat(81)]},{...assessment,reason_codes:['']},{...assessment,reason_codes:['line\nbreak']},
+    {...assessment,checked_at:'invalid'}])assert.throws(()=>readFanSocialPost({...checking,moderation}));
+  assert.equal(readFanSocialPost(post({state:'published',audience:'public',published_at:time})).state,'published','An explicit legacy publication receipt does not fabricate an assessment');
+});
+
 test('follow, player linking and delete require server acknowledgements; non-fans never reach the social API',async()=>{
   let acknowledged=false,calls=0;
   const {controller,setRole,values}=client(async()=>{calls++;return Response.json(acknowledged?{updated:true,deleted:true}:{});});
