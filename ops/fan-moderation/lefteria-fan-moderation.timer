@@ -1,0 +1,10 @@
+[Unit]
+Description=Check queued Lefteria fan content
+
+[Timer]
+OnBootSec=45
+OnUnitInactiveSec=15
+Unit=lefteria-fan-moderation.service
+
+[Install]
+WantedBy=timers.target
