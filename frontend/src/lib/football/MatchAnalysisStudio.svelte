@@ -1,7 +1,9 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MatchPitchMapping from './MatchPitchMapping.svelte';
-  import {emptyPitchMapping,applyPitchPick,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
+  import MatchEventOverview from './MatchEventOverview.svelte';
+  import type {PitchOrientation} from './match-event-overview.ts';
+  import {emptyPitchMapping,applyPitchPick,mappedPitchEvent,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {eventKinds,eventLabels,markKinds,maximumEvents,maximumMarks,validVideoFile,durationMs,videoTimeMs,createEvent,
     eventClipRange,validateClipRange,maximumClipMs,playlistEvents,movePlaylistEntry,summarizeTags,clockText,normalizedPoint,createMark,filterEvents,type ClipRange,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
   let {onClose}:{onClose:()=>void}=$props();
@@ -15,6 +17,7 @@
   let drawing=$state(false),markKind=$state<MarkKind>('arrow'),first=$state<Point|null>(null);
   let seeking=$state(false),mappingOpen=$state(false),pitchMode=$state<PitchPickMode|null>(null);
   let pitchDrafts=$state<Record<number,PitchMappingDraft>>({});
+  let pitchOrientations=$state<Partial<Record<number,PitchOrientation>>>({}),overviewOpen=$state(false);
   let mappingError=$state('');
   let startX=$state<number|undefined>(25),startY=$state<number|undefined>(50),endX=$state<number|undefined>(65),endY=$state<number|undefined>(40);
   const markLabels:Record<MarkKind,string>={arrow:'Βέλος',line:'Γραμμή',circle:'Κύκλος / έλλειψη',zone:'Ζώνη'};
@@ -33,7 +36,7 @@
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
     clipRanges={};playlistIds=[];clipStartSec=undefined;clipEndSec=undefined;clipError='';
     drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
-    seeking=false;mappingOpen=false;pitchMode=null;pitchDrafts={};mappingError='';
+    seeking=false;mappingOpen=false;pitchMode=null;pitchDrafts={};pitchOrientations={};overviewOpen=false;mappingError='';
     kindFilter='all';qualityFilter='all';favorites=false;markKind='arrow';
     startX=25;startY=50;endX=65;endY=40;
   }
@@ -83,7 +86,7 @@
     if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
   }
   function remove(){if(!selected)return;const id=selected.id;video?.pause();events=events.filter(row=>row.id!==id);
-    const next={...pitchDrafts};delete next[id];pitchDrafts=next;
+    const next={...pitchDrafts};delete next[id];pitchDrafts=next;clearOrientation(id);
     const ranges={...clipRanges};delete ranges[id];clipRanges=ranges;playlistIds=playlistIds.filter(value=>value!==id);
     selectedId=null;drawing=false;first=null;clipEnd=null;pitchMode=null;mappingError='';}
   async function play(){const node=video;if(!node)return;try{await node.play();}catch{if(video===node&&url){clipEnd=null;error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}}
@@ -137,12 +140,18 @@
     if(!pitchMode||!mappingReady||selectedId===null)return;
     const next=applyPitchPick(pitchDraft,pitchMode,point);
     if(!next){mappingError='Μη έγκυρο σημείο. Ελέγξτε τη σειρά γωνιών ή επιλέξτε σημείο μέσα στο γήπεδο.';return;}
-    pitchDrafts={...pitchDrafts,[selectedId]:next};mappingError='';
+    pitchDrafts={...pitchDrafts,[selectedId]:next};clearOrientation(selectedId);mappingError='';
     if(pitchMode!=='corner'||next.corners.length===4)pitchMode=null;
   }
   function resetPitch(){
     if(selectedId===null)return;
-    const next={...pitchDrafts};delete next[selectedId];pitchDrafts=next;pitchMode=null;mappingError='';
+    const next={...pitchDrafts};delete next[selectedId];pitchDrafts=next;clearOrientation(selectedId);pitchMode=null;mappingError='';
+  }
+  function clearOrientation(id:number){const next={...pitchOrientations};delete next[id];pitchOrientations=next;}
+  function confirmOrientation(value:PitchOrientation|null){
+    if(selectedId===null||!mappingReady||!mappedPitchEvent(pitchDraft))return;
+    if(value==='reference'||value==='rotated')pitchOrientations={...pitchOrientations,[selectedId]:value};
+    else clearOrientation(selectedId);
   }
   function keyboardMark(){
     if(startX===undefined||startY===undefined||endX===undefined||endY===undefined)return;
@@ -217,6 +226,10 @@
           <div class="summary-grid">{#each eventKinds as kind}<span>{eventLabels[kind]} <strong>{summary.byKind[kind]}</strong></span>{/each}</div>
         </details>
       {/if}
+      {#if events.length}
+        <button type="button" aria-expanded={overviewOpen} data-testid="analysis-event-map-open" onclick={()=>overviewOpen=!overviewOpen}>Χάρτης σημάνσεων</button>
+        {#if overviewOpen}<MatchEventOverview events={visible} drafts={pitchDrafts} orientations={pitchOrientations} onJump={jump}/>{/if}
+      {/if}
       <section class="presentation" aria-label="Λίστα παρουσίασης" data-testid="analysis-playlist">
         <h3>Λίστα παρουσίασης · {playlist.length}</h3>
         <p class="hint">Επίλεξε και ταξινόμησε φάσεις για παρουσίαση στο ίδιο βίντεο. Δεν εξάγονται αρχεία.</p>
@@ -269,7 +282,7 @@
             <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} onclick={keyboardMark}>Προσθήκη σχεδίου</button></div></details>
           <p data-testid="analysis-mark-count">{selected.marks.length} / {maximumMarks} στοιχεία · Στατικό καρέ, όχι παρακολούθηση παίκτη.</p>
           <button type="button" aria-expanded={mappingOpen} data-testid="analysis-pitch-mapping-open" onclick={()=>{mappingOpen=!mappingOpen;choosePitchMode(null);}}>Χαρτογράφηση γηπέδου</button>
-          {#if mappingOpen}{#key selected.id}<MatchPitchMapping draft={pitchDraft} enabled={mappingReady} mode={pitchMode} error={mappingError} onMode={choosePitchMode} onPick={pickPitch} onReset={resetPitch}/>{/key}{/if}
+          {#if mappingOpen}{#key selected.id}<MatchPitchMapping draft={pitchDraft} orientation={pitchOrientations[selected.id]} enabled={mappingReady} mode={pitchMode} error={mappingError} onMode={choosePitchMode} onPick={pickPitch} onReset={resetPitch} onOrientation={confirmOrientation}/>{/key}{/if}
         </article>
       {/if}
     {/if}
