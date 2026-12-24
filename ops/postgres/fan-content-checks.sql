@@ -279,10 +279,10 @@ BEGIN
     RESET ROLE;
     IF late_claim->>'post_id' IS DISTINCT FROM late_post::text THEN RAISE EXCEPTION 'late signal fixture claim mismatch'; END IF;
     late_job:=(late_claim->>'job_id')::uuid;late_lease:=(late_claim->>'lease')::uuid;
-    IF NOT EXISTS(SELECT 1 FROM club.fan_content_claim_receipts
-      WHERE job_id=late_job AND lease_digest=sha256(convert_to(late_lease::text,'UTF8'))
-        AND policy_version=(late_claim->>'policy_version')::integer AND consumed_at IS NULL
-        AND source_sha256=club.fan_content_snapshot(late_post))
+    IF NOT EXISTS(SELECT 1 FROM club.fan_content_claim_receipts r
+      WHERE r.job_id=late_job AND r.lease_digest=sha256(convert_to(late_lease::text,'UTF8'))
+        AND r.policy_version=(late_claim->>'policy_version')::integer AND r.consumed_at IS NULL
+        AND r.source_sha256=club.fan_content_snapshot(late_post))
       THEN RAISE EXCEPTION 'issued claim lacks private proof'; END IF;
     IF mode='edit' THEN
       PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,2,'Synthetic new revision',NULL,NULL,NULL,NULL,NULL,NULL);
@@ -312,8 +312,8 @@ BEGIN
     IF status<>'discarded'
       OR (SELECT to_jsonb(p) FROM club.fan_community_posts p WHERE p.id=late_post) IS DISTINCT FROM before_post
       OR club.fan_social_visible(b,late_post)
-      OR NOT EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals
-        WHERE job_id=late_job AND policy_version=(late_claim->>'policy_version')::integer)
+      OR NOT EXISTS(SELECT 1 FROM club.fan_content_late_safety_signals signal
+        WHERE signal.job_id=late_job AND signal.policy_version=(late_claim->>'policy_version')::integer)
       OR NOT EXISTS(SELECT 1 FROM club.fan_content_claim_receipts WHERE job_id=late_job AND consumed_at IS NOT NULL)
       THEN RAISE EXCEPTION 'late safety signal lost or changed newer post: %',mode; END IF;
     SELECT recorded_at INTO first_signal_at FROM club.fan_content_late_safety_signals WHERE job_id=late_job;
