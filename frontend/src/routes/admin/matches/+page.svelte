@@ -10,6 +10,7 @@
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import { preferredAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import MatchAnalysisStudio from '../../../lib/football/MatchAnalysisStudio.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { greekDate, fixtureStatus } from '../../../lib/public/content.ts';
   import type { PublicFixture } from '../../../lib/public/types.ts';
@@ -31,6 +32,9 @@
       : hasAdminPermission($auth.session.user.permissions, 'academy:read'))
   );
 
+  const canAnalyse=$derived(canRead&&!!$auth.session&&(hasAdminPermission($auth.session.user.permissions,'training:read')||hasAdminPermission($auth.session.user.permissions,'training:read_assigned')));
+  let analysisOpen=$state(false);
+  $effect(()=>{void organization;void $auth.session?.user.id;void $auth.session?.user.role;void canAnalyse;analysisOpen=false;});
   let fixtures = $state<PublicFixture[]>([]);
   let choices = $state<Choice[]>([]);
   let tab = $state<Tab>('upcoming');
@@ -163,6 +167,10 @@
           Δεν υπάρχει δικαίωμα προβολής αγώνων για τον επιλεγμένο οργανισμό. Δεν υπάρχει εξουσιοδοτημένος οργανισμός της διαχείρισης.
         </section>
       {:else}
+        {#if canAnalyse}
+          <button type="button" class="admin-secondary" data-testid="admin-match-analysis-open" aria-expanded={analysisOpen} onclick={()=>analysisOpen=!analysisOpen}>Ανάλυση βίντεο · Match Analysis</button>
+          {#if analysisOpen}{#key organization+':'+$auth.session.user.id+':'+$auth.session.user.role}<MatchAnalysisStudio onClose={()=>analysisOpen=false}/>{/key}{/if}
+        {/if}
         <div class="admin-matches-overview" aria-label="Σύνοψη δημοσιευμένων αγώνων">
           <div><span>ΕΠΟΜΕΝΟΙ</span><strong>{loading || unavailable ? '—' : upcomingCount}</strong></div>
           <div><span>ΑΠΟΤΕΛΕΣΜΑΤΑ</span><strong>{loading || unavailable ? '—' : resultsCount}</strong></div>

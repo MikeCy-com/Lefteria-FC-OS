@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MobileRotationClock from './MobileRotationClock.svelte';
+  import MatchAnalysisStudio from '../../football/MatchAnalysisStudio.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileCalendarItem} from '../calendar.ts';
   import {planGrassrootsRotation,rotationClock} from '../match-timing.ts';
@@ -14,6 +15,8 @@
   let rotationNote=$state(''),reviewReason=$state(''),search=$state(''),startingCount=$state(0);
   let busy=$state(true),error=$state(''),notice=$state(''),reviewConfirmed=$state(false);
   let alive=false,request=0;
+  let analysisOpen=$state(false);
+  $effect(()=>{void item.id;void item.organization_id;void role;analysisOpen=false;});
   const grassroots=$derived(workspace?.mode==='grassroots');
   const canEdit=$derived(role==='coach'&&workspace&&!workspace.completed&&['draft','selected'].includes(workspace.state)&&workspace.timing.attendance_ids===null);
   const canStats=$derived(role==='coach'&&workspace?.completed&&!workspace.roster_stale&&['selected','rejected'].includes(workspace.state));
@@ -39,7 +42,7 @@
   const states:Record<string,string>={draft:'Πρόχειρο',selected:'Επιβεβαιωμένη αποστολή',submitted:'Προς έλεγχο',approved:'Εγκρίθηκε',rejected:'Επιστροφή για διόρθωση'};
 
   function clear(){
-    workspace=null;squad=[];statDraft={};rotationNote='';reviewReason='';reviewConfirmed=false;startingCount=0;search='';attendanceDraft=[];
+    analysisOpen=false;workspace=null;squad=[];statDraft={};rotationNote='';reviewReason='';reviewConfirmed=false;startingCount=0;search='';attendanceDraft=[];
   }
   function apply(value:MatchWorkspace){
     workspace=value;squad=value.squad.map(row=>({...row}));rotationNote=value.rotation_note;
@@ -191,6 +194,10 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if workspace}
+    {#if !workspace.roster_stale&&(role==='coach'||role==='management')}
+      <button type="button" aria-expanded={analysisOpen} data-testid="mobile-match-analysis-open" onclick={()=>analysisOpen=!analysisOpen}>Ανάλυση βίντεο · Match Analysis</button>
+      {#if analysisOpen}{#key item.organization_id+':'+item.id+':'+role}<MatchAnalysisStudio onClose={()=>analysisOpen=false}/>{/key}{/if}
+    {/if}
     {#if workspace.timing.duration_minutes!==null&&configuredFormat!==null}
       <p class="hint">Ρυθμίσεις τμήματος: <strong>{configuredFormat} vs {configuredFormat}</strong> · {workspace.timing.duration_minutes} λεπτά
         · {workspace.timing.frozen?'Οριστικοποιημένες για τον αγώνα':'Αυτόματα από το τμήμα'}</p>
