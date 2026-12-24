@@ -139,6 +139,9 @@ jobs:
       - name: Verify that capped admin and app match links open the exact published fixture
         working-directory: frontend
         run: node scripts/ui-match-permalinks-check.mjs
+      - name: Verify selected mobile shop owner on phone and desktop
+        working-directory: frontend
+        run: node scripts/mobile-scoped-shop-browser-check.mjs
       - name: Verify public registration date recovery and player sharing on phone and desktop
         working-directory: frontend
         env:
@@ -242,6 +245,9 @@ jobs:
       - name: Verify Football IQ keyboard focus and command gating
         working-directory: frontend
         run: node scripts/ui-football-iq-keyboard-audit.mjs
+      - name: Verify local staff match analysis with synthetic video
+        working-directory: frontend
+        run: node scripts/ui-match-analysis-check.mjs
       - name: Verify native PNG pixel comparator against a known one-pixel change
         working-directory: frontend
         run: node scripts/compare-reference-screenshots.mjs --self-test
