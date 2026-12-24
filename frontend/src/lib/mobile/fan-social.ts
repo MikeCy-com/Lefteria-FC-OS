@@ -9,11 +9,13 @@ export type FanAudience = typeof fanAudiences[number];
 export type FanSocialView = 'for-you' | 'following' | 'mine';
 export type FanTargetKind = 'fan' | 'official' | 'player';
 export type FanSocialVideo = {id:string;state:'quarantined'|'processing'|'ready'|'rejected';mime_type:string|null;duration_ms:number|null;width:number|null;height:number|null;bytes:number|null};
+export type FanSocialModeration = {status:'queued'|'processing'|'retry'|'unavailable'|'clean'|'flagged';reason_codes:string[];checked_at:string|null};
 export type FanSocialPost = {
   id:string;body:string;tags:string[];revision:number;created_at:string;changed_at:string;
-  audience:FanAudience;state:'draft'|'pending'|'published'|'rejected';published_at:string|null;own:boolean;
+  audience:FanAudience;state:'draft'|'checking'|'pending'|'published'|'rejected';published_at:string|null;own:boolean;
   author:{member_id:string|null;handle:string|null;display_name:string;avatar_url:string|null};
   images:number[];video:FanSocialVideo|null;likes_count:number;comments_count:number;liked:boolean;
+  moderation?:FanSocialModeration|null;
 };
 export type FanSocialPage = {items:FanSocialPost[];next_offset:number|null};
 export type FanTarget = {kind:FanTargetKind;id:string;handle:string|null;display_name:string;bio:string;avatar_url:string|null;
@@ -33,7 +35,7 @@ const error=()=>new Error('Η απάντηση της κοινότητας δε�
 export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost {
   if(!isRecord(value)||!fanSocialId(value.id)||!text(value.body,2000)||!integer(value.revision,1)||
     !date(value.created_at)||!date(value.changed_at)||!enumValue(value.audience,fanAudiences)||
-    !enumValue(value.state,['draft','pending','published','rejected'] as const)||
+    !enumValue(value.state,['draft','checking','pending','published','rejected'] as const)||
     !(value.published_at===null||date(value.published_at))||typeof value.own!=='boolean'||
     !Array.isArray(value.tags)||value.tags.length>20||!value.tags.every(tag=>text(tag,64))||
     !Array.isArray(value.images)||value.images.length>4||new Set(value.images).size!==value.images.length||!value.images.every(slot=>integer(slot,1,4))||
@@ -41,6 +43,16 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
   const author=value.author;
   if(!(author.member_id===null||fanSocialId(author.member_id))||!nullableText(author.handle,30)||!text(author.display_name,100)||
     !nullableText(author.avatar_url,2048))throw error();
+  let assessment:FanSocialModeration|null=null;
+  if(value.moderation!==undefined&&value.moderation!==null){
+    const m=value.moderation;
+    if(!isRecord(m)||!moderation&&!value.own||
+      !enumValue(m.status,['queued','processing','retry','unavailable','clean','flagged'] as const)||
+      !Array.isArray(m.reason_codes)||m.reason_codes.length>32||
+      !m.reason_codes.every(code=>text(code,80)&&code.length>0&&!/[\u0000-\u001f\u007f]/.test(code))||
+      !(m.checked_at===null||date(m.checked_at)))throw error();
+    assessment={status:m.status,reason_codes:[...m.reason_codes] as string[],checked_at:m.checked_at as string|null};
+  }
   let video:FanSocialVideo|null=null;
   if(value.video!==null){
     const v=value.video;
@@ -55,7 +67,7 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
   return {id:value.id,body:value.body,tags:[...value.tags] as string[],revision:value.revision,created_at:value.created_at,changed_at:value.changed_at,
     audience:value.audience,state:value.state,published_at:value.published_at as string|null,own:value.own,
     author:{member_id:author.member_id as string|null,handle:author.handle as string|null,display_name:author.display_name,avatar_url:author.avatar_url as string|null},
-    images:[...value.images] as number[],video,likes_count:value.likes_count,comments_count:value.comments_count,liked:value.liked};
+    images:[...value.images] as number[],video,likes_count:value.likes_count,comments_count:value.comments_count,liked:value.liked,moderation:assessment};
 }
 function page<T>(value:unknown,read:(item:unknown)=>T):{items:T[];next_offset:number|null}{
   if(!isRecord(value)||!Array.isArray(value.items)||value.items.length>30||!(value.next_offset===null||integer(value.next_offset,1,10000)))throw error();

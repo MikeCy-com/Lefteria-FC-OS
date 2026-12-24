@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {readFile} from 'node:fs/promises';
 
 /** Actual /admin routes with isolated API fixtures; no credentials or real providers. */
 export async function verifyAdminNavigation(browser,base,artifacts) {
@@ -244,6 +245,85 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       catalogueState='error';await page.reload({waitUntil:'domcontentloaded'});
       await page.getByRole('alert').filter({hasText:'Η βιβλιοθήκη δεν είναι διαθέσιμη.'}).waitFor();await open();await input.fill('ασκησεις');assert.equal(await resultLinks.count(),1);await close();
       record('tool discovery remains available from empty and failed workspaces');
+      // Exercise the real admin match route, not only the isolated Studio.
+      const publicOwners=[],mediaWrites=[];
+      const bytes=await readFile(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
+      await page.addInitScript(()=>{
+        const revoke=URL.revokeObjectURL.bind(URL);
+        window.analysisRevokedUrls=[];
+        URL.revokeObjectURL=value=>{window.analysisRevokedUrls.push(value);return revoke(value);};
+      });
+      await page.route('**/api/public/site**',route=>{
+        const req=route.request(),url=new URL(req.url()),owner=url.searchParams.get('organization_id');
+        assert.equal(req.method(),'GET');
+        publicOwners.push(owner);
+        assert.ok(user.organizations.some(org=>org.id===owner),'Match page requested an unauthorized organization');
+        return route.fulfill({json:{organization_id:owner,fixtures:[],teams:[],academy_groups:[]},headers:{'Cache-Control':'no-store'}});
+      });
+      const observeWrite=req=>{if(!['GET','HEAD'].includes(req.method()))mediaWrites.push(req.method()+' '+new URL(req.url()).pathname);};
+      page.on('request',observeWrite);
+      user={...makeUser('manager',['academy:read','training:read']),organizations:[organizations[0]]};
+      // Explicitly request an ungranted organization. The existing page
+      // permits only its verified Academy fallback; it must not query FC.
+      await page.goto(base+'/admin/matches?organization_id='+club,{waitUntil:'domcontentloaded'});
+      const matchPage=page.getByTestId('admin-matches-page');
+      const openAnalysis=matchPage.getByTestId('admin-match-analysis-open');
+      const studio=matchPage.getByTestId('match-analysis-studio');
+      const confirmation=studio.getByRole('checkbox',{name:/Επιβεβαιώνω/});
+      const picker=studio.getByTestId('analysis-video-input');
+      const video=studio.getByTestId('analysis-video');
+      const events=studio.getByTestId('analysis-event-list');
+      await matchPage.getByTestId('admin-matches-empty').waitFor();
+      assert.ok(publicOwners.length>0&&publicOwners.every(owner=>owner===academy),'Only the authorized fallback can be read');
+      const loadAndTag=async name=>{
+        await openAnalysis.click();await confirmation.waitFor();
+        assert.equal(await confirmation.isChecked(),false);
+        assert.equal(await picker.count(),0);
+        await confirmation.check();
+        await picker.setInputFiles({name,mimeType:'video/webm',buffer:bytes});
+        await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+        assert.equal(await events.getByRole('button').count(),0);
+        await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+        assert.equal(await events.getByRole('button').count(),1);
+        const url=await video.getAttribute('src');assert.ok(url?.startsWith('blob:'));
+        return url;
+      };
+      const assertRevoked=async url=>{
+        await studio.waitFor({state:'detached'});
+        await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),url);
+      };
+      const firstUrl=await loadAndTag('synthetic-admin-match.webm');
+      // Change the real authenticated session while the file remains loaded
+      // in the same mounted route. Match read stays permitted; training
+      // analysis permission is revoked independently.
+      user={...user,permissions:['academy:read']};await refreshIdentity();
+      await assertRevoked(firstUrl);
+      assert.equal(await openAnalysis.count(),0);
+      assert.equal(new URL(page.url()).pathname,'/admin/matches');
+      user={...user,permissions:['academy:read','training:read']};await refreshIdentity();
+      await openAnalysis.waitFor();
+      const secondUrl=await loadAndTag('synthetic-admin-match-replacement.webm');
+      assert.notEqual(secondUrl,firstUrl);
+      // The requested FC owner now becomes authorized and the previous
+      // Academy grant disappears. The analysis must not transfer its file
+      // or tags to that new scope even though both scopes allow analysis.
+      user={...user,permissions:['teams:read','training:read'],organizations:[organizations[1]]};
+      const switched=page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname==='/api/public/site'&&url.searchParams.get('organization_id')===club;});
+      await refreshIdentity();await assertRevoked(secondUrl);
+      await (await switched).finished();
+      await matchPage.getByTestId('admin-matches-empty').waitFor();
+      assert.equal(publicOwners.at(-1),club);
+      await openAnalysis.waitFor();await openAnalysis.click();
+      await confirmation.waitFor();assert.equal(await confirmation.isChecked(),false);
+      assert.equal(await picker.count(),0);assert.equal(await events.count(),0);
+      user={...user,role:'accountant',permissions:['finance:read']};
+      const readCount=publicOwners.length;await refreshIdentity();
+      await matchPage.getByTestId('admin-matches-denied').waitFor();
+      assert.equal(await openAnalysis.count(),0);assert.equal(await studio.count(),0);
+      assert.equal(publicOwners.length,readCount,'Denied role must not query the match list');
+      assert.deepEqual(mediaWrites,[],'Local analysis must not upload or mutate official records');
+      page.off('request',observeWrite);
+      record('actual staff match entry, exact organization fallback, permission and scope loss revoke local video, fresh confirmation and denied role');
       anonymous=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForURL(url=>url.pathname==='/admin/login');
       assert.equal(await trigger.count(),0);assert.equal(await resultLinks.count(),0);
       assert.deepEqual(writes,[],'navigation must not create private writes');assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);

@@ -20,6 +20,11 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
     let releaseRead;
     try {
+      await context.addInitScript(()=>{
+        const revoke=URL.revokeObjectURL.bind(URL);
+        window.analysisRevokedUrls=[];
+        URL.revokeObjectURL=url=>{window.analysisRevokedUrls.push(url);revoke(url);};
+      });
       const page=await context.newPage();page.setDefaultTimeout(15000);
       const errors=[],unexpected=[],writes=[],reads=[];
       let role='super_admin',catalogueState='ok',approved=false,conflict=false,analysisFixture=false;
@@ -205,10 +210,32 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       assert.equal(await studio.getByTestId('analysis-event-list').getByRole('button').count(),1);
       await assertFit('training analysis');
       assert.equal(writes.length,writesBeforeAnalysis,'local analysis does not write training or media records');
+      const refreshedUrl=await studio.getByTestId('analysis-video').evaluate(v=>v.currentSrc);
+      assert.ok(refreshedUrl.startsWith('blob:'));
       await page.getByRole('button',{name:'Ανανέωση',exact:true}).first().click();
       await studio.waitFor({state:'detached'});
+      await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),refreshedUrl);
       await analysisOpen.click();
       await studio.waitFor();assert.equal(await studio.getByTestId('analysis-video').count(),0);
+      assert.equal(await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).isChecked(),false);
+      await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).check();
+      await studio.getByTestId('analysis-video-input').setInputFiles({name:'synthetic.webm',mimeType:'video/webm',buffer:videoBytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+      const revokedRoleUrl=await studio.getByTestId('analysis-video').evaluate(v=>v.currentSrc);
+      assert.ok(revokedRoleUrl.startsWith('blob:'));
+      // Exercise the real admin layout's focus revalidation without a page reload.
+      role='editor';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await page.getByRole('alert').filter({hasText:'Η προβολή επιτρέπεται μόνο'}).waitFor();
+      await studio.waitFor({state:'detached'});
+      await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),revokedRoleUrl);
+      assert.equal(await analysisOpen.count(),0);
+      role='super_admin';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await analysisOpen.waitFor();await analysisOpen.click();await studio.waitFor();
+      assert.equal(await studio.getByTestId('analysis-video').count(),0);
+      assert.equal(await studio.getByTestId('analysis-event-list').count(),0);
+      assert.equal(await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).isChecked(),false);
+      assert.equal(await studio.getByTestId('analysis-video-input').count(),0);
       await studio.getByRole('button',{name:'Κλείσιμο & εκκαθάριση',exact:true}).click();
       await studio.waitFor({state:'detached'});
       role='coach';await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});

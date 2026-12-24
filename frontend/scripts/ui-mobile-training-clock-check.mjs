@@ -14,7 +14,12 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       const actions=[],errors=[];
       let paired=false,cancelled=false;
       const writes=[];
-      await context.addInitScript(t=>localStorage.setItem('mobile_token',t),token);
+      await context.addInitScript(t=>{
+        localStorage.setItem('mobile_token',t);
+        const revoke=URL.revokeObjectURL.bind(URL);
+        window.analysisRevokedUrls=[];
+        URL.revokeObjectURL=url=>{window.analysisRevokedUrls.push(url);revoke(url);};
+      },token);
       await context.route('**/api/mobile/**',async route=>{
         const request=route.request(),path=new URL(request.url()).pathname;
         assert.equal(request.headers().authorization,'Bearer '+token);
@@ -89,11 +94,26 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       assert.equal(await studio.getByTestId('analysis-video').count(),0,'reopen starts with no prior file or tags');
       assert.equal(writes.filter(p=>p!==endpoint+'/training-clock').length,writesBefore);
       assert.deepEqual(actions,['start','pause','resume','next','finish']);
+      assert.equal(await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).isChecked(),false);
+      await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).check();
+      await studio.getByTestId('analysis-video-input').setInputFiles({name:'synthetic.webm',mimeType:'video/webm',buffer:videoBytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+      const previousUrl=await studio.getByTestId('analysis-video').evaluate(v=>v.currentSrc);
+      assert.ok(previousUrl.startsWith('blob:'));
       cancelled=true;
-      await page.reload({waitUntil:'domcontentloaded'});
+      const refresh=page.getByTestId('mobile-training-analysis-refresh');
+      await refresh.click();
       await page.getByText('Ακυρώθηκε',{exact:true}).waitFor();
       assert.equal(await open.count(),0,'cancelled training must not offer analysis');
-      assert.equal(await studio.count(),0,'new verified session state clears local preview');
+      await studio.waitFor({state:'detached'});
+      await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),previousUrl);
+      cancelled=false;await refresh.click();await open.waitFor();
+      await open.click();await studio.waitFor();
+      assert.equal(await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).isChecked(),false);
+      assert.equal(await studio.getByTestId('analysis-video-input').count(),0);
+      assert.equal(await studio.getByTestId('analysis-event-list').count(),0);
+      assert.equal(writes.filter(p=>p!==endpoint+'/training-clock').length,writesBefore);
       assert.deepEqual(errors,[]);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
       results.push({name:'coach-training-clock',viewport:viewport.name,actions,trainingVideoContext:true,cancelledAnalysisDenied:true});

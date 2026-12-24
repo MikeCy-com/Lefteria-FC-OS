@@ -53,6 +53,8 @@
   });
   function reset(){
     video?.pause();if(url)URL.revokeObjectURL(url);
+    // Attestation is per file attempt, never a reusable session permission.
+    approved=false;
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
     clipRanges={};playlistIds=[];clipStartSec=undefined;clipEndSec=undefined;clipError='';
     drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
@@ -61,7 +63,7 @@
     timedTracks={};timedOpen=false;timedKind='arrow';clearTimedDraft();timedX1=25;timedY1=50;timedX2=65;timedY2=40;
     startX=25;startY=50;endX=65;endY=40;
   }
-  function close(){reset();approved=false;onClose();}
+  function close(){reset();onClose();}
   onMount(()=>{
     const hidden=()=>{if(document.visibilityState==='hidden')close();};
     const leave=()=>close();

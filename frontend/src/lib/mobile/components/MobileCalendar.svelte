@@ -386,6 +386,10 @@
               <p class="reply-state" class:unanswered={!ownResponse} data-status={ownResponse?.status}>{ownResponse ? `Αποθηκεύτηκε · ${responseLabel(ownResponse.status)}` : 'Δεν έχει δοθεί απάντηση.'}</p>
               </div>
             {:else if staff}
+              {#if initialEvent?.kind==='training' && item.kind==='training' && initialEvent.id===item.id && onLoadDetail}
+                <button type="button" class="replies-toggle" data-testid="mobile-training-analysis-refresh" disabled={busy}
+                  onclick={()=>void retryCalendar()}>Ανανέωση προπόνησης</button>
+              {/if}
               {#if trainingAnalysisScope && initialEvent?.id===item.id && item.kind==='training'}
                 <button type="button" class="replies-toggle" data-testid="mobile-training-analysis-open" aria-expanded={trainingAnalysisOpen} disabled={busy}
                   onclick={()=>trainingAnalysisOpen=!trainingAnalysisOpen}>Ανάλυση βίντεο προπόνησης {trainingAnalysisOpen?'−':'+'}</button>

@@ -75,7 +75,7 @@ try {
         if (methods[method]) assert.deepEqual(methods[method].security, [{ Mobile: [] }]);
     }
     if (path.startsWith('/api/admin/social/fan-content/')) {
-      for (const method of ['get', 'post'])
+      for (const method of ['get', 'post', 'put'])
         if (methods[method]) assert.deepEqual(methods[method].security, [{ WebAdmin: [] }]);
     }
     if (path === fanAdvertising || path.startsWith(`${fanAdvertising}/`)) {
