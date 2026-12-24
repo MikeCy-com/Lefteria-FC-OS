@@ -99,10 +99,42 @@ try{
       await addPoint(70,70);
       assert.match(await coords.textContent(),/Τελικό: X 75% · Y 75%/);
       assert.equal(await mapping.getByTestId('analysis-mapped-pitch').locator('circle').count(),3);
+      // Reuse the production drill component; the analyst explicitly chooses
+      // an illustrative object and duration rather than inferring real motion.
+      const shared=mapping.getByTestId('analysis-shared-drill');
+      await shared.getByLabel('Αντικείμενο προεπισκόπησης',{exact:true}).selectOption('player');
+      await shared.getByLabel('Ενδεικτική διάρκεια',{exact:true}).selectOption('4');
+      await shared.getByRole('button',{name:'Προεπισκόπηση στο γήπεδο 3D',exact:true}).click();
+      const drill=shared.getByTestId('drill-animation-editor');
+      await drill.waitFor();
+      const first=drill.getByRole('button',{name:'1 · 4″',exact:true});
+      const last=drill.getByRole('button',{name:'2 · 1″',exact:true});
+      assert.equal(await first.getAttribute('aria-pressed'),'true');
+      assert.equal(await drill.locator('svg g[transform="translate(150 100)"]').count(),1);
+      await last.click();
+      assert.equal(await last.getAttribute('aria-pressed'),'true');
+      assert.equal(await drill.locator('svg g[transform="translate(450 300)"]').count(),1);
+      assert.equal(await drill.getByRole('button',{name:'+ Βήμα',exact:true}).count(),0,'read-only projection cannot mutate an approved drill');
+      await drill.getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();
+      const perspective=drill.getByTestId('drill-perspective-pitch');
+      await perspective.waitFor();
+      await page.waitForFunction(()=>['ready','failed'].includes(document.querySelector('[data-testid="drill-perspective-pitch"]')?.dataset.renderer));
+      const renderer=await perspective.getAttribute('data-renderer');
+      if(renderer==='ready')assert.equal(await perspective.getByTestId('drill-3d-canvas').count(),1);
+      else {
+        await drill.getByRole('button',{name:'Συνέχεια στην κάτοψη 2D',exact:true}).click();
+        assert.equal(await drill.locator('svg g[transform="translate(450 300)"]').count(),1);
+      }
+      console.log('Shared mapped drill renderer: '+viewport.width+'px '+renderer);
+      await shared.getByRole('button',{name:'Κλείσιμο προεπισκόπησης',exact:true}).click();
+      assert.equal(await drill.count(),0);
+      await shared.getByRole('button',{name:'Προεπισκόπηση στο γήπεδο 3D',exact:true}).click();
+      await drill.waitFor();
       await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
       assert.equal(await video.evaluate(v=>v.playbackRate),.5);
       await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-video"]')?.currentTime>0);
+      assert.equal(await drill.count(),0,'video playback releases the local shared drill preview');
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
@@ -122,7 +154,7 @@ try{
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, filters, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, canonical drill preview, filters, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}
