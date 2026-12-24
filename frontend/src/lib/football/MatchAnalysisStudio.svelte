@@ -1,5 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MatchPitchMapping from './MatchPitchMapping.svelte';
+  import {emptyPitchMapping,applyPitchPick,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {eventKinds,eventLabels,markKinds,maximumEvents,maximumMarks,validVideoFile,durationMs,videoTimeMs,createEvent,
     clipWindow,clockText,normalizedPoint,createMark,filterEvents,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
   let {onClose}:{onClose:()=>void}=$props();
@@ -9,17 +11,23 @@
   let events=$state<AnalysisEvent[]>([]),selectedId=$state<number|null>(null);
   let kindFilter=$state<EventKind|'all'>('all'),qualityFilter=$state<Quality|'all'>('all'),favorites=$state(false);
   let drawing=$state(false),markKind=$state<MarkKind>('arrow'),first=$state<Point|null>(null);
+  let seeking=$state(false),mappingOpen=$state(false),pitchMode=$state<PitchPickMode|null>(null);
+  let pitchDrafts=$state<Record<number,PitchMappingDraft>>({});
+  let mappingError=$state('');
   let startX=$state<number|undefined>(25),startY=$state<number|undefined>(50),endX=$state<number|undefined>(65),endY=$state<number|undefined>(40);
   const markLabels:Record<MarkKind,string>={arrow:'Βέλος',line:'Γραμμή',circle:'Κύκλος / έλλειψη',zone:'Ζώνη'};
   const selected=$derived(events.find(e=>e.id===selectedId));
   const visible=$derived(filterEvents(events,kindFilter,qualityFilter,favorites));
   const frameSelected=$derived(paused&&!!selected&&Math.abs(selected.timeMs-time)<=100);
+  const mappingReady=$derived(paused&&!seeking&&!!selected&&Math.abs(selected.timeMs-time)<=2);
+  const pitchDraft=$derived(selectedId===null?emptyPitchMapping():pitchDrafts[selectedId]??emptyPitchMapping());
   function reset(){
     video?.pause();if(url)URL.revokeObjectURL(url);
     // Attestation is per file attempt, never a reusable session permission.
     approved=false;
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
     drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
+    seeking=false;mappingOpen=false;pitchMode=null;pitchDrafts={};mappingError='';
     kindFilter='all';qualityFilter='all';favorites=false;markKind='arrow';
     startX=25;startY=50;endX=65;endY=40;
   }
@@ -48,13 +56,14 @@
   function sync(){
     if(!video||duration===null)return;
     const ms=videoTimeMs(video.currentTime,duration);if(ms===null)return;
-    time=ms;paused=video.paused;
+    time=ms;paused=video.paused;seeking=video.seeking;
     if(clipEnd!==null&&time>=clipEnd){video.pause();clipEnd=null;}
     if(!paused||!selected||Math.abs(selected.timeMs-time)>100){drawing=false;first=null;}
+    if(!paused||seeking||!selected||Math.abs(selected.timeMs-time)>2)pitchMode=null;
   }
   function seek(ms:number){
     if(!video||duration===null||!Number.isFinite(ms)||ms<0||ms>duration)return;
-    video.pause();clipEnd=null;drawing=false;first=null;video.currentTime=ms/1000;time=ms;paused=true;
+    video.pause();clipEnd=null;drawing=false;first=null;pitchMode=null;mappingError='';video.currentTime=ms/1000;seeking=video.seeking;time=ms;paused=true;
   }
   function jump(id:number){const event=events.find(row=>row.id===id);if(!event)return;selectedId=id;seek(event.timeMs);}
   function tag(kind:EventKind){
@@ -66,7 +75,8 @@
   function edit(patch:Partial<Pick<AnalysisEvent,'note'|'quality'|'favorite'|'marks'>>){
     if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
   }
-  function remove(){if(!selected)return;events=events.filter(row=>row.id!==selectedId);selectedId=null;drawing=false;first=null;clipEnd=null;}
+  function remove(){if(!selected)return;const id=selected.id;events=events.filter(row=>row.id!==id);
+    const next={...pitchDrafts};delete next[id];pitchDrafts=next;selectedId=null;drawing=false;first=null;clipEnd=null;pitchMode=null;mappingError='';}
   async function play(){if(!video)return;try{await video.play();}catch{error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}
   async function playClip(){
     if(!video||duration===null||!selected)return;
@@ -80,10 +90,26 @@
     else error='Επίλεξε δύο διαφορετικά σημεία με επαρκή απόσταση.';
   }
   function pick(e:MouseEvent){
-    if(e.detail===0||!drawing||!frameSelected)return;
+    if(e.detail===0||(!drawing&&!pitchMode)||!frameSelected)return;
     const box=(e.currentTarget as HTMLElement).getBoundingClientRect();
     const p=normalizedPoint(e.clientX-box.left,e.clientY-box.top,box.width,box.height);if(!p)return;
+    if(pitchMode){pickPitch(p);return;}
     if(first)addMark(first,p);else first=p;
+  }
+  function choosePitchMode(mode:PitchPickMode|null){
+    if(mode&&!mappingReady)return;
+    drawing=false;first=null;pitchMode=mode;mappingError='';
+  }
+  function pickPitch(point:Point){
+    if(!pitchMode||!mappingReady||selectedId===null)return;
+    const next=applyPitchPick(pitchDraft,pitchMode,point);
+    if(!next){mappingError='Μη έγκυρο σημείο. Ελέγξτε τη σειρά γωνιών ή επιλέξτε σημείο μέσα στο γήπεδο.';return;}
+    pitchDrafts={...pitchDrafts,[selectedId]:next};mappingError='';
+    if(pitchMode!=='corner'||next.corners.length===4)pitchMode=null;
+  }
+  function resetPitch(){
+    if(selectedId===null)return;
+    const next={...pitchDrafts};delete next[selectedId];pitchDrafts=next;pitchMode=null;mappingError='';
   }
   function keyboardMark(){
     if(startX===undefined||startY===undefined||endX===undefined||endY===undefined)return;
@@ -105,7 +131,7 @@
     <div class="video-frame" style:aspect-ratio={aspect}>
       <!-- svelte-ignore a11y_media_has_caption (Local analyst-selected media; no captions are generated.) -->
       <video bind:this={video} src={url} playsinline preload="metadata" onloadedmetadata={metadata}
-        ontimeupdate={sync} onseeked={sync} onplay={sync} onpause={sync} onerror={failed} data-testid="analysis-video"></video>
+        ontimeupdate={sync} onseeking={sync} onseeked={sync} onplay={sync} onpause={sync} onerror={failed} data-testid="analysis-video"></video>
       {#if frameSelected&&selected}
         <svg class="marks" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
           {#each selected.marks as mark}
@@ -118,10 +144,17 @@
             {/if}
           {/each}
           {#if drawing&&first}<circle cx={first.x*1000} cy={first.y*1000} r="9" fill="#fff"/>{/if}
+          {#if mappingOpen&&mappingReady}
+            {#if pitchDraft.corners.length>1}<polyline points={[...pitchDraft.corners,...(pitchDraft.corners.length===4?[pitchDraft.corners[0]]:[])].map(p=>p.x*1000+','+p.y*1000).join(' ')} fill="none" stroke="#65e7db" stroke-width="3" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>{/if}
+            {#each pitchDraft.corners as corner,i}<circle cx={corner.x*1000} cy={corner.y*1000} r="9" fill="#65e7db"/><text x={corner.x*1000+13} y={corner.y*1000-13} fill="#fff" font-size="25">{i+1}</text>{/each}
+            {#if pitchDraft.origin}<circle cx={pitchDraft.origin.x*1000} cy={pitchDraft.origin.y*1000} r="10" fill="#fff"/>{/if}
+            {#if pitchDraft.origin&&pitchDraft.target}<line x1={pitchDraft.origin.x*1000} y1={pitchDraft.origin.y*1000} x2={pitchDraft.target.x*1000} y2={pitchDraft.target.y*1000} stroke="#65e7db" stroke-width="3" vector-effect="non-scaling-stroke"/><circle cx={pitchDraft.target.x*1000} cy={pitchDraft.target.y*1000} r="9" fill="#65e7db"/>{/if}
+          {/if}
         </svg>
-        {#if drawing}<button type="button" class="draw-target" aria-label="Επιλογή σημείων στο βίντεο. Για πληκτρολόγιο χρησιμοποιήστε τα πεδία συντεταγμένων." onclick={pick}></button>{/if}
+        {#if drawing||(pitchMode&&mappingReady)}<button type="button" class="draw-target" aria-label="Επιλογή σημείων στο βίντεο. Για πληκτρολόγιο χρησιμοποιήστε τα πεδία συντεταγμένων." onclick={pick}></button>{/if}
       {/if}
     </div>
+    {#if pitchMode&&mappingReady}<p role="status" class="hint">{pitchMode==='corner'?'Γωνία '+(pitchDraft.corners.length+1)+': '+pitchCornerNames[pitchDraft.corners.length]:pitchMode==='origin'?'Επίλεξε το αρχικό σημείο στο έδαφος.':'Επίλεξε το τελικό σημείο στο έδαφος.'}</p>{/if}
     <div class="tools">
       <button type="button" disabled={duration===null} onclick={()=>paused?void play():video?.pause()}>{paused?'Αναπαραγωγή':'Παύση'}</button>
       <span data-testid="analysis-time">{clockText(time)} / {duration===null?'—':clockText(duration)}</span>
@@ -153,7 +186,7 @@
           <label>Χαρακτηρισμός <select aria-label="Χαρακτηρισμός" value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
           <h3>Σχεδίαση στο παγωμένο καρέ</h3>
           <div class="tools"><label>Στοιχείο <select aria-label="Στοιχείο" bind:value={markKind}>{#each markKinds as k}<option value={k}>{markLabels[k]}</option>{/each}</select></label>
-            <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} aria-pressed={drawing} onclick={()=>{drawing=!drawing;first=null;}}>{drawing?'Ακύρωση σχεδίασης':'Σχεδίασε δύο σημεία'}</button>
+            <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} aria-pressed={drawing} onclick={()=>{pitchMode=null;drawing=!drawing;first=null;}}>{drawing?'Ακύρωση σχεδίασης':'Σχεδίασε δύο σημεία'}</button>
             <button type="button" disabled={!selected.marks.length} onclick={()=>edit({marks:selected?.marks.slice(0,-1)??[]})}>Αναίρεση σχεδίου</button></div>
           {#if drawing}<p class="hint">{first?'Επίλεξε το δεύτερο σημείο.':'Επίλεξε το πρώτο σημείο στο βίντεο.'}</p>{/if}
           <details><summary>Συντεταγμένες για πληκτρολόγιο (%)</summary><div class="coords">
@@ -161,6 +194,8 @@
             <label>X2<input type="number" min="0" max="100" bind:value={endX}/></label><label>Y2<input type="number" min="0" max="100" bind:value={endY}/></label>
             <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} onclick={keyboardMark}>Προσθήκη σχεδίου</button></div></details>
           <p data-testid="analysis-mark-count">{selected.marks.length} / {maximumMarks} στοιχεία · Στατικό καρέ, όχι παρακολούθηση παίκτη.</p>
+          <button type="button" aria-expanded={mappingOpen} data-testid="analysis-pitch-mapping-open" onclick={()=>{mappingOpen=!mappingOpen;choosePitchMode(null);}}>Χαρτογράφηση γηπέδου</button>
+          {#if mappingOpen}{#key selected.id}<MatchPitchMapping draft={pitchDraft} enabled={mappingReady} mode={pitchMode} error={mappingError} onMode={choosePitchMode} onPick={pickPitch} onReset={resetPitch}/>{/key}{/if}
         </article>
       {/if}
     {/if}
