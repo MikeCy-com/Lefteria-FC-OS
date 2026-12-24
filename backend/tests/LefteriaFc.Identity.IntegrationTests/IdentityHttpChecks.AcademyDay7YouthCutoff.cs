@@ -144,6 +144,7 @@ internal sealed partial class IdentityHttpChecks
               academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
               WHERE singleton AND approved_by={owner}
             """);
+        await TestDatabase.VerifyPreparedPackScalarHoldAsync(db,workerRole,database.Fixture.AppUsername,firstAssignment);
         await TestDatabase.VerifyPackItemEvidenceAsync(db,workerRole,firstAssignment);
         await TestDatabase.VerifyAcademyDay7DownUpAsync(db,workerRole);
         await TestDatabase.VerifySchoolAssessmentDownBlockedAsync(db,owner);
@@ -166,6 +167,70 @@ internal sealed partial class TestDatabase
         }
         catch(PostgresException e) when(e.SqlState=="P0001"&&e.MessageText=="training_academy_day7_cutoff_disable_before_rollback") { }
         finally { await transaction.RollbackToSavepointAsync("day7_down"); }
+    }
+
+    internal static async Task VerifyPreparedPackScalarHoldAsync(
+        LefteriaDbContext db,string workerRole,string appRole,Guid assignment)
+    {
+        const string migration="TrainingHubPreparedPackScalarHold";
+        const string adminRole="lefteria_admin_auth_tests";
+        var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
+        var version=await db.Database.SqlQuery<Guid>($"""
+            SELECT a.unit_version_id AS "Value" FROM hub.training_learner_units a
+              JOIN hub.training_unit_delivery_shapes s ON s.unit_version_id=a.unit_version_id
+            WHERE a.id={assignment} AND s.delivery_mode='legacy'
+            """).SingleAsync();
+        async Task<string> Manifest()=>await db.Database.SqlQueryRaw<string>("""
+            SELECT jsonb_build_object(
+              'routines',(SELECT jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,
+                pg_get_functiondef(p.oid),coalesce(p.proacl::text,''),p.proowner::regrole::text) ORDER BY p.oid::regprocedure::text)
+                FROM pg_proc p WHERE p.oid IN (
+                  'hub.training_scalar_unit_permitted(uuid)'::regprocedure,
+                  'hub.guard_training_scalar_lesson_completion()'::regprocedure,
+                  'hub.training_record_lesson_ready()'::regprocedure,
+                  'hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)'::regprocedure)),
+              'trigger',(SELECT jsonb_agg(jsonb_build_array(t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) ORDER BY t.tgname)
+                FROM pg_trigger t WHERE NOT t.tgisinternal AND
+                  t.tgrelid='hub.training_unit_lesson_completions'::regclass)
+            )::text AS "Value"
+            """).SingleAsync();
+        async Task VerifyRestricted()
+        {
+            foreach(var role in new[]{workerRole,appRole,adminRole})
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT count(*)=2 AND bool_and(NOT has_function_privilege({role},p.oid,'EXECUTE')
+                      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0))
+                      AS "Value" FROM pg_proc p WHERE p.oid IN
+                      ('hub.training_scalar_unit_permitted(uuid)'::regprocedure,
+                       'hub.guard_training_scalar_lesson_completion()'::regprocedure)
+                    """).SingleAsync(),$"Scalar pack helper authority widened for {role}.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT hub.training_scalar_unit_permitted({version}) AS "Value"
+                """).SingleAsync(),"A genuine current legacy assignment was held by the pack guard.");
+        }
+        await VerifyRestricted();
+        var original=await Manifest();
+        await transaction.CreateSavepointAsync("pack_scalar_hold_recovery");
+        try
+        {
+            await ExecuteMigrationOperationsAsync(db,migration,true);
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT to_regprocedure('hub.training_scalar_unit_permitted(uuid)') IS NULL
+                  AND to_regprocedure('hub.guard_training_scalar_lesson_completion()') IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM pg_trigger WHERE NOT tgisinternal
+                    AND tgrelid='hub.training_unit_lesson_completions'::regclass
+                    AND tgname='training_00_scalar_lesson_completion_guard')
+                  AND strpos(pg_get_functiondef('hub.training_record_lesson_ready()'::regprocedure),'training_scalar_unit_permitted')=0
+                  AND strpos(pg_get_functiondef('hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)'::regprocedure),
+                    'training_scalar_unit_permitted')=0 AS "Value"
+                """).SingleAsync(),"Empty prepared-pack scalar hold Down left guard objects or routine hooks.");
+            await ExecuteMigrationOperationsAsync(db,migration,false);
+            Check.Equal(original,await Manifest(),"Reapplied scalar pack hold changed definitions, ownership, ACL or triggers.");
+            await VerifyRestricted();
+        }
+        finally { await transaction.RollbackToSavepointAsync("pack_scalar_hold_recovery"); }
+        Check.Equal(original,await Manifest(),"Scalar pack hold recovery did not preserve installed evidence.");
+        await VerifyRestricted();
     }
 
     internal static async Task VerifyPackItemEvidenceAsync(LefteriaDbContext db,string role,Guid assignment)

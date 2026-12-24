@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {planGrassrootsRotation} from '../src/lib/mobile/match-timing.ts';
 
 export async function verifyRotationClock(browser, origin, viewports, results, failures) {
@@ -26,21 +27,28 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
     const periods = planGrassrootsRotation(1, 5, ids).periods;
     const actions = [], watchActions = [], pageErrors = [], unexpectedWrites = [];
     const typingWatchCode = Promise.withResolvers();
-    let paired = false;
+    let paired = false,workspaceDenied=false,workspaceReads=0,fixtureRole='coach';
+    const fixturePlayer={id:'synthetic-match-player',name:'Synthetic player',organization_id:owner};
     let status = 'ready', version = 2, step = 0, elapsed = 0, runningSince = 0;
     const seconds = () => Math.min(60, elapsed + (status === 'running' ? Math.floor((Date.now() - runningSince) / 1000) : 0));
     try {
-      await context.addInitScript(token => localStorage.setItem('mobile_token', token), token);
+      await context.addInitScript(token=>{
+        localStorage.setItem('mobile_token',token);
+        const revoke=URL.revokeObjectURL.bind(URL);
+        window.analysisRevokedUrls=[];
+        URL.revokeObjectURL=value=>{window.analysisRevokedUrls.push(value);return revoke(value);};
+      },token);
       await context.route('**/api/mobile/**', async route => {
         const request = route.request(), url = new URL(request.url());
         if (request.headers().authorization !== 'Bearer ' + token) return route.fulfill({status: 401, json: {}});
         const json = data => route.fulfill({json: data, headers: {'Cache-Control': 'no-store'}});
-        if (url.pathname === '/api/mobile/auth/me') return json({id: identity, phone: '+35799123456', role: 'coach',
-          name: 'Synthetic Rotation Coach', platform: 'Web/PWA', created_at: '2026-01-01T00:00:00Z',
-          last_login: '2026-01-01T00:00:00Z', available_roles: ['coach'], current_role_available: true,
-          avatar_url: null, team_id: null, academy_group_ids: ['fixture-group'], linked_player_ids: []});
+        if (url.pathname === '/api/mobile/auth/me') return json({id: identity, phone: '+35799123456', role:fixtureRole,
+          name:fixtureRole==='coach'?'Synthetic Rotation Coach':'Synthetic player', platform: 'Web/PWA', created_at: '2026-01-01T00:00:00Z',
+          last_login: '2026-01-01T00:00:00Z', available_roles:[fixtureRole], current_role_available: true,
+          avatar_url: null, team_id: null, academy_group_ids: ['fixture-group'], linked_player_ids:fixtureRole==='player'?[fixturePlayer.id]:[]});
         if ([eventPath,draftPath].includes(url.pathname) && request.method() === 'GET') return json({
-          identity_id: identity, role: 'coach', time_zone: 'Asia/Nicosia', organization_id: owner, selected_player_id: null, players: [],
+          identity_id:identity,role:fixtureRole,time_zone:'Asia/Nicosia',organization_id:owner,
+          selected_player_id:fixtureRole==='player'?fixturePlayer.id:null,players:fixtureRole==='player'?[fixturePlayer]:[],
           item: {id: url.pathname===draftPath?draft.match_id:match, kind: 'match', event_type: 'match', title: 'Δοκιμή αγώνα', organization_id: owner,
             date: today, end_date: today, start_time: '14:00', status: 'scheduled', is_cancelled: false, responses: []}});
         if (url.pathname === draftPath + '/workspace') {
@@ -52,7 +60,11 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
           draft.version = 1; draft.state = 'selected'; draft.squad = command.squad;
           return json(draft);
         }
-        if (url.pathname === eventPath + '/workspace' && request.method() === 'GET') return json(workspace);
+        if (url.pathname === eventPath + '/workspace' && request.method() === 'GET') {
+          workspaceReads++;
+          if(workspaceDenied||fixtureRole!=='coach')return route.fulfill({status:403,json:{code:'synthetic_match_access_revoked'}});
+          return json(workspace);
+        }
         if (url.pathname === eventPath + '/rotation-watch' && request.method() === 'POST') {
           const command = request.postDataJSON();
           watchActions.push(command);
@@ -146,6 +158,70 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       assert.deepEqual(watchActions,[{action:'status'},{action:'pair',code:'1a2b3c4d5e6f708192a3b4c5'}]);
       assert.deepEqual(unexpectedWrites, []);
       assert.deepEqual(pageErrors, []);
+      // Real mounted match route: access loss on an explicit same-page
+      // workspace read must dispose the loaded local analysis, not merely
+      // hide a file picker. No live media or official match mutation.
+      const bytes=await readFile(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
+      const panel=page.getByTestId('mobile-match-workspace');
+      const openAnalysis=panel.getByTestId('mobile-match-analysis-open');
+      const studio=panel.getByTestId('match-analysis-studio');
+      const confirmation=studio.getByRole('checkbox',{name:/Επιβεβαιώνω/});
+      const picker=studio.getByTestId('analysis-video-input');
+      const video=studio.getByTestId('analysis-video');
+      const events=studio.getByTestId('analysis-event-list');
+      const recordedActions=actions.length,recordedSelection=selectionWrites.length;
+      const recordedPairs=watchActions.filter(row=>row.action==='pair').length;
+      const loadAndTag=async name=>{
+        await openAnalysis.click();await confirmation.waitFor();
+        assert.equal(await confirmation.isChecked(),false);
+        assert.equal(await picker.count(),0);
+        await confirmation.check();
+        await picker.setInputFiles({name,mimeType:'video/webm',buffer:bytes});
+        await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+        assert.equal(await events.getByRole('button').count(),0);
+        await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+        assert.equal(await events.getByRole('button').count(),1);
+        const url=await video.getAttribute('src');assert.ok(url?.startsWith('blob:'));
+        return url;
+      };
+      const firstUrl=await loadAndTag('synthetic-mobile-match.webm');
+      workspaceDenied=true;
+      const denial=page.waitForResponse(response=>new URL(response.url()).pathname===eventPath+'/workspace'&&response.status()===403);
+      await panel.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      await denial;await panel.getByRole('alert').filter({hasText:'Δεν ήταν δυνατή η επαλήθευση'}).waitFor();
+      await studio.waitFor({state:'detached'});
+      await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),firstUrl);
+      assert.equal(await openAnalysis.count(),0);
+      assert.equal(new URL(page.url()).pathname,'/app/match/'+match);
+      workspaceDenied=false;
+      await panel.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      await openAnalysis.waitFor();
+      const replacementUrl=await loadAndTag('synthetic-mobile-match-replacement.webm');
+      assert.notEqual(replacementUrl,firstUrl);
+      // A staff workspace closed through its actual enclosing route control
+      // must also destroy the local URL and previous events.
+      await page.getByRole('button',{name:/Αποστολή, εναλλαγές/}).click();
+      await studio.waitFor({state:'detached'});
+      await page.waitForFunction(url=>window.analysisRevokedUrls.includes(url),replacementUrl);
+      await openWorkspace();
+      await openAnalysis.waitFor();await openAnalysis.click();
+      await confirmation.waitFor();assert.equal(await confirmation.isChecked(),false);
+      assert.equal(await picker.count(),0);assert.equal(await events.count(),0);
+      const beforePlayerReads=workspaceReads;
+      fixtureRole='player';
+      // Full reload is intentional: changing only the clock hash would
+      // retain the previous document's authenticated controller.
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByTestId('mobile-calendar').getByText('Δοκιμή αγώνα',{exact:true}).waitFor();
+      assert.equal(await page.getByTestId('mobile-calendar').getAttribute('data-calendar-role'),'player');
+      assert.equal(await page.getByRole('button',{name:/Αποστολή, εναλλαγές/}).count(),0);
+      assert.equal(await page.getByTestId('mobile-match-workspace').count(),0);
+      assert.equal(workspaceReads,beforePlayerReads,'Nonstaff match entry must not query the staff workspace');
+      assert.equal(actions.length,recordedActions);
+      assert.equal(selectionWrites.length,recordedSelection);
+      assert.equal(watchActions.filter(row=>row.action==='pair').length,recordedPairs);
+      assert.deepEqual(unexpectedWrites,[]);
+      assert.deepEqual(pageErrors,[]);
       results.push({kind:'synthetic-coach-rotation-clock',viewport:viewport.name,route:'/app/match/'+match,
         actions:actions.map(c=>c.action),notificationOpenedClock:true,autoSelectedStarters:selection.filter(p=>p.assignment==='starter').length,confirmedSubstitutions:step});
     } catch (error) { failures.push('Rotation clock '+viewport.name+': '+(error.stack || error.message)); }
