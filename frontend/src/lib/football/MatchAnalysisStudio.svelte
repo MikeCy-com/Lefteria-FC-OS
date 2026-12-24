@@ -16,12 +16,14 @@
   const frameSelected=$derived(paused&&!!selected&&Math.abs(selected.timeMs-time)<=100);
   function reset(){
     video?.pause();if(url)URL.revokeObjectURL(url);
+    // Attestation is per file attempt, never a reusable session permission.
+    approved=false;
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
     drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
     kindFilter='all';qualityFilter='all';favorites=false;markKind='arrow';
     startX=25;startY=50;endX=65;endY=40;
   }
-  function close(){reset();approved=false;onClose();}
+  function close(){reset();onClose();}
   onMount(()=>{
     const hidden=()=>{if(document.visibilityState==='hidden')close();};
     const leave=()=>close();
