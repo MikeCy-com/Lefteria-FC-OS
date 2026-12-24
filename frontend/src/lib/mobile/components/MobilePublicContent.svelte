@@ -4,7 +4,7 @@
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
   import {guestLoginHref,guestMatchLoginHref} from '../guest-navigation';
   import {articleSegment,greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
-  import {formatShopPrice} from '../../public/shop';
+  import {formatShopPrice,type ShopOrganization,type ShopTab} from '../../public/shop';
   import type { PublicFixture } from '../../public/types';
   import type {FanMatchEntry} from '../../public/fan-match-entry';
   import {fixtureSegment} from '../../public/public-urls';
@@ -31,6 +31,11 @@
     return ()=>{active=false;};
   });
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
+  function shopHref(organization:ShopOrganization|null,section:ShopTab){
+    return publicAppHref('shop',{...scopeParams(organization),...(section==='merchandise'?{catalog:'merchandise'}:{})});
+  }
+  const shopOwner=$derived(view.kind==='shop'?view.organization:view.kind==='unavailable'?view.shopRetry?.organization:null);
+  const shopScopeLabel=$derived(shopOwner==='lefteria_fc_academy'?'Ακαδημία':shopOwner==='lefteria_fc'?'Πρώτη ομάδα':null);
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
   const academyFootball=$derived(view.kind==='football'&&
     (selectedMatch?.organization_id==='lefteria_fc_academy'||view.organization==='lefteria_fc_academy'));
@@ -56,9 +61,15 @@
   {#if match.venue}<small>{match.venue}</small>{/if}
 {/snippet}
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
-  <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}{academyFootball||academyRetry?' · Ακαδημία':''}</h1></header>
+  <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1></header>
   {#if view.kind==='none'||view.kind==='unavailable'}
-    <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p><a href={publicAppHref(tab,scopeParams(academyRetry?'lefteria_fc_academy':null))} data-sveltekit-reload>Δοκίμασε ξανά</a></div>
+    <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {#if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry===null}
+        <p>Μη έγκυρη επιλογή καταλόγου.</p>
+      {:else if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry}
+        <a href={shopHref(view.shopRetry.organization,view.shopRetry.tab)} data-sveltekit-reload>Δοκίμασε ξανά</a>
+      {:else}<a href={publicAppHref(tab,scopeParams(academyRetry?'lefteria_fc_academy':null))} data-sveltekit-reload>Δοκίμασε ξανά</a>{/if}
+    </div>
   {:else if view.kind==='news'}
     <nav aria-label="Νέα ανά οργανισμό">
       {#each newsScopes as scope}
@@ -166,7 +177,8 @@
       {/if}
     {/if}
   {:else if view.kind==='shop'}
-    <nav aria-label="Κατάστημα"><a href={publicAppHref('shop')} aria-current={view.catalog.tab==='tickets'?'page':undefined}>Εισιτήρια</a><a href={publicAppHref('shop',{catalog:'merchandise'})} aria-current={view.catalog.tab==='merchandise'?'page':undefined}>Προϊόντα</a></nav>
+    <nav aria-label="Κατάστημα"><a href={shopHref(view.organization,'tickets')} aria-current={view.catalog.tab==='tickets'?'page':undefined}>Εισιτήρια</a><a href={shopHref(view.organization,'merchandise')} aria-current={view.catalog.tab==='merchandise'?'page':undefined}>Προϊόντα</a></nav>
+    {#if shopScopeLabel}<p data-testid="mobile-shop-scope">Κατάλογος: {shopScopeLabel}</p>{/if}
     <p>Δημοσιευμένος κατάλογος. Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες.</p>
     <div class="cards catalog">
       {#if view.catalog.tab==='tickets'}
