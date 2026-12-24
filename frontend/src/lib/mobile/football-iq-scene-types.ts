@@ -17,7 +17,7 @@ export type FootballSceneOptions={
   quality?:FootballGraphicsQuality;
 };
 export interface FootballScene {
-  updateFrame(frame:PassingFrame):void;
+  updateFrame(frame:PassingFrame,reviewFocus?:number):void;
   setCamera(mode:FootballCameraMode):void;
   setSelectedTarget(id:number|null):void;
   setPaused(paused:boolean):void;
