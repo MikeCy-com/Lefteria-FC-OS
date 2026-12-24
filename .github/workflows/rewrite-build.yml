@@ -423,6 +423,13 @@ jobs:
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --web-admin-configuration-policy
       - name: Verify native Full HD advertising image processing and unchanged avatar limits
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --fan-ad-codec-policy
+      - name: Ensure native invoice PDF text extractor
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdftotext -v
       - name: Payabl sandbox gateway and notification signatures (offline only)
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --payabl-adapter-policy
       - name: Cyprus fixture time and daylight-saving boundaries
