@@ -8,6 +8,7 @@
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileCoachTrainingClock from './MobileCoachTrainingClock.svelte';
+  import MatchAnalysisStudio from '../../football/MatchAnalysisStudio.svelte';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
   import MobileMatchday from './MobileMatchday.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -58,6 +59,7 @@
   let filter = $state<'all' | CalendarKind>(untrack(() => initialFilter));
   const staff = $derived(role === 'coach' || role === 'management');
   let matchWorkspaceKey=$state<string|null>(null);
+  let trainingAnalysisOpen=$state(false);
   let calendarSection = $state<HTMLElement>();
   const timeZone = $derived(calendar?.time_zone ?? 'Asia/Nicosia');
   const visibleItems = $derived((calendar?.items ?? []).filter((item) => filter === 'all' || item.kind === filter));
@@ -69,6 +71,12 @@
     .toSorted((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR')));
   const detailItem = $derived(initialEvent ? calendar?.items.find((item) =>
     item.id === initialEvent.id && item.kind === initialEvent.kind) ?? null : null);
+  // The detail response is already checked by the existing authenticated calendar controller.
+  // Only its current staff training item may open the local-only video workspace.
+  const trainingAnalysisScope=$derived(staff&&!!matchController&&status==='ready'&&calendar?.role===role&&
+    !!initialEvent&&initialEvent.kind==='training'&&detailItem?.kind==='training'&&!detailItem.is_cancelled&&
+    detailItem.id===initialEvent.id?JSON.stringify([calendar.identity_id,role,detailItem.organization_id,detailItem.id,detailItem.date]):null);
+  $effect(()=>{void trainingAnalysisScope;trainingAnalysisOpen=false;});
   const clockDetailKey = $derived(role === 'coach' && detailItem?.kind === 'match' && !detailItem.is_cancelled
     && detailItem.organization_id === 'lefteria_fc_academy' ? calendarItemKey(detailItem) : null);
   const matchList=$derived(initialFilter==='match' && !initialEvent);
@@ -378,6 +386,13 @@
               <p class="reply-state" class:unanswered={!ownResponse} data-status={ownResponse?.status}>{ownResponse ? `Αποθηκεύτηκε · ${responseLabel(ownResponse.status)}` : 'Δεν έχει δοθεί απάντηση.'}</p>
               </div>
             {:else if staff}
+              {#if trainingAnalysisScope && initialEvent?.id===item.id && item.kind==='training'}
+                <button type="button" class="replies-toggle" data-testid="mobile-training-analysis-open" aria-expanded={trainingAnalysisOpen} disabled={busy}
+                  onclick={()=>trainingAnalysisOpen=!trainingAnalysisOpen}>Ανάλυση βίντεο προπόνησης {trainingAnalysisOpen?'−':'+'}</button>
+                {#if trainingAnalysisOpen}
+                  {#key trainingAnalysisScope}<MatchAnalysisStudio trainingContext={{title:item.title,date:item.date}} onClose={()=>trainingAnalysisOpen=false}/>{/key}
+                {/if}
+              {/if}
               {#if role==='coach' && matchController && item.kind==='training' && item.id.startsWith('os-training-') && item.date===today && !item.is_cancelled && item.organization_id==='lefteria_fc_academy'}
                 {#key item.id}<MobileCoachTrainingClock controller={matchController} {item}/>{/key}
               {/if}

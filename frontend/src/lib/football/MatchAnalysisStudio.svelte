@@ -6,7 +6,7 @@
   import {emptyPitchMapping,applyPitchPick,mappedPitchEvent,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {eventKinds,eventLabels,markKinds,maximumEvents,maximumMarks,validVideoFile,durationMs,videoTimeMs,createEvent,
     eventClipRange,validateClipRange,maximumClipMs,playlistEvents,movePlaylistEntry,summarizeTags,clockText,normalizedPoint,createMark,filterEvents,type ClipRange,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
-  let {onClose}:{onClose:()=>void}=$props();
+  let {onClose,trainingContext}:{onClose:()=>void;trainingContext?:{title:string;date:string}}=$props();
   let video:HTMLVideoElement|undefined=$state();
   let url=$state(''),approved=$state(false),duration=$state<number|null>(null),time=$state(0),aspect=$state(16/9);
   let paused=$state(true),error=$state(''),speed=$state(1),nextId=1,clipEnd:number|null=null;
@@ -163,8 +163,9 @@
     if(/^[1-8]$/.test(e.key)&&eventKinds[index]){e.preventDefault();tag(eventKinds[index]);}
   }
 </script>
-<section class="analysis-studio" aria-label="Ανάλυση βίντεο αγώνα" data-testid="match-analysis-studio">
-  <header><div><p class="eyebrow">ΛΕΥΤΕΡΙΑ · MATCH ANALYSIS</p><h2>Ανάλυση βίντεο</h2></div><button type="button" onclick={close}>Κλείσιμο &amp; εκκαθάριση</button></header>
+<section class="analysis-studio" aria-label={trainingContext?'Ανάλυση βίντεο προπόνησης':'Ανάλυση βίντεο αγώνα'} data-testid="match-analysis-studio" data-context-kind={trainingContext?'training':'match'}>
+  <header><div><p class="eyebrow">ΛΕΥΤΕΡΙΑ · {trainingContext?'TRAINING ANALYSIS':'MATCH ANALYSIS'}</p><h2>{trainingContext?'Ανάλυση βίντεο προπόνησης':'Ανάλυση βίντεο'}</h2></div><button type="button" onclick={close}>Κλείσιμο &amp; εκκαθάριση</button></header>
+  {#if trainingContext}<p class="hint" data-testid="analysis-training-context"><strong>{trainingContext.title}</strong> · <time datetime={trainingContext.date}>{trainingContext.date}</time> · Πλαίσιο προβολής μόνο, χωρίς αποθήκευση ή σύνδεση του αρχείου με την προπόνηση.</p>{/if}
   <p class="notice">Δοκιμαστική τοπική ανάλυση για προσωπικό. Μόνο συνθετικό ή εγκεκριμένο υλικό ενηλίκων. Δεν αποστέλλεται, αποθηκεύεται ή συνδέεται με επίσημα στατιστικά. Το κλείσιμο ή η αποχώρηση από τη σελίδα διαγράφει την προσωρινή ανάλυση.</p>
   {#if !url}
     <label class="confirm"><input type="checkbox" bind:checked={approved}/> Επιβεβαιώνω ότι το υλικό είναι συνθετικό ή εγκεκριμένο υλικό ενηλίκων, χωρίς ανηλίκους.</label>
