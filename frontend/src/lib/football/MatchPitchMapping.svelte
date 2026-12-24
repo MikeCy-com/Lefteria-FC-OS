@@ -1,10 +1,19 @@
 <script lang="ts">
   import {mappedPitchEvent,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {normalizedPoint,type Point} from './match-analysis.ts';
+  import AdminDrillAnimation from '../admin/AdminDrillAnimation.svelte';
+  import type {DrillAnimation} from '../admin/drill-animation.ts';
+  import {mappedDrillPreview,type MappedDrillObject} from './match-drill-preview.ts';
   let {draft,enabled,mode,error,onMode,onPick,onReset}:{draft:PitchMappingDraft;enabled:boolean;mode:PitchPickMode|null;error:string;
     onMode:(mode:PitchPickMode|null)=>void;onPick:(point:Point)=>void;onReset:()=>void}=$props();
   let x=$state<number|undefined>(10),y=$state<number|undefined>(10);
   const mapped=$derived(mappedPitchEvent(draft));
+  let objectKind=$state<MappedDrillObject>('ball'),seconds=$state(3);
+  let preview=$state<DrillAnimation|null>(null);
+  const draftKey=$derived(JSON.stringify(draft));
+  const candidate=$derived(mappedDrillPreview(draft,objectKind,seconds));
+  $effect(()=>{void draftKey;void enabled;preview=null;});
+  function openPreview(){if(enabled&&candidate)preview=candidate;}
   function submitPoint(){
     if(!enabled||!mode||x===undefined||y===undefined)return;
     const point=normalizedPoint(x,y,100,100);if(point)onPick(point);
@@ -51,6 +60,22 @@
   {#if mapped}
     <p data-testid="analysis-mapped-coordinates">Αρχικό: X {percent(mapped.origin.x)} · Y {percent(mapped.origin.y)}{#if mapped.target} | Τελικό: X {percent(mapped.target.x)} · Y {percent(mapped.target.y)}{/if}</p>
   {:else}<p>Δεν έχει καταχωριστεί έγκυρο σημείο φάσης.</p>{/if}
+  {#if mapped?.target}
+    <section class="shared-drill" aria-label="Προεπισκόπηση υπάρχοντος διαγράμματος άσκησης" data-testid="analysis-shared-drill">
+      <h3>Μεταφορά στο υπάρχον γήπεδο ασκήσεων</h3>
+      <p>Δοκιμαστική αναπαράσταση μόνο της επιλεγμένης διαδρομής. Ο προπονητής επιλέγει αντικείμενο και ενδεικτική διάρκεια. Δεν ανακατασκευάζονται αυτόματα πραγματικοί παίκτες ή η κίνηση του αγώνα.</p>
+      <div class="actions">
+        <label>Αντικείμενο προεπισκόπησης<select aria-label="Αντικείμενο προεπισκόπησης" bind:value={objectKind} onchange={()=>preview=null} disabled={!enabled}><option value="ball">Μπάλα</option><option value="player">Ενδεικτικός παίκτης</option></select></label>
+        <label>Ενδεικτική διάρκεια<select aria-label="Ενδεικτική διάρκεια" bind:value={seconds} onchange={()=>preview=null} disabled={!enabled}>{#each [1,2,3,4,5,6,7,8,9,10] as n}<option value={n}>{n}″</option>{/each}</select></label>
+        <button type="button" disabled={!enabled||!candidate} aria-expanded={!!preview&&enabled} onclick={()=>{if(preview)preview=null;else openPreview();}}>{preview?'Κλείσιμο προεπισκόπησης':'Προεπισκόπηση στο γήπεδο 3D'}</button>
+      </div>
+      {#if !candidate}<p>Τα σημεία πρέπει να διαφέρουν στο πλέγμα της υπάρχουσας άσκησης.</p>{/if}
+      {#if preview&&enabled}
+        <p class="hint">Χρησιμοποιείται το ίδιο διάγραμμα, οι κάμερες και τα 3D αντικείμενα του υπάρχοντος Drill Builder. Δεν αποθηκεύεται ούτε ανατίθεται άσκηση.</p>
+        {#key preview}<AdminDrillAnimation animation={preview} readonly/>{/key}
+      {/if}
+    </section>
+  {/if}
 </section>
 <style>
   .pitch-mapping{display:grid;gap:10px;min-width:0;border:1px solid #86764b;border-radius:10px;padding:12px}
@@ -60,4 +85,6 @@
   button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{background:#65e7db;color:#142b24;font-weight:700}
   button:focus-visible,input:focus-visible{outline:2px solid #f6c231;outline-offset:2px}
   .mapped-pitch{display:block;width:100%;max-width:100%;height:auto}
+  .shared-drill{display:grid;gap:10px;min-width:0;border-top:1px solid #86764b;padding-top:12px;--admin-text:var(--lf-text,#fff);--admin-soft:var(--lf-elevated,#20272c);--admin-border:#86764b;--admin-radius:7px;--admin-gold:var(--lf-accent,#f6c231);--admin-muted:var(--lf-text,#ddd);--admin-ink:#111;--admin-success-fill:#204d35}
+  .shared-drill select{font:inherit;min-height:44px;min-width:0;max-width:100%;padding:8px;color:inherit;background:var(--admin-soft);border:1px solid #86764b;border-radius:7px}
 </style>
