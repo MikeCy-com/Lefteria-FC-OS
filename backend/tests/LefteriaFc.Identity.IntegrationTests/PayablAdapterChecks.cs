@@ -285,11 +285,11 @@ internal static class PayablAdapterChecks
             ("2026-07-31T20:59:59+00:00","31/07/2026"),
             ("2026-07-31T21:00:00+00:00","01/08/2026")
         };
-        foreach(var (instant,expected) in settlementCases)
+        foreach(var (instant,expectedSettlementDate) in settlementCases)
         {
             var batch=AcademyInvoicePdf.Parse(invoiceJson("paid","cash",instant,cashReference,"2026-12-31T22:00:00+00:00"));
             var printed=await PdfText(batch);
-            Check(printed.Contains("Paid on (Cyprus): "+expected,StringComparison.Ordinal),"Cyprus native settlement date");
+            Check(printed.Contains("Paid on (Cyprus): "+expectedSettlementDate,StringComparison.Ordinal),"Cyprus native settlement date");
             Check(printed.Contains("Receipt ref: "+cashReference,StringComparison.Ordinal),"native exact cash GUID");
             Check(printed.Contains("LFCA-2026-AED1AF",StringComparison.Ordinal) &&
                 printed.Contains("Issued (UTC): 31/12/2026",StringComparison.Ordinal) &&
