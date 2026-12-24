@@ -29,6 +29,8 @@ export function timedMarkAt(track:TimedAnnotation,timeMs:number,clip:ClipRange):
   if(!validTime(timeMs)||!track||!annotationWithinClip(track,clip))return null;
   const {start,end}=track;
   if(timeMs<start.timeMs||timeMs>end.timeMs)return null;
+  if(timeMs===start.timeMs)return createMark(start.mark.kind,start.mark.from,start.mark.to);
+  if(timeMs===end.timeMs)return createMark(end.mark.kind,end.mark.from,end.mark.to);
   const t=(timeMs-start.timeMs)/(end.timeMs-start.timeMs);
   return createMark(start.mark.kind,mix(start.mark.from,end.mark.from,t),mix(start.mark.to,end.mark.to,t));
 }
