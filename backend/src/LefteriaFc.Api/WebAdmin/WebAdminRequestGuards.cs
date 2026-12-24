@@ -66,10 +66,15 @@ public static class WebAdminRequestGuards
                 // The exact private adult editorial POST has its own strict UTF-8 JSON parser.
                 var adultEditorial = HttpMethods.IsPost(context.Request.Method) &&
                     string.Equals(context.Request.Path.Value, AdminTrainingAdultEditorialEndpoints.Route, StringComparison.Ordinal);
+                // 100 literal terms x 80 Unicode scalars, including JSON surrogate escapes.
+                // The policy endpoint also validates count, length, categories and optimistic version.
+                var fanContentPolicy = HttpMethods.IsPut(context.Request.Method) &&
+                    string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/social/fan-content/policy", StringComparison.OrdinalIgnoreCase);
                 var limit = drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
                     (ownPhotoUpload || drillImageUpload || fanAdImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
                     adultEditorial ? AdminTrainingAdultEditorialEndpoints.RequestLimitBytes :
+                    fanContentPolicy ? 128 * 1024 :
                     mediaPath ? 4 * 1024 * 1024 + 128 * 1024 :
                     HttpMethods.IsPut(context.Request.Method) && context.Request.Path == "/api/admin/club"
                     ? 1024 * 1024 :

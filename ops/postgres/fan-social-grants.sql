@@ -35,21 +35,25 @@ END $guard$;
 GRANT USAGE ON SCHEMA club TO :"app_role", :"admin_auth_role";
 REVOKE ALL ON club.fan_social_target_follows, club.fan_social_player_links,
   club.fan_social_likes, club.fan_social_comments, club.fan_social_video_jobs,
-  club.fan_social_video_sources, club.fan_social_video_results FROM PUBLIC, :"app_role", :"admin_auth_role";
+  club.fan_social_video_sources, club.fan_social_video_results,club.fan_content_checks,
+  club.fan_content_policy_settings,club.fan_content_claim_receipts,
+  club.fan_content_late_safety_signals FROM PUBLIC, :"app_role", :"admin_auth_role";
 DO $revoke$
 DECLARE item record; app_name text := current_setting('lefteria.fan_social_app_role');
   admin_name text := current_setting('lefteria.fan_social_admin_role'); columns text;
 BEGIN
   FOR item IN SELECT c.oid,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='club' AND c.relname IN ('fan_social_target_follows','fan_social_player_links','fan_social_likes',
-      'fan_social_comments','fan_social_video_jobs','fan_social_video_sources','fan_social_video_results')
+      'fan_social_comments','fan_social_video_jobs','fan_social_video_sources','fan_social_video_results',
+      'fan_content_checks','fan_content_policy_settings','fan_content_claim_receipts','fan_content_late_safety_signals')
   LOOP
     SELECT string_agg(format('%I',a.attname),',' ORDER BY a.attnum) INTO columns
       FROM pg_attribute a WHERE a.attrelid=item.oid AND a.attnum>0 AND NOT a.attisdropped;
     EXECUTE format('REVOKE ALL PRIVILEGES (%s) ON TABLE club.%I FROM PUBLIC, %I, %I', columns, item.relname, app_name, admin_name);
   END LOOP;
   FOR item IN SELECT p.oid::regprocedure AS signature FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-    WHERE n.nspname='club' AND (p.proname LIKE 'fan_social_%' OR p.proname IN ('enqueue_fan_video','claim_fan_video','finish_fan_video'))
+    WHERE n.nspname='club' AND (p.proname LIKE 'fan_social_%' OR p.proname LIKE 'fan_content_%' OR
+      p.proname IN ('enqueue_fan_video','claim_fan_video','finish_fan_video','claim_fan_content_check','finish_fan_content_check'))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, %I, %I', item.signature, app_name, admin_name);
   END LOOP;
@@ -63,6 +67,7 @@ GRANT EXECUTE ON FUNCTION
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION
   club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer),
-  club.fan_social_moderator_media(text,uuid,integer,uuid,text)
+  club.fan_social_moderator_media(text,uuid,integer,uuid,text),
+  club.fan_content_policy(text,text,integer,text[],text[])
   TO :"admin_auth_role";
 COMMIT;

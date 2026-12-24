@@ -11,6 +11,17 @@ const admin='/api/admin/social/fan-content';
 const advertising='/api/admin/marketing/fan-feed-placements';
 const mobileRoutes=bearerRouteGroups(contract),adminRoutes=entryRouteGroups(contract);
 
+test('moderation policy exposes only cookie-authenticated GET and PUT',()=>{
+  for(const method of ['GET','PUT','POST','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(allowed(adminRoutes,method,admin+'/policy'),['GET','PUT'].includes(method));
+    assert.equal(allowed(mobileRoutes,method,admin+'/policy'),false);
+    assert.equal(allowed(adminRoutes,method,admin+'/policy/extra'),false);
+  }
+  const anonymous=structuredClone(contract);
+  anonymous.paths[admin+'/policy'].put.security=[];
+  assert.throws(()=>entryRouteGroups(anonymous),/security changed/);
+});
+
 test('fan community publication and processed media use exact mobile methods',()=>{
   for(const [path,methods] of [
     [mobile+'/capabilities',['GET']],[mobile+'/feed',['GET']],

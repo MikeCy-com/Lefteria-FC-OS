@@ -579,6 +579,7 @@ BEGIN
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)'::regprocedure,
                   'club.fan_social_moderator_media(text,uuid,integer,uuid,text)'::regprocedure,
+                  'club.fan_content_policy(text,text,integer,text[],text[])'::regprocedure,
                   'marketing.fan_ad_admin(text,text,text,uuid,integer,jsonb,bytea)'::regprocedure,
                   'marketing.fan_ad_admin_image(text,text,uuid,integer)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,

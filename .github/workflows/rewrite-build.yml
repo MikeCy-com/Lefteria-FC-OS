@@ -70,6 +70,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Test fan worker leases and cleanup with disposable adapters
         run: python3 ops/fan-video/test_orchestrator.py
+      - name: Test conditional moderation with fake providers
+        run: python3 -m unittest discover -s ops/fan-moderation -p 'test_*.py' -v
+      - name: Build isolated moderation extractor
+        run: docker build --tag lefteria-fan-moderation-test ops/fan-moderation
+      - name: Test real sampled-frame and audio extraction without credentials or network
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --user 65532:65532 --entrypoint /usr/bin/python3 lefteria-fan-moderation-test \
+            -I -B -m unittest discover -s /opt/fan-moderation -p test_extractor.py -v
+      - name: Require real moderation worker and extractor boundary checks offline
+        run: |
+          # Keep the production extractor image unchanged. Mount only the five
+          # reviewed source/test modules, without credentials, in this CI container.
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf "$test_dir"' EXIT
+          chmod 755 "$test_dir"
+          cp ops/fan-moderation/{policy,provider,worker,test_worker,test_policy_provider}.py "$test_dir/"
+          chmod 644 "$test_dir"/*.py
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --mount "type=bind,source=$test_dir,target=/test-fan-moderation,readonly" \
+            --user 65532:65532 --entrypoint /usr/bin/python3 lefteria-fan-moderation-test \
+            -I -B -c '
+          import shutil, sys, unittest
+          sys.path[:0] = ["/opt/fan-moderation", "/test-fan-moderation"]
+          if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+              raise SystemExit("Required offline codec tools are missing")
+          names = [
+              "test_worker.WorkerChecks.test_real_extractor_manifest_and_media_validate_at_host_boundary",
+              "test_worker.WorkerChecks.test_real_antiphase_stereo_is_unavailable_without_audio_clearance",
+          ]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          if not result.wasSuccessful() or result.testsRun != len(names) or result.skipped:
+              raise SystemExit("Required offline worker/codec checks did not all execute and pass")
+          '
       - name: Build fan codec image
         run: docker build --tag lefteria-fan-video-test ops/fan-video
       - name: Process actual MP4, MOV and browser WebM in the isolated codec
@@ -364,6 +402,9 @@ jobs:
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
             -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
             -f /opt/lefteria-postgres/fan-social-checks.sql
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+            -f /opt/lefteria-postgres/fan-content-checks.sql
       - name: Verify scheduled fan advertisements and private creative boundaries
         run: |
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
