@@ -170,6 +170,8 @@ internal sealed partial class TestDatabase
     internal static async Task VerifyAcademyDay7DownUpAsync(LefteriaDbContext db,string role)
     {
         const string signature="hub.process_due_training_academy_auto_release(integer)";
+        const string fanWorker="hub.process_due_training_fan_auto_release(integer)";
+        const string packHold="TrainingHubPreparedPackWorkerHold";
         Task<string> Body()=>db.Database.SqlQuery<string>($"""
             SELECT pg_get_functiondef({signature}::regprocedure) AS "Value"
             """).SingleAsync();
@@ -210,6 +212,9 @@ internal sealed partial class TestDatabase
         Task<string> Definition(string routine)=>db.Database.SqlQuery<string>($"""
             SELECT pg_get_functiondef({routine}::regprocedure) AS "Value"
             """).SingleAsync();
+        Task<string> WorkerAcl(string routine)=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={routine}::regprocedure
+            """).SingleAsync();
         Task<string> CalendarAcl()=>db.Database.SqlQuery<string>($"""
             SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={calendar}::regprocedure
             """).SingleAsync();
@@ -239,6 +244,12 @@ internal sealed partial class TestDatabase
             """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
+        var finalFanWorker=await Definition(fanWorker);
+        var finalWorkerAcl=await WorkerAcl(signature);
+        var finalFanWorkerAcl=await WorkerAcl(fanWorker);
+        Check.True(finalWorker.Contains("training_unit_delivery_shapes",StringComparison.Ordinal)
+            &&finalFanWorker.Contains("training_unit_delivery_shapes",StringComparison.Ordinal),
+            "Prepared-pack hold must guard both scalar release workers.");
         var finalLearner=await Definition(learnerRead);
         var finalRecovery=await Definition(recovery);
         var finalReclassified=await Definition(reclassified);
@@ -279,6 +290,17 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            // The prepared-pack hold is newer than the Day 7/calendar chain.
+            // Remove its exact guard from both workers before the historical
+            // bodies are replayed; leave the evidence schema untouched.
+            await ExecuteMigrationOperationsAsync(db,packHold,true);
+            var prePackWorker=await Body();
+            var prePackFanWorker=await Definition(fanWorker);
+            Check.True(!prePackWorker.Contains("training_unit_delivery_shapes",StringComparison.Ordinal)
+                &&!prePackFanWorker.Contains("training_unit_delivery_shapes",StringComparison.Ordinal),
+                "Prepared-pack rollback retained a worker guard.");
+            Check.Equal(finalWorkerAcl,await WorkerAcl(signature),"Prepared-pack rollback changed Academy worker privileges.");
+            Check.Equal(finalFanWorkerAcl,await WorkerAcl(fanWorker),"Prepared-pack rollback changed Fan worker privileges.");
             await ExecuteMigrationOperationsAsync(db,playerCalendarHistory,true);
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT to_regprocedure({playerCalendarHistoryFacade}) IS NULL AS "Value"
@@ -434,7 +456,7 @@ internal sealed partial class TestDatabase
                     WHERE p.oid={playerHistoryFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"Player unit history reapplication granted worker or public execution.");
             await ExecuteMigrationOperationsAsync(db,playerCalendar,false);
-            Check.Equal(finalWorker,await Body(),"Reapplied player calendar changed the final worker body.");
+            Check.Equal(prePackWorker,await Body(),"Reapplied player calendar changed the pre-pack worker body.");
             Check.Equal(finalGuard,await Definition(calendarGuard),"Reapplied player calendar changed the final insertion guard.");
             Check.Equal(finalPlayerCalendar,await Definition(playerCalendarFacade),"Reapplied player calendar changed its admin facade.");
             Check.Equal(finalPlayerCalendarPredicate,await Definition(playerCalendarPredicate),"Reapplied player calendar changed its private predicate.");
@@ -457,6 +479,18 @@ internal sealed partial class TestDatabase
                     coalesce(p.proacl,acldefault('f',p.proowner))) a
                     WHERE p.oid={playerCalendarHistoryFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"Personal-calendar history reapplication granted worker or public execution.");
+            Check.Equal(prePackWorker,await Body(),"Historical chain replay changed the pre-pack Academy worker.");
+            Check.Equal(prePackFanWorker,await Definition(fanWorker),"Historical chain replay changed the pre-pack Fan worker.");
+            await ExecuteMigrationOperationsAsync(db,packHold,false);
+            Check.Equal(finalWorker,await Body(),"Reapplied prepared-pack hold changed the Academy worker body.");
+            Check.Equal(finalFanWorker,await Definition(fanWorker),"Reapplied prepared-pack hold changed the Fan worker body.");
+            Check.Equal(finalWorkerAcl,await WorkerAcl(signature),"Prepared-pack reapplication changed Academy worker privileges.");
+            Check.Equal(finalFanWorkerAcl,await WorkerAcl(fanWorker),"Prepared-pack reapplication changed Fan worker privileges.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT NOT has_table_privilege({role},'hub.training_unit_delivery_shapes','SELECT,INSERT,UPDATE,DELETE')
+                  AND NOT has_any_column_privilege({role},'hub.training_unit_delivery_shapes','SELECT,INSERT,UPDATE,REFERENCES')
+                  AND NOT has_function_privilege({role},{fanWorker},'EXECUTE') AS "Value"
+                """).SingleAsync(),"Prepared-pack reapplication granted additional worker authority.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
         Check.Equal(finalPlayerCalendarHistory,await Definition(playerCalendarHistoryFacade),
@@ -471,6 +505,9 @@ internal sealed partial class TestDatabase
         Check.Equal(finalPlayerTiming,await Definition(playerTimingFacade),"Recovery rehearsal failed to preserve installed player timing reader.");
         Check.Equal(finalPlayerTimingAcl,await PlayerTimingAcl(),"Recovery rehearsal changed installed player timing privileges.");
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
+        Check.Equal(finalFanWorker,await Definition(fanWorker),"Recovery rehearsal failed to preserve the installed Fan worker.");
+        Check.Equal(finalWorkerAcl,await WorkerAcl(signature),"Recovery rehearsal changed installed Academy worker privileges.");
+        Check.Equal(finalFanWorkerAcl,await WorkerAcl(fanWorker),"Recovery rehearsal changed installed Fan worker privileges.");
         Check.Equal(finalManual,await Definition(manual),"Recovery rehearsal failed to preserve manual delivery.");
         Check.Equal(finalPassing,await Definition(passing),"Recovery rehearsal failed to preserve practice run timing.");
         Check.Equal(finalRecommendation,await Definition(recommendation),"Recovery rehearsal failed to preserve recommendation timing.");
