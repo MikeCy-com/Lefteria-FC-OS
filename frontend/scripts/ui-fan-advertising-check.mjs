@@ -222,4 +222,90 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
     }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
     finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
   }
+  await verifySponsorResume(browser,origin,viewports,results,failures,artifacts);
+}
+
+/** Actual app navigation with synthetic public source withdrawal, not campaign withdrawal or live BFCache proof. */
+export async function verifySponsorResume(browser,origin,viewports,results,failures,artifacts){
+  assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname));
+  const ownerB='lefteria_fc_academy';
+  const a={owner,kind:'sponsor',id:creative.source_id,title:'Synthetic sponsor A',summary:'Original public description',image:null,date:null,website:'https://example.test/first'};
+  const b={...a,owner:ownerB,title:'Synthetic sponsor B',website:'https://other.example.test/second'};
+  const updated={...a,title:'Synthetic sponsor revised',website:'https://updated.example.test/new'};
+  const href=row=>origin+'/app?'+new URLSearchParams({tab:'home',publication:[row.kind,row.owner,row.id].join(':')});
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',serviceWorkers:'block'});
+    const reads=[],external=[],writes=[],errors=[];
+    try{
+      await context.addInitScript(()=>{
+        localStorage.setItem('mobile_token','ad-fan');
+        let visibility='visible',online=true;
+        Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visibility});
+        Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+        window.__sponsorLifecycle={
+          visibility(value){visibility=value;document.dispatchEvent(new Event('visibilitychange'));},
+          connection(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
+          transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
+        };
+      });
+      await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.origin!==origin){external.push(url.origin);return route.abort();}
+        if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url.pathname);
+        if(url.pathname==='/app/fan-feed.json'){
+          assert.equal(request.method(),'GET');assert.equal(request.headers().authorization,undefined);
+          const reply=await new Promise(resolve=>reads.push({resolve}));
+          return route.fulfill(reply).catch(()=>{});
+        }
+        if(url.pathname==='/api/mobile/auth/me')return route.fulfill({json:{id:fanId,phone:'+35700000000',role:'fan',name:'Synthetic fan',platform:'Web/PWA',created_at:time,last_login:time,available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]}});
+        if(url.pathname==='/api/mobile/fan-reels')return route.fulfill({json:{items:[],next_offset:null}});
+        if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,json:{}});
+        return route.continue();
+      });
+      const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+      const detail=page.getByTestId('fan-publication-detail');
+      const heading=title=>detail.getByRole('heading',{name:title,exact:true});
+      const waitRead=async n=>{const end=Date.now()+15000;while(reads.length<n&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(reads.length,n,'exact public read count');};
+      const reply=(n,items,partial=false,status=200)=>reads[n-1].resolve({status,json:{items,partial}});
+      const refresh=()=>page.getByTestId('fan-sponsor-refresh').click();
+      const navigate=async url=>{
+        await page.evaluate(href=>{const link=document.createElement('a');link.href=href;document.body.append(link);link.click();link.remove();},url);
+        await page.waitForURL(url);
+      };
+      await page.goto(href(a));await waitRead(1);reply(1,[a,b]);await heading(a.title).waitFor();
+      await refresh();await waitRead(2);assert.equal(await detail.count(),0);reply(2,[updated,b]);await heading(updated.title).waitFor();
+      await detail.getByTestId('fan-sponsor-website-in-app').getByText('updated.example.test',{exact:true}).waitFor();
+      assert.equal(await detail.locator('a').count(),0);
+      // A pending public read cannot repopulate the same key after a suspension.
+      await refresh();await waitRead(3);
+      await page.evaluate(()=>{window.__sponsorLifecycle.visibility('hidden');window.__sponsorLifecycle.transition('pagehide');});
+      assert.equal(await detail.count(),0);
+      await page.evaluate(()=>{window.__sponsorLifecycle.visibility('visible');window.__sponsorLifecycle.transition('pageshow');window.__sponsorLifecycle.connection(true);});
+      await waitRead(4);reply(3,[a,b]);reply(4,[b]);
+      await page.getByText('Η δημοσίευση δεν βρέθηκε.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);assert.equal(await page.getByText(b.title,{exact:true}).count(),0);
+      await refresh();await waitRead(5);reply(5,[b],true);
+      await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await waitRead(6);reply(6,[],false,503);await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await waitRead(7);reply(7,[updated,b]);await heading(updated.title).waitFor();
+      // Same-document A→B→A: old A and B reads must not replace the new current A.
+      await page.evaluate(()=>{window.__sponsorRaceDocument='same-document';});
+      await refresh();await waitRead(8);
+      await navigate(href(b));await waitRead(9);
+      await navigate(href(a));await waitRead(10);
+      assert.equal(await page.evaluate(()=>window.__sponsorRaceDocument),'same-document');
+      reply(8,[a,b]);reply(9,[b]);reply(10,[updated,b]);await heading(updated.title).waitFor();
+      assert.equal(await detail.getByText(b.title,{exact:true}).count(),0);
+      await page.evaluate(()=>window.__sponsorLifecycle.connection(false));
+      await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      await page.evaluate(()=>window.__sponsorLifecycle.connection(true));await waitRead(11);reply(11,[updated,b]);await heading(updated.title).waitFor();
+      assert.deepEqual(external,[]);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+      await page.screenshot({path:path.join(artifacts,'fan-sponsor-resume-'+viewport.name+'.png')});
+      results.push({kind:'synthetic-sponsor-publication-resume',viewport:viewport.name,readCount:reads.length,checks:['explicit refresh','public source withdrawal on resume','same-key suppressed stale read','partial and failed recovery','same-document owner ABA','offline recovery','no external reads or writes']});
+    }catch(error){failures.push('Sponsor resume '+viewport.name+': '+(error.stack||error.message));}
+    finally{for(const pending of reads)pending.resolve({status:503,json:{}});await context.close();}
+  }
 }
