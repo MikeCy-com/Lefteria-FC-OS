@@ -144,6 +144,7 @@ internal sealed partial class IdentityHttpChecks
               academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
               WHERE singleton AND approved_by={owner}
             """);
+        await TestDatabase.VerifyPackItemEvidenceAsync(db,workerRole,firstAssignment);
         await TestDatabase.VerifyAcademyDay7DownUpAsync(db,workerRole);
         await TestDatabase.VerifySchoolAssessmentDownBlockedAsync(db,owner);
         await test.RollbackAsync();
@@ -165,6 +166,87 @@ internal sealed partial class TestDatabase
         }
         catch(PostgresException e) when(e.SqlState=="P0001"&&e.MessageText=="training_academy_day7_cutoff_disable_before_rollback") { }
         finally { await transaction.RollbackToSavepointAsync("day7_down"); }
+    }
+
+    internal static async Task VerifyPackItemEvidenceAsync(LefteriaDbContext db,string role,Guid assignment)
+    {
+        const string migration="TrainingHubPackItemEvidence";
+        var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
+        var version=await db.Database.SqlQuery<Guid>($"""
+            SELECT a.unit_version_id AS "Value" FROM hub.training_learner_units a
+              JOIN hub.training_unit_delivery_shapes s ON s.unit_version_id=a.unit_version_id
+            WHERE a.id={assignment} AND s.delivery_mode='legacy'
+            """).SingleAsync();
+        Check.True(await db.Database.SqlQuery<bool>($"""
+            SELECT NOT EXISTS(SELECT 1 FROM hub.training_unit_pack_items WHERE unit_version_id={version})
+              AND NOT EXISTS(SELECT 1 FROM hub.training_pack_item_starts)
+              AND NOT EXISTS(SELECT 1 FROM hub.training_pack_item_completions) AS "Value"
+            """).SingleAsync(),"Real scalar assignment already carried pack membership/evidence.");
+        await transaction.CreateSavepointAsync("pack_item_legacy_negative");
+        try
+        {
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO hub.training_pack_item_starts(assignment_id,unit_version_id,sequence)
+                    VALUES({assignment},{version},1)
+                    """);
+                throw new InvalidOperationException("A legacy assignment accepted a nonexistent pack membership.");
+            }
+            catch(PostgresException e) when(e.SqlState=="23503" &&
+                e.ConstraintName=="training_pack_start_membership_fk") { }
+        }
+        finally { await transaction.RollbackToSavepointAsync("pack_item_legacy_negative"); }
+
+        async Task<string> Manifest()=>await db.Database.SqlQuery<string>($"""
+            SELECT jsonb_build_object(
+              'tables',(SELECT jsonb_agg(jsonb_build_array(c.relname,c.relrowsecurity,coalesce(c.relacl::text,'')) ORDER BY c.relname)
+                FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='hub'
+                AND c.relname IN ('training_pack_item_starts','training_pack_item_completions')),
+              'constraints',(SELECT jsonb_agg(jsonb_build_array(c.conname,pg_get_constraintdef(c.oid)) ORDER BY c.conname)
+                FROM pg_constraint c WHERE c.conrelid IN ('hub.training_pack_item_starts'::regclass,'hub.training_pack_item_completions'::regclass)),
+              'triggers',(SELECT jsonb_agg(jsonb_build_array(t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) ORDER BY t.tgname)
+                FROM pg_trigger t WHERE NOT t.tgisinternal AND
+                t.tgrelid IN ('hub.training_pack_item_starts'::regclass,'hub.training_pack_item_completions'::regclass)),
+              'start',pg_get_functiondef('hub.stamp_training_pack_item_start()'::regprocedure),
+              'complete',pg_get_functiondef('hub.stamp_training_pack_item_completion()'::regprocedure),
+              'acl',(SELECT jsonb_agg(jsonb_build_array(p.proname,coalesce(p.proacl::text,'')) ORDER BY p.proname)
+                FROM pg_proc p WHERE p.oid IN ('hub.stamp_training_pack_item_start()'::regprocedure,'hub.stamp_training_pack_item_completion()'::regprocedure))
+            )::text AS "Value"
+            """).SingleAsync();
+        async Task VerifyRestricted()=>Check.True(await db.Database.SqlQuery<bool>($"""
+            SELECT (
+              SELECT count(*)=2 AND bool_and(c.relrowsecurity
+                AND NOT has_table_privilege({role},c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                AND NOT has_any_column_privilege({role},c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+                AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee=0))
+              FROM pg_class c WHERE c.oid IN ('hub.training_pack_item_starts'::regclass,'hub.training_pack_item_completions'::regclass)
+            ) AND (
+              SELECT count(*)=2 AND bool_and(NOT p.prosecdef
+                AND NOT has_function_privilege({role},p.oid,'EXECUTE')
+                AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0))
+              FROM pg_proc p WHERE p.oid IN ('hub.stamp_training_pack_item_start()'::regprocedure,'hub.stamp_training_pack_item_completion()'::regprocedure)
+            ) AS "Value"
+            """).SingleAsync(),"Pack item evidence widened restricted role or PUBLIC privileges.");
+        var original=await Manifest();
+        await VerifyRestricted();
+        await transaction.CreateSavepointAsync("pack_item_schema_recovery");
+        try
+        {
+            await ExecuteMigrationOperationsAsync(db,migration,true);
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT to_regclass('hub.training_pack_item_starts') IS NULL
+                  AND to_regclass('hub.training_pack_item_completions') IS NULL
+                  AND to_regprocedure('hub.stamp_training_pack_item_start()') IS NULL
+                  AND to_regprocedure('hub.stamp_training_pack_item_completion()') IS NULL AS "Value"
+                """).SingleAsync(),"Empty pack evidence Down retained schema objects.");
+            await ExecuteMigrationOperationsAsync(db,migration,false);
+            Check.Equal(original,await Manifest(),"Reapplied pack evidence changed exact schema, functions or ACLs.");
+            await VerifyRestricted();
+        }
+        finally { await transaction.RollbackToSavepointAsync("pack_item_schema_recovery"); }
+        Check.Equal(original,await Manifest(),"Recovery rehearsal failed to preserve installed pack evidence.");
+        await VerifyRestricted();
     }
 
     internal static async Task VerifyAcademyDay7DownUpAsync(LefteriaDbContext db,string role)
