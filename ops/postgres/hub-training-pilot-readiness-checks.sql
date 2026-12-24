@@ -316,12 +316,33 @@ BEGIN
     THEN RAISE EXCEPTION 'training_pack_rejected_item_evidence_left_rows'; END IF;
   RAISE NOTICE 'Prepared pack item evidence: missing assignment/start and supplied times denied, joint truncate refused';
 
+  -- The owner helper and direct scalar completion trigger must reject a
+  -- real reviewed pack even before a nonexistent assignment reaches its FK.
+  IF hub.training_scalar_unit_permitted(v_pack_version) IS DISTINCT FROM false
+    THEN RAISE EXCEPTION 'training_pack_scalar_helper_accepted'; END IF;
+  BEGIN
+    INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+      VALUES(gen_random_uuid(),v_pack_version,clock_timestamp());
+    RAISE EXCEPTION 'training_pack_scalar_completion_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    IF SQLERRM<>'training_delivery_disabled' THEN RAISE; END IF;
+  END;
+  IF EXISTS(SELECT 1 FROM hub.training_unit_lesson_completions WHERE unit_version_id=v_pack_version)
+    OR EXISTS(SELECT 1 FROM hub.training_lesson_ready_notices WHERE unit_version_id=v_pack_version)
+    THEN RAISE EXCEPTION 'training_pack_scalar_probe_left_evidence'; END IF;
+  IF EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='hub' AND p.proname IN ('training_scalar_unit_permitted','guard_training_scalar_lesson_completion')
+      AND EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0))
+    THEN RAISE EXCEPTION 'training_pack_scalar_public_privileges'; END IF;
+
   -- Existing legacy shape is an exclusive seal, not a curriculum review.
   v_legacy_version:=hub.current_training_unit_version(v_policy,'U10','el','all',1);
   -- An early legacy seal must roll back if existing strict learner
   -- validation rejects the assignment. No learner is provisioned.
   IF EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id=v_legacy_version)
     THEN RAISE EXCEPTION 'training_pack_legacy_fixture_already_sealed'; END IF;
+  IF hub.training_scalar_unit_permitted(v_legacy_version) IS DISTINCT FROM true
+    THEN RAISE EXCEPTION 'training_pack_unsealed_legacy_helper_denied'; END IF;
   BEGIN
     INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
       VALUES(gen_random_uuid(),gen_random_uuid(),v_legacy_version,1,clock_timestamp());
@@ -332,6 +353,14 @@ BEGIN
     THEN RAISE EXCEPTION 'training_pack_failed_legacy_insert_left_evidence'; END IF;
   INSERT INTO hub.training_unit_delivery_shapes(unit_version_id,policy_version,age_band,locale,delivery_mode,item_count)
     VALUES(v_legacy_version,v_policy,'U10','el','legacy',0);
+  IF hub.training_scalar_unit_permitted(v_legacy_version) IS DISTINCT FROM true
+    THEN RAISE EXCEPTION 'training_pack_legacy_helper_denied'; END IF;
+  BEGIN
+    INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+      VALUES(gen_random_uuid(),v_legacy_version,clock_timestamp());
+    RAISE EXCEPTION 'training_pack_scalar_missing_legacy_assignment_accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  RAISE NOTICE 'Scalar pack hold: prepared helper and completion denied, unsealed and sealed legacy permitted';
   BEGIN
     PERFORM hub.admin_prepare_training_unit_pack(v_writer_digest,v_legacy_version,v_pack_items,v_reason,true);
     RAISE EXCEPTION 'training_pack_legacy_shape_repurposed';
