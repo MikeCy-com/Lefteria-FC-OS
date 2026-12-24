@@ -20,7 +20,12 @@ Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and bui
 - Explicit local presentation list, manual reordering, remove, previous/next playback, and counts of manually tagged observations. Deleting a tag or clearing the source clears related local state. No persisted video, official statistics, drill conversion, educational simulator, or learning authority.
 - Unit and native browser acceptance tests added for boundaries, order, deletion, manual observation summaries and local resource lifecycle. Dependent on #1019/#1020; fresh exact-head results and review required.
 
-## Subsequent slices (not implemented by A0/A0b/A0c)
+## Stage A0d — combined manually tagged event maps
+- Staff explicitly confirm each valid per-event map against the same physical goal/touchline reference or mark a 180-degree rotation; uncertain maps are excluded. Changing coordinates or deleting/resetting a tag clears confirmation. This is operator-confirmed, not automatic camera orientation.
+- Shared video workspace shows filtered origin points, a 6×4 grid of counted event origins, and manually marked pass/shot vectors when both endpoints exist. Clearly show unmapped and unconfirmed counts. No tracking-derived heatmap, player identity, pass completion, physical metrics, official statistics, or drill/simulator transfer. Jump from map event list to original video.
+- Synthetic unit and browser tests cover orientation, bounds, event/filters isolation, counts and cleanup. Dependent on #1019/#1020/#1022; exact-head verification and independent review remain required. Local synthetic/adult-approved source only.
+
+## Subsequent slices (not implemented by A0/A0b/A0c/A0d)
 1. Private server-authorized match/training media linked to canonical match/team scope; roles and audit, secure quarantine/FFmpeg processing, range playback, device resource limits, deletion/retention, qualified safeguarding and explicit consent/legal review. Reuse existing private media infrastructure only after its scope is assessed.
 2. Versioned team event taxonomy, shortcuts, live capture/halftime review, analyst drafts, timestamp ranges, clip playlists and role-scoped persistence. Match clock and video clock separate; no inferred official statistics.
 3. Reviewed animated telestration and validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
