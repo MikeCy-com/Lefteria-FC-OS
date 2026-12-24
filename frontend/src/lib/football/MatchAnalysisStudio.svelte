@@ -1,0 +1,178 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {eventKinds,eventLabels,markKinds,maximumEvents,maximumMarks,validVideoFile,durationMs,videoTimeMs,createEvent,
+    clipWindow,clockText,normalizedPoint,createMark,filterEvents,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
+  let {onClose}:{onClose:()=>void}=$props();
+  let video:HTMLVideoElement|undefined=$state();
+  let url=$state(''),approved=$state(false),duration=$state<number|null>(null),time=$state(0),aspect=$state(16/9);
+  let paused=$state(true),error=$state(''),speed=$state(1),nextId=1,clipEnd:number|null=null;
+  let events=$state<AnalysisEvent[]>([]),selectedId=$state<number|null>(null);
+  let kindFilter=$state<EventKind|'all'>('all'),qualityFilter=$state<Quality|'all'>('all'),favorites=$state(false);
+  let drawing=$state(false),markKind=$state<MarkKind>('arrow'),first=$state<Point|null>(null);
+  let startX=$state<number|undefined>(25),startY=$state<number|undefined>(50),endX=$state<number|undefined>(65),endY=$state<number|undefined>(40);
+  const markLabels:Record<MarkKind,string>={arrow:'Βέλος',line:'Γραμμή',circle:'Κύκλος / έλλειψη',zone:'Ζώνη'};
+  const selected=$derived(events.find(e=>e.id===selectedId));
+  const visible=$derived(filterEvents(events,kindFilter,qualityFilter,favorites));
+  const frameSelected=$derived(paused&&!!selected&&Math.abs(selected.timeMs-time)<=100);
+  function reset(){
+    video?.pause();if(url)URL.revokeObjectURL(url);
+    url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
+    drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
+    kindFilter='all';qualityFilter='all';favorites=false;markKind='arrow';
+    startX=25;startY=50;endX=65;endY=40;
+  }
+  function close(){reset();approved=false;onClose();}
+  onMount(()=>{
+    const hidden=()=>{if(document.visibilityState==='hidden')close();};
+    const leave=()=>close();
+    document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',leave);
+    return()=>{document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',leave);
+      video?.pause();if(url)URL.revokeObjectURL(url);};
+  });
+  function fileChosen(e:Event){
+    const input=e.currentTarget as HTMLInputElement,file=input.files?.[0];input.value='';
+    if(!approved||!file)return;
+    reset();
+    if(!validVideoFile(file)){error='Επίλεξε τοπικό MP4, WebM, MOV ή Ogg έως 2 GB.';return;}
+    url=URL.createObjectURL(file);
+  }
+  function metadata(){
+    if(!video||!url)return;
+    const value=durationMs(video.duration);
+    if(value===null||video.videoWidth<1||video.videoHeight<1){failed();return;}
+    duration=value;aspect=video.videoWidth/video.videoHeight;video.playbackRate=speed;
+  }
+  function failed(){reset();error='Το βίντεο δεν υποστηρίζεται ή υπερβαίνει τη διάρκεια των 3 ωρών.';}
+  function sync(){
+    if(!video||duration===null)return;
+    const ms=videoTimeMs(video.currentTime,duration);if(ms===null)return;
+    time=ms;paused=video.paused;
+    if(clipEnd!==null&&time>=clipEnd){video.pause();clipEnd=null;}
+    if(!paused||!selected||Math.abs(selected.timeMs-time)>100){drawing=false;first=null;}
+  }
+  function seek(ms:number){
+    if(!video||duration===null||!Number.isFinite(ms)||ms<0||ms>duration)return;
+    video.pause();clipEnd=null;drawing=false;first=null;video.currentTime=ms/1000;time=ms;paused=true;
+  }
+  function jump(id:number){const event=events.find(row=>row.id===id);if(!event)return;selectedId=id;seek(event.timeMs);}
+  function tag(kind:EventKind){
+    if(!video||duration===null||events.length>=maximumEvents)return;
+    const ms=videoTimeMs(video.currentTime,duration);if(ms===null)return;
+    const row=createEvent(nextId,ms,duration,kind);if(!row)return;
+    nextId++;events=[...events,row];selectedId=row.id;seek(ms);
+  }
+  function edit(patch:Partial<Pick<AnalysisEvent,'note'|'quality'|'favorite'|'marks'>>){
+    if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
+  }
+  function remove(){if(!selected)return;events=events.filter(row=>row.id!==selectedId);selectedId=null;drawing=false;first=null;clipEnd=null;}
+  async function play(){if(!video)return;try{await video.play();}catch{error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}
+  async function playClip(){
+    if(!video||duration===null||!selected)return;
+    const clip=clipWindow(selected,duration);if(!clip)return;seek(clip.startMs);clipEnd=clip.endMs;await play();
+  }
+  function setSpeed(e:Event){const v=Number((e.currentTarget as HTMLSelectElement).value);if(v!==.25&&v!==.5&&v!==1&&v!==2)return;speed=v;if(video)video.playbackRate=v;}
+  function addMark(from:Point,to:Point){
+    if(!frameSelected||!selected||selected.marks.length>=maximumMarks)return;
+    const mark=createMark(markKind,from,to);
+    if(mark){edit({marks:[...selected.marks,mark]});first=null;drawing=false;error='';}
+    else error='Επίλεξε δύο διαφορετικά σημεία με επαρκή απόσταση.';
+  }
+  function pick(e:MouseEvent){
+    if(e.detail===0||!drawing||!frameSelected)return;
+    const box=(e.currentTarget as HTMLElement).getBoundingClientRect();
+    const p=normalizedPoint(e.clientX-box.left,e.clientY-box.top,box.width,box.height);if(!p)return;
+    if(first)addMark(first,p);else first=p;
+  }
+  function keyboardMark(){
+    if(startX===undefined||startY===undefined||endX===undefined||endY===undefined)return;
+    const a=normalizedPoint(startX,startY,100,100),b=normalizedPoint(endX,endY,100,100);if(a&&b)addMark(a,b);
+  }
+  function keys(e:KeyboardEvent){
+    if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+    const index=Number(e.key)-1;
+    if(/^[1-8]$/.test(e.key)&&eventKinds[index]){e.preventDefault();tag(eventKinds[index]);}
+  }
+</script>
+<section class="analysis-studio" aria-label="Ανάλυση βίντεο αγώνα" data-testid="match-analysis-studio">
+  <header><div><p class="eyebrow">ΛΕΥΤΕΡΙΑ · MATCH ANALYSIS</p><h2>Ανάλυση βίντεο</h2></div><button type="button" onclick={close}>Κλείσιμο &amp; εκκαθάριση</button></header>
+  <p class="notice">Δοκιμαστική τοπική ανάλυση για προσωπικό. Μόνο συνθετικό ή εγκεκριμένο υλικό ενηλίκων. Δεν αποστέλλεται, αποθηκεύεται ή συνδέεται με επίσημα στατιστικά. Το κλείσιμο ή η αποχώρηση από τη σελίδα διαγράφει την προσωρινή ανάλυση.</p>
+  {#if !url}
+    <label class="confirm"><input type="checkbox" bind:checked={approved}/> Επιβεβαιώνω ότι το υλικό είναι συνθετικό ή εγκεκριμένο υλικό ενηλίκων, χωρίς ανηλίκους.</label>
+    {#if approved}<label>Τοπικό βίντεο <input type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg" onchange={fileChosen} data-testid="analysis-video-input"/></label>{/if}
+  {:else}
+    <div class="video-frame" style:aspect-ratio={aspect}>
+      <!-- svelte-ignore a11y_media_has_caption (Local analyst-selected media; no captions are generated.) -->
+      <video bind:this={video} src={url} playsinline preload="metadata" onloadedmetadata={metadata}
+        ontimeupdate={sync} onseeked={sync} onplay={sync} onpause={sync} onerror={failed} data-testid="analysis-video"></video>
+      {#if frameSelected&&selected}
+        <svg class="marks" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          {#each selected.marks as mark}
+            {@const x=mark.from.x*1000}{@const y=mark.from.y*1000}{@const x2=mark.to.x*1000}{@const y2=mark.to.y*1000}
+            {#if mark.kind==='zone'}<rect x={Math.min(x,x2)} y={Math.min(y,y2)} width={Math.abs(x2-x)} height={Math.abs(y2-y)} fill="#f6c23133" stroke="#f6c231" stroke-width="3" vector-effect="non-scaling-stroke"/>
+            {:else if mark.kind==='circle'}<ellipse cx={(x+x2)/2} cy={(y+y2)/2} rx={Math.abs(x2-x)/2} ry={Math.abs(y2-y)/2} fill="none" stroke="#f6c231" stroke-width="3" vector-effect="non-scaling-stroke"/>
+            {:else}
+              <line x1={x} y1={y} x2={x2} y2={y2} stroke="#f6c231" stroke-width="4" vector-effect="non-scaling-stroke"/>
+              {#if mark.kind==='arrow'}<path d={`M${x2-24*Math.cos(Math.atan2(y2-y,x2-x)-.55)} ${y2-24*Math.sin(Math.atan2(y2-y,x2-x)-.55)} L${x2} ${y2} L${x2-24*Math.cos(Math.atan2(y2-y,x2-x)+.55)} ${y2-24*Math.sin(Math.atan2(y2-y,x2-x)+.55)}`} fill="none" stroke="#f6c231" stroke-width="4" vector-effect="non-scaling-stroke"/>{/if}
+            {/if}
+          {/each}
+          {#if drawing&&first}<circle cx={first.x*1000} cy={first.y*1000} r="9" fill="#fff"/>{/if}
+        </svg>
+        {#if drawing}<button type="button" class="draw-target" aria-label="Επιλογή σημείων στο βίντεο. Για πληκτρολόγιο χρησιμοποιήστε τα πεδία συντεταγμένων." onclick={pick}></button>{/if}
+      {/if}
+    </div>
+    <div class="tools">
+      <button type="button" disabled={duration===null} onclick={()=>paused?void play():video?.pause()}>{paused?'Αναπαραγωγή':'Παύση'}</button>
+      <span data-testid="analysis-time">{clockText(time)} / {duration===null?'—':clockText(duration)}</span>
+      <label>Ταχύτητα <select value={speed} onchange={setSpeed}><option value={.25}>0.25×</option><option value={.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
+      <button type="button" onclick={reset}>Αφαίρεση βίντεο</button>
+    </div>
+    {#if duration!==null}
+      <label>Χρόνος βίντεο <input type="range" min="0" max={duration} step="1" value={time} oninput={e=>seek(Number(e.currentTarget.value))}/></label>
+      <fieldset><legend>Σήμανση φάσεων · 1–8</legend>
+        <div class="tags">{#each eventKinds as item,i}<button type="button" disabled={events.length>=maximumEvents} onclick={()=>tag(item)} onkeydown={keys}><small>{i+1}</small> {eventLabels[item]}</button>{/each}</div>
+        <p class="hint">Τα πλήκτρα 1–8 λειτουργούν όταν είναι επιλεγμένο ένα κουμπί σήμανσης. Οι χρόνοι αναφέρονται στο αρχείο, όχι στο επίσημο χρονόμετρο αγώνα.</p>
+      </fieldset>
+      <div class="tools">
+        <label>Φάση <select bind:value={kindFilter}><option value="all">Όλες</option>{#each eventKinds as item}<option value={item}>{eventLabels[item]}</option>{/each}</select></label>
+        <label>Αξιολόγηση <select bind:value={qualityFilter}><option value="all">Όλες</option><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
+        <label class="confirm"><input type="checkbox" bind:checked={favorites}/> Αγαπημένες</label>
+      </div>
+      <p class="hint">{visible.length} / {events.length} σημάνσεις · Προσωρινές καταγραφές αναλυτή</p>
+      <div class="event-list" data-testid="analysis-event-list">
+        {#each visible as event (event.id)}<button type="button" aria-pressed={selectedId===event.id} onclick={()=>jump(event.id)}>{clockText(event.timeMs)} · {eventLabels[event.kind]}{event.favorite?' ★':''}</button>
+        {:else}<p>Δεν υπάρχουν σημάνσεις για τα φίλτρα.</p>{/each}
+      </div>
+      {#if selected}
+        <article class="event-detail">
+          <h3>{eventLabels[selected.kind]} · {clockText(selected.timeMs)}</h3>
+          <div class="tools"><button type="button" onclick={()=>jump(selected!.id)}>Πάγωμα φάσης</button><button type="button" onclick={()=>void playClip()}>Προβολή ±5″</button>
+            <button type="button" aria-pressed={selected.favorite} onclick={()=>edit({favorite:!selected?.favorite})}>★ Αγαπημένη</button><button type="button" onclick={remove}>Διαγραφή</button></div>
+          <label>Σημείωση (χωρίς προσωπικά στοιχεία)<textarea maxlength="300" rows="2" value={selected.note} oninput={e=>edit({note:e.currentTarget.value})}></textarea></label>
+          <label>Χαρακτηρισμός <select value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
+          <h3>Σχεδίαση στο παγωμένο καρέ</h3>
+          <div class="tools"><label>Στοιχείο <select bind:value={markKind}>{#each markKinds as k}<option value={k}>{markLabels[k]}</option>{/each}</select></label>
+            <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} aria-pressed={drawing} onclick={()=>{drawing=!drawing;first=null;}}>{drawing?'Ακύρωση σχεδίασης':'Σχεδίασε δύο σημεία'}</button>
+            <button type="button" disabled={!selected.marks.length} onclick={()=>edit({marks:selected?.marks.slice(0,-1)??[]})}>Αναίρεση σχεδίου</button></div>
+          {#if drawing}<p class="hint">{first?'Επίλεξε το δεύτερο σημείο.':'Επίλεξε το πρώτο σημείο στο βίντεο.'}</p>{/if}
+          <details><summary>Συντεταγμένες για πληκτρολόγιο (%)</summary><div class="coords">
+            <label>X1<input type="number" min="0" max="100" bind:value={startX}/></label><label>Y1<input type="number" min="0" max="100" bind:value={startY}/></label>
+            <label>X2<input type="number" min="0" max="100" bind:value={endX}/></label><label>Y2<input type="number" min="0" max="100" bind:value={endY}/></label>
+            <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} onclick={keyboardMark}>Προσθήκη σχεδίου</button></div></details>
+          <p data-testid="analysis-mark-count">{selected.marks.length} / {maximumMarks} στοιχεία · Στατικό καρέ, όχι παρακολούθηση παίκτη.</p>
+        </article>
+      {/if}
+    {/if}
+  {/if}
+  {#if error}<p role="alert">{error}</p>{/if}
+</section>
+<style>
+  .analysis-studio{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid #8e793d;border-radius:12px;background:var(--lf-surface,var(--admin-soft,#171d21));color:var(--lf-text,var(--admin-text,#fff))}
+  header,.tools{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:space-between}h2,h3,p{margin:0}.eyebrow,.hint,.notice{font-size:.8rem;line-height:1.55}.eyebrow{font-weight:800;letter-spacing:.08em;color:var(--lf-accent,var(--admin-gold,#f6c231))}
+  label{display:grid;gap:5px;min-width:0;font-size:.85rem}.confirm{display:flex;align-items:center;gap:8px}.confirm input{width:20px;min-height:20px}
+  button,input,select,textarea{font:inherit;min-height:44px;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #86764b;border-radius:7px;background:var(--lf-elevated,var(--admin-soft,#20272c));color:inherit;padding:8px}
+  button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{background:var(--lf-accent,var(--admin-gold,#f6c231));color:#171717;font-weight:700}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #f6c231;outline-offset:2px}
+  .video-frame{position:relative;width:100%;max-width:100%;overflow:hidden;background:#101414}.video-frame video{display:block;width:100%;height:100%;object-fit:contain}
+  .marks,.draw-target{position:absolute;inset:0;width:100%;height:100%}.marks{pointer-events:none}.draw-target{border:0;background:transparent;cursor:crosshair}
+  fieldset{margin:0;padding:10px;min-width:0;border:1px solid #86764b;border-radius:8px}legend{font-weight:700}.tags{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:7px;margin-bottom:8px}
+  .event-list{display:flex;gap:7px;flex-wrap:wrap;max-height:240px;overflow:auto}.event-detail{display:grid;gap:10px;padding:12px;border:1px solid #86764b;border-radius:8px}.coords{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.coords button{grid-column:1/-1}textarea{width:100%}summary{cursor:pointer;padding:9px 0}
+</style>
