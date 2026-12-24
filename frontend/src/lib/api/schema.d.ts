@@ -1905,6 +1905,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/social/fan-content/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadFanContentPolicy"];
+        put: operations["WriteFanContentPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/social/fan-content/posts": {
         parameters: {
             query?: never;
@@ -5673,6 +5689,26 @@ export interface components {
             revision: number | string;
             tags: string[];
         };
+        FanContentPolicy: {
+            blocked_terms: string[];
+            /** Format: int64 */
+            queued_count: number | string;
+            review_categories: string[];
+            /** Format: int64 */
+            unavailable_count: number | string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number | string;
+            /** Format: date-time */
+            worker_last_seen_at: null | string;
+        };
+        FanContentPolicyInput: {
+            blocked_terms: string[];
+            /** Format: int32 */
+            expected_version: number | string;
+            review_categories: string[];
+        };
         FanMatchBallot: {
             /** Format: date-time */
             closes_at: null | string;
@@ -5913,6 +5949,12 @@ export interface components {
         FanSocialLikeInput: {
             liked: boolean;
         };
+        FanSocialModeration: {
+            /** Format: date-time */
+            checked_at: null | string;
+            reason_codes: string[];
+            status: string;
+        };
         FanSocialPlayerLink: {
             linked: boolean;
             name: string;
@@ -5940,6 +5982,7 @@ export interface components {
             liked: boolean;
             /** Format: int64 */
             likes_count: number | string;
+            moderation?: null | components["schemas"]["FanSocialModeration"];
             own: boolean;
             /** Format: date-time */
             published_at: null | string;
@@ -15053,6 +15096,106 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadFanContentPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanContentPolicy"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WriteFanContentPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FanContentPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanContentPolicy"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
