@@ -1779,6 +1779,37 @@ BEGIN
     THEN RAISE EXCEPTION 'sibling ledger legacy capped source did not reproduce row101'; END IF;
     v_all:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
       'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+    -- Exercise the new owner-only wrapper with the genuine two-OTP sibling
+    -- fixture. No runtime EXECUTE, no endpoint and no live gate changes.
+    IF NOT EXISTS(SELECT 1 FROM finance.parent_training_fee_ledger_release
+        WHERE singleton AND NOT enabled)
+      OR EXISTS(SELECT 1 FROM pg_proc p
+        CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) e
+        WHERE p.oid='finance.mobile_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)'::regprocedure
+          AND e.grantee<>p.proowner AND e.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'parent ledger boundary must be owner-only and default closed'; END IF;
+    BEGIN
+      PERFORM finance.mobile_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'disabled parent ledger wrapper accepted read';
+    EXCEPTION WHEN SQLSTATE '55000' THEN
+      IF SQLERRM<>'parent_fee_page_disabled' THEN RAISE; END IF;
+    END;
+    UPDATE finance.parent_training_fee_ledger_release SET enabled=true WHERE singleton;
+    v_page:=finance.mobile_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+    IF v_page IS DISTINCT FROM v_all THEN
+      RAISE EXCEPTION 'enabled owner wrapper changed exact sibling ledger projection';
+    END IF;
+    BEGIN
+      PERFORM finance.mobile_parent_training_fee_page(original_parent_id,'35799123457',
+        'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'parent ledger wrapper accepted mismatched phone';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM<>'parent_fee_access_denied' THEN RAISE; END IF;
+    END;
+    UPDATE finance.parent_training_fee_ledger_release SET enabled=false WHERE singleton;
+    RAISE NOTICE 'owner_parent_ledger_wrapper_gate_and_exact_siblings_pass';
     IF v_all->'summary' IS DISTINCT FROM jsonb_build_object(
         'fee_count',101,'due_cents',6500,'upcoming_cents',0,'pending_cents',0,
         'review_cents',0,'paid_cents',650000,'open_cents',6500)
