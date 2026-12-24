@@ -1,0 +1,98 @@
+/** Actual shared component, loopback only, synthetic media. */
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+import {svelte,vitePreprocess} from '@sveltejs/vite-plugin-svelte';
+import {fileURLToPath} from 'node:url';
+import {readFile} from 'node:fs/promises';
+const fixture='/__match-analysis-fixture',moduleId='virtual:match-analysis-fixture';
+const server=await createServer({
+  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
+  cacheDir:fileURLToPath(new URL('../node_modules/.vite-match-analysis',import.meta.url)),
+  server:{host:'127.0.0.1',port:0,hmr:false},
+  plugins:[svelte({preprocess:vitePreprocess()}),{
+    name:'synthetic-match-analysis-fixture',
+    resolveId(id){if(id===moduleId)return '\0'+id;},
+    load(id){if(id==='\0'+moduleId)return `
+      import {mount,unmount} from 'svelte';
+      import Studio from '/src/lib/football/MatchAnalysisStudio.svelte';
+      const studio=mount(Studio,{target:document.querySelector('main'),props:{onClose:()=>void unmount(studio)}});
+    `;},
+    configureServer(vite){vite.middlewares.use((request,response,next)=>{
+      if(request.url!==fixture)return next();
+      response.setHeader('content-type','text/html');
+      response.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:8px}main{max-width:900px;margin:auto}</style><main></main><script type="module">import '/@id/${moduleId}'</script>`);
+    });}
+  }]
+});
+const bytes=await readFile(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
+let browser;
+try{
+  await server.listen();browser=await chromium.launch();
+  const origin=new URL(server.resolvedUrls.local[0]).origin;
+  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+    const context=await browser.newContext({viewport,hasTouch:viewport.width===390,isMobile:viewport.width===390});
+    try{
+      const page=await context.newPage(),errors=[],writes=[],external=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.addInitScript(()=>{
+        const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);
+        window.analysisUrls={created:[],revoked:[]};
+        URL.createObjectURL=(blob)=>{const value=create(blob);window.analysisUrls.created.push(value);return value;};
+        URL.revokeObjectURL=(url)=>{window.analysisUrls.revoked.push(url);revoke(url);};
+      });
+      await page.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.protocol==='blob:')return route.continue();
+        if(url.origin!==origin){external.push(url.origin);return route.abort();}
+        if(!['GET','HEAD'].includes(request.method())){writes.push(request.url());return route.abort();}
+        return route.continue();
+      });
+      await page.goto(origin+fixture);
+      const studio=page.getByTestId('match-analysis-studio');
+      await studio.waitFor();assert.equal(await page.getByTestId('analysis-video-input').count(),0);
+      await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).check();
+      await page.getByTestId('analysis-video-input').setInputFiles({name:'invalid.html',mimeType:'text/html',buffer:Buffer.from('<p>synthetic</p>')});
+      await studio.getByRole('alert').waitFor();
+      await page.getByTestId('analysis-video-input').setInputFiles({name:'synthetic.webm',mimeType:'video/webm',buffer:bytes});
+      const video=page.getByTestId('analysis-video');
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+      const list=studio.getByTestId('analysis-event-list');
+      assert.equal(await list.getByRole('button').count(),1);
+      await studio.getByLabel('Σημείωση (χωρίς προσωπικά στοιχεία)').fill('Συνθετική παρατήρηση');
+      await studio.getByRole('button',{name:'★ Αγαπημένη',exact:true}).click();
+      await studio.getByLabel('Χαρακτηρισμός',{exact:true}).selectOption('positive');
+      await studio.getByText('Συντεταγμένες για πληκτρολόγιο (%)',{exact:true}).click();
+      await studio.getByRole('button',{name:'Προσθήκη σχεδίου',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-mark-count"]')?.textContent?.startsWith('1 /'));
+      assert.equal(await studio.locator('svg.marks line').count(),1);
+      await studio.getByLabel('Στοιχείο',{exact:true}).selectOption('zone');
+      await studio.getByRole('button',{name:'Σχεδίασε δύο σημεία',exact:true}).click();
+      const target=studio.locator('.draw-target');
+      await target.click({position:{x:12,y:12}});
+      const box=await target.boundingBox();assert.ok(box);
+      await target.click({position:{x:Math.floor(box.width*.65),y:Math.floor(box.height*.65)}});
+      await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-mark-count"]')?.textContent?.startsWith('2 /'));
+      assert.equal(await studio.locator('svg.marks rect').count(),1);
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
+      assert.equal(await video.evaluate(v=>v.playbackRate),.5);
+      await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-video"]')?.currentTime>0);
+      await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
+      await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
+      assert.equal(await list.getByRole('button').count(),2);
+      await studio.getByRole('checkbox',{name:'Αγαπημένες',exact:true}).check();
+      assert.equal(await list.getByRole('button').count(),1);
+      await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
+      assert.equal(await list.getByRole('button').count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'analysis fits viewport');
+      await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+      await studio.waitFor({state:'detached'});
+      const urls=await page.evaluate(()=>window.analysisUrls);
+      assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
+      assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, filters, playback, lifecycle');
+    }finally{await context.close();}
+  }
+}finally{await browser?.close();await server.close();}
