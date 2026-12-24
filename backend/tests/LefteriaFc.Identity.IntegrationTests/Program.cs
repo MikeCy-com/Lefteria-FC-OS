@@ -113,6 +113,20 @@ internal static class TestRunner
             return 2;
         }
 
+        if (!sectionsOnly && !changelogOnly && !clubOnly && !academyGroupsOnly)
+        {
+            try
+            {
+                await WeeklyPackRaceChecks.RunAsync(fixture);
+                Console.WriteLine("PASS native weekly pack shape races in isolated disposable database.");
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("FAIL native weekly pack shape race: " + error.GetType().Name + ": " + error.Message);
+                return 1;
+            }
+        }
+
         try
         {
             await WebPushDeliveryChecks.RunAsync();

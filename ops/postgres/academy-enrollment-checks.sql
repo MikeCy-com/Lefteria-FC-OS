@@ -1422,6 +1422,14 @@ BEGIN
   -- A parent's invoice is visible only if BOTH the payer identity and the
   -- currently verified exact child match. A payer reference alone must not
   -- expose a second active Academy player's private charge.
+  -- Authorized zero-fee child is distinct from an unauthorized selection.
+  result:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+    'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,NULL,NULL);
+  IF (result->'summary'->>'fee_count')::integer IS DISTINCT FROM 0
+    OR (result->'summary'->>'due_cents')::bigint IS DISTINCT FROM 0::bigint
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result->'children') c
+      WHERE c->>'player_id'=fixture_player_id)
+  THEN RAISE EXCEPTION 'Verified zero-fee ledger selection failed'; END IF;
   INSERT INTO club.players(
     id,organization_id,name,number,position,team_type,
     is_active,is_archived,is_transferred,has_explicit_picker_fields)
@@ -1441,6 +1449,400 @@ BEGIN
     id,normalized_phone,role,display_name,is_active,platform,created_at)
   VALUES(unrelated_parent_id,'35799123457','parent','Other Parent',true,
     'ios',clock_timestamp());
+
+  -- Owner-only uncapped ledger foundation; retain the legacy reader.
+  -- Reuse the actual verified OTP child and roll back all added history.
+  DECLARE
+    v_day date:=(statement_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+    v_old_month date:=(date_trunc('month',v_day)-interval '240 months')::date;
+    v_new_month date:=(date_trunc('month',v_day)+interval '24 months')::date;
+    v_old_id uuid:=gen_random_uuid();
+    v_paid_id uuid:=gen_random_uuid();
+    v_wrong_purpose_ready uuid:=gen_random_uuid();
+    v_wrong_purpose_paid uuid:=gen_random_uuid();
+    v_page jsonb;
+    v_next jsonb;
+    v_original_due bigint;
+    v_n integer;
+    v_status text;
+    v_request uuid;
+    v_index integer:=0;
+  BEGIN
+    IF EXISTS(
+      SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='finance.read_parent_training_fee_page(uuid,text,text,timestamptz,text,integer,date,uuid)'::regprocedure
+        AND a.grantee<>p.proowner AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'parent ledger foundation must be owner-only'; END IF;
+    SELECT CASE WHEN invoice_due_date<=v_day THEN amount_cents ELSE 0 END
+      INTO STRICT v_original_due FROM finance.training_fee_issues WHERE id=fee_for_child;
+    INSERT INTO finance.training_fee_issues(
+      id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+      payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+    VALUES
+      (v_old_id,'lefteria_fc_academy',fixture_player_id,original_parent_id,v_old_month,
+        6500,'+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id),
+      (v_paid_id,'lefteria_fc_academy',fixture_player_id,original_parent_id,
+        (v_old_month+interval '1 month')::date,
+        3100,'+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id),
+      (gen_random_uuid(),'lefteria_fc_academy',fixture_player_id,unrelated_parent_id,
+        (v_old_month+interval '2 months')::date,
+        5555,'+35799123457','other-fixture@example.invalid','Other','Parent',admin_id);
+    PERFORM finance.record_admin_training_fee_cash(admin_digest,'lefteria_fc_academy',
+      v_paid_id,gen_random_uuid(),'synthetic ledger fixture');
+    INSERT INTO finance.training_fee_issues(
+      id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+      payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+    SELECT gen_random_uuid(),'lefteria_fc_academy',fixture_player_id,original_parent_id,
+      (v_new_month+n*interval '1 month')::date,100,
+      '+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id
+    FROM generate_series(0,95) n;
+
+    -- 96 future charges + original + old due + paid = 99.
+    FOR v_n IN 99..101 LOOP
+      IF v_n>99 THEN
+        INSERT INTO finance.training_fee_issues(
+          id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+          payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+        VALUES(gen_random_uuid(),'lefteria_fc_academy',fixture_player_id,original_parent_id,
+          (v_new_month+(v_n-4)*interval '1 month')::date,100,
+          '+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id);
+      END IF;
+      v_page:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,NULL,NULL);
+      IF (v_page->'summary'->>'fee_count')::integer IS DISTINCT FROM v_n
+        OR (v_page->'summary'->>'due_cents')::bigint IS DISTINCT FROM (6500+v_original_due)
+        OR (v_page->'summary'->>'paid_cents')::bigint IS DISTINCT FROM 3100::bigint
+        OR jsonb_array_length(v_page->'fees') IS DISTINCT FROM least(v_n,100)
+        OR (v_page->>'has_more')::boolean IS DISTINCT FROM (v_n>100)
+        OR (v_page->>'as_of_date')::date IS DISTINCT FROM v_day
+        OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'children') c
+          WHERE c->>'player_id'=fixture_player_id)
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'fees') f
+          WHERE f->>'player_id' IS DISTINCT FROM fixture_player_id)
+      THEN RAISE EXCEPTION 'uncapped parent ledger summary or page boundary %',v_n; END IF;
+    END LOOP;
+    IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'fees') f
+      WHERE f->>'id'=v_old_id::text)
+    THEN RAISE EXCEPTION 'oldest due should be on second page'; END IF;
+    v_next:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,
+      (v_page->'next_cursor'->>'fee_month')::date,
+      (v_page->'next_cursor'->>'id')::uuid);
+    IF v_next->'summary' IS DISTINCT FROM v_page->'summary'
+      OR jsonb_array_length(v_next->'fees') IS DISTINCT FROM 1
+      OR v_next->'fees'->0->>'id' IS DISTINCT FROM v_old_id::text
+      OR v_next->'fees'->0->>'bucket' IS DISTINCT FROM 'due'
+      OR v_next->>'has_more' IS DISTINCT FROM 'false'
+      OR v_next->'next_cursor' IS DISTINCT FROM 'null'::jsonb
+    THEN RAISE EXCEPTION 'ledger exclusive cursor or independent total failed'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'fees') f
+      WHERE f->>'id'=v_paid_id::text AND f->>'bucket'='paid'
+        AND f->>'payment_method'='cash' AND f->>'paid_at' IS NOT NULL)
+    THEN RAISE EXCEPTION 'canonical cash history evidence missing'; END IF;
+    v_next:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',NULL,1,NULL,NULL);
+    IF v_next->'summary' IS DISTINCT FROM v_page->'summary'
+      OR jsonb_array_length(v_next->'fees') IS DISTINCT FROM 1
+      OR v_next->>'has_more' IS DISTINCT FROM 'true'
+    THEN RAISE EXCEPTION 'all-children ledger summary not page independent'; END IF;
+    v_next:=finance.read_parent_training_fee_page(unrelated_parent_id,'35799123457',
+      'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+    IF (v_next->'summary'->>'fee_count')::integer IS DISTINCT FROM 0
+      OR jsonb_array_length(v_next->'children') IS DISTINCT FROM 0
+    THEN RAISE EXCEPTION 'ledger grant required independently of payer'; END IF;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()+interval '1 hour',unrelated_player_id,100,NULL,NULL);
+      RAISE EXCEPTION 'unauthorized exact ledger child selection';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123457',
+        'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'wrong phone ledger read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'player',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'wrong role ledger read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',NULL,NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'null expiry ledger read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()-interval '1 hour',NULL,100,NULL,NULL);
+      RAISE EXCEPTION 'expired ledger read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()+interval '1 hour',NULL,100,v_old_month,NULL);
+      RAISE EXCEPTION 'half cursor ledger read';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+        'parent',clock_timestamp()+interval '1 hour',NULL,101,NULL,NULL);
+      RAISE EXCEPTION 'oversized ledger page';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    -- Synthetic owner setup only. No provider requests or callback dispatch;
+    -- a paid provider state without a canonical paid fee is a review conflict.
+    FOREACH v_status IN ARRAY ARRAY['initiating','awaiting_settlement','review_required',
+      'paid','ready','failed'] LOOP
+      v_index:=v_index+1;
+      v_request:=gen_random_uuid();
+      INSERT INTO finance.payment_requests(
+        id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,
+        payer_email,payer_first_name,payer_last_name,callback_digest,status)
+      VALUES(v_request,'lefteria_fc_academy',original_parent_id,gen_random_uuid(),
+        replace(v_request::text,'-',''),
+        'Academy training '||to_char((v_old_month+(v_index+10)*interval '1 month')::date,'YYYY-MM'),200,
+        'ledger-fixture@example.invalid','Fixture','Parent',
+        replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),v_status);
+      INSERT INTO finance.training_fee_issues(
+        id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+        payer_phone,payer_email,payer_first_name,payer_last_name,issued_by,payment_request_id)
+      VALUES(gen_random_uuid(),'lefteria_fc_academy',fixture_player_id,original_parent_id,
+        (v_old_month+(v_index+10)*interval '1 month')::date,200,
+        '+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id,v_request);
+    END LOOP;
+    v_next:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,NULL,NULL);
+    IF (v_next->'summary'->>'fee_count')::bigint IS DISTINCT FROM 107::bigint
+      OR (v_next->'summary'->>'due_cents')::bigint IS DISTINCT FROM (6900+v_original_due)
+      OR (v_next->'summary'->>'pending_cents')::bigint IS DISTINCT FROM 400::bigint
+      OR (v_next->'summary'->>'review_cents')::bigint IS DISTINCT FROM 400::bigint
+      OR (v_next->'summary'->>'paid_cents')::bigint IS DISTINCT FROM 3100::bigint
+    THEN RAISE EXCEPTION 'ledger payment state separation failed'; END IF;
+    -- A mismatched purpose is not exact payment evidence even if all
+    -- remaining request fields match. A canonical paid fee stays paid, but
+    -- must not claim card as its verified method from a conflicting request.
+    FOREACH v_status IN ARRAY ARRAY['ready','paid'] LOOP
+      v_index:=v_index+1;
+      v_request:=gen_random_uuid();
+      INSERT INTO finance.payment_requests(
+        id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,
+        payer_email,payer_first_name,payer_last_name,callback_digest,status,captured_transaction_id)
+      VALUES(v_request,'lefteria_fc_academy',original_parent_id,gen_random_uuid(),
+        replace(v_request::text,'-',''),'Synthetic wrong month purpose',200,
+        'ledger-fixture@example.invalid','Fixture','Parent',
+        replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),
+        v_status,CASE WHEN v_status='paid' THEN replace(gen_random_uuid()::text,'-','') ELSE NULL END);
+      INSERT INTO finance.training_fee_issues(
+        id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+        payer_phone,payer_email,payer_first_name,payer_last_name,issued_by,payment_request_id,status,paid_at)
+      VALUES(CASE WHEN v_status='paid' THEN v_wrong_purpose_paid ELSE v_wrong_purpose_ready END,
+        'lefteria_fc_academy',fixture_player_id,original_parent_id,
+        (v_old_month+(v_index+10)*interval '1 month')::date,200,
+        '+35799123456','ledger-fixture@example.invalid','Fixture','Parent',admin_id,v_request,
+        CASE WHEN v_status='paid' THEN 'paid' ELSE 'issued' END,
+        CASE WHEN v_status='paid' THEN clock_timestamp() ELSE NULL END);
+    END LOOP;
+    v_next:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,
+      v_new_month,'00000000-0000-0000-0000-000000000000'::uuid);
+    IF (v_next->'summary'->>'fee_count')::bigint IS DISTINCT FROM 109::bigint
+      OR (v_next->'summary'->>'due_cents')::bigint IS DISTINCT FROM (6900+v_original_due)
+      OR (v_next->'summary'->>'review_cents')::bigint IS DISTINCT FROM 600::bigint
+      OR (v_next->'summary'->>'paid_cents')::bigint IS DISTINCT FROM 3300::bigint
+      OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_next->'fees') f
+        WHERE f->>'id'=v_wrong_purpose_ready::text AND f->>'bucket'='review')
+      OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_next->'fees') f
+        WHERE f->>'id'=v_wrong_purpose_paid::text AND f->>'bucket'='paid'
+          AND f->'payment_method'='null'::jsonb)
+    THEN RAISE EXCEPTION 'ledger canonical payment purpose evidence failed'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback parent ledger fixture';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN
+    IF SQLERRM<>'rollback parent ledger fixture' THEN RAISE; END IF;
+  END;
+
+  -- A real second approved registration receives human proof and its own
+  -- post-review OTP. 100 newer settled sibling B rows hide older A row
+  -- 101 in the legacy capped wallet, but never in the ledger summary.
+  DECLARE
+    v_sibling_registration uuid:=sibling_ids[1];
+    v_sibling text;
+    v_otp uuid:=gen_random_uuid();
+    v_otp_digest bytea:=decode(repeat('5',64),'hex');
+    v_otp_issued timestamptz;
+    v_proof jsonb;
+    v_day date:=(statement_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+    v_old_month date:=(date_trunc('month',v_day)-interval '240 months')::date;
+    v_old_id uuid:=gen_random_uuid();
+    v_other_payer_id uuid:=gen_random_uuid();
+    v_fee uuid;
+    v_request uuid;
+    v_month date;
+    v_b_ids uuid[]:=ARRAY[]::uuid[];
+    v_expected_ids uuid[];
+    v_all jsonb;
+    v_page jsonb;
+    v_next jsonb;
+    v_n integer;
+    v_confirmed integer;
+  BEGIN
+    SELECT player_id INTO STRICT v_sibling FROM academy_intake.registration_placements
+      WHERE registration_id=v_sibling_registration;
+    IF v_sibling IS DISTINCT FROM second_player OR v_sibling=fixture_player_id
+      OR EXISTS(SELECT 1 FROM identity.current_phone_granted_children(
+        original_parent_id,'35799123456','parent',clock_timestamp()+interval '1 hour')
+        WHERE player_id=v_sibling)
+    THEN RAISE EXCEPTION 'sibling ledger requires independent unclaimed registration'; END IF;
+    v_proof:=identity.admin_academy_guardian_proof(admin_digest,'verify',
+      jsonb_build_object('registration_id',v_sibling_registration,'phone','35799123456',
+        'proof_method','in_person_document','case_reference','CASE-LEDGER-SIBLING',
+        'request_id',gen_random_uuid(),'attested',true));
+    IF v_proof->>'status' IS DISTINCT FROM 'verified_proof'
+      OR v_proof->>'player_id' IS DISTINCT FROM v_sibling
+      OR EXISTS(SELECT 1 FROM identity.current_phone_granted_children(
+        original_parent_id,'35799123456','parent',clock_timestamp()+interval '1 hour')
+        WHERE player_id=v_sibling)
+    THEN RAISE EXCEPTION 'sibling ledger proof granted access before fresh OTP'; END IF;
+    -- One disposable challenge per phone; the prior verified claim is preserved.
+    DELETE FROM identity.otp_challenges WHERE normalized_phone='35799123456';
+    v_otp_issued:=clock_timestamp();
+    INSERT INTO identity.otp_challenges(
+      id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
+    VALUES(v_otp,'35799123456',v_otp_digest,v_otp_issued,
+      v_otp_issued+interval '5 minutes',0,false);
+    IF NOT identity.has_pending_academy_guardian_proof('35799123456',v_otp)
+      THEN RAISE EXCEPTION 'sibling ledger requires fresh pending OTP'; END IF;
+    v_confirmed:=identity.confirm_academy_guardian_otp('35799123456',v_otp,v_otp_digest);
+    IF v_confirmed<>1
+      OR NOT EXISTS(SELECT 1 FROM identity.current_academy_guardian_claims('35799123456') c
+        WHERE c.registration_id=v_sibling_registration AND c.player_id=v_sibling)
+    THEN RAISE EXCEPTION 'sibling ledger fresh OTP did not create exact claim'; END IF;
+    IF (SELECT count(*) FROM identity.current_phone_granted_children(
+          original_parent_id,'35799123456','parent',clock_timestamp()+interval '1 hour'))<>2
+      OR (SELECT count(*) FROM identity.current_phone_granted_children(
+          original_parent_id,'35799123456','parent',clock_timestamp()+interval '1 hour')
+        WHERE organization_id='lefteria_fc_academy' AND player_id IN (fixture_player_id,v_sibling))<>2
+    THEN RAISE EXCEPTION 'sibling ledger family scope must be precisely A and B'; END IF;
+
+    -- Replace only the previous disposable unpaid A fee inside this
+    -- rollback subtransaction. No production fee or evidence is changed.
+    DELETE FROM finance.training_fee_issues WHERE id=fee_for_child
+      AND payer_identity_id=original_parent_id AND player_id=fixture_player_id
+      AND status='issued' AND payment_request_id IS NULL;
+    IF NOT FOUND THEN RAISE EXCEPTION 'sibling ledger original A fixture missing'; END IF;
+    INSERT INTO finance.training_fee_issues(
+      id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+      payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+    VALUES(v_old_id,'lefteria_fc_academy',fixture_player_id,original_parent_id,v_old_month,
+      6500,'+35799123456','siblings-ledger@example.invalid','Fixture','Parent',admin_id);
+    FOR v_n IN 1..100 LOOP
+      v_fee:=gen_random_uuid();
+      v_b_ids:=array_append(v_b_ids,v_fee);
+      v_month:=(v_old_month+v_n*interval '1 month')::date;
+      IF v_n=100 THEN
+        -- Exact synthetic settled provider evidence; never contact provider.
+        v_request:=gen_random_uuid();
+        INSERT INTO finance.payment_requests(
+          id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,
+          payer_email,payer_first_name,payer_last_name,callback_digest,status,captured_transaction_id)
+        VALUES(v_request,'lefteria_fc_academy',admin_id,gen_random_uuid(),
+          replace(v_request::text,'-',''),'Academy training '||to_char(v_month,'YYYY-MM'),6500,
+          'siblings-ledger@example.invalid','Fixture','Parent',
+          replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),
+          'paid',replace(gen_random_uuid()::text,'-',''));
+        INSERT INTO finance.training_fee_issues(
+          id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+          payer_phone,payer_email,payer_first_name,payer_last_name,issued_by,
+          payment_request_id,status,paid_at)
+        VALUES(v_fee,'lefteria_fc_academy',v_sibling,original_parent_id,v_month,6500,
+          '+35799123456','siblings-ledger@example.invalid','Fixture','Parent',admin_id,
+          v_request,'paid',clock_timestamp());
+      ELSE
+        INSERT INTO finance.training_fee_issues(
+          id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+          payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+        VALUES(v_fee,'lefteria_fc_academy',v_sibling,original_parent_id,v_month,6500,
+          '+35799123456','siblings-ledger@example.invalid','Fixture','Parent',admin_id);
+        PERFORM finance.record_admin_training_fee_cash(admin_digest,'lefteria_fc_academy',
+          v_fee,gen_random_uuid(),'synthetic sibling ledger fixture');
+      END IF;
+    END LOOP;
+    INSERT INTO finance.training_fee_issues(
+      id,organization_id,player_id,payer_identity_id,fee_month,amount_cents,
+      payer_phone,payer_email,payer_first_name,payer_last_name,issued_by)
+    VALUES(v_other_payer_id,'lefteria_fc_academy',v_sibling,unrelated_parent_id,
+      (v_old_month+interval '101 months')::date,5555,
+      '+35799123457','other-fixture@example.invalid','Other','Parent',admin_id);
+    SELECT array_agg(v_b_ids[i] ORDER BY i DESC) INTO v_expected_ids FROM generate_series(1,100) i;
+
+    -- Reproduce the actual pre-cap failure with the unchanged legacy reader.
+    v_page:=finance.read_parent_training_fees(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour');
+    IF ARRAY(SELECT (f->>'id')::uuid FROM jsonb_array_elements(v_page->'fees') WITH ORDINALITY e(f,ord)
+        ORDER BY ord) IS DISTINCT FROM v_expected_ids
+    THEN RAISE EXCEPTION 'sibling ledger legacy capped source did not reproduce row101'; END IF;
+    v_all:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+    IF v_all->'summary' IS DISTINCT FROM jsonb_build_object(
+        'fee_count',101,'due_cents',6500,'upcoming_cents',0,'pending_cents',0,
+        'review_cents',0,'paid_cents',650000,'open_cents',6500)
+      OR jsonb_array_length(v_all->'children') IS DISTINCT FROM 2
+      OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_all->'children') c WHERE c->>'player_id'=fixture_player_id)
+      OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_all->'children') c WHERE c->>'player_id'=v_sibling)
+      OR ARRAY(SELECT (f->>'id')::uuid FROM jsonb_array_elements(v_all->'fees') WITH ORDINALITY e(f,ord)
+          ORDER BY ord) IS DISTINCT FROM v_expected_ids
+      OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_all->'fees') f WHERE
+          f->>'player_id' IS DISTINCT FROM v_sibling OR f->>'bucket' IS DISTINCT FROM 'paid'
+          OR f->>'paid_at' IS NULL OR f->>'payment_method' IS DISTINCT FROM
+             (CASE WHEN f->>'id'=v_b_ids[100]::text THEN 'card' ELSE 'cash' END))
+      OR v_all->>'has_more' IS DISTINCT FROM 'true'
+      OR v_all#>>'{next_cursor,id}' IS DISTINCT FROM v_b_ids[1]::text
+      OR (v_all->>'as_of_date')::date IS DISTINCT FROM v_day
+    THEN RAISE EXCEPTION 'sibling ledger uncapped all-summary, exact page or paid evidence failed'; END IF;
+    v_next:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',NULL,100,
+      (v_all#>>'{next_cursor,fee_month}')::date,(v_all#>>'{next_cursor,id}')::uuid);
+    IF v_next->'summary' IS DISTINCT FROM v_all->'summary'
+      OR jsonb_array_length(v_next->'fees') IS DISTINCT FROM 1
+      OR v_next#>>'{fees,0,id}' IS DISTINCT FROM v_old_id::text
+      OR v_next#>>'{fees,0,player_id}' IS DISTINCT FROM fixture_player_id
+      OR v_next#>>'{fees,0,bucket}' IS DISTINCT FROM 'due'
+      OR v_next->>'has_more' IS DISTINCT FROM 'false'
+      OR v_next->'next_cursor' IS DISTINCT FROM 'null'::jsonb
+    THEN RAISE EXCEPTION 'sibling ledger oldest A not exact second page'; END IF;
+    v_page:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',fixture_player_id,1,NULL,NULL);
+    IF v_page->>'selected_player_id' IS DISTINCT FROM fixture_player_id
+      OR v_page->'summary' IS DISTINCT FROM jsonb_build_object(
+        'fee_count',1,'due_cents',6500,'upcoming_cents',0,'pending_cents',0,
+        'review_cents',0,'paid_cents',0,'open_cents',6500)
+      OR jsonb_array_length(v_page->'fees') IS DISTINCT FROM 1
+      OR v_page#>>'{fees,0,id}' IS DISTINCT FROM v_old_id::text
+      OR v_page->>'has_more' IS DISTINCT FROM 'false'
+    THEN RAISE EXCEPTION 'sibling ledger selected A lost older due'; END IF;
+    v_page:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',v_sibling,1,NULL,NULL);
+    IF v_page->>'selected_player_id' IS DISTINCT FROM v_sibling
+      OR v_page->'summary' IS DISTINCT FROM jsonb_build_object(
+        'fee_count',100,'due_cents',0,'upcoming_cents',0,'pending_cents',0,
+        'review_cents',0,'paid_cents',650000,'open_cents',0)
+      OR jsonb_array_length(v_page->'fees') IS DISTINCT FROM 1
+      OR v_page#>>'{fees,0,id}' IS DISTINCT FROM v_b_ids[100]::text
+      OR v_page->>'has_more' IS DISTINCT FROM 'true'
+    THEN RAISE EXCEPTION 'sibling ledger selected B or cross-payer isolation failed'; END IF;
+    v_page:=finance.read_parent_training_fee_page(unrelated_parent_id,'35799123457',
+      'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+    IF (v_page->'summary'->>'fee_count')::integer IS DISTINCT FROM 0
+      OR jsonb_array_length(v_page->'children') IS DISTINCT FROM 0
+      OR jsonb_array_length(v_page->'fees') IS DISTINCT FROM 0
+    THEN RAISE EXCEPTION 'sibling ledger payer without guardian grant retained access'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback two verified sibling ledger fixture';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN
+    IF SQLERRM<>'rollback two verified sibling ledger fixture' THEN RAISE; END IF;
+  END;
+  IF NOT EXISTS(SELECT 1 FROM finance.training_fee_issues WHERE id=fee_for_child)
+    OR EXISTS(SELECT 1 FROM identity.current_phone_granted_children(
+      original_parent_id,'35799123456','parent',clock_timestamp()+interval '1 hour')
+      WHERE player_id=second_player)
+  THEN RAISE EXCEPTION 'sibling ledger rollback failed to restore original fixture'; END IF;
+  RAISE NOTICE 'two_verified_sibling_ledger_row101_checks_pass';
+
 
   result:=finance.read_parent_training_fees(original_parent_id,'35799123456',
     'parent',clock_timestamp()+interval '1 hour');
@@ -1693,6 +2095,18 @@ BEGIN
     'parent',clock_timestamp()+interval '1 hour');
   IF jsonb_array_length(result->'fees')<>0
   THEN RAISE EXCEPTION 'Revoked guardian retained a private fee wallet'; END IF;
+  result:=finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+    'parent',clock_timestamp()+interval '1 hour',NULL,100,NULL,NULL);
+  IF (result->'summary'->>'fee_count')::integer IS DISTINCT FROM 0
+    OR jsonb_array_length(result->'children') IS DISTINCT FROM 0
+    OR jsonb_array_length(result->'fees') IS DISTINCT FROM 0
+  THEN RAISE EXCEPTION 'Revoked guardian retained uncapped finance ledger'; END IF;
+  BEGIN
+    PERFORM finance.read_parent_training_fee_page(original_parent_id,'35799123456',
+      'parent',clock_timestamp()+interval '1 hour',fixture_player_id,100,NULL,NULL);
+    RAISE EXCEPTION 'Revoked guardian retained exact child ledger';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RAISE NOTICE 'parent_training_fee_ledger_page_checks_pass';
   BEGIN
     PERFORM finance.read_parent_invoice_pdf(original_parent_id,'35799123456',
       'parent',clock_timestamp()+interval '1 hour',ARRAY[fee_for_child]);

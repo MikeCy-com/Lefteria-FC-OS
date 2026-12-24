@@ -1,6 +1,6 @@
 import type {PublicOrganization} from '../public/types.ts';
 import {publishedMediaUrl} from '../admin/published-media.ts';
-import {publicAppHref} from './navigation.ts';
+import {publicationKey} from './fan-club-publications.ts';
 import {fanSocialId} from './fan-social.ts';
 import {safeReelMedia,type ReelProvider} from './fan-reels.ts';
 
@@ -92,7 +92,6 @@ export function insertFanAdvertisements<T extends {key:string}>(organic:readonly
   return result;
 }
 export function fanAdvertisementHref(creative:FanAdCreative):string{
-  if(creative.source_kind==='product')return publicAppHref('shop',{catalog:'merchandise',organization_id:creative.organization_id});
   if(creative.source_kind==='reel')return '/app?'+new URLSearchParams({tab:'home',channel:'reels',reel:creative.source_id});
-  return '/app?'+new URLSearchParams({tab:'home',publication:['sponsor',creative.organization_id,creative.source_id].join(':')});
+  return '/app?'+new URLSearchParams({tab:'home',publication:publicationKey({kind:creative.source_kind,owner:creative.organization_id,id:creative.source_id})});
 }

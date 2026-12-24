@@ -5,6 +5,7 @@ import path from 'node:path';
 import { allowedTabs, primaryTabs } from '../src/lib/mobile/navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
 import { achievementDefinitions } from '../src/lib/mobile/matchday.ts';
+import { verifyParentFinanceCap } from './parent-finance-cap-browser-check.mjs';
 
 const roles = ['player', 'parent', 'coach', 'management', 'fan'];
 const viewports = [
@@ -27,7 +28,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     locale: 'el-GR', timezoneId: 'Asia/Nicosia', colorScheme: 'dark', reducedMotion: 'reduce' });
   const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
     unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
-    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [] };
+    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [], inboxReads: [] };
   const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
     phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
     available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
@@ -74,6 +75,22 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (endpoint === '/api/mobile/app/notifications/unread-summary') return send(200, { unread_count: 0,
       announcements: { enabled: true, unread_count: 0 }, group_messages: { enabled: true, unread_count: 0 },
       private_messages: { enabled: false, unread_count: 0 } });
+    if(options.notificationFixture){
+      if(endpoint==='/api/mobile/app/notifications'&&request.method()==='GET'){
+        const index=state.inboxReads.length;
+        const response=await new Promise(resolve=>state.inboxReads.push({offset:Number(url.searchParams.get('offset')),resolve}));
+        const status=response.status??200;
+        if(status>=400)state.expectedFailures.push({endpoint,status});
+        return route.fulfill({status,contentType:'application/json',
+          headers:{'Cache-Control':'private, no-store','X-Fixture-Inbox-Read':String(index)},
+          body:JSON.stringify(response.body)});
+      }
+      if(endpoint==='/api/mobile/app/notifications/activity')return send(200,{items:[],next_offset:null});
+      if(endpoint==='/api/mobile/app/push')return send(200,{enabled:false,public_key:null,active_devices:0});
+      if(endpoint==='/api/mobile/chat/unread-summary'||endpoint==='/api/mobile/private/unread-summary')
+        return send(200,{enabled:true,unread_count:0});
+      if(endpoint==='/api/mobile/private/conversations')return send(200,{conversations:[]});
+    }
     if (endpoint === '/api/mobile/polls') return send(200, []);
     if (endpoint === '/api/mobile/profile/matchday-awards') return send(200, {
       offset: 0, has_more: false, items: [], attendance_achievements: [], celebrations: [],
@@ -356,6 +373,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     } finally {
       if (app) {
         app.state.releaseCalendar?.();
+        for(const pending of app.state.inboxReads)pending.resolve({status:200,body:{enabled:true,notifications:[],unread_count:0,next_offset:null}});
         report.contexts.push({ name, errors: app.state.errors, consoleErrors: app.state.consoleErrors,
           unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests,
           navigationEscapes: app.state.navigationEscapes });
@@ -511,6 +529,85 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     await page.getByTestId('mobile-more-workspace').waitFor();
     assert.equal(await page.getByTestId('directory-tab-reports').isVisible(), true);
   });
+  for(const viewport of [viewports[1],viewports[2]])await check('notification-lifecycle-'+viewport.name,viewport,'coach',{notificationFixture:true},async app=>{
+    const {page,state}=app;
+    const inbox=page.getByTestId('mobile-app-notification-inbox');
+    await page.goto(origin+'/app?tab=notifications',{waitUntil:'domcontentloaded'});
+    await inbox.waitFor();
+    const notice=(title,index)=>({announcement_id:'ann_'+String(index+1).padStart(32,'0'),
+      organization_id:'lefteria_fc_academy',group_id:'synthetic-group',group_name:'Synthetic group',
+      title,published_at:'2026-12-01T10:00:00Z',seen:false,audience:'both'});
+    const waitRead=async(index,offset)=>{
+      for(let tries=0;tries<200&&state.inboxReads.length<=index;tries++)await new Promise(resolve=>setTimeout(resolve,25));
+      assert.ok(state.inboxReads[index],'Missing isolated inbox read '+index);
+      assert.equal(state.inboxReads[index].offset,offset);
+    };
+    async function reply(index,title,next=null,status=200){
+      const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mobile/app/notifications'&&r.headers()['x-fixture-inbox-read']===String(index));
+      state.inboxReads[index].resolve({status,body:status===200?{notifications:[notice(title,index)],enabled:true,unread_count:1,next_offset:next}:{code:'synthetic_unavailable'}});
+      const result=await response;await result.finished();
+      // Allow the browser's actual response handler and Svelte render to settle.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    await page.evaluate(()=>{
+      let visibility='visible',online=true;
+      Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visibility});
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+      window.__inboxLifecycle={
+        visibility(value){visibility=value;document.dispatchEvent(new Event('visibilitychange'));},
+        connection(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
+        transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
+      };
+    });
+    const text=title=>inbox.getByRole('button',{name:'Άνοιγμα ανακοίνωσης: '+title,exact:true});
+    const rows=inbox.locator('ol.items li');
+    await waitRead(0,0);await reply(0,'Synthetic initial',30);await text('Synthetic initial').waitFor();
+    await inbox.getByRole('button',{name:'Επόμενη',exact:true}).click();
+    await waitRead(1,30);
+    // Keep an old second-page request pending while the app goes away.
+    const hidden=await page.evaluate(()=>{
+      window.__inboxLifecycle.visibility('hidden');
+      return document.querySelectorAll('[data-testid="mobile-app-notification-inbox"] ol.items li').length;
+    });
+    assert.equal(hidden,0);
+    await page.evaluate(()=>{window.__inboxLifecycle.visibility('visible');window.dispatchEvent(new Event('focus'));});
+    await waitRead(2,0);assert.equal(state.inboxReads.length,3,'Focus must coalesce into the fresh pending read');
+    await reply(1,'Synthetic stale page');assert.equal(await rows.count(),0,'Old generation cannot populate the resumed inbox');
+    await reply(2,'Synthetic refreshed');await text('Synthetic refreshed').waitFor();
+    // pagehide must clear even if visibilityState still reports visible.
+    const stored=await page.evaluate(()=>{
+      window.__inboxLifecycle.transition('pagehide');
+      return document.querySelectorAll('[data-testid="mobile-app-notification-inbox"] ol.items li').length;
+    });
+    assert.equal(stored,0,'Protected rows must be absent synchronously at pagehide');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    assert.equal(state.inboxReads.length,3,'Focus before pageshow must not fetch');
+    await page.evaluate(()=>{window.__inboxLifecycle.transition('pageshow');window.dispatchEvent(new Event('focus'));});
+    await waitRead(3,0);
+    // Simulated service denial after a restore requires a real retry.
+    await reply(3,'Unused',null,503);
+    await inbox.getByRole('alert').waitFor();assert.equal(await rows.count(),0);
+    await inbox.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+    await waitRead(4,0);await reply(4,'Synthetic authorized');await text('Synthetic authorized').waitFor();
+    const offline=await page.evaluate(()=>{
+      window.__inboxLifecycle.connection(false);
+      return document.querySelectorAll('[data-testid="mobile-app-notification-inbox"] ol.items li').length;
+    });
+    assert.equal(offline,0);
+    await inbox.getByRole('alert').getByText(/εκτός σύνδεσης/).waitFor();
+    await page.evaluate(()=>{window.__inboxLifecycle.connection(true);window.dispatchEvent(new Event('focus'));});
+    await waitRead(5,0);await reply(5,'Synthetic reconnected');await text('Synthetic reconnected').waitFor();
+    assert.equal(await rows.count(),1);
+    assert.deepEqual(state.inboxReads.map(row=>row.offset),[0,30,0,0,0,0]);
+    assert.ok(state.requests.every(row=>row.method==='GET'),'Reading and restoring notification lists must not acknowledge or send anything');
+    report.screenshots.push(await capture(app,artifacts,'notification-lifecycle-'+viewport.name,true));
+  });
+  try {
+    report.parentFinanceCap=await verifyParentFinanceCap(browser,origin,path.join(artifacts,'parent-finance-cap'));
+    report.checks.push('parent-finance-partial-history-phone-desktop');
+  } catch (error) {
+    report.failures.push({name:'parent-finance-partial-history',error:error.stack||String(error)});
+  }
   await writeFile(path.join(artifacts, 'mobile-navigation-report.json'), JSON.stringify(report, null, 2));
   assert.deepEqual(report.failures, [], 'Mobile navigation acceptance failed; see report');
   return report;

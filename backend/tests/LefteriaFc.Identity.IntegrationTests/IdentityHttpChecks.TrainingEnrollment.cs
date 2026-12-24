@@ -724,6 +724,173 @@ internal sealed partial class IdentityHttpChecks
                 Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
             }
             await AgeSyntheticAssignment(assignmentId,learner,169);
+            if(exerciseAutoRelease&&fanScope)
+            {
+                FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT (current_database()={FixtureConfiguration.ExpectedDatabase}
+                      AND host(inet_server_addr())='127.0.0.1' AND inet_server_port()={FixtureConfiguration.ExpectedPort}
+                      AND current_user='lefteria_tests' AND session_user='lefteria_tests') AS "Value"
+                    """).SingleAsync(),"Mixed Fan worker refused non-fixture server.");
+                await using var packHold=await db.Database.BeginTransactionAsync();
+                async Task<JsonElement> PackJson(FormattableString sql)
+                {
+                    using var doc=JsonDocument.Parse(await db.Database.SqlQuery<string>(sql).SingleAsync());
+                    return doc.RootElement.Clone();
+                }
+                async Task<int> PackCount(Guid subject)=>await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::integer AS "Value" FROM hub.training_learner_units WHERE learner_id={subject}
+                    """).SingleAsync();
+                async Task<string> PriorEvidence(Guid id)=>await db.Database.SqlQuery<string>($"""
+                    SELECT jsonb_build_array(to_jsonb(a),to_jsonb(c),to_jsonb(g))::text AS "Value"
+                    FROM hub.training_learner_units a
+                    JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id AND c.unit_version_id=a.unit_version_id
+                    JOIN hub.training_unit_assessments g ON g.assignment_id=a.id AND g.unit_version_id=a.unit_version_id
+                    WHERE a.id={id}
+                    """).SingleAsync();
+                var heldPrior=await PriorEvidence(assignmentId);
+                var otherIdentity=Guid.NewGuid();var otherPhone=database.NewPhone();
+                var otherPayment=Guid.NewGuid();var otherSubscription=Guid.NewGuid();
+                var otherDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+                var otherOrder="LFC"+otherPayment.ToString("N")[..27];
+                var otherCapture=capture+"9";
+                var otherReview=Guid.NewGuid();var otherLearner=Guid.NewGuid();
+                await Exec($"""
+                    INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at,last_login,birthday)
+                      VALUES({otherIdentity},{otherPhone.Digits},'fan','Synthetic mixed pack Fan',true,'Web/PWA',
+                        clock_timestamp()-interval '1 day',clock_timestamp()-interval '1 hour',((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '13 years')::date);
+                    SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{otherIdentity},{version},'U14','reviewed_guardian',
+                      'in_person_document',{otherReview},true);
+                    """);
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT hub.fan_subscription_age_eligible({otherIdentity},'lefteria_fc_academy','player') AS "Value"
+                    """).SingleAsync(),"Synthetic comparison Fan failed exact age eligibility before payment.");
+                await Exec($"""
+                    INSERT INTO finance.payment_requests(id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,
+                      currency,payer_email,payer_first_name,payer_last_name,callback_digest,status)
+                      VALUES({otherPayment},'lefteria_fc_academy',{otherIdentity},{otherPayment},{otherOrder},
+                      'fan_hub_player',1800,'EUR','ci@example.invalid','CI','Fan',{otherDigest},'ready');
+                    INSERT INTO hub.fan_subscriptions(id,subscriber_identity_id,organization_id,status,audience_parent,audience_player,provider,consent_at)
+                      VALUES({otherSubscription},{otherIdentity},'lefteria_fc_academy','pending',false,true,'payabl',clock_timestamp());
+                    INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track)
+                      VALUES({otherSubscription},{otherPayment},'player');
+                    SELECT finance.apply_payabl_notification({otherPayment},{otherDigest},{otherCapture},'capture',0,
+                      {DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{otherOrder},'',1800,'EUR');
+                    SELECT hub.sync_mobile_fan_payabl({otherIdentity},'lefteria_fc_academy');
+                    INSERT INTO hub.training_learners(id,organization_id,kind,fan_identity_id)
+                      VALUES({otherLearner},'lefteria_fc_academy','fan_player',{otherIdentity});
+                    INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+                      VALUES({otherLearner},{version},'U14','all');
+                    """);
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT (hub.training_auto_fan_authority({fanIdentity},{version},'U12')
+                      AND hub.training_auto_fan_authority({otherIdentity},{version},'U14')
+                      AND EXISTS(SELECT 1 FROM hub.fan_subscriptions s JOIN hub.fan_checkout_links l ON l.subscription_id=s.id
+                        JOIN finance.payment_requests p ON p.id=l.payment_request_id
+                        JOIN finance.payment_notifications n ON n.request_id=p.id
+                        WHERE s.id={otherSubscription} AND s.subscriber_identity_id={otherIdentity}
+                          AND p.id={otherPayment} AND p.actor_id={otherIdentity}
+                          AND s.organization_id='lefteria_fc_academy' AND p.organization_id=s.organization_id
+                          AND l.track='player' AND s.audience_player AND NOT s.audience_parent
+                          AND s.status='active' AND p.status='paid' AND p.captured_transaction_id={otherCapture}
+                          AND n.event_type='capture' AND n.error_code=0)) AS "Value"
+                    """).SingleAsync(),"Mixed worker requires independently verified captured Player checkout authority.");
+                var otherUnits=new Guid[2];
+                for(var week=1;week<=2;week++)
+                {
+                    var content=Guid.NewGuid();var revision=Guid.NewGuid();var comparisonQuiz=quizzes[(week,"all")];
+                    await Exec($"""
+                        INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at)
+                          VALUES({content},'lefteria_fc_academy','article','published','Synthetic U14 comparison lesson',true,13,14,'human',
+                            {owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+                        INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+                          VALUES({revision},{content},1,'Synthetic U14 comparison body','passed','passed');
+                        SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{content},{version},'U14','el',
+                          {revision},1,0,'passing',{reviewReason},true);
+                        """);
+                    var review=await PackJson($"""
+                        SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},'U14','el','all',{week},0,{content},1,
+                          {comparisonQuiz},hub.training_quiz_fingerprint({comparisonQuiz}),'Synthetic U14 comparison objective',10,{reviewReason},true)::text AS "Value"
+                        """);
+                    otherUnits[week-1]=review.GetProperty("unit_version_id").GetGuid();
+                }
+                var otherAssignment=Guid.NewGuid();var otherReleased=DateTimeOffset.UtcNow.AddHours(-170);
+                await Exec($"""
+                    INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
+                      VALUES({otherAssignment},{otherLearner},{otherUnits[0]},1,{otherReleased});
+                    INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+                      VALUES({otherAssignment},{otherUnits[0]},{otherReleased.AddHours(1)});
+                    INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+                      VALUES({otherAssignment},{otherUnits[0]},3,3,{otherReleased.AddHours(97)},repeat('a',64));
+                    """);
+                var otherPrior=await PriorEvidence(otherAssignment);
+                var source=await PackJson($"""
+                    SELECT jsonb_build_object('content',n.lesson_content_id,'decision',n.lesson_decision_version,'quiz',n.quiz_id,
+                      'version',n.version,'previous_content',p.lesson_content_id,'previous_decision',p.lesson_decision_version)::text AS "Value"
+                    FROM hub.training_unit_versions n CROSS JOIN hub.training_unit_versions p
+                    WHERE n.id=hub.current_training_unit_version({version},'U12','el','all',2) AND p.id={unitVersionId}
+                    """);
+                var anchor=source.GetProperty("content").GetGuid();var decision=source.GetProperty("decision").GetInt32();
+                var quizId=source.GetProperty("quiz").GetGuid();var previousContent=source.GetProperty("previous_content").GetGuid();
+                var previousDecision=source.GetProperty("previous_decision").GetInt32();var priorVersion=source.GetProperty("version").GetInt32();
+                Check.True(anchor!=previousContent,"Pack requires distinct approved lessons.");
+                var versionReview=await PackJson($"""
+                    SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},'U12','el','all',2,{priorVersion},{anchor},{decision},
+                      {quizId},hub.training_quiz_fingerprint({quizId}),'Synthetic Fan pack successor objective',10,{reviewReason},true)::text AS "Value"
+                    """);
+                var preparedUnit=versionReview.GetProperty("unit_version_id").GetGuid();
+                var prepared=await PackJson($"""
+                    SELECT hub.admin_prepare_training_unit_pack({adminDigest},{preparedUnit},jsonb_build_array(
+                       jsonb_build_object('lesson_content_id',{anchor},'lesson_decision_version',{decision},'discipline','technical'),
+                       jsonb_build_object('lesson_content_id',{previousContent},'lesson_decision_version',{previousDecision},'discipline','tactical')),
+                       'Synthetic weekly pack holds Fan scalar delivery',true)::text AS "Value"
+                    """);
+                Check.Equal("prepared",prepared.GetProperty("status").GetString(),"No prepared Fan pack.");
+                Check.True(!prepared.GetProperty("delivery_enabled").GetBoolean(),"Preparation activated Fan pack.");
+                await Exec($"""
+                    UPDATE hub.training_fan_auto_release SET next_check_at=clock_timestamp()-interval '2 minutes'
+                      WHERE learner_id={learner} AND enabled;
+                    INSERT INTO hub.training_fan_auto_release(learner_id,enabled,changed_at,next_check_at)
+                      VALUES({otherLearner},true,clock_timestamp(),clock_timestamp()-interval '1 minute');
+                    """);
+                Check.Equal(1,await AutoReleaseInFixtureTransaction(true),"Prepared pack blocked unrelated paid Fan legacy learner.");
+                Check.Equal(1,await PackCount(learner),"Pack was issued.");Check.Equal(2,await PackCount(otherLearner),"Legacy Fan did not advance.");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_fan_auto_release WHERE learner_id={learner} AND enabled
+                      AND next_check_at>clock_timestamp() AND next_check_at<=clock_timestamp()+interval '15 minutes')
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE unit_version_id={preparedUnit})
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_lesson_ready_notices WHERE unit_version_id={preparedUnit})
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_quiz_notice_queue WHERE unit_version_id={preparedUnit})
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_unit_lesson_completions WHERE unit_version_id={preparedUnit})
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments WHERE unit_version_id={preparedUnit})
+                      AND (SELECT count(*) FROM hub.training_learner_units a JOIN hub.training_lesson_ready_notices n
+                        ON n.assignment_id=a.id AND n.unit_version_id=a.unit_version_id WHERE a.learner_id={otherLearner}
+                          AND a.unit_number=2 AND a.unit_version_id={otherUnits[1]}
+                          AND a.released_at>clock_timestamp()-interval '1 minute')=1 AS "Value"
+                    """).SingleAsync(),"Held pack wrote evidence or legacy learner missed exact successor/notice.");
+                await TriggerNextAutoCheck(learner,true);await TriggerNextAutoCheck(otherLearner,true);
+                Check.Equal(0,await AutoReleaseInFixtureTransaction(true),"Retry produced premature or repeated legacy assignment.");
+                var successor=await PackJson($"""
+                    SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},'U12','el','all',2,{priorVersion+1},{anchor},{decision},
+                      {quizId},hub.training_quiz_fingerprint({quizId}),'Synthetic replacement objective',10,{reviewReason},true)::text AS "Value"
+                    """);
+                var replacement=successor.GetProperty("unit_version_id").GetGuid();
+                Check.True(replacement!=preparedUnit,"Reviewed replacement reused prepared pack.");
+                await TriggerNextAutoCheck(learner,true);
+                Check.Equal(1,await AutoReleaseInFixtureTransaction(true),"Reviewed unsealed replacement did not recover held Fan.");
+                Check.Equal(2,await PackCount(learner),"Held Fan did not advance.");Check.Equal(2,await PackCount(otherLearner),"Legacy Fan advanced twice.");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT (SELECT count(*) FROM hub.training_learner_units a JOIN hub.training_lesson_ready_notices n
+                        ON n.assignment_id=a.id AND n.unit_version_id=a.unit_version_id WHERE a.learner_id={learner}
+                          AND a.unit_number=2 AND a.unit_version_id={replacement})=1
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE unit_version_id={preparedUnit})
+                      AND EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id={preparedUnit}
+                        AND delivery_mode='pack_prepared' AND item_count=2) AS "Value"
+                    """).SingleAsync(),"Replacement retry altered pack evidence or missed exact notice.");
+                Check.Equal(heldPrior,await PriorEvidence(assignmentId),"Held Fan prior evidence changed.");
+                Check.Equal(otherPrior,await PriorEvidence(otherAssignment),"Legacy Fan prior evidence changed.");
+                await packHold.RollbackAsync();
+            }
             if(exerciseAutoRelease)
             {
                 // Both negative cases use the disposable owner transaction;
@@ -1763,6 +1930,22 @@ internal sealed partial class IdentityHttpChecks
             }
             foreach(var material in curriculum)
             {
+                await Exec($"""
+                    DO $fixture$ BEGIN
+                      IF current_database()<>'lefteria_rewrite_identity_tests' OR current_user<>'lefteria_tests'
+                        OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='hub.training_unit_delivery_shapes'::regclass
+                           AND tgname='training_unit_delivery_shape_immutable' AND tgenabled='O')
+                      THEN RAISE EXCEPTION 'Refusing legacy seal cleanup outside the disposable owner fixture'; END IF;
+                    END $fixture$;
+                    ALTER TABLE hub.training_unit_delivery_shapes DISABLE TRIGGER training_unit_delivery_shape_immutable;
+                    DELETE FROM hub.training_unit_delivery_shapes s USING hub.training_unit_versions v
+                      WHERE s.unit_version_id=v.id AND s.delivery_mode='legacy' AND s.item_count=0
+                        AND s.reviewed_by IS NULL AND s.reviewed_at IS NULL AND s.review_reason IS NULL
+                        AND v.lesson_content_id={material.Content} AND v.quiz_id={material.Quiz} AND v.policy_version={version} AND v.reviewed_by={owner}
+                        AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v.id)
+                        AND NOT EXISTS(SELECT 1 FROM hub.training_unit_pack_items p WHERE p.unit_version_id=v.id);
+                    ALTER TABLE hub.training_unit_delivery_shapes ENABLE TRIGGER training_unit_delivery_shape_immutable;
+                    """);
                 await Exec($"DELETE FROM hub.training_unit_versions WHERE lesson_content_id={material.Content} AND quiz_id={material.Quiz} AND policy_version={version} AND reviewed_by={owner}");
                 await Exec($"DELETE FROM hub.training_lesson_band_events WHERE content_id={material.Content} AND policy_version={version} AND reviewed_by={owner}");
                 await Exec($"DELETE FROM hub.revisions WHERE id={material.Revision} AND content_id={material.Content}");

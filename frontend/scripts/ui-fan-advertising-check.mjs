@@ -21,6 +21,15 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
     context.setDefaultTimeout(15000);context.setDefaultNavigationTimeout(30000);
     const state={rows:new Map(),sourcesAvailable:true,now:time,blockReads:null,wrongReceipt:false,feedReads:0,feedReceipts:0,imageReads:0,uploads:0,mutations:[],leaseRemovalMs:null};
+    const academy='lefteria_fc_academy';
+    const productRow={owner,kind:'product',id:product.source_id,title:product.title,summary:'Τα χρώματα της ομάδας μας',image:'/club/logo512.png',date:null,website:null,priceEur:39,inStock:true,sizes:['S','M']};
+    const academyProduct={...productRow,owner:academy,title:'Εμφάνιση Ακαδημίας',priceEur:45,inStock:false,sizes:['XL']};
+    const publicationRows=[
+      {owner,kind:'announcement',id:'notice',title:'Ραντεβού στο γήπεδο',summary:'Η Κυριακή είναι δική μας.',image:null,date:time,website:null},
+      productRow,academyProduct,
+      {owner,kind:'sponsor',id:creative.source_id,title:creative.title,summary:creative.summary,image:creative.image_url,date:null,website:creative.website}
+    ];
+    let currentPublications=publicationRows,publicationsPartial=false,publicationsUnavailable=false;
     const contexts=[context],pages=[],errors=[];
     const currentSource=draft=>[creative,product,reel].find(item=>item.source_kind===draft.source_kind&&item.source_id===draft.source_id)??null;
     const project=row=>({...row,draft_creative:state.sourcesAvailable?currentSource(row.draft):null,published_creative:row.published&&state.sourcesAvailable?currentSource(row.published):null});
@@ -38,11 +47,9 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
           return send(input,init);
         };
       });
-      await target.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[
-        {owner,kind:'announcement',id:'notice',title:'Ραντεβού στο γήπεδο',summary:'Η Κυριακή είναι δική μας.',image:null,date:time,website:null},
-        {owner,kind:'product',id:'official-kit',title:product.title,summary:'Τα χρώματα της ομάδας μας',image:'/club/logo512.png',date:null,website:null,priceEur:35,inStock:true},
-        {owner,kind:'sponsor',id:creative.source_id,title:creative.title,summary:creative.summary,image:creative.image_url,date:null,website:creative.website}
-      ]}}));
+      await target.route('**/app/fan-feed.json',route=>publicationsUnavailable
+        ?route.fulfill({status:503,json:{}})
+        :route.fulfill({json:{partial:publicationsPartial,items:currentPublications}}));
       await target.route('**/api/mobile/**',async route=>{
         const request=route.request(),url=new URL(request.url()),p=url.pathname;
         if(request.headers().authorization!=='Bearer ad-fan')return route.fulfill({status:401,json:{}});
@@ -149,8 +156,256 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         await fan.waitForFunction(()=>document.querySelectorAll('[data-testid="fan-advertisement"]').length===0,{},{timeout:35000});state.leaseRemovalMs=Math.round(performance.now()-started);assert.ok(state.leaseRemovalMs<=31000,'A stalled renewal cannot retain the previous ad beyond its30s lease');assert.ok(state.feedReads>before,'One background renewal was attempted before the hard lease expired');state.blockReads.resolve();state.blockReads=null;
         const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
       }
-      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
+      // The exact promoted product, not the general shop or ad snapshot price,
+      // is the destination. Retain all preceding campaign/lease assertions.
+      state.now=time;
+      await panel.getByLabel('Εγκεκριμένο περιεχόμενο διαφήμισης').selectOption('product:'+product.source_id);
+      await panel.getByLabel('Συχνότητα διαφήμισης').fill('3');
+      await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();
+      await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();
+      await approve(panel);
+      await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();
+      await fan.goto(origin+'/app?tab=home');
+      const productAd=fan.getByTestId('fan-advertisement').filter({hasText:product.title}).first();
+      const cta=productAd.getByRole('link',{name:'Στο επίσημο κατάστημα',exact:true});
+      await cta.waitFor();
+      const returnUrl=fan.url(),pagesBefore=context.pages().length;
+      const expectedProduct=new URL(await cta.getAttribute('href'),origin);
+      assert.equal(expectedProduct.origin,origin);assert.equal(expectedProduct.pathname,'/app');
+      assert.equal(expectedProduct.searchParams.get('publication'),'product:'+owner+':'+product.source_id);
+      assert.equal(expectedProduct.searchParams.size,2);
+      assert.equal(await cta.getAttribute('target'),null);
+      await cta.click();await fan.waitForURL(expectedProduct.href);
+      const detail=fan.getByTestId('fan-publication-detail');
+      const formatEuro=value=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(value);
+      await detail.getByRole('heading',{name:product.title,exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-price').innerText(),formatEuro(39));
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Διαθέσιμο');
+      assert.equal(await detail.getByTestId('fan-product-sizes').innerText(),'S · M');
+      const shop=new URL(await detail.getByRole('link',{name:'Επίσημο κατάστημα'}).getAttribute('href'),origin);
+      assert.equal(shop.pathname,'/app');assert.equal(shop.searchParams.get('organization_id'),owner);
+      assert.equal(context.pages().length,pagesBefore);assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
+      await fan.screenshot({path:path.join(artifacts,'fan-exact-product-'+viewport.name+'.png')});
+      currentPublications=publicationRows.map(row=>row===productRow?{...row,priceEur:41,inStock:false,sizes:['L']}:row);
+      await detail.getByTestId('fan-product-refresh').click();
+      await detail.getByTestId('fan-product-price').getByText(formatEuro(41),{exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Εξαντλήθηκε');
+      assert.equal(await detail.getByTestId('fan-product-sizes').innerText(),'L');
+      // Failed refresh cannot retain the old catalog facts.
+      publicationsUnavailable=true;
+      await detail.getByTestId('fan-product-refresh').click();
+      await fan.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      publicationsUnavailable=false;
+      await fan.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await detail.getByTestId('fan-product-price').getByText(formatEuro(41),{exact:true}).waitFor();
+      // Same logical product ID in the other organization is never used as
+      // fallback. The other organization has its own price/stock/sizes.
+      await fan.goBack();await fan.waitForURL(returnUrl);await productAd.waitFor();
+      assert.equal(context.pages().length,pagesBefore);
+      const academyUrl=new URL(expectedProduct.href);
+      academyUrl.searchParams.set('publication','product:'+academy+':'+product.source_id);
+      await fan.goto(academyUrl.href);
+      await detail.getByRole('heading',{name:academyProduct.title,exact:true}).waitFor();
+      assert.equal(await detail.getByTestId('fan-product-price').innerText(),formatEuro(45));
+      assert.equal(await detail.getByTestId('fan-product-stock').innerText(),'Εξαντλήθηκε');
+      currentPublications=publicationRows.filter(row=>row!==academyProduct);
+      await detail.getByTestId('fan-product-refresh').click();
+      await fan.getByText('Η δημοσίευση δεν βρέθηκε.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      publicationsPartial=true;await fan.reload();
+      await fan.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      assert.equal(context.pages().length,pagesBefore);
+      assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
+      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','exact-product-cta','current-product-facts','failed-refresh-clears-product','same-id-organization-isolation','withdrawn-partial-product-recovery','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
     }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
     finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
+  }
+  await verifySponsorResume(browser,origin,viewports,results,failures,artifacts);
+  await verifyFilteredFeedReturn(browser,origin,viewports,results,failures,artifacts);
+}
+
+/** Actual app navigation with synthetic public source withdrawal, not campaign withdrawal or live BFCache proof. */
+export async function verifySponsorResume(browser,origin,viewports,results,failures,artifacts){
+  assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname));
+  const ownerB='lefteria_fc_academy';
+  const a={owner,kind:'sponsor',id:creative.source_id,title:'Synthetic sponsor A',summary:'Original public description',image:null,date:null,website:'https://example.test/first'};
+  const b={...a,owner:ownerB,title:'Synthetic sponsor B',website:'https://other.example.test/second'};
+  const updated={...a,title:'Synthetic sponsor revised',website:'https://updated.example.test/new'};
+  const href=row=>origin+'/app?'+new URLSearchParams({tab:'home',publication:[row.kind,row.owner,row.id].join(':')});
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',serviceWorkers:'block'});
+    const reads=[],external=[],writes=[],errors=[];
+    try{
+      await context.addInitScript(()=>{
+        localStorage.setItem('mobile_token','ad-fan');
+        let visibility='visible',online=true;
+        Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visibility});
+        Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+        window.__sponsorLifecycle={
+          visibility(value){visibility=value;document.dispatchEvent(new Event('visibilitychange'));},
+          connection(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
+          transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
+        };
+      });
+      await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.origin!==origin){external.push(url.origin);return route.abort();}
+        if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url.pathname);
+        if(url.pathname==='/app/fan-feed.json'){
+          assert.equal(request.method(),'GET');assert.equal(request.headers().authorization,undefined);
+          const reply=await new Promise(resolve=>reads.push({resolve}));
+          return route.fulfill(reply).catch(()=>{});
+        }
+        if(url.pathname==='/api/mobile/auth/me')return route.fulfill({json:{id:fanId,phone:'+35700000000',role:'fan',name:'Synthetic fan',platform:'Web/PWA',created_at:time,last_login:time,available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]}});
+        if(url.pathname==='/api/mobile/fan-reels')return route.fulfill({json:{items:[],next_offset:null}});
+        if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,json:{}});
+        return route.continue();
+      });
+      const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+      const detail=page.getByTestId('fan-publication-detail');
+      const heading=title=>detail.getByRole('heading',{name:title,exact:true});
+      const waitRead=async n=>{const end=Date.now()+15000;while(reads.length<n&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(reads.length,n,'exact public read count');};
+      const reply=(n,items,partial=false,status=200)=>reads[n-1].resolve({status,json:{items,partial}});
+      const refresh=()=>page.getByTestId('fan-sponsor-refresh').click();
+      const navigate=async url=>{
+        await page.evaluate(href=>{const link=document.createElement('a');link.href=href;document.body.append(link);link.click();link.remove();},url);
+        await page.waitForURL(url);
+      };
+      await page.goto(href(a));await waitRead(1);reply(1,[a,b]);await heading(a.title).waitFor();
+      await refresh();await waitRead(2);assert.equal(await detail.count(),0);reply(2,[updated,b]);await heading(updated.title).waitFor();
+      await detail.getByTestId('fan-sponsor-website-in-app').getByText('updated.example.test',{exact:true}).waitFor();
+      assert.equal(await detail.locator('a').count(),0);
+      // A pending public read cannot repopulate the same key after a suspension.
+      await refresh();await waitRead(3);
+      await page.evaluate(()=>{window.__sponsorLifecycle.visibility('hidden');window.__sponsorLifecycle.transition('pagehide');});
+      assert.equal(await detail.count(),0);
+      await page.evaluate(()=>{window.__sponsorLifecycle.visibility('visible');window.__sponsorLifecycle.transition('pageshow');window.__sponsorLifecycle.connection(true);});
+      await waitRead(4);reply(3,[a,b]);reply(4,[b]);
+      await page.getByText('Η δημοσίευση δεν βρέθηκε.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);assert.equal(await page.getByText(b.title,{exact:true}).count(),0);
+      await refresh();await waitRead(5);reply(5,[b],true);
+      await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await waitRead(6);reply(6,[],false,503);await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Δοκίμασε ξανά',exact:true}).click();
+      await waitRead(7);reply(7,[updated,b]);await heading(updated.title).waitFor();
+      // Same-document A→B→A: old A and B reads must not replace the new current A.
+      await page.evaluate(()=>{window.__sponsorRaceDocument='same-document';});
+      await refresh();await waitRead(8);
+      await navigate(href(b));await waitRead(9);
+      await navigate(href(a));await waitRead(10);
+      assert.equal(await page.evaluate(()=>window.__sponsorRaceDocument),'same-document');
+      reply(8,[a,b]);reply(9,[b]);reply(10,[updated,b]);await heading(updated.title).waitFor();
+      assert.equal(await detail.getByText(b.title,{exact:true}).count(),0);
+      await page.evaluate(()=>window.__sponsorLifecycle.connection(false));
+      await page.getByText('Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await detail.count(),0);
+      await page.evaluate(()=>window.__sponsorLifecycle.connection(true));await waitRead(11);reply(11,[updated,b]);await heading(updated.title).waitFor();
+      assert.deepEqual(external,[]);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+      await page.screenshot({path:path.join(artifacts,'fan-sponsor-resume-'+viewport.name+'.png')});
+      results.push({kind:'synthetic-sponsor-publication-resume',viewport:viewport.name,readCount:reads.length,checks:['explicit refresh','public source withdrawal on resume','same-key suppressed stale read','partial and failed recovery','same-document owner ABA','offline recovery','no external reads or writes']});
+    }catch(error){failures.push('Sponsor resume '+viewport.name+': '+(error.stack||error.message));}
+    finally{for(const pending of reads)pending.resolve({status:503,json:{}});await context.close();}
+  }
+}
+
+
+
+/** Filtered official publication list: actual same-document navigation under fresh synthetic reads. */
+export async function verifyFilteredFeedReturn(browser,origin,viewports,results,failures,artifacts){
+  assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname));
+  const rows=Array.from({length:22},(_,index)=>({owner,kind:'product',id:'return-'+index,title:'Synthetic product '+index,summary:'Fixture product',image:null,date:null,website:null,priceEur:25,inStock:true,sizes:['M']}));
+  const target=rows[11],key='product:'+owner+':'+target.id;
+  const source=origin+'/app?tab=home&channel=product';
+  for(const viewport of viewports){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
+    const errors=[],writes=[],external=[],reads=[];
+    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+    try{
+      await context.addInitScript(()=>{localStorage.setItem('mobile_token','ad-fan');window.__returnDocument=Math.random();});
+      await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.origin!==origin){external.push(url.origin);return route.abort();}
+        if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url.pathname);
+        if(url.pathname==='/app/fan-feed.json'){
+          assert.equal(request.method(),'GET');assert.equal(request.headers().authorization,undefined);
+          const reply=await new Promise(resolve=>reads.push(resolve));
+          return route.fulfill(reply).catch(()=>{});
+        }
+        if(url.pathname==='/api/mobile/auth/me')return route.fulfill({json:{id:fanId,phone:'+35700000000',role:'fan',name:'Synthetic fan',platform:'Web/PWA',created_at:time,last_login:time,available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]}});
+        if(url.pathname==='/api/mobile/fan-reels')return route.fulfill({json:{items:[],next_offset:null}});
+        if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,json:{}});
+        return route.continue();
+      });
+      const waitRead=async n=>{const end=Date.now()+15000;while(reads.length<n&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(reads.length,n,'exact public read count');};
+      const respond=(n,items=rows,partial=false,status=200)=>reads[n-1]({status,json:{items,partial}});
+      const links=page.getByTestId('fan-publication-link');
+      const targetLink=page.locator('[data-publication-key="'+key+'"] a');
+      const geometry=()=>page.evaluate(k=>{
+        const card=document.querySelector('[data-publication-key="'+k+'"]');
+        const view=document.querySelector('.feed-viewport');
+        let host=view;
+        while(host&&(!/^(auto|scroll)$/.test(getComputedStyle(host).overflowY)||host.clientHeight===0))host=host.parentElement;
+        host??=document.scrollingElement;
+        const top=host===document.scrollingElement?0:host.getBoundingClientRect().top+host.clientTop;
+        return {offset:card?card.getBoundingClientRect().top-top:null,scroll:host.scrollTop,inner:host===view};
+      },key);
+      let n=0;
+      for(const mode of ['inline-reordered','history-reordered','withdrawn-other-owner','partial','duplicate','503']){
+        await page.goto(source);await waitRead(++n);respond(n);
+        await links.first().waitFor();
+        const doc=await page.evaluate(()=>window.__returnDocument);
+        for(let attempt=0;attempt<5&&await targetLink.count()===0;attempt++){
+          const more=page.getByRole('button',{name:'Εμφάνιση επόμενων δημοσιεύσεων',exact:true});
+          if(viewport.width<840){
+            const count=await links.count();
+            await page.locator('.feed-viewport').evaluate(view=>{view.scrollTop=view.scrollHeight;});
+            await page.waitForFunction(count=>document.querySelectorAll('[data-testid="fan-publication-link"]').length>count,count);
+          }else if(await more.count())await more.click();
+        }
+        await targetLink.waitFor();await targetLink.scrollIntoViewIfNeeded();
+        const before=await geometry();
+        assert.ok(before.scroll>0,'Target is genuinely below first page');
+        assert.equal(before.inner,viewport.width<840,'Phone uses real inner scroll, desktop uses outer host');
+        await targetLink.click();
+        await waitRead(++n);respond(n);await page.getByTestId('fan-publication-detail').getByRole('heading',{name:target.title,exact:true}).waitFor();
+        if(mode==='history-reordered')await page.goBack();else await page.getByRole('link',{name:'Πίσω στη ροή'}).click();
+        await page.waitForURL(source);await waitRead(++n);
+        await page.getByText('Φόρτωση δημοσιεύσεων…',{exact:true}).waitFor();
+        assert.equal(await links.count(),0,'No previous rows during fresh Back read');
+        assert.equal(await page.evaluate(()=>window.__returnDocument),doc,'Actual same-document return');
+        if(mode.endsWith('reordered')){
+          const reordered=[...rows.filter(row=>row!==target)];reordered.splice(19,0,{...target,title:'Fresh revised target'});
+          respond(n,reordered);
+          await targetLink.getByRole('heading',{name:'Fresh revised target',exact:true}).waitFor();
+          await page.waitForFunction(({key,offset})=>{
+            const card=document.querySelector('[data-publication-key="'+key+'"]');
+            let host=document.querySelector('.feed-viewport');
+            while(host&&(!/^(auto|scroll)$/.test(getComputedStyle(host).overflowY)||!host.clientHeight))host=host.parentElement;
+            host??=document.scrollingElement;
+            const top=host===document.scrollingElement?0:host.getBoundingClientRect().top+host.clientTop;
+            if(!card)return false;
+            const targetScroll=Math.max(0,Math.min(host.scrollHeight-host.clientHeight,host.scrollTop+card.getBoundingClientRect().top-top-offset));
+            return Math.abs(host.scrollTop-targetScroll)<=8;
+          },{key,offset:before.offset});
+          assert.ok(await links.count()>=20);
+        }else{
+          if(mode==='withdrawn-other-owner')respond(n,rows.map(row=>row===target?{...target,owner:'lefteria_fc_academy'}:row));
+          else if(mode==='partial')respond(n,rows,true);
+          else if(mode==='duplicate')respond(n,[...rows,target]);
+          else respond(n,[],false,503);
+          if(mode==='duplicate'||mode==='503')await page.getByText('Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.',{exact:true}).waitFor();
+          else await links.first().waitFor();
+          assert.equal(await targetLink.count(),0,'No target restoration on incomplete or wrong-owner return');
+          assert.ok(await links.count()<=8,'Reset pagination');
+          await page.waitForFunction(()=>{let host=document.querySelector('.feed-viewport');while(host&&(!/^(auto|scroll)$/.test(getComputedStyle(host).overflowY)||!host.clientHeight))host=host.parentElement;host??=document.scrollingElement;return host.scrollTop<=1;});
+        }
+      }
+      assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
+      results.push({kind:'synthetic-filtered-feed-return-real-browser-not-real-backend',viewport:viewport.name,checks:['inline-reordered','history-reordered','loading-hides-old-rows','same-document','exact-owner-withdrawal-resets','partial-resets','duplicate-resets','503-resets','no-writes-or-external']});
+    }catch(error){failures.push('Filtered feed return '+viewport.name+': '+(error.stack||error.message));await page.screenshot({path:path.join(artifacts,'fan-filtered-return-failure-'+viewport.name+'.png')}).catch(()=>{});}
+    finally{for(const pending of reads)pending({status:503,json:{}});await context.close();}
   }
 }

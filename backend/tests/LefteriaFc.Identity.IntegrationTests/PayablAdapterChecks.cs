@@ -181,7 +181,8 @@ internal static class PayablAdapterChecks
         // No parent-supplied "paid" flag or card details enter the renderer.
         var invoiceId=Guid.Parse("aed1af4a-2df6-4d75-8e3f-6452d4412a18");
         var payerId=Guid.Parse("970769c9-1835-4e57-bfe7-e259338d8c2e");
-        string invoiceJson(string status,string method,string? paidAt,string reference) =>
+        string invoiceJson(string status,string method,string? paidAt,string reference,
+            string issuedAt="2026-11-01T12:00:00+00:00") =>
             System.Text.Json.JsonSerializer.Serialize(new
             {
                 organization_id="lefteria_fc_academy",
@@ -192,7 +193,7 @@ internal static class PayablAdapterChecks
                     group_name="U10",payer_name="Test Parent",
                     payer_email="parent@example.invalid",payer_phone="+35799123456",
                     fee_month="2026-11-01",due_date="2026-11-05",
-                    issued_at="2026-11-01T12:00:00+00:00",
+                    issued_at=issuedAt,
                     paid_at=paidAt,amount_cents=4500,currency="EUR",
                     status,payment_method=method,transaction_reference=reference,
                     payment_status=status=="paid"?"paid":"not_created"
@@ -248,6 +249,87 @@ internal static class PayablAdapterChecks
         var merged=AcademyInvoicePdf.Parse(mergedJson);
         Check(merged.Items.Count==4 &&
             AcademyInvoicePdf.Render(merged).Length>500,"multipage family invoice");
+        // Extract the actual native PDF, not mocked browser response bytes or
+        // a separate date formatter. Missing Poppler is a failed acceptance.
+        async Task<string> PdfText(AcademyInvoiceBatch batch)
+        {
+            var path=Path.Combine(Path.GetTempPath(),$"lefteria-pdf-{Guid.NewGuid():N}.pdf");
+            try
+            {
+                await File.WriteAllBytesAsync(path,AcademyInvoicePdf.Render(batch));
+                var start=new System.Diagnostics.ProcessStartInfo("pdftotext")
+                {
+                    UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,
+                    StandardOutputEncoding=Encoding.UTF8
+                };
+                start.ArgumentList.Add("-layout");
+                start.ArgumentList.Add(path);
+                start.ArgumentList.Add("-");
+                using var process=System.Diagnostics.Process.Start(start)
+                    ?? throw new InvalidOperationException("PDF text extractor unavailable");
+                var output=process.StandardOutput.ReadToEndAsync();
+                var error=process.StandardError.ReadToEndAsync();
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch(OperationCanceledException) { process.Kill(entireProcessTree:true); throw; }
+                Check(process.ExitCode==0,"native PDF text extraction: "+await error);
+                return System.Text.RegularExpressions.Regex.Replace(await output,@"\s+"," ").Trim();
+            }
+            finally { File.Delete(path); }
+        }
+        const string cashReference="aed1aF4a-2dF6-4D75-8e3f-6452D4412a18";
+        var settlementCases=new[]
+        {
+            ("2026-12-31T21:59:59+00:00","31/12/2026"),
+            ("2026-12-31T22:00:00+00:00","01/01/2027"),
+            ("2026-07-31T20:59:59+00:00","31/07/2026"),
+            ("2026-07-31T21:00:00+00:00","01/08/2026")
+        };
+        foreach(var (instant,expectedSettlementDate) in settlementCases)
+        {
+            var batch=AcademyInvoicePdf.Parse(invoiceJson("paid","cash",instant,cashReference,"2026-12-31T22:00:00+00:00"));
+            var printed=await PdfText(batch);
+            Check(printed.Contains("Paid on (Cyprus): "+expectedSettlementDate,StringComparison.Ordinal),"Cyprus native settlement date");
+            Check(printed.Contains("Receipt ref: "+cashReference,StringComparison.Ordinal),"native exact cash GUID");
+            Check(printed.Contains("LFCA-2026-AED1AF",StringComparison.Ordinal) &&
+                printed.Contains("Issued (UTC): 31/12/2026",StringComparison.Ordinal) &&
+                printed.Contains("Due Date: 05/11/2026",StringComparison.Ordinal) &&
+                printed.Contains("45.00",StringComparison.Ordinal),"unchanged native invoice identity/date/amount");
+        }
+        const string longRef="provider-lowercase-abcdefghijklmnopqrstuv-tail-sensitive";
+        var providerText=await PdfText(AcademyInvoicePdf.Parse(
+            invoiceJson("paid","card","2026-11-06T12:00:00+00:00",longRef)));
+        Check(providerText.Contains("Reference excerpt: "+longRef[..29],StringComparison.Ordinal) &&
+            !providerText.Contains(longRef,StringComparison.Ordinal) &&
+            !providerText.Contains("tail-sensitive",StringComparison.OrdinalIgnoreCase),"provider excerpt preserves case and disclosure cap");
+        string WithId(string json,int number)=>json.Replace(invoiceId.ToString("D"),
+            Guid.Parse($"aed1af4a-2df6-4d75-8e3f-6452d4412a{number:D2}").ToString("D"),StringComparison.Ordinal);
+        AcademyInvoiceBatch Batch(params string[] jsons)=>AcademyInvoicePdf.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new{organization_id="lefteria_fc_academy",
+                items=jsons.Select(Item).ToArray()}));
+        var paid1=invoiceJson("paid","cash","2026-07-31T21:00:00+00:00",cashReference);
+        var paid2=WithId(invoiceJson("paid","card","2026-12-31T22:00:00+00:00",longRef),6);
+        var combinedBatch=Batch(paid1,paid2);
+        var expectedBundleId="LFCA-2026-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Join("|",combinedBatch.Items.OrderBy(x=>x.Id).Select(x=>x.Id.ToString("N"))))))[..6];
+        var combined=await PdfText(combinedBatch);
+        Check(combined.Contains("INVOICE SUMMARY",StringComparison.Ordinal) &&
+            combined.Contains(expectedBundleId,StringComparison.Ordinal) &&
+            combined.Contains("90.00",StringComparison.Ordinal) &&
+            combined.Contains("Latest settlement (Cyprus): 01/01/2027",StringComparison.Ordinal) &&
+            combined.Contains("See individual receipts for settlement details.",StringComparison.Ordinal) &&
+            !combined.Contains("Transaction Ref:",StringComparison.Ordinal) &&
+            !combined.Contains("Receipt ref:",StringComparison.Ordinal) &&
+            !combined.Contains("Reference excerpt:",StringComparison.Ordinal) &&
+            !combined.Contains(cashReference,StringComparison.Ordinal) &&
+            !combined.Contains(longRef[..29],StringComparison.Ordinal),"native combined invoice summary is not a receipt");
+        var mixed=await PdfText(Batch(paid1,WithDifferentId(7)));
+        Check(mixed.Contains("Partially Paid",StringComparison.Ordinal) &&
+            mixed.Contains("Amount Due:",StringComparison.Ordinal) &&
+            mixed.Contains("45.00",StringComparison.Ordinal) &&
+            !mixed.Contains("Latest settlement",StringComparison.Ordinal) &&
+            !mixed.Contains("Receipt ref:",StringComparison.Ordinal),"native mixed invoice remains due summary");
+
         var changedOwner=WithDifferentId(5).Replace(payerId.ToString("D"),
             Guid.Parse("ac56005d-9fd8-47ce-8269-b97c2ee5c910").ToString("D"),
             StringComparison.Ordinal);
