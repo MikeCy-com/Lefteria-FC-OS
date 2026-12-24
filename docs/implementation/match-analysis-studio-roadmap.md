@@ -1,6 +1,6 @@
 # Match Analysis Studio — native coaching and administration
 
-Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and build an integrated native workflow rather than embed, scrape, copy its code or assume an external vendor API/license. Preserve the existing match workspace, approved statistics, coaching reports, 3D drill engine and Training Hub.
+Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and build an integrated native workflow rather than embed, scrape, copy its code or assume an external vendor API/license. Preserve the existing match workspace, approved statistics and coaching reports. Owner correction: Video Analysis is an extension of existing Match and Training workflows; it is not part of Drill Library or the educational simulator. PR #1021 was closed unmerged and must not be revived.
 
 ## Stage A0 — local analyst preview (current candidate)
 - One shared video workspace at the verified coach/management match workspace and authorized admin matches screen.
@@ -15,12 +15,17 @@ Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and bui
 - Pointer and keyboard entry; separate per-event draft maps and top-down visual reconstruction. No map reuse across moving cameras, no automatic tracking or player identification, no official statistics or learner state changes. File replacement, close and unmount discard all draft mappings.
 - Synthetic fixture unit and browser tests cover perspective projection, invalid corners, out-of-bounds rejection, per-event separation and clearing. Actual physical camera calibration and accuracy are not established. Depends on A0 (#1019); keep its exact candidate unchanged while CI is active. No youth footage, external processing, storage or rollout authorized.
 
-## Subsequent slices (not implemented by A0/A0b)
+## Stage A0c — clip review and coach presentation
+- Per-event clip start/end within the source video, including the tagged moment, up to 120 seconds. Default ±5 seconds remains. Playback references the original video and stops at the selected boundary with browser media timing; no rendered/exported clip or frame-accuracy claim.
+- Explicit local presentation list, manual reordering, remove, previous/next playback, and counts of manually tagged observations. Deleting a tag or clearing the source clears related local state. No persisted video, official statistics, drill conversion, educational simulator, or learning authority.
+- Unit and native browser acceptance tests added for boundaries, order, deletion, manual observation summaries and local resource lifecycle. Dependent on #1019/#1020; fresh exact-head results and review required.
+
+## Subsequent slices (not implemented by A0/A0b/A0c)
 1. Private server-authorized match/training media linked to canonical match/team scope; roles and audit, secure quarantine/FFmpeg processing, range playback, device resource limits, deletion/retention, qualified safeguarding and explicit consent/legal review. Reuse existing private media infrastructure only after its scope is assessed.
 2. Versioned team event taxonomy, shortcuts, live capture/halftime review, analyst drafts, timestamp ranges, clip playlists and role-scoped persistence. Match clock and video clock separate; no inferred official statistics.
 3. Reviewed animated telestration and validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
-4. Convert selected, reviewed situations to existing tactical drill positions and alternative scenarios in Football IQ; maintain distinct presentation and assessment authority.
-5. Coach-approved private reports and authorized individual development observations in Player 360; link only reviewed age-appropriate learning objectives to current curriculum. No public ranking or automatic publication.
+4. Expand the video workspace with synchronized tactical overlays, tagged-event maps, validated tracking evidence, presentation playlists and analyst review. Do not transfer analysis to Drill Library or Football IQ.
+5. Coach-approved private reports and authorized individual performance observations in existing Player 360; no automatic curriculum assignment, public ranking or automatic publication.
 6. Controlled team video sharing and clip reports after explicit consent, permissions and safeguarding review; operational integration separate from source merge.
 
 No third-party activation, production deployment, data migration or new learner engine. Use original/licensed assets. Coordinate with issue #1018 and the separate held #988 candidate. Do not equate green CI with qualified safety or coaching approval.

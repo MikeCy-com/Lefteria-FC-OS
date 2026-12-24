@@ -49,3 +49,33 @@ export function filterEvents(events:readonly AnalysisEvent[],kind:EventKind|'all
   return events.filter(e=>(kind==='all'||e.kind===kind)&&(quality==='all'||e.quality===quality)&&(!favorites||e.favorite))
     .sort((a,b)=>a.timeMs-b.timeMs||a.id-b.id);
 }
+
+/** Clip windows reference the original local video; they do not create or export media. */
+export type ClipRange={startMs:number;endMs:number};
+export const maximumClipMs=120000;
+export function validateClipRange(event:Pick<AnalysisEvent,'timeMs'>,duration:number,startMs:number,endMs:number):ClipRange|null{
+  if(!clipWindow(event,duration)||!Number.isSafeInteger(startMs)||!Number.isSafeInteger(endMs)||
+    startMs<0||endMs>duration||startMs>=endMs||endMs-startMs>maximumClipMs||
+    startMs>event.timeMs||endMs<event.timeMs)return null;
+  return {startMs,endMs};
+}
+export function eventClipRange(event:Pick<AnalysisEvent,'timeMs'>,duration:number,custom?:ClipRange):ClipRange|null{
+  return custom===undefined?clipWindow(event,duration):validateClipRange(event,duration,custom.startMs,custom.endMs);
+}
+export function playlistEvents(events:readonly AnalysisEvent[],ids:readonly number[]):AnalysisEvent[]{
+  const indexed=new Map(events.map(event=>[event.id,event])),seen=new Set<number>(),result:AnalysisEvent[]=[];
+  for(const id of ids){const event=indexed.get(id);if(event&&!seen.has(id)){seen.add(id);result.push(event);}}
+  return result;
+}
+export function movePlaylistEntry(ids:readonly number[],id:number,direction:-1|1):number[]{
+  const result=[...ids],index=result.indexOf(id),next=index+direction;
+  if((direction!==-1&&direction!==1)||index<0||next<0||next>=result.length)return result;
+  [result[index],result[next]]=[result[next],result[index]];
+  return result;
+}
+export function summarizeTags(events:readonly AnalysisEvent[]){
+  const byKind=Object.fromEntries(eventKinds.map(kind=>[kind,0])) as Record<EventKind,number>;
+  let positive=0,review=0,favorites=0;
+  for(const event of events){byKind[event.kind]++;if(event.quality==='positive')positive++;if(event.quality==='review')review++;if(event.favorite)favorites++;}
+  return {total:events.length,byKind,positive,review,favorites};
+}
