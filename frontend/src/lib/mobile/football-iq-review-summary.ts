@@ -32,3 +32,14 @@ export function passingReviewSummary(scenario:PassingScenario,replay:PassingRepl
   }
   return {completed:received+intercepted,received,intercepted,openLanes};
 }
+
+/** Camera anchor only: reverse seeks into a ball flight must use that moment's
+ * last attacking carrier, not the most recently viewed frame. No frame mutation. */
+export function passingReviewFocus(scenario:PassingScenario,replay:PassingReplay,tick:number):number|null{
+  if(replay.rule_version!==scenario.rule_version||!Number.isInteger(tick)||tick<0||tick>=replay.frames.length)return null;
+  for(let i=tick;i>=0;i--){
+    const frame=replay.frames[i];if(!frame||frame.tick!==i)return null;
+    if(frame.carrier!==null&&scenario.actors.some(a=>a.attacker&&a.id===frame.carrier))return frame.carrier;
+  }
+  return null;
+}

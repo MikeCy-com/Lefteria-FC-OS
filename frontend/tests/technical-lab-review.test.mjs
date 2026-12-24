@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {replayPassing} from '../src/lib/mobile/football-iq-engine.ts';
-import {passingReviewSummary,replayIntervalMs} from '../src/lib/mobile/football-iq-review-summary.ts';
+import {passingReviewSummary,replayIntervalMs,passingReviewFocus} from '../src/lib/mobile/football-iq-review-summary.ts';
 import {projectedJointAngle,summarizeProjectedAngles} from '../src/lib/football/technical-lab-geometry.ts';
 const scenario={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
  actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},{id:3,attacker:true,start:{x:300,y:1400}},{id:4,attacker:false,start:{x:900,y:800}}]};
@@ -41,4 +41,14 @@ test('summary requires ordered timestamps and sufficient usable samples, without
  assert.equal(summarizeProjectedAngles([...samples,samples[2]],2,.6),null);
  assert.equal(summarizeProjectedAngles([{timestampMs:0,angle:181}],1,1),null);
  assert.deepEqual(samples,before);
+});
+
+test('camera focus follows replay time, including reverse seek into flight and terminal interception',()=>{
+ const replay=replayPassing(scenario,[c(1,'pass',3),c(2),c(3,'pass',1),c(4),c(5,'pass',2),c(6)]);
+ assert.equal(passingReviewFocus(scenario,replay,4),1);
+ assert.equal(passingReviewFocus(scenario,replay,3),3);
+ assert.equal(passingReviewFocus(scenario,replay,1),1);
+ assert.equal(passingReviewFocus(scenario,replay,6),1);
+ assert.equal(passingReviewFocus(scenario,replay,-1),null);
+ assert.equal(passingReviewFocus(scenario,replay,7),null);
 });

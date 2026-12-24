@@ -62,7 +62,7 @@ export function measureTechnicalFixture(value:unknown):TechnicalFixtureResult{
       ambiguous=true;continue;
     }
     const pose:unknown=frame.detections[0];
-    if(frame.detections.length===1&&(!Array.isArray(pose)||pose.length!==p.landmarkCount||!pose.every(validPoint)))return bad();
+    if(frame.detections.length===1&&(!Array.isArray(pose)||pose.length!==p.landmarkCount||!Array.from(pose).every(validPoint)))return bad();
     for(const key of keys){
       let angle:number|null=null;
       if(frame.detections.length===1&&Array.isArray(pose)){

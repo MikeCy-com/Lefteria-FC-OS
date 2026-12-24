@@ -43,7 +43,7 @@ test('reject real-source labels, malformed dimensions, invalid landmark structur
     x=>x.source='camera',x=>x.protocol='other',x=>x.width=0,x=>x.height=Infinity,
     x=>x.frames[0].timestampMs=1,x=>x.frames[2].timestampMs=100,
     x=>x.frames[6].timestampMs=15001,x=>x.frames[3].timestampMs=550,
-    x=>x.frames[0].detections[0].pop(),x=>x.frames[0].detections[0][25].visibility=NaN,
+    x=>x.frames[0].detections[0].pop(),x=>delete x.frames[0].detections[0][25],x=>x.frames[0].detections[0][25].visibility=NaN,
     x=>x.frames[0].detections[0][25].presence=1.1,x=>x.frames[0].detections[0][25].x=Infinity
   ]){
     const input=fixture();mutate(input);

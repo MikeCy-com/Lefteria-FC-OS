@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MobileFootballIqScene from './MobileFootballIqScene.svelte';
-  import {passingReviewSummary,replayIntervalMs,type ReviewSpeed} from '../football-iq-review-summary.ts';
+  import {passingReviewSummary,replayIntervalMs,passingReviewFocus,type ReviewSpeed} from '../football-iq-review-summary.ts';
   import type {PassingReplay,PassingScenario} from '../football-iq-engine.ts';
   import {passingReviewMoments,reviewLaneDirection,reviewTimeText} from '../football-iq-review.ts';
   let {scenario,replay,onBack}:{scenario:PassingScenario;replay:PassingReplay;onBack:()=>void}=$props();
@@ -14,6 +14,7 @@
   function changeSpeed(event:Event){pause();const value=Number((event.currentTarget as HTMLSelectElement).value);if(value===0.25||value===0.5||value===1)speed=value;}
   let timer:ReturnType<typeof setInterval>|undefined;
   const frame=$derived(replay.frames[Math.min(tick,last)]);
+  const focus=$derived(passingReviewFocus(scenario,replay,tick));
   const moment=$derived(selected>=0?moments[selected]:undefined);
   const showLanes=$derived(!!moment&&tick===moment.start);
   const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
@@ -56,7 +57,7 @@
   </div>
   {#if view==='scene'}
     <p>Δες τις θέσεις σε κάθε καταγεγραμμένο καρέ. Η 3D προβολή είναι αναπαράσταση θέσεων, όχι βίντεο της πραγματικής τεχνικής.</p>
-    <MobileFootballIqScene {scenario} {frame} interactive={false} reviewMode={true}/>
+    <MobileFootballIqScene {scenario} {frame} interactive={false} reviewMode={true} reviewFocus={focus}/>
   {:else}
   <div class="pitch">
     <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">

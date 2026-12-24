@@ -222,12 +222,17 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(loopRunning)return;
     previousTime=performance.now();loopRunning=true;renderer.setAnimationLoop(render);
   }
-  function updateFrame(frame:PassingFrame){
+  function updateFrame(frame:PassingFrame,reviewFocus?:number){
     if(!alive||failed||frame===currentFrame&&frame.tick===lastTick)return;
     const now=performance.now(),previousCarrier=ballCarrier;
     currentFrame=frame;lastTick=frame.tick;transitionAt=now;ballCarrier=frame.carrier;
     if(previousCarrier!==ballCarrier||frame.finished)touchOwner=null;
-    if(frame.carrier!==null&&models.get(frame.carrier)?.actor.attacker){
+    // In a read-only replay seek, use the historical attacking carrier rather
+    // than retaining a carrier from a frame viewed later in the attempt.
+    if(reviewFocus!==undefined&&models.get(reviewFocus)?.actor.attacker){
+      if(activeCarrier!==reviewFocus&&mode==='player')cameraSettled=false;
+      activeCarrier=reviewFocus;
+    }else if(frame.carrier!==null&&models.get(frame.carrier)?.actor.attacker){
       if(activeCarrier!==frame.carrier){
         models.get(frame.carrier)!.receiveAt=now;if(mode==='player')cameraSettled=false;
       }
