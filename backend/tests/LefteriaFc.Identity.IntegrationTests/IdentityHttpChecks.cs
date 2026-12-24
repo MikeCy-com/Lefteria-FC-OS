@@ -36,6 +36,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Twilio adapter encodes provider request and role sender fallback without network", TwilioAdapterChecks.ConfiguredRequestAsync),
         ("Unconfigured Twilio adapter refuses delivery without HTTP", TwilioAdapterChecks.UnconfiguredDoesNotCallHttpAsync),
         ("Restricted application role has no schema or audit mutation privilege", database.AssertRestrictedApplicationRoleAsync),
+        ("Parent ledger gate defaults closed and preserves owner-only rollback", database.AssertParentTrainingFeeLedgerBoundaryAsync),
         ("Private POS catalogue enforces owner references, EUR cents and runtime denial", database.AssertPosCatalogFoundationAsync),
         ("First-team trial display stays closed and denied until verified public read release", database.AssertFirstTeamTrialDisplayProjectionClosedAsync),
         ("Restricted runtime first-team trial reader returns only the verified closed display", database.AssertFirstTeamTrialRuntimeReaderClosedAsync),
