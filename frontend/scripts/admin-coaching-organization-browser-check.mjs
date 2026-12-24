@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {readFile} from 'node:fs/promises';
 import {snapshotDrill} from '../src/lib/admin/academy-training-drills.ts';
 import {revealRecordAction} from './record-actions-browser-helpers.mjs';
 
@@ -14,13 +15,14 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
   ]});
   const titles=['Πάσα και κίνηση σε τρίγωνο','Παιχνίδι κατοχής 4 εναντίον 4','Προθέρμανση με την μπάλα','Τελείωμα μετά από πάσα'];
   const results=[];
+  const videoBytes=await readFile(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
   for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844}]) {
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
     let releaseRead;
     try {
       const page=await context.newPage();page.setDefaultTimeout(15000);
       const errors=[],unexpected=[],writes=[],reads=[];
-      let role='super_admin',catalogueState='ok',approved=false,conflict=false;
+      let role='super_admin',catalogueState='ok',approved=false,conflict=false,analysisFixture=false;
       const catalogue=titles.map((title,index)=>({id:`11111111-1111-4111-8111-11111111113${index}`,
         organization_id:organization,title,category:['technical','game','warmup','technical'][index],age_band:'u9-u11',
         duration_minutes:index<2?20:10,objective:'Πρώτη επαφή, συνεργασία και κίνηση στον ελεύθερο χώρο.',
@@ -55,8 +57,15 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
         if(images)return send(200,{drill_id:images[1],drill_version:Number(images[2]),images:[],next_offset:null});
         if(pathname==='/api/admin/football/audiences'||pathname==='/api/admin/academy/training/plans/assigned-groups')
           return send(200,{organization_id:organization,ready:true,unassigned_players:0,groups:[{id:group,name:'U10 · Δοκιμαστικό τμήμα',kind:'academy_group',active_players:8}]});
-        if(pathname==='/api/admin/academy/training')return send(200,{organization_id:organization,group_id:group,
-          from:url.searchParams.get('start'),to:url.searchParams.get('end'),total:0,sessions:[]});
+        if(pathname==='/api/admin/academy/training'){
+          const day=url.searchParams.get('start');
+          const sessions=analysisFixture?[
+            {id:'analysis-training-1',day,title:'Συνθετική προπόνηση ανάλυσης',is_cancelled:false,is_archived:false},
+            {id:'analysis-training-2',day,title:'Ακυρωμένη συνθετική προπόνηση',is_cancelled:true,is_archived:false},
+            {id:'analysis-training-3',day,title:'Αρχειοθετημένη συνθετική προπόνηση',is_cancelled:false,is_archived:true}
+          ]:[];
+          return send(200,{organization_id:organization,group_id:group,from:day,to:url.searchParams.get('end'),total:sessions.length,sessions});
+        }
         if(pathname==='/api/admin/academy/training/plans') {
           selectedPlan={id:planId,organization_id:organization,group_id:group,version:7,status:'draft',day:url.searchParams.get('end'),
             start_time:'18:20',duration_minutes:60,title:'Πάσα, κίνηση και συνεργασία',location:'Δοκιμαστικό γήπεδο',notes:'Ιδιωτική σημείωση προπονητή',
@@ -178,7 +187,35 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       assert.ok(writes.some(write=>write.path.endsWith('/approve')));
       assert.ok(!writes.some(write=>write.path.endsWith('/publish')),'approval must not publish');
 
-      role='coach';await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});await cards.nth(3).waitFor();
+      analysisFixture=true;
+      await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
+      const analysisOpen=page.getByTestId('admin-training-analysis-open');
+      await analysisOpen.waitFor();
+      assert.equal(await analysisOpen.count(),1,'cancelled and archived sessions have no video analysis');
+      const writesBeforeAnalysis=writes.length;
+      await analysisOpen.click();
+      const studio=page.getByTestId('match-analysis-studio');
+      await studio.waitFor();
+      assert.equal(await studio.getAttribute('data-context-kind'),'training');
+      assert.match(await studio.getByTestId('analysis-training-context').textContent(),/Συνθετική προπόνηση ανάλυσης/);
+      await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).check();
+      await studio.getByTestId('analysis-video-input').setInputFiles({name:'synthetic.webm',mimeType:'video/webm',buffer:videoBytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+      assert.equal(await studio.getByTestId('analysis-event-list').getByRole('button').count(),1);
+      await assertFit('training analysis');
+      assert.equal(writes.length,writesBeforeAnalysis,'local analysis does not write training or media records');
+      await page.getByRole('button',{name:'Ανανέωση',exact:true}).first().click();
+      await studio.waitFor({state:'detached'});
+      await analysisOpen.click();
+      await studio.waitFor();assert.equal(await studio.getByTestId('analysis-video').count(),0);
+      await studio.getByRole('button',{name:'Κλείσιμο & εκκαθάριση',exact:true}).click();
+      await studio.waitFor({state:'detached'});
+      role='coach';await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
+      await analysisOpen.waitFor();assert.equal(await analysisOpen.count(),1,'assigned coach sees the verified active session');
+      await analysisOpen.click();await studio.waitFor();
+      await studio.getByRole('button',{name:'Κλείσιμο & εκκαθάριση',exact:true}).click();
+      await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});await cards.nth(3).waitFor();
       assert.equal(await page.locator('[data-row-action=edit]').count(),0);
       const proposals=page.getByRole('button',{name:'Πρόταση αλλαγής',exact:true,includeHidden:true});
       assert.equal(await proposals.count(),4);
@@ -191,9 +228,12 @@ export async function verifyAdminCoachingOrganization(browser,base,artifacts) {
       role='editor';const before=reads.filter(read=>read==='/api/admin/academy/drills').length;
       await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('alert').filter({hasText:'Δεν έχετε δικαίωμα πρόσβασης'}).waitFor();
       assert.equal(await cards.count(),0);assert.equal(reads.filter(read=>read==='/api/admin/academy/drills').length,before);
+      await page.goto(base+'/admin/schedule',{waitUntil:'domcontentloaded'});
+      await page.getByRole('alert').filter({hasText:'Η προβολή επιτρέπεται μόνο'}).waitFor();
+      assert.equal(await analysisOpen.count(),0);assert.equal(await studio.count(),0);
       assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
       results.push({viewport:viewport.name,status:'passed',route:'admin-coaching-organization',writes:writes.map(write=>({method:write.method,path:write.path})),
-        frozenSnapshot:true,lazyMedia:true,searchAndStates:true,gameQuota:true,versionConflict:true,approvalDoesNotPublish:true,deniedRole:true});
+        frozenSnapshot:true,lazyMedia:true,searchAndStates:true,gameQuota:true,versionConflict:true,approvalDoesNotPublish:true,deniedRole:true,trainingVideoContext:true});
     } finally {releaseRead?.();await context.close();}
   }
   return results;

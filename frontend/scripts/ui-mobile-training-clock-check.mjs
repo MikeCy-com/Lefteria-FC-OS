@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 export async function verifyCoachTrainingClock(browser, origin, viewports, results, failures) {
+  const videoBytes=await readFile(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url));
   for (const viewport of viewports) {
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
     try {
@@ -10,17 +12,19 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       const steps=[{kind:'drill',title:'Πάσες',duration_seconds:1200},{kind:'recovery',title:'Αποκατάσταση',duration_seconds:600}];
       const state={status:'ready',step:0,version:10002,elapsed_seconds:0,steps};
       const actions=[],errors=[];
-      let paired=false;
+      let paired=false,cancelled=false;
+      const writes=[];
       await context.addInitScript(t=>localStorage.setItem('mobile_token',t),token);
       await context.route('**/api/mobile/**',async route=>{
         const request=route.request(),path=new URL(request.url()).pathname;
         assert.equal(request.headers().authorization,'Bearer '+token);
+        if(request.method()!=='GET')writes.push(path);
         if(path==='/api/mobile/auth/me')return route.fulfill({json:{id:identity,phone:'+35799123456',role:'coach',name:'Synthetic coach',
           platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',last_login:'2026-01-01T00:00:00Z',available_roles:['coach'],
           current_role_available:true,avatar_url:null,team_id:null,academy_group_ids:['test-group'],linked_player_ids:[]}});
         if(path===endpoint)return route.fulfill({json:{identity_id:identity,role:'coach',time_zone:'Asia/Nicosia',
           organization_id:'lefteria_fc_academy',selected_player_id:null,players:[],item:{kind:'training',event_type:'training',id,title:'Προπόνηση δοκιμής',
-          date:today,end_date:today,start_time:'16:00',status:'scheduled',is_cancelled:false,responses:[],organization_id:'lefteria_fc_academy'}}});
+          date:today,end_date:today,start_time:'16:00',status:'scheduled',is_cancelled:cancelled,responses:[],organization_id:'lefteria_fc_academy'}}});
         if(path===endpoint+'/training-watch'){
           const command=request.postDataJSON();
           if(command.action==='pair'){assert.equal(command.code,'abcdef'.repeat(4));paired=true;}
@@ -64,9 +68,35 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       await component.getByRole('button',{name:'Λήξη προπόνησης',exact:true}).click();
       await component.getByRole('button',{name:'Επιβεβαίωση λήξης'}).click();
       await component.getByText('Η προπόνηση ολοκληρώθηκε.').waitFor();
-      assert.deepEqual(actions,['start','pause','resume','next','finish']);assert.deepEqual(errors,[]);
+      assert.deepEqual(actions,['start','pause','resume','next','finish']);
+      const open=page.getByTestId('mobile-training-analysis-open');
+      await open.click();
+      const studio=page.getByTestId('match-analysis-studio');
+      await studio.waitFor();assert.equal(await studio.getAttribute('data-context-kind'),'training');
+      assert.match(await studio.getByTestId('analysis-training-context').textContent(),/Προπόνηση δοκιμής/);
+      assert.equal(await studio.getByTestId('analysis-video-input').count(),0);
+      // The clock may perform its existing read-only POST polling; no new
+      // endpoint or training mutation may be caused by local analysis.
+      const writesBefore=writes.filter(p=>p!==endpoint+'/training-clock').length;
+      await studio.getByRole('checkbox',{name:/Επιβεβαιώνω/}).check();
+      await studio.getByTestId('analysis-video-input').setInputFiles({name:'synthetic.webm',mimeType:'video/webm',buffer:videoBytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await studio.getByRole('button',{name:'3 Πάσα',exact:true}).click();
+      assert.equal(await studio.getByTestId('analysis-event-list').getByRole('button').count(),1);
+      await studio.getByRole('button',{name:'Κλείσιμο & εκκαθάριση',exact:true}).click();
+      await studio.waitFor({state:'detached'});
+      await open.click();await studio.waitFor();
+      assert.equal(await studio.getByTestId('analysis-video').count(),0,'reopen starts with no prior file or tags');
+      assert.equal(writes.filter(p=>p!==endpoint+'/training-clock').length,writesBefore);
+      assert.deepEqual(actions,['start','pause','resume','next','finish']);
+      cancelled=true;
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByText('Ακυρώθηκε',{exact:true}).waitFor();
+      assert.equal(await open.count(),0,'cancelled training must not offer analysis');
+      assert.equal(await studio.count(),0,'new verified session state clears local preview');
+      assert.deepEqual(errors,[]);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
-      results.push({name:'coach-training-clock',viewport:viewport.name,actions});
+      results.push({name:'coach-training-clock',viewport:viewport.name,actions,trainingVideoContext:true,cancelledAnalysisDenied:true});
     } catch(error){failures.push('Training clock '+viewport.name+': '+(error.stack||error.message));}
     finally {await context.close();}
   }

@@ -25,7 +25,12 @@ Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and bui
 - Shared video workspace shows filtered origin points, a 6×4 grid of counted event origins, and manually marked pass/shot vectors when both endpoints exist. Clearly show unmapped and unconfirmed counts. No tracking-derived heatmap, player identity, pass completion, physical metrics, official statistics, or drill/simulator transfer. Jump from map event list to original video.
 - Synthetic unit and browser tests cover orientation, bounds, event/filters isolation, counts and cleanup. Dependent on #1019/#1020/#1022; exact-head verification and independent review remain required. Local synthetic/adult-approved source only.
 
-## Subsequent slices (not implemented by A0/A0b/A0c/A0d)
+## Stage A0e — existing training-session entry points
+- Reuse the same local-only video component for the coach/management authenticated training detail route and the authorized admin Academy schedule's validated training-session list. Only current noncancelled sessions, not archived admin records, may open it. Staff permissions are the existing calendar and schedule permissions; there is no new media permission or persisted association.
+- Session title/date are display context only. Source-file choice remains the analyst's responsibility and cannot be claimed as verified footage of that session. No upload, video library, or official session/attendance mutation. Switching session, identity, scope, refresh, visibility or closing the analysis discards temporary state.
+- Added real-route browser checks using synthetic video for coach training and admin schedule, including cancellation/archival, denied admin role and no new writes. Exact-head test execution and independent acceptance pending. Dependent on #1019/#1020/#1022/#1023; no link to Drill Library or educational simulator.
+
+## Subsequent slices (not implemented by A0/A0b/A0c/A0d/A0e)
 1. Private server-authorized match/training media linked to canonical match/team scope; roles and audit, secure quarantine/FFmpeg processing, range playback, device resource limits, deletion/retention, qualified safeguarding and explicit consent/legal review. Reuse existing private media infrastructure only after its scope is assessed.
 2. Versioned team event taxonomy, shortcuts, live capture/halftime review, analyst drafts, timestamp ranges, clip playlists and role-scoped persistence. Match clock and video clock separate; no inferred official statistics.
 3. Reviewed animated telestration and validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
