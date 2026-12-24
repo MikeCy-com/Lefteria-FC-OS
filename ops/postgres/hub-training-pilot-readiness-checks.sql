@@ -275,6 +275,47 @@ BEGIN
     IF SQLERRM<>'training_pack_delivery_not_enabled' THEN RAISE; END IF;
   END;
 
+  BEGIN
+    INSERT INTO hub.training_pack_item_starts(assignment_id,unit_version_id,sequence)
+      VALUES(gen_random_uuid(),v_pack_version,1);
+    RAISE EXCEPTION 'training_pack_missing_assignment_start_accepted';
+  EXCEPTION WHEN foreign_key_violation THEN
+    IF SQLERRM<>'training_pack_start_assignment_missing' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO hub.training_pack_item_completions(assignment_id,unit_version_id,sequence)
+      VALUES(gen_random_uuid(),v_pack_version,1);
+    RAISE EXCEPTION 'training_pack_missing_start_completion_accepted';
+  EXCEPTION WHEN foreign_key_violation THEN
+    IF SQLERRM<>'training_pack_completion_start_missing' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO hub.training_pack_item_starts(assignment_id,unit_version_id,sequence,started_at)
+      VALUES(gen_random_uuid(),v_pack_version,1,clock_timestamp());
+    RAISE EXCEPTION 'training_pack_supplied_start_time_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM<>'training_pack_start_time_server_only' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO hub.training_pack_item_completions(assignment_id,unit_version_id,sequence,completed_at)
+      VALUES(gen_random_uuid(),v_pack_version,1,'infinity');
+    RAISE EXCEPTION 'training_pack_supplied_completion_time_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM<>'training_pack_completion_time_server_only' THEN RAISE; END IF;
+  END;
+  BEGIN
+    TRUNCATE hub.training_pack_item_completions;
+    RAISE EXCEPTION 'training_pack_item_completion_truncate_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    TRUNCATE hub.training_pack_item_starts,hub.training_pack_item_completions;
+    RAISE EXCEPTION 'training_pack_item_evidence_truncate_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_pack_item_starts)
+    OR EXISTS(SELECT 1 FROM hub.training_pack_item_completions)
+    THEN RAISE EXCEPTION 'training_pack_rejected_item_evidence_left_rows'; END IF;
+  RAISE NOTICE 'Prepared pack item evidence: missing assignment/start and supplied times denied, joint truncate refused';
+
   -- Existing legacy shape is an exclusive seal, not a curriculum review.
   v_legacy_version:=hub.current_training_unit_version(v_policy,'U10','el','all',1);
   -- An early legacy seal must roll back if existing strict learner
@@ -304,11 +345,11 @@ BEGIN
   SELECT count(*) INTO v_item_count FROM hub.training_unit_pack_items;
   SELECT count(*) INTO v_assignment_count FROM hub.training_learner_units;
   BEGIN
-    TRUNCATE hub.training_unit_pack_items;
+    TRUNCATE hub.training_unit_pack_items,hub.training_pack_item_starts,hub.training_pack_item_completions;
     RAISE EXCEPTION 'training_pack_item_truncate_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
-    TRUNCATE hub.training_unit_pack_items,hub.training_unit_delivery_shapes;
+    TRUNCATE hub.training_unit_pack_items,hub.training_pack_item_starts,hub.training_pack_item_completions,hub.training_unit_delivery_shapes;
     RAISE EXCEPTION 'training_pack_joint_truncate_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   IF (SELECT count(*) FROM hub.training_unit_delivery_shapes)<>v_header_count
