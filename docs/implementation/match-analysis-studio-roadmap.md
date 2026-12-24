@@ -10,10 +10,15 @@ Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and bui
 - Staff only, synthetic/consenting adult footage only until reviewed youth safeguards, retention and deletion policies and server enforcement exist. No operational youth rollout is authorized.
 - Required acceptance: actual browser video decode, timestamp seek/tag, playback speed, keyboard and pointer marks, filters, clear on role/workspace/visibility change, and zero network upload or score changes. Test supported desktop and phone, denied role, and unsupported media. Existing full CI and independent release review required.
 
-## Subsequent slices (not implemented by A0)
+## Stage A0b — stacked manual pitch-mapping candidate
+- Four ordered, visible pitch corners and manual ground-plane origin/target from one settled video frame. Perspective homography rejects crossing, tiny/degenerate geometry and extrapolation outside the selected quadrilateral. Positions are normalized percentages, not distances in metres.
+- Pointer and keyboard entry; separate per-event draft maps and top-down visual reconstruction. No map reuse across moving cameras, no automatic tracking or player identification, no official statistics or learner state changes. File replacement, close and unmount discard all draft mappings.
+- Synthetic fixture unit and browser tests cover perspective projection, invalid corners, out-of-bounds rejection, per-event separation and clearing. Actual physical camera calibration and accuracy are not established. Depends on A0 (#1019); keep its exact candidate unchanged while CI is active. No youth footage, external processing, storage or rollout authorized.
+
+## Subsequent slices (not implemented by A0/A0b)
 1. Private server-authorized match/training media linked to canonical match/team scope; roles and audit, secure quarantine/FFmpeg processing, range playback, device resource limits, deletion/retention, qualified safeguarding and explicit consent/legal review. Reuse existing private media infrastructure only after its scope is assessed.
 2. Versioned team event taxonomy, shortcuts, live capture/halftime review, analyst drafts, timestamp ranges, clip playlists and role-scoped persistence. Match clock and video clock separate; no inferred official statistics.
-3. Reviewed animated telestration and camera/field calibration, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
+3. Reviewed animated telestration and validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
 4. Convert selected, reviewed situations to existing tactical drill positions and alternative scenarios in Football IQ; maintain distinct presentation and assessment authority.
 5. Coach-approved private reports and authorized individual development observations in Player 360; link only reviewed age-appropriate learning objectives to current curriculum. No public ranking or automatic publication.
 6. Controlled team video sharing and clip reports after explicit consent, permissions and safeguarding review; operational integration separate from source merge.

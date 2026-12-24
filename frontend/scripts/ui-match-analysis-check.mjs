@@ -75,6 +75,30 @@ try{
       await target.click({position:{x:Math.floor(box.width*.65),y:Math.floor(box.height*.65)}});
       await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-mark-count"]')?.textContent?.startsWith('2 /'));
       assert.equal(await studio.locator('svg.marks rect').count(),1);
+      // The fixture is synthetic media, not a real pitch. The rectangle below
+      // verifies the projection controls without claiming football accuracy.
+      await studio.getByTestId('analysis-pitch-mapping-open').click();
+      const mapping=studio.getByTestId('analysis-pitch-mapping');
+      const corners=mapping.getByRole('button',{name:/Επιλογή γωνιών/});
+      await corners.click();
+      const addPoint=async(x,y)=>{
+        await mapping.getByLabel('X εικόνας (%)',{exact:true}).fill(String(x));
+        await mapping.getByLabel('Y εικόνας (%)',{exact:true}).fill(String(y));
+        await mapping.getByRole('button',{name:'Καταχώριση σημείου χάρτη',exact:true}).click();
+      };
+      for(const [x,y] of [[10,10],[90,10],[90,90],[10,90]])await addPoint(x,y);
+      assert.match(await corners.textContent(),/4\/4/);
+      const originButton=mapping.getByRole('button',{name:'Αρχικό σημείο',exact:true});
+      await originButton.click();
+      await addPoint(0,0);await mapping.getByRole('alert').waitFor();
+      assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0);
+      await addPoint(30,30);
+      const coords=mapping.getByTestId('analysis-mapped-coordinates');
+      assert.match(await coords.textContent(),/Αρχικό: X 25% · Y 25%/);
+      await mapping.getByRole('button',{name:'Τελικό σημείο',exact:true}).click();
+      await addPoint(70,70);
+      assert.match(await coords.textContent(),/Τελικό: X 75% · Y 75%/);
+      assert.equal(await mapping.getByTestId('analysis-mapped-pitch').locator('circle').count(),3);
       await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
       assert.equal(await video.evaluate(v=>v.playbackRate),.5);
       await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
@@ -82,6 +106,12 @@ try{
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
+      assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0,'new event has no inherited calibration');
+      await list.getByRole('button',{name:/Πάσα/}).click();
+      assert.match(await mapping.getByTestId('analysis-mapped-coordinates').textContent(),/Τελικό: X 75% · Y 75%/);
+      await mapping.getByRole('button',{name:'Εκκαθάριση χάρτη',exact:true}).click();
+      assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0);
+      assert.match(await corners.textContent(),/0\/4/);
       await studio.getByRole('checkbox',{name:'Αγαπημένες',exact:true}).check();
       assert.equal(await list.getByRole('button').count(),1);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
@@ -92,7 +122,7 @@ try{
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, filters, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, filters, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}
