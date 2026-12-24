@@ -147,8 +147,11 @@ public static class AcademyInvoicePdf
     private static SKColor Color(byte red,byte green,byte blue) => new(red,green,blue);
     private static float U(float mm)=>mm*Mm;
     private static string Date(DateOnly value)=>value.ToString("dd/MM/yyyy",CultureInfo.InvariantCulture);
-    private static string Date(DateTimeOffset value)=>
-        value.ToOffset(TimeSpan.FromHours(0)).ToString("dd/MM/yyyy",CultureInfo.InvariantCulture);
+    private static string UtcDate(DateTimeOffset value)=>
+        value.UtcDateTime.ToString("dd/MM/yyyy",CultureInfo.InvariantCulture);
+    private static string CyprusPaidDate(DateTimeOffset value)=>
+        TimeZoneInfo.ConvertTime(value,TimeZoneInfo.FindSystemTimeZoneById("Asia/Nicosia"))
+            .ToString("dd/MM/yyyy",CultureInfo.InvariantCulture);
     private static string Amount(long cents)=>(cents/100m).ToString("F2",CultureInfo.InvariantCulture);
     private static string TextValue(string? value,int max=80)
     {
@@ -274,11 +277,11 @@ public static class AcademyInvoicePdf
             Txt(c,contact[i].Label,U(136),y,regular,8.5f,White,U(60));
         }
 
-        Txt(c,"INVOICE",U(20),U(60),bold,32,Ink);
+        Txt(c,full.Length>1?"INVOICE SUMMARY":"INVOICE",U(20),U(60),bold,full.Length>1?21:32,Ink,U(85));
         Rule(c,U(20),U(63),U(65),U(63),Gold,3);
         Rect(c,U(110),U(52),Width-U(130),U(30),Grey,U(2));
         var metadata=new[]{
-            ("Invoice No:",invoiceNo),("Issue Date:",Date(first.IssuedAt)),
+            ("Invoice No:",invoiceNo),("Issued (UTC):",UtcDate(first.IssuedAt)),
             ("Due Date:",Date(full.Max(x=>x.DueDate)))};
         for(int i=0;i<metadata.Length;i++)
         {
@@ -357,14 +360,33 @@ public static class AcademyInvoicePdf
         Txt(c,method,U(45),U(paymentTop+7),bold,11,Ink);
         if(paid)
         {
-            var refText=full.Length==1?first.TransactionReference:
-                invoiceNo;
-            Txt(c,"Transaction Ref: "+TextValue(refText,30).ToUpperInvariant(),
-                U(45),U(paymentTop+12),regular,9,Muted,U(60));
-            Txt(c,"Paid on: "+Date(full.Max(v=>v.PaidAt!.Value)),
-                U(45),U(paymentTop+16.5f),regular,9,Muted);
-            Txt(c,"Thank you for your payment!",Width/2+U(8),U(paymentTop+11),
-                bold,11,Ink,U(75));
+            // The invoice identifier is not a transaction reference. A combined
+            // document summarizes the latest settlement, not each receipt.
+            Txt(c,"Thank you for your payment!",Width/2+U(10),U(paymentTop+7),
+                bold,10,Ink,U(75));
+            if(full.Length>1)
+            {
+                Txt(c,"Latest settlement (Cyprus): "+CyprusPaidDate(full.Max(v=>v.PaidAt!.Value)),
+                    U(45),U(paymentTop+12),regular,9,Muted,U(139));
+                Txt(c,"See individual receipts for settlement details.",
+                    U(45),U(paymentTop+16.5f),regular,9,Muted,U(139));
+            }
+            else
+            {
+                const float referenceSize=9;
+                var reference=first.TransactionReference;
+                var fullCashReference="Receipt ref: "+reference;
+                // Only the canonical cash GUID gets full disclosure, preserving
+                // exact case. Provider references keep the existing 30-char cap.
+                if(first.PaymentMethod=="cash" && Guid.TryParseExact(reference,"D",out _) &&
+                   reference.Length==36 && Measure(fullCashReference,regular,referenceSize)<=U(139))
+                    Txt(c,fullCashReference,U(45),U(paymentTop+12),regular,referenceSize,Muted,U(139));
+                else
+                    Txt(c,"Reference excerpt: "+TextValue(reference,30),
+                        U(45),U(paymentTop+12),regular,referenceSize,Muted,U(139));
+                Txt(c,"Paid on (Cyprus): "+CyprusPaidDate(first.PaidAt!.Value),
+                    U(45),U(paymentTop+16.5f),regular,9,Muted,U(139));
+            }
         }
         else
         {
