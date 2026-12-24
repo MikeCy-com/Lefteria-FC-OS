@@ -5,7 +5,8 @@ import {loadSectionPage} from './public-sections';
 import { lookupPublicMatch } from './public-match';
 import { fanMatchEntryKind, type FanMatchEntry } from '../public/fan-match-entry';
 import { verifiedPublicSite } from '../public/verified-site';
-import {loadPublicShop} from './public-shop';
+import {loadPublicShop,loadScopedMobileShop} from './public-shop';
+import type {ShopOrganization,ShopTab} from '../public/shop';
 import {loadPublicCatalog} from './public-catalog';
 import {projectPotm} from '../public/potm';
 import type {PublicPageData,PublicArticle,PublicNews,PublicNewsScope,PublicFixture,PublicGroup,PublicTeam,PublicClub} from '../public/types';
@@ -15,11 +16,11 @@ import type {CatalogCard} from './public-catalog';
 import type {PotmView} from '../public/potm';
 
 export type MobilePublicView=
- | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;organization?:PublicPageData['organization']}
+ | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;organization?:PublicPageData['organization'];shopRetry?:{organization:ShopOrganization|null;tab:ShopTab}|null}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
  | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null; selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
- | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
+ | {kind:'shop';organization:ShopOrganization|null;catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
  | {kind:'about'|'contact';club:PublicClub|null;organization:PublicPageData['organization']}
@@ -101,9 +102,19 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
     sectionsAvailable:value.sectionsAvailable};
   }
   if(tab==='shop'){
-   if(url.searchParams.get('catalog')==='merchandise')request.searchParams.set('tab','merchandise');
-   const value=await loadPublicShop(request);
-   return value.catalogAvailable?{kind:'shop',catalog:{tab:value.tab,products:value.products,tickets:value.tickets}}:unavailable;
+   if(url.searchParams.getAll('organization_id').length>1 ||
+      owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return {...unavailable,shopRetry:null};
+   const catalogTab:ShopTab=url.searchParams.get('catalog')==='merchandise'?'merchandise':'tickets';
+   if(catalogTab==='merchandise')request.searchParams.set('tab','merchandise');
+   const missing={...unavailable,shopRetry:{organization:owner,tab:catalogTab}} as const;
+   try {
+    if(owner!==null){
+     const catalog=await loadScopedMobileShop(request,owner);
+     return catalog?{kind:'shop',organization:owner,catalog}:missing;
+    }
+    const value=await loadPublicShop(request);
+    return value.catalogAvailable?{kind:'shop',organization:null,catalog:{tab:value.tab,products:value.products,tickets:value.tickets}}:missing;
+   } catch { return missing; }
   }
   if(tab==='academy'){
    const value=await loadPublicSite(request,'lefteria_fc_academy');
