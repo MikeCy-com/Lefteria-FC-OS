@@ -1,8 +1,9 @@
 <script lang="ts">
   import {mappedPitchEvent,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {normalizedPoint,type Point} from './match-analysis.ts';
-  let {draft,enabled,mode,error,onMode,onPick,onReset}:{draft:PitchMappingDraft;enabled:boolean;mode:PitchPickMode|null;error:string;
-    onMode:(mode:PitchPickMode|null)=>void;onPick:(point:Point)=>void;onReset:()=>void}=$props();
+  import type {PitchOrientation} from './match-event-overview.ts';
+  let {draft,orientation,enabled,mode,error,onMode,onPick,onReset,onOrientation}:{draft:PitchMappingDraft;orientation?:PitchOrientation;enabled:boolean;mode:PitchPickMode|null;error:string;
+    onMode:(mode:PitchPickMode|null)=>void;onPick:(point:Point)=>void;onReset:()=>void;onOrientation:(value:PitchOrientation|null)=>void}=$props();
   let x=$state<number|undefined>(10),y=$state<number|undefined>(10);
   const mapped=$derived(mappedPitchEvent(draft));
   function submitPoint(){
@@ -10,6 +11,7 @@
     const point=normalizedPoint(x,y,100,100);if(point)onPick(point);
   }
   const percent=(n:number)=>Math.round(n*100)+'%';
+  function orient(e:Event){const value=(e.currentTarget as HTMLSelectElement).value;onOrientation(value==='reference'||value==='rotated'?value:null);}
 </script>
 <section class="pitch-mapping" aria-label="Χειροκίνητη χαρτογράφηση φάσης" data-testid="analysis-pitch-mapping">
   <h3>Χαρτογράφηση φάσης · 2D</h3>
@@ -50,14 +52,20 @@
   </svg>
   {#if mapped}
     <p data-testid="analysis-mapped-coordinates">Αρχικό: X {percent(mapped.origin.x)} · Y {percent(mapped.origin.y)}{#if mapped.target} | Τελικό: X {percent(mapped.target.x)} · Y {percent(mapped.target.y)}{/if}</p>
+    <label>Προσανατολισμός κοινού χάρτη
+      <select aria-label="Προσανατολισμός κοινού χάρτη" value={orientation??''} disabled={!enabled||!!mode} onchange={orient}>
+        <option value="">Χωρίς επιβεβαίωση</option><option value="reference">Ίδια εστία αριστερά και ίδια πλευρά πάνω</option><option value="rotated">Περιστροφή 180° σε σχέση με την αναφορά</option>
+      </select>
+    </label>
+    <p class="hint">Χρησιμοποίησε την ίδια φυσική εστία και την ίδια πλάγια γραμμή ως αναφορά σε όλες τις φάσεις. Αν η αντιστοίχιση είναι αβέβαιη, άφησε τη φάση εκτός κοινού χάρτη. Αλλαγή σημείων απαιτεί νέα επιβεβαίωση.</p>
   {:else}<p>Δεν έχει καταχωριστεί έγκυρο σημείο φάσης.</p>{/if}
 </section>
 <style>
   .pitch-mapping{display:grid;gap:10px;min-width:0;border:1px solid #86764b;border-radius:10px;padding:12px}
   h3,p{margin:0}p{font-size:.85rem;line-height:1.55}.hint{opacity:.82}
   .actions{display:flex;flex-wrap:wrap;gap:8px}.coordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.coordinates button{grid-column:1/-1}
-  label{display:grid;gap:4px;min-width:0;font-size:.8rem}button,input{font:inherit;min-height:44px;min-width:0;max-width:100%;padding:8px;border:1px solid #86764b;border-radius:7px;box-sizing:border-box;color:inherit;background:var(--lf-elevated,var(--admin-soft,#20272c))}
+  label{display:grid;gap:4px;min-width:0;font-size:.8rem}button,input,select{font:inherit;min-height:44px;min-width:0;max-width:100%;padding:8px;border:1px solid #86764b;border-radius:7px;box-sizing:border-box;color:inherit;background:var(--lf-elevated,var(--admin-soft,#20272c))}
   button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{background:#65e7db;color:#142b24;font-weight:700}
-  button:focus-visible,input:focus-visible{outline:2px solid #f6c231;outline-offset:2px}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f6c231;outline-offset:2px}
   .mapped-pitch{display:block;width:100%;max-width:100%;height:auto}
 </style>

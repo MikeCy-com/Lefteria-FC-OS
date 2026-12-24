@@ -110,6 +110,26 @@ try{
       await addPoint(70,70);
       assert.match(await coords.textContent(),/Τελικό: X 75% · Y 75%/);
       assert.equal(await mapping.getByTestId('analysis-mapped-pitch').locator('circle').count(),3);
+      await studio.getByTestId('analysis-event-map-open').click();
+      const overview=studio.getByTestId('analysis-event-overview');
+      const mapCounts=overview.getByTestId('analysis-overview-counts');
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 0 · Χωρίς προσανατολισμό 1/);
+      const orientation=mapping.getByLabel('Προσανατολισμός κοινού χάρτη',{exact:true});
+      await orientation.selectOption('reference');
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 1 \/ 1/);
+      const point=overview.getByTestId('analysis-overview-point');
+      assert.equal(await point.count(),1);
+      assert.ok(Math.abs(Number(await point.getAttribute('cx'))-170)<.001);
+      await orientation.selectOption('rotated');
+      assert.ok(Math.abs(Number(await point.getAttribute('cx'))-470)<.001);
+      await orientation.selectOption('reference');
+      await overview.getByRole('button',{name:'Πυκνότητα σημάνσεων',exact:true}).click();
+      const cells=overview.getByTestId('analysis-overview-cell');
+      assert.equal(await cells.count(),24);
+      assert.equal(await cells.evaluateAll(nodes=>nodes.reduce((sum,node)=>sum+Number(node.getAttribute('data-count')),0)),1);
+      await overview.getByRole('button',{name:'Πάσες / σουτ',exact:true}).click();
+      assert.equal(await overview.getByTestId('analysis-overview-vector').count(),1);
+      await overview.getByRole('button',{name:'Σημεία',exact:true}).click();
       // Custom bounds refer to the real selected video; they never create a file.
       await studio.getByText('Προσαρμογή αποσπάσματος',{exact:true}).click();
       const clipControls=studio.locator('.clip-controls');
@@ -136,6 +156,10 @@ try{
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 1 \/ 2 · Χωρίς θέση 1/);
+      await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 1/);
+      await studio.getByLabel('Φάση',{exact:true}).selectOption('all');
       await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
       assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),2);
       await playlist.getByRole('button',{name:'Μετακίνηση πάνω 2',exact:true}).click();
@@ -150,6 +174,8 @@ try{
       await mapping.getByRole('button',{name:'Εκκαθάριση χάρτη',exact:true}).click();
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0);
       assert.match(await corners.textContent(),/0\/4/);
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 2 · Χωρίς θέση 2/);
+      assert.equal(await overview.getByTestId('analysis-overview-point').count(),0);
       await studio.getByRole('checkbox',{name:'Αγαπημένες',exact:true}).check();
       assert.equal(await list.getByRole('button').count(),1);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
@@ -181,6 +207,11 @@ try{
       await originButton.click();await addPoint(30,30);
       await mapping.getByRole('button',{name:'Τελικό σημείο',exact:true}).click();await addPoint(70,70);
       assert.match(await coords.textContent(),/Τελικό: X 75% · Y 75%/);
+      await orientation.selectOption('reference');
+      await studio.getByTestId('analysis-event-map-open').click();
+      await overview.getByRole('button',{name:'Πάσες / σουτ',exact:true}).click();
+      assert.equal(await overview.getByTestId('analysis-overview-vector').count(),1);
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 1 \/ 1/);
       await studio.getByText('Προσαρμογή αποσπάσματος',{exact:true}).click();
       const replacementDefaultEnd=Math.min(5000,await video.evaluate(v=>Math.round(v.duration*1000)));
       const replacementShortEnd=Math.max(1,Math.floor(replacementDefaultEnd/2));
@@ -197,7 +228,7 @@ try{
       await confirmation.waitFor();
       assert.equal(await confirmation.isChecked(),false);
       assert.equal(await page.getByTestId('analysis-video-input').count(),0);
-      assert.equal(await mapping.count(),0);assert.equal(await playlist.count(),0);
+      assert.equal(await mapping.count(),0);assert.equal(await playlist.count(),0);assert.equal(await overview.count(),0);
       assert.ok(await page.evaluate(url=>window.analysisUrls.revoked.includes(url),mappedFileUrl));
       await confirmation.check();
       await page.getByTestId('analysis-video-input').setInputFiles({name:'synthetic-clean-replacement.webm',mimeType:'video/webm',buffer:bytes});
@@ -211,6 +242,19 @@ try{
       assert.match(await corners.textContent(),/0\/4/,'New event ID 1 must not inherit calibration');
       assert.equal(await coords.count(),0);
       assert.match(await studio.getByTestId('analysis-mark-count').textContent(),/^0 \//);
+      await studio.getByTestId('analysis-event-map-open').click();
+      await overview.getByRole('button',{name:'Πάσες / σουτ',exact:true}).click();
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 1/);
+      assert.equal(await overview.getByTestId('analysis-overview-vector').count(),0);
+      // Recalibrate reused ID 1: the previous orientation must not return.
+      await corners.click();
+      for(const [x,y] of [[10,10],[90,10],[90,90],[10,90]])await addPoint(x,y);
+      await originButton.click();await addPoint(30,30);
+      await mapping.getByRole('button',{name:'Τελικό σημείο',exact:true}).click();await addPoint(70,70);
+      assert.equal(await orientation.inputValue(),'');
+      assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 0 · Χωρίς προσανατολισμό 1/);
+      assert.equal(await overview.getByTestId('analysis-overview-vector').count(),0);
+
       await studio.getByText('Προσαρμογή αποσπάσματος',{exact:true}).click();
       assert.equal(Number(await clipControls.getByLabel('Αρχή αποσπάσματος (δευτ.)',{exact:true}).inputValue()),0);
       assert.equal(Number(await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).inputValue()),replacementDefaultEnd/1000,'Custom bounds must not survive the file change');
@@ -221,7 +265,7 @@ try{
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filters, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filtered orientation-confirmed event maps, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}
