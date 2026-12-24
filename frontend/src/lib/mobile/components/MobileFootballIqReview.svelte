@@ -1,11 +1,17 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileFootballIqScene from './MobileFootballIqScene.svelte';
+  import {passingReviewSummary,replayIntervalMs,type ReviewSpeed} from '../football-iq-review-summary.ts';
   import type {PassingReplay,PassingScenario} from '../football-iq-engine.ts';
   import {passingReviewMoments,reviewLaneDirection,reviewTimeText} from '../football-iq-review.ts';
   let {scenario,replay,onBack}:{scenario:PassingScenario;replay:PassingReplay;onBack:()=>void}=$props();
   const moments=$derived(passingReviewMoments(scenario,replay));
   const last=$derived(replay.frames.length-1);
   let tick=$state(0),selected=$state(-1),playing=$state(false);
+  let view=$state<'diagram'|'scene'>('diagram'),speed=$state<ReviewSpeed>(0.5);
+  const summary=$derived(passingReviewSummary(scenario,replay));
+  function switchView(next:'diagram'|'scene'){pause();view=next;}
+  function changeSpeed(event:Event){pause();const value=Number((event.currentTarget as HTMLSelectElement).value);if(value===0.25||value===0.5||value===1)speed=value;}
   let timer:ReturnType<typeof setInterval>|undefined;
   const frame=$derived(replay.frames[Math.min(tick,last)]);
   const moment=$derived(selected>=0?moments[selected]:undefined);
@@ -24,7 +30,7 @@
       if(document.visibilityState==='hidden'||tick>=end){pause();return;}
       tick++;
       if(tick>=end)pause();
-    },200);
+    },replayIntervalMs(speed));
   }
   function full(){selected=-1;seek(0);}
   onMount(()=>{
@@ -36,6 +42,22 @@
 <section class="review" data-testid="football-iq-review" aria-label="Ανάλυση προσπάθειας">
   <h3>Δες τις αποφάσεις σου</h3>
   <p>Επανάληψη της άσκησης που μόλις ολοκλήρωσες. Οι γραμμές δείχνουν τις επιλογές τη στιγμή της πάσας, όχι εγγυημένα αποτελέσματα.</p>
+  {#if summary}
+    <dl class="review-stats" aria-label="Στοιχεία εικονικής προσπάθειας" data-testid="football-iq-review-summary">
+      <div><dt>Πάσες που έφτασαν</dt><dd>{summary.received} / {summary.completed}</dd></div>
+      <div><dt>Ανακοπές</dt><dd>{summary.intercepted}</dd></div>
+      <div><dt>Ανοιχτές γραμμές</dt><dd>{summary.openLanes} / {summary.completed}</dd></div>
+    </dl>
+    <p class="note">Μόνο ολοκληρωμένες φάσεις της εικονικής προσπάθειας. Δεν είναι βαθμολογία ή μέτρηση πραγματικής τεχνικής.</p>
+  {/if}
+  <div class="transport" role="group" aria-label="Προβολή επανάληψης">
+    <button type="button" aria-pressed={view==='diagram'} onclick={()=>switchView('diagram')}>Τακτικό διάγραμμα</button>
+    <button type="button" aria-pressed={view==='scene'} data-testid="football-iq-review-scene-open" onclick={()=>switchView('scene')}>3D θέσεις</button>
+  </div>
+  {#if view==='scene'}
+    <p>Δες τις θέσεις σε κάθε καταγεγραμμένο καρέ. Η 3D προβολή είναι αναπαράσταση θέσεων, όχι βίντεο της πραγματικής τεχνικής.</p>
+    <MobileFootballIqScene {scenario} {frame} interactive={false} reviewMode={true}/>
+  {:else}
   <div class="pitch">
     <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">
       <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
@@ -67,7 +89,9 @@
         style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>
     </svg>
   </div>
+  {/if}
   <div class="transport">
+    <label>Ταχύτητα <select value={speed} onchange={changeSpeed} aria-label="Ταχύτητα επανάληψης" data-testid="football-iq-review-speed"><option value={0.25}>0.25×</option><option value={0.5}>0.5×</option><option value={1}>1×</option></select></label>
     <button type="button" onclick={play} disabled={last===0}>{playing?'Παύση':'Αναπαραγωγή'}</button>
     <button type="button" onclick={()=>seek(tick-1)} disabled={tick===0} aria-label="Προηγούμενο καρέ">←</button>
     <button type="button" onclick={()=>seek(tick+1)} disabled={tick===last} aria-label="Επόμενο καρέ">→</button>
@@ -111,7 +135,7 @@
   <button type="button" onclick={()=>{pause();onBack();}}>Πίσω στο αποτέλεσμα</button>
 </section>
 <style>
-  .review{min-width:0;max-width:100%}h3,h4{margin:12px 0 6px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  .review{min-width:0;max-width:100%}.review-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.review-stats div{padding:10px;border:1px solid var(--lf-brand-edge);border-radius:8px;min-width:0}.review-stats dt{font-size:12px;color:var(--lf-muted)}.review-stats dd{margin:5px 0 0;font-size:20px;font-weight:700}select{font:inherit;min-height:44px;background:var(--lf-elevated);color:inherit;border:1px solid #768078;border-radius:8px;padding:6px}h3,h4{margin:12px 0 6px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
   .dot{transition:transform 150ms linear}.transport,.moments{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:var(--lf-elevated);color:inherit;padding:8px;cursor:pointer}

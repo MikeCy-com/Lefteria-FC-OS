@@ -4,10 +4,10 @@
   import type {FootballCamera,FootballScene,FootballPick,FootballViewBasis} from '../football-iq-scene-types.ts';
   import {parseFootballGraphicsQuality,readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../../football/graphics-quality.ts';
 
-  let {scenario,frame,paused=false,interactive=false,selectedTarget=null,controls,
+  let {scenario,frame,paused=false,interactive=false,reviewMode=false,selectedTarget=null,controls,
     onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{},onKeyUp=()=>{},onFocusLeave=()=>{},
     onCameraChange=()=>{},onViewBasis=()=>{}}:{
-    scenario:PassingScenario;frame:PassingFrame;paused?:boolean;interactive?:boolean;
+    scenario:PassingScenario;frame:PassingFrame;paused?:boolean;interactive?:boolean;reviewMode?:boolean;
     selectedTarget?:number|null;controls?:Snippet;
     onPick?:(pick:FootballPick)=>void;onFallback?:()=>void;onKeyDown?:(event:KeyboardEvent)=>void;
     onKeyUp?:(event:KeyboardEvent)=>void;onFocusLeave?:()=>void;onCameraChange?:()=>void;
@@ -51,7 +51,7 @@
       event.currentTarget instanceof HTMLElement&&event.currentTarget.contains(target))return;
     onFocusLeave();
   }
-  function pick(value:FootballPick){if(alive&&interactive&&!paused)onPick(value);}
+  function pick(value:FootballPick){if(alive&&interactive&&!reviewMode&&!paused)onPick(value);}
   function fallbackPoint(svg:SVGSVGElement,x:number,y:number){
     const matrix=svg.getScreenCTM();
     if(!matrix)return null;
@@ -102,7 +102,7 @@
   $effect(()=>{
     const current=frame,held=paused,enabled=interactive,mode=camera,quality=graphicsQuality,ready=renderState,target=selectedTarget;
     if(ready!=='ready'||!scene)return;
-    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);scene.setSelectedTarget(target);scene.setQuality(quality);
+    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled&&!reviewMode);scene.setCamera(mode);scene.setSelectedTarget(target);scene.setQuality(quality);
   });
   onMount(()=>{
     alive=true;
@@ -125,7 +125,7 @@
 
 <div class="scene-shell" data-testid="football-iq-scene" data-renderer={renderState} data-camera={camera}>
   <div class="view-bar">
-    <span class="scene-label"><span class="live-dot" aria-hidden="true"></span>{renderState==='fallback'?'ΤΑΚΤΙΚΗ ΠΡΟΒΟΛΗ':'FOOTBALL IQ · 3D'}</span>
+    <span class="scene-label"><span class="live-dot" aria-hidden="true"></span>{reviewMode?'FOOTBALL IQ · ΕΠΑΝΑΛΗΨΗ':renderState==='fallback'?'ΤΑΚΤΙΚΗ ΠΡΟΒΟΛΗ':'FOOTBALL IQ · 3D'}</span>
     <div class="cameras" role="group" aria-label="Επιλογή κάμερας">
       {#each cameraChoices as choice}
         <button type="button" aria-label={choice.label} aria-pressed={camera===choice.id} disabled={renderState==='fallback'&&choice.id!=='tactical'}
@@ -142,7 +142,7 @@
     </label>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
-  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
+  <div class="surface" class:paused role="application" aria-label={reviewMode?'Τρισδιάστατη επανάληψη θέσεων Football IQ. Χρησιμοποίησε τα κουμπιά χρόνου για αλλαγή καρέ.':'Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια.'} aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} onpointerdown={focusMouseField} data-testid="football-iq-field">
     {#if renderState==='fallback'}
       <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerdown={beginFallbackGesture} onpointermove={trackFallbackGesture}
         onpointerup={fallbackPick} onpointercancel={cancelFallbackGesture} onlostpointercapture={cancelFallbackGesture}>
@@ -175,9 +175,9 @@
     {#if renderState==='loading'}<div class="scene-loading" role="status"><span class="loading-mark" aria-hidden="true">LF</span><strong>Ετοιμάζουμε το γήπεδο…</strong><span>Μπες στην άσκηση. Δες τον χώρο.</span></div>{/if}
     {#if renderState!=='loading'&&controls}{@render controls()}{/if}
     {#if paused}<div class="pause-overlay" aria-hidden="true"><span>Ⅱ</span><strong>Σε παύση</strong></div>{/if}
-    {#if renderState==='ready'&&!paused}<span class="pitch-hint" aria-hidden="true">{camera==='tactical'||camera==='broadcast'?'Πάτησε χώρο ή συμπαίκτη':'Σύρε το γήπεδο για να κοιτάξεις'}</span>{/if}
+    {#if renderState==='ready'&&!paused&&!reviewMode}<span class="pitch-hint" aria-hidden="true">{camera==='tactical'||camera==='broadcast'?'Πάτησε χώρο ή συμπαίκτη':'Σύρε το γήπεδο για να κοιτάξεις'}</span>{/if}
   </div>
-  {#if renderState==='fallback'}<p class="fallback-note" role="status">Η 3D προβολή δεν είναι διαθέσιμη σε αυτή τη συσκευή. Συνέχισε την ίδια άσκηση στην τακτική προβολή.</p>{/if}
+  {#if renderState==='fallback'}<p class="fallback-note" role="status">Η 3D προβολή δεν είναι διαθέσιμη σε αυτή τη συσκευή. {reviewMode?'Χρησιμοποίησε το τακτικό διάγραμμα.':'Συνέχισε την ίδια άσκηση στην τακτική προβολή.'}</p>{/if}
 </div>
 
 <style>
