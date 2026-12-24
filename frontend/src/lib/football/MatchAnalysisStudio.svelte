@@ -123,7 +123,7 @@
     <div class="tools">
       <button type="button" disabled={duration===null} onclick={()=>paused?void play():video?.pause()}>{paused?'Αναπαραγωγή':'Παύση'}</button>
       <span data-testid="analysis-time">{clockText(time)} / {duration===null?'—':clockText(duration)}</span>
-      <label>Ταχύτητα <select value={speed} onchange={setSpeed}><option value={.25}>0.25×</option><option value={.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
+      <label>Ταχύτητα <select aria-label="Ταχύτητα" value={speed} onchange={setSpeed}><option value={.25}>0.25×</option><option value={.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
       <button type="button" onclick={reset}>Αφαίρεση βίντεο</button>
     </div>
     {#if duration!==null}
@@ -133,8 +133,8 @@
         <p class="hint">Τα πλήκτρα 1–8 λειτουργούν όταν είναι επιλεγμένο ένα κουμπί σήμανσης. Οι χρόνοι αναφέρονται στο αρχείο, όχι στο επίσημο χρονόμετρο αγώνα.</p>
       </fieldset>
       <div class="tools">
-        <label>Φάση <select bind:value={kindFilter}><option value="all">Όλες</option>{#each eventKinds as item}<option value={item}>{eventLabels[item]}</option>{/each}</select></label>
-        <label>Αξιολόγηση <select bind:value={qualityFilter}><option value="all">Όλες</option><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
+        <label>Φάση <select aria-label="Φάση" bind:value={kindFilter}><option value="all">Όλες</option>{#each eventKinds as item}<option value={item}>{eventLabels[item]}</option>{/each}</select></label>
+        <label>Αξιολόγηση <select aria-label="Αξιολόγηση" bind:value={qualityFilter}><option value="all">Όλες</option><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
         <label class="confirm"><input type="checkbox" bind:checked={favorites}/> Αγαπημένες</label>
       </div>
       <p class="hint">{visible.length} / {events.length} σημάνσεις · Προσωρινές καταγραφές αναλυτή</p>
@@ -148,9 +148,9 @@
           <div class="tools"><button type="button" onclick={()=>jump(selected!.id)}>Πάγωμα φάσης</button><button type="button" onclick={()=>void playClip()}>Προβολή ±5″</button>
             <button type="button" aria-pressed={selected.favorite} onclick={()=>edit({favorite:!selected?.favorite})}>★ Αγαπημένη</button><button type="button" onclick={remove}>Διαγραφή</button></div>
           <label>Σημείωση (χωρίς προσωπικά στοιχεία)<textarea maxlength="300" rows="2" value={selected.note} oninput={e=>edit({note:e.currentTarget.value})}></textarea></label>
-          <label>Χαρακτηρισμός <select value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
+          <label>Χαρακτηρισμός <select aria-label="Χαρακτηρισμός" value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
           <h3>Σχεδίαση στο παγωμένο καρέ</h3>
-          <div class="tools"><label>Στοιχείο <select bind:value={markKind}>{#each markKinds as k}<option value={k}>{markLabels[k]}</option>{/each}</select></label>
+          <div class="tools"><label>Στοιχείο <select aria-label="Στοιχείο" bind:value={markKind}>{#each markKinds as k}<option value={k}>{markLabels[k]}</option>{/each}</select></label>
             <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} aria-pressed={drawing} onclick={()=>{drawing=!drawing;first=null;}}>{drawing?'Ακύρωση σχεδίασης':'Σχεδίασε δύο σημεία'}</button>
             <button type="button" disabled={!selected.marks.length} onclick={()=>edit({marks:selected?.marks.slice(0,-1)??[]})}>Αναίρεση σχεδίου</button></div>
           {#if drawing}<p class="hint">{first?'Επίλεξε το δεύτερο σημείο.':'Επίλεξε το πρώτο σημείο στο βίντεο.'}</p>{/if}
