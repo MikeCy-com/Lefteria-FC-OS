@@ -36,9 +36,12 @@
       limit+=8;
   }
   let pending: AbortController | null = null;
+  let pendingKey:string|null=null;
+  let pageSuspended=false;
   const filters = Object.entries(FAN_PUBLICATION_LABELS) as [FanPublicationKind,string][];
   const filter = $derived(filters.find(([kind]) => kind === page.url.searchParams.get('channel'))?.[0] ?? null);
   const selectedKey = $derived(page.url.searchParams.get('publication'));
+  const sponsorKey=$derived(isSponsorKey(selectedKey));
   let loadedKey=$state<string|null>(null);
   const selected = $derived(!loading&&!failed&&loadedKey===selectedKey?
     feed?.items.find(item => publicationKey(item) === selectedKey):undefined);
@@ -62,11 +65,29 @@
   }
   const ownerName = (item: FanPublication) => item.owner === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία';
 
+  function isSponsorKey(key:string|null) {
+    return !!key&&/^sponsor:(?:lefteria_fc|lefteria_fc_academy):.+$/.test(key);
+  }
+  function invalidateSponsor() {
+    if(!isSponsorKey(selectedKey))return;
+    pending?.abort();pending=null;pendingKey=null;
+    loadedKey=null;loading=true;failed=false;
+  }
+  function resumeSponsor() {
+    if(!isSponsorKey(selectedKey)||pageSuspended||document.visibilityState!=='visible'||navigator.onLine===false)return;
+    if(pending&&pendingKey===selectedKey)return;
+    void loadFeed();
+  }
   async function loadFeed() {
     pending?.abort();
-    const request = new AbortController();
     const requestedKey=selectedKey;
-    pending = request;
+    if(isSponsorKey(requestedKey)&&(pageSuspended||document.visibilityState!=='visible'||navigator.onLine===false)){
+      invalidateSponsor();
+      if(navigator.onLine===false){loading=false;failed=true;}
+      return;
+    }
+    const request = new AbortController();
+    pending = request;pendingKey=requestedKey;
     loading = true;
     failed = false;
     try {
@@ -79,7 +100,10 @@
     } catch {
       if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) failed=true;
     } finally {
-      if (!request.signal.aborted&&pending===request&&requestedKey===selectedKey) loading=false;
+      if (pending===request){
+        pending=null;pendingKey=null;
+        if(!request.signal.aborted&&requestedKey===selectedKey)loading=false;
+      }
     }
   }
   // A new exact publication key always gets its own fresh public read.
@@ -92,7 +116,19 @@
     void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     now=Date.now();
     const timer=setInterval(()=>now=Date.now(),30000);
-    return () => {active=false;clearInterval(timer);pending?.abort();};
+    const visibility=()=>{if(document.visibilityState==='visible')resumeSponsor();else invalidateSponsor();};
+    const pagehide=()=>{pageSuspended=true;invalidateSponsor();};
+    const pageshow=(event:PageTransitionEvent)=>{const resumed=pageSuspended||event.persisted;pageSuspended=false;if(resumed)resumeSponsor();};
+    const offline=()=>{if(isSponsorKey(selectedKey)){invalidateSponsor();loading=false;failed=true;}};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);
+    window.addEventListener('online',resumeSponsor);window.addEventListener('offline',offline);
+    return () => {
+      active=false;clearInterval(timer);pending?.abort();
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);
+      window.removeEventListener('online',resumeSponsor);window.removeEventListener('offline',offline);
+    };
   });
 </script>
 
@@ -123,13 +159,14 @@
           <button type="button" class="action" onclick={()=>void loadFeed()} data-testid="fan-product-refresh">Ανανέωση στοιχείων</button>
           <a class="action" href={publicAppHref('shop',{catalog:'merchandise',organization_id:selected.owner})}>Επίσημο κατάστημα <MobileIcon name="arrow" size={17}/></a>
         {/if}
+        {#if selected.kind==='sponsor'}<button type="button" class="action" onclick={()=>void loadFeed()} data-testid="fan-sponsor-refresh">Ανανέωση στοιχείων</button>{/if}
         {#if selected.website}<div class="sponsor-website" data-testid="fan-sponsor-website-in-app"><strong>Ιστότοπος χορηγού</strong><span>{sponsorWebsiteLabel(selected.website)}</span><small>Οι εξωτερικοί ιστότοποι δεν ανοίγουν μέσα από την εφαρμογή.</small></div>{/if}
       </article>
     {:else}
       <h1 id={headingId}>Δημοσίευση</h1>
       {#if loading||(!failed&&loadedKey!==selectedKey)}<p role="status">Φόρτωση δημοσίευσης…</p>
       {:else if failed || feed?.partial}<p role="status">Η δημοσίευση δεν είναι διαθέσιμη αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
-      {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{/if}
+      {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{#if sponsorKey}<button type="button" class="action" onclick={()=>void loadFeed()} data-testid="fan-sponsor-refresh">Ανανέωση στοιχείων</button>{/if}{/if}
     {/if}
   {:else}
     {#if !guest}
