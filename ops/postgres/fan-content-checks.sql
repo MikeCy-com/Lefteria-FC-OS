@@ -367,8 +367,8 @@ BEGIN
 
   -- A claim outside the bounded correlation window cannot create evidence.
   late_post:=gen_random_uuid();
-  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'write',late_post,0,'Synthetic expired correlation fixture',NULL,NULL,NULL,NULL,NULL,NULL);
-  PERFORM club.fan_social_posts(sa,1,a,pa,'fan',expires,'publication',late_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sb,1,b,pb,'fan',expires,'write',late_post,0,'Synthetic expired correlation fixture',NULL,NULL,NULL,NULL,NULL,NULL);
+  PERFORM club.fan_social_posts(sb,1,b,pb,'fan',expires,'publication',late_post,1,NULL,'public',NULL,NULL,NULL,NULL,NULL);
   late_claim:=club.claim_fan_content_check();
   IF late_claim->>'post_id' IS DISTINCT FROM late_post::text THEN RAISE EXCEPTION 'expired fixture claim mismatch'; END IF;
   late_job:=(late_claim->>'job_id')::uuid;late_lease:=(late_claim->>'lease')::uuid;
@@ -389,7 +389,7 @@ BEGIN
   PERFORM club.fan_content_policy(token,'write',policy_version+2,ARRAY['synthetic rule'],ARRAY['sexual/minors']);
   status:=club.finish_fan_content_check(late_job,(new_claim->>'lease')::uuid,'flagged',ARRAY['sexual/minors'],ARRAY['text'],NULL,
     '{"profile":"fan-content-v1","audio":"not_applicable"}');
-  IF status<>'unavailable' OR club.fan_social_visible(b,late_post)
+  IF status<>'unavailable' OR club.fan_social_visible(a,late_post)
     THEN RAISE EXCEPTION 'policy change cleared mandatory signal'; END IF;
 END $checks$;
 ROLLBACK;
