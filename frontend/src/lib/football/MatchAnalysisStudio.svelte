@@ -279,7 +279,7 @@
       <button type="button" onclick={reset}>Αφαίρεση βίντεο</button>
     </div>
     {#if duration!==null}
-      <label>Χρόνος βίντεο <input type="range" min="0" max={duration} step="1" value={time} oninput={e=>seek(Number(e.currentTarget.value))}/></label>
+      <label>Χρόνος βίντεο <input type="range" aria-label="Χρόνος βίντεο" min="0" max={duration} step="1" value={time} oninput={e=>seek(Number(e.currentTarget.value))}/></label>
       <fieldset><legend>Σήμανση φάσεων · 1–8</legend>
         <div class="tags">{#each eventKinds as item,i}<button type="button" disabled={events.length>=maximumEvents} onclick={()=>tag(item)} onkeydown={keys}><small>{i+1}</small> {eventLabels[item]}</button>{/each}</div>
         <p class="hint">Τα πλήκτρα 1–8 λειτουργούν όταν είναι επιλεγμένο ένα κουμπί σήμανσης. Οι χρόνοι αναφέρονται στο αρχείο, όχι στο επίσημο χρονόμετρο αγώνα.</p>

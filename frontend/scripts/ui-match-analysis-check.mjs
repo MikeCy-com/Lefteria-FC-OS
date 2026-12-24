@@ -138,6 +138,55 @@ try{
       await studio.getByRole('button',{name:'Προβολή αποσπάσματος',exact:true}).click();
       await page.waitForFunction(end=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.paused&&Math.abs(v.currentTime-end/1000)<.1;},shortEnd);
       await clipControls.getByRole('button',{name:'Επαναφορά ±5″',exact:true}).click();
+      // Manually author two image-space keyframes on the real source video.
+      // No automatic detector or football tracking fixture is substituted.
+      const endMs=Math.min(3000,Math.floor(actualDuration/2)),midMs=Math.floor(endMs/2);
+      assert.ok(midMs>0&&endMs<actualDuration,'synthetic clip has distinct keyframe times');
+      const seekTo=async ms=>{
+        await studio.getByRole('slider',{name:'Χρόνος βίντεο',exact:true}).evaluate((node,value)=>{
+          node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));
+        },ms);
+        await page.waitForFunction(value=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.paused&&!v.seeking&&Math.abs(v.currentTime-value/1000)<.002;},ms);
+      };
+      await seekTo(0);
+      await studio.getByTestId('analysis-timed-open').click();
+      const timed=studio.getByTestId('analysis-timed-editor');
+      const timedStart=timed.getByRole('button',{name:'Ορισμός αρχικού καρέ',exact:true});
+      const timedEnd=timed.getByRole('button',{name:'Ορισμός τελικού καρέ',exact:true});
+      const captureCoordinates=async values=>{
+        for(const [index,name] of ['X1','Y1','X2','Y2'].entries()){
+          await timed.getByLabel('Κίνηση '+name+' (%)',{exact:true}).fill(String(values[index]));
+        }
+        await timed.getByRole('button',{name:'Καταχώριση κινούμενου καρέ',exact:true}).click();
+      };
+      await timedStart.click();await captureCoordinates([10,20,30,20]);
+      await timed.getByTestId('analysis-timed-start').waitFor();
+      assert.equal(await timedEnd.isDisabled(),true,'end cannot precede or equal start');
+      await seekTo(endMs);await timedEnd.click();await captureCoordinates([50,60,70,60]);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1);
+      const moving=studio.getByTestId('analysis-timed-mark');
+      await seekTo(midMs);
+      await page.waitForFunction(expected=>{
+        const line=document.querySelector('[data-testid="analysis-timed-mark"] line');
+        return !!line&&Math.abs(Number(line.getAttribute('x1'))-expected)<1;
+      },100+400*midMs/endMs);
+      await seekTo(Math.floor((endMs+actualDuration)/2));
+      await moving.waitFor({state:'detached'});
+      await seekTo(0);await moving.waitFor();
+      assert.ok(Math.abs(Number(await moving.locator('line').getAttribute('x1'))-100)<.001);
+      // Verify an actual playing video advances the overlay, not just seeking.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
+      await page.waitForFunction(end=>{
+        const v=document.querySelector('[data-testid="analysis-video"]'),line=document.querySelector('[data-testid="analysis-timed-mark"] line');
+        return !!v&&!v.paused&&v.currentTime>0&&v.currentTime<end/1000&&!!line&&Number(line.getAttribute('x1'))>100&&Number(line.getAttribute('x1'))<500;
+      },endMs);
+      await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill(String(midMs/1000));
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      await clipControls.getByRole('alert').filter({hasText:'Τα νέα όρια αποκλείουν κινούμενη σήμανση'}).waitFor();
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1,'invalid clip edit preserves authored track');
+      await clipControls.getByRole('button',{name:'Επαναφορά ±5″',exact:true}).click();
       await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
       assert.equal(await video.evaluate(v=>v.playbackRate),.5);
       await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
@@ -145,6 +194,8 @@ try{
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),0,'new event has no inherited animation');
+      assert.equal(await moving.count(),0);
       assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 1 \/ 2 · Χωρίς θέση 1/);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
       assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 1/);
@@ -160,6 +211,10 @@ try{
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0,'new event has no inherited calibration');
       await list.getByRole('button',{name:/Πάσα/}).click();
       assert.match(await mapping.getByTestId('analysis-mapped-coordinates').textContent(),/Τελικό: X 75% · Y 75%/);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1,'original event retains its authored annotation');
+      await timed.getByRole('button',{name:'Αφαίρεση κίνησης 1',exact:true}).click();
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),0);
+      assert.equal(await moving.count(),0);
       await mapping.getByRole('button',{name:'Εκκαθάριση χάρτη',exact:true}).click();
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0);
       assert.match(await corners.textContent(),/0\/4/);
@@ -179,7 +234,7 @@ try{
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filtered orientation-confirmed event maps, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filtered orientation-confirmed event maps, manual animated annotations, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}
