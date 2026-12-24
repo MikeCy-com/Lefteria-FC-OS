@@ -99,6 +99,25 @@ try{
       await addPoint(70,70);
       assert.match(await coords.textContent(),/Τελικό: X 75% · Y 75%/);
       assert.equal(await mapping.getByTestId('analysis-mapped-pitch').locator('circle').count(),3);
+      // Custom bounds refer to the real selected video; they never create a file.
+      await studio.getByText('Προσαρμογή αποσπάσματος',{exact:true}).click();
+      const clipControls=studio.locator('.clip-controls');
+      const actualDuration=await video.evaluate(v=>Math.round(v.duration*1000));
+      const shortEnd=Math.max(1,Math.floor(actualDuration/2));
+      await clipControls.getByLabel('Αρχή αποσπάσματος (δευτ.)',{exact:true}).fill('0');
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill('0');
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      await clipControls.getByRole('alert').waitFor();
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill(String(shortEnd/1000));
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      assert.equal(await clipControls.getByRole('alert').count(),0);
+      await studio.getByRole('button',{name:'Προβολή αποσπάσματος',exact:true}).waitFor();
+      await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
+      const playlist=studio.getByTestId('analysis-playlist');
+      assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),1);
+      await studio.getByRole('button',{name:'Προβολή αποσπάσματος',exact:true}).click();
+      await page.waitForFunction(end=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.paused&&Math.abs(v.currentTime-end/1000)<.1;},shortEnd);
+      await clipControls.getByRole('button',{name:'Επαναφορά ±5″',exact:true}).click();
       await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
       assert.equal(await video.evaluate(v=>v.playbackRate),.5);
       await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
@@ -106,6 +125,14 @@ try{
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
+      await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
+      assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),2);
+      await playlist.getByRole('button',{name:'Μετακίνηση πάνω 2',exact:true}).click();
+      assert.deepEqual(await playlist.getByTestId('analysis-playlist-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-event-id'))),['2','1']);
+      await playlist.getByRole('button',{name:'Αφαίρεση από τη λίστα 1',exact:true}).click();
+      assert.deepEqual(await playlist.getByTestId('analysis-playlist-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-event-id'))),['1']);
+      await studio.getByText('Σύνοψη σημάνσεων',{exact:true}).click();
+      assert.match(await studio.getByTestId('analysis-tag-summary').textContent(),/Σύνολο 2 · Θετικές 1/);
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0,'new event has no inherited calibration');
       await list.getByRole('button',{name:/Πάσα/}).click();
       assert.match(await mapping.getByTestId('analysis-mapped-coordinates').textContent(),/Τελικό: X 75% · Y 75%/);
@@ -116,13 +143,18 @@ try{
       assert.equal(await list.getByRole('button').count(),1);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
       assert.equal(await list.getByRole('button').count(),0);
+      await list.getByRole('button',{name:/Πάσα/}).count(); // filtered shot view intentionally has no rows
+      await studio.getByLabel('Φάση',{exact:true}).selectOption('all');
+      await list.getByRole('button',{name:/Πάσα/}).click();
+      await studio.getByRole('button',{name:'Διαγραφή',exact:true}).click();
+      assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),0,'deleting a tag removes its presentation reference');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'analysis fits viewport');
       await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
       await studio.waitFor({state:'detached'});
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, filters, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filters, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}

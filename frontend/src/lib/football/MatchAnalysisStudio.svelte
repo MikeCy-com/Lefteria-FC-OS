@@ -3,12 +3,14 @@
   import MatchPitchMapping from './MatchPitchMapping.svelte';
   import {emptyPitchMapping,applyPitchPick,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {eventKinds,eventLabels,markKinds,maximumEvents,maximumMarks,validVideoFile,durationMs,videoTimeMs,createEvent,
-    clipWindow,clockText,normalizedPoint,createMark,filterEvents,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
+    eventClipRange,validateClipRange,maximumClipMs,playlistEvents,movePlaylistEntry,summarizeTags,clockText,normalizedPoint,createMark,filterEvents,type ClipRange,type EventKind,type Quality,type AnalysisEvent,type Point,type MarkKind} from './match-analysis.ts';
   let {onClose}:{onClose:()=>void}=$props();
   let video:HTMLVideoElement|undefined=$state();
   let url=$state(''),approved=$state(false),duration=$state<number|null>(null),time=$state(0),aspect=$state(16/9);
   let paused=$state(true),error=$state(''),speed=$state(1),nextId=1,clipEnd:number|null=null;
   let events=$state<AnalysisEvent[]>([]),selectedId=$state<number|null>(null);
+  let clipRanges=$state<Record<number,ClipRange>>({}),playlistIds=$state<number[]>([]);
+  let clipStartSec=$state<number|undefined>(),clipEndSec=$state<number|undefined>(),clipError=$state('');
   let kindFilter=$state<EventKind|'all'>('all'),qualityFilter=$state<Quality|'all'>('all'),favorites=$state(false);
   let drawing=$state(false),markKind=$state<MarkKind>('arrow'),first=$state<Point|null>(null);
   let seeking=$state(false),mappingOpen=$state(false),pitchMode=$state<PitchPickMode|null>(null);
@@ -18,12 +20,18 @@
   const markLabels:Record<MarkKind,string>={arrow:'Βέλος',line:'Γραμμή',circle:'Κύκλος / έλλειψη',zone:'Ζώνη'};
   const selected=$derived(events.find(e=>e.id===selectedId));
   const visible=$derived(filterEvents(events,kindFilter,qualityFilter,favorites));
+  const selectedClip=$derived(selected&&duration!==null?eventClipRange(selected,duration,clipRanges[selected.id]):null);
+  const playlist=$derived(playlistEvents(events,playlistIds));
+  const playlistIndex=$derived(playlist.findIndex(event=>event.id===selectedId));
+  const summary=$derived(summarizeTags(events));
+  $effect(()=>{clipStartSec=selectedClip?selectedClip.startMs/1000:undefined;clipEndSec=selectedClip?selectedClip.endMs/1000:undefined;clipError='';});
   const frameSelected=$derived(paused&&!!selected&&Math.abs(selected.timeMs-time)<=100);
   const mappingReady=$derived(paused&&!seeking&&!!selected&&Math.abs(selected.timeMs-time)<=2);
   const pitchDraft=$derived(selectedId===null?emptyPitchMapping():pitchDrafts[selectedId]??emptyPitchMapping());
   function reset(){
     video?.pause();if(url)URL.revokeObjectURL(url);
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
+    clipRanges={};playlistIds=[];clipStartSec=undefined;clipEndSec=undefined;clipError='';
     drawing=false;first=null;clipEnd=null;speed=1;aspect=16/9;error='';
     seeking=false;mappingOpen=false;pitchMode=null;pitchDrafts={};mappingError='';
     kindFilter='all';qualityFilter='all';favorites=false;markKind='arrow';
@@ -55,7 +63,8 @@
     if(!video||duration===null)return;
     const ms=videoTimeMs(video.currentTime,duration);if(ms===null)return;
     time=ms;paused=video.paused;seeking=video.seeking;
-    if(clipEnd!==null&&time>=clipEnd){video.pause();clipEnd=null;}
+    if(clipEnd!==null&&time>=clipEnd){const end=clipEnd;clipEnd=null;video.pause();paused=true;
+      if(time>end){video.currentTime=end/1000;time=end;seeking=video.seeking;}}
     if(!paused||!selected||Math.abs(selected.timeMs-time)>100){drawing=false;first=null;}
     if(!paused||seeking||!selected||Math.abs(selected.timeMs-time)>2)pitchMode=null;
   }
@@ -73,12 +82,38 @@
   function edit(patch:Partial<Pick<AnalysisEvent,'note'|'quality'|'favorite'|'marks'>>){
     if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
   }
-  function remove(){if(!selected)return;const id=selected.id;events=events.filter(row=>row.id!==id);
-    const next={...pitchDrafts};delete next[id];pitchDrafts=next;selectedId=null;drawing=false;first=null;clipEnd=null;pitchMode=null;mappingError='';}
-  async function play(){if(!video)return;try{await video.play();}catch{error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}
-  async function playClip(){
-    if(!video||duration===null||!selected)return;
-    const clip=clipWindow(selected,duration);if(!clip)return;seek(clip.startMs);clipEnd=clip.endMs;await play();
+  function remove(){if(!selected)return;const id=selected.id;video?.pause();events=events.filter(row=>row.id!==id);
+    const next={...pitchDrafts};delete next[id];pitchDrafts=next;
+    const ranges={...clipRanges};delete ranges[id];clipRanges=ranges;playlistIds=playlistIds.filter(value=>value!==id);
+    selectedId=null;drawing=false;first=null;clipEnd=null;pitchMode=null;mappingError='';}
+  async function play(){const node=video;if(!node)return;try{await node.play();}catch{if(video===node&&url){clipEnd=null;error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}}
+  async function playEvent(id:number){
+    const event=events.find(row=>row.id===id);
+    if(!video||duration===null||!event)return;
+    const clip=eventClipRange(event,duration,clipRanges[id]);if(!clip)return;
+    selectedId=id;seek(clip.startMs);clipEnd=clip.endMs;await play();
+  }
+  async function playClip(){if(selectedId!==null)await playEvent(selectedId);}
+  function applyClipRange(){
+    if(!selected||duration===null||!paused)return;
+    const start=clipStartSec,end=clipEndSec;
+    const range=typeof start==='number'&&typeof end==='number'&&Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>=0
+      ?validateClipRange(selected,duration,Math.round(start*1000),Math.round(end*1000)):null;
+    if(!range){clipError='Το απόσπασμα πρέπει να περιλαμβάνει τη σήμανση, να βρίσκεται μέσα στο βίντεο και να έχει διάρκεια έως 120″.';return;}
+    clipEnd=null;clipRanges={...clipRanges,[selected.id]:range};clipError='';
+  }
+  function defaultClip(){
+    if(!selected||!paused||duration===null)return;
+    clipEnd=null;const next={...clipRanges};delete next[selected.id];clipRanges=next;
+    const range=eventClipRange(selected,duration);clipStartSec=range?range.startMs/1000:undefined;clipEndSec=range?range.endMs/1000:undefined;clipError='';
+  }
+  function togglePlaylist(id:number){
+    if(!events.some(event=>event.id===id))return;
+    playlistIds=playlistIds.includes(id)?playlistIds.filter(value=>value!==id):[...playlistIds,id];
+  }
+  function stepPlaylist(direction:-1|1){
+    const index=playlistIndex<0?(direction===1?0:-1):playlistIndex+direction;
+    const event=playlist[index];if(event)void playEvent(event.id);
   }
   function setSpeed(e:Event){const v=Number((e.currentTarget as HTMLSelectElement).value);if(v!==.25&&v!==.5&&v!==1&&v!==2)return;speed=v;if(video)video.playbackRate=v;}
   function addMark(from:Point,to:Point){
@@ -129,7 +164,7 @@
     <div class="video-frame" style:aspect-ratio={aspect}>
       <!-- svelte-ignore a11y_media_has_caption (Local analyst-selected media; no captions are generated.) -->
       <video bind:this={video} src={url} playsinline preload="metadata" onloadedmetadata={metadata}
-        ontimeupdate={sync} onseeking={sync} onseeked={sync} onplay={sync} onpause={sync} onerror={failed} data-testid="analysis-video"></video>
+        ontimeupdate={sync} onseeking={sync} onseeked={sync} onplay={sync} onpause={sync} onended={sync} onerror={failed} data-testid="analysis-video"></video>
       {#if frameSelected&&selected}
         <svg class="marks" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
           {#each selected.marks as mark}
@@ -175,13 +210,54 @@
         {#each visible as event (event.id)}<button type="button" aria-pressed={selectedId===event.id} onclick={()=>jump(event.id)}>{clockText(event.timeMs)} · {eventLabels[event.kind]}{event.favorite?' ★':''}</button>
         {:else}<p>Δεν υπάρχουν σημάνσεις για τα φίλτρα.</p>{/each}
       </div>
+      {#if events.length}
+        <details class="review-summary"><summary>Σύνοψη σημάνσεων</summary>
+          <p class="hint">Μετρήσεις χειροκίνητων σημάνσεων, όχι επίσημα στατιστικά αγώνα ή αξιολόγηση παικτών.</p>
+          <p data-testid="analysis-tag-summary">Σύνολο {summary.total} · Θετικές {summary.positive} · Για συζήτηση {summary.review} · Αγαπημένες {summary.favorites}</p>
+          <div class="summary-grid">{#each eventKinds as kind}<span>{eventLabels[kind]} <strong>{summary.byKind[kind]}</strong></span>{/each}</div>
+        </details>
+      {/if}
+      <section class="presentation" aria-label="Λίστα παρουσίασης" data-testid="analysis-playlist">
+        <h3>Λίστα παρουσίασης · {playlist.length}</h3>
+        <p class="hint">Επίλεξε και ταξινόμησε φάσεις για παρουσίαση στο ίδιο βίντεο. Δεν εξάγονται αρχεία.</p>
+        {#if playlist.length}
+          <div class="tools">
+            <button type="button" disabled={playlistIndex<=0} onclick={()=>stepPlaylist(-1)}>Προηγούμενο απόσπασμα</button>
+            <button type="button" disabled={playlistIndex>=playlist.length-1} onclick={()=>stepPlaylist(1)}>Επόμενο απόσπασμα</button>
+          </div>
+          <ol class="playlist-list">{#each playlist as event,i (event.id)}
+            <li data-testid="analysis-playlist-row" data-event-id={event.id}>
+              <button type="button" class="playlist-play" aria-pressed={selectedId===event.id} onclick={()=>void playEvent(event.id)}>{i+1}. {clockText(event.timeMs)} · {eventLabels[event.kind]}</button>
+              <button type="button" aria-label={'Μετακίνηση πάνω '+(i+1)} disabled={i===0} onclick={()=>playlistIds=movePlaylistEntry(playlistIds,event.id,-1)}>↑</button>
+              <button type="button" aria-label={'Μετακίνηση κάτω '+(i+1)} disabled={i===playlist.length-1} onclick={()=>playlistIds=movePlaylistEntry(playlistIds,event.id,1)}>↓</button>
+              <button type="button" aria-label={'Αφαίρεση από τη λίστα '+(i+1)} onclick={()=>togglePlaylist(event.id)}>×</button>
+            </li>
+          {/each}</ol>
+        {:else}<p>Πρόσθεσε επιλεγμένες φάσεις από τις σημάνσεις.</p>{/if}
+      </section>
       {#if selected}
         <article class="event-detail">
           <h3>{eventLabels[selected.kind]} · {clockText(selected.timeMs)}</h3>
-          <div class="tools"><button type="button" onclick={()=>jump(selected!.id)}>Πάγωμα φάσης</button><button type="button" onclick={()=>void playClip()}>Προβολή ±5″</button>
+          <div class="tools"><button type="button" onclick={()=>jump(selected!.id)}>Πάγωμα φάσης</button><button type="button" disabled={!selectedClip} onclick={()=>void playClip()}>{clipRanges[selected.id]?'Προβολή αποσπάσματος':'Προβολή ±5″'}</button>
+            <button type="button" aria-pressed={playlistIds.includes(selected.id)} onclick={()=>togglePlaylist(selected!.id)}>{playlistIds.includes(selected.id)?'Αφαίρεση από παρουσίαση':'Προσθήκη στην παρουσίαση'}</button>
             <button type="button" aria-pressed={selected.favorite} onclick={()=>edit({favorite:!selected?.favorite})}>★ Αγαπημένη</button><button type="button" onclick={remove}>Διαγραφή</button></div>
           <label>Σημείωση (χωρίς προσωπικά στοιχεία)<textarea maxlength="300" rows="2" value={selected.note} oninput={e=>edit({note:e.currentTarget.value})}></textarea></label>
           <label>Χαρακτηρισμός <select aria-label="Χαρακτηρισμός" value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
+          {#if selectedClip}
+            <details class="clip-controls"><summary>Προσαρμογή αποσπάσματος</summary>
+              <p class="hint">Χρόνος στο αρχικό αρχείο. Η περιοχή πρέπει να περιλαμβάνει τη σήμανση. Μέγιστη διάρκεια {maximumClipMs/1000}″.</p>
+              <p data-testid="analysis-clip-range">{clockText(selectedClip.startMs)} – {clockText(selectedClip.endMs)}</p>
+              <div class="coords">
+                <label>Αρχή (δευτ.)<input aria-label="Αρχή αποσπάσματος (δευτ.)" type="number" min="0" max={duration/1000} step=".001" bind:value={clipStartSec} disabled={!paused}/></label>
+                <label>Τέλος (δευτ.)<input aria-label="Τέλος αποσπάσματος (δευτ.)" type="number" min="0" max={duration/1000} step=".001" bind:value={clipEndSec} disabled={!paused}/></label>
+                <button type="button" disabled={!paused} onclick={()=>clipStartSec=time/1000}>Τρέχων χρόνος ως αρχή</button>
+                <button type="button" disabled={!paused} onclick={()=>clipEndSec=time/1000}>Τρέχων χρόνος ως τέλος</button>
+                <button type="button" disabled={!paused} onclick={applyClipRange}>Εφαρμογή ορίων</button>
+                <button type="button" disabled={!paused} onclick={defaultClip}>Επαναφορά ±5″</button>
+              </div>
+              {#if clipError}<p role="alert">{clipError}</p>{/if}
+            </details>
+          {/if}
           <h3>Σχεδίαση στο παγωμένο καρέ</h3>
           <div class="tools"><label>Στοιχείο <select aria-label="Στοιχείο" bind:value={markKind}>{#each markKinds as k}<option value={k}>{markLabels[k]}</option>{/each}</select></label>
             <button type="button" disabled={!frameSelected||selected.marks.length>=maximumMarks} aria-pressed={drawing} onclick={()=>{pitchMode=null;drawing=!drawing;first=null;}}>{drawing?'Ακύρωση σχεδίασης':'Σχεδίασε δύο σημεία'}</button>
@@ -210,4 +286,6 @@
   .marks,.draw-target{position:absolute;inset:0;width:100%;height:100%}.marks{pointer-events:none}.draw-target{border:0;background:transparent;cursor:crosshair}
   fieldset{margin:0;padding:10px;min-width:0;border:1px solid #86764b;border-radius:8px}legend{font-weight:700}.tags{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:7px;margin-bottom:8px}
   .event-list{display:flex;gap:7px;flex-wrap:wrap;max-height:240px;overflow:auto}.event-detail{display:grid;gap:10px;padding:12px;border:1px solid #86764b;border-radius:8px}.coords{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.coords button{grid-column:1/-1}textarea{width:100%}summary{cursor:pointer;padding:9px 0}
+  .presentation,.review-summary,.clip-controls{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid #86764b;border-radius:8px}
+  .playlist-list{display:grid;gap:6px;list-style:none;padding:0;margin:0}.playlist-list li{display:flex;flex-wrap:wrap;gap:5px}.playlist-play{flex:1;min-width:120px;text-align:left}.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:5px}.summary-grid span{display:flex;justify-content:space-between;padding:6px;border:1px solid #86764b;border-radius:6px;font-size:.85rem}
 </style>
