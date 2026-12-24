@@ -143,7 +143,6 @@ try{
       assert.equal(await list.getByRole('button').count(),1);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
       assert.equal(await list.getByRole('button').count(),0);
-      await list.getByRole('button',{name:/Πάσα/}).count(); // filtered shot view intentionally has no rows
       await studio.getByLabel('Φάση',{exact:true}).selectOption('all');
       await list.getByRole('button',{name:/Πάσα/}).click();
       await studio.getByRole('button',{name:'Διαγραφή',exact:true}).click();
