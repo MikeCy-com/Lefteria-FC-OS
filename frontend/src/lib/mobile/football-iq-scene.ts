@@ -313,13 +313,20 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
-    scene.traverse(object=>{
-      if(object instanceof THREE.InstancedMesh)object.dispose();
-      if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
-    });
-    r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();
-    const context=renderer.getContext();
-    if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+    // A view switch destroys this component inside the native click handler.
+    // Stop input and animation immediately, but move expensive GPU/resource
+    // teardown to the next task so unmount cannot block the click for seconds.
+    // The scene is already detached and cannot receive new input while cleanup
+    // runs; this also keeps route changes and WebGL fallback responsive.
+    setTimeout(()=>{
+      scene.traverse(object=>{
+        if(object instanceof THREE.InstancedMesh)object.dispose();
+        if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+      });
+      r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();
+      const context=renderer.getContext();
+      if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+    },0);
   }
   try{
     configureFootballRenderer(renderer);

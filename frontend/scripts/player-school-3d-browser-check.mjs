@@ -455,27 +455,33 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   // A control can be inside the viewport yet covered by that header after
   // aiming at the canvas. Scroll it into a genuinely clickable position,
   // then use native mouse input (never force a click or dispatch a DOM event).
-  async function clickSchoolControl(app,control){
+  async function clickSchoolControl(app,control,diagnosticKey){
     if(app.viewport.touch){await control.click();return;}
     await control.waitFor({state:'visible'});
     assert.ok(await control.isEnabled(),'School control must be enabled');
-    const hit=await control.evaluate(node=>{
+    const measured=await control.evaluate(node=>{
       function measure(){
         const rect=node.getBoundingClientRect();
         const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
         const target=document.elementFromPoint(x,y);
         return {x,y,inside:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,
+          fullyVisible:rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth,
           reachable:!!target&&node.contains(target),obstruction:target?.tagName,
+          rect:{top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right},
+          viewport:{width:innerWidth,height:innerHeight},
           id:node.getAttribute('data-testid')??node.getAttribute('aria-label')};
       }
-      let result=measure();
-      if(!result.inside||!result.reachable){
+      const before=measure();
+      let after=before;
+      if(!before.inside||!before.reachable||!before.fullyVisible){
         node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-        result=measure();
+        after=measure();
       }
-      return result;
+      return {before,after};
     });
-    assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(hit));
+    if(diagnosticKey)app.state[diagnosticKey]=measured;
+    const hit=measured.after;
+    assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(measured));
     await app.page.mouse.click(hit.x,hit.y);
   }
   async function camera(app,mode,settle){
@@ -1172,7 +1178,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
       await expectTick(app,app.scenario.tick_limit,'The actual controller reaches its authorized limit');
       assert.equal(app.state.submissions.length,0,'Held controls never submit automatically');
-      await app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}).click();
+      // Keep native input and all replay/submission assertions. The frozen
+      // desktop fixture can leave the result control partly below its scroll
+      // viewport after the tactical camera/resize sequence; ordinary
+      // Playwright actionability has timed out here twice on unchanged code.
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}),'heldConfirmationHit');
       await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
       assert.equal(app.state.submissions.length,1);
       const submitted=app.state.submissions[0].commands,replay=replayPassing(app.scenario,submitted);
