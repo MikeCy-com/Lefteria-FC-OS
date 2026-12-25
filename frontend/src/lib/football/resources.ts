@@ -96,24 +96,43 @@ export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureCh
   function clearResourceSets(){
     geometries.clear();materials.clear();textures.clear();colours.clear();
   }
+  function disposeValues(values:Array<THREE.BufferGeometry|THREE.Material|THREE.Texture>){
+    let failed=0;
+    for(const value of values){
+      try{value.dispose();}catch{failed++;}
+    }
+    return failed;
+  }
   function dispose(){
     if(disposed)return;disposed=true;stopPendingImages();
-    for(const value of geometries)value.dispose();for(const value of materials)value.dispose();for(const value of textures)value.dispose();
-    clearResourceSets();
+    try{disposeValues([...geometries,...materials,...textures]);}
+    finally{clearResourceSets();}
   }
   async function disposeDeferred(){
-    if(disposed)return;disposed=true;stopPendingImages();
-    const values=[...geometries,...materials,...textures];
+    if(disposed)return {attempted:0,failed:0};
+    disposed=true;stopPendingImages();
+    const values:Array<THREE.BufferGeometry|THREE.Material|THREE.Texture>=[...geometries,...materials,...textures];
+    let failed=0;
     const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
     const idle=()=>new Promise<void>(resolve=>{
-      if(typeof idleHost.requestIdleCallback==='function')idleHost.requestIdleCallback(resolve,{timeout:1000});
-      else setTimeout(resolve,16);
+      try{
+        if(typeof idleHost.requestIdleCallback==='function'){
+          idleHost.requestIdleCallback(()=>resolve(),{timeout:1000});return;
+        }
+      }catch{/* Fall back to a normal task if idle scheduling is unavailable. */}
+      setTimeout(resolve,16);
     });
-    for(let offset=0;offset<values.length;offset+=24){
-      await idle();
-      for(let index=offset;index<Math.min(offset+24,values.length);index++)values[index].dispose();
+    try{
+      for(let offset=0;offset<values.length;offset+=24){
+        await idle();
+        for(let index=offset;index<Math.min(offset+24,values.length);index++){
+          try{values[index].dispose();}catch{failed++;}
+        }
+      }
+    }finally{
+      clearResourceSets();
     }
-    clearResourceSets();
+    return {attempted:values.length,failed};
   }
   return {geometry,material,texture,standard,paint,box,sphere,cylinder,capsule,mesh,solid,batch,canvasMap,imageMap,brand,dispose,disposeDeferred};
 }

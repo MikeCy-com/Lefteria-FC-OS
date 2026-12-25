@@ -20,3 +20,10 @@ The first deferred-cleanup attempt used a zero-delay timer. The exact browser ar
 The corrected implementation now waits 500 ms after unmount, walks scene objects in batches of 24 during idle periods, disposes tracked geometries/materials/textures in batches of 24, then releases renderer lists and renderer on separate idle turns. Explicit WebGL context loss is last and separately delayed. Input listeners and the animation loop are still stopped immediately. A regression verifies that 75 registered GPU objects are released across four idle slices and that cleanup is idempotent. The native browser test remains unchanged: it must complete the real click, observe the 3D scene disappear, preserve the replay frame/speed, and confirm that the attempt submission ledger does not change.
 
 The earlier 3f86dc32 correction alone did not pass this acceptance test. Do not treat it as verified; only the new exact-head browser result can establish success.
+
+
+## Fault-isolated GPU teardown — exact failure-path correction
+
+Quality reproduced a concrete disposal failure: if one tracked geometry's dispose method throws, the old disposeDeferred method rejected immediately after marking the manager disposed. Later geometries/materials/textures were skipped, resource sets were not cleared, and a second cleanup call returned early. The manager now isolates each resource disposer, counts failures, processes the remaining resources in batches of 24, and clears all resource sets in finally. Synchronous disposal uses the same fault isolation. The scene unmount path independently guards each scene object and each final renderer stage; scene references, render lists and renderer disposal are attempted even when an earlier cleanup stage fails.
+
+Added fault-injection regression: one synthetic geometry throws while subsequent geometry, material and texture disposal events must all fire; the manager reports attempted=8 and failed=1, clears the sets, and a repeated call returns attempted=0 and failed=0. This does not relax the native context-loss, real input, replay, submission, viewport or browser responsiveness assertions.

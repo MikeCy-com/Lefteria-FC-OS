@@ -313,40 +313,46 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
-    // Release the browser-owned WebGL context immediately on unmount. This is
-    // cheap, makes detached canvases reclaimable, and is observable at once by
-    // route-transition checks. Heavy Three.js object/resource disposal remains
-    // deferred so the native click/navigation event can return promptly.
-    const context=renderer.getContext();
-    if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
-    // A view switch must return control to the browser before GPU teardown.
-    // A zero-delay timer still ran before Playwright received the native click
-    // acknowledgement, so defer cleanup and release the scene in idle batches.
+    // Release the browser-owned WebGL context immediately on unmount. This
+    // preserves the native lifecycle contract while heavy Three.js teardown
+    // runs only after the click/navigation task has returned to the browser.
+    try{
+      const context=renderer.getContext();
+      if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+    }catch{/* The detached browser context will be reclaimed with its canvas. */}
+    const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
+    const idle=()=>new Promise<void>(resolve=>{
+      try{
+        if(typeof idleHost.requestIdleCallback==='function'){
+          idleHost.requestIdleCallback(()=>resolve(),{timeout:1000});return;
+        }
+      }catch{/* Fall back to a normal task if idle scheduling is unavailable. */}
+      window.setTimeout(resolve,16);
+    });
     void (async()=>{
+      // A timer handoff is intentional: immediate and zero-delay teardown both
+      // delayed native click acknowledgement in Chromium.
       await new Promise<void>(resolve=>window.setTimeout(resolve,500));
-      const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
-      const idle=()=>new Promise<void>(resolve=>{
-        if(typeof idleHost.requestIdleCallback==='function')idleHost.requestIdleCallback(resolve,{timeout:1000});
-        else window.setTimeout(resolve,16);
-      });
       const pending:THREE.Object3D[]=[scene];
       while(pending.length){
         for(let count=0;count<24&&pending.length;count++){
           const object=pending.pop()!;
           for(const child of object.children)pending.push(child);
-          if(object instanceof THREE.InstancedMesh)object.dispose();
-          if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+          try{
+            if(object instanceof THREE.InstancedMesh)object.dispose();
+            if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+          }catch{/* Continue releasing the remaining scene objects. */}
         }
-        await idle();
+        if(pending.length)await idle();
       }
-      await r.disposeDeferred();
-      models.clear();scene.clear();
-      await idle();
-      renderer.renderLists.dispose();
-      await idle();
-      renderer.dispose();
-    })().catch(()=>{
-      try{renderer.dispose();}catch{/* The browser will reclaim the detached context. */}
+      try{await r.disposeDeferred();}catch{/* Resource manager clears its sets in finally. */}
+    })().catch(()=>{}).finally(()=>{
+      // Each finalizer is isolated: one renderer/scene error cannot strand the
+      // remaining teardown stages or leave stale references on a remount.
+      models.clear();
+      try{scene.clear();}catch{/* Detached scene is no longer reachable by input. */}
+      try{renderer.renderLists.dispose();}catch{/* Context has already been released. */}
+      try{renderer.dispose();}catch{/* Browser owns final reclamation of the context. */}
     });
   }
   try{
