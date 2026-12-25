@@ -55,3 +55,39 @@ test('Academy session templates resolve exact draft drill IDs, age and time budg
  }
  assert.equal(keys.size,50);assert.equal(minutes,3160);
 });
+
+test('explicit age-specific active-player plans and copied session text agree',()=>{
+ const byKey=new Map(records.map(row=>[row.source_key,row]));
+ const explicit=records.filter(row=>row.active_player_plan);
+ assert.equal(explicit.length,90);
+ for(const row of explicit){
+  const p=row.active_player_plan,c=row.drill.coaching_content;
+  assert.equal(p.scope,'per_activity_space');assert.equal(p.counts_include_all_roles,true);
+  assert.ok(p.supported_player_counts.includes(p.recommended_players));
+  assert.equal(c.recommended_players,p.recommended_players);
+  assert.equal(c.min_players,Math.min(...p.supported_player_counts));
+  assert.equal(c.max_players,Math.max(...p.supported_player_counts));
+  assert.ok(c.setup.startsWith(p.setup+'.'));
+  assert.ok(row.drill.instructions.startsWith('Οργάνωση: '+p.setup+'.'));
+  assert.equal(c.steps[0].instructions,c.setup);
+ }
+ for(const [key,n,counts] of [
+  ['gate-game-u8',4,[4]],['support-angle-u10',4,[4]],['rondo-u10',5,[5,6]],
+  ['neutral-game-u12',7,[7,11]],['neutral-game-u14',11,[11]],
+  ['compact-block-u8',3,[3]],['overlap-u8',2,[2]],['two-one-u14',4,[4]],
+  ['keeper-support-u10',4,[4]],['build-out-u12',5,[5,7]]
+ ]){
+  const p=byKey.get(key).active_player_plan;
+  assert.equal(p.recommended_players,n,key);assert.deepEqual(p.supported_player_counts,counts,key);
+ }
+ for(const slug of ['u8','u10','u12'])for(const session of read('sessions-'+slug+'.json')){
+  for(const seg of session.segments){
+   const row=byKey.get(seg.source_key),d=row.drill,c=d.coaching_content;
+   for(const [key,value] of Object.entries({objective:d.objective,setup:c.setup,instructions:d.instructions,
+    coaching_cue:c.key_points,success_criteria:c.success_criteria,pitch_dimensions:c.pitch_dimensions,equipment:c.equipment}))
+     assert.equal(seg[key],value,session.session_key+' '+key);
+   assert.deepEqual(seg.active_player_plan,row.active_player_plan);
+   if(row.format_key==='warmup-ball'&&seg.phase==='focused_practice')assert.match(seg.methodology_focus,/Δεν αποτελεί δεύτερη προθέρμανση/);
+  }
+ }
+});
