@@ -354,7 +354,7 @@ try{
       const playbackAlert=studio.getByRole('alert').filter({hasText:'Η αναπαραγωγή δεν είναι διαθέσιμη.'});
       const drawingAlert=studio.getByRole('alert').filter({hasText:'Επίλεξε δύο διαφορετικά σημεία με επαρκή απόσταση.'});
       // Unrelated drawing validation must survive playback attempts.
-      const keyboardDetails=studio.locator('details').filter({has:studio.getByText('Συντεταγμένες για πληκτρολόγιο (%)',{exact:true})});
+      const keyboardDetails=studio.locator('details').filter({hasText:'Συντεταγμένες για πληκτρολόγιο (%)'});
       if(!(await keyboardDetails.evaluate(d=>d.open)))await keyboardDetails.locator('summary').click();
       for(const field of ['X1','Y1','X2','Y2'])await keyboardDetails.getByLabel(field,{exact:true}).fill('25');
       await keyboardDetails.getByRole('button',{name:'Προσθήκη σχεδίου',exact:true}).click();
@@ -412,6 +412,7 @@ try{
       await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
       await boundedStop('Explicit pause/resume preserves clip B');
       // A deliberate seek exits bounded playback and invalidates pending play.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
       await video.evaluate(v=>{v.play=()=>new Promise((_,reject)=>{window.rejectPendingAnalysisPlay=reject;});});
       await clipB.click();
       await page.waitForFunction(()=>typeof window.rejectPendingAnalysisPlay==='function');
