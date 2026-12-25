@@ -28,7 +28,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     locale: 'el-GR', timezoneId: 'Asia/Nicosia', colorScheme: 'dark', reducedMotion: 'reduce' });
   const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
     unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
-    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [], inboxReads: [] };
+    calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [], inboxReads: [], activityReads: [] };
   const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
     phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
     available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
@@ -75,7 +75,15 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (endpoint === '/api/mobile/app/notifications/unread-summary') return send(200, { unread_count: 0,
       announcements: { enabled: true, unread_count: 0 }, group_messages: { enabled: true, unread_count: 0 },
       private_messages: { enabled: false, unread_count: 0 } });
-    if(options.notificationFixture){
+    if(options.notificationFixture||options.activityFixture){
+      if(options.activityFixture&&endpoint==='/api/mobile/app/notifications/activity'&&request.method()==='GET'){
+        const index=state.activityReads.length;
+        const response=await new Promise(resolve=>state.activityReads.push({kind:url.searchParams.get('kind'),offset:Number(url.searchParams.get('offset')),resolve}));
+        const status=response.status??200;
+        if(status>=400)state.expectedFailures.push({endpoint,status});
+        return route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store','X-Fixture-Activity-Read':String(index)},body:JSON.stringify(response.body)});
+      }
+      if(options.activityFixture&&endpoint==='/api/mobile/app/notifications')return send(200,{enabled:true,notifications:[],unread_count:0,next_offset:null});
       if(endpoint==='/api/mobile/app/notifications'&&request.method()==='GET'){
         const index=state.inboxReads.length;
         const response=await new Promise(resolve=>state.inboxReads.push({offset:Number(url.searchParams.get('offset')),resolve}));
@@ -374,6 +382,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       if (app) {
         app.state.releaseCalendar?.();
         for(const pending of app.state.inboxReads)pending.resolve({status:200,body:{enabled:true,notifications:[],unread_count:0,next_offset:null}});
+        for(const pending of app.state.activityReads)pending.resolve({status:200,body:{items:[],next_offset:null}});
         report.contexts.push({ name, errors: app.state.errors, consoleErrors: app.state.consoleErrors,
           unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests,
           navigationEscapes: app.state.navigationEscapes });
@@ -601,6 +610,81 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     assert.deepEqual(state.inboxReads.map(row=>row.offset),[0,30,0,0,0,0]);
     assert.ok(state.requests.every(row=>row.method==='GET'),'Reading and restoring notification lists must not acknowledge or send anything');
     report.screenshots.push(await capture(app,artifacts,'notification-lifecycle-'+viewport.name,true));
+  });
+
+  for(const viewport of [viewports[1],viewports[2]])await check('notification-activity-recovery-'+viewport.name,viewport,'coach',{activityFixture:true},async app=>{
+    const {page,state}=app;
+    await page.goto(origin+'/app?tab=notifications',{waitUntil:'domcontentloaded'});
+    const activity=page.getByTestId('mobile-notification-activity');
+    await activity.waitFor();
+    const rows=activity.locator('ol li');
+    const waitRead=async(index,offset=0,kind='all')=>{
+      for(let tries=0;tries<200&&state.activityReads.length<=index;tries++)await new Promise(resolve=>setTimeout(resolve,25));
+      assert.ok(state.activityReads[index],'Missing isolated activity read '+index);
+      assert.equal(state.activityReads[index].offset,offset);assert.equal(state.activityReads[index].kind,kind);
+    };
+    async function reply(index,title,next=null,status=200){
+      const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mobile/app/notifications/activity'&&r.headers()['x-fixture-activity-read']===String(index));
+      const items=Array.from({length:next===null?1:30},(_,i)=>({kind:'announcement',entity_id:'ann_'+(index*100+i+1).toString(16).padStart(32,'0'),
+        organization_id:'lefteria_fc_academy',group_id:'synthetic-group',conversation_id:null,
+        occurred_at:'2026-12-01T10:00:00Z',title:i===0?title:title+' '+i,group_name:'Synthetic group',channel:null}));
+      state.activityReads[index].resolve({status,body:status===200?{items,next_offset:next}:{code:'synthetic_unavailable'}});
+      await (await response).finished();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    await page.evaluate(()=>{
+      let visible='visible',online=true;
+      Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visible});
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+      window.__activityLifecycle={
+        visibility(value){visible=value;document.dispatchEvent(new Event('visibilitychange'));},
+        connection(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
+        transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
+      };
+    });
+    const text=title=>activity.getByText(title,{exact:true});
+    await waitRead(0);await reply(0,'Activity initial',30);await text('Activity initial').waitFor();
+    const stored=await page.evaluate(()=>{
+      window.__activityLifecycle.transition('pagehide');
+      return document.querySelectorAll('[data-testid="mobile-notification-activity"] ol li').length;
+    });
+    assert.equal(stored,0,'Pagehide clears loaded activity synchronously');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    assert.equal(state.activityReads.length,1);
+    await page.evaluate(()=>{window.__activityLifecycle.transition('pageshow');window.dispatchEvent(new Event('focus'));});
+    await waitRead(1);assert.equal(state.activityReads.length,2);
+    await reply(1,'Activity restored',30);await text('Activity restored').waitFor();
+    await activity.getByRole('button',{name:'Επόμενη',exact:true}).click();
+    await waitRead(2,30);
+    await page.evaluate(()=>{
+      window.__activityLifecycle.visibility('hidden');window.__activityLifecycle.transition('pagehide');
+      window.__activityLifecycle.visibility('visible');window.dispatchEvent(new Event('focus'));
+    });
+    assert.equal(state.activityReads.length,3,'Focus before pageshow cannot fetch');
+    await page.evaluate(()=>{window.__activityLifecycle.transition('pageshow');window.dispatchEvent(new Event('focus'));});
+    await waitRead(3);
+    await reply(2,'Activity stale page');assert.equal(await rows.count(),0);
+    await reply(3,'Activity fresh');await text('Activity fresh').waitFor();
+    const offline=await page.evaluate(()=>{
+      window.__activityLifecycle.connection(false);
+      return document.querySelectorAll('[data-testid="mobile-notification-activity"] ol li').length;
+    });
+    assert.equal(offline,0);await activity.getByRole('alert').getByText(/εκτός σύνδεσης/).waitFor();
+    await page.evaluate(()=>{window.__activityLifecycle.connection(true);window.dispatchEvent(new Event('focus'));});
+    await waitRead(4);
+    await page.evaluate(()=>window.__activityLifecycle.connection(false));
+    await reply(4,'Activity stale offline');assert.equal(await rows.count(),0);
+    await page.evaluate(()=>{window.__activityLifecycle.connection(true);window.dispatchEvent(new Event('focus'));});
+    await waitRead(5);
+    await reply(5,'Unused',null,503);
+    await activity.getByRole('alert').waitFor();assert.equal(await rows.count(),0);
+    await activity.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+    await waitRead(6);await reply(6,'Activity authorized');await text('Activity authorized').waitFor();
+    await activity.getByRole('button',{name:'Ανακοινώσεις',exact:true}).click();
+    await waitRead(7,0,'announcement');await reply(7,'Activity filtered');await text('Activity filtered').waitFor();
+    assert.deepEqual(state.activityReads.map(row=>row.offset),[0,0,30,0,0,0,0,0]);
+    assert.ok(state.requests.every(row=>row.method==='GET'),'Activity reads never send a mutation');
+    report.screenshots.push(await capture(app,artifacts,'notification-activity-recovery-'+viewport.name,true));
   });
   try {
     report.parentFinanceCap=await verifyParentFinanceCap(browser,origin,path.join(artifacts,'parent-finance-cap'));
