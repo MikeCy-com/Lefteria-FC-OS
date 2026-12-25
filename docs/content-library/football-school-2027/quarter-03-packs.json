@@ -1,0 +1,639 @@
+[
+  {
+    "source_key": "school-2027-w27",
+    "unit_number": 27,
+    "locale": "el",
+    "position": "all",
+    "topic": "movement",
+    "title": "Επικάλυψη και επιλογή",
+    "objective": "Η εξωτερική κίνηση προσφέρει νέα λύση, αλλά δεν υποχρεώνει τον κάτοχο να πασάρει.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w27-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w27-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w27-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w27-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w27-capstone",
+    "optional_activity_keys": [
+      "school-2027-w27-d5",
+      "school-2027-w27-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w28",
+    "unit_number": 28,
+    "locale": "el",
+    "position": "all",
+    "topic": "teamwork",
+    "title": "Κίνηση τρίτου παίκτη",
+    "objective": "Ο τρίτος παίκτης συνδέει μια πάσα που δεν μπορεί να γίνει απευθείας.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w28-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w28-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w28-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w28-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w28-capstone",
+    "optional_activity_keys": [
+      "school-2027-w28-d5",
+      "school-2027-w28-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w29",
+    "unit_number": 29,
+    "locale": "el",
+    "position": "all",
+    "topic": "defending",
+    "title": "Πρώτη πίεση",
+    "objective": "Ο πρώτος αμυντικός περιορίζει τον χρόνο και τις επικίνδυνες επιλογές με ελεγχόμενη προσέγγιση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w29-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w29-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w29-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w29-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w29-capstone",
+    "optional_activity_keys": [
+      "school-2027-w29-d5",
+      "school-2027-w29-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w30",
+    "unit_number": 30,
+    "locale": "el",
+    "position": "all",
+    "topic": "defending",
+    "title": "Κάλυψη του συμπαίκτη",
+    "objective": "Ο δεύτερος αμυντικός καλύπτει πιθανή διαδρομή όταν ο πρώτος πιέζει.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w30-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w30-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w30-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w30-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w30-capstone",
+    "optional_activity_keys": [
+      "school-2027-w30-d5",
+      "school-2027-w30-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w31",
+    "unit_number": 31,
+    "locale": "el",
+    "position": "all",
+    "topic": "defending",
+    "title": "Συμπαγής αμυντική γραμμή",
+    "objective": "Η άμυνα μετακινείται ως σύνολο, προστατεύοντας κέντρο και διατηρώντας βοήθεια.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w31-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w31-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w31-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w31-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w31-capstone",
+    "optional_activity_keys": [
+      "school-2027-w31-d5",
+      "school-2027-w31-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w32",
+    "unit_number": 32,
+    "locale": "el",
+    "position": "all",
+    "topic": "defending",
+    "title": "Προστασία κεντρικού χώρου",
+    "objective": "Η προστασία του δρόμου προς την εστία συχνά είναι σημαντικότερη από άμεση ανάκτηση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w32-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w32-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w32-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w32-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w32-capstone",
+    "optional_activity_keys": [
+      "school-2027-w32-d5",
+      "school-2027-w32-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w33",
+    "unit_number": 33,
+    "locale": "el",
+    "position": "all",
+    "topic": "transition",
+    "title": "Ανάκτηση και πρώτη πάσα",
+    "objective": "Μετά την ανάκτηση χρειάζεται γρήγορη παρατήρηση, όχι αναγκαστικά γρήγορη πάσα μπροστά.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w33-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w33-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w33-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w33-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w33-capstone",
+    "optional_activity_keys": [
+      "school-2027-w33-d5",
+      "school-2027-w33-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w34",
+    "unit_number": 34,
+    "locale": "el",
+    "position": "all",
+    "topic": "transition",
+    "title": "Γρήγορη επίθεση όταν υπάρχει χώρος",
+    "objective": "Η άμεση επίθεση έχει αξία όταν υπάρχουν χώρος, στήριξη και έλεγχος.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w34-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w34-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w34-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w34-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w34-capstone",
+    "optional_activity_keys": [
+      "school-2027-w34-d5",
+      "school-2027-w34-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w35",
+    "unit_number": 35,
+    "locale": "el",
+    "position": "all",
+    "topic": "transition",
+    "title": "Απώλεια και αλλαγή ρόλου",
+    "objective": "Με απώλεια κατοχής ο ρόλος αλλάζει αμέσως: κοντινή βοήθεια ή επιστροφή ανάλογα με τη θέση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w35-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w35-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w35-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w35-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w35-capstone",
+    "optional_activity_keys": [
+      "school-2027-w35-d5",
+      "school-2027-w35-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w36",
+    "unit_number": 36,
+    "locale": "el",
+    "position": "all",
+    "topic": "positioning",
+    "title": "Ισορροπία όταν επιτιθέμεθα",
+    "objective": "Οι υποστηρικτικές θέσεις επιτρέπουν συνέχεια της επίθεσης και οργανωμένη αντίδραση αν χαθεί η μπάλα.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w36-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w36-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w36-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w36-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w36-capstone",
+    "optional_activity_keys": [
+      "school-2027-w36-d5",
+      "school-2027-w36-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w37",
+    "unit_number": 37,
+    "locale": "el",
+    "position": "all",
+    "topic": "positioning",
+    "title": "Έξοδος από την πίεση",
+    "objective": "Η οργάνωση από πίσω βασίζεται σε ορατές επιλογές, σάρωση και ασφάλεια.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w37-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w37-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w37-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w37-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w37-capstone",
+    "optional_activity_keys": [
+      "school-2027-w37-d5",
+      "school-2027-w37-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w38",
+    "unit_number": 38,
+    "locale": "el",
+    "position": "all",
+    "topic": "goalkeeping",
+    "title": "Ο τερματοφύλακας ως συμπαίκτης",
+    "objective": "Ο τερματοφύλακας μπορεί να δώσει ασφαλή λύση επιστροφής και να οργανώσει νέα επίθεση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w38-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w38-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w38-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w38-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w38-capstone",
+    "optional_activity_keys": [
+      "school-2027-w38-d5",
+      "school-2027-w38-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w39",
+    "unit_number": 39,
+    "locale": "el",
+    "position": "all",
+    "topic": "rules",
+    "title": "Οργάνωση από επανεκκίνηση",
+    "objective": "Η επανεκκίνηση χρειάζεται γνώση του ισχύοντος κανόνα, έτοιμες επιλογές και σεβασμό στην απόσταση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w39-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w39-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w39-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w39-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w39-capstone",
+    "optional_activity_keys": [
+      "school-2027-w39-d5",
+      "school-2027-w39-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  }
+]
