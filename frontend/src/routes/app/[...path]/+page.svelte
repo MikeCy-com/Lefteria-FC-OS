@@ -694,8 +694,10 @@
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
             <div class="notification-columns">
               <div>
-                <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
-                  onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                {#key notificationScope}
+                  <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
+                    scopeKey={notificationScope} onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                {/key}
                 <MobileAppNotificationInbox {controller}
                   scopeKey={notificationScope}
                   onUnreadChange={acceptInboxCount}
