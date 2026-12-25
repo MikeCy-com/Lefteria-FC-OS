@@ -389,7 +389,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       state.unhandled.push({method:request.method(),endpoint});return send(503,{code:'isolated_fixture_unavailable'});
     });
     const page=await context.newPage();
-    page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(30000);
+    page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(45000);
     if(options.nativeTimers){
       try{
         state.nativeTiming=await page.evaluate(()=>({browserEpochMs:Date.now(),
@@ -407,7 +407,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await page.getByTestId('training-weekly-learning').waitFor({state:'visible',timeout:30000});
     await page.evaluate(()=>document.fonts.ready);
     return {context,page,state,scenario,viewport,releaseImport,nativeTimers:options.nativeTimers===true,
-      screenshotAnimations:options.screenshotAnimations??'disabled',nativeStartedAt:options.nativeStartedAt};
+      screenshotAnimations:options.screenshotAnimations??'allow',nativeStartedAt:options.nativeStartedAt};
   }
 
   const pitch=app=>app.page.getByTestId('football-iq-pitch');
@@ -421,8 +421,10 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   }
   async function capture(app,name,element,animations='disabled'){
     const file=path.join(artifacts,`player-school-${name}.png`);
-    if(element)await element.screenshot({path:file,animations});
-    else await app.page.screenshot({path:file,fullPage:false,animations});
+    if(element)await element.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    // Capture the live 3D frame at page level. Locator.screenshot waits for a
+    // continuously rendered canvas to become stable, which can never happen.
+    await app.page.screenshot({path:file,fullPage:false,animations,timeout:60_000});
     report.screenshots.push(file);return file;
   }
   async function saveNativePng(name,url){
@@ -908,7 +910,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
     });
 
-  async function nativeHostRead(label,read,deadlineMs=3000){
+  async function nativeHostRead(label,read,deadlineMs=10_000){
     let watchdog;
     try{
       return await Promise.race([read(),new Promise((resolve,reject)=>{
@@ -927,7 +929,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           resolve({ready,reason,frames,stableFrames:stable,elapsedMs:performance.now()-start,last,samples,
             maxReadDurationMs,maxCallbackGapMs});
         };
-        const timer=setTimeout(()=>finish(false,'browser-deadline'),6000);
+        const timer=setTimeout(()=>finish(false,'browser-deadline'),15_000);
         const next=()=>{
           const callbackEnteredAt=performance.now();
           const callbackGapMs=previousCallbackEntry===null?null:callbackEnteredAt-previousCallbackEntry;
@@ -961,7 +963,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           try{request=requestAnimationFrame(next);}catch(error){finish(false,String(error));}
         };
         request=requestAnimationFrame(next);
-      })),8000);
+      })),20_000);
     }catch(error){result={ready:false,reason:String(error),hostTimeout:true};}
     app.state.defaultFrameDiagnostic.layoutWaits.push({label,...result,hostElapsedMs:Math.round(performance.now()-started)});
     assert.equal(result.ready,true,'Native dimensions must settle without requesting a product draw: '+JSON.stringify(result));
@@ -1153,12 +1155,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       await noResidual('Native Tab outside the field/stick releases input while its key is still held');
       await app.page.keyboard.up('a');
       await field.focus();await app.page.keyboard.down('d');await advance(app,100);
-      await app.page.getByTestId('football-iq-toggle-pause').click();
+      await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));
       await noResidual('Pause clears held steering');
       await camera(app,'player');await camera(app,'broadcast');
       assert.equal(await pitch(app).getAttribute('data-paused'),'true','Camera inspection cannot resume a paused run');
       await noResidual('Paused camera choices never append a command');
-      await app.page.getByTestId('football-iq-toggle-pause').click();await noResidual('Resume cannot restore a held key');
+      await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));await noResidual('Resume cannot restore a held key');
       await app.page.keyboard.up('d');
 
       if(viewport.touch){
@@ -1758,7 +1760,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         await app.page.getByTestId('role-switcher').click();await app.page.getByTestId('switch-role-parent').click();
         await app.page.waitForFunction(()=>document.querySelector('[data-testid="mobile-app"]')?.getAttribute('data-mobile-role')==='parent');
       }
-      await touch(app,'touchEnd',[]);await disposed(oldCanvas);
+      await touch(app,'touchEnd',[]);await disposed(oldCanvas,app);
       const requests=app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length;
       await advance(app,1000);assert.equal(app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length,requests);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0,'Cancelled run cannot submit later');

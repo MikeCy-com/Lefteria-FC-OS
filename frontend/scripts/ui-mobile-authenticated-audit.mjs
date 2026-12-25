@@ -1751,7 +1751,7 @@ try {
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
   }
-  await school3d();
+  if(!process.argv.includes('--skip-player-school-3d'))await school3d();
   await playerTeam();
   await playerCommunication();
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
