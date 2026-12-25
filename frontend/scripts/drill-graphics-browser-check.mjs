@@ -317,8 +317,14 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       await select(0);await editor().getByRole('button',{name:'+ Βήμα',exact:true}).click();await setCoords({x:45,y:40});
       await select(3);await setCoords({x:50,y:42});
       const nextPositions=initialPositions.map(point=>({...point}));nextPositions[0]={x:45,y:40};nextPositions[3]={x:50,y:42};
-      const expected={version:1,objects:kinds,frames:[{seconds:3,positions:initialPositions},{seconds:3,positions:nextPositions}]};
-      await editor().getByRole('button',{name:'▶ Αναπαραγωγή',exact:true}).click();await page.waitForTimeout(200);
+      // Phone-class WebGL can take several seconds for the real touch/scroll
+      // sequence below. A six-second animation expired before native Pause on
+      // slower devices, making the acceptance test timing-dependent. Use the
+      // maximum valid frame duration at half speed (40 seconds total); the
+      // test still pauses immediately and verifies the same saved positions.
+      const expected={version:1,objects:kinds,frames:[{seconds:10,positions:initialPositions},{seconds:10,positions:nextPositions}]};
+      await editor().getByLabel('Ταχύτητα',{exact:true}).selectOption('0.5');
+      await editor().getByRole('button',{name:'▶ Αναπαραγωγή',exact:true}).click();await page.waitForTimeout(100);
       assert.equal(await editor().getByLabel('X',{exact:true}).isDisabled(),true);
       const playingCoordinates=await coords();await tap(await screen({x:40,y:20}));
       assert.deepEqual(await coords(),playingCoordinates,'playback input must not edit a saved frame');
