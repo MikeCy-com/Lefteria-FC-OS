@@ -592,9 +592,19 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await advance(app,401);await expectTick(app,stoppedAt,'Resume never restarts the discarded destination');
   }
   async function canvasHandle(app){return app.page.getByTestId('football-iq-canvas').elementHandle();}
-  async function disposed(handle){
+  async function disposed(handle,app){
     assert.ok(handle);assert.equal(await handle.evaluate(canvas=>canvas.isConnected),false,'Old canvas is detached');
-    assert.equal(await handle.evaluate(canvas=>canvas.getContext('webgl2')?.isContextLost()),true,'Unmount releases its WebGL context');
+    // Context loss is deliberately scheduled after the unmount/click task.
+    // Advance only this isolated fixture's cleanup clock; do not weaken the
+    // native click deadline or advance the football simulation before detach.
+    if(app.nativeTimers){
+      await new Promise(resolve=>setTimeout(resolve,650));
+    }else{
+      await app.page.clock.runFor(650);
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.equal(await handle.evaluate(canvas=>canvas.getContext('webgl2')?.isContextLost()),true,
+      'Unmount releases its WebGL context on the bounded post-event cleanup task');
   }
   async function runCase(name,viewport,options,exercise){
     let app;
@@ -703,7 +713,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       {tick:6,action:'pass',x:0,y:0,target:4},{tick:7,action:'wait',x:0,y:0,target:0}
     ],'Touch/click controls submit the existing cardinal Rule V1 commands only');
     const oldCanvas=await canvasHandle(app);await clickSchoolControl(app,app.page.getByTestId('football-iq-review-open'));
-    await app.page.getByTestId('football-iq-review').waitFor();await disposed(oldCanvas);
+    await app.page.getByTestId('football-iq-review').waitFor();await disposed(oldCanvas,app);
     assert.equal(app.state.starts,1,'Review/receipt retry never creates another attempt');
     await capture(app,viewport.name+'-verified-review');
   });
@@ -1464,7 +1474,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     });
     assert.equal(requested,true,'A running WebGL2 context is genuinely lost');
     await app.page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-scene"]')?.getAttribute('data-renderer')==='fallback');
-    await disposed(canvas);
+    await disposed(canvas,app);
     assert.equal(await active(),true,'The same pitch retains focus without test repair');
     assert.equal(await pitch(app).getAttribute('data-held'),'none');
     assert.equal(await pitch(app).getAttribute('data-moving'),'false');

@@ -315,13 +315,16 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
     // Cancel pending local image/crest callbacks before the deferred GPU teardown.
     r.stopPendingImages();
-    // Release the browser-owned WebGL context immediately on unmount. This
-    // preserves the native lifecycle contract while heavy Three.js teardown
-    // runs only after the click/navigation task has returned to the browser.
-    try{
-      const context=renderer.getContext();
-      if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
-    }catch{/* The detached browser context will be reclaimed with its canvas. */}
+    // Losing a WebGL context is itself a synchronous browser/GPU operation.
+    // Calling loseContext() inside Svelte's unmount blocks the native click
+    // acknowledgement in Chromium. Detach/cancel synchronously, then release
+    // the old context in a later browser task after the input event has ended.
+    window.setTimeout(()=>{
+      try{
+        const context=renderer.getContext();
+        if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+      }catch{/* The detached browser context will be reclaimed with its canvas. */}
+    },250);
     const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
     const idle=()=>new Promise<void>(resolve=>{
       try{
