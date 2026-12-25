@@ -81,6 +81,8 @@ internal static class TestRunner
         {
             AcademyMvpBoundaryChecks.Run();
             RegistrationPdfChecks.Run();
+            await TrainingDraftGenerationChecks.RunAsync();
+            Console.WriteLine("PASS isolated School and simulator draft inspection, validation and provider fixtures.");
             Console.WriteLine("PASS Academy MVP-only core/optional endpoint boundary.");
         }
         catch (Exception error)
