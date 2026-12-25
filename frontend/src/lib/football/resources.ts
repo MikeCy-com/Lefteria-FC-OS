@@ -89,11 +89,31 @@ export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureCh
   crest.onerror=()=>{brandCallbacks.length=0;};
   // The same approved, same-origin crest is already used by the app shell.
   crest.src='/mobile/club-logo.png';
-  function dispose(){
-    if(disposed)return;disposed=true;crest.onload=null;crest.onerror=null;crest.removeAttribute('src');brandCallbacks.length=0;
+  function stopPendingImages(){
+    crest.onload=null;crest.onerror=null;crest.removeAttribute('src');brandCallbacks.length=0;
     for(const image of pendingImages){image.onload=null;image.onerror=null;image.removeAttribute('src');}pendingImages.clear();
-    for(const value of geometries)value.dispose();for(const value of materials)value.dispose();for(const value of textures)value.dispose();
+  }
+  function clearResourceSets(){
     geometries.clear();materials.clear();textures.clear();colours.clear();
   }
-  return {geometry,material,texture,standard,paint,box,sphere,cylinder,capsule,mesh,solid,batch,canvasMap,imageMap,brand,dispose};
+  function dispose(){
+    if(disposed)return;disposed=true;stopPendingImages();
+    for(const value of geometries)value.dispose();for(const value of materials)value.dispose();for(const value of textures)value.dispose();
+    clearResourceSets();
+  }
+  async function disposeDeferred(){
+    if(disposed)return;disposed=true;stopPendingImages();
+    const values=[...geometries,...materials,...textures];
+    const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
+    const idle=()=>new Promise<void>(resolve=>{
+      if(typeof idleHost.requestIdleCallback==='function')idleHost.requestIdleCallback(resolve,{timeout:1000});
+      else setTimeout(resolve,16);
+    });
+    for(let offset=0;offset<values.length;offset+=24){
+      await idle();
+      for(let index=offset;index<Math.min(offset+24,values.length);index++)values[index].dispose();
+    }
+    clearResourceSets();
+  }
+  return {geometry,material,texture,standard,paint,box,sphere,cylinder,capsule,mesh,solid,batch,canvasMap,imageMap,brand,dispose,disposeDeferred};
 }
