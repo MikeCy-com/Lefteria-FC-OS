@@ -8,6 +8,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminAcademyTrainingPlans from '../../../lib/admin/AdminAcademyTrainingPlans.svelte';
+  import MatchAnalysisStudio from '../../../lib/football/MatchAnalysisStudio.svelte';
   import {academyCoachWeek,academyMonthWindow,isAcademyScheduleGroupList,isAcademyTrainingList,upcomingAcademySessions}
     from '../../../lib/admin/academy-schedule.ts';
   import type {AdminRosterGroup,AcademyTrainingList} from '../../../lib/admin/academy-schedule.ts';
@@ -26,6 +27,7 @@
   let groups=$state<AdminRosterGroup[]>([]);
   let groupId=$state('');
   let sessions=$state<AcademyTrainingList|null>(null);
+  let analysisSessionId=$state<string|null>(null);
   let loadingGroups=$state(false);
   let loadingSessions=$state(false);
   let error=$state('');
@@ -38,7 +40,7 @@
     const allowed=permitted,actor=$auth.session?.user.id,coach=coachMode;
     const requestedGroup=page.url.searchParams.get('group_id');
     void actor;void refresh;
-    groups=[];groupId='';sessions=null;
+    groups=[];groupId='';sessions=null;analysisSessionId=null;
     if(!browser||!allowed)return;
     const ctrl=new AbortController();loadingGroups=true;error='';
     untrack(()=>{void(async()=>{
@@ -61,7 +63,7 @@
   });
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,group=groupId,dates=window;
-    void actor;void refresh;sessions=null;
+    void actor;void refresh;sessions=null;analysisSessionId=null;
     if(!browser||!allowed||!group||!groups.some(g=>g.id===group)||!dates)return;
     const ctrl=new AbortController();loadingSessions=true;error='';
     untrack(()=>{void(async()=>{
@@ -125,6 +127,17 @@
                   <time datetime={session.day}>{session.day}</time>
                   <strong>{session.title}</strong>
                   <span>{session.is_archived?'Αρχειοθετημένη':session.is_cancelled?'Ακυρωμένη':'Καταχωρισμένη'}</span>
+                  {#if !session.is_archived&&!session.is_cancelled}
+                    <div class="session-analysis">
+                      <button type="button" class="analysis-toggle" data-testid="admin-training-analysis-open" aria-expanded={analysisSessionId===session.id}
+                        onclick={()=>analysisSessionId=analysisSessionId===session.id?null:session.id}>Ανάλυση βίντεο προπόνησης</button>
+                      {#if analysisSessionId===session.id}
+                        {#key JSON.stringify([$auth.session.user.id,$auth.session.user.role,groupId,session.id,session.day])}
+                          <MatchAnalysisStudio trainingContext={{title:session.title,date:session.day}} onClose={()=>analysisSessionId=null}/>
+                        {/key}
+                      {/if}
+                    </div>
+                  {/if}
                 </li>
               {/each}
             </ol>
@@ -164,6 +177,7 @@
   .schedule-list time{font-size:12px;color:var(--admin-accent)}
   .schedule-list strong{overflow-wrap:anywhere;font-size:14px}
   .schedule-list span{font-size:11px;color:var(--admin-muted)}
+  .session-analysis{grid-column:1/-1;min-width:0;display:grid;gap:8px}.analysis-toggle{justify-self:start;min-height:44px;padding:8px 12px;color:var(--admin-text);background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:7px;cursor:pointer}
   .cancelled{opacity:.65}
   .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px;margin-top:18px}
   .error{color:var(--admin-error-ink)}
