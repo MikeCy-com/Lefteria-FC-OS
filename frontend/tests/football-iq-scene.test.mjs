@@ -108,3 +108,70 @@ test('deferred Football IQ resource cleanup releases registered GPU objects acro
   if(originalIdle===undefined)delete globalThis.requestIdleCallback;else globalThis.requestIdleCallback=originalIdle;
  }
 });
+
+
+test('deferred GPU cleanup continues after an individual resource disposer throws',async()=>{
+ const originalImage=globalThis.Image,originalIdle=globalThis.requestIdleCallback;
+ class StubImage{
+  complete=false;naturalWidth=0;onload=null;onerror=null;src='';
+  removeAttribute(name){if(name==='src')this.src='';}
+ }
+ let idleCalls=0,geometryDisposed=0,materialDisposed=0,textureDisposed=0;
+ globalThis.Image=StubImage;
+ globalThis.requestIdleCallback=(callback)=>{idleCalls++;return setTimeout(callback,0);};
+ try{
+  const resources=createFootballResources({capabilities:{getMaxAnisotropy:()=>1}});
+  const broken=resources.geometry(new BoxGeometry());
+  broken.dispose=()=>{throw new Error('synthetic GPU disposal failure');};
+  const geometry=resources.geometry(new BoxGeometry());
+  const material=resources.material(new MeshBasicMaterial());
+  const texture=resources.texture(new Texture());
+  geometry.addEventListener('dispose',()=>geometryDisposed++);
+  material.addEventListener('dispose',()=>materialDisposed++);
+  texture.addEventListener('dispose',()=>textureDisposed++);
+  const report=await resources.disposeDeferred();
+  assert.deepEqual(report,{attempted:8,failed:1});
+  assert.equal(geometryDisposed,1,'A later geometry is still released');
+  assert.equal(materialDisposed,1,'Materials are still released after a geometry failure');
+  assert.equal(textureDisposed,1,'Textures are still released after a geometry failure');
+  assert.ok(idleCalls>=1,'Cleanup remains split across idle slices');
+  assert.deepEqual(await resources.disposeDeferred(),{attempted:0,failed:0},
+   'Repeated teardown is idempotent after a partial disposer failure');
+ }finally{
+  if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;
+  if(originalIdle===undefined)delete globalThis.requestIdleCallback;else globalThis.requestIdleCallback=originalIdle;
+ }
+});
+
+test('unmount immediately cancels pending image callbacks while deferred GPU cleanup remains available',async()=>{
+ const originalImage=globalThis.Image,originalIdle=globalThis.requestIdleCallback;
+ const instances=[];
+ class StubImage{
+  complete=false;naturalWidth=0;onload=null;onerror=null;src='';
+  constructor(){instances.push(this);}
+  removeAttribute(name){if(name==='src')this.src='';}
+ }
+ let textureChanges=0,textureDisposed=0;
+ globalThis.Image=StubImage;
+ globalThis.requestIdleCallback=(callback)=>setTimeout(callback,0);
+ try{
+  const resources=createFootballResources({capabilities:{getMaxAnisotropy:()=>1}},()=>textureChanges++);
+  const fallback={width:4,height:4};
+  const map=resources.imageMap('/late-surface.png',fallback);
+  const lateLoad=instances[1]?.onload;
+  assert.ok(lateLoad,'The local surface image is pending');
+  map.addEventListener('dispose',()=>textureDisposed++);
+  resources.stopPendingImages();
+  assert.equal(instances[1].onload,null,'Unmount removes the pending image callback immediately');
+  lateLoad();
+  assert.equal(map.image,fallback,'A late image callback cannot replace the fallback texture after unmount');
+  assert.equal(textureChanges,0,'A late image callback cannot schedule another render');
+  const report=await resources.disposeDeferred();
+  assert.equal(report.failed,0);
+  assert.ok(report.attempted>=5,'Deferred cleanup still disposes registered resources after immediate callback cancellation');
+  assert.equal(textureDisposed,1,'The fallback texture is eventually disposed');
+ }finally{
+  if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;
+  if(originalIdle===undefined)delete globalThis.requestIdleCallback;else globalThis.requestIdleCallback=originalIdle;
+ }
+});
