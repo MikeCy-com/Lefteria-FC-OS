@@ -419,7 +419,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.ok(!app.nativeTimers,'A native-timer diagnostic must never access the Playwright clock');
     await app.page.clock.runFor(ms);
   }
-  async function capture(app,name,element,animations='disabled'){
+  async function capture(app,name,element,animations='allow'){
     const file=path.join(artifacts,`player-school-${name}.png`);
     if(element)await element.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     // Capture the live 3D frame at page level. Locator.screenshot waits for a

@@ -357,6 +357,6 @@ jobs:
                 "$SCHOOL_3D_RESULT" != success ]]; then
             printf 'Browser workers: routes=%s drills=%s navigation=%s fan-community=%s\n' \
               "$ROUTES_RESULT" "$DRILLS_RESULT" "$NAVIGATION_RESULT" "$FAN_COMMUNITY_RESULT"
-            printf 'Player School 3D: %s\\n' "$SCHOOL_3D_RESULT"
+            echo "Player School 3D: $SCHOOL_3D_RESULT"
             exit 1
           fi
