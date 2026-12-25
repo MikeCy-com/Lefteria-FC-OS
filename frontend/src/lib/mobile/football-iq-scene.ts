@@ -313,6 +313,12 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
+    // Release the browser-owned WebGL context immediately on unmount. This is
+    // cheap, makes detached canvases reclaimable, and is observable at once by
+    // route-transition checks. Heavy Three.js object/resource disposal remains
+    // deferred so the native click/navigation event can return promptly.
+    const context=renderer.getContext();
+    if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
     // A view switch must return control to the browser before GPU teardown.
     // A zero-delay timer still ran before Playwright received the native click
     // acknowledgement, so defer cleanup and release the scene in idle batches.
@@ -339,12 +345,6 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       renderer.renderLists.dispose();
       await idle();
       renderer.dispose();
-      // Explicit context loss is intentionally last: it must never delay the
-      // view switch, and the browser has already released the scene resources.
-      window.setTimeout(()=>{
-        const context=renderer.getContext();
-        if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
-      },1000);
     })().catch(()=>{
       try{renderer.dispose();}catch{/* The browser will reclaim the detached context. */}
     });
