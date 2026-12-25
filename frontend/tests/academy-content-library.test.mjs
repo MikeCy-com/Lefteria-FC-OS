@@ -91,3 +91,16 @@ test('explicit age-specific active-player plans and copied session text agree',(
   }
  }
 });
+
+test('unopposed U8 demonstrations describe and depict three active players only',()=>{
+ for(const key of ['compact-block-u8','keeper-support-u8']){
+  const row=records.find(r=>r.source_key===key),d=row.drill,c=d.coaching_content;
+  assert.equal(c.recommended_players,3);assert.deepEqual(row.active_player_plan.supported_player_counts,[3]);
+  assert.match(d.instructions,/χωρίς αντίπαλο/);
+  assert.match(c.steps[1].instructions,/οπτικό|υποθετικά/);
+  assert.doesNotMatch(c.steps[1].instructions,/Αν κερδίσει, επιτίθεται|Όταν η μπροστινή λύση κλείνει/);
+  assert.equal(c.animation.objects.filter(k=>k==='player'||k==='keeper').length,3);
+  assert.ok(!c.animation.objects.includes('opponent'));
+  assert.ok(validDrill(d)&&validDrillAnimation(c.animation));
+ }
+});
