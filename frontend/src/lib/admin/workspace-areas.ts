@@ -26,6 +26,7 @@ export const ADMIN_AREAS = {
   finance: { title: 'Οικονομικά', icon: 'scale' },
   attendance: academy,
   drills: academy,
+  'academy-methodology': academy,
   schedule: academy,
   documents: football,
   evaluations: football,

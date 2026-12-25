@@ -120,6 +120,7 @@
   const firstTeamTrials=$derived(canViewFirstTeamTrials(user));
   const academyCoachTools=$derived(footballNav.academyCoachTools&&liveIds.has('assigned_groups'));
   const academyDrills=$derived(footballNav.academyDrills&&liveIds.has('drills'));
+  const academyMethodology=$derived(workspaceAreas.find(area=>area.id==='football')?.links.some(link=>link.id==='academy-methodology')??false);
   const canManagePlayerCrm=$derived(academyGroups&&hasAdminPermission(user.permissions,'academy:write'));
   const canManageFirstTeamPlayers=$derived(firstTeamGroups&&user.role==='super_admin'&&hasAdminPermission(user.permissions,'teams:write'));
   const selectedOwner=$derived(workspaceOwner??user.organizations.find(org=>(org.id==='lefteria_fc'&&firstTeamGroups)||(org.id==='lefteria_fc_academy'&&academyGroups))?.id??null);
@@ -240,9 +241,9 @@
         </details>
       {/if}
 
-      {#if academyGroups || academyCoachTools || academyDrills}
+      {#if academyGroups || academyCoachTools || academyDrills || academyMethodology}
         <details class="admin-nav-disclosure"
-          open={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
+          open={['drills','schedule','attendance','academy-methodology'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
           data-testid="admin-academy-navigation">
           <summary class="admin-nav-category" data-testid="admin-academy-category">
             <PublicIcon name="academy" size={19}/><span>Ακαδημία</span><PublicIcon name="chevron" size={13}/>
@@ -270,6 +271,9 @@
             {#if academyDrills}
               <a class="admin-nav-tool" href="/admin/drills" aria-current={active==='drills'?'page':undefined} data-testid="admin-drills-link">Βιβλιοθήκη ασκήσεων</a>
             {/if}
+            {#each linksFor('football',['academy-methodology']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)} data-testid="workspace-link-academy-methodology">{link.name}</a>
+            {/each}
           </div>
         </details>
       {/if}
