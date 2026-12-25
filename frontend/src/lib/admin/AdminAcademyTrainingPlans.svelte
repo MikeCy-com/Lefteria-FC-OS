@@ -50,7 +50,6 @@
   let drillTarget=$state<TrainingPlanDraft|null>(null);
   let archiveConfirmed=$state(false);
   let themeText=$state('');
-  const suggestedAge=$derived(groupMethodologyAge(groupName));
   let methodAge=$state<MethodologyAge|''>('');
   const method=$derived(coachingMethod(methodAge));
   const methodApplied=$derived(selectedMethodology(form.themes)===methodAge&&!!methodAge);

@@ -10,7 +10,8 @@
   import {validTrainingDrillPlan,validTrainingDrillSequence,plannedMinutes,snapshotDrill,drillSelections,
     matchingTrainingDrillSave,completeTrainingSession,gameMinutes,drillRemainingSeconds,formatDrillTimer,validTrainingDelivery,matchingTrainingDeliverySave,validMemberTrainingSummary,matchingCompleteTrainingReview,type TrainingDrillSnapshot} from './academy-training-drills.ts';
   import type {TrainingPlanDraft} from './academy-training-plans.ts';
-  let {plan,actor,canWrite,reviewMode=false,deliveryMode=false,onSaved,onClose}:{plan:TrainingPlanDraft;actor:string;canWrite:boolean;
+  import {methodologyHref,selectedMethodology,groupMethodologyAge,coachingMethod,inspectMethodologySequence} from './coaching-methodology.ts';
+  let {plan,actor,groupName='',canWrite,reviewMode=false,deliveryMode=false,onSaved,onClose}:{plan:TrainingPlanDraft;actor:string;groupName?:string;canWrite:boolean;
     reviewMode?:boolean;deliveryMode?:boolean;onSaved:()=>void;onClose:()=>void}=$props();
   const canEdit=$derived(canWrite&&!reviewMode);
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -32,6 +33,10 @@
   const total=$derived(plannedMinutes(sequence));
   const timeline=$derived(sessionMinuteTimeline(sequence));
   const gameTotal=$derived(gameMinutes(sequence));
+  const savedMethodAge=$derived(selectedMethodology(plan.themes));
+  const methodAge=$derived(savedMethodAge??groupMethodologyAge(groupName));
+  const method=$derived(coachingMethod(methodAge));
+  const methodCheck=$derived(methodAge?inspectMethodologySequence(methodAge,plan.duration_minutes,sequence):null);
   const valid=$derived(deliveryMode?completeTrainingSession(sequence,plan.duration_minutes):validTrainingDrillSequence(sequence,plan.duration_minutes));
   let timerIndex=$state(-1),remaining=$state(0),deadline=$state<number|null>(null),dirty=$state(false);
   let ticker:ReturnType<typeof setInterval>|null=null;
@@ -151,6 +156,18 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p role="status">Φόρτωση επαληθευμένης έκδοσης…</p>
   {:else if ready}
+    {#if method&&methodCheck}
+      <section class="methodology-check" data-testid="training-methodology-check" aria-label="Έλεγχος προπονητικής μεθοδολογίας">
+        <header><div><h4>{method.age} · {method.method}</h4><small>{savedMethodAge?'Αποθηκευμένο πρότυπο':'Ενδεικτική πρόταση βάσει ονόματος τμήματος'}</small></div><a href={methodologyHref}>Οδηγός εφαρμογής</a></header>
+        {#if method.duration}<p>Προτεινόμενη ροή: {method.duration[0]}′ αρχικό παιχνίδι · {method.duration[1]}′ εξάσκηση · {method.duration[2]}′ τελικό παιχνίδι.</p>{:else}<p>Προοδευτική εξάσκηση και αγωνιστική εφαρμογή· η διάρκεια ορίζεται βάσει του στόχου.</p>{/if}
+        {#if methodCheck.matches}<p class="method-success" role="status">Η χρονική δομή και οι ηλικιακές ζώνες συμφωνούν με τον οδηγό.</p>
+        {:else}<ul>{#each methodCheck.issues as issue}<li>{issue}</li>{/each}</ul>{/if}
+        <p>Ερώτηση: {method.question}</p><p>Παρατήρηση: {method.observe}</p>
+        <small>Συμβουλευτικός έλεγχος, όχι πιστοποίηση ποιότητας ή αλλαγή των υφιστάμενων κανόνων έγκρισης. Επιβεβαιώστε τις ασκήσεις και την ασφάλεια με τον προπονητή.</small>
+      </section>
+    {:else}
+      <p class="hint"><a href={methodologyHref}>Προπονητική μεθοδολογία</a> · Επιλέξτε το κατάλληλο ηλικιακό πρότυπο στις πληροφορίες του πρόχειρου.</p>
+    {/if}
     <div class="session-budget" data-testid="training-session-budget">
       <div class="summary" class:over-budget={Number.isFinite(total)&&total>plan.duration_minutes}>
         <div><span class="eyebrow">Χρόνος προπόνησης</span><strong>{Number.isFinite(total)?total:'—'}′ <span>/ {plan.duration_minutes}′</span></strong></div>
@@ -287,6 +304,7 @@
 </section>
 
 <style>
+  .methodology-check{display:grid;gap:8px;min-width:0;border:1px solid var(--admin-line);padding:12px;border-radius:8px}.methodology-check header{align-items:flex-start}.methodology-check ul{margin:0;padding-inline-start:18px;font-size:.85rem;line-height:1.55}.methodology-check .method-success{font-weight:700;color:var(--admin-text)}
   .builder{margin:16px 0;min-width:0;border-top:1px solid var(--admin-line);padding:20px 0;display:grid;gap:20px;color:var(--admin-text)}
   header,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
   .builder-header{align-items:flex-start}.builder-header>div{display:grid;gap:6px;min-width:0;flex:1 1 260px}
