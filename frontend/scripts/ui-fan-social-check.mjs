@@ -221,8 +221,63 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
         await photoComposer.getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();await photoComposer.waitFor({state:'detached'});
         await page.goto(origin+'/app?tab=home&channel=community&view=mine&write=1');const cancelled=page.getByTestId('fan-social-composer');await cancelled.getByRole('button',{name:'Εγγραφή βίντεο',exact:true}).click();await cancelled.getByRole('button',{name:'Τέλος εγγραφής'}).waitFor();await cancelled.getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();await cancelled.getByRole('button',{name:'Κλείσιμο',exact:true}).click();await cancelled.waitFor({state:'detached'});assert.ok(await page.evaluate(()=>window.__fanTracks.every(track=>track.readyState==='ended')),'Cancelling the composer stops native capture');
       }
+
+      // The real app route must ignore old pages and old edit bootstrap
+      // responses when the network completes out of order.
+      const raceId='66666666-6666-4666-8666-666666666666';
+      const oldPageId='77777777-7777-4777-8777-777777777777';
+      const freshId='88888888-8888-4888-8888-888888888888';
+      const extraId='99999999-9999-4999-8999-999999999999';
+      const draft=(id,body,revision=1)=>({...blank(id,first),body,revision});
+      const feedPattern='**/fan-community/social/feed?*',editPattern='**/fan-community/social/posts/'+raceId;
+      const pendingFeed=[],pendingEdit=[];
+      const hold=(queue,route)=>new Promise(resolve=>queue.push({route,resolve}));
+      const waitPending=async(queue,count)=>{for(let i=0;i<200&&queue.length<count;i++)await new Promise(resolve=>setTimeout(resolve,25));assert.ok(queue.length>=count,'Expected deferred response '+count);};
+      const deliver=async(entry,json,status=200)=>{await entry.route.fulfill({status,json});entry.resolve();};
+      const settled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await page.route(feedPattern,route=>hold(pendingFeed,route));
+      await page.goto(origin+'/app?tab=home&channel=community&view=mine');
+      await waitPending(pendingFeed,1);
+      await deliver(pendingFeed[0],{items:[draft(raceId,'Synthetic initial feed')],next_offset:1});
+      await page.locator('[data-post-id="'+raceId+'"]').waitFor();
+      const more=page.getByRole('button',{name:'Περισσότερες στιγμές',exact:true});
+      const refresh=page.getByRole('button',{name:'Ανανέωση ροής',exact:true});
+      await more.click();await waitPending(pendingFeed,2);
+      await refresh.click();await waitPending(pendingFeed,3);
+      assert.equal(await page.locator('.load-more').isDisabled(),true,'Refreshing cannot request the old cursor');
+      await deliver(pendingFeed[2],{items:[draft(freshId,'Synthetic fresh feed')],next_offset:1});
+      await page.locator('[data-post-id="'+freshId+'"]').waitFor();
+      await more.click();await waitPending(pendingFeed,4);
+      const oldResponse=page.waitForResponse(response=>new URL(response.url()).pathname===base+'/feed'&&new URL(response.url()).searchParams.get('offset')==='1');
+      await deliver(pendingFeed[1],{items:[draft(oldPageId,'Synthetic stale page')],next_offset:null});
+      await (await oldResponse).finished();await settled();
+      assert.equal(await page.locator('[data-post-id="'+oldPageId+'"]').count(),0);
+      assert.equal(await page.locator('.load-more').isDisabled(),true,'Old finally cannot unlock a replacement request');
+      await deliver(pendingFeed[3],{items:[draft(extraId,'Synthetic valid next page')],next_offset:null});
+      await page.locator('[data-post-id="'+extraId+'"]').waitFor();
+      await page.unroute(feedPattern);
+
+      await page.route(editPattern,route=>hold(pendingEdit,route));
+      await page.goto(origin+'/app?tab=home&channel=community&view=mine&write=1&post='+raceId);
+      await waitPending(pendingEdit,1);
+      await refresh.click();await waitPending(pendingEdit,2);
+      await deliver(pendingEdit[1],{},403);
+      await page.getByText('Ολοκλήρωσε τον έλεγχο του προφίλ σου για συμμετοχή στην κοινότητα.',{exact:true}).waitFor();
+      const lateEdit=page.waitForResponse(response=>new URL(response.url()).pathname===base+'/posts/'+raceId);
+      await deliver(pendingEdit[0],draft(raceId,'Synthetic stale editor',1));
+      await (await lateEdit).finished();await settled();
+      assert.equal(await page.getByTestId('fan-social-composer').count(),0,'Current denial must win');
+      await refresh.click();await waitPending(pendingEdit,3);
+      await deliver(pendingEdit[2],draft(raceId,'Synthetic current editor',2));
+      await page.getByTestId('fan-social-composer').getByLabel('Η λεζάντα σου').waitFor();
+      assert.equal(await page.getByTestId('fan-social-composer').getByLabel('Η λεζάντα σου').inputValue(),'Synthetic current editor');
+      await page.getByTestId('fan-social-composer').getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();
+      await page.getByTestId('fan-social-composer').waitFor({state:'detached'});
+      await page.unroute(editPattern);
+      await page.goto(origin+'/app?tab=home');
+      console.log('Fan feed delayed pagination and edit bootstrap passed: '+viewport.name);
       assert.equal(requests.some(row=>row.path==='/api/mobile/app/announcements'),false);assert.deepEqual(errors,[]);
-      results.push({kind:'synthetic-fan-social-real-browser-not-real-backend',viewport:viewport.name,mediaInput,captures,nativeH264Playback:nativeH264?'passed':'unsupported-in-this-browser-build',expectedResponses:[{path:base+'/posts/'+unavailable.id,status:409},{path:policyPath,status:409}],checks:['mixed-published-feed','real-catalog-link','explicit-official-follow','mutual-friend-message','editable-profile','fail-closed-video-capability','draft-processing-submission','visual-media-private-hold','clean-automatic-text-publication','get-only-status-polling','unavailable-audience-edit-draft','unavailable-explicit-current-version-retry','post-conflict-clears-success','flagged-only-human-review','versioned-policy-save-and-conflict','mandatory-minors-category','invalid-literal-rule-local-rejection','admin-organization-denial','actual-admin-review-ui','admin-protected-video-preview','second-identity-protected-video-delivery','blob-revocation',...(viewport.name==='phone'?['native-getUserMedia-MediaRecorder','native-photo-capture','capture-track-cleanup']:[])]});
+      results.push({kind:'synthetic-fan-social-real-browser-not-real-backend',viewport:viewport.name,mediaInput,captures,nativeH264Playback:nativeH264?'passed':'unsupported-in-this-browser-build',expectedResponses:[{path:base+'/posts/'+unavailable.id,status:409},{path:policyPath,status:409}],checks:['stale-pagination-and-edit-bootstrap','mixed-published-feed','real-catalog-link','explicit-official-follow','mutual-friend-message','editable-profile','fail-closed-video-capability','draft-processing-submission','visual-media-private-hold','clean-automatic-text-publication','get-only-status-polling','unavailable-audience-edit-draft','unavailable-explicit-current-version-retry','post-conflict-clears-success','flagged-only-human-review','versioned-policy-save-and-conflict','mandatory-minors-category','invalid-literal-rule-local-rejection','admin-organization-denial','actual-admin-review-ui','admin-protected-video-preview','second-identity-protected-video-delivery','blob-revocation',...(viewport.name==='phone'?['native-getUserMedia-MediaRecorder','native-photo-capture','capture-track-cleanup']:[])]});
     }catch(error){console.error('Fan social '+viewport.name+': '+(error.stack||error.message));failures.push('Fan social '+viewport.name+': '+(error.stack||error.message));if(pages[0])await pages[0].screenshot({path:path.join(artifacts,'fan-community-failure-'+viewport.name+'.png')}).catch(()=>{});}
     finally{await secondContext?.close();await context.close();}
   }
