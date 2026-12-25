@@ -32,7 +32,8 @@ test('Academy-only staff methodology never grants School or private drill author
 });
 test('group-name suggestions are conservative and explicit application preserves themes',()=>{
  assert.equal(groupMethodologyAge('U8 Lions'),'U8');assert.equal(groupMethodologyAge('u12 - Lions'),'U12');
- for(const name of ['2018 Lions','U8/U10','U80','U11','', 'AU8B'])assert.equal(groupMethodologyAge(name),null);
+ assert.equal(groupMethodologyAge('U8 / U8'),'U8');
+ for(const name of ['2018 Lions','U8/U10','U8/U9','U10 U11','U12 / U13','U12/U15','U80','U11','', 'AU8B'])assert.equal(groupMethodologyAge(name),null);
  assert.equal(selectedMethodology([methodTheme('U8'),methodTheme('U10')]),null);
  assert.deepEqual(applyMethodTheme(['Πάσα',methodTheme('U8')],'U12'),['Πάσα',methodTheme('U12')]);
  assert.equal(selectedMethodology(['Πάσα',methodTheme('U12')]),'U12');
@@ -59,4 +60,26 @@ test('guide and integrated staff surfaces compile without changing existing trai
  assert.ok(builder.includes('inspectMethodologySequence(methodAge,plan.duration_minutes,sequence)'));
  assert.ok(builder.includes('deliveryMode?completeTrainingSession(sequence,plan.duration_minutes):validTrainingDrillSequence(sequence,plan.duration_minutes)'));
  assert.doesNotMatch(read('src/lib/admin/coaching-methodology.ts'),/\/admin\/hub|drill_source_key|learner_units/);
+});
+
+test('new-draft age suggestion and explicit application do not rewrite an existing plan',()=>{
+ const planner=read('src/lib/admin/AdminAcademyTrainingPlans.svelte');
+ const start=planner.indexOf('  function reset(){'),end=planner.indexOf("  const base=",start);
+ const applyStart=planner.indexOf('  function applyMethod(){'),applyEnd=planner.indexOf('  let form=',applyStart);
+ assert.ok(start>=0&&end>start&&applyStart>=0&&applyEnd>applyStart);
+ const handlers=(planner.slice(start,end)+planner.slice(applyStart,applyEnd)).replace('row:TrainingPlanDraft','row');
+ const factory=new Function('groupName','groupMethodologyAge','recommendedMinutes','selectedMethodology','applyMethodTheme','coachingMethod',`
+   let themeText='',editing=null,editorOpen=false,archiveConfirmed=false,reviewConfirmed=null,publishConfirmed=false,preview=null,notice='',error='',cancellationTarget=null,cancellationConfirmed=false,cancellationReason='',methodAge='',form={},seriesOpen=false,allowed=true,canWrite=true,saving=false;
+   const from='2027-01-01',emptyTrainingMetadata=()=>({intensity:'',arrival_time:'',themes:[]}),coachEditable=()=>true;
+   ${handlers.replace('if(!method||','if(!coachingMethod(methodAge)||')}
+   return {reset,edit,applyMethod,snapshot:()=>({form:structuredClone(form),methodAge}),choose:age=>{methodAge=age;}};
+ `);
+ const create=name=>factory(name,groupMethodologyAge,recommendedMinutes,selectedMethodology,applyMethodTheme,age=>methodologyAges.includes(age));
+ for(const [name,age,duration] of [['U8 Lions','U8',60],['U10','U10',60],['U12','U12',70],['U8/U9','',75]]){
+   const h=create(name);h.reset();assert.equal(h.snapshot().methodAge,age);assert.equal(h.snapshot().form.duration_minutes,duration);assert.deepEqual(h.snapshot().form.themes,[]);
+ }
+ const h=create('U8 Lions'),existing={status:'draft',day:'2027-01-03',start_time:'17:00',duration_minutes:80,title:'Existing',location:'Field',notes:'Original',themes:['Πάσα']};
+ h.edit(existing);assert.equal(h.snapshot().form.duration_minutes,80);assert.deepEqual(h.snapshot().form.themes,['Πάσα']);
+ h.choose('U12');assert.equal(h.snapshot().form.duration_minutes,80);h.applyMethod();assert.equal(h.snapshot().form.duration_minutes,70);assert.deepEqual(h.snapshot().form.themes,['Πάσα',methodTheme('U12')]);
+ assert.equal(existing.duration_minutes,80);assert.deepEqual(existing.themes,['Πάσα']);
 });

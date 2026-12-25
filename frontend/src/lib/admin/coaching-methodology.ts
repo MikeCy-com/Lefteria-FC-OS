@@ -79,7 +79,7 @@ export function canReadCoachingMethodology(user:User|null|undefined):boolean{
 export function coachingMethod(age:unknown):CoachingMethod|undefined{return coachingMethods.find(x=>x.age===age)}
 export function groupMethodologyAge(name:string):MethodologyAge|null{
  // A name only offers a suggestion. Ambiguous or unrecognized groups require a selection.
- const matches=[...new Set(name.toUpperCase().match(/(?<![A-Z0-9])U(?:6|8|10|12|14|16|18)(?![A-Z0-9])/g)??[])];
+ const matches=[...new Set(name.toUpperCase().match(/(?<![A-Z0-9])U[0-9]+(?![A-Z0-9])/g)??[])];
  return matches.length===1&&coachingMethod(matches[0])?matches[0] as MethodologyAge:null;
 }
 export function methodTheme(age:MethodologyAge):string{return methodologyVersion+' · '+age;}
