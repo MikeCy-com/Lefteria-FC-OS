@@ -109,7 +109,7 @@
         <label class="group-month">Μήνας προπονήσεων
           <input type="month" bind:value={month} min="2024-01" max="2032-12"/>
         </label>
-        <AdminAcademyTrainingPlans groupId={group.id}
+        <AdminAcademyTrainingPlans groupId={group.id} groupName={group.name}
           from={range.start} to={range.end} actor={user.id}
           allowed={access.training} canWrite={canTrainingWrite}/>
       {:else if tab==='attendance' && access.attendance}

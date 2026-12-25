@@ -1,37 +1,88 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {flushSync,onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {ActivityFilter,NotificationActivity} from '../notification-activity.ts';
-  let {controller,privateAllowed,onOpen,onRefresh}:{controller:MobileAuthController;
-    privateAllowed:boolean;onOpen:(item:NotificationActivity)=>Promise<void>;onRefresh:()=>void}=$props();
+  let {controller,privateAllowed,scopeKey,onOpen,onRefresh}:{controller:MobileAuthController;
+    privateAllowed:boolean;scopeKey:string|null;onOpen:(item:NotificationActivity)=>Promise<void>;onRefresh:()=>void}=$props();
   const filters:{id:ActivityFilter;label:string}[]=[
     {id:'all',label:'Όλα'},{id:'announcement',label:'Ανακοινώσεις'},
     {id:'group_message',label:'Ομάδες'},{id:'private_message',label:'Ιδιωτικά'}];
   let filter=$state<ActivityFilter>('all'),items=$state<NotificationActivity[]>([]);
-  let offset=$state(0),next=$state<number|null>(null),busy=$state(true),error=$state(false);
+  let offset=$state(0),next=$state<number|null>(null),busy=$state(true),available=$state(false),error=$state<string|null>(null);
   let alive=false,request=0;
+  let suspended=true,pageAway=false;
+  function pageVisible(){
+    return alive&&!pageAway&&document.visibilityState==='visible';
+  }
+  function pageAvailable(){
+    return pageVisible()&&navigator.onLine&&!!scopeKey;
+  }
+  function current(marker:number,scope:string|null,allowed:boolean){
+    return pageAvailable()&&!suspended&&marker===request&&scope===scopeKey&&allowed===privateAllowed;
+  }
+  function clearPrivatePage(){
+    request++;suspended=true;available=false;
+    items=[];next=null;offset=0;busy=true;error=null;
+    if(pageVisible()&&!navigator.onLine){
+      busy=false;error='Είσαι εκτός σύνδεσης. Οι ενημερώσεις θα επαληθευτούν μόλις συνδεθείς.';
+    }else if(pageVisible()&&!scopeKey){
+      busy=false;error='Η πρόσβαση στις ενημερώσεις δεν έχει επιβεβαιωθεί.';
+    }
+  }
+  function suspendPage(){if(alive)flushSync(clearPrivatePage);}
+  function resumePage(){
+    if(pageAvailable()&&suspended){
+      suspended=false;available=true;
+      void load(filter==='private_message'&&!privateAllowed?'all':filter,0);
+    }
+  }
   async function load(kind:ActivityFilter,page:number){
-    if(!alive||kind==='private_message'&&!privateAllowed)return;
-    const marker=++request;
-    filter=kind;offset=page;items=[];next=null;busy=true;error=false;
+    if(!pageAvailable()||suspended||kind==='private_message'&&!privateAllowed)return;
+    const marker=++request,scope=scopeKey,allowed=privateAllowed;
+    filter=kind;offset=page;items=[];next=null;busy=true;error=null;
     try{
       const result=await controller.getNotificationActivity(kind,page);
-      if(!alive||marker!==request)return;
+      if(!current(marker,scope,allowed))return;
       items=result.items;next=result.next_offset;
       onRefresh();
     }catch{
-      if(alive&&marker===request){items=[];next=null;error=true;onRefresh();}
-    }finally{if(alive&&marker===request)busy=false;}
+      if(current(marker,scope,allowed)){
+        items=[];next=null;offset=0;error='Δεν ήταν δυνατή η επαλήθευση των ενημερώσεων.';
+        onRefresh();
+      }
+    }finally{if(current(marker,scope,allowed))busy=false;}
+  }
+  function open(item:NotificationActivity){
+    if(!pageAvailable()||suspended||busy||item.kind==='private_message'&&!privateAllowed||
+      !items.some(row=>row.kind===item.kind&&row.entity_id===item.entity_id))return;
+    void onOpen(item);
   }
   onMount(()=>{
     alive=true;
-    function visibility(){
-      if(document.visibilityState==='hidden'){request++;items=[];next=null;busy=true;}
-      else void load(filter,0);
+    function availability(){if(pageAvailable())resumePage();else suspendPage();}
+    function focus(){
+      if(!pageAvailable())return;
+      if(suspended)resumePage();
+      else if(!busy)void load(filter,offset);
     }
-    visibility();
-    document.addEventListener('visibilitychange',visibility);
-    return()=>{alive=false;request++;document.removeEventListener('visibilitychange',visibility);};
+    function pagehide(){pageAway=true;suspendPage();}
+    function pageshow(){pageAway=false;availability();}
+    document.addEventListener('visibilitychange',availability);
+    window.addEventListener('focus',focus);
+    window.addEventListener('pagehide',pagehide);
+    window.addEventListener('pageshow',pageshow);
+    window.addEventListener('offline',availability);
+    window.addEventListener('online',availability);
+    if(pageAvailable())resumePage();else clearPrivatePage();
+    return()=>{
+      alive=false;request++;
+      document.removeEventListener('visibilitychange',availability);
+      window.removeEventListener('focus',focus);
+      window.removeEventListener('pagehide',pagehide);
+      window.removeEventListener('pageshow',pageshow);
+      window.removeEventListener('offline',availability);
+      window.removeEventListener('online',availability);
+    };
   });
   function label(item:NotificationActivity){
     return item.kind==='announcement'?'Ανακοίνωση':item.kind==='group_message'?'Ομαδικό μήνυμα':'Ιδιωτικό μήνυμα';
@@ -39,21 +90,21 @@
 </script>
 <section class="activity app-surface" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
   <header><h2 id="activity-title">Μη αναγνωσμένες ενημερώσεις</h2>
-    <button type="button" disabled={busy} onclick={()=>void load(filter,0)}>Ανανέωση</button>
+    <button type="button" disabled={busy||!available} onclick={()=>void load(filter,0)}>Ανανέωση</button>
   </header>
   <div class="filters" role="group" aria-label="Φίλτρο ενημερώσεων">
     {#each filters.filter(f=>privateAllowed||f.id!=='private_message') as f (f.id)}
       <button type="button" class:active={filter===f.id} aria-pressed={filter===f.id}
-        onclick={()=>void load(f.id,0)}>{f.label}</button>
+        disabled={!available} onclick={()=>void load(f.id,0)}>{f.label}</button>
     {/each}
   </div>
   <p class="hint">Οι ενημερώσεις ανοίγουν την αντίστοιχη ανακοίνωση ή συνομιλία. Η λίστα δεν καταγράφει ανάγνωση.</p>
   {#if busy}<p role="status">Έλεγχος ενημερώσεων…</p>
-  {:else if error}<p role="alert">Δεν ήταν δυνατή η επαλήθευση των ενημερώσεων.</p>
+  {:else if error}<p role="alert">{error}</p>
   {:else if !items.length}<p role="status">Δεν υπάρχουν μη αναγνωσμένες ενημερώσεις σε αυτή τη σελίδα.</p>
   {:else}
     <ol>{#each items as item (item.kind+':'+item.entity_id)}
-      <li><button type="button" class="entry" onclick={()=>void onOpen(item)}>
+      <li><button type="button" class="entry" onclick={()=>open(item)}>
         <span class="category">{label(item)}</span>
         <strong>{item.title??(item.kind==='private_message'?'Νέο ιδιωτικό μήνυμα':'Νέο μήνυμα ομάδας')}</strong>
         {#if item.group_name}<span>{item.group_name}</span>{/if}

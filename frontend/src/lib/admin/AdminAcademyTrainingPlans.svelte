@@ -2,6 +2,7 @@
   import {getContext,untrack} from 'svelte';
   import AdminTrainingDrillBuilder from './AdminTrainingDrillBuilder.svelte';
   import AdminTrainingSeriesPanel from './AdminTrainingSeriesPanel.svelte';
+  import {methodologyHref,methodologyAges,groupMethodologyAge,selectedMethodology,methodTheme,applyMethodTheme,recommendedMinutes,coachingMethod,type MethodologyAge} from './coaching-methodology.ts';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import {browser} from '$app/env';
@@ -14,8 +15,8 @@
   import type {TrainingPlanDraft,TrainingPlanForm,TrainingDistributionPreview,
     TrainingPublicationRecord} from './academy-training-plans.ts';
 
-  let {groupId,from,to,actor,allowed,canWrite,coachMode=false}:{
-    groupId:string;from:string;to:string;actor:string;
+  let {groupId,groupName='',from,to,actor,allowed,canWrite,coachMode=false}:{
+    groupId:string;groupName?:string;from:string;to:string;actor:string;
     allowed:boolean;canWrite:boolean;coachMode?:boolean;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -49,16 +50,28 @@
   let drillTarget=$state<TrainingPlanDraft|null>(null);
   let archiveConfirmed=$state(false);
   let themeText=$state('');
+  let methodAge=$state<MethodologyAge|''>('');
+  const method=$derived(coachingMethod(methodAge));
   function updateThemes(value:string){themeText=value;form.themes=value.split(',').map(t=>t.trim()).filter(Boolean);}
+  function applyMethod(){
+    if(!method||!methodAge||!allowed||!canWrite||saving)return;
+    const themes=applyMethodTheme(form.themes??[],methodAge);
+    if(!themes){error='Υπάρχουν ήδη 12 θέματα. Αφαιρέστε ένα πριν προσθέσετε το πρότυπο.';return;}
+    form.themes=themes;themeText=themes.join(', ');
+    const duration=recommendedMinutes(methodAge);if(duration!==null)form.duration_minutes=duration;
+    error='';
+  }
   let form=$state<TrainingPlanForm>({
     day:from,start_time:'17:00',duration_minutes:75,
     title:'',location:'',notes:'',...emptyTrainingMetadata()
   });
+  const methodApplied=$derived(selectedMethodology(form.themes)===methodAge&&!!methodAge);
   function reset(){
     themeText='';editing=null;editorOpen=false;archiveConfirmed=false;reviewConfirmed=null;
     publishConfirmed=false;preview=null;notice='';error='';
     cancellationTarget=null;cancellationConfirmed=false;cancellationReason='';
-    form={day:from,start_time:'17:00',duration_minutes:75,
+    const age=groupMethodologyAge(groupName);methodAge=age??'';
+    form={day:from,start_time:'17:00',duration_minutes:age?recommendedMinutes(age)??75:75,
       title:'',location:'',notes:'',...emptyTrainingMetadata()};
   }
   function edit(row:TrainingPlanDraft){
@@ -69,6 +82,7 @@
       duration_minutes:row.duration_minutes,title:row.title,
       location:row.location,notes:row.notes,intensity:row.intensity??'',arrival_time:row.arrival_time??'',themes:[...(row.themes??[])]};
     themeText=form.themes?.join(', ')??'';
+    methodAge=selectedMethodology(row.themes)??groupMethodologyAge(groupName)??'';
   }
   const base='/api/admin/academy/training/plans/';
   const ownerQuery='organization_id='+org;
@@ -352,6 +366,7 @@
 <section class="plan-drafts" aria-labelledby="training-plan-heading" data-testid="academy-private-training-plans">
   <header class="plan-header">
     <h2 id="training-plan-heading">Προπονήσεις</h2>
+    {#if allowed}<a class="admin-secondary" href={methodologyHref}>Προπονητική μεθοδολογία</a>{/if}
     <div class="plan-toolbar">
       {#if !editorOpen&&!seriesOpen&&!drillTarget&&canWrite}
         <button type="button" class="admin-primary" data-testid="admin-new-training" disabled={saving||!!drillTarget} onclick={()=>{reset();editorOpen=true;seriesOpen=false;}}>+ Νέα προπόνηση</button>
@@ -466,7 +481,7 @@
   {/if}
   {#if drillTarget}
     {#key actor+':'+groupId+':'+drillTarget.id+':'+drillTarget.version}
-      <AdminTrainingDrillBuilder plan={drillTarget} {actor} canWrite={drillReviewMode?canManage&&allowed:deliveryEditable(drillTarget)} reviewMode={canManage&&drillReviewMode} deliveryMode={!drillReviewMode}
+      <AdminTrainingDrillBuilder plan={drillTarget} {actor} {groupName} canWrite={drillReviewMode?canManage&&allowed:deliveryEditable(drillTarget)} reviewMode={canManage&&drillReviewMode} deliveryMode={!drillReviewMode}
         onSaved={()=>{drillTarget=null;refreshNonce++;}} onClose={()=>{drillTarget=null;refreshNonce++;}}/>
     {/key}
   {/if}
@@ -529,6 +544,20 @@
         <h3>{editing?'Επεξεργασία προπόνησης':'Νέα προπόνηση'}</h3>
         <button type="button" onclick={reset} disabled={saving}>Ακύρωση</button>
       </div>
+      <fieldset class="methodology-preset" data-testid="training-methodology-preset" disabled={saving}>
+        <legend>Πρότυπο προπόνησης ΛΕΥΤΕΡΙΑ</legend>
+        <label>Ηλικιακή ομάδα <select bind:value={methodAge} data-testid="training-methodology-age">
+          <option value="">Επιλέξτε ηλικία</option>
+          {#each methodologyAges as age}<option value={age}>{age}</option>{/each}
+        </select></label>
+        {#if method}
+          <p><strong>{method.method}</strong>{#if method.duration} · {method.duration.map(n=>n+'′').join(' / ')} · {recommendedMinutes(method.age)}′ συνολικά{/if}</p>
+          <p>{method.purpose}</p>
+          <button type="button" class="admin-secondary" onclick={applyMethod}>Εφαρμογή προτύπου</button>
+          {#if methodApplied}<p role="status">Το πρότυπο {methodTheme(method.age)} περιλαμβάνεται στα θέματα του πρόχειρου.</p>{/if}
+        {/if}
+        <small>Για νέο πρόχειρο, ένα σαφές όνομα ηλικιακής ομάδας προτείνει την αρχική διάρκεια. Στην επεξεργασία διατηρείται η αποθηκευμένη διάρκεια. Η ρητή εφαρμογή αλλάζει τη διάρκεια (όπου ορίζεται) και προσθέτει το πρότυπο στα υπάρχοντα θέματα. Δεν δημοσιεύει προπόνηση.</small>
+      </fieldset>
       <div class="plan-fields">
         <label>Ημερομηνία <input type="date" bind:value={form.day} min={from} max={to} required disabled={saving}/></label>
         <label>Ώρα έναρξης <input type="time" bind:value={form.start_time} required disabled={saving}/></label>
@@ -557,6 +586,7 @@
 </section>
 
 <style>
+  .methodology-preset{display:grid;gap:8px;min-width:0;margin:0 0 16px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}.methodology-preset legend{font-weight:700}.methodology-preset p{margin:0}.methodology-preset small{color:var(--admin-muted)}.methodology-preset button{justify-self:start}
   .plan-drafts{margin:25px 0;min-width:0;border-top:1px solid var(--admin-line);padding:20px 0;color:var(--admin-text)}
   .plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .plan-toolbar{display:flex;gap:8px;flex-wrap:wrap}
