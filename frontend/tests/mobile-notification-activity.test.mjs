@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
+import {stripTypeScriptTypes} from 'node:module';
 import {validActivityPage,activityDestination} from '../src/lib/mobile/notification-activity.ts';
 const root=new URL('../../',import.meta.url);
 const read=path=>readFileSync(new URL(path,root),'utf8');
@@ -68,6 +69,59 @@ test('UI navigation checks current directory and does not acknowledge merely ope
   assert.match(route,/await goto\(href,\s*\{\s*reset:\s*true,\s*state,\s*persistState:\s*!!backScope\s*\}\)/);
   assert.match(group,/result\.find\(room=>room\.organization_id===initialOrganization&&room\.group_id===initialGroup\)/);
   assert.match(privateChat,/inbox\.find\(item=>item\.id===initialConversation&&item\.status==='accepted'\)/);
-  assert.match(panel,/if\(!alive\|\|marker!==request\)return/);
+  assert.ok(panel.includes("if(!current(marker,scope,allowed))return"));
+  assert.ok(panel.includes("flushSync(clearPrivatePage)"));
+  assert.ok(route.includes("scopeKey={notificationScope} onOpen={openActivity}"));
   assert.doesNotMatch(panel,/acknowledge|localStorage|sessionStorage/);
+});
+
+function activityHarness(source,strip,options={}){
+  const start=source.indexOf('  let alive=false,request=0;'),end=source.indexOf('  function label(',start);
+  if(start<0||end<0)throw Error('Missing activity handlers');
+  const handlers=strip(source.slice(start,end));
+  const reads=[],refreshes=[],opened=[],listeners=new Map();let flushes=0,cleanup;
+  const add=(target,name,fn)=>{const key=target+':'+name;if(!listeners.has(key))listeners.set(key,new Set());listeners.get(key).add(fn)};
+  const remove=(target,name,fn)=>listeners.get(target+':'+name)?.delete(fn);
+  const emit=(target,name)=>{for(const fn of listeners.get(target+':'+name)??[])fn({persisted:true})};
+  const document={visibilityState:'visible',addEventListener:(n,f)=>add('document',n,f),removeEventListener:(n,f)=>remove('document',n,f)};
+  const window={addEventListener:(n,f)=>add('window',n,f),removeEventListener:(n,f)=>remove('window',n,f)};
+  const navigator={onLine:options.online??true};
+  const controller={getNotificationActivity(kind,offset){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});reads.push({kind,offset,resolve,reject});return promise}};
+  const api=new Function('document','window','navigator','controller','onMount','flushSync','onRefresh','onOpen','initialScope','initialAllowed',`
+    let filter='all',items=[],offset=0,next=null,busy=true,available=false,error=null,scopeKey=initialScope,privateAllowed=initialAllowed;
+    ${handlers}
+    return {load,openItem:()=>{if(items.length){if(typeof open==='function')open(items[0]);else onOpen(items[0]);}},
+      setScope:value=>{scopeKey=value;},setAllowed:value=>{privateAllowed=value;},
+      snapshot:()=>({titles:items.map(x=>x.title),next,offset,busy,error,filter,available})};
+  `)(document,window,navigator,controller,fn=>{cleanup=fn()},fn=>{flushes++;fn()},()=>refreshes.push(1),item=>opened.push(item),options.scope===undefined?'coach-scope':options.scope,options.allowed??true);
+  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve()};
+  return {...api,reads,refreshes,opened,listeners,flushes:()=>flushes,
+    hide(){document.visibilityState='hidden';emit('document','visibilitychange')},show(){document.visibilityState='visible';emit('document','visibilitychange')},
+    focus(){emit('window','focus')},pagehide(){emit('window','pagehide')},pageshow(){emit('window','pageshow')},
+    offline(){navigator.onLine=false;emit('window','offline')},online(){navigator.onLine=true;emit('window','online')},
+    dispose(){cleanup()},async reply(i,title,next_offset=null){if(!reads[i])throw Error('Missing read '+i);reads[i].resolve({items:[{kind:'announcement',entity_id:'id-'+i,title}],next_offset});await settle()},
+    async deny(i){if(!reads[i])throw Error('Missing read '+i);reads[i].reject(Error('Synthetic denial'));await settle()}};
+}
+const lifecycleCases=[
+  ["loaded activity is synchronously cleared at pagehide",async(h,check)=>{await h.reply(0,'Loaded',30);h.pagehide();check(h.snapshot().titles.length===0&&h.snapshot().next===null&&h.flushes()>0)}],
+  ["late success after pagehide cannot publish or refresh the badge",async(h,check)=>{h.pagehide();await h.reply(0,'Old');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["offline clears loaded activity",async(h,check)=>{await h.reply(0,'Loaded',30);h.offline();check(!h.snapshot().titles.length&&h.snapshot().next===null&&typeof h.snapshot().error==='string')}],
+  ["offline discards pending response",async(h,check)=>{h.offline();await h.reply(0,'Old');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["online restores page zero and coalesces focus",async(h,check)=>{h.offline();h.online();h.focus();check(h.reads.length===2&&h.reads[1].offset===0);await h.reply(0,'Old');await h.reply(1,'Fresh');check(h.snapshot().titles.join()==='Fresh'&&h.refreshes.length===1)}],
+  ["pageshow restores even without visibility change",async(h,check)=>{h.pagehide();h.pageshow();h.focus();check(h.reads.length===2);await h.reply(1,'Restored');check(h.snapshot().titles.join()==='Restored')}],
+  ["hidden response is ignored",async(h,check)=>{h.hide();await h.reply(0,'Hidden');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["disposed response is ignored",async(h,check)=>{h.dispose();await h.reply(0,'Disposed');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["focus before pageshow cannot start private read",async(h,check)=>{h.hide();h.pagehide();h.show();h.focus();check(h.reads.length===1);h.pageshow();check(h.reads.length===2)}],
+  ["current denial is explicit and retry succeeds",async(h,check)=>{h.pagehide();h.pageshow();await h.deny(1);check(!h.snapshot().busy&&typeof h.snapshot().error==='string'&&!h.snapshot().titles.length);void h.load('all',0);await h.reply(2,'Retry');check(h.snapshot().titles.join()==='Retry'&&!h.snapshot().error)}],
+  ["old rejection cannot erase new response",async(h,check)=>{h.offline();h.online();await h.reply(1,'New');await h.deny(0);check(h.snapshot().titles.join()==='New'&&!h.snapshot().error&&h.refreshes.length===1)}],
+  ["scope changed during read rejects response",async(h,check)=>{h.setScope('other');await h.reply(0,'Old');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["private permission change invalidates pending response",async(h,check)=>{h.setAllowed(false);await h.reply(0,'Old');check(!h.snapshot().titles.length&&!h.refreshes.length)}],
+  ["normal filter and page load replace data, not append",async(h,check)=>{await h.reply(0,'First',30);void h.load('announcement',0);await h.reply(1,'Filtered',30);void h.load('announcement',30);await h.reply(2,'Next');check(h.snapshot().titles.join()==='Next'&&h.snapshot().offset===30&&h.reads[2].kind==='announcement');h.openItem();check(h.opened.length===1)}],
+  ["offline prevents opening previous activity",async(h,check)=>{await h.reply(0,'First');h.offline();h.openItem();check(h.opened.length===0)}]
+];
+for(const [name,run] of lifecycleCases)test('activity: '+name,async()=>run(activityHarness(panel,stripTypeScriptTypes),value=>assert.ok(value)));
+test('activity: unavailable scope or initial offline cannot read',()=>{
+  for(const options of [{scope:null},{online:false}]){
+    const h=activityHarness(panel,stripTypeScriptTypes,options);assert.equal(h.reads.length,0);assert.equal(h.snapshot().busy,false);assert.ok(h.snapshot().error);h.dispose();
+  }
 });
