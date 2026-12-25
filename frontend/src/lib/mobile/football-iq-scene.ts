@@ -313,6 +313,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
+    // Cancel pending local image/crest callbacks before the deferred GPU teardown.
+    r.stopPendingImages();
     // Release the browser-owned WebGL context immediately on unmount. This
     // preserves the native lifecycle contract while heavy Three.js teardown
     // runs only after the click/navigation task has returned to the browser.
