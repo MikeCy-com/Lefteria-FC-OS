@@ -3,11 +3,16 @@
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
  import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
  import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
+ import {footballNavigationFor} from '../../../../lib/admin/football-navigation.ts';
+ import {hasAdminPermission} from '../../../../lib/admin/permissions.ts';
  import {canReadCoachingMethodology,coachingMethods,coachingPrinciples,methodologySources,methodologyAges,methodologyVersion,coachingMethod,type MethodologyAge} from '../../../../lib/admin/coaching-methodology.ts';
  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
  let age=$state<MethodologyAge>('U8');
  const selected=$derived(coachingMethod(age)!);
  const allowed=$derived($auth.status==='authenticated'&&canReadCoachingMethodology($auth.session?.user));
+ const user=$derived(allowed?$auth.session?.user:null);
+ const canDrills=$derived(!!user&&footballNavigationFor(user).academyDrills);
+ const canPlans=$derived(!!user&&hasAdminPermission(user.permissions,user.role==='coach'?'training:read_assigned':'training:read'));
 </script>
 <svelte:head><title>Προπονητική μεθοδολογία | ΛΕΥΤΕΡΙΑ FC Academy</title><meta name="robots" content="noindex, nofollow"/></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
@@ -19,7 +24,7 @@
      <p>Δημιουργούμε συνθήκες για να κατανοούν οι παίκτες τι κάνουν, πότε, πού και γιατί. Ενιαία κατεύθυνση, διαφορετικές ανάγκες ανά ηλικία.</p>
      <small>{methodologyVersion} · Οδηγός εφαρμογής και σχεδιασμού προπόνησης</small>
     </header>
-    <div class="method-nav"><a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a><a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a></div>
+    {#if canDrills||canPlans}<div class="method-nav">{#if canDrills}<a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>{/if}{#if canPlans}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}</div>{/if}
     <section class="panel" aria-labelledby="age-title"><h2 id="age-title">Επιλέξτε ηλικιακή ομάδα</h2>
      <div class="ages" role="group" aria-label="Ηλικιακή ομάδα">{#each methodologyAges as item}<button type="button" aria-pressed={age===item} onclick={()=>age=item} data-testid={'methodology-age-'+item}>{item}</button>{/each}</div>
      <div class="method-heading"><div><p class="eyebrow">{selected.age} · {selected.source}</p><h3 data-testid="methodology-method">{selected.method}</h3><p>{selected.purpose}</p></div>

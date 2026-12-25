@@ -2,6 +2,7 @@ import type {WebAdminSession} from './controller.ts';
 import {adminSectionsFor} from './module-catalog.ts';
 import {hasAdminPermission} from './permissions.ts';
 import {footballNavigationFor} from './football-navigation.ts';
+import {canReadCoachingMethodology,methodologyHref} from './coaching-methodology.ts';
 import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
 import {hubEditorialOrganizations,schoolManagementOrganizations} from './hub-workspace-access.ts';
 type User=WebAdminSession['user'];
@@ -39,7 +40,8 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(football.academyGroups,'academy','Τμήματα Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy'),
     custom(football.firstTeamGroups,'first-team-venues','Αντίπαλοι & γήπεδα πρώτης ομάδας','/admin/territories?organization_id=lefteria_fc'),
     custom(football.academyGroups,'academy-venues','Πόλεις, τοποθεσίες & γήπεδα','/admin/territories?organization_id=lefteria_fc_academy'),
-    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills')
+    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills'),
+    custom(canReadCoachingMethodology(user),'academy-methodology','Προπονητική μεθοδολογία',methodologyHref)
   ]);
   section('finance','Οικονομικά',[
     custom(finance,'finance-overview','Οικονομική επισκόπηση','/admin/finance#finance-overview'),
