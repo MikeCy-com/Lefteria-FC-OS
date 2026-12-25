@@ -19,6 +19,7 @@ const routes = job('visual-audit');
 const drills = job('drill-graphics');
 const navigation = job('experience-navigation');
 const community = job('fan-community');
+const school3d = job('player-school-3d');
 const aggregate = job('browser-acceptance');
 
 function aggregateScript() {
@@ -35,7 +36,7 @@ function aggregateScript() {
 }
 
 const script = aggregateScript();
-const resultKeys = ['ROUTES_RESULT', 'DRILLS_RESULT', 'NAVIGATION_RESULT', 'FAN_COMMUNITY_RESULT'];
+const resultKeys = ['ROUTES_RESULT', 'DRILLS_RESULT', 'NAVIGATION_RESULT', 'FAN_COMMUNITY_RESULT', 'SCHOOL_3D_RESULT'];
 const success = Object.fromEntries(resultKeys.map(key => [key, 'success']));
 
 function executeGate(results) {
@@ -50,20 +51,21 @@ function executeGate(results) {
   return result;
 }
 
-test('the existing required context uniquely aggregates all four parallel workers', () => {
+test('the existing required context uniquely aggregates all five parallel workers', () => {
   assert.equal(lines.filter(line => line.trim() === `name: ${requiredName}`).length, 1);
   assert.ok(aggregate.includes(`    name: ${requiredName}`));
   const needs = aggregate.match(/^    needs: \[([^\]]+)\]$/m)?.[1].split(',').map(value => value.trim()).sort();
-  assert.deepEqual(needs, ['drill-graphics', 'experience-navigation', 'fan-community', 'visual-audit']);
+  assert.deepEqual(needs, ['drill-graphics', 'experience-navigation', 'fan-community', 'player-school-3d', 'visual-audit']);
   assert.ok(aggregate.includes('    if: ${{ always() }}'));
-  for (const [key, id] of [['ROUTES_RESULT', 'visual-audit'], ['DRILLS_RESULT', 'drill-graphics'], ['NAVIGATION_RESULT', 'experience-navigation'], ['FAN_COMMUNITY_RESULT', 'fan-community']]) {
+  for (const [key, id] of [['ROUTES_RESULT', 'visual-audit'], ['DRILLS_RESULT', 'drill-graphics'], ['NAVIGATION_RESULT', 'experience-navigation'], ['FAN_COMMUNITY_RESULT', 'fan-community'], ['SCHOOL_3D_RESULT', 'player-school-3d']]) {
     assert.ok(aggregate.includes(`          ${key}: \${{ needs.${id}.result }}`), `${id} must feed the actual gate`);
   }
-  for (const worker of [routes, drills, navigation, community]) assert.doesNotMatch(worker, /^    needs:/m);
+  for (const worker of [routes, drills, navigation, community, school3d]) assert.doesNotMatch(worker, /^    needs:/m);
   assert.match(routes, /^    timeout-minutes: 50$/m);
   assert.match(drills, /^    timeout-minutes: 15$/m);
   assert.match(navigation, /^    timeout-minutes: 15$/m);
   assert.match(community, /^    timeout-minutes: 12$/m);
+  assert.match(school3d, /^    timeout-minutes: 45$/m);
   assert.match(aggregate, /^    timeout-minutes: 2$/m);
   assert.doesNotMatch(workflow, /continue-on-error:/);
 });
@@ -76,7 +78,7 @@ test('routes and graphics use explicit unfiltered scopes and retain separate evi
   assert.ok(routes.includes('path: ${{ runner.temp }}/lefteria-ui-screenshots/'));
   assert.ok(drills.includes('name: drill-graphics-${{ github.run_id }}-${{ github.run_attempt }}'));
   assert.ok(drills.includes('path: ${{ runner.temp }}/lefteria-drill-graphics/'));
-  for (const worker of [routes, drills, navigation, community]) {
+  for (const worker of [routes, drills, navigation, community, school3d]) {
     assert.ok(worker.includes('        if: always()'), 'worker evidence must upload after a failure');
     assert.ok(worker.includes('npm ci --no-audit --no-fund'));
     assert.ok(worker.includes('playwright@1.56.1'));
@@ -111,6 +113,8 @@ test('the routes worker retains every later acceptance command and both Academy 
     assert.ok(routes.includes(command), `missing Academy mode: ${command}`);
   }
   assert.match(routes, /^      - name: Record reference pixel comparison status$/m);
+  assert.ok(routes.includes('run: node scripts/ui-mobile-authenticated-audit.mjs --skip-player-school-3d'));
+  assert.ok(school3d.includes('run: node scripts/ui-mobile-authenticated-audit.mjs --player-school-3d-only'));
 });
 
 test('parallelization retains read-only permissions and pinned actions', () => {
