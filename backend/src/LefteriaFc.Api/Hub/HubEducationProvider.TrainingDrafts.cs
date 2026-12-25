@@ -68,6 +68,7 @@ public sealed partial class HubEducationProvider
         var language=scope.Locale=="el"?"Modern Greek":"English";
         var general=$"Create an original unapproved football education proposal. Domain: {scope.Domain}. "+
             $"Age band: {scope.AgeBand}. Position: {scope.Position}. Topic: {scope.Topic}. Language: {language}. "+
+            "Write every prose field and answer choice in the requested language; standard short football notation is allowed. "+
             "Only use these generic curriculum parameters. No real people, personal data, observed learner scores, "+
             "club endorsement, diagnoses, medical or nutrition prescriptions, unsafe instructions, external links "+
             "or invented citations. Do not assert approval, readiness, or completion. ";

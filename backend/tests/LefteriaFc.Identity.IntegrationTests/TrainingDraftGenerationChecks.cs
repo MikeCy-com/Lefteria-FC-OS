@@ -9,8 +9,8 @@ namespace LefteriaFc.Identity.IntegrationTests;
 
 internal static class TrainingDraftGenerationChecks
 {
-    private static readonly TrainingDraftScope School=new("school","U8","el","all","passing");
-    private static readonly TrainingDraftScope Game=new("simulator","U10","el","all","passing_decisions");
+    private static readonly TrainingDraftScope School=new("school","U8","en","all","passing");
+    private static readonly TrainingDraftScope Game=new("simulator","U10","en","all","passing_decisions");
     private const string SchoolJson="""
         {"title":"Reading a passing lane","objective":"Recognize an available teammate before choosing a pass.",
          "body":"A passing lane is the space through which a ball can travel to a teammate. In a hypothetical match, look at the space and the moving opponent before choosing a safe option.",
@@ -26,6 +26,16 @@ internal static class TrainingDraftGenerationChecks
               {"id":3,"attacker":true,"start":{"x":300,"y":1400}},
               {"id":4,"attacker":false,"start":{"x":900,"y":800}}]}}
         """;
+    private const string GreekSchoolJson="""
+        {"title":"Διαβάζω τη γραμμή πάσας","objective":"Αναγνωρίζω διαθέσιμο συμπαίκτη πριν από την πάσα.",
+         "body":"Η γραμμή πάσας είναι ο χώρος από τον κάτοχο προς τον πιθανό παραλήπτη. Σε μια υποθετική φάση, παρατήρησε τον αντίπαλο και τις ανοικτές διαδρομές πριν επιλέξεις.",
+         "question":{"prompt":"Ποια διαδρομή είναι διαθέσιμη;","choices":["Ανοικτή γραμμή","Κλειστή γραμμή","Χωρίς μπάλα","Άγνωστη διαδρομή"],
+         "correct_index":0,"explanation":"Η ανοικτή γραμμή επιτρέπει ελεγχόμενη πάσα αν παραμένει διαθέσιμη."}}
+        """;
+    private static readonly string GreekGameJson=GameJson
+        .Replace("Choose the open passing lane","Επίλεξε ανοικτή γραμμή πάσας",StringComparison.Ordinal)
+        .Replace("Compare a blocked forward pass with an available supporting pass.",
+            "Σύγκρινε μια κλειστή προωθημένη πάσα με μια διαθέσιμη πάσα στήριξης.",StringComparison.Ordinal);
     private const string Clean="{\"results\":[{\"flagged\":false}]}";
 
     public static async Task RunAsync()
@@ -66,6 +76,24 @@ internal static class TrainingDraftGenerationChecks
         Reject(()=>TrainingDraftInspection.Decode(Game,GameJson.Replace("\"tick_limit\":40","\"tick_limit\":1")));
         Reject(()=>TrainingDraftInspection.Decode(Game,GameJson.Replace("\"definition\":{","\"definition\":{\"script\":\"run\",")));
         Reject(()=>TrainingDraftInspection.Decode(School,new string('x',TrainingDraftInspection.MaxCandidateBytes+1)));
+        var greekSchool=School with {Locale="el"};
+        var greekGame=Game with {Locale="el"};
+        Require(TrainingDraftInspection.Decode(greekSchool,GreekSchoolJson).Question is not null,
+            "Greek conceptual draft accepted");
+        Require(TrainingDraftInspection.Decode(greekGame,GreekGameJson).PassingDefinition is not null,
+            "Greek simulator draft accepted");
+        Reject(()=>TrainingDraftInspection.Decode(greekSchool,SchoolJson));
+        Reject(()=>TrainingDraftInspection.Decode(School,GreekSchoolJson));
+        Reject(()=>TrainingDraftInspection.Decode(greekGame,GameJson));
+        Reject(()=>TrainingDraftInspection.Decode(Game,GreekGameJson));
+        Reject(()=>TrainingDraftInspection.Decode(greekSchool,GreekSchoolJson.Replace(
+            "Ποια διαδρομή είναι διαθέσιμη;","Which route is available?",StringComparison.Ordinal)));
+        Reject(()=>TrainingDraftInspection.Decode(greekSchool,GreekSchoolJson.Replace(
+            "Κλειστή γραμμή","Closed lane",StringComparison.Ordinal)));
+        Require(TrainingDraftInspection.Decode(greekSchool,GreekSchoolJson.Replace(
+            "Ανοικτή γραμμή","2v1",StringComparison.Ordinal)).Question is not null,
+            "short numerical football notation allowed");
+
 
         using(var disabledHandler=new FakeProvider())
         using(var client=new HttpClient(disabledHandler))
@@ -105,6 +133,22 @@ internal static class TrainingDraftGenerationChecks
                 "School prompt preserves independent conceptual education");
             Require(handler.Requests[1].Body.Contains("Which route is available?",StringComparison.Ordinal),
                 "private proposed question moderated");
+        }
+        using(var handler=new FakeProvider(Response(GreekSchoolJson),Clean,Response(GreekGameJson),Clean))
+        using(var client=new HttpClient(handler))
+        {
+            var results=await new HubEducationProvider(client,Settings(true,true))
+                .GenerateMissingTrainingDraftsAsync([new(greekSchool,"missing"),new(greekGame,"missing")],CancellationToken.None);
+            Require(results.Count==2&&results.All(x=>x.Status=="draft"&&x.Scope.Locale=="el"),
+                "Greek provider proposals preserve requested scope");
+        }
+        using(var handler=new FakeProvider(Response(SchoolJson)))
+        using(var client=new HttpClient(handler))
+        {
+            var result=(await new HubEducationProvider(client,Settings(true,true))
+                .GenerateMissingTrainingDraftsAsync([new(greekSchool,"missing")],CancellationToken.None)).Single();
+            Require(result.Status=="invalid_output"&&result.Proposal is null&&handler.Requests.Count==1,
+                "wrong-script proposal rejected before moderation");
         }
         using(var handler=new FakeProvider(Response(SchoolJson),"{\"results\":[{\"flagged\":true}]}"))
         using(var client=new HttpClient(handler))

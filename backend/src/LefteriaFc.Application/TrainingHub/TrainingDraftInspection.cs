@@ -90,11 +90,14 @@ public static class TrainingDraftInspection
                     index.GetRawText()!=n.ToString(System.Globalization.CultureInfo.InvariantCulture))throw Invalid();
                 var question=new SchoolDraftQuestion(Plain(q,"prompt",8,500),Array.AsReadOnly(answers),n,
                     Plain(q,"explanation",8,1000,true));
+                RequireLocale(scope.Locale,title,objective,body,question.Prompt,question.Explanation);
+                foreach(var choice in question.Choices)RequireChoiceLocale(scope.Locale,choice);
                 return new(scope,title,objective,body,question,null);
             }
             Shape(e,"title","objective","definition");
             var scenarioTitle=Plain(e,"title",8,120);
             var scenarioObjective=Plain(e,"objective",8,500);
+            RequireLocale(scope.Locale,scenarioTitle,scenarioObjective);
             var definition=e.GetProperty("definition").GetRawText();
             // The same server decoder and engine used for actual runs reject
             // extra fields, malformed integers, overlaps, unsafe bounds and
@@ -107,6 +110,45 @@ public static class TrainingDraftInspection
         catch(JsonException){throw Invalid();}
         catch(InvalidOperationException){throw Invalid();}
         catch(KeyNotFoundException){throw Invalid();}
+    }
+
+    // Conservative script consistency, not a language classifier or a
+    // semantic/age review. Greek prose must predominantly use Greek letters;
+    // English prose Latin letters. Common football abbreviations may remain
+    // mixed. Every substantive field is checked, not just the overall body.
+    private static (int Greek,int Latin,int Other) LetterScripts(string value)
+    {
+        int greek=0,latin=0,other=0;
+        foreach(var c in value.Normalize(NormalizationForm.FormC))
+        {
+            if(!char.IsLetter(c))continue;
+            if(c is >= '\u0370' and <= '\u03ff' or >= '\u1f00' and <= '\u1fff')greek++;
+            else if(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or
+                >= '\u00c0' and <= '\u024f' or >= '\u1e00' and <= '\u1eff')latin++;
+            else other++;
+        }
+        return(greek,latin,other);
+    }
+
+    private static bool ScriptConsistent(string locale,string value,bool shortChoice)
+    {
+        var (greek,latin,other)=LetterScripts(value);
+        var total=greek+latin+other;
+        // Pure numbers and common short football notations such as 2v1
+        // remain valid answer choices, not prose fields.
+        if(shortChoice&&total<3&&other==0)return true;
+        var expected=locale=="el"?greek:latin;
+        return total>=3&&expected*100>=total*70;
+    }
+
+    private static void RequireLocale(string locale,params string[] values)
+    {
+        if(values.Any(value=>!ScriptConsistent(locale,value,false)))throw Invalid();
+    }
+
+    private static void RequireChoiceLocale(string locale,string value)
+    {
+        if(!ScriptConsistent(locale,value,true))throw Invalid();
     }
 
     private static void ValidatePlayable(TrainingDraftScope scope,PassingScenario scenario)
