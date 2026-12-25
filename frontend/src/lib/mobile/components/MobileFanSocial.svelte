@@ -29,7 +29,7 @@
   let posts=$state<FanSocialPost[]>([]),reels=$state<FanReel[]>([]),publications=$state<FanPublication[]>([]),officials=$state<string[]>([]);
   let loading=$state(true),loadingMore=$state(false),next=$state<number|null>(null),limit=$state(8),error=$state(''),publicError=$state(''),notice=$state(''),busy=$state('');
   let composer=$state(false),editPost=$state<FanSocialPost|null>(null),comments=$state<string|null>(null),confirmDelete=$state<string|null>(null),member=$state<NetworkMember|null>(null),viewport=$state<HTMLElement>(),main=$state<HTMLElement>(),feedHeight=$state<number|null>(null);
-  let alive=false,loadVersion=0,request:AbortController|null=null,order=$state<string[]>([]);
+  let alive=false,loadVersion=0,editorVersion=0,request:AbortController|null=null,order=$state<string[]>([]);
   let adLease=$state<FanAdLease|null>(null),adClock=$state(0),adError=$state('');
   let adRequest:AbortController|null=null,adVersion=0,adDeadlineTimer:ReturnType<typeof setTimeout>|undefined;
   const advertisements=$derived(liveFanAdvertisements(adLease,adClock));
@@ -69,7 +69,7 @@
   }
   function unavailableAdvertisement(id:string){if(adLease)adLease={...adLease,items:adLease.items.filter(row=>row.id!==id)};scheduleAdDeadline();}
   async function load(){
-    const revision=++loadVersion;loading=true;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
+    const revision=++loadVersion;loading=true;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
     adVersion++;adRequest?.abort();adRequest=null;adLease=null;adError='';scheduleAdDeadline();
     const includeOfficial=!author&&view!=='mine';
     void refreshAdvertisements();
@@ -95,17 +95,33 @@
     }
     if(!alive||revision!==loadVersion)return;loading=false;
     if(params.get('write')==='1'&&!composer){
-      const id=params.get('post');
-      if(id&&fanSocialId(id)){try{const current=await controller.getFanSocialPost(id);if(alive&&current.own){editPost=current;composer=true;}}catch(cause){if(alive)error=fail(cause);}}
-      else if(!id){editPost=null;composer=true;}
+      const id=params.get('post'),editRevision=editorVersion;
+      const current=()=>alive&&revision===loadVersion&&editRevision===editorVersion&&!composer&&params.get('write')==='1'&&params.get('post')===id;
+      if(id&&fanSocialId(id)){
+        try{
+          const post=await controller.getFanSocialPost(id);
+          if(current()){
+            if(post.own)openComposer(post);
+            else error='Δεν έχεις πρόσβαση στην επεξεργασία αυτής της ανάρτησης.';
+          }
+        }catch(cause){if(current())error=fail(cause);}
+      }else if(!id&&current())openComposer(null);
     }
   }
   async function more(){
-    if(loadingMore)return;
+    if(!alive||loading||loadingMore)return;
     if(limit<cards.length){limit+=8;return;}
-    if(next===null)return;loadingMore=true;
-    try{const page=await controller.getFanSocialFeed(view,next,author);if(alive){order=cards.filter(card=>card.kind!=='advertisement').map(card=>card.key);posts=[...posts,...page.items.filter(row=>!posts.some(old=>old.id===row.id))];next=page.next_offset;limit+=8;}}
-    catch(cause){if(alive)error=fail(cause);}finally{if(alive)loadingMore=false;}
+    if(next===null)return;
+    const revision=loadVersion,cursor=next;loadingMore=true;
+    const current=()=>alive&&revision===loadVersion;
+    try{
+      const page=await controller.getFanSocialFeed(view,cursor,author);
+      if(current()&&next===cursor){
+        order=cards.filter(card=>card.kind!=='advertisement').map(card=>card.key);
+        posts=[...posts,...page.items.filter(row=>!posts.some(old=>old.id===row.id))];next=page.next_offset;limit+=8;
+      }
+    }catch(cause){if(current()&&next===cursor)error=fail(cause);}
+    finally{if(current())loadingMore=false;}
   }
   function unavailable(id:string){posts=posts.filter(row=>row.id!==id);if(comments===id)comments=null;notice='Μια ανάρτηση δεν είναι πλέον διαθέσιμη.';}
   function saved(post:FanSocialPost){posts=posts.some(row=>row.id===post.id)?posts.map(row=>row.id===post.id?post:row):view==='mine'?[post,...posts]:posts;}
@@ -117,7 +133,8 @@
     try{if(navigator.share)await navigator.share({title:'Μια στιγμή από τη Λευτεριά',url});else{await navigator.clipboard.writeText(url);notice='Ο σύνδεσμος αντιγράφηκε. Η πρόσβαση παραμένει όπως την επέλεξε ο δημιουργός.';}}catch(cause){if(!(cause instanceof DOMException&&cause.name==='AbortError'))notice='Η κοινοποίηση δεν είναι διαθέσιμη σε αυτόν τον φυλλομετρητή.';}
   }
   async function followMember(){if(!member||busy)return;busy=member.member_id;try{await controller.changeFanSocialFollow('fan',member.member_id,member.relationship==='none'?'follow':'unfollow');if(alive){const page=await controller.findFanMembers('member','',member.member_id);if(alive)member=page.items[0]??null;}}catch(cause){if(alive)error=fail(cause);}finally{if(alive)busy='';}}
-  function closeComposer(){composer=false;editPost=null;if(params.get('write')==='1')void onNavigate(href('mine'));}
+  function openComposer(post:FanSocialPost|null){editorVersion++;editPost=post;composer=true;}
+  function closeComposer(){editorVersion++;composer=false;editPost=null;if(params.get('write')==='1')void onNavigate(href('mine'));}
   function reveal(){if(viewport&&viewport.scrollTop+viewport.clientHeight>=viewport.scrollHeight-120&&!loading&&!loadingMore&&limit<cards.length)limit+=8;}
   onMount(()=>{
     alive=true;if(!connectionMode)void load();
@@ -164,7 +181,7 @@
               {#if post.video||post.images.length}<div class="creator-media"><MobileFanSocialMedia {controller} {post} active={!mutedMedia} onUnavailable={()=>unavailable(post.id)}/></div>{:else}<div class="text-moment"><MobileIcon name="crest" size={32}/><p>{post.body}</p></div>{/if}
               <footer class="creator-caption">{#if (post.video||post.images.length)&&post.body}<p>{post.body}</p>{/if}{#if post.tags.length}<div class="post-tags">{#each post.tags as tag}<span>#{tag.replace(/^#/,'')}</span>{/each}</div>{/if}
                 <div class="post-actions">{#if post.state==='published'}<button class:liked={post.liked} disabled={!!busy} aria-pressed={post.liked} aria-label="Μου αρέσει" onclick={()=>void like(post)}><span aria-hidden="true">{post.liked?'♥':'♡'}</span>{post.likes_count}</button><button aria-label="Σχόλια" onclick={()=>comments=post.id}><MobileIcon name="messages" size={21}/>{post.comments_count}</button><button aria-label="Κοινοποίηση συνδέσμου" onclick={()=>void share(post)}><MobileIcon name="arrow" size={20}/></button>{/if}
-                  {#if post.own}<IconAction action="edit" label="Επεξεργασία" aria-label="Επεξεργασία ανάρτησης" onclick={()=>{editPost=post;composer=true;}}/><IconAction action="delete" label="Διαγραφή" aria-label="Διαγραφή ανάρτησης" class="delete" onclick={()=>confirmDelete=post.id}/>{/if}</div>
+                  {#if post.own}<IconAction action="edit" label="Επεξεργασία" aria-label="Επεξεργασία ανάρτησης" onclick={()=>openComposer(post)}/><IconAction action="delete" label="Διαγραφή" aria-label="Διαγραφή ανάρτησης" class="delete" onclick={()=>confirmDelete=post.id}/>{/if}</div>
               </footer>
               {#if confirmDelete===post.id}<div class="delete-confirm" role="alert"><strong>Διαγραφή αυτής της ανάρτησης;</strong><p>Η ανάρτηση και το περιεχόμενό της θα αφαιρεθούν.</p><div><button disabled={!!busy} onclick={()=>confirmDelete=null}>Ακύρωση</button><button disabled={!!busy} onclick={()=>void remove(post)}>Διαγραφή ανάρτησης</button></div></div>{/if}
             </article>
@@ -187,7 +204,7 @@
           {:else}<div class="feed-polls"><MobilePolls {controller} inFeed organization={card.owner} title={card.owner==='lefteria_fc'?'Η γνώμη της κερκίδας':'Η φωνή της Ακαδημίας'}/></div>{/if}
         {/each}
         {#if !loading&&!cards.some(card=>card.kind!=='polls')&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
-        {#if limit<cards.length||next!==null}<button class="load-more" disabled={loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
+        {#if limit<cards.length||next!==null}<button class="load-more" disabled={loading||loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
       </section>
     {/if}
   </div>
