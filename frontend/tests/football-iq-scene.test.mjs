@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
+import {BoxGeometry,MeshBasicMaterial,PerspectiveCamera,Plane,Raycaster,Texture,Vector2,Vector3} from 'three';
+import {createFootballResources} from '../src/lib/football/resources.ts';
 import {footballCameraPose,scenarioToWorld,worldToScenario} from '../src/lib/mobile/football-iq-input.ts';
 
 const scenario={width:2400,height:1600,contact_radius:40};
@@ -75,4 +76,35 @@ test('broadcast keeps the nearby passing choices visible without needing a look 
  }
  const normal=footballCameraPose('broadcast',scenario,focus,1);
  for(const aspect of [0,-1,NaN,Infinity])assert.deepEqual(footballCameraPose('broadcast',scenario,focus,aspect),normal);
+});
+
+test('deferred Football IQ resource cleanup releases registered GPU objects across idle slices',async()=>{
+ const originalImage=globalThis.Image,originalIdle=globalThis.requestIdleCallback;
+ class StubImage{
+  complete=false;naturalWidth=0;onload=null;onerror=null;src='';
+  removeAttribute(name){if(name==='src')this.src='';}
+ }
+ let idleCalls=0,disposed=0;
+ globalThis.Image=StubImage;
+ globalThis.requestIdleCallback=(callback)=>{idleCalls++;return setTimeout(callback,0);};
+ try{
+  const renderer={capabilities:{getMaxAnisotropy:()=>1}};
+  const resources=createFootballResources(renderer);
+  for(let index=0;index<25;index++){
+   const geometry=resources.geometry(new BoxGeometry());
+   const material=resources.material(new MeshBasicMaterial());
+   const texture=resources.texture(new Texture());
+   for(const value of [geometry,material,texture])value.addEventListener('dispose',()=>disposed++);
+  }
+  const cleanup=resources.disposeDeferred();
+  assert.equal(disposed,0,'GPU resources are not disposed in the view-change task');
+  await cleanup;
+  assert.equal(disposed,75,'Every registered geometry, material and texture is released');
+  assert.equal(idleCalls,4,'Large resource sets are released in bounded idle batches');
+  resources.dispose();
+  assert.equal(disposed,75,'Repeated cleanup is idempotent');
+ }finally{
+  if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;
+  if(originalIdle===undefined)delete globalThis.requestIdleCallback;else globalThis.requestIdleCallback=originalIdle;
+ }
 });

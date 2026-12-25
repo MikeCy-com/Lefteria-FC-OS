@@ -11,3 +11,12 @@ This is a browser fixture recovery, not a confirmed gameplay bug fix. Main faile
 The 25 December exact-head browser runs for #1030 and #1031 failed in `interception-and-receipt` while switching from the verified 3D replay back to the tactical diagram. Both reports show the diagram switch actually occurred, but Playwright's native click exceeded 15 seconds while the 3D scene component was being unmounted. The scene's cleanup synchronously disposed every instanced mesh, shadows, renderer lists, renderer and WebGL context inside the click event. The screenshot confirms the diagram is visible after the failed click; the submission ledger still contains exactly the same two identical synthetic retry receipts, with no additional replay or real learner data.
 
 The simulator repair now stops input/animation and detaches listeners synchronously, then performs GPU/resource/context disposal on the next task. This preserves real native pointer input, scene removal and cleanup, while avoiding blocking the view-switch event. The existing browser test still asserts that the scene is removed and the diagram view is restored. Fresh exact-head browser, viewport and build checks are required; this is a runtime responsiveness correction, not a test bypass.
+
+
+## Second teardown correction — bounded idle disposal
+
+The first deferred-cleanup attempt used a zero-delay timer. The exact browser artifact (run 51792546624, job 160117294332) proves that was insufficient: the tactical diagram appeared, but the native click still timed out while the zero-delay callback ran before Playwright received its acknowledgement. This is not a test-target or hit-testing problem.
+
+The corrected implementation now waits 500 ms after unmount, walks scene objects in batches of 24 during idle periods, disposes tracked geometries/materials/textures in batches of 24, then releases renderer lists and renderer on separate idle turns. Explicit WebGL context loss is last and separately delayed. Input listeners and the animation loop are still stopped immediately. A regression verifies that 75 registered GPU objects are released across four idle slices and that cleanup is idempotent. The native browser test remains unchanged: it must complete the real click, observe the 3D scene disappear, preserve the replay frame/speed, and confirm that the attempt submission ledger does not change.
+
+The earlier 3f86dc32 correction alone did not pass this acceptance test. Do not treat it as verified; only the new exact-head browser result can establish success.

@@ -313,20 +313,41 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
-    // A view switch destroys this component inside the native click handler.
-    // Stop input and animation immediately, but move expensive GPU/resource
-    // teardown to the next task so unmount cannot block the click for seconds.
-    // The scene is already detached and cannot receive new input while cleanup
-    // runs; this also keeps route changes and WebGL fallback responsive.
-    setTimeout(()=>{
-      scene.traverse(object=>{
-        if(object instanceof THREE.InstancedMesh)object.dispose();
-        if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+    // A view switch must return control to the browser before GPU teardown.
+    // A zero-delay timer still ran before Playwright received the native click
+    // acknowledgement, so defer cleanup and release the scene in idle batches.
+    void (async()=>{
+      await new Promise<void>(resolve=>window.setTimeout(resolve,500));
+      const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
+      const idle=()=>new Promise<void>(resolve=>{
+        if(typeof idleHost.requestIdleCallback==='function')idleHost.requestIdleCallback(resolve,{timeout:1000});
+        else window.setTimeout(resolve,16);
       });
-      r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();
-      const context=renderer.getContext();
-      if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
-    },0);
+      const pending:THREE.Object3D[]=[scene];
+      while(pending.length){
+        for(let count=0;count<24&&pending.length;count++){
+          const object=pending.pop()!;
+          for(const child of object.children)pending.push(child);
+          if(object instanceof THREE.InstancedMesh)object.dispose();
+          if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+        }
+        await idle();
+      }
+      await r.disposeDeferred();
+      models.clear();scene.clear();
+      await idle();
+      renderer.renderLists.dispose();
+      await idle();
+      renderer.dispose();
+      // Explicit context loss is intentionally last: it must never delay the
+      // view switch, and the browser has already released the scene resources.
+      window.setTimeout(()=>{
+        const context=renderer.getContext();
+        if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+      },1000);
+    })().catch(()=>{
+      try{renderer.dispose();}catch{/* The browser will reclaim the detached context. */}
+    });
   }
   try{
     configureFootballRenderer(renderer);
