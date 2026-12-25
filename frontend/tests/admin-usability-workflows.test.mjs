@@ -50,7 +50,7 @@ test('scoped navigation opens exact organization workspace with no sibling selec
   assert.match(frame,/data-testid="admin-first-team-navigation"/);
   assert.match(frame,/data-testid="admin-academy-navigation"/);
   assert.match(frame,/\{#if firstTeamGroups \|\| firstTeamTrials\}/);
-  assert.match(frame,/\{#if academyGroups \|\| academyCoachTools \|\| academyDrills\}/);
+  assert.match(frame,/\{#if academyGroups \|\| academyCoachTools \|\| academyDrills \|\| academyMethodology\}/);
   assert.match(groups,/grantedAssignments\.filter\(org=>org\.id===routeOwner\)/);
   assert.match(territories,/grantedOwners\.filter\(id=>id===routeOwner\)/);
   assert.match(groups,/routeOwner===null\?assignments\.find/);

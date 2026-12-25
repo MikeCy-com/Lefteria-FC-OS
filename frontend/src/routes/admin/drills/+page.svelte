@@ -203,7 +203,7 @@
           {#if !editorOpen}<p class="library-description">Βρείτε την άσκηση, δείτε την οργάνωση και σχεδιάστε την προπόνησή σας.</p>{/if}
         </div>
         <div class="actions library-primary-actions">
-          {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}
+          {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a><a class="admin-secondary" href="/admin/academy/methodology">Προπονητική μεθοδολογία</a>{/if}
         {#if !editorOpen&&(canWrite||canPropose)}
           <button type="button" class="admin-primary" data-testid="admin-new-drill" disabled={saving||loading} onclick={newDrill}>+ Νέα άσκηση</button>
         {:else if editorOpen}

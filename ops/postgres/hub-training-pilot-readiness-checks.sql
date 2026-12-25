@@ -34,8 +34,11 @@ DO $fixture$
 DECLARE
   v_today date:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
   v_writer uuid:=gen_random_uuid();v_reviewer uuid:=gen_random_uuid();
+  v_pack_reviewer uuid:=gen_random_uuid();v_capstone_reviewer uuid:=gen_random_uuid();
   v_writer_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_reviewer_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+  v_pack_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+  v_capstone_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_bands CONSTANT jsonb:='["U6","U8","U8","U10","U10","U12","U12","U14","U14","U16","U16","U18","U18"]';
   v_all CONSTANT boolean[]:=ARRAY[true,true,true,true];
   v_none CONSTANT boolean[]:=ARRAY[false,false,false,false];
@@ -44,17 +47,22 @@ DECLARE
   v_lesson uuid;v_revision uuid;v_quiz uuid;v_position text;
   v_lessons uuid[]:=ARRAY[]::uuid[];v_quizzes uuid[]:=ARRAY[]::uuid[];
   v_pack_version uuid;v_legacy_version uuid;v_pack jsonb;v_pack_items jsonb;v_bad_items jsonb;
-  v_pack_order uuid[];v_disciplines text[];
+  v_pack_order uuid[];v_disciplines text[];v_snapshot jsonb;v_capstone jsonb;
   v_header_count bigint;v_item_count bigint;v_assignment_count bigint;
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
     VALUES(v_writer,'ci-pilot-writer-'||v_writer,'Synthetic curriculum reviewer','super_admin',true,'fixture_only'),
-          (v_reviewer,'ci-pilot-review-'||v_reviewer,'Synthetic policy reviewer','super_admin',true,'fixture_only');
+          (v_reviewer,'ci-pilot-review-'||v_reviewer,'Synthetic policy reviewer','super_admin',true,'fixture_only'),
+          (v_pack_reviewer,'ci-pack-review-'||v_pack_reviewer,'Synthetic pack reviewer','super_admin',true,'fixture_only'),
+          (v_capstone_reviewer,'ci-capstone-review-'||v_capstone_reviewer,'Synthetic capstone reviewer','super_admin',true,'fixture_only');
   INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
-    VALUES(v_writer,'lefteria_fc_academy'),(v_reviewer,'lefteria_fc_academy');
+    VALUES(v_writer,'lefteria_fc_academy'),(v_reviewer,'lefteria_fc_academy'),
+      (v_pack_reviewer,'lefteria_fc_academy'),(v_capstone_reviewer,'lefteria_fc_academy');
   INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
     VALUES(gen_random_uuid(),v_writer_digest,v_writer,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour'),
-          (gen_random_uuid(),v_reviewer_digest,v_reviewer,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
+          (gen_random_uuid(),v_reviewer_digest,v_reviewer,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour'),
+          (gen_random_uuid(),v_pack_digest,v_pack_reviewer,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour'),
+          (gen_random_uuid(),v_capstone_digest,v_capstone_reviewer,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
   INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,v_writer,true);
   SELECT coalesce(max(version),0) INTO v_previous FROM hub.training_age_policies WHERE enabled;
   v_other_policy:=(hub.admin_manage_training_age_policy(v_writer_digest,'prepare',NULL,v_previous,v_today-30,
@@ -215,7 +223,7 @@ BEGIN
     OR EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes WHERE unit_version_id=v_pack_version)
     THEN RAISE EXCEPTION 'training_pack_rejected_attempt_left_partial_membership'; END IF;
 
-  v_pack:=hub.admin_prepare_training_unit_pack(v_writer_digest,v_pack_version,v_pack_items,v_reason,true);
+  v_pack:=hub.admin_prepare_training_unit_pack(v_pack_digest,v_pack_version,v_pack_items,v_reason,true);
   IF v_pack->>'status' IS DISTINCT FROM 'prepared' OR (v_pack->>'unit_version_id')::uuid IS DISTINCT FROM v_pack_version
     OR (v_pack->>'item_count')::integer IS DISTINCT FROM 4 OR (v_pack->>'delivery_enabled')::boolean IS DISTINCT FROM false
     THEN RAISE EXCEPTION 'training_pack_preparation_receipt_invalid'; END IF;
@@ -227,7 +235,7 @@ BEGIN
     INTO v_pack_order,v_disciplines FROM hub.training_unit_pack_items WHERE unit_version_id=v_pack_version;
   IF v_pack_order IS DISTINCT FROM v_lessons OR v_disciplines IS DISTINCT FROM ARRAY['technical','technical','tactical','physical']
     OR NOT EXISTS(SELECT 1 FROM hub.training_unit_delivery_shapes s WHERE s.unit_version_id=v_pack_version
-      AND s.delivery_mode='pack_prepared' AND s.item_count=4 AND s.reviewed_by=v_writer
+      AND s.delivery_mode='pack_prepared' AND s.item_count=4 AND s.reviewed_by=v_pack_reviewer
       AND s.policy_version=v_policy AND s.age_band='U10' AND s.locale='el')
     OR EXISTS(SELECT 1 FROM hub.training_learner_units a WHERE a.unit_version_id=v_pack_version)
     THEN RAISE EXCEPTION 'training_pack_exact_membership_not_preserved'; END IF;
@@ -253,6 +261,118 @@ BEGIN
       VALUES(v_pack_version,5,v_policy,'U10','el',4,v_lessons[1],1,'technical');
     RAISE EXCEPTION 'training_pack_late_item_accepted';
   EXCEPTION WHEN check_violation OR unique_violation THEN NULL; END;
+
+  -- Whole-membership and explicit capstone review remain distinct from delivery.
+  v_snapshot:=hub.current_prepared_training_pack(v_pack_version);
+  IF v_snapshot IS NULL OR jsonb_array_length(v_snapshot->'members')<>4
+    OR (v_snapshot->>'unit_version_id')::uuid IS DISTINCT FROM v_pack_version
+    OR (v_snapshot->>'quiz_id')::uuid IS DISTINCT FROM v_quiz
+    OR v_snapshot->>'quiz_fingerprint' IS DISTINCT FROM hub.training_quiz_fingerprint(v_quiz)
+    OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+    THEN RAISE EXCEPTION 'training_pack_capstone_preparation_missing'; END IF;
+  IF hub.current_prepared_training_pack(hub.current_training_unit_version(v_policy,'U10','el','all',1)) IS NOT NULL
+    THEN RAISE EXCEPTION 'training_pack_capstone_legacy_accepted'; END IF;
+  BEGIN
+    PERFORM hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,v_snapshot,v_reason,false);
+    RAISE EXCEPTION 'training_pack_capstone_unattested_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,
+      jsonb_set(v_snapshot,'{members,1,discipline}','"physical"'::jsonb),v_reason,true);
+    RAISE EXCEPTION 'training_pack_capstone_wrong_membership_accepted';
+  EXCEPTION WHEN serialization_failure THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,
+      jsonb_set(v_snapshot,'{quiz_fingerprint}',to_jsonb(repeat('0',64))),v_reason,true);
+    RAISE EXCEPTION 'training_pack_capstone_wrong_quiz_accepted';
+  EXCEPTION WHEN serialization_failure THEN NULL; END;
+  BEGIN
+    DELETE FROM identity.admin_organization_grants WHERE admin_account_id=v_capstone_reviewer AND organization_id='lefteria_fc_academy';
+    PERFORM hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,v_snapshot,v_reason,true);
+    RAISE EXCEPTION 'training_pack_capstone_unauthorized_review_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_pack_capstone_reviews(unit_version_id,reviewed_by,reviewed_at,review_reason)
+      VALUES(v_pack_version,v_capstone_reviewer,clock_timestamp(),v_reason);
+    RAISE EXCEPTION 'training_pack_capstone_supplied_time_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_pack_capstone_reviews WHERE unit_version_id=v_pack_version)
+    THEN RAISE EXCEPTION 'training_pack_capstone_rejected_review_left_evidence'; END IF;
+
+  v_capstone:=hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,v_snapshot,v_reason,true);
+  IF v_capstone->>'status' IS DISTINCT FROM 'capstone_reviewed'
+    OR (v_capstone->>'delivery_enabled')::boolean IS DISTINCT FROM false
+    OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM true
+    OR NOT EXISTS(SELECT 1 FROM hub.training_pack_capstone_reviews WHERE unit_version_id=v_pack_version AND reviewed_by=v_capstone_reviewer)
+    THEN RAISE EXCEPTION 'training_pack_capstone_review_not_preserved'; END IF;
+  BEGIN
+    PERFORM hub.admin_review_training_pack_capstone(v_capstone_digest,v_pack_version,v_snapshot,v_reason,true);
+    RAISE EXCEPTION 'training_pack_capstone_duplicate_review_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  BEGIN
+    -- The anchor remains approved, but the reviewed second member does not.
+    SELECT revision_id INTO STRICT v_revision FROM hub.training_lesson_band_events
+      WHERE content_id=v_lessons[2] AND policy_version=v_policy AND age_band='U10' AND locale='el' AND decision_version=1;
+    PERFORM hub.admin_manage_training_lesson_band(v_writer_digest,'withdraw',v_lessons[2],v_policy,'U10','el',
+      v_revision,1,1,'passing',v_reason,true);
+    IF hub.current_training_unit_version(v_policy,'U10','el','all',5) IS DISTINCT FROM v_pack_version
+      OR hub.current_prepared_training_pack(v_pack_version) IS NOT NULL
+      OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+      THEN RAISE EXCEPTION 'training_pack_capstone_non_anchor_withdrawal_accepted'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
+  EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+  BEGIN
+    v_revision:=gen_random_uuid();
+    INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+      VALUES(v_revision,v_lessons[3],2,'Synthetic updated non-anchor pack lesson','passed','passed');
+    UPDATE hub.content SET version=2 WHERE id=v_lessons[3];
+    PERFORM hub.admin_manage_training_lesson_band(v_writer_digest,'approve',v_lessons[3],v_policy,'U10','el',
+      v_revision,2,1,'passing',v_reason,true);
+    IF hub.current_training_unit_version(v_policy,'U10','el','all',5) IS DISTINCT FROM v_pack_version
+      OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+      THEN RAISE EXCEPTION 'training_pack_capstone_non_anchor_supersession_accepted'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
+  EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+  BEGIN
+    DELETE FROM identity.admin_organization_grants WHERE admin_account_id=v_pack_reviewer AND organization_id='lefteria_fc_academy';
+    IF hub.current_training_unit_version(v_policy,'U10','el','all',5) IS DISTINCT FROM v_pack_version
+      OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+      THEN RAISE EXCEPTION 'training_pack_capstone_revoked_pack_reviewer_accepted'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
+  EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+  BEGIN
+    DELETE FROM identity.admin_organization_grants WHERE admin_account_id=v_capstone_reviewer AND organization_id='lefteria_fc_academy';
+    IF hub.current_prepared_training_pack(v_pack_version) IS NULL
+      OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+      THEN RAISE EXCEPTION 'training_pack_capstone_revoked_capstone_reviewer_accepted'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
+  EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+  BEGIN
+    UPDATE hub.player_quiz_questions SET correct_index=1 WHERE quiz_id=v_quiz AND sequence=1;
+    IF hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM false
+      THEN RAISE EXCEPTION 'training_pack_capstone_changed_quiz_accepted'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7940',MESSAGE='training_pilot_subtransaction_reset';
+  EXCEPTION WHEN SQLSTATE 'P7940' THEN NULL; END;
+  BEGIN
+    UPDATE hub.training_pack_capstone_reviews SET review_reason='Mutated review' WHERE unit_version_id=v_pack_version;
+    RAISE EXCEPTION 'training_pack_capstone_mutation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    DELETE FROM hub.training_pack_capstone_reviews WHERE unit_version_id=v_pack_version;
+    RAISE EXCEPTION 'training_pack_capstone_deletion_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    TRUNCATE hub.training_pack_capstone_reviews;
+    RAISE EXCEPTION 'training_pack_capstone_truncate_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF hub.current_prepared_training_pack(v_pack_version) IS DISTINCT FROM v_snapshot
+    OR hub.training_pack_capstone_current(v_pack_version) IS DISTINCT FROM true
+    OR NOT EXISTS(SELECT 1 FROM hub.training_pack_capstone_reviews WHERE unit_version_id=v_pack_version AND reviewed_by=v_capstone_reviewer)
+    OR hub.training_scalar_unit_permitted(v_pack_version) IS DISTINCT FROM false
+    OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE unit_version_id=v_pack_version)
+    THEN RAISE EXCEPTION 'training_pack_capstone_history_or_hold_changed'; END IF;
+  RAISE NOTICE 'Prepared pack capstone: exact membership and quiz, separate reviewers, stale member/revocation/quiz rejection, immutable evidence and delivery hold';
+
   -- Assert actual enabled BEFORE INSERT trigger ordering, not just names
   -- in the migration. The existing strict learner pinning must remain.
   IF NOT EXISTS (
@@ -378,7 +498,7 @@ BEGIN
     RAISE EXCEPTION 'training_pack_item_truncate_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
-    TRUNCATE hub.training_unit_pack_items,hub.training_pack_item_starts,hub.training_pack_item_completions,hub.training_unit_delivery_shapes;
+    TRUNCATE hub.training_unit_pack_items,hub.training_pack_item_starts,hub.training_pack_item_completions,hub.training_pack_capstone_reviews,hub.training_unit_delivery_shapes;
     RAISE EXCEPTION 'training_pack_joint_truncate_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   IF (SELECT count(*) FROM hub.training_unit_delivery_shapes)<>v_header_count
@@ -394,10 +514,11 @@ BEGIN
   -- integration suite; this owner fixture runs before those roles exist.
   -- Neither the new tables nor the private writer grant PUBLIC access.
   IF EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='hub' AND c.relname IN ('training_unit_delivery_shapes','training_unit_pack_items')
+      WHERE n.nspname='hub' AND c.relname IN ('training_unit_delivery_shapes','training_unit_pack_items','training_pack_capstone_reviews')
         AND (NOT c.relrowsecurity OR EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee=0)))
     OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
-      WHERE n.nspname='hub' AND p.proname='admin_prepare_training_unit_pack'
+      WHERE n.nspname='hub' AND p.proname IN ('admin_prepare_training_unit_pack','current_prepared_training_pack',
+        'guard_training_pack_capstone_review','admin_review_training_pack_capstone','training_pack_capstone_current')
         AND EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0))
     THEN RAISE EXCEPTION 'training_pack_public_privileges'; END IF;
   RAISE NOTICE 'Prepared weekly pack: ordered exact membership, rejected invalid/revoked/duplicate inputs, immutable seal, blocked scalar delivery and legacy compatibility passed';
