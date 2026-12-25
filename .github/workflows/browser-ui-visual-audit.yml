@@ -129,7 +129,7 @@ jobs:
         working-directory: frontend
         env:
           LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-ui-screenshots
-        run: node scripts/ui-mobile-authenticated-audit.mjs
+        run: node scripts/ui-mobile-authenticated-audit.mjs --skip-player-school-3d
       - name: Verify crest-only launch and PWA recovery on reconnect
         working-directory: frontend
         run: node scripts/mobile-launch-browser-check.mjs
@@ -300,11 +300,45 @@ jobs:
           path: ${{ runner.temp }}/lefteria-drill-graphics/
           if-no-files-found: warn
           retention-days: 7
+  player-school-3d:
+    name: Player School 3D simulation
+    runs-on: ubuntu-24.04
+    # Keep the expensive WebGL/native-timer simulator proof isolated from the
+    # rest of the authenticated route suite; it has its own full runner budget.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install OS frontend and pinned browser tooling
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify Player School 3D input, lifecycle and recovery
+        working-directory: frontend
+        env:
+          LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-player-school-3d
+        run: node scripts/ui-mobile-authenticated-audit.mjs --player-school-3d-only
+      - name: Upload Player School 3D evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: player-school-3d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lefteria-player-school-3d/
+          if-no-files-found: warn
+          retention-days: 7
   browser-acceptance:
     name: Browser screenshots and viewport overflow
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    needs: [visual-audit, drill-graphics, experience-navigation, fan-community]
+    needs: [visual-audit, drill-graphics, experience-navigation, fan-community, player-school-3d]
     if: ${{ always() }}
     steps:
       - name: Require every browser worker to pass
@@ -314,12 +348,15 @@ jobs:
           DRILLS_RESULT: ${{ needs.drill-graphics.result }}
           NAVIGATION_RESULT: ${{ needs.experience-navigation.result }}
           FAN_COMMUNITY_RESULT: ${{ needs.fan-community.result }}
+          SCHOOL_3D_RESULT: ${{ needs.player-school-3d.result }}
         run: |
           if [[ "$ROUTES_RESULT" != success ||
                 "$DRILLS_RESULT" != success ||
                 "$NAVIGATION_RESULT" != success ||
-                "$FAN_COMMUNITY_RESULT" != success ]]; then
+                "$FAN_COMMUNITY_RESULT" != success ||
+                "$SCHOOL_3D_RESULT" != success ]]; then
             printf 'Browser workers: routes=%s drills=%s navigation=%s fan-community=%s\n' \
               "$ROUTES_RESULT" "$DRILLS_RESULT" "$NAVIGATION_RESULT" "$FAN_COMMUNITY_RESULT"
+            echo "Player School 3D: $SCHOOL_3D_RESULT"
             exit 1
           fi

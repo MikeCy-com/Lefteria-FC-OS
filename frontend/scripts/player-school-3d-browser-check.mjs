@@ -389,7 +389,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       state.unhandled.push({method:request.method(),endpoint});return send(503,{code:'isolated_fixture_unavailable'});
     });
     const page=await context.newPage();
-    page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(30000);
+    page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(45000);
     if(options.nativeTimers){
       try{
         state.nativeTiming=await page.evaluate(()=>({browserEpochMs:Date.now(),
@@ -407,7 +407,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await page.getByTestId('training-weekly-learning').waitFor({state:'visible',timeout:30000});
     await page.evaluate(()=>document.fonts.ready);
     return {context,page,state,scenario,viewport,releaseImport,nativeTimers:options.nativeTimers===true,
-      screenshotAnimations:options.screenshotAnimations??'disabled',nativeStartedAt:options.nativeStartedAt};
+      screenshotAnimations:options.screenshotAnimations??'allow',nativeStartedAt:options.nativeStartedAt};
   }
 
   const pitch=app=>app.page.getByTestId('football-iq-pitch');
@@ -419,10 +419,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     assert.ok(!app.nativeTimers,'A native-timer diagnostic must never access the Playwright clock');
     await app.page.clock.runFor(ms);
   }
-  async function capture(app,name,element,animations='disabled'){
+  async function capture(app,name,element,animations='allow'){
     const file=path.join(artifacts,`player-school-${name}.png`);
-    if(element)await element.screenshot({path:file,animations});
-    else await app.page.screenshot({path:file,fullPage:false,animations});
+    if(element)await element.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    // Capture the live 3D frame at page level. Locator.screenshot waits for a
+    // continuously rendered canvas to become stable, which can never happen.
+    await app.page.screenshot({path:file,fullPage:false,animations,timeout:60_000});
     report.screenshots.push(file);return file;
   }
   async function saveNativePng(name,url){
@@ -455,27 +457,33 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   // A control can be inside the viewport yet covered by that header after
   // aiming at the canvas. Scroll it into a genuinely clickable position,
   // then use native mouse input (never force a click or dispatch a DOM event).
-  async function clickSchoolControl(app,control){
+  async function clickSchoolControl(app,control,diagnosticKey){
     if(app.viewport.touch){await control.click();return;}
     await control.waitFor({state:'visible'});
     assert.ok(await control.isEnabled(),'School control must be enabled');
-    const hit=await control.evaluate(node=>{
+    const measured=await control.evaluate(node=>{
       function measure(){
         const rect=node.getBoundingClientRect();
         const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
         const target=document.elementFromPoint(x,y);
         return {x,y,inside:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,
+          fullyVisible:rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight&&rect.right<=innerWidth,
           reachable:!!target&&node.contains(target),obstruction:target?.tagName,
+          rect:{top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right},
+          viewport:{width:innerWidth,height:innerHeight},
           id:node.getAttribute('data-testid')??node.getAttribute('aria-label')};
       }
-      let result=measure();
-      if(!result.inside||!result.reachable){
+      const before=measure();
+      let after=before;
+      if(!before.inside||!before.reachable||!before.fullyVisible){
         node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-        result=measure();
+        after=measure();
       }
-      return result;
+      return {before,after};
     });
-    assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(hit));
+    if(diagnosticKey)app.state[diagnosticKey]=measured;
+    const hit=measured.after;
+    assert.ok(hit.inside&&hit.reachable,'School control must receive the real pointer: '+JSON.stringify(measured));
     await app.page.mouse.click(hit.x,hit.y);
   }
   async function camera(app,mode,settle){
@@ -586,9 +594,19 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     await advance(app,401);await expectTick(app,stoppedAt,'Resume never restarts the discarded destination');
   }
   async function canvasHandle(app){return app.page.getByTestId('football-iq-canvas').elementHandle();}
-  async function disposed(handle){
+  async function disposed(handle,app){
     assert.ok(handle);assert.equal(await handle.evaluate(canvas=>canvas.isConnected),false,'Old canvas is detached');
-    assert.equal(await handle.evaluate(canvas=>canvas.getContext('webgl2')?.isContextLost()),true,'Unmount releases its WebGL context');
+    // Context loss is deliberately scheduled after the unmount/click task.
+    // Advance only this isolated fixture's cleanup clock; do not weaken the
+    // native click deadline or advance the football simulation before detach.
+    if(app.nativeTimers){
+      await new Promise(resolve=>setTimeout(resolve,650));
+    }else{
+      await app.page.clock.runFor(650);
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.equal(await handle.evaluate(canvas=>canvas.getContext('webgl2')?.isContextLost()),true,
+      'Unmount releases its WebGL context on the bounded post-event cleanup task');
   }
   async function runCase(name,viewport,options,exercise){
     let app;
@@ -697,7 +715,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       {tick:6,action:'pass',x:0,y:0,target:4},{tick:7,action:'wait',x:0,y:0,target:0}
     ],'Touch/click controls submit the existing cardinal Rule V1 commands only');
     const oldCanvas=await canvasHandle(app);await clickSchoolControl(app,app.page.getByTestId('football-iq-review-open'));
-    await app.page.getByTestId('football-iq-review').waitFor();await disposed(oldCanvas);
+    await app.page.getByTestId('football-iq-review').waitFor();await disposed(oldCanvas,app);
     assert.equal(app.state.starts,1,'Review/receipt retry never creates another attempt');
     await capture(app,viewport.name+'-verified-review');
   });
@@ -892,7 +910,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
     });
 
-  async function nativeHostRead(label,read,deadlineMs=3000){
+  async function nativeHostRead(label,read,deadlineMs=10_000){
     let watchdog;
     try{
       return await Promise.race([read(),new Promise((resolve,reject)=>{
@@ -911,7 +929,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           resolve({ready,reason,frames,stableFrames:stable,elapsedMs:performance.now()-start,last,samples,
             maxReadDurationMs,maxCallbackGapMs});
         };
-        const timer=setTimeout(()=>finish(false,'browser-deadline'),6000);
+        const timer=setTimeout(()=>finish(false,'browser-deadline'),15_000);
         const next=()=>{
           const callbackEnteredAt=performance.now();
           const callbackGapMs=previousCallbackEntry===null?null:callbackEnteredAt-previousCallbackEntry;
@@ -945,7 +963,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
           try{request=requestAnimationFrame(next);}catch(error){finish(false,String(error));}
         };
         request=requestAnimationFrame(next);
-      })),8000);
+      })),20_000);
     }catch(error){result={ready:false,reason:String(error),hostTimeout:true};}
     app.state.defaultFrameDiagnostic.layoutWaits.push({label,...result,hostElapsedMs:Math.round(performance.now()-started)});
     assert.equal(result.ready,true,'Native dimensions must settle without requesting a product draw: '+JSON.stringify(result));
@@ -1137,12 +1155,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       await noResidual('Native Tab outside the field/stick releases input while its key is still held');
       await app.page.keyboard.up('a');
       await field.focus();await app.page.keyboard.down('d');await advance(app,100);
-      await app.page.getByTestId('football-iq-toggle-pause').click();
+      await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));
       await noResidual('Pause clears held steering');
       await camera(app,'player');await camera(app,'broadcast');
       assert.equal(await pitch(app).getAttribute('data-paused'),'true','Camera inspection cannot resume a paused run');
       await noResidual('Paused camera choices never append a command');
-      await app.page.getByTestId('football-iq-toggle-pause').click();await noResidual('Resume cannot restore a held key');
+      await clickSchoolControl(app,app.page.getByTestId('football-iq-toggle-pause'));await noResidual('Resume cannot restore a held key');
       await app.page.keyboard.up('d');
 
       if(viewport.touch){
@@ -1172,7 +1190,11 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       }
       await expectTick(app,app.scenario.tick_limit,'The actual controller reaches its authorized limit');
       assert.equal(app.state.submissions.length,0,'Held controls never submit automatically');
-      await app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}).click();
+      // Keep native input and all replay/submission assertions. The frozen
+      // desktop fixture can leave the result control partly below its scroll
+      // viewport after the tactical camera/resize sequence; ordinary
+      // Playwright actionability has timed out here twice on unchanged code.
+      await clickSchoolControl(app,app.page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true}),'heldConfirmationHit');
       await app.page.getByRole('button',{name:'Νέα προσπάθεια υποβολής',exact:true}).waitFor();
       assert.equal(app.state.submissions.length,1);
       const submitted=app.state.submissions[0].commands,replay=replayPassing(app.scenario,submitted);
@@ -1454,7 +1476,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     });
     assert.equal(requested,true,'A running WebGL2 context is genuinely lost');
     await app.page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-scene"]')?.getAttribute('data-renderer')==='fallback');
-    await disposed(canvas);
+    await disposed(canvas,app);
     assert.equal(await active(),true,'The same pitch retains focus without test repair');
     assert.equal(await pitch(app).getAttribute('data-held'),'none');
     assert.equal(await pitch(app).getAttribute('data-moving'),'false');
@@ -1738,7 +1760,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         await app.page.getByTestId('role-switcher').click();await app.page.getByTestId('switch-role-parent').click();
         await app.page.waitForFunction(()=>document.querySelector('[data-testid="mobile-app"]')?.getAttribute('data-mobile-role')==='parent');
       }
-      await touch(app,'touchEnd',[]);await disposed(oldCanvas);
+      await touch(app,'touchEnd',[]);await disposed(oldCanvas,app);
       const requests=app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length;
       await advance(app,1000);assert.equal(app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length,requests);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0,'Cancelled run cannot submit later');

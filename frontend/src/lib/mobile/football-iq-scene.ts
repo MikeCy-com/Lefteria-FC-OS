@@ -313,13 +313,52 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
     canvas.style.touchAction=previousTouchAction;canvas.style.cursor=previousCursor;stopLoop();
-    scene.traverse(object=>{
-      if(object instanceof THREE.InstancedMesh)object.dispose();
-      if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+    // Cancel pending local image/crest callbacks before the deferred GPU teardown.
+    r.stopPendingImages();
+    // Losing a WebGL context is itself a synchronous browser/GPU operation.
+    // Calling loseContext() inside Svelte's unmount blocks the native click
+    // acknowledgement in Chromium. Detach/cancel synchronously, then release
+    // the old context in a later browser task after the input event has ended.
+    window.setTimeout(()=>{
+      try{
+        const context=renderer.getContext();
+        if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+      }catch{/* The detached browser context will be reclaimed with its canvas. */}
+    },250);
+    const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
+    const idle=()=>new Promise<void>(resolve=>{
+      try{
+        if(typeof idleHost.requestIdleCallback==='function'){
+          idleHost.requestIdleCallback(()=>resolve(),{timeout:1000});return;
+        }
+      }catch{/* Fall back to a normal task if idle scheduling is unavailable. */}
+      window.setTimeout(resolve,16);
     });
-    r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();
-    const context=renderer.getContext();
-    if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
+    void (async()=>{
+      // A timer handoff is intentional: immediate and zero-delay teardown both
+      // delayed native click acknowledgement in Chromium.
+      await new Promise<void>(resolve=>window.setTimeout(resolve,500));
+      const pending:THREE.Object3D[]=[scene];
+      while(pending.length){
+        for(let count=0;count<24&&pending.length;count++){
+          const object=pending.pop()!;
+          for(const child of object.children)pending.push(child);
+          try{
+            if(object instanceof THREE.InstancedMesh)object.dispose();
+            if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
+          }catch{/* Continue releasing the remaining scene objects. */}
+        }
+        if(pending.length)await idle();
+      }
+      try{await r.disposeDeferred();}catch{/* Resource manager clears its sets in finally. */}
+    })().catch(()=>{}).finally(()=>{
+      // Each finalizer is isolated: one renderer/scene error cannot strand the
+      // remaining teardown stages or leave stale references on a remount.
+      models.clear();
+      try{scene.clear();}catch{/* Detached scene is no longer reachable by input. */}
+      try{renderer.renderLists.dispose();}catch{/* Context has already been released. */}
+      try{renderer.dispose();}catch{/* Browser owns final reclamation of the context. */}
+    });
   }
   try{
     configureFootballRenderer(renderer);

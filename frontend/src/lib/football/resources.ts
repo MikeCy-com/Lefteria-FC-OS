@@ -10,7 +10,7 @@ export type FootballResources=ReturnType<typeof createFootballResources>;
 export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureChange?:()=>void){
   const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();
   const colours=new Map<string,THREE.MeshStandardMaterial>();
-  let disposed=false;
+  let disposed=false,closing=false;
   const pendingImages=new Set<HTMLImageElement>();
   const brandCallbacks:((image:HTMLImageElement)=>void)[]=[];
   const crest=new Image();
@@ -71,7 +71,7 @@ export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureCh
     const source=new Image();pendingImages.add(source);
     const complete=()=>{source.onload=null;source.onerror=null;pendingImages.delete(source);};
     source.onload=()=>{
-      complete();if(disposed)return;
+      complete();if(closing||disposed)return;
       // Three keeps the first GPU storage dimensions. Release that storage
       // before replacing a small fallback with the full local surface map.
       map.dispose();
@@ -82,18 +82,59 @@ export function createFootballResources(renderer:THREE.WebGLRenderer,onTextureCh
     return map;
   }
   function brand(callback:(image:HTMLImageElement)=>void){
-    if(disposed)return;
+    if(closing||disposed)return;
     if(crest.complete&&crest.naturalWidth>0)callback(crest);else brandCallbacks.push(callback);
   }
-  crest.onload=()=>{if(disposed)return;for(const callback of brandCallbacks.splice(0))callback(crest);onTextureChange?.();};
+  crest.onload=()=>{if(closing||disposed)return;for(const callback of brandCallbacks.splice(0))callback(crest);onTextureChange?.();};
   crest.onerror=()=>{brandCallbacks.length=0;};
   // The same approved, same-origin crest is already used by the app shell.
   crest.src='/mobile/club-logo.png';
-  function dispose(){
-    if(disposed)return;disposed=true;crest.onload=null;crest.onerror=null;crest.removeAttribute('src');brandCallbacks.length=0;
+  function stopPendingImages(){
+    if(closing)return;
+    closing=true;
+    crest.onload=null;crest.onerror=null;crest.removeAttribute('src');brandCallbacks.length=0;
     for(const image of pendingImages){image.onload=null;image.onerror=null;image.removeAttribute('src');}pendingImages.clear();
-    for(const value of geometries)value.dispose();for(const value of materials)value.dispose();for(const value of textures)value.dispose();
+  }
+  function clearResourceSets(){
     geometries.clear();materials.clear();textures.clear();colours.clear();
   }
-  return {geometry,material,texture,standard,paint,box,sphere,cylinder,capsule,mesh,solid,batch,canvasMap,imageMap,brand,dispose};
+  function disposeValues(values:Array<THREE.BufferGeometry|THREE.Material|THREE.Texture>){
+    let failed=0;
+    for(const value of values){
+      try{value.dispose();}catch{failed++;}
+    }
+    return failed;
+  }
+  function dispose(){
+    if(disposed)return;disposed=true;stopPendingImages();
+    try{disposeValues([...geometries,...materials,...textures]);}
+    finally{clearResourceSets();}
+  }
+  async function disposeDeferred(){
+    if(disposed)return {attempted:0,failed:0};
+    disposed=true;stopPendingImages();
+    const values:Array<THREE.BufferGeometry|THREE.Material|THREE.Texture>=[...geometries,...materials,...textures];
+    let failed=0;
+    const idleHost=globalThis as typeof globalThis & {requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number};
+    const idle=()=>new Promise<void>(resolve=>{
+      try{
+        if(typeof idleHost.requestIdleCallback==='function'){
+          idleHost.requestIdleCallback(()=>resolve(),{timeout:1000});return;
+        }
+      }catch{/* Fall back to a normal task if idle scheduling is unavailable. */}
+      setTimeout(resolve,16);
+    });
+    try{
+      for(let offset=0;offset<values.length;offset+=24){
+        await idle();
+        for(let index=offset;index<Math.min(offset+24,values.length);index++){
+          try{values[index].dispose();}catch{failed++;}
+        }
+      }
+    }finally{
+      clearResourceSets();
+    }
+    return {attempted:values.length,failed};
+  }
+  return {geometry,material,texture,standard,paint,box,sphere,cylinder,capsule,mesh,solid,batch,canvasMap,imageMap,brand,stopPendingImages,dispose,disposeDeferred};
 }
