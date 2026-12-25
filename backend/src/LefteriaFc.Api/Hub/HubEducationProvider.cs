@@ -10,8 +10,17 @@ namespace LefteriaFc.Api.Hub;
 /// Outbound provider only receives a structured, non-personal education brief.
 /// The output is a proposed draft; this class has no publishing or messaging API.
 /// </summary>
-public sealed class HubEducationProvider(HttpClient http,HubAiEducationSettings settings)
+public sealed partial class HubEducationProvider
 {
+    private readonly HttpClient http;
+    private readonly HubAiEducationSettings settings;
+
+    public HubEducationProvider(HttpClient http,HubAiEducationSettings settings)
+    {
+        this.http=http;
+        this.settings=settings;
+    }
+
     private static readonly Uri ResponsesUri=new("https://api.openai.com/v1/responses");
     private static readonly Uri ModerationsUri=new("https://api.openai.com/v1/moderations");
 
