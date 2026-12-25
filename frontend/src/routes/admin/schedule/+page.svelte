@@ -150,7 +150,7 @@
         {/if}
         {#if window && groupId && groups.some(g=>g.id===groupId)}
           {#key $auth.session.user.id+':'+groupId+':'+window.start+':'+window.end}
-            <AdminAcademyTrainingPlans {groupId}
+            <AdminAcademyTrainingPlans {groupId} groupName={groups.find(g=>g.id===groupId)?.name??''}
               from={window.start} to={window.end}
               actor={$auth.session.user.id} allowed={permitted}
               canWrite={canWritePlans} {coachMode}/>
