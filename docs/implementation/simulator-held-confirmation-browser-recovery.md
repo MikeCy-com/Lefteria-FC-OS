@@ -1,0 +1,7 @@
+# Simulator held-control confirmation browser recovery
+
+Main cf564dac0ec98520bbe72b1f3c08e5e70a82eca8, Browser run 51771325296 attempt 1 failed in desktop-held-controls at the native confirmation click. Exact route job 160049128045 logged the 15-second Playwright actionability timeout; artifact 17844425936 contains the report and actual 1440x1000 screenshot. Report: exercise completed, one start, zero submissions, no unexpected browser, console or HTTP errors. Screenshot: result area visible at bottom, confirmation button partly clipped. This is evidence of the failure state, not proof that clipping alone caused the timeout. Earlier unchanged source failed at the same line on main 17ad4bf86a2858a8fdbbe33872f09900007e56a9 and passed a rerun.
+
+Use the existing desktop scroll-and-hit-test helper for this confirmation, recording before/after geometry including partially visible controls. Touch still uses ordinary Playwright click. Desktop requires visible and enabled target and actual native hit-test before real mouse input; no force click, synthetic dispatch, fake receipt or relaxed timing/command assertions. Preserve the existing authorized tick-limit, no-auto-submit, exactly-one-submission, pass reception and receiver-ownership/replay assertions. Failure must still be reported.
+
+This is a browser fixture recovery, not a confirmed gameplay bug fix. Main failed-job rerun requested once while this branch is tested. Full exact-head mounted browser verification is required; no changes to game implementation, auth, scoring, deployment or provider.
