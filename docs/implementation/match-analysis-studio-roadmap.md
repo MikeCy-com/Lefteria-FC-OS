@@ -30,10 +30,20 @@ Owner scope, 24 December 2026: take inspiration from Once Sport Analyser and bui
 - Session title/date are display context only. Source-file choice remains the analyst's responsibility and cannot be claimed as verified footage of that session. No upload, video library, or official session/attendance mutation. Switching session, identity, scope, refresh, visibility or closing the analysis discards temporary state.
 - Added real-route browser checks using synthetic video for coach training and admin schedule, including cancellation/archival, denied admin role and no new writes. Exact-head test execution and independent acceptance pending. Dependent on #1019/#1020/#1022/#1023; no link to Drill Library or educational simulator.
 
-## Subsequent slices (not implemented by A0/A0b/A0c/A0d/A0e)
+## Stage A0f — manually authored animated annotations
+- A coach selects two settled frames inside an existing event clip and draws the same arrow, line, circle or zone at both positions, with pointer or numeric coordinates. Interpolate image-space positions between these manually authored keyframes only, maximum 10 seconds and eight annotations per event; never extrapolate or claim tracked identity, movement accuracy or physical measurements.
+- Playback and slow motion use the original media clock. Animation is local, cleared on event/source deletion, and does not modify official statistics. A clip-boundary change that would exclude an existing animated annotation is rejected until the annotation is removed.
+- Unit and native browser tests cover shape interpolation, invalid intervals, actual video playback, event isolation and cleanup. Exact-head CI and genuine independent acceptance remain required. No uploads, storage, automatic tracking, or link to drills or educational simulation.
+
+## Private-media infrastructure boundary
+- Existing isolated MP4 processing (ops/drill-video/processor.py) verifies source and sanitized output and currently caps input at 50 MiB and duration at 60 seconds. Its bounded PostgreSQL quarantine, exact drill-version authorization, and API-memory playback are not suitable for full match recordings and must not be used as staff-analysis authorization.
+- Reuse proven codec isolation and metadata-removal principles, not the drill ownership or storage workflow. A long-video policy needs separate reviewed event-scoped admission, private bounded streaming/segmented storage, actual range delivery, immutable source/derived revisions, retention/deletion, revocation on every access and audit. Do not silently widen existing codec limits or run it with production footage. Validate full-length resource budgets with synthetic media first.
+- A0 remains a synthetic or approved adult local-only preview. Private library, worker and upload authorization remain unimplemented; no youth footage or operational activation.
+
+## Subsequent slices (not implemented by A0/A0b/A0c/A0d/A0e/A0f)
 1. Private server-authorized match/training media linked to canonical match/team scope; roles and audit, secure quarantine/FFmpeg processing, range playback, device resource limits, deletion/retention, qualified safeguarding and explicit consent/legal review. Reuse existing private media infrastructure only after its scope is assessed.
 2. Versioned team event taxonomy, shortcuts, live capture/halftime review, analyst drafts, timestamp ranges, clip playlists and role-scoped persistence. Match clock and video clock separate; no inferred official statistics.
-3. Reviewed animated telestration and validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
+3. Extend the manual A0f telestration with reviewed keyframe editing, validated real-camera/field calibration beyond A0b, validated tracking with explicit uncertainty and manual correction, no identification or external model provider by default.
 4. Expand the video workspace with synchronized tactical overlays, tagged-event maps, validated tracking evidence, presentation playlists and analyst review. Do not transfer analysis to Drill Library or Football IQ.
 5. Coach-approved private reports and authorized individual performance observations in existing Player 360; no automatic curriculum assignment, public ranking or automatic publication.
 6. Controlled team video sharing and clip reports after explicit consent, permissions and safeguarding review; operational integration separate from source merge.

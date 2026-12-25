@@ -149,6 +149,55 @@ try{
       await studio.getByRole('button',{name:'Προβολή αποσπάσματος',exact:true}).click();
       await page.waitForFunction(end=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.paused&&Math.abs(v.currentTime-end/1000)<.1;},shortEnd);
       await clipControls.getByRole('button',{name:'Επαναφορά ±5″',exact:true}).click();
+      // Manually author two image-space keyframes on the real source video.
+      // No automatic detector or football tracking fixture is substituted.
+      const endMs=Math.min(3000,Math.floor(actualDuration/2)),midMs=Math.floor(endMs/2);
+      assert.ok(midMs>0&&endMs<actualDuration,'synthetic clip has distinct keyframe times');
+      const seekTo=async ms=>{
+        await studio.getByRole('slider',{name:'Χρόνος βίντεο',exact:true}).evaluate((node,value)=>{
+          node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));
+        },ms);
+        await page.waitForFunction(value=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.paused&&!v.seeking&&Math.abs(v.currentTime-value/1000)<.002;},ms);
+      };
+      await seekTo(0);
+      await studio.getByTestId('analysis-timed-open').click();
+      const timed=studio.getByTestId('analysis-timed-editor');
+      const timedStart=timed.getByRole('button',{name:'Ορισμός αρχικού καρέ',exact:true});
+      const timedEnd=timed.getByRole('button',{name:'Ορισμός τελικού καρέ',exact:true});
+      const captureCoordinates=async values=>{
+        for(const [index,name] of ['X1','Y1','X2','Y2'].entries()){
+          await timed.getByLabel('Κίνηση '+name+' (%)',{exact:true}).fill(String(values[index]));
+        }
+        await timed.getByRole('button',{name:'Καταχώριση κινούμενου καρέ',exact:true}).click();
+      };
+      await timedStart.click();await captureCoordinates([10,20,30,20]);
+      await timed.getByTestId('analysis-timed-start').waitFor();
+      assert.equal(await timedEnd.isDisabled(),true,'end cannot precede or equal start');
+      await seekTo(endMs);await timedEnd.click();await captureCoordinates([50,60,70,60]);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1);
+      const moving=studio.getByTestId('analysis-timed-mark');
+      await seekTo(midMs);
+      await page.waitForFunction(expected=>{
+        const line=document.querySelector('[data-testid="analysis-timed-mark"] line');
+        return !!line&&Math.abs(Number(line.getAttribute('x1'))-expected)<1;
+      },100+400*midMs/endMs);
+      await seekTo(Math.floor((endMs+actualDuration)/2));
+      await moving.waitFor({state:'detached'});
+      await seekTo(0);await moving.waitFor();
+      assert.ok(Math.abs(Number(await moving.locator('line').getAttribute('x1'))-100)<.001);
+      // Verify an actual playing video advances the overlay, not just seeking.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
+      await page.waitForFunction(end=>{
+        const v=document.querySelector('[data-testid="analysis-video"]'),line=document.querySelector('[data-testid="analysis-timed-mark"] line');
+        return !!v&&!v.paused&&v.currentTime>0&&v.currentTime<end/1000&&!!line&&Number(line.getAttribute('x1'))>100&&Number(line.getAttribute('x1'))<500;
+      },endMs);
+      await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill(String(midMs/1000));
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      await clipControls.getByRole('alert').filter({hasText:'Τα νέα όρια αποκλείουν κινούμενη σήμανση'}).waitFor();
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1,'invalid clip edit preserves authored track');
+      await clipControls.getByRole('button',{name:'Επαναφορά ±5″',exact:true}).click();
       await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.5×'});
       assert.equal(await video.evaluate(v=>v.playbackRate),.5);
       await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
@@ -156,6 +205,8 @@ try{
       await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
       await studio.getByRole('button',{name:'2 Σουτ',exact:true}).focus();await page.keyboard.press('2');
       assert.equal(await list.getByRole('button').count(),2);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),0,'new event has no inherited animation');
+      assert.equal(await moving.count(),0);
       assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 1 \/ 2 · Χωρίς θέση 1/);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('shot');
       assert.match(await mapCounts.textContent(),/Χαρτογραφημένες 0 \/ 1 · Χωρίς θέση 1/);
@@ -171,6 +222,10 @@ try{
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0,'new event has no inherited calibration');
       await list.getByRole('button',{name:/Πάσα/}).click();
       assert.match(await mapping.getByTestId('analysis-mapped-coordinates').textContent(),/Τελικό: X 75% · Y 75%/);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1,'original event retains its authored annotation');
+      await timed.getByRole('button',{name:'Αφαίρεση κίνησης 1',exact:true}).click();
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),0);
+      assert.equal(await moving.count(),0);
       await mapping.getByRole('button',{name:'Εκκαθάριση χάρτη',exact:true}).click();
       assert.equal(await mapping.getByTestId('analysis-mapped-coordinates').count(),0);
       assert.match(await corners.textContent(),/0\/4/);
@@ -223,12 +278,21 @@ try{
       assert.equal(await clipControls.getByRole('alert').count(),0);
       await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
       assert.deepEqual(await playlist.getByTestId('analysis-playlist-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-event-id'))),['1']);
+      // Keep the calibrated vector, playlist, custom bounds and a live track together.
+      await seekTo(0);await studio.getByTestId('analysis-timed-open').click();
+      await timedStart.click();await captureCoordinates([10,20,30,20]);
+      const replacementTrackEnd=Math.min(1000,replacementShortEnd);
+      assert.ok(replacementTrackEnd>2);
+      await seekTo(replacementTrackEnd);await timedEnd.click();await captureCoordinates([50,60,70,60]);
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),1);
+      await seekTo(Math.floor(replacementTrackEnd/2));await moving.waitFor();
       const mappedFileUrl=await video.getAttribute('src');assert.ok(mappedFileUrl?.startsWith('blob:'));
       await studio.getByRole('button',{name:'Αφαίρεση βίντεο',exact:true}).click();
       await confirmation.waitFor();
       assert.equal(await confirmation.isChecked(),false);
       assert.equal(await page.getByTestId('analysis-video-input').count(),0);
       assert.equal(await mapping.count(),0);assert.equal(await playlist.count(),0);assert.equal(await overview.count(),0);
+      assert.equal(await timed.count(),0);assert.equal(await moving.count(),0);
       assert.ok(await page.evaluate(url=>window.analysisUrls.revoked.includes(url),mappedFileUrl));
       await confirmation.check();
       await page.getByTestId('analysis-video-input').setInputFiles({name:'synthetic-clean-replacement.webm',mimeType:'video/webm',buffer:bytes});
@@ -240,6 +304,16 @@ try{
       await studio.getByTestId('analysis-pitch-mapping-open').click();
       await mapping.waitFor();
       assert.match(await corners.textContent(),/0\/4/,'New event ID 1 must not inherit calibration');
+      await studio.getByTestId('analysis-timed-open').click();
+      assert.equal(await timed.getByTestId('analysis-timed-row').count(),0,'Reused event ID must not inherit animated tracks');
+      assert.equal(await timed.getByTestId('analysis-timed-start').count(),0,'No prior keyframe draft');
+      assert.equal(await moving.count(),0);
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await studio.getByRole('button',{name:'Προβολή ±5″',exact:true}).click();
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.currentTime>0&&!v.paused;});
+      assert.equal(await moving.count(),0,'Playing replacement footage must never show a previous track');
+      await studio.getByRole('button',{name:'Πάγωμα φάσης',exact:true}).click();
+      await seekTo(0);
       assert.equal(await coords.count(),0);
       assert.match(await studio.getByTestId('analysis-mark-count').textContent(),/^0 \//);
       await studio.getByTestId('analysis-event-map-open').click();
@@ -260,12 +334,131 @@ try{
       assert.equal(Number(await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).inputValue()),replacementDefaultEnd/1000,'Custom bounds must not survive the file change');
       await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
       assert.deepEqual(await playlist.getByTestId('analysis-playlist-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-event-id'))),['1']);
+
+      // Native video stays real; only the selected instance's play promise
+      // settlement is controlled to reproduce interruption and retry ordering.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'1×'});
+      const bTag=Math.floor(replacementShortEnd/2),bStart=bTag-10,bEnd=replacementShortEnd;
+      const fixtureDuration=await video.evaluate(v=>Math.round(v.duration*1000));
+      assert.ok(bStart>200&&bEnd-bStart>300&&bEnd<fixtureDuration-300);
+      await seekTo(bTag);
+      await studio.getByRole('button',{name:'2 Σουτ',exact:true}).click();
+      if(!(await clipControls.evaluate(d=>d.open)))await clipControls.locator('summary').click();
+      await clipControls.getByLabel('Αρχή αποσπάσματος (δευτ.)',{exact:true}).fill(String(bStart/1000));
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill(String(bEnd/1000));
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      assert.equal(await clipControls.getByRole('alert').count(),0);
+      await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
+      const clipA=playlist.locator('[data-event-id="1"] .playlist-play');
+      const clipB=playlist.locator('[data-event-id="2"] .playlist-play');
+      const playbackAlert=studio.getByRole('alert').filter({hasText:'Η αναπαραγωγή δεν είναι διαθέσιμη.'});
+      const drawingAlert=studio.getByRole('alert').filter({hasText:'Επίλεξε δύο διαφορετικά σημεία με επαρκή απόσταση.'});
+      // Unrelated drawing validation must survive playback attempts.
+      const keyboardDetails=studio.locator('details').filter({hasText:'Συντεταγμένες για πληκτρολόγιο (%)'});
+      if(!(await keyboardDetails.evaluate(d=>d.open)))await keyboardDetails.locator('summary').click();
+      for(const field of ['X1','Y1','X2','Y2'])await keyboardDetails.getByLabel(field,{exact:true}).fill('25');
+      await keyboardDetails.getByRole('button',{name:'Προσθήκη σχεδίου',exact:true}).click();
+      await drawingAlert.waitFor();
+      const boundedStop=async label=>{
+        await page.waitForFunction(end=>{
+          const v=document.querySelector('[data-testid="analysis-video"]');
+          return v?.paused&&!v.seeking&&Math.abs(v.currentTime-end/1000)<.1;
+        },bEnd,{timeout:15000});
+        assert.equal(await clipB.getAttribute('aria-pressed'),'true');
+        assert.equal(await playbackAlert.count(),0,label);
+        assert.equal(await drawingAlert.count(),1,'Playback must not erase unrelated validation');
+      };
+      // A remains pending. B plays natively; late rejection of A cannot
+      // remove B's clip limit, selection, or show an unrelated error.
+      await video.evaluate(v=>{
+        const nativePlay=v.play.bind(v);
+        let first=true,rejectA;
+        v.play=function(){
+          if(first){first=false;return new Promise((_,reject)=>{rejectA=reject;});}
+          return nativePlay().then(()=>{rejectA(new DOMException('Synthetic interrupted play','AbortError'));});
+        };
+      });
+      await clipA.click();
+      await clipB.click();
+      await boundedStop('Late A rejection cannot corrupt B');
+      await video.evaluate(v=>{delete v.play;});
+      // Current rejection reports failure. Generic retry retains the clip end.
+      await video.evaluate(v=>{v.play=()=>Promise.reject(new DOMException('Synthetic current rejection','NotAllowedError'));});
+      await clipB.click();await playbackAlert.waitFor();
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await boundedStop('Successful retry clears only the playback error');
+      // Deliberate pause while a native play promise is unsettled retains B.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await video.evaluate(v=>{
+        const nativePlay=v.play.bind(v);
+        v.play=()=>nativePlay().then(()=>new Promise((_,reject)=>{window.rejectPendingAnalysisPlay=reject;}));
+      });
+      await clipB.click();
+      await page.waitForFunction(start=>{
+        const v=document.querySelector('[data-testid="analysis-video"]');
+        return typeof window.rejectPendingAnalysisPlay==='function'&&v&&!v.paused&&!v.seeking&&v.currentTime>start/1000;
+      },bStart+30);
+      await studio.getByRole('button',{name:'Παύση',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-video"]')?.paused);
+      assert.ok(await video.evaluate((v,end)=>v.currentTime<end/1000,bEnd),'Pause must happen inside B');
+      await page.evaluate(async()=>{
+        window.rejectPendingAnalysisPlay(new DOMException('Interrupted by pause','AbortError'));
+        delete window.rejectPendingAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.equal(await playbackAlert.count(),0,'Pause invalidates obsolete rejection');
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'1×'});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await boundedStop('Explicit pause/resume preserves clip B');
+      // A deliberate seek exits bounded playback and invalidates pending play.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await video.evaluate(v=>{v.play=()=>new Promise((_,reject)=>{window.rejectPendingAnalysisPlay=reject;});});
+      await clipB.click();
+      await page.waitForFunction(()=>typeof window.rejectPendingAnalysisPlay==='function');
+      const outsideSeek=Math.floor((bEnd+fixtureDuration)/2);
+      await seekTo(outsideSeek);
+      await page.evaluate(async()=>{
+        window.rejectPendingAnalysisPlay(new DOMException('Interrupted by seek','AbortError'));
+        delete window.rejectPendingAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.equal(await playbackAlert.count(),0,'Explicit seek invalidates obsolete rejection');
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await page.waitForFunction(start=>{
+        const v=document.querySelector('[data-testid="analysis-video"]');
+        return v&&!v.paused&&v.currentTime>start/1000+.1;
+      },outsideSeek);
+      assert.equal(await playbackAlert.count(),0);
+      assert.equal(await drawingAlert.count(),1);
+      await studio.getByRole('button',{name:'Παύση',exact:true}).click();
+      // Rejection from a disposed source cannot affect a replacement file.
+      await video.evaluate(v=>{v.play=()=>new Promise((_,reject)=>{window.rejectDisposedAnalysisPlay=reject;});});
+      await clipB.click();
+      await page.waitForFunction(()=>typeof window.rejectDisposedAnalysisPlay==='function');
+      const disposedUrl=await video.getAttribute('src');
+      await studio.getByRole('button',{name:'Αφαίρεση βίντεο',exact:true}).click();
+      await confirmation.waitFor();
+      assert.equal(await confirmation.isChecked(),false);
+      await confirmation.check();
+      await page.getByTestId('analysis-video-input').setInputFiles({name:'synthetic-playback-replacement.webm',mimeType:'video/webm',buffer:bytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await page.evaluate(async()=>{
+        window.rejectDisposedAnalysisPlay(new DOMException('Disposed play','AbortError'));
+        delete window.rejectDisposedAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.ok(await page.evaluate(url=>window.analysisUrls.revoked.includes(url),disposedUrl));
+      assert.equal(await playbackAlert.count(),0);
+      assert.equal(await drawingAlert.count(),0);
+      assert.equal(await list.getByRole('button').count(),0);
+      assert.equal(await moving.count(),0);
+      console.log('Native clip playback ordering, bounded retry, pause/seek and replacement passed: '+viewport.width+'px');
       await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
       await studio.waitFor({state:'detached'});
       const urls=await page.evaluate(()=>window.analysisUrls);
       assert.ok(urls.created.length>0&&urls.created.every(url=>urls.revoked.includes(url)),'all local media URLs revoked');
       assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
-      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filtered orientation-confirmed event maps, playback, lifecycle');
+      console.log('Local match analysis passed: '+viewport.width+'px, real synthetic video, tagging, annotations, manual pitch mapping, adjustable clips, presentation order, tag summary, filtered orientation-confirmed event maps, manual animated annotations, playback, lifecycle');
     }finally{await context.close();}
   }
 }finally{await browser?.close();await server.close();}
