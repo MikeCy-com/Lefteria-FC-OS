@@ -314,7 +314,8 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.equal(repeated.programs,peak.programs,'repeated object add/remove must reuse shaders');
       await removeNine();cases.push('16 objects, repeated pool reuse and settled idle');
 
-      await select(0);await editor().getByRole('button',{name:'+ Βήμα',exact:true}).click();await setCoords({x:45,y:40});
+      await select(0);await editor().getByLabel('Διάρκεια βήματος',{exact:true}).selectOption('10');
+      await editor().getByRole('button',{name:'+ Βήμα',exact:true}).click();await setCoords({x:45,y:40});
       await select(3);await setCoords({x:50,y:42});
       const nextPositions=initialPositions.map(point=>({...point}));nextPositions[0]={x:45,y:40};nextPositions[3]={x:50,y:42};
       // Phone-class WebGL can take several seconds for the real touch/scroll
@@ -350,7 +351,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.equal(await pauseButton.isDisabled(),true,'Successful Pause must disable its control');
       assert.equal(await editor().getByLabel('X',{exact:true}).isDisabled(),true);
       // Capture evidence after successful native Pause so PNG processing cannot
-      // consume the unchanged six-second playback window before activation.
+      // consume the 40-second playback window before activation.
       if(artifacts){
         await page.screenshot({path:path.join(artifacts,`drill-graphics-paused-state-viewport-${viewport.name}.png`),fullPage:false,animations:'disabled'});
         await writeFile(path.join(artifacts,`drill-graphics-pause-before-input-${viewport.name}.json`),JSON.stringify(pauseProof,null,2));
