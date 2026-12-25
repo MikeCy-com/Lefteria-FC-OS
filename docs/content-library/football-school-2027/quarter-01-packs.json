@@ -1,0 +1,639 @@
+[
+  {
+    "source_key": "school-2027-w01",
+    "unit_number": 1,
+    "locale": "el",
+    "position": "all",
+    "topic": "general",
+    "title": "Η μπάλα κοντά στο πόδι",
+    "objective": "Οι μικρές, ελεγχόμενες επαφές επιτρέπουν αλλαγή πορείας. Κοίτα και τον χώρο, όχι μόνο τα πόδια.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w01-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w01-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w01-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w01-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w01-capstone",
+    "optional_activity_keys": [
+      "school-2027-w01-d5",
+      "school-2027-w01-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w02",
+    "unit_number": 2,
+    "locale": "el",
+    "position": "all",
+    "topic": "decision_making",
+    "title": "Οδήγηση και παρατήρηση",
+    "objective": "Σύντομες ματιές στον χώρο ενώ οδηγείς βοηθούν να δεις εμπόδια, συμπαίκτες και στόχους.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w02-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w02-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w02-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w02-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w02-capstone",
+    "optional_activity_keys": [
+      "school-2027-w02-d5",
+      "school-2027-w02-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w03",
+    "unit_number": 3,
+    "locale": "el",
+    "position": "all",
+    "topic": "movement",
+    "title": "Στροφή και επιβράδυνση",
+    "objective": "Η επιβράδυνση πριν τη στροφή δημιουργεί σταθερή βάση για την επόμενη ενέργεια.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w03-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w03-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w03-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w03-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w03-capstone",
+    "optional_activity_keys": [
+      "school-2027-w03-d5",
+      "school-2027-w03-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w04",
+    "unit_number": 4,
+    "locale": "el",
+    "position": "all",
+    "topic": "general",
+    "title": "Προστασία της μπάλας",
+    "objective": "Η νόμιμη θέση του σώματος δημιουργεί χρόνο για να προστατεύσεις και να απελευθερώσεις την μπάλα.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w04-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w04-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w04-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w04-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w04-capstone",
+    "optional_activity_keys": [
+      "school-2027-w04-d5",
+      "school-2027-w04-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w05",
+    "unit_number": 5,
+    "locale": "el",
+    "position": "all",
+    "topic": "passing",
+    "title": "Η χαμηλή πάσα",
+    "objective": "Η ποιότητα μιας πάσας μετριέται από το αν ο συμπαίκτης μπορεί να τη χρησιμοποιήσει.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w05-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w05-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w05-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w05-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w05-capstone",
+    "optional_activity_keys": [
+      "school-2027-w05-d5",
+      "school-2027-w05-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w06",
+    "unit_number": 6,
+    "locale": "el",
+    "position": "all",
+    "topic": "passing",
+    "title": "Βάρος και απόσταση πάσας",
+    "objective": "Η απόσταση, η ταχύτητα του παραλήπτη και η πίεση καθορίζουν το βάρος της μπάλας.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w06-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w06-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w06-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w06-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w06-capstone",
+    "optional_activity_keys": [
+      "school-2027-w06-d5",
+      "school-2027-w06-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w07",
+    "unit_number": 7,
+    "locale": "el",
+    "position": "all",
+    "topic": "passing",
+    "title": "Δύο πόδια, περισσότερες λύσεις",
+    "objective": "Η εξοικείωση και με τα δύο πόδια αυξάνει τις επιλογές χωρίς υποχρεωτικό περιορισμό στο παιχνίδι.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w07-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w07-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w07-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w07-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w07-capstone",
+    "optional_activity_keys": [
+      "school-2027-w07-d5",
+      "school-2027-w07-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w08",
+    "unit_number": 8,
+    "locale": "el",
+    "position": "all",
+    "topic": "passing",
+    "title": "Πρώτη επαφή",
+    "objective": "Η πρώτη επαφή προετοιμάζει την επόμενη απόφαση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w08-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w08-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w08-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w08-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w08-capstone",
+    "optional_activity_keys": [
+      "school-2027-w08-d5",
+      "school-2027-w08-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w09",
+    "unit_number": 9,
+    "locale": "el",
+    "position": "all",
+    "topic": "decision_making",
+    "title": "Σάρωση πριν την υποδοχή",
+    "objective": "Σάρωση είναι η σύντομη συλλογή πληροφορίας πριν και ανάμεσα στις επαφές.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w09-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w09-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w09-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w09-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w09-capstone",
+    "optional_activity_keys": [
+      "school-2027-w09-d5",
+      "school-2027-w09-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w10",
+    "unit_number": 10,
+    "locale": "el",
+    "position": "all",
+    "topic": "passing",
+    "title": "Υποδοχή και στροφή",
+    "objective": "Στρέφεσαι όταν υπάρχει χώρος· όταν κλείνει, η επιστροφή είναι έγκυρη επιλογή.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w10-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w10-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w10-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w10-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w10-capstone",
+    "optional_activity_keys": [
+      "school-2027-w10-d5",
+      "school-2027-w10-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w11",
+    "unit_number": 11,
+    "locale": "el",
+    "position": "all",
+    "topic": "movement",
+    "title": "Στήριξη μετά την πάσα",
+    "objective": "Η κίνηση μετά την πάσα δημιουργεί νέα γραμμή και βοηθά τον παραλήπτη.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w11-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w11-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w11-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w11-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w11-capstone",
+    "optional_activity_keys": [
+      "school-2027-w11-d5",
+      "school-2027-w11-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w12",
+    "unit_number": 12,
+    "locale": "el",
+    "position": "all",
+    "topic": "teamwork",
+    "title": "Τρίγωνο και συνεργασία",
+    "objective": "Τρεις διαφορετικές θέσεις επιτρέπουν επιλογές κοντά και μακριά.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w12-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w12-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w12-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w12-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w12-capstone",
+    "optional_activity_keys": [
+      "school-2027-w12-d5",
+      "school-2027-w12-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w13",
+    "unit_number": 13,
+    "locale": "el",
+    "position": "all",
+    "topic": "movement",
+    "title": "Πάσα και επιστροφή",
+    "objective": "Το ένα-δύο λειτουργεί όταν η κίνηση και η επιστροφή συντονίζονται με την πίεση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w13-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w13-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w13-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w13-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w13-capstone",
+    "optional_activity_keys": [
+      "school-2027-w13-d5",
+      "school-2027-w13-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  }
+]

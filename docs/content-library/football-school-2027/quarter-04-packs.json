@@ -1,0 +1,639 @@
+[
+  {
+    "source_key": "school-2027-w40",
+    "unit_number": 40,
+    "locale": "el",
+    "position": "all",
+    "topic": "goalkeeping",
+    "title": "Θέση ετοιμότητας τερματοφύλακα",
+    "objective": "Ο τερματοφύλακας παρατηρεί την μπάλα και σταθεροποιεί τη θέση του πριν από υποδοχή ή απόκρουση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w40-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w40-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w40-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w40-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w40-capstone",
+    "optional_activity_keys": [
+      "school-2027-w40-d5",
+      "school-2027-w40-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w41",
+    "unit_number": 41,
+    "locale": "el",
+    "position": "all",
+    "topic": "goalkeeping",
+    "title": "Χαμηλή υποδοχή τερματοφύλακα",
+    "objective": "Η τοποθέτηση του σώματος πίσω από την κυλιόμενη μπάλα βοηθά ασφαλή συλλογή.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w41-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w41-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w41-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w41-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w41-capstone",
+    "optional_activity_keys": [
+      "school-2027-w41-d5",
+      "school-2027-w41-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w42",
+    "unit_number": 42,
+    "locale": "el",
+    "position": "all",
+    "topic": "goalkeeping",
+    "title": "Γωνία τερματοφύλακα",
+    "objective": "Η γωνία του τερματοφύλακα αλλάζει με τη θέση της μπάλας και της εστίας.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w42-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w42-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w42-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w42-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w42-capstone",
+    "optional_activity_keys": [
+      "school-2027-w42-d5",
+      "school-2027-w42-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w43",
+    "unit_number": 43,
+    "locale": "el",
+    "position": "all",
+    "topic": "goalkeeping",
+    "title": "Διανομή μετά την υποδοχή",
+    "objective": "Η πρώτη διανομή χρειάζεται παρατήρηση, νόμιμη επιλογή και κατάλληλο βάρος.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w43-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w43-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w43-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w43-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w43-capstone",
+    "optional_activity_keys": [
+      "school-2027-w43-d5",
+      "school-2027-w43-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w44",
+    "unit_number": 44,
+    "locale": "el",
+    "position": "all",
+    "topic": "movement",
+    "title": "Ρυθμός, ισορροπία και κίνηση",
+    "objective": "Η αλλαγή ρυθμού βοηθά όταν συνδέεται με ισορροπία, διαθέσιμο χώρο και ανάκαμψη.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w44-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w44-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w44-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w44-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w44-capstone",
+    "optional_activity_keys": [
+      "school-2027-w44-d5",
+      "school-2027-w44-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w45",
+    "unit_number": 45,
+    "locale": "el",
+    "position": "all",
+    "topic": "decision_making",
+    "title": "Αντίληψη χώρου και χρόνου",
+    "objective": "Ο διαθέσιμος χρόνος αλλάζει όταν αλλάζει η θέση του αντιπάλου. Η ίδια τεχνική δεν ταιριάζει πάντα.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w45-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w45-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w45-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w45-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w45-capstone",
+    "optional_activity_keys": [
+      "school-2027-w45-d5",
+      "school-2027-w45-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w46",
+    "unit_number": 46,
+    "locale": "el",
+    "position": "all",
+    "topic": "teamwork",
+    "title": "Επικοινωνία μέσα στο παιχνίδι",
+    "objective": "Η χρήσιμη επικοινωνία είναι σύντομη, έγκαιρη και υποστηρικτική, όχι συνεχής καθοδήγηση.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w46-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w46-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w46-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w46-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w46-capstone",
+    "optional_activity_keys": [
+      "school-2027-w46-d5",
+      "school-2027-w46-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w47",
+    "unit_number": 47,
+    "locale": "el",
+    "position": "all",
+    "topic": "rules",
+    "title": "Σεβασμός και νόμιμη διεκδίκηση",
+    "objective": "Η διεκδίκηση είναι μέρος του παιχνιδιού, αλλά ο σεβασμός και η ασφάλεια υπερισχύουν του αποτελέσματος.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w47-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w47-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w47-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w47-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w47-capstone",
+    "optional_activity_keys": [
+      "school-2027-w47-d5",
+      "school-2027-w47-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w48",
+    "unit_number": 48,
+    "locale": "el",
+    "position": "all",
+    "topic": "general",
+    "title": "Αντίδραση στο λάθος",
+    "objective": "Το λάθος δίνει πληροφορία για την επόμενη προσπάθεια και δεν καθορίζει την αξία σου.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w48-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w48-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w48-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w48-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w48-capstone",
+    "optional_activity_keys": [
+      "school-2027-w48-d5",
+      "school-2027-w48-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w49",
+    "unit_number": 49,
+    "locale": "el",
+    "position": "all",
+    "topic": "decision_making",
+    "title": "Συγκέντρωση πριν τον αγώνα",
+    "objective": "Μικροί, ελέγξιμοι στόχοι και απλή προετοιμασία βοηθούν την προσοχή χωρίς πίεση αποτελέσματος.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w49-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w49-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w49-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w49-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w49-capstone",
+    "optional_activity_keys": [
+      "school-2027-w49-d5",
+      "school-2027-w49-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w50",
+    "unit_number": 50,
+    "locale": "el",
+    "position": "all",
+    "topic": "general",
+    "title": "Ανάκαμψη και προσωπική φροντίδα",
+    "objective": "Η ξεκούραση, το νερό, η επαρκής τροφή και η υποστήριξη από ενήλικα βοηθούν τη συμμετοχή· δεν χρειάζεται να προπονείσαι κάθε μέρα.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w50-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w50-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w50-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w50-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w50-capstone",
+    "optional_activity_keys": [
+      "school-2027-w50-d5",
+      "school-2027-w50-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w51",
+    "unit_number": 51,
+    "locale": "el",
+    "position": "all",
+    "topic": "positioning",
+    "title": "Διαφορετικοί ρόλοι στην ομάδα",
+    "objective": "Κάθε θέση βοηθά την ομάδα με διαφορετικές επιλογές· οι μικροί παίκτες μαθαίνουν μέσα από εναλλαγές.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w51-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w51-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w51-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w51-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w51-capstone",
+    "optional_activity_keys": [
+      "school-2027-w51-d5",
+      "school-2027-w51-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  },
+  {
+    "source_key": "school-2027-w52",
+    "unit_number": 52,
+    "locale": "el",
+    "position": "all",
+    "topic": "decision_making",
+    "title": "Σύνθεση: παίζω, μαθαίνω, εξελίσσομαι",
+    "objective": "Ο ποδοσφαιριστής συνδέει τεχνική, αντίληψη, συνεργασία και αυτοφροντίδα. Η εξέλιξη δεν είναι μόνο το σκορ.",
+    "review_state": "editorial_review_required",
+    "delivery_enabled": false,
+    "required_lessons": [
+      {
+        "sequence": 1,
+        "lesson_source_key": "school-2027-w52-d1",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 2,
+        "lesson_source_key": "school-2027-w52-d2",
+        "discipline": "technical"
+      },
+      {
+        "sequence": 3,
+        "lesson_source_key": "school-2027-w52-d3",
+        "discipline": "tactical"
+      },
+      {
+        "sequence": 4,
+        "lesson_source_key": "school-2027-w52-d4",
+        "discipline": "physical"
+      }
+    ],
+    "assessment_source_key": "school-2027-w52-capstone",
+    "optional_activity_keys": [
+      "school-2027-w52-d5",
+      "school-2027-w52-d7"
+    ],
+    "age_bands": [
+      "U6",
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18"
+    ],
+    "minimum_assessment_elapsed_hours": 96,
+    "release_cadence": "administrator_configured"
+  }
+]
