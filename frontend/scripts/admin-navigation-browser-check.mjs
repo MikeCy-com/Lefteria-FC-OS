@@ -221,7 +221,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       user=makeUser('coach',['training:read_assigned','messages:write_assigned']);await refreshIdentity();
       await dialog.waitFor({state:'hidden'});await open();assert.equal(await input.inputValue(),'');
       assert.deepEqual((await resultLinks.evaluateAll(links=>links.map(link=>link.getAttribute('data-testid')))).sort(),
-        ['admin-tool-result-assigned_groups','admin-tool-result-attendance','admin-tool-result-drills','admin-tool-result-family-reports'].sort());
+        ['admin-tool-result-assigned_groups','admin-tool-result-attendance','admin-tool-result-drills','admin-tool-result-academy-methodology','admin-tool-result-family-reports'].sort());
       await input.fill('τιμολογια');assert.equal(await resultLinks.count(),0);await close();
       await open();await input.fill('οικογενειες');
       user=makeUser('coach',['training:read_assigned']);await refreshIdentity();await dialog.waitFor({state:'hidden'});
@@ -230,7 +230,32 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       await refreshIdentity();await dialog.waitFor({state:'hidden'});await open();assert.equal(await input.inputValue(),'');await close();
       record('role, grant and same-role actor changes clear the tool dialog and query');
 
-      user=makeUser('cashier',['shop:operate','shop:read']);await refreshIdentity();await open();
+      // Methodology lives in Academy, not School; same live identity boundary.
+      await open();await input.fill('μεθοδολογια');await page.getByTestId('admin-tool-result-academy-methodology').click();
+      await page.waitForURL(url=>url.pathname==='/admin/academy/methodology');
+      const methodPage=page.getByTestId('academy-coaching-methodology');
+      await methodPage.waitFor();
+      assert.equal(await page.getByTestId('admin-current-location').innerText(),'Προπονητική μεθοδολογία');
+      assert.equal(await page.getByTestId('methodology-total').innerText(),'60′');
+      await page.getByTestId('methodology-age-U10').click();
+      assert.match(await page.getByTestId('methodology-method').innerText(),/Global–Analytical–Global/);
+      await page.getByTestId('methodology-age-U12').click();
+      assert.equal(await page.getByTestId('methodology-total').innerText(),'70′');
+      assert.match(await page.getByTestId('methodology-phases').innerText(),/25′/);
+      await page.getByTestId('methodology-age-U18').click();
+      assert.equal(await page.getByTestId('methodology-total').count(),0);
+      await fit('Academy coaching methodology');await capture('academy-methodology');
+      user={...makeUser('coach',['training:read_assigned']),organizations:[organizations[1]]};
+      await refreshIdentity();await page.getByTestId('academy-methodology-denied').waitFor();
+      assert.equal(await methodPage.count(),0,'First-team-only coach cannot render Academy guide');
+      user={...makeUser('manager',['academy:read']),organizations:[organizations[0]]};
+      await refreshIdentity();await methodPage.waitFor();
+      assert.equal(await methodPage.getByRole('link',{name:'Βιβλιοθήκη ασκήσεων',exact:true}).count(),0,'Read-only Academy management gains no drill authority');
+      assert.equal(await methodPage.getByRole('link',{name:'Πλάνα προπόνησης',exact:true}).count(),0);
+      await fit('Academy management methodology');
+      record('Academy-only methodology, age timing, authorized manager and coach, organization revocation');
+
+      user=makeUser('cashier',['shop:operate','shop:read']);await refreshIdentity();await page.getByTestId('academy-methodology-denied').waitFor();assert.equal(await methodPage.count(),0);await open();
       assert.deepEqual(await resultLinks.evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['/admin/pos','/admin/pos/terminal']);
       await input.fill('παικτες');assert.equal(await resultLinks.count(),0);await close();
       const before=reads.filter(p=>p==='/api/admin/academy/drills').length;

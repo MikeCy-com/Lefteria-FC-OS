@@ -52,7 +52,6 @@
   let themeText=$state('');
   let methodAge=$state<MethodologyAge|''>('');
   const method=$derived(coachingMethod(methodAge));
-  const methodApplied=$derived(selectedMethodology(form.themes)===methodAge&&!!methodAge);
   function updateThemes(value:string){themeText=value;form.themes=value.split(',').map(t=>t.trim()).filter(Boolean);}
   function applyMethod(){
     if(!method||!methodAge||!allowed||!canWrite||saving)return;
@@ -66,6 +65,7 @@
     day:from,start_time:'17:00',duration_minutes:75,
     title:'',location:'',notes:'',...emptyTrainingMetadata()
   });
+  const methodApplied=$derived(selectedMethodology(form.themes)===methodAge&&!!methodAge);
   function reset(){
     themeText='';editing=null;editorOpen=false;archiveConfirmed=false;reviewConfirmed=null;
     publishConfirmed=false;preview=null;notice='';error='';
