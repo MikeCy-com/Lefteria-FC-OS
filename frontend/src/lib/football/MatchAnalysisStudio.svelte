@@ -10,7 +10,9 @@
   let {onClose,trainingContext}:{onClose:()=>void;trainingContext?:{title:string;date:string}}=$props();
   let video:HTMLVideoElement|undefined=$state();
   let url=$state(''),approved=$state(false),duration=$state<number|null>(null),time=$state(0),aspect=$state(16/9);
-  let paused=$state(true),error=$state(''),speed=$state(1),nextId=1,clipEnd:number|null=null;
+  let paused=$state(true),error=$state(''),playbackError=$state(''),speed=$state(1),nextId=1,clipEnd:number|null=null;
+  // Invalidate pending play promises on explicit user intent, not queued media events.
+  let playbackEpoch=0;
   let events=$state<AnalysisEvent[]>([]),selectedId=$state<number|null>(null);
   let clipRanges=$state<Record<number,ClipRange>>({}),playlistIds=$state<number[]>([]);
   let clipStartSec=$state<number|undefined>(),clipEndSec=$state<number|undefined>(),clipError=$state('');
@@ -51,8 +53,9 @@
     frame=requestAnimationFrame(tick);
     return()=>{live=false;cancelAnimationFrame(frame);};
   });
+  function pausePlayback(){++playbackEpoch;playbackError='';video?.pause();}
   function reset(){
-    video?.pause();if(url)URL.revokeObjectURL(url);
+    pausePlayback();if(url)URL.revokeObjectURL(url);
     // Attestation is per file attempt, never a reusable session permission.
     approved=false;
     url='';duration=null;events=[];selectedId=null;nextId=1;time=0;paused=true;
@@ -69,7 +72,7 @@
     const leave=()=>close();
     document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',leave);
     return()=>{document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',leave);
-      video?.pause();if(url)URL.revokeObjectURL(url);};
+      pausePlayback();if(url)URL.revokeObjectURL(url);};
   });
   function fileChosen(e:Event){
     const input=e.currentTarget as HTMLInputElement,file=input.files?.[0];input.value='';
@@ -89,7 +92,7 @@
     if(!video||duration===null)return;
     const ms=videoTimeMs(video.currentTime,duration);if(ms===null)return;
     time=ms;paused=video.paused;seeking=video.seeking;
-    if(clipEnd!==null&&time>=clipEnd){const end=clipEnd;clipEnd=null;video.pause();paused=true;
+    if(clipEnd!==null&&time>=clipEnd){const end=clipEnd;clipEnd=null;pausePlayback();paused=true;
       if(time>end){video.currentTime=end/1000;time=end;seeking=video.seeking;}}
     if(!paused||!selected||Math.abs(selected.timeMs-time)>100){drawing=false;first=null;}
     if(!paused||seeking||!selected||Math.abs(selected.timeMs-time)>2)pitchMode=null;
@@ -97,7 +100,7 @@
   }
   function seek(ms:number){
     if(!video||duration===null||!Number.isFinite(ms)||ms<0||ms>duration)return;
-    video.pause();clipEnd=null;drawing=false;first=null;pitchMode=null;mappingError='';cancelTimedCapture();video.currentTime=ms/1000;seeking=video.seeking;time=ms;paused=true;
+    pausePlayback();clipEnd=null;drawing=false;first=null;pitchMode=null;mappingError='';cancelTimedCapture();video.currentTime=ms/1000;seeking=video.seeking;time=ms;paused=true;
   }
   function selectEvent(id:number){if(selectedId!==id)clearTimedDraft();selectedId=id;}
   function jump(id:number){const event=events.find(row=>row.id===id);if(!event)return;selectEvent(id);seek(event.timeMs);}
@@ -110,12 +113,22 @@
   function edit(patch:Partial<Pick<AnalysisEvent,'note'|'quality'|'favorite'|'marks'>>){
     if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
   }
-  function remove(){if(!selected)return;const id=selected.id;video?.pause();events=events.filter(row=>row.id!==id);
+  function remove(){if(!selected)return;const id=selected.id;pausePlayback();events=events.filter(row=>row.id!==id);
     const next={...pitchDrafts};delete next[id];pitchDrafts=next;clearOrientation(id);
     const ranges={...clipRanges};delete ranges[id];clipRanges=ranges;playlistIds=playlistIds.filter(value=>value!==id);
     const tracks={...timedTracks};delete tracks[id];timedTracks=tracks;clearTimedDraft();
     selectedId=null;drawing=false;first=null;clipEnd=null;pitchMode=null;mappingError='';}
-  async function play(){const node=video;if(!node)return;try{await node.play();}catch{if(video===node&&url){clipEnd=null;error='Η αναπαραγωγή δεν είναι διαθέσιμη.';}}}
+  async function play(){
+    const node=video,source=url;if(!node||!source||duration===null)return;
+    const attempt=++playbackEpoch;playbackError='';
+    try{await node.play();}catch{
+      // Retain the requested clip boundary for an ordinary playback retry.
+      // An obsolete request must never alter a newer intent or replacement file.
+      if(attempt===playbackEpoch&&video===node&&url===source){
+        playbackError='Η αναπαραγωγή δεν είναι διαθέσιμη.';
+      }
+    }
+  }
   async function playEvent(id:number){
     const event=events.find(row=>row.id===id);
     if(!video||duration===null||!event)return;
@@ -130,13 +143,13 @@
       ?validateClipRange(selected,duration,Math.round(start*1000),Math.round(end*1000)):null;
     if(!range){clipError='Το απόσπασμα πρέπει να περιλαμβάνει τη σήμανση, να βρίσκεται μέσα στο βίντεο και να έχει διάρκεια έως 120″.';return;}
     if(selectedTracks.some(track=>!annotationWithinClip(track,range))){clipError='Τα νέα όρια αποκλείουν κινούμενη σήμανση. Αφαίρεσέ την πρώτα ή κράτησε τα υπάρχοντα όρια.';return;}
-    clearTimedDraft();clipEnd=null;clipRanges={...clipRanges,[selected.id]:range};clipError='';
+    pausePlayback();clearTimedDraft();clipEnd=null;clipRanges={...clipRanges,[selected.id]:range};clipError='';
   }
   function defaultClip(){
     if(!selected||!paused||duration===null)return;
     const range=eventClipRange(selected,duration);
     if(!range||selectedTracks.some(track=>!annotationWithinClip(track,range))){clipError='Τα προεπιλεγμένα όρια αποκλείουν κινούμενη σήμανση. Αφαίρεσέ την πρώτα.';return;}
-    clearTimedDraft();clipEnd=null;const next={...clipRanges};delete next[selected.id];clipRanges=next;
+    pausePlayback();clearTimedDraft();clipEnd=null;const next={...clipRanges};delete next[selected.id];clipRanges=next;
     clipStartSec=range.startMs/1000;clipEndSec=range.endMs/1000;clipError='';
   }
   function togglePlaylist(id:number){
@@ -275,7 +288,7 @@
     </div>
     {#if pitchMode&&mappingReady}<p role="status" class="hint">{pitchMode==='corner'?'Γωνία '+(pitchDraft.corners.length+1)+': '+pitchCornerNames[pitchDraft.corners.length]:pitchMode==='origin'?'Επίλεξε το αρχικό σημείο στο έδαφος.':'Επίλεξε το τελικό σημείο στο έδαφος.'}</p>{/if}
     <div class="tools">
-      <button type="button" disabled={duration===null} onclick={()=>paused?void play():video?.pause()}>{paused?'Αναπαραγωγή':'Παύση'}</button>
+      <button type="button" disabled={duration===null} onclick={()=>paused?void play():pausePlayback()}>{paused?'Αναπαραγωγή':'Παύση'}</button>
       <span data-testid="analysis-time">{clockText(time)} / {duration===null?'—':clockText(duration)}</span>
       <label>Ταχύτητα <select aria-label="Ταχύτητα" value={speed} onchange={setSpeed}><option value={.25}>0.25×</option><option value={.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
       <button type="button" onclick={reset}>Αφαίρεση βίντεο</button>
@@ -399,6 +412,7 @@
     {/if}
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if playbackError}<p role="alert">{playbackError}</p>{/if}
 </section>
 <style>
   .analysis-studio{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid #8e793d;border-radius:12px;background:var(--lf-surface,var(--admin-soft,#171d21));color:var(--lf-text,var(--admin-text,#fff))}

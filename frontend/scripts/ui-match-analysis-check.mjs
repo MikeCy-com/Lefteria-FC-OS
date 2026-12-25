@@ -334,6 +334,124 @@ try{
       assert.equal(Number(await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).inputValue()),replacementDefaultEnd/1000,'Custom bounds must not survive the file change');
       await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
       assert.deepEqual(await playlist.getByTestId('analysis-playlist-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-event-id'))),['1']);
+
+      // Native video stays real; only the selected instance's play promise
+      // settlement is controlled to reproduce interruption and retry ordering.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'1×'});
+      const bTag=Math.floor(replacementShortEnd/2),bStart=bTag-10,bEnd=replacementShortEnd;
+      const fixtureDuration=await video.evaluate(v=>Math.round(v.duration*1000));
+      assert.ok(bStart>200&&bEnd-bStart>300&&bEnd<fixtureDuration-300);
+      await seekTo(bTag);
+      await studio.getByRole('button',{name:'2 Σουτ',exact:true}).click();
+      if(!(await clipControls.evaluate(d=>d.open)))await clipControls.locator('summary').click();
+      await clipControls.getByLabel('Αρχή αποσπάσματος (δευτ.)',{exact:true}).fill(String(bStart/1000));
+      await clipControls.getByLabel('Τέλος αποσπάσματος (δευτ.)',{exact:true}).fill(String(bEnd/1000));
+      await clipControls.getByRole('button',{name:'Εφαρμογή ορίων',exact:true}).click();
+      assert.equal(await clipControls.getByRole('alert').count(),0);
+      await studio.getByRole('button',{name:'Προσθήκη στην παρουσίαση',exact:true}).click();
+      const clipA=playlist.locator('[data-event-id="1"] .playlist-play');
+      const clipB=playlist.locator('[data-event-id="2"] .playlist-play');
+      const playbackAlert=studio.getByRole('alert').filter({hasText:'Η αναπαραγωγή δεν είναι διαθέσιμη.'});
+      const drawingAlert=studio.getByRole('alert').filter({hasText:'Επίλεξε δύο διαφορετικά σημεία με επαρκή απόσταση.'});
+      // Unrelated drawing validation must survive playback attempts.
+      const keyboardDetails=studio.locator('details').filter({has:studio.getByText('Συντεταγμένες για πληκτρολόγιο (%)',{exact:true})});
+      if(!(await keyboardDetails.evaluate(d=>d.open)))await keyboardDetails.locator('summary').click();
+      for(const field of ['X1','Y1','X2','Y2'])await keyboardDetails.getByLabel(field,{exact:true}).fill('25');
+      await keyboardDetails.getByRole('button',{name:'Προσθήκη σχεδίου',exact:true}).click();
+      await drawingAlert.waitFor();
+      const boundedStop=async label=>{
+        await page.waitForFunction(end=>{
+          const v=document.querySelector('[data-testid="analysis-video"]');
+          return v?.paused&&!v.seeking&&Math.abs(v.currentTime-end/1000)<.1;
+        },bEnd,{timeout:15000});
+        assert.equal(await clipB.getAttribute('aria-pressed'),'true');
+        assert.equal(await playbackAlert.count(),0,label);
+        assert.equal(await drawingAlert.count(),1,'Playback must not erase unrelated validation');
+      };
+      // A remains pending. B plays natively; late rejection of A cannot
+      // remove B's clip limit, selection, or show an unrelated error.
+      await video.evaluate(v=>{
+        const nativePlay=v.play.bind(v);
+        let first=true,rejectA;
+        v.play=function(){
+          if(first){first=false;return new Promise((_,reject)=>{rejectA=reject;});}
+          return nativePlay().then(()=>{rejectA(new DOMException('Synthetic interrupted play','AbortError'));});
+        };
+      });
+      await clipA.click();
+      await clipB.click();
+      await boundedStop('Late A rejection cannot corrupt B');
+      await video.evaluate(v=>{delete v.play;});
+      // Current rejection reports failure. Generic retry retains the clip end.
+      await video.evaluate(v=>{v.play=()=>Promise.reject(new DOMException('Synthetic current rejection','NotAllowedError'));});
+      await clipB.click();await playbackAlert.waitFor();
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await boundedStop('Successful retry clears only the playback error');
+      // Deliberate pause while a native play promise is unsettled retains B.
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'0.25×'});
+      await video.evaluate(v=>{
+        const nativePlay=v.play.bind(v);
+        v.play=()=>nativePlay().then(()=>new Promise((_,reject)=>{window.rejectPendingAnalysisPlay=reject;}));
+      });
+      await clipB.click();
+      await page.waitForFunction(start=>{
+        const v=document.querySelector('[data-testid="analysis-video"]');
+        return typeof window.rejectPendingAnalysisPlay==='function'&&v&&!v.paused&&!v.seeking&&v.currentTime>start/1000;
+      },bStart+30);
+      await studio.getByRole('button',{name:'Παύση',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="analysis-video"]')?.paused);
+      assert.ok(await video.evaluate((v,end)=>v.currentTime<end/1000,bEnd),'Pause must happen inside B');
+      await page.evaluate(async()=>{
+        window.rejectPendingAnalysisPlay(new DOMException('Interrupted by pause','AbortError'));
+        delete window.rejectPendingAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.equal(await playbackAlert.count(),0,'Pause invalidates obsolete rejection');
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByLabel('Ταχύτητα',{exact:true}).selectOption({label:'1×'});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await boundedStop('Explicit pause/resume preserves clip B');
+      // A deliberate seek exits bounded playback and invalidates pending play.
+      await video.evaluate(v=>{v.play=()=>new Promise((_,reject)=>{window.rejectPendingAnalysisPlay=reject;});});
+      await clipB.click();
+      await page.waitForFunction(()=>typeof window.rejectPendingAnalysisPlay==='function');
+      const outsideSeek=Math.floor((bEnd+fixtureDuration)/2);
+      await seekTo(outsideSeek);
+      await page.evaluate(async()=>{
+        window.rejectPendingAnalysisPlay(new DOMException('Interrupted by seek','AbortError'));
+        delete window.rejectPendingAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.equal(await playbackAlert.count(),0,'Explicit seek invalidates obsolete rejection');
+      await video.evaluate(v=>{delete v.play;});
+      await studio.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
+      await page.waitForFunction(start=>{
+        const v=document.querySelector('[data-testid="analysis-video"]');
+        return v&&!v.paused&&v.currentTime>start/1000+.1;
+      },outsideSeek);
+      assert.equal(await playbackAlert.count(),0);
+      assert.equal(await drawingAlert.count(),1);
+      await studio.getByRole('button',{name:'Παύση',exact:true}).click();
+      // Rejection from a disposed source cannot affect a replacement file.
+      await video.evaluate(v=>{v.play=()=>new Promise((_,reject)=>{window.rejectDisposedAnalysisPlay=reject;});});
+      await clipB.click();
+      await page.waitForFunction(()=>typeof window.rejectDisposedAnalysisPlay==='function');
+      const disposedUrl=await video.getAttribute('src');
+      await studio.getByRole('button',{name:'Αφαίρεση βίντεο',exact:true}).click();
+      await confirmation.waitFor();
+      assert.equal(await confirmation.isChecked(),false);
+      await confirmation.check();
+      await page.getByTestId('analysis-video-input').setInputFiles({name:'synthetic-playback-replacement.webm',mimeType:'video/webm',buffer:bytes});
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="analysis-video"]');return v?.readyState>=2&&Number.isFinite(v.duration)&&v.duration>0;});
+      await page.evaluate(async()=>{
+        window.rejectDisposedAnalysisPlay(new DOMException('Disposed play','AbortError'));
+        delete window.rejectDisposedAnalysisPlay;await Promise.resolve();await Promise.resolve();
+      });
+      assert.ok(await page.evaluate(url=>window.analysisUrls.revoked.includes(url),disposedUrl));
+      assert.equal(await playbackAlert.count(),0);
+      assert.equal(await drawingAlert.count(),0);
+      assert.equal(await list.getByRole('button').count(),0);
+      assert.equal(await moving.count(),0);
+      console.log('Native clip playback ordering, bounded retry, pause/seek and replacement passed: '+viewport.width+'px');
       await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
       await studio.waitFor({state:'detached'});
       const urls=await page.evaluate(()=>window.analysisUrls);
