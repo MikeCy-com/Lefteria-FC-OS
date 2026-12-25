@@ -68,3 +68,16 @@ test('all 52 weekly packages cover exactly four conceptual lessons, with private
   for(const k of keys)assert.ok(q.questions.some(x=>x.covered_lesson_keys.includes(k)));
  }
 });
+
+test('capstone prompts are distinct from rehearsal text and avoid the previous cyclic answer pattern',()=>{
+ const normalize=s=>s.normalize('NFC').toLocaleLowerCase('el').replace(/\s+/g,' ').trim();
+ const texts=days.map(d=>normalize(d.body_text));
+ const prompts=assessments.flatMap(q=>q.questions.map(x=>normalize(x.prompt)));
+ assert.equal(prompts.length,260);assert.equal(new Set(prompts).size,260);
+ for(const p of prompts)assert.ok(!texts.some(body=>body.includes(p)),'Assessment prompt duplicates learner text: '+p);
+ const sequences=assessments.map(q=>q.questions.map(x=>x.correct_index).join(''));
+ assert.ok(new Set(sequences).size>=40,'Too few answer-order sequences');
+ assert.ok(sequences.filter(p=>['03210','10321','21032','32103'].includes(p)).length<=4,'Previous cyclic answer pattern reintroduced');
+ const indices=assessments.flatMap(q=>q.questions.map(x=>x.correct_index));
+ for(let i=0;i<4;i++)assert.ok(indices.filter(n=>n===i).length>=40,'Insufficient representation of choice '+i);
+});
