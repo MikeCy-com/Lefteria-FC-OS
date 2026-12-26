@@ -260,6 +260,44 @@ jobs:
             [[ "$(snapshot)" == "$applied" ]]
             # Continue forward if later migrations follow the tested pair.
             dotnet backend/src/LefteriaFc.Api/bin/Release/net10.0/LefteriaFc.Api.dll --migrate
+            # The new media migration has an intentionally guarded Down:
+            # prove empty downgrade/reapply, then prove a live + tombstoned
+            # registry refuses downgrade without changing bytes, digests,
+            # usage, metadata or EF migration history.
+            media_previous=20261225120000_AdminDashboardCalendar
+            media_exact=20261226190000_PostgresMediaFoundation
+            dotnet ef database update "$media_previous" "${ef[@]}"
+            [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NULL")" == "t" ]]
+            dotnet ef database update "$media_exact" "${ef[@]}"
+            [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NOT NULL")" == "t" ]]
+            "${sql[@]}" -f /opt/lefteria-postgres/media-registry-downgrade-checks.sql
+            media_snapshot() {
+              "${sql[@]}" <<'SQL'
+            SELECT md5(coalesce(string_agg(to_jsonb(a)::text,'|' ORDER BY a.id),''))
+              FROM media.assets a;
+            SELECT md5(coalesce(string_agg((to_jsonb(o)-'payload')::text || encode(sha256(o.payload),'hex'),'|' ORDER BY o.asset_id,o.variant),''))
+              FROM media.asset_objects o;
+            SELECT md5(coalesce(string_agg(to_jsonb(u)::text,'|' ORDER BY u.organization_id),''))
+              FROM media.organization_usage u;
+            SELECT EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
+              WHERE "MigrationId"='20261226190000_PostgresMediaFoundation');
+            SQL
+            }
+            media_before="$(media_snapshot)"
+            [[ "$media_before" =~ ^[0-9a-f]{32}
+'[0-9a-f]{32}
+'[0-9a-f]{32}
+'true'$ ]]
+            if dotnet ef database update "$media_previous" "${ef[@]}" > "$RUNNER_TEMP/media-downgrade.log" 2>&1; then
+              echo 'ERROR: populated media downgrade unexpectedly succeeded'
+              exit 1
+            fi
+            grep -Fq 'Preserve media assets, payloads and tombstones' "$RUNNER_TEMP/media-downgrade.log"
+            [[ "$(media_snapshot)" == "$media_before" ]]
+            [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NOT NULL")" == "t" ]]
+            dotnet backend/src/LefteriaFc.Api/bin/Release/net10.0/LefteriaFc.Api.dll --migrate
+            [[ "$(media_snapshot)" == "$media_before" ]]
+            echo 'PASS empty media downgrade/reapply and nonempty/tombstone downgrade refusal with unchanged bytes, hashes, usage and migration history'
           )
           primary_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"
           probe_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$probe_db" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"

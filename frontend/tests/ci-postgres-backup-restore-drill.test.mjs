@@ -95,5 +95,12 @@ test('full PostgreSQL restore drill runs after isolated forward-only recovery in
   assert.doesNotMatch(workflow,/dotnet ef database update 0/);
   assert.match(workflow,/identity-postgres/);
   assert.ok(workflow.includes('sh /opt/lefteria-postgres/disposable-backup-restore-drill.sh'));
+  assert.ok(workflow.includes('media-registry-downgrade-checks.sql'));
+  assert.ok(workflow.includes('media_previous=20261225120000_AdminDashboardCalendar'));
+  assert.ok(workflow.includes('media_exact=20261226190000_PostgresMediaFoundation'));
+  assert.match(workflow,/media_snapshot/);
+  assert.match(workflow,/media-downgrade\\.log/);
+  assert.match(workflow,/Preserve media assets, payloads and tombstones/);
+  assert.match(workflow,/empty media downgrade\/reapply and nonempty\/tombstone downgrade refusal/);
   assert.match(workflow,/postgres:18\.6-alpine -c listen_addresses=127\.0\.0\.1 -p 54329/);
 });
