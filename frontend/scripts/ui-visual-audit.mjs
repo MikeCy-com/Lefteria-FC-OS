@@ -1453,6 +1453,8 @@ async function checkAdminTitle(title) {
   await title.waitFor({state:'visible'});
   const metrics = await title.evaluate(async el => {
     await document.fonts.ready;
+    // Let the responsive header and sidebar settle after the viewport changes.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const style = getComputedStyle(el);
     const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
     // At desktop widths a matching authorized location can carry the visible title.
@@ -2141,12 +2143,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           // editorial work before switching the organization.
           let accepted=false;
           page.once('dialog',async dialog=>{
-            accepted=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
+            accepted=dialog.type()==='confirm'&&dialog.message().includes('Οι μη αποθηκευμένες αλλαγές θα χαθούν');
             if(accepted)await dialog.accept();else await dialog.dismiss();
           });
           await hubOrganization.selectOption('lefteria_fc_academy');
-          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
           assert.ok(accepted,'Organization switch must confirm discarding the unsaved draft.');
+          await page.waitForURL(url=>url.searchParams.get('organization_id')==='lefteria_fc_academy');
+          assert.equal(await hubOrganization.inputValue(),'lefteria_fc_academy');
         }
         await hubNav.locator('a[href="#hub-settings"]').click();
         const school=page.getByTestId('training-school-settings');
@@ -2374,17 +2377,12 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         }
         async function returnToAcademySettings(){
           await page.goto(base+'/admin/hub#hub-settings',{waitUntil:'domcontentloaded'});
-          // A fresh multi-owner Hub defaults to the first granted owner. Use
-          // its real confirmed control; the query string does not select it.
+          // A fresh Hub has no draft to discard. Verify the granted owner in
+          // both the URL and the selector after switching back to the Academy.
           await hubOrganization.waitFor();assert.equal(await hubOrganization.inputValue(),'lefteria_fc');
-          let returnedToAcademy=false;
-          page.once('dialog',async dialog=>{
-            returnedToAcademy=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
-            if(returnedToAcademy)await dialog.accept();else await dialog.dismiss();
-          });
           await hubOrganization.selectOption('lefteria_fc_academy');
-          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
-          assert.ok(returnedToAcademy,'Returning after expiry must confirm the authorized Academy workspace');
+          await page.waitForURL(url=>url.searchParams.get('organization_id')==='lefteria_fc_academy');
+          assert.equal(await hubOrganization.inputValue(),'lefteria_fc_academy');
           await hubNav.locator('a[href="#hub-settings"]').click();await openGroup.waitFor();
         }
         assert.equal(schoolGroupReads,0,'A collapsed group panel requested private rules');
@@ -2650,14 +2648,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         if(request.method()!=='GET'){
           const attribution={role:activeRole,method:request.method(),path:pathname};
           if(request.method()==='POST'&&pathname==='/api/admin/hub/training-reviews'){
-            // The existing Super Admin review panel performs this read on
-            // mount even while its workspace tab is hidden. Attribute its
-            // exact operation without exempting any manager or settings write.
+            // Opening the Super Admin review tab performs a read via POST.
+            // Track its exact operation separately from any settings writes.
             assert.deepEqual(request.postDataJSON(),{operation:'availability'});
             attribution.operation='availability';
           }
           nonGetRequests.push(attribution);
           if(activeRole!=='super_admin')writes++;
+          if(canViewReasons&&attribution.operation==='availability')return route.fulfill({json:{status:'disabled'}});
         }
         if(pathname==='/api/admin/auth/me')return route.fulfill(expired?{status:401,json:{code:'not_authenticated'}}:
           {json:revoked?{...manager,user:{...manager.user,permissions:['news:read']}}:
@@ -2726,6 +2724,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       // Super Admin reasons when a fresh session becomes a manager session.
       activeRole='super_admin';await page.reload({waitUntil:'domcontentloaded'});
       const privateGroup=page.getByTestId('school-group-calendar');
+      await privateGroup.waitFor();
+      assert.deepEqual(nonGetRequests,[],'An unopened review tab must not request availability');
+      const workspaceNav=page.getByTestId('admin-hub-workspace-navigation');
+      const availability=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/hub/training-reviews');
+      await workspaceNav.locator('a[href="#hub-review"]').click();
+      assert.equal((await availability).status(),200);
+      await workspaceNav.locator('a[href="#hub-settings"]').click();
       await privateGroup.getByRole('button',{name:'Ρύθμιση τμήματος',exact:true}).click();
       await privateGroup.getByLabel('Τμήμα ψηφιακών μαθημάτων',{exact:true}).selectOption(schoolGroupIds[0]);
       await privateGroup.getByTestId('school-group-calendar-reason').waitFor();

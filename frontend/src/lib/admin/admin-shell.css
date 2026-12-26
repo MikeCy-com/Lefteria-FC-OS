@@ -225,7 +225,7 @@
   padding: 7px 10px;
   border-radius: var(--admin-radius);
   color: var(--admin-text);
-  font: 550 .9375rem/1.35 var(--admin-type);
+  font: 550 .9375rem/1.35 var(--admin-display);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -269,7 +269,7 @@
   padding: 6px 9px;
   border-radius: var(--admin-radius);
   color: var(--admin-muted);
-  font: 450 .875rem/1.4 var(--admin-type);
+  font: 450 .875rem/1.4 var(--admin-display);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
