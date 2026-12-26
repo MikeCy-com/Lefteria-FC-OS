@@ -229,9 +229,9 @@ public sealed class PostgresMediaFoundation : Migration
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        -- Serialize against any in-flight staging/tombstone transaction before
-        -- deciding whether the populated media registry can be downgraded.
-        LOCK TABLE media.assets, media.asset_objects, media.organization_usage IN ACCESS EXCLUSIVE MODE;
+        -- Serialize against staging/tombstone in their lock order: usage, assets,
+        -- then objects. This prevents a downgrade deadlock with an in-flight writer.
+        LOCK TABLE media.organization_usage, media.assets, media.asset_objects IN ACCESS EXCLUSIVE MODE;
         DO $guard$ BEGIN
           IF EXISTS (SELECT 1 FROM media.assets) OR EXISTS (SELECT 1 FROM media.asset_objects)
             OR EXISTS (SELECT 1 FROM media.organization_usage WHERE stored_bytes<>0)
