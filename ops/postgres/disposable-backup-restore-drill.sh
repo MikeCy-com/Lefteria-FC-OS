@@ -228,21 +228,15 @@ JOIN media.organization_usage u ON u.organization_id=a.organization_id WHERE m.i
 [ "$(psql_restore -c "$verify_media_sql")" = 'true' ] || die 'restored media bytes, ownership or quota mismatch'
 printf '%s\n' 'PASS: PostgreSQL-native JPEG and transparent PNG payloads, hashes, metadata and usage survived independent restore.'
 
-# The custom archive preserves object ACLs and default privileges but omits
-# object ownership. Reapply the same reviewed least-privilege scripts used by
-# the source database, then execute
-# the real checks while connected as each restored runtime role. This proves
-# schema/table/column/function denials survive the restore procedure instead
-# of merely comparing RLS policy counts.
-psql_restore -v app_role="$DATABASE_APP_USER" \
-  -f /opt/lefteria-postgres/identity-app-grants.sql >/dev/null
-psql_restore -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
-  -f /opt/lefteria-postgres/web-admin-auth-grants.sql >/dev/null
+# The custom archive preserves ACLs and default privileges while omitting
+# object ownership. PostgreSQL roles are cluster-wide and already exist in
+# this disposable CI cluster. Verify effective permissions as each actual
+# restricted runtime role after restoring the archived grants.
 psql_restore_as "$DATABASE_APP_USER" "$DATABASE_APP_PASSWORD" \
   -f /opt/lefteria-postgres/identity-app-permissions-check.sql >/dev/null
 psql_restore_as "$DATABASE_ADMIN_AUTH_USER" "$DATABASE_ADMIN_AUTH_PASSWORD" \
   -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
   -f /opt/lefteria-postgres/web-admin-auth-permissions-check.sql >/dev/null
-printf '%s\n' 'PASS: restored mobile and admin-auth roles retain reviewed least-privilege grants and media registry denials.'
+printf '%s\n' 'PASS: restored mobile and admin-auth roles retain the archived least-privilege ACLs and media registry denials.'
 printf '%s\n' 'PASS: isolated PostgreSQL custom backup, separate database restore, schema, migration, RLS/policy counts and synthetic data checks.'
 printf '%s\n' 'No production access, no off-host archive, no go-live approval.'
