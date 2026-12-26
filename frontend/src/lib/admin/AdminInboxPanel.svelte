@@ -26,8 +26,8 @@
 
 {#snippet tile(group:InboxGroup)}
   {@const contact=group.source==='contact'}
-  <span class="metric">
-    <span class="icon">
+  <span class="admin-stat-value">
+    <span class="admin-stat-icon">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         {#if contact}
@@ -40,7 +40,7 @@
     {#if !group.unavailable&&!group.unassigned}
       <strong>{group.entries.length}{group.limited&&group.entries.length?'+':''}</strong>
     {/if}
-    <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg class="admin-stat-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {#if group.unavailable}
         <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
@@ -49,14 +49,14 @@
       {/if}
     </svg>
   </span>
-  <span class="label">{contact?'Μηνύματα ιστοσελίδας':'Παραγγελίες POS'}</span>
-  <small>{inboxOwner(group.owner)}</small>
+  <span class="admin-stat-label">{contact?'Μηνύματα ιστοσελίδας':'Παραγγελίες POS'}</span>
+  <small class="admin-stat-hint">{inboxOwner(group.owner)}</small>
   {#if group.unavailable}
-    <small class="failure">{group.denied?'Χωρίς πρόσβαση':'Μη διαθέσιμο'} · Δοκιμή ξανά</small>
+    <small class="admin-stat-hint failure">{group.denied?'Χωρίς πρόσβαση':'Μη διαθέσιμο'} · Δοκιμή ξανά</small>
   {:else if group.unassigned}
-    <small>Χωρίς σημείο POS</small>
+    <small class="admin-stat-hint">Χωρίς σημείο POS</small>
   {:else if group.limited}
-    <small>{contact?'Στα τελευταία 50 μηνύματα':'Στις τελευταίες 50 πωλήσεις ανά σημείο'}</small>
+    <small class="admin-stat-hint">{contact?'Στα τελευταία 50 μηνύματα':'Στις τελευταίες 50 πωλήσεις ανά σημείο'}</small>
   {/if}
 {/snippet}
 
@@ -73,11 +73,11 @@
         {#each snapshot.groups as group (group.source+group.owner)}
           {@const testId='admin-inbox-'+group.source+'-'+group.owner}
           {#if group.unavailable}
-            <button class="tile" data-testid={testId} type="button" onclick={()=>void inbox.load(true)}>
+            <button class="admin-stat-tile quiet" data-testid={testId} type="button" onclick={()=>void inbox.load(true)}>
               {@render tile(group)}
             </button>
           {:else}
-            <a class="tile" class:pending={group.entries.length>0} data-testid={testId}
+            <a class="admin-stat-tile" class:quiet={!group.entries.length} data-testid={testId}
               href={group.entries[0]?.href??inboxDestination(group)}>
               {@render tile(group)}
             </a>
@@ -92,28 +92,12 @@
   .inbox { container-type:inline-size; min-width:0; }
   .inbox h2 { margin:0 0 10px; font:700 1.4rem/1.2 var(--admin-display); }
   .sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .inbox .tile {
-    display:flex; flex-direction:column; gap:2px; min-width:0; padding:14px;
-    background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius);
-    text-align:start; text-decoration:none; overflow-wrap:anywhere; cursor:pointer;
-    color:var(--admin-text); font:600 1rem/1.3 var(--admin-type);
-  }
-  .tile:only-child { grid-column:1/-1; }
-  .metric { display:flex; gap:10px; align-items:center; margin-bottom:6px; color:var(--admin-muted); }
-  .metric strong { font:700 1.55rem/1 var(--admin-display); font-variant-numeric:tabular-nums; }
-  .icon { display:grid; place-items:center; width:32px; height:32px; border-radius:var(--admin-radius); background:var(--admin-soft); }
-  .arrow { flex:none; margin-inline-start:auto; }
-  .pending .icon { background:var(--admin-tint); }
-  .pending .icon,.pending strong { color:var(--admin-gold); }
-  .tile small { color:var(--admin-muted); font:400 .875rem/1.35 var(--admin-type); }
-  .tile .failure { color:var(--admin-warning-ink); }
-  .inbox .tile:is(:hover,:focus-visible) { border-color:var(--admin-accent-border); background:var(--admin-soft); }
-  .tile:is(:hover,:focus-visible) .arrow { color:var(--admin-gold); }
-  .tile:focus-visible { outline:2px solid var(--admin-accent); outline-offset:2px; }
+  .admin-stat-tile:only-child { grid-column:1/-1; }
+  .inbox .failure { color:var(--admin-warning-ink); }
   @container(max-width:400px) {
     .sources { gap:8px; }
-    .inbox .tile { padding:10px; font-size:.9375rem; }
-    .metric { gap:7px; }
+    .inbox .admin-stat-tile { padding:10px; font-size:.9375rem; }
+    .inbox .admin-stat-value { gap:7px; }
   }
   @container(max-width:17rem) { .sources { grid-template-columns:1fr; } }
 </style>

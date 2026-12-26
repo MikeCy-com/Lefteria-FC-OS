@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
   import { browser } from '$app/env';
@@ -357,11 +358,11 @@
             <button type="button" class="admin-secondary" disabled={busy||loading}
               onclick={()=>revision++} data-testid="academy-inbox-refresh">Ανανέωση λίστας</button>
           </div>
-          <div class="academy-registration-summary" data-testid="academy-registration-page-summary">
-            <div><strong>{pageTotals.loaded}</strong><span>Φορτωμένες αιτήσεις</span></div>
-            <div><strong>{pageTotals.needsAttention}</strong><span>Χρειάζονται ενέργεια</span></div>
-            <div><strong>{pageTotals.linked}</strong><span>Με καταγεγραμμένη ένταξη</span></div>
-            <div><strong>{pageTotals.awaitingGuardianInfo}</strong><span>Αναμονή στοιχείων</span></div>
+          <div class="academy-registration-summary admin-stat-grid" data-testid="academy-registration-page-summary">
+            <AdminStatTile icon="file" label="Φορτωμένες αιτήσεις" value={pageTotals.loaded}/>
+            <AdminStatTile icon="bell" label="Χρειάζονται ενέργεια" value={pageTotals.needsAttention}/>
+            <AdminStatTile icon="users" label="Με καταγεγραμμένη ένταξη" value={pageTotals.linked}/>
+            <AdminStatTile icon="clock" label="Αναμονή στοιχείων" value={pageTotals.awaitingGuardianInfo}/>
           </div>
           <p class="admin-muted academy-inbox-limits">
             Οι αριθμοί αφορούν μόνο τις αιτήσεις της τρέχουσας εξουσιοδοτημένης σελίδας
@@ -595,14 +596,7 @@
   .academy-registration-inbox-head h2{margin:0}
   .academy-registration-inbox-head .admin-eyebrow{margin:0 0 4px}
   .academy-registration-inbox-head button{min-height:44px}
-  .academy-registration-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-    gap:10px;margin:16px 0 6px}
-  .academy-registration-summary>div{display:grid;gap:6px;padding:15px;
-    background:var(--admin-surface,var(--admin-surface));
-    border:1px solid var(--admin-border,var(--admin-line));border-radius:10px}
-  .academy-registration-summary strong{font-size:24px;font-variant-numeric:tabular-nums;
-    line-height:1.15;color:var(--admin-accent)}
-  .academy-registration-summary span{font-size:12px;color:var(--admin-muted,var(--admin-muted))}
+  .academy-registration-summary{margin:16px 0 6px}
   .academy-inbox-limits{font-size:12px;max-width:80ch;line-height:1.5}
   .academy-registration-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;
     margin:16px 0}
@@ -633,7 +627,7 @@
   .academy-registration-next{padding:12px 15px;
     border-inline-start:3px solid var(--admin-accent-border);
     background:var(--admin-surface,var(--admin-surface));font-size:13px;margin:0}
-  @media(max-width:640px){.academy-registration-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  @media(max-width:640px){
     .academy-registration-filters{display:grid;grid-template-columns:1fr}
     .academy-registration-card-details{grid-template-columns:1fr}}
 

@@ -38,13 +38,34 @@ test('admin roster UI follows actual scoped server counts, not static or child-p
   assert.match(page,/group\.active_players/);
   assert.match(page,/directory\.unassigned_players/);
   assert.match(page,/\$auth\.session\?\.user\.role==='super_admin'/);
-  assert.match(page,/data-testid="admin-audiences-unassigned"/);
-  assert.match(page,/data-testid="admin-audiences-scoped"/);
+  assert.match(page,/testId="admin-audiences-unassigned"/);
+  assert.match(page,/testId="admin-audiences-scoped"/);
   assert.match(page,/Μόνο ανατεθειμένα τμήματα/);
   assert.match(page,/admin-directory-metrics/);
   assert.match(page,/!focusedGroup&&directoryView==='groups'/);
   assert.doesNotMatch(page,/Ζωντανή εικόνα των ομάδων|Η αποστολή μηνυμάτων δεν έχει ενεργοποιηθεί/);
   assert.doesNotMatch(page,/\{@html|innerHTML|player\.name|phone|\/api\/admin\/messages\/.*(POST|send)/i);
+});
+
+test('Academy uses the canonical groups and CRM routes while First Team and mixed directories keep their switch',()=>{
+  assert.match(page,/const showDirectorySwitch=\$derived\(canCreate&&!focusedGroup&&!player360Focused&&\s*\(organization==='lefteria_fc'\|\|\(routeOwner===null&&assignments.length>1\)\)\)/);
+  assert.match(page,/\{#if showDirectorySwitch\}[\s\S]*?admin-directory-teams[\s\S]*?admin-directory-players[\s\S]*?\{\/if\}/);
+  assert.match(page,/AdminCrmWorkspaceNav user=\{signedInUser\}/);
+  assert.match(page,/if canCreate && directoryView==='players'\}\s*<AdminRosterPlayersPanel/);
+});
+
+test('overview tiles preserve membership counts and reserve the organization total for super admins',()=>{
+  const section=page.slice(page.indexOf('class="admin-audiences-stats'),page.indexOf('{#if showDirectorySwitch}'));
+  assert.match(section,/admin-directory-metrics admin-stat-grid/);
+  assert.match(section,/label="Τμήματα" value=\{directory\.groups\.length\}/);
+  assert.match(section,/label="Παίκτες" value=\{directory\.groups\.reduce\(\(n,g\) => n\+g\.active_players,0\)\}/);
+  assert.match(section,/μία φορά ανά τμήμα/);
+  assert.match(section,/role==='super_admin'\}\s*<AdminStatTile[^>]*value=\{directory\.unassigned_players\}[^>]*testId="admin-audiences-unassigned"\/>\s*\{:else\}\s*<AdminStatTile[^>]*testId="admin-audiences-scoped"/);
+  assert.doesNotMatch(section.slice(section.indexOf('{:else}')),/unassigned_players/);
+  assert.doesNotMatch(page,/\.admin-audiences-stats[>{ ]|\.admin-directory-metrics\s*>/);
+  const overview=read('frontend/src/lib/admin/AdminClubMetrics.svelte');
+  assert.match(overview,/\{#if user\.role==='super_admin'\}\s*<AdminStatTile[^>]*value=\{roster\?\.unassignedPlayers[^>]+\/>\s*\{\/if\}/);
+  assert.equal(overview.match(/roster\?\.unassignedPlayers/g)?.length,1);
 });
 
 test('empty roster never lies about other locations or offers global onboarding to managers',()=>{

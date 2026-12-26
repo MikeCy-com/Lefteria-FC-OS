@@ -165,6 +165,7 @@
 
 <style>
   .lf-record-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+  :global(.admin-app) .lf-record-actions{gap:0}
   .lf-record-actions-more{display:none;position:fixed;inset:auto;margin:0;box-sizing:border-box;
     width:max-content;min-width:min(13rem,var(--action-available-width,calc(100vw - 16px)));max-width:min(24rem,var(--action-available-width,calc(100vw - 16px)));
     padding:6px;border:1px solid var(--lf-color-border,var(--admin-border));

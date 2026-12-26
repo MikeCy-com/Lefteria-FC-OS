@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
  import {getContext,untrack} from 'svelte';
  import {browser} from '$app/env';
  import {goto} from '$app/navigation';
@@ -47,11 +48,11 @@
     {#if loading}<p role="status">Φόρτωση επαληθευμένων στοιχείων…</p>
     {:else if error}<div class="admin-panel" role="alert"><p>{error}</p><button class="admin-secondary" type="button" onclick={()=>refresh++}>Δοκιμή ξανά</button></div>
     {:else if report&&summary}
-     <div class="referral-metrics" data-testid="admin-referral-metrics">
-      <article class="admin-panel"><span>Σύνολο συστάσεων</span><strong>{report.total}</strong></article>
-      <article class="admin-panel"><span>Εγγεγραμμένοι</span><strong>{summary.byStatus.registered}</strong></article>
-      <article class="admin-panel"><span>Ποσοστό εγγραφής</span><strong>{summary.conversion===null?'—':summary.conversion.toLocaleString('el-CY',{maximumFractionDigits:1})+'%'}</strong></article>
-      <article class="admin-panel"><span>Νέες συστάσεις</span><strong>{summary.byStatus.new}</strong></article>
+     <div class="referral-metrics admin-stat-grid" data-testid="admin-referral-metrics">
+      <AdminStatTile icon="users" label="Σύνολο συστάσεων" value={report.total}/>
+      <AdminStatTile icon="user" label="Εγγεγραμμένοι" value={summary.byStatus.registered}/>
+      <AdminStatTile icon="target" label="Ποσοστό εγγραφής" value={summary.conversion===null?'—':summary.conversion.toLocaleString('el-CY',{maximumFractionDigits:1})+'%'}/>
+      <AdminStatTile icon="mail" label="Νέες συστάσεις" value={summary.byStatus.new}/>
      </div>
      <section class="admin-panel"><h2>Συστάσεις ανά κατάσταση</h2><div class="referral-statuses">
       {#each referralStatuses as status (status)}<div><span>{labels[status]}</span><strong>{summary.byStatus[status]}</strong></div>{/each}
@@ -71,5 +72,5 @@
  </AdminFrame>
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy} error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>
- .referral-workspace{display:grid;gap:14px;min-width:0}.referral-workspace header,.referral-paging{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.referral-workspace h1,.referral-workspace h2{margin:0}.referral-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.referral-metrics article{display:grid;gap:10px;padding:14px}.referral-metrics strong{font-size:clamp(24px,3vw,34px);color:var(--admin-accent)}.referral-statuses,.referral-list{display:grid;gap:0;margin-top:12px}.referral-statuses>div,.referral-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--admin-line);overflow-wrap:anywhere;min-width:0}.referral-list-head label{display:grid;gap:6px;max-width:100%}.referral-list-head input{min-height:44px;width:100%;box-sizing:border-box;color:inherit;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:6px;padding:8px}.referral-paging{margin-top:12px}
+ .referral-workspace{display:grid;gap:14px;min-width:0}.referral-workspace header,.referral-paging{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.referral-workspace h1,.referral-workspace h2{margin:0}.referral-statuses,.referral-list{display:grid;gap:0;margin-top:12px}.referral-statuses>div,.referral-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--admin-line);overflow-wrap:anywhere;min-width:0}.referral-list-head label{display:grid;gap:6px;max-width:100%}.referral-list-head input{min-height:44px;width:100%;box-sizing:border-box;color:inherit;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:6px;padding:8px}.referral-paging{margin-top:12px}
 </style>

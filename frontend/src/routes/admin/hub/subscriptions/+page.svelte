@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from '../../../../lib/admin/AdminStatTile.svelte';
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -99,31 +100,13 @@
           }).format(new Date(overview.as_of))} (ώρα Κύπρου)</p>
           <section aria-labelledby="status-title">
             <h2 id="status-title">Καταστάσεις συνδρομών</h2>
-            <div class="metrics">
-              <article class="metric primary">
-                <p>Ενεργές με επιβεβαιωμένη πληρωμή</p>
-                <strong>{overview.counts.verified_active}</strong>
-              </article>
-              <article class="metric">
-                <p>Καταχωρισμένες ως ενεργές</p>
-                <strong>{overview.counts.recorded_active}</strong>
-              </article>
-              <article class="metric">
-                <p>Σε αναμονή πληρωμής</p>
-                <strong>{overview.counts.pending}</strong>
-              </article>
-              <article class="metric">
-                <p>Με ληξιπρόθεσμη κατάσταση</p>
-                <strong>{overview.counts.past_due}</strong>
-              </article>
-              <article class="metric">
-                <p>Ακυρωμένες</p>
-                <strong>{overview.counts.cancelled}</strong>
-              </article>
-              <article class="metric">
-                <p>Ληγμένες</p>
-                <strong>{overview.counts.expired}</strong>
-              </article>
+            <div class="metrics admin-stat-grid">
+              <AdminStatTile icon="shield" label="Ενεργές με επιβεβαιωμένη πληρωμή" value={overview.counts.verified_active}/>
+              <AdminStatTile icon="users" label="Καταχωρισμένες ως ενεργές" value={overview.counts.recorded_active}/>
+              <AdminStatTile icon="clock" label="Σε αναμονή πληρωμής" value={overview.counts.pending}/>
+              <AdminStatTile icon="bell" label="Με ληξιπρόθεσμη κατάσταση" value={overview.counts.past_due}/>
+              <AdminStatTile icon="ban" label="Ακυρωμένες" value={overview.counts.cancelled}/>
+              <AdminStatTile icon="calendar" label="Ληγμένες" value={overview.counts.expired}/>
             </div>
             <p class="note">Συνολικές εγγραφές: <strong>{overview.counts.total_records}</strong>.
               Η κατάσταση «ενεργή» στη βάση δεν αποτελεί από μόνη της απόδειξη πληρωμής.
@@ -195,11 +178,6 @@
   button:disabled,select:disabled{opacity:.5;cursor:default}
   select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   section{padding:21px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:13px;margin:20px 0}
-  .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-  .metric{min-width:0;padding:17px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:10px}
-  .metric p{font-size:13px;color:var(--admin-text);line-height:1.45;margin:0 0 13px}
-  .metric strong{display:block;font-size:34px;color:var(--admin-accent);font-variant-numeric:tabular-nums}
-  .metric.primary{border-color:var(--admin-accent-border)}
   .note,.timestamp{color:var(--admin-muted);font-size:13px;line-height:1.65}
   .table-scroll{overflow-x:auto}
   table{border-collapse:collapse;width:100%;min-width:570px;text-align:left}
@@ -208,6 +186,5 @@
   .warning,.error{border:1px solid var(--admin-border);border-radius:9px;padding:13px}
   .warning{background:var(--admin-warning-fill);color:var(--admin-warning-ink)}
   .error{background:var(--admin-error-fill);color:var(--admin-error-ink)}
-  @media(max-width:760px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fan-admin{padding:14px}}
-  @media(max-width:440px){.metrics{grid-template-columns:1fr}}
+  @media(max-width:760px){.fan-admin{padding:14px}}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import { untrack } from 'svelte';
   import RecordActions from '../public/RecordActions.svelte';
 
@@ -398,10 +399,10 @@
     {/if}
     {#if focus&&status==='ready'&&verifiedPlayer?.id===focus}
       {#if embedded}
-        <div class="departure-totals" data-testid="admin-player-finance-summary">
-          <div><small>Ανεξόφλητες / σε έλεγχο</small><strong>{money(departureReview.open)}</strong></div>
-          <div><small>Πληρωμένες</small><strong>{money(departureReview.paid)}</strong></div>
-          <div><small>Ακυρωμένες</small><strong>{money(departureReview.cancelled)}</strong></div>
+        <div class="departure-totals admin-stat-grid" data-testid="admin-player-finance-summary">
+          <AdminStatTile icon="clock" label="Ανεξόφλητες / σε έλεγχο" value={money(departureReview.open)}/>
+          <AdminStatTile icon="bag" label="Πληρωμένες" value={money(departureReview.paid)}/>
+          <AdminStatTile icon="ban" label="Ακυρωμένες" value={money(departureReview.cancelled)}/>
         </div>
       {/if}
       <details class="departure-disclosure" open={!embedded}>
@@ -412,11 +413,11 @@
         {#if verifiedPlayer.lifecycle}
           <div class="departure-lifecycle" data-testid="admin-player-lifecycle-preflight">
             <h4>Κατάσταση ρόστερ & συνδέσεων</h4>
-            <div class="departure-totals">
-              <div><small>Κατάσταση</small><strong>{verifiedPlayer.lifecycle.is_transferred?'Μεταγραφή':verifiedPlayer.lifecycle.is_archived?'Αρχειοθετημένος':verifiedPlayer.lifecycle.is_active?'Ενεργός':'Ανενεργός'}</strong></div>
-              <div><small>Διατηρημένες αναθέσεις τμημάτων</small><strong>{verifiedPlayer.lifecycle.group_memberships}</strong></div>
-              <div><small>Καταγεγραμμένες συνδέσεις κηδεμόνα</small><strong>{verifiedPlayer.lifecycle.recorded_guardian_bindings}</strong></div>
-              <div><small>Μη ανακληθείσες παραχωρήσεις κηδεμόνα</small><strong>{verifiedPlayer.lifecycle.unrevoked_guardian_permissions}</strong></div>
+            <div class="departure-totals admin-stat-grid">
+              <AdminStatTile icon="user" label="Κατάσταση" value={verifiedPlayer.lifecycle.is_transferred?'Μεταγραφή':verifiedPlayer.lifecycle.is_archived?'Αρχειοθετημένος':verifiedPlayer.lifecycle.is_active?'Ενεργός':'Ανενεργός'}/>
+              <AdminStatTile icon="academy" label="Διατηρημένες αναθέσεις τμημάτων" value={verifiedPlayer.lifecycle.group_memberships}/>
+              <AdminStatTile icon="users" label="Καταγεγραμμένες συνδέσεις κηδεμόνα" value={verifiedPlayer.lifecycle.recorded_guardian_bindings}/>
+              <AdminStatTile icon="shield" label="Μη ανακληθείσες παραχωρήσεις κηδεμόνα" value={verifiedPlayer.lifecycle.unrevoked_guardian_permissions}/>
             </div>
             <p class="admin-muted">Οι αριθμοί δείχνουν αποθηκευμένες συνδέσεις, όχι επιβεβαιωμένη ενεργή πρόσβαση. Η αλλαγή κατάστασης και η επανενεργοποίηση απαιτούν ξεχωριστό έλεγχο.</p>
             {#if verifiedPlayer.active}
@@ -426,12 +427,12 @@
         {:else}
           <p role="status">Ο έλεγχος κατάστασης και συνδέσεων δεν είναι διαθέσιμος σε αυτήν την έκδοση.</p>
         {/if}
-        <div class="departure-totals">
-          <div><small>Ανεξόφλητες χρεώσεις / σε έλεγχο</small><strong>{money(departureReview.open)}</strong></div>
-          <div><small>Μελλοντικές προς ακύρωση ({departureReview.eligibleCount})</small><strong>{money(departureReview.eligible)}</strong></div>
-          <div><small>Απαιτούν ξεχωριστό έλεγχο ({departureReview.reviewCount})</small><strong>{money(departureReview.review)}</strong></div>
-          <div><small>Πληρωμένες</small><strong>{money(departureReview.paid)}</strong></div>
-          <div><small>Ήδη ακυρωμένες</small><strong>{money(departureReview.cancelled)}</strong></div>
+        <div class="departure-totals admin-stat-grid">
+          <AdminStatTile icon="clock" label="Ανεξόφλητες χρεώσεις / σε έλεγχο" value={money(departureReview.open)}/>
+          <AdminStatTile icon="calendar" label="Μελλοντικές προς ακύρωση ({departureReview.eligibleCount})" value={money(departureReview.eligible)}/>
+          <AdminStatTile icon="eye" label="Απαιτούν ξεχωριστό έλεγχο ({departureReview.reviewCount})" value={money(departureReview.review)}/>
+          <AdminStatTile icon="bag" label="Πληρωμένες" value={money(departureReview.paid)}/>
+          <AdminStatTile icon="ban" label="Ήδη ακυρωμένες" value={money(departureReview.cancelled)}/>
         </div>
         {#if canWrite&&batchFees.length}
           <div class="departure-lifecycle" data-testid="admin-player-batch-future-fees">
@@ -636,6 +637,4 @@
   .departure-lifecycle{display:grid;gap:10px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
   .departure-lifecycle h4{margin:0}
   .departure-lifecycle a{justify-self:start}
-  .departure-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
-  .departure-totals>div{display:grid;gap:6px;border:1px solid var(--admin-line,var(--admin-line));padding:10px;border-radius:6px}
 </style>

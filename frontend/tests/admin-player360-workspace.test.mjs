@@ -5,6 +5,17 @@ import {compile} from 'svelte/compiler';
 const read=p=>readFileSync(new URL('../src/lib/admin/'+p,import.meta.url),'utf8');
 const roster=read('AdminRosterPlayersPanel.svelte');
 const records=read('AdminPlayerPrivateRecordsPanel.svelte');
+test('Player 360 and assignment edit share the compact staff controls without reducing touch targets',()=>{
+  const strip=roster.match(/<RecordActions label=\{'Ενέργειες αθλητή:[\s\S]*?<\/RecordActions>/)?.[0];
+  assert.ok(strip);
+  assert.match(strip,/<IconAction action="view"[\s\S]*?data-testid="admin-open-player-360"/);
+  assert.match(strip,/<IconAction action="edit" label="Αλλαγή ανάθεσης"/);
+  const css=name=>compile(read('../public/'+name+'.svelte'),{filename:name+'.svelte',generate:'client'}).css.code;
+  const icon=css('IconAction');
+  assert.match(icon,/\.lf-icon-action[^{]*\{[^}]*width:44px;min-width:44px;min-height:44px;height:44px/);
+  assert.match(icon,/\.admin-app \.lf-icon-action[^{]*::before\{[^}]*width:32px;height:32px/);
+  assert.match(css('RecordActions'),/\.admin-app \.lf-record-actions[^{]*\{gap:0\}/);
+});
 test('Player 360 preserves one selected identity and the existing protected workflows',()=>{
   for(const [name,source] of [['roster',roster],['records',records]])
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);

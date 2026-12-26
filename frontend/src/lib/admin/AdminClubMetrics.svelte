@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import { onMount } from 'svelte';
   import { hasAdminPermission } from './permissions.ts';
@@ -114,24 +115,20 @@
       </details>
     {/if}
   </header>
-    <div class="admin-club-metrics-grid" aria-busy={loading}>
+    <div class="admin-club-metrics-grid admin-stat-grid" aria-busy={loading}>
       {#if canSeeRoster}
-        {#if groupsHref}
-          <a class="admin-metric-link" href={groupsHref} data-sveltekit-reload>
-            <span>{organization==='lefteria_fc'?'Ομάδες':'Τμήματα'} <PublicIcon name="arrow" size={14}/></span>
-            <strong>{roster?.groupCount ?? '—'}</strong>
-          </a>
-        {:else}
-          <div><span>Ομάδες / τμήματα</span><strong>{roster?.groupCount ?? '—'}</strong></div>
+        <AdminStatTile icon="academy" label={groupsHref ? (organization==='lefteria_fc'?'Ομάδες':'Τμήματα') : 'Ομάδες / τμήματα'}
+          value={roster?.groupCount ?? '—'} href={groupsHref || undefined}/>
+        <AdminStatTile icon="users" label="Ενεργές συμμετοχές" value={roster?.activeAssignments ?? '—'}/>
+        {#if user.role==='super_admin'}
+          <AdminStatTile icon="user" label="Παίκτες χωρίς τμήμα" value={roster?.unassignedPlayers ?? '—'}/>
         {/if}
-        <div><span>Ενεργές συμμετοχές</span><strong>{roster?.activeAssignments ?? '—'}</strong></div>
-        <div><span>Παίκτες χωρίς τμήμα</span><strong>{roster?.unassignedPlayers ?? '—'}</strong></div>
       {/if}
       {#if canSeeNews}
-        <div><span>Δημοσιευμένα άρθρα</span><strong>{news?.publishedArticles ?? '—'}</strong></div>
+        <AdminStatTile icon="news" label="Δημοσιευμένα άρθρα" value={news?.publishedArticles ?? '—'}/>
       {/if}
       {#if canSeeNewLeads}
-        <a class="admin-metric-link" href="/admin/leads"><span>Νέα αιτήματα <PublicIcon name="arrow" size={14}/></span><strong>{pendingLeads ?? '—'}</strong></a>
+        <AdminStatTile icon="mail" label="Νέα αιτήματα" value={pendingLeads ?? '—'} href="/admin/leads"/>
       {/if}
     </div>
     {#if leadIncrease !== null && leadIncrease > 0}

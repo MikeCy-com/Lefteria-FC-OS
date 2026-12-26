@@ -417,6 +417,41 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       assert.equal(await page.getByTestId('admin-unified-crm-tabs').isVisible(),true,'Failed lookup retains directory navigation');
       await page.getByRole('link',{name:'Επιστροφή στον κατάλογο',exact:true}).click();
       await page.getByTestId('admin-players-list').waitFor();
+      const academyGroups='/admin/groups?organization_id='+owner;
+      const summary=page.getByRole('group',{name:'Σύνοψη εξουσιοδοτημένων ομάδων'});
+      const assertAcademyNavigation=async()=>{
+        assert.equal(await page.getByTestId('admin-directory-teams').count(),0,'Academy has a dedicated groups route');
+        assert.equal(await page.getByTestId('admin-directory-players').count(),0,'Academy has a dedicated player CRM route');
+      };
+      await open(academyGroups);
+      await summary.waitFor();
+      await assertAcademyNavigation();
+      assert.equal(new URL(page.url()).searchParams.has('view'),false);
+      assert.equal(new URL(page.url()).searchParams.has('player_id'),false);
+      assert.equal(await summary.getByText('Τμήματα',{exact:true}).count(),1);
+      assert.equal(await summary.getByText('Παίκτες',{exact:true}).count(),1);
+      assert.equal(await summary.getByTestId('admin-audiences-unassigned').isVisible(),true);
+      assert.equal(await summary.getByTestId('admin-audiences-scoped').count(),0);
+      assert.equal(await summary.locator('.admin-stat-tile').count(),3);
+      assert.equal(await summary.locator('.admin-stat-icon').count(),3);
+      assert.equal(await summary.getByText('Κάθε παίκτης μετρά μία φορά ανά τμήμα.').isVisible(),true);
+      if(artifacts)await page.screenshot({path:path.join(artifacts,`academy-groups-${width}.png`),animations:'disabled'});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2),false);
+      const fullUser=session.user;
+      try{
+        session.user={...fullUser,role:'manager',permissions:['academy:read','academy:write'],organizations:[fullUser.organizations[0]]};
+        await open(academyGroups);
+        await summary.getByTestId('admin-audiences-scoped').waitFor();
+        await assertAcademyNavigation();
+        if(artifacts)await page.screenshot({path:path.join(artifacts,`academy-manager-${width}.png`),animations:'disabled'});
+        assert.equal(await summary.getByTestId('admin-audiences-unassigned').count(),0,'Manager must not see organization-wide totals');
+      }finally{session.user=fullUser;}
+      await open(directory);
+      await page.getByTestId('admin-players-list').waitFor();
+      await assertAcademyNavigation();
+      assert.equal(await page.getByTestId('admin-unified-crm-tabs').isVisible(),true);
+      assert.equal(new URL(page.url()).searchParams.get('view'),'players');
+      assert.equal(await summary.count(),0,'Groups metrics do not appear in Player CRM');
       const priorHistoryReads=historyReads;
       const priorPrivateReads=privateReads;
       await open('/admin/groups?organization_id='+club+'&view=players'+direct+'&group_id='+group);
@@ -425,6 +460,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       assert.equal(historyReads,priorHistoryReads,'First Team must not request Academy attendance history');
       assert.equal(await back.isVisible(),false);
       const teams=page.getByTestId('admin-directory-teams');
+      assert.equal(await teams.isVisible(),true,'First Team retains its own directory switch');
       const choosePlayer=async()=>{
         await page.getByTestId('admin-open-player-360').click();
         await page.getByTestId('admin-open-player-private-profile').click();

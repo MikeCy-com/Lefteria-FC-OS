@@ -95,8 +95,19 @@ export async function verifyRecordActions(browser,base,artifacts) {
         const tooltip=await tooltipFor(control);
         assert.equal(await control.getAttribute('data-row-action'),kind);
         assert.ok((await control.getAttribute('aria-label'))?.trim(),'Icon accessible name is missing');
-        const dimensions=await control.boundingBox();
-        assert.ok(dimensions&&dimensions.width>=43&&dimensions.height>=43,'Icon target must be at least 44px');
+        const dimensions=await control.evaluate(element=>{
+          const button=element.getBoundingClientRect(),face=getComputedStyle(element,'::before');
+          const glyph=element.querySelector('svg').getBoundingClientRect();
+          return {
+            target:[button.width,button.height],face:[face.width,face.height],glyph:[glyph.width,glyph.height],
+            centered:Math.abs(button.left+button.right-glyph.left-glyph.right)<2&&
+              Math.abs(button.top+button.bottom-glyph.top-glyph.bottom)<2
+          };
+        });
+        assert.deepEqual(dimensions.target,[44,44],surfaceName+' must retain a 44px hit target');
+        assert.deepEqual(dimensions.face,['32px','32px'],surfaceName+' must have a compact visible control');
+        assert.deepEqual(dimensions.glyph,[18,18],surfaceName+' icon size');
+        assert.ok(dimensions.centered,surfaceName+' icon must stay centered');
         const parentDialog=await control.evaluate(element=>element.closest('dialog')?.open??null);
         await control.evaluate(element=>element.blur());
         await page.mouse.move(1,1);
@@ -115,7 +126,7 @@ export async function verifyRecordActions(browser,base,artifacts) {
         assert.equal(await control.evaluate(element=>element===document.activeElement),true,'Tooltip Escape must preserve the control focus');
         assert.equal(await control.evaluate(element=>element.closest('dialog')?.open??null),parentDialog);
         record(kind+' icon: hover, tooltip hover, keyboard focus, Escape and containment',
-          {parentDialog:parentDialog===null?'not applicable on this actual record surface':'remained open'});
+          {dimensions,parentDialog:parentDialog===null?'not applicable on this actual record surface':'remained open'});
       };
       const cancelConfirmation=async(control,expected)=>{
         const before=writes.length;

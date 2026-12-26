@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext, onMount } from 'svelte';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -478,10 +479,10 @@
             {#if canEdit && owner && $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-finance" aria-current={activeSection==='pos-finance'?'page':undefined} onclick={event=>selectSection(event,'pos-finance')}>Οικονομικές κινήσεις</a>{/if}
             {#if owner && $auth.session.user.role==='super_admin'}<a href="#pos-stock" aria-current={activeSection==='pos-stock'?'page':undefined} onclick={event=>selectSection(event,'pos-stock')}>Απόθεμα ανά τοποθεσία</a>{/if}
           </nav>
-          <div class="admin-pos-stats" aria-label="Στοιχεία πραγματικού καταλόγου">
-            <div><span>Κατηγορίες</span><strong>{catalog.categories.length}</strong></div>
-            <div><span>Προϊόντα</span><strong>{catalog.products.length}</strong></div>
-            <div><span>Παραλλαγές</span><strong>{catalog.products.reduce((count, p) => count + p.variants.length, 0)}</strong></div>
+          <div class="admin-pos-stats admin-stat-grid" aria-label="Στοιχεία πραγματικού καταλόγου">
+            <AdminStatTile icon="file" label="Κατηγορίες" value={catalog.categories.length}/>
+            <AdminStatTile icon="bag" label="Προϊόντα" value={catalog.products.length}/>
+            <AdminStatTile icon="more" label="Παραλλαγές" value={catalog.products.reduce((count, p) => count + p.variants.length, 0)}/>
           </div>
           {#if owner && $auth.session && canReadSites}
             <div id="pos-sites" data-workspace-panel hidden={activeSection!=='pos-sites'}><AdminPosSitesPanel owner={owner as Organization}
@@ -724,10 +725,7 @@
   @media(max-width:600px){.admin-pos-product-fields,.admin-pos-variant-row{grid-template-columns:minmax(0,1fr)}}
   .admin-pos-owner label{display:block;color:var(--admin-muted);font-size:12px;margin-bottom:6px}
   .admin-pos-owner select{width:min(100%,350px)}
-  .admin-pos-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
-  .admin-pos-stats>div{display:flex;flex-direction:column;gap:5px;border:1px solid var(--admin-line);border-radius:12px;padding:15px;background:var(--admin-surface)}
-  .admin-pos-stats span{font-size:12px;color:var(--admin-muted)}
-  .admin-pos-stats strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:29px;color:var(--admin-accent)}
+  .admin-pos-stats{margin:0 0 16px}
   .admin-pos-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.8fr);align-items:start;gap:14px}
   .admin-pos-grid>section{min-width:0;margin:0}
   .admin-pos-categories,.admin-pos-products,.admin-pos-variants{padding:0;margin:0;list-style:none}
@@ -743,5 +741,4 @@
   .admin-pos-variants strong{font-size:13px}
   .admin-pos-variants>li>span{white-space:nowrap;color:var(--admin-accent);font-family:'Fira Sans Extra Condensed',sans-serif;font-size:19px}
   @media(max-width:800px){.admin-pos-grid{grid-template-columns:minmax(0,1fr)}}
-  @media(max-width:480px){.admin-pos-stats{gap:7px}.admin-pos-stats>div{padding:11px}.admin-pos-stats strong{font-size:25px}}
 </style>

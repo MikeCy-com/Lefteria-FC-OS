@@ -574,14 +574,14 @@
                   <div class="admin-player360-content" data-testid="admin-player360-section-content">
                     <svelte:element this={focusGroupId?'h4':'h2'} class="admin-player360-section-heading">{player360SectionLabels[player360Tab]}</svelte:element>
                 {#if player360Tab==='overview'}
-                  <div class="admin-player360-summary" data-testid="admin-player-360-overview">
-                    <div><span>Οργανισμός</span><strong>{owner==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
-                    <div><span>Ομάδα / τμήμα</span><strong>{groupLabels(player)}</strong>
+                  <div class="admin-player360-summary admin-stat-grid" data-testid="admin-player-360-overview">
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Οργανισμός</span><strong>{owner==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Ομάδα / τμήμα</span><strong>{groupLabels(player)}</strong>
                       {#each groups.filter(group=>currentGroups(player).includes(group.id)) as membership (membership.id)}
                         <a data-sveltekit-reload href={'/admin/groups?'+new URLSearchParams({organization_id:owner,group_id:membership.id}).toString()}>{membership.name} ›</a>
                       {/each}
                     </div>
-                    <div><span>Εγγραφή ρόστερ</span><strong>Ενεργός παίκτης</strong></div>
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Εγγραφή ρόστερ</span><strong>Ενεργός παίκτης</strong></div>
                   </div>
                   {#if owner==='lefteria_fc_academy'&&allowAssignments&&!currentGroup&&requestedPlayerId===null&&groups.length}
                     <div class="admin-player-departure-link">
@@ -739,9 +739,7 @@
   .admin-player360-layout .admin-player360-tabs button:focus-visible{outline-offset:-3px}
   .admin-player360-content{display:grid;gap:16px;align-content:start;min-width:0}
   .admin-player360 .admin-player360-section-heading{font:700 22px/1.15 var(--admin-display);margin:0;padding-bottom:12px;border-bottom:1px solid var(--admin-line)}
-  .admin-player360-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
-  .admin-player360-summary>div{display:grid;align-content:start;gap:8px;padding:8px 0 16px;border-bottom:1px solid var(--admin-line);min-width:0;overflow-wrap:anywhere}
-  .admin-player360-summary span,.admin-player360-save-note{font-size:12px}
+  .admin-player360-save-note{font-size:12px}
   .admin-player360-save-note{margin:0}
   @media(max-width:767px){
     .admin-player360-head{gap:12px;padding:12px 0 16px}

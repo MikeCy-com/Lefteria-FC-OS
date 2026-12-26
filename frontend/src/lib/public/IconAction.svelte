@@ -114,6 +114,18 @@
   .lf-icon-action:focus-visible{outline:3px solid var(--lf-color-accent,var(--admin-accent));outline-offset:3px}
   .lf-icon-action[data-row-action=delete]{color:var(--admin-error-ink,var(--lf-color-text))}
   .lf-icon-action[aria-disabled=true]{opacity:.58;cursor:default}
+  /* The 44px button remains the pointer and keyboard target. Only its visible
+     face and glyph shrink in staff workspaces, including in narrow rosters. */
+  :global(.admin-app) .lf-icon-action[data-row-action]{
+    display:inline-grid;padding:0;border:0;background:transparent;outline-offset:-3px}
+  :global(.admin-app) .lf-icon-action::before{
+    content:'';grid-area:1/1;box-sizing:border-box;width:32px;height:32px;
+    border:1px solid var(--admin-border);border-radius:var(--admin-radius);background:var(--admin-surface)}
+  :global(.admin-app) .lf-icon-action > :global(svg){grid-area:1/1;width:18px;height:18px}
+  :global(.admin-app) .lf-icon-action.admin-primary{color:var(--admin-accent)}
+  :global(.admin-app) .lf-icon-action:not([aria-disabled=true]):hover::before,
+  :global(.admin-app) .lf-icon-action:focus-visible::before{
+    border-color:var(--admin-accent);background:var(--admin-tint)}
   .lf-action-tooltip{display:none;position:fixed;inset:auto;margin:0;box-sizing:border-box;
     width:max-content;max-width:min(22rem,var(--action-available-width,calc(100vw - 16px)));padding:8px 12px;
     border:1px solid var(--lf-color-border,var(--admin-border));border-radius:var(--lf-radius,var(--admin-radius,4px));
