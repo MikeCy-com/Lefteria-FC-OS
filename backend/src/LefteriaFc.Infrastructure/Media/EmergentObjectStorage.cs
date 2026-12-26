@@ -288,13 +288,32 @@ public sealed class EmergentObjectStorage : IObjectStorage, IDisposable
     private static async Task<T?> ReadJsonAsync<T>(HttpContent content, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        const int maximumJsonBytes = 64 * 1024;
+        if (content.Headers.ContentLength is > maximumJsonBytes)
+            throw Unavailable("The storage provider response is too large.");
+
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
-        if (content.Headers.ContentLength is > 65536)
-            throw Unavailable("The storage provider response is too large.");
         try
         {
-            return await content.ReadFromJsonAsync<T>(cancellationToken: timeoutSource.Token);
+            await using var stream = await content.ReadAsStreamAsync(timeoutSource.Token);
+            using var memory = new MemoryStream();
+            var buffer = ArrayPool<byte>.Shared.Rent(8192);
+            try
+            {
+                int read;
+                while ((read = await stream.ReadAsync(buffer.AsMemory(), timeoutSource.Token)) > 0)
+                {
+                    if (memory.Length + read > maximumJsonBytes)
+                        throw Unavailable("The storage provider response is too large.");
+                    await memory.WriteAsync(buffer.AsMemory(0, read), timeoutSource.Token);
+                }
+                return JsonSerializer.Deserialize<T>(memory.ToArray());
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            }
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {

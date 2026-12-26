@@ -22,6 +22,7 @@ internal static class EmergentObjectStorageChecks
         await QuotaIsReportedSeparatelyAsync();
         await ProviderUnavailableIsReportedAsync();
         await OversizedProviderReadIsRejectedAsync();
+        await OversizedProviderJsonIsRejectedAsync();
         await InvalidPathIsRejectedBeforeHttpAsync();
         Console.WriteLine("PASS Emergent Object Storage fake-transport contract; no provider network used.");
     }
@@ -200,6 +201,23 @@ internal static class EmergentObjectStorageChecks
             storage.GetAsync(CanonicalPath, CancellationToken.None));
         Require(error.Code == "invalid_object",
             "Provider read larger than the configured maximum was not rejected.");
+    }
+
+    private static async Task OversizedProviderJsonIsRejectedAsync()
+    {
+        var oversized = "{\"storage_key\":\"" + new string('a', 70 * 1024) + "\"}";
+        var handler = new CaptureHandler((_, _) =>
+        {
+            var content = new StringContent(oversized, Encoding.UTF8, "application/json");
+            content.Headers.ContentLength = null;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        });
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var storage = Create(client);
+        var error = await ThrowsAsync<ObjectStorageException>(() =>
+            storage.PutAsync(RelativePath, new byte[] { 1, 2, 3 }, "image/webp", CancellationToken.None));
+        Require(error.Code == "unavailable",
+            "Provider initialization JSON without Content-Length was not bounded.");
     }
 
     private static async Task InvalidPathIsRejectedBeforeHttpAsync()
