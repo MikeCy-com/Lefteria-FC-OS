@@ -17,6 +17,8 @@ using LefteriaFc.Application.Trials;
 using LefteriaFc.Infrastructure.Trials;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Infrastructure.PublicContent;
+using LefteriaFc.Application.Media;
+using LefteriaFc.Infrastructure.Media;
 
 namespace LefteriaFc.Infrastructure;
 
@@ -26,6 +28,7 @@ public static class InfrastructureServiceCollectionExtensions
         this IServiceCollection services)
     {
         services.AddSingleton<IAvatarImageSanitizer, SkiaAvatarImageSanitizer>();
+        services.AddSingleton<IMediaImageSanitizer, SkiaMediaImageSanitizer>();
         services.AddScoped<IRosterQueries, PostgresRosterQueries>();
         services.AddScoped<MobileRosterService>();
         services.AddScoped<IMobileCalendarRepository,PostgresMobileCalendarRepository>();
