@@ -7,6 +7,7 @@ const base=new URL('../../',import.meta.url);
 const scriptUrl=new URL('ops/postgres/disposable-backup-restore-drill.sh',base);
 const script=readFileSync(scriptUrl,'utf8');
 const workflow=readFileSync(new URL('.github/workflows/rewrite-build.yml',base),'utf8');
+const adminGrants=readFileSync(new URL('ops/postgres/web-admin-auth-grants.sql',base),'utf8');
 const scriptPath=fileURLToPath(scriptUrl);
 const shell=process.platform==='win32'&&existsSync('C:/Program Files/Git/bin/sh.exe')
   ?'C:/Program Files/Git/bin/sh.exe':'sh';
@@ -59,6 +60,9 @@ test('actual restore is independent, format-checked and cleans its test archive'
   assert.match(script,/web-admin-auth-grants\.sql/);
   assert.match(script,/identity-app-permissions-check\.sql/);
   assert.match(script,/web-admin-auth-permissions-check\.sql/);
+  assert.ok(adminGrants.includes('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pos_cashier FROM PUBLIC, :"app_role", :"admin_auth_role";'));
+  assert.ok(adminGrants.indexOf('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pos_cashier') < adminGrants.indexOf('GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_sites'));
+  assert.ok(adminGrants.indexOf('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pos_cashier') < adminGrants.indexOf('GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_site_sales'));
   assert.match(script,/psql_restore_as \"\$DATABASE_APP_USER\" \"\$DATABASE_APP_PASSWORD\"/);
   assert.match(script,/psql_restore_as \"\$DATABASE_ADMIN_AUTH_USER\" \"\$DATABASE_ADMIN_AUTH_PASSWORD\"/);
   assert.match(script,/restored mobile and admin-auth roles retain reviewed least-privilege grants/);
