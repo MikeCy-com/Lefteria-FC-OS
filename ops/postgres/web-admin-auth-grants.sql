@@ -376,12 +376,19 @@ GRANT EXECUTE ON FUNCTION identity.read_admin_own_profile_photo(text),
 
 
 GRANT EXECUTE ON FUNCTION identity.lock_admin_club_authority(text,text) TO :"admin_auth_role";
--- The only new POS entitlement is a session/owner-checking read function.
+-- Catalog and inbox reads enforce the current session and owner inside SQL.
 -- Raw products, variants, categories and sales are NEVER granted.
 REVOKE ALL ON FUNCTION pos.read_admin_catalog(text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION pos.read_admin_catalog(text,text) TO :"admin_auth_role";
+-- The dashboard lists authorized sites, then reads bounded history per site.
+-- Keep terminal setup, shift management and settlement outside this role.
+GRANT USAGE ON SCHEMA pos_cashier TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION pos_cashier.read_admin_pos_site_sales(text,text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_site_sales(text,text,text) TO :"admin_auth_role";
 -- Only this exact audited function can change a POS category. Direct table
--- INSERT/UPDATE and any sales/checkout routine remain prohibited.
+-- INSERT/UPDATE and checkout routines remain prohibited.
 REVOKE ALL ON FUNCTION pos.write_admin_category(text,text,text,text,boolean,bigint) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION pos.write_admin_category(text,text,text,text,boolean,bigint) TO :"admin_auth_role";
 -- A second exact, audited writer can replace a WHOLE product/variant set;
@@ -542,6 +549,7 @@ GRANT EXECUTE ON FUNCTION club.read_admin_group_roster(text,text,text,integer,in
   TO :"admin_auth_role";
 \ir admin-club-lock-boundary.sql
 \ir pos-catalog-reader-boundary.sql
+\ir pos-inbox-reader-boundary.sql
 \ir pos-category-writer-boundary.sql
 \ir pos-product-writer-boundary.sql
 \ir admin-audience-directory-boundary.sql
@@ -744,6 +752,8 @@ BEGIN
                   'identity.lock_admin_club_authority(text,text)'::regprocedure,
                    'public_content.current_sponsorship_exists(text,text,text)'::regprocedure,
                   'pos.read_admin_catalog(text,text)'::regprocedure,
+                  'pos_cashier.read_admin_pos_sites(text,text)'::regprocedure,
+                  'pos_cashier.read_admin_pos_site_sales(text,text,text)'::regprocedure,
                   'pos.write_admin_category(text,text,text,text,boolean,bigint)'::regprocedure,
                   'pos.write_admin_product(text,text,text,text,text,text,boolean,bigint,jsonb)'::regprocedure,
                   'club.read_admin_audiences(text,text)'::regprocedure,

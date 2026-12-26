@@ -11,6 +11,49 @@ internal sealed partial class WebAdminHttpChecks
     private const string PosCatalogPath = "/api/admin/pos/catalog?organization_id=lefteria_fc";
     private const string AcademyPosCatalogPath = "/api/admin/pos/catalog?organization_id=lefteria_fc_academy";
 
+    private async Task AdminPosInboxHttpAsync()
+    {
+        const string directory = "/api/admin/pos/sites?organization_id=lefteria_fc";
+        var admin = await database.SeedAsync(role: "super_admin", organizations: ["lefteria_fc"]);
+        var manager = await database.SeedAsync(role: "manager", organizations: ["lefteria_fc"]);
+        var site = await database.SeedManagedRolePosAssignmentAsync(manager);
+        try
+        {
+            var history = $"/api/admin/pos/sites/{site}/sales?organization_id=lefteria_fc";
+            using var client = Client();
+            using (var denied = await client.GetAsync(directory))
+                await ExpectJsonAsync(denied, 401, "not_authenticated");
+            var login = await LoginAsync(client, admin);
+            using (var response = await GetAsync(client, directory, login.Cookie))
+            {
+                var data = await ExpectJsonAsync(response, 200);
+                Require(data.GetProperty("sites").EnumerateArray().Any(row =>
+                    row.GetProperty("pos_location_id").GetString() == site),
+                    "The assigned first-team POS site was absent from the inbox directory.");
+            }
+            using (var response = await GetAsync(client, history, login.Cookie))
+            {
+                var data = await ExpectJsonAsync(response, 200);
+                Require(data.GetProperty("pos_location_id").GetString() == site &&
+                    data.GetProperty("limit").GetInt32() == 50 &&
+                    data.GetProperty("sales").GetArrayLength() == 0,
+                    "Empty site history must be a successful, bounded read.");
+            }
+            // A register assignment alone never authorizes first-team management reads.
+            using var restricted = Client();
+            var managerLogin = await LoginAsync(restricted, manager);
+            foreach (var path in new[] { directory, history })
+            {
+                using var denied = await GetAsync(restricted, path, managerLogin.Cookie);
+                await ExpectStatusAsync(denied, 403);
+            }
+        }
+        finally
+        {
+            await database.ClearManagedRolePosAssignmentAsync(manager, site);
+        }
+    }
+
     private async Task AdminPosCatalogHttpAsync()
     {
         using var anonymous = Client();

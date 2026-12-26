@@ -23,4 +23,32 @@ Chrome exercised all eight staff roles at 1440, 768, 390 and 320 px on the produ
 
 ## Release and recovery
 
+### POS inbox permissions (#996)
+
+The site directory and sales history use the dedicated web-admin connection.
+The standard `web-admin-auth-grants.sql` transaction grants schema usage and
+execution of `pos_cashier.read_admin_pos_sites(text,text)` and
+`pos_cashier.read_admin_pos_site_sales(text,text,text)`. Both reads check the
+current session, organization and site authority. The dashboard filters the
+latest 50 sales at each authorized site to pending and partially paid entries.
+The mobile role receives no access. No schema migration or data import is needed.
+
+On an authorized upgrade, record the existing schema and function privileges
+first. Apply the matching web-admin grants as the database owner with the
+existing `app_role` and `admin_auth_role` variables and the complete SQL directory.
+The shared `pos-inbox-reader-boundary.sql` check rejects raw cashier access or any
+additional executable cashier routine. If it fails, stop and investigate the
+role configuration. Keep the optional terminal provisioning script separate.
+Run `identity-app-permissions-check.sql` as the mobile role and
+`web-admin-auth-permissions-check.sql` as the admin role with both variables.
+Verify the directory and sales endpoints with a scoped staff session. A denied
+or unavailable response cannot be interpreted as zero pending orders.
+
+To roll back, restore the previous application and grant files. In a single
+owner transaction revoke only the two new function grants and schema usage
+that were absent in the recorded baseline. Verify the previous role probes.
+Leave the ledger and existing role credentials intact.
+
+### Original overview release
+
 The initial review was local. Commit `2cb08b36` preserves the redesign on `codex/admin-workflows` for review alongside the [overview assistant](overview-assistant.md). No deployment was made. No PostgreSQL server or container runtime was available to run the new database-backed access and rollback checks. The SQL, integration and rollback checks must be exercised against an isolated database before rollout. The new function requires migration `20261225120000_AdminDashboardCalendar`, the matching `ops/postgres/web-admin-auth-grants.sql` and the existing permissions verification. Check the separate POS site grant script for the target role. Both reviewed admin routes require the updated edge configuration. Verify actual session scopes, imported schedules, real service readiness and installed-device launch after an approved testing deployment. To back out, restore the previous application and edge, then apply the migration's Down operation to drop the read function. It stores no user data.

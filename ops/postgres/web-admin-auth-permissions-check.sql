@@ -25,6 +25,7 @@ SELECT set_config('lefteria.admin_auth_role', :'admin_auth_role', true) AS admin
 \ir admin-contact-email-boundary.sql
 \ir admin-self-photo-boundary.sql
 \ir pos-catalog-reader-boundary.sql
+\ir pos-inbox-reader-boundary.sql
 \ir pos-category-writer-boundary.sql
 \ir pos-product-writer-boundary.sql
 \ir admin-audience-directory-boundary.sql
@@ -603,6 +604,8 @@ BEGIN
                   'identity.lock_admin_club_authority(text,text)'::regprocedure,
                    'public_content.current_sponsorship_exists(text,text,text)'::regprocedure,
                   'pos.read_admin_catalog(text,text)'::regprocedure,
+                  'pos_cashier.read_admin_pos_sites(text,text)'::regprocedure,
+                  'pos_cashier.read_admin_pos_site_sales(text,text,text)'::regprocedure,
                   'pos.write_admin_category(text,text,text,text,boolean,bigint)'::regprocedure,
                   'pos.write_admin_product(text,text,text,text,text,text,boolean,bigint,jsonb)'::regprocedure,
                   'club.read_admin_audiences(text,text)'::regprocedure,
@@ -811,6 +814,21 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN denied := true; END;
     IF NOT denied THEN RAISE EXCEPTION 'Admin-auth role can query a forbidden relation'; END IF;
   END LOOP;
+
+  -- A missing schema or function grant also raises 42501. Require the exact
+  -- session rejection from both readers on the real web-admin connection.
+  BEGIN
+    PERFORM pos_cashier.read_admin_pos_sites(NULL,'lefteria_fc_academy');
+    RAISE EXCEPTION 'POS site directory accepted an absent session';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'football_admin_invalid_session' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM pos_cashier.read_admin_pos_site_sales(NULL,'lefteria_fc_academy','probe_site');
+    RAISE EXCEPTION 'POS site sales accepted an absent session';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'football_admin_invalid_session' THEN RAISE; END IF;
+  END;
 
   -- A real fictional session is inserted when an owner-seeded account exists.
   -- On an empty fixture, the deliberate foreign-key refusal proves INSERT is
