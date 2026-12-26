@@ -263,7 +263,7 @@
     border:1px solid var(--lf-line); border-top:3px solid var(--lf-accent);
     background:var(--lf-surface); border-radius:0 12px 12px 0; overflow-wrap:anywhere;
   }
-  .login-form-panel h1 { margin:0 0 .45rem; font:750 clamp(1.625rem,3vw,2.125rem)/1.13 var(--lf-heading); }
+  .login-form-panel h1 { margin:0 0 .4rem; font:750 var(--lf-workspace-title)/1.13 var(--lf-heading); }
   .login-form-panel h1:focus-visible { outline:0; border-inline-start:3px solid var(--lf-accent); padding-inline-start:.5rem; }
   .intro, .return-intent { margin:0 0 15px; color:var(--lf-muted); }
   .intro strong, .return-intent strong { color:var(--lf-text); }

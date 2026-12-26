@@ -425,14 +425,14 @@
   .filter-clear{grid-column:1/-1;justify-self:start}
   .filter-toggle{display:none}.filter-options{display:contents}
   .library-results{display:flex;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;color:var(--admin-muted);font-size:.8125rem}
-  .library-empty{display:grid;gap:12px;padding:24px 0}.library-empty button{justify-self:start}
+  .library-empty{display:grid;gap:8px;padding:12px 0}.library-empty button{justify-self:start}
   label{display:grid;gap:.35rem;font-size:.85rem;color:var(--admin-text)}
   input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:44px;border:1px solid var(--admin-line);background:var(--admin-soft);color:var(--admin-text);padding:.5rem .65rem;border-radius:6px;font:inherit}
   button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line)}button[aria-pressed=true]{background:var(--admin-gold);color:#141414;border-color:var(--admin-accent-border)}button:disabled{opacity:.5;cursor:not-allowed}
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .drill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:24px;align-items:start}
-  .drill{min-width:0;display:grid;gap:10px;padding-block-end:20px;border-block-end:1px solid var(--admin-ui-line)}
-  .drill h2{font-size:1.4rem;margin:0;overflow-wrap:anywhere}.drill-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .drill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px;align-items:start}
+  .drill{min-width:0;display:grid;gap:8px;padding-block-end:12px;border-block-end:1px solid var(--admin-ui-line)}
+  .drill h2{margin:0;overflow-wrap:anywhere}.drill-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
   .drill-status{font-size:.75rem;color:var(--admin-muted)}.drill-facts{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--admin-text);font-size:.8125rem;font-variant-numeric:tabular-nums}
   .drill-facts span+span{border-inline-start:1px solid var(--admin-border);padding-inline-start:12px}
   .drill-tags{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}.drill-tags li{max-width:100%;overflow-wrap:anywhere;font-size:.75rem;padding:3px 8px;background:var(--admin-tint);color:var(--admin-accent);border-radius:var(--admin-radius)}

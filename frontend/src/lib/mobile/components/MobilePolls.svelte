@@ -98,7 +98,7 @@
   article+article{margin-top:18px}
   @media(min-width:800px){section:not(.feed-polls) article{grid-template-columns:1fr 1.15fr;gap:clamp(18px,3vw,48px)}}
   .mode{font-size:14px;color:var(--lf-gold-light);font-weight:700}
-  .mode::before{content:'';display:inline-block;width:5px;height:12px;background:var(--lf-accent);transform:skewX(-20deg);margin-right:8px}
+  .mode::before{content:'';display:inline-block;width:var(--lf-title-mark);height:.95em;margin-inline-end:8px;vertical-align:middle;background:var(--lf-accent)}
   h3{margin:8px 0 0;font:700 clamp(21px,2vw,26px)/1.2 var(--lf-heading)}
   p{font-size:15px;line-height:1.45;margin:8px 0 0}
   .guidance{color:var(--lf-muted);font-size:14px}

@@ -117,7 +117,7 @@
   .trials-state{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin:14px 0;padding:16px;border-inline-start:3px solid var(--admin-warning-ink);background:var(--admin-warning-fill);font-size:.925rem}
   .trials-state strong{color:var(--admin-warning-ink);letter-spacing:.04em}
   .trial-copy{overflow-wrap:anywhere}
-  .trial-copy h2{margin:8px 0;font:700 clamp(1.4rem,3vw,2rem)/1.2 var(--admin-display)}
+  .trial-copy h2{margin:6px 0;font-weight:700;font-family:var(--admin-display)}
   .trial-copy p:not(.admin-eyebrow){margin:0;max-width:70ch;line-height:1.55}
   .trial-message{margin-top:16px;padding:14px;background:var(--admin-ink)}
   .trial-message strong{display:block;color:var(--admin-muted);margin-bottom:6px;font-size:.875rem}

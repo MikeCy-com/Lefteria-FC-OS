@@ -5,7 +5,7 @@
   --public-content-width: var(--lf-layout-page-max-width, 100%);
   --club-page-padding: var(--lf-layout-page-side-padding, clamp(16px, 4vw, 56px));
   --club-gutter: var(--lf-layout-gutter, clamp(16px, 4vw, 56px));
-  --club-card-gap: var(--lf-layout-card-gap, clamp(12px, 2vw, 24px));
+  --club-card-gap: var(--lf-layout-card-gap, clamp(10px, 1.25vw, 16px));
   --club-card-radius: var(--lf-layout-card-radius, 3px);
   --club-button-radius: var(--lf-layout-button-radius, 2px);
   --club-display: var(--lf-h1-family, var(--club-font-display));
@@ -274,7 +274,8 @@
 .public-site[data-experience="club"] .public-button:disabled { opacity: .55; cursor: not-allowed; }
 
 .public-site[data-experience="club"] :is(.public-page-heading, .catalog-heading):not(.academy-intro):not(.team-heading) {
-  padding-block: clamp(26px, 4vw, 58px) clamp(22px, 3vw, 42px);
+  min-height: 0;
+  padding-block: clamp(16px, 2vw, 28px);
   background:
     linear-gradient(112deg, var(--lf-color-bg) 34%, transparent 82%),
     repeating-linear-gradient(112deg, transparent 0 42px, color-mix(in srgb,var(--lf-color-border) 26%,transparent) 42px 43px),
@@ -282,32 +283,20 @@
   border-block-end: 1px solid var(--lf-color-border);
 }
 .public-site[data-experience="club"] .public-page-heading:not(.academy-intro):not(.team-heading)::after { content: none; }
-.public-site[data-experience="club"] .public-page-heading:not(.academy-intro):not(.team-heading) > h1::before {
-  display: block;
-  width: 25px;
-  height: 15px;
-  transform: skew(-22deg);
-  content: "";
-  margin-block-end: clamp(10px, 1.4vw, 20px);
-  background: repeating-linear-gradient(90deg, var(--lf-color-accent) 0 6px, transparent 6px 9px);
+.public-site[data-experience="club"] .public-page-heading:not(.academy-intro):not(.team-heading) > h1 {
+  border-inline-start: var(--club-title-mark) solid var(--lf-color-accent);
+  padding-inline-start: 10px;
 }
 .public-site[data-experience="club"] :is(.public-page-heading, .catalog-heading, .registration-heading, .person-hero) h1 {
-  margin-block-end: 12px;
+  margin-block-end: 8px;
   color: var(--lf-color-text);
   font-size: clamp(42px, 5vw, 76px);
   letter-spacing: -.01em;
   line-height: 1.05;
   text-shadow: none;
 }
-.public-site[data-experience="club"] :is(.public-section-heading, .section-heading) h2::before {
-  display: block;
-  width: 26px;
-  height: 2px;
-  margin: 0 0 10px;
-  content: "";
-  background: var(--lf-color-accent);
-}
 .public-site[data-experience="club"] :is(.public-section-heading, .section-heading) h2 {
+  gap: 8px;
   color: var(--lf-color-text);
   font: 800 clamp(28px, 4vw, 52px)/1 var(--lf-h2-family, var(--club-display));
   letter-spacing: -.02em;
@@ -341,7 +330,7 @@
   border-bottom: 3px solid var(--lf-color-accent);
 }
 .public-site[data-experience="club"] .public-news-body {
-  padding: clamp(15px, 2vw, 24px);
+  padding: clamp(12px, 1.25vw, 16px);
   color: var(--lf-color-text);
 }
 .public-site[data-experience="club"] .public-news-body h3 {
@@ -349,7 +338,7 @@
   color: var(--lf-color-text);
 }
 .public-site[data-experience="club"] .public-news-category { color: var(--lf-color-on-accent); }
-.public-site[data-experience="club"] .public-unavailable { padding: clamp(18px, 4vw, 42px); }
+.public-site[data-experience="club"] .public-unavailable { padding: clamp(14px, 2vw, 24px); }
 
 .public-site[data-experience="club"] .public-footer {
   color: var(--lf-color-text);

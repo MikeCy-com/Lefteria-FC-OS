@@ -55,8 +55,8 @@
     </div>
     {#if groups.length}
       <div class="group-finder" role="search" aria-label="Αναζήτηση τμήματος">
-        <label for="group-search"><Icon name="search" size={20}/>Βρες τμήμα</label>
         <div>
+          <label for="group-search"><Icon name="search" size={18}/><span class="sr-only">Βρες τμήμα</span></label>
           <input type="search" id="group-search" data-testid="group-search" autocomplete="off"
             placeholder="Τμήμα, ηλικία, πόλη ή γήπεδο" maxlength="80"
             bind:this={field} bind:value={search}
@@ -172,27 +172,24 @@
   .academy-groups-hero-copy h1 span {color:var(--lf-color-accent)}
   .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
   .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
-  .group-finder {
-    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
-    gap:clamp(12px,2vw,24px);margin-top:20px;padding:14px 18px;
-    background:var(--lf-color-surface);border-inline-start:3px solid var(--lf-color-accent);
-  }
-  .group-finder label,.no-groups button {display:flex;align-items:center;gap:9px;color:var(--lf-color-accent);font:700 18px var(--club-display)}
+  .group-finder {margin-top:12px}
+  .group-finder label {position:absolute;inset:0 auto 0 12px;display:grid;align-items:center;color:var(--lf-color-accent)}
+  .no-groups button {display:flex;align-items:center;gap:9px;color:var(--lf-color-accent);font:700 18px var(--club-display)}
   .group-finder > div {position:relative;min-width:0}
   .group-finder input {
     width:100%;border:1px solid var(--lf-color-border);color:var(--lf-color-text);
-    min-height:48px;padding:10px 46px 10px 12px;font-size:16px;background:var(--lf-color-bg)
+    min-height:44px;padding:8px 44px 8px 38px;font-size:16px;background:var(--lf-color-surface)
   }
   .group-finder input::-webkit-search-cancel-button {appearance:none}
+  .group-finder input:placeholder-shown {padding-inline-end:8px}
   .group-finder button,.no-groups button {cursor:pointer;background:transparent;border:0;min-height:44px}
-  .group-finder button {position:absolute;inset:2px 2px 2px auto;width:44px;display:grid;place-items:center;color:var(--lf-color-text)}
+  .group-finder button {position:absolute;inset:0 0 0 auto;width:44px;display:grid;place-items:center;color:var(--lf-color-text)}
   .no-groups {margin-block:20px;line-height:1.55}
   .no-groups p {margin:0}
   .no-groups button {padding:0}
   .academy-directory :is(button,input,a):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .academy-territory-heading h3 {scroll-margin-block-start:calc(var(--public-header,64px) + 32px)}
   @media(max-width:600px){
-    .group-finder {grid-template-columns:minmax(0,1fr);padding:12px}
     .academy-directory .directory-heading {flex-wrap:wrap;gap:8px}
   }
   .academy-cards {gap:var(--club-card-gap)}

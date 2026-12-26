@@ -99,7 +99,7 @@
   data-testid="admin-tool-search-dialog">
   {#if opened}
     <header class="admin-tool-search-heading">
-      <div><p>Χώροι εργασίας</p><h2 id={`${id}-title`}>Πού θέλεις να πας;</h2></div>
+      <h2 id={`${id}-title`}>Πού θέλεις να πας;</h2>
       <button type="button" class="admin-tool-search-close" aria-label="Κλείσιμο αναζήτησης" onclick={()=>close()}><PublicIcon name="close" size={20}/></button>
     </header>
     <div class="admin-tool-search-field">
@@ -151,17 +151,17 @@
   .admin-tool-search{position:fixed;inset:0;width:min(42rem,calc(100vw - 32px));height:fit-content;max-width:none;max-height:calc(100dvh - 48px);margin:auto;padding:0;border:1px solid var(--admin-border);border-radius:12px;background:var(--admin-surface);color:var(--admin-text);box-shadow:0 24px 80px #000b}
   .admin-tool-search[open]{display:flex;flex-direction:column}
   .admin-tool-search::backdrop{background:rgb(0 0 0 / .7);backdrop-filter:blur(4px)}
-  .admin-tool-search-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 20px 16px}
-  .admin-tool-search-heading p{margin:0 0 5px;color:var(--admin-gold);font:700 .6875rem/1.25 var(--admin-display);letter-spacing:.1em;text-transform:uppercase}
-  .admin-tool-search-heading h2{margin:0;font:700 1.5rem/1.15 var(--admin-display)}
+  .admin-tool-search-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px 6px}
+  .admin-tool-search-heading h2{margin:0;font:700 var(--club-section-size)/1.2 var(--admin-display)}
   .admin-tool-search-close{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid var(--admin-line);background:var(--admin-canvas)}
-  .admin-tool-search-field{display:flex;align-items:center;gap:10px;margin:0 20px;padding:0 12px;border:1px solid var(--admin-border);border-radius:6px;background:var(--admin-canvas)}
-  .admin-tool-search-field:focus-within{border-color:var(--admin-gold);box-shadow:0 0 0 2px var(--admin-tint)}
+  .admin-tool-search-field{display:flex;align-items:center;position:relative;isolation:isolate;gap:8px;margin:0 16px;padding:0 6px 0 10px}
+  .admin-tool-search-field::before{content:'';position:absolute;inset:3px 0;z-index:-1;border:1px solid var(--admin-border);border-radius:var(--admin-radius);background:var(--admin-canvas)}
+  .admin-tool-search-field:focus-within::before{border-color:var(--admin-gold);box-shadow:0 0 0 2px var(--admin-tint)}
   .admin-tool-search-field>:global(svg){flex:none;color:var(--admin-gold)}
-  .admin-tool-search-field input{min-width:0;width:100%;height:52px;padding:8px 0;border:0;outline:0;background:transparent;font:500 1rem/1.3 var(--admin-display)}
+  .admin-tool-search-field input{min-width:0;width:100%;height:44px;padding:4px 0;border:0;outline:0;background:transparent;font:500 1rem/1.3 var(--admin-display)}
   .admin-tool-search-field input::-webkit-search-cancel-button{appearance:none}
   .admin-tool-search-field button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--admin-muted)}
-  .tool-filter{display:flex;align-items:center;gap:12px;padding:10px 20px 6px}
+  .tool-filter{display:flex;align-items:center;gap:12px;padding:6px 16px 4px}
   .tool-filter select{flex:1;max-width:18rem;min-height:44px;font:550 .875rem/1.3 var(--admin-type);border-color:var(--admin-line)}
   .admin-tool-search-count{margin:0 0 0 auto;color:var(--admin-muted);font-size:.8125rem;white-space:nowrap}
   .admin-tool-search-results{min-height:0;max-height:26rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 10px 12px}
@@ -169,7 +169,7 @@
   .admin-tool-search-results h3{display:flex;align-items:center;gap:8px;margin:0;padding:10px 10px 6px;color:var(--admin-muted);font:600 .75rem/1.3 var(--admin-display)}
   .admin-tool-search-results h3 :global(svg){color:var(--admin-gold);flex:none}
   .admin-tool-search-results ul{margin:0;padding:0;list-style:none}
-  .admin-tool-search-results a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px;border-radius:6px;text-decoration:none;color:var(--admin-text);font:500 .9375rem/1.35 var(--admin-display)}
+  .admin-tool-search-results a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:7px 10px;border-radius:6px;text-decoration:none;color:var(--admin-text);font:500 .9375rem/1.35 var(--admin-display)}
   .admin-tool-search-results a>span{min-width:0;overflow-wrap:anywhere}
   .admin-tool-search-results a>:global(svg){flex:none;color:var(--admin-muted)}
   .admin-tool-search-results a:hover,.admin-tool-search-results a:focus-visible{background:var(--admin-elevated);color:var(--admin-gold)}
@@ -185,6 +185,6 @@
   .admin-tool-search footer span{display:flex;align-items:center;gap:5px}
   @media(max-width:1279px){.admin-tool-search-trigger kbd{display:none}}
   @media(max-width:1023px){.admin-tool-search-trigger{width:44px;justify-content:center;padding:0}.admin-tool-search-trigger>span{display:none}}
-  @media(max-width:600px){.admin-tool-search{inset:12px 0 auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:0 auto}.admin-tool-search-heading{padding:16px}.admin-tool-search-field{margin:0 16px}.tool-filter{padding-inline:16px;gap:8px}.tool-filter select{font-size:.8125rem;padding-inline:5px}.admin-tool-search-count{font-size:.75rem}.admin-tool-search-results{max-height:calc(100dvh - 220px)}.admin-tool-search footer{display:none}}
+  @media(max-width:600px){.admin-tool-search{inset:12px 0 auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:0 auto}.admin-tool-search-heading{padding:6px 12px}.admin-tool-search-field{margin:0 12px}.tool-filter{padding-inline:12px;gap:8px}.tool-filter select{font-size:1rem;padding-inline:5px}.admin-tool-search-count{font-size:.75rem}.admin-tool-search-results{max-height:calc(100dvh - 220px)}.admin-tool-search footer{display:none}}
   @media(prefers-reduced-motion:no-preference){.admin-tool-search[open]{animation:tool-search-enter .16s ease-out}@keyframes tool-search-enter{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}}
 </style>

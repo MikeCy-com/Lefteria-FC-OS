@@ -66,10 +66,10 @@
 {/if}
 <style>
  .methodology{display:grid;gap:12px;min-width:0;max-width:100%;color:var(--admin-text)}
- .methodology h2,.methodology h3,.methodology h4,.methodology p{margin:0;line-height:1.55}.methodology h2{font-size:1.2rem}.methodology h3{font-size:1.05rem}
+ .methodology h2,.methodology h3,.methodology h4,.methodology p{margin:0}.methodology p{line-height:1.55}
  .eyebrow,.note,small{font-size:.8rem;color:var(--admin-muted)}.eyebrow{font-weight:700;letter-spacing:.035em}
  .method-nav,.ages{display:flex;flex-wrap:wrap;gap:8px}.method-nav a{min-width:0;text-align:center}.ages button{flex:1 1 44px}.ages button{min-height:44px;min-width:44px;padding:8px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text);font:inherit;cursor:pointer}
- .ages button[aria-pressed=true]{background:var(--admin-gold);color:#141414;font-weight:700}.panel{display:grid;gap:16px;padding:20px;border:1px solid var(--admin-line);border-radius:12px;min-width:0}
+ .ages button[aria-pressed=true]{background:var(--admin-gold);color:#141414;font-weight:700}.panel{display:grid;gap:12px;padding:12px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
  .method-heading{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}.method-heading>div{min-width:0}.total{font-size:2rem;color:var(--admin-accent);white-space:nowrap}
  .phases,.principles,.guided{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.phases article,.guided>div{min-width:0;display:grid;gap:8px;padding:14px;background:var(--admin-soft);border-radius:8px}.phases strong{font-size:1.6rem;color:var(--admin-accent)}
  .principles article{display:flex;gap:10px;align-items:flex-start;min-width:0}.number{font-weight:800;color:var(--admin-accent);font-size:1.3rem}

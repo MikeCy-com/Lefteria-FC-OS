@@ -464,7 +464,7 @@
   .feed ol{grid-template-columns:minmax(0,1fr)}
   .notice-top{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center}
   .official{display:flex;align-items:center;gap:7px;font:700 15px/1.3 var(--lf-heading);color:var(--lf-accent);letter-spacing:.03em}
-  .official::before{content:'';width:5px;height:13px;background:var(--lf-accent);transform:skewX(-20deg)}
+  .official::before{content:'';display:inline-block;width:var(--lf-title-mark);height:.95em;margin-inline-end:8px;vertical-align:middle;background:var(--lf-accent)}
   time{font-size:13px;color:var(--lf-muted)}
   .feed li p{line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
   .read-actions{display:flex;align-items:center;min-height:44px}

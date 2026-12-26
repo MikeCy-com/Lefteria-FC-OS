@@ -182,7 +182,7 @@
   display: flex;
   position: relative;
   align-items: center;
-  margin-block-end: 10px;
+  margin-block-end: 6px;
 }
 .admin-app .admin-nav-search svg {
   position: absolute;
@@ -283,7 +283,7 @@
 .admin-app .admin-content {
   width: 100%;
   min-width: 0;
-  padding: clamp(18px, 2.4vw, 35px) var(--admin-gutter) 42px;
+  padding: clamp(14px, 1.65vw, 24px) var(--admin-gutter) 42px;
   overflow-wrap: anywhere;
 }
 .admin-app .admin-content [id],
@@ -299,14 +299,6 @@
   }
   .admin-app .admin-brand span { display: none; }
   .admin-app .admin-brand img { width: 72px; height: 72px; }
-  .admin-app .admin-brand::before,
-  .admin-app .admin-brand::after {
-    content: '';
-    width: 22px;
-    height: 14px;
-    background: var(--admin-stripes);
-    transform: skewX(-26deg);
-  }
 }
 @media (max-width: 1023px) {
   .admin-app .admin-workspace { grid-template-columns: auto minmax(0, 1fr); }
@@ -355,7 +347,7 @@
   .admin-app .admin-drawer-heading h2 {
     flex: 1;
     margin: 0;
-    font: 700 1.125rem/1 var(--admin-display);
+    font: 700 var(--club-section-size)/1.2 var(--admin-display);
     text-transform: uppercase;
     letter-spacing: .04em;
   }

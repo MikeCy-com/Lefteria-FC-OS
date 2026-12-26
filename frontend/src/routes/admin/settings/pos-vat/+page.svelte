@@ -596,7 +596,7 @@
   button {min-height:44px;cursor:pointer;white-space:normal}
   button:disabled {opacity:.55;cursor:default}
   .vat-list {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start}
-  article,fieldset {padding:clamp(14px,2vw,22px);border:1px solid var(--admin-line);background:var(--admin-surface)}
+  article,fieldset {padding:12px;border:1px solid var(--admin-line);background:var(--admin-surface)}
   article {gap:10px}
   .item-title {justify-content:space-between}
   h3 {font:700 21px/1.2 var(--admin-display)}
@@ -607,7 +607,7 @@
   dd {white-space:pre-line}
   .chosen {grid-column:1/-1;border-color:var(--admin-accent)}
   .review {border-top:1px solid var(--admin-line);padding-top:16px}
-  .vat-form {margin-top:8px;gap:22px}
+  .vat-form {margin-top:8px;gap:12px}
   fieldset {margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}
   legend {font:700 19px/1.2 var(--admin-display);padding:0 8px}
   .wide {grid-column:1/-1}

@@ -55,8 +55,8 @@
 {/if}
 
 <style>
-  .tools {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:0 0 18px;padding-block:12px;border-block:1px solid var(--lf-color-border)}
-  .search,select {display:flex;align-items:center;min-height:46px;max-width:100%;padding-inline:12px;border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
+  .tools {display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin:0 0 12px;padding-block:8px;border-block:1px solid var(--lf-color-border)}
+  .search,select {display:flex;align-items:center;min-height:44px;max-width:100%;padding-inline:10px;border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
   .search {flex:1 1 270px;gap:10px;color:var(--lf-color-accent);min-width:0}
   select {flex:0 1 220px;color-scheme:dark;cursor:pointer}
   input,select,button {font:inherit;font-size:16px;color:var(--lf-color-text)}

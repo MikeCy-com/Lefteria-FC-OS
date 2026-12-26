@@ -176,10 +176,10 @@
   header { grid-column:1/-1; flex-wrap:wrap; padding:4px 0; }
   h1 { font:800 clamp(24px,4vw,32px)/1.1 var(--lf-heading); }
   header p,h3,.detail-title p { color:var(--lf-accent); font:700 17px/1.2 var(--lf-heading); }
-  h2 { font:700 21px/1.2 var(--lf-heading); }
+  h2 { font:700 var(--lf-workspace-section)/1.2 var(--lf-heading); }
   .training,.directory,.detail { min-width:0; padding:clamp(12px,2vw,22px); border:1px solid var(--lf-line); background:var(--lf-surface); }
   .training :global(.training-attendance dl div) { border-radius:0; background:var(--lf-bg); }
-  .training :global(.training-attendance h2) { font:700 21px/1.2 var(--lf-heading); }
+  .training :global(.training-attendance h2) { font:700 var(--lf-workspace-section)/1.2 var(--lf-heading); }
   .training :global(.training-attendance dd) { color:var(--lf-accent); }
   .directory .hint { margin-top:6px; color:var(--lf-muted); font:400 15px/1.4 var(--lf-body); }
   .matches { display:grid; gap:8px; padding:0; margin:14px 0 0; list-style:none; }

@@ -388,7 +388,7 @@
 <style>
   .admin-my-profile{display:grid;gap:16px;width:100%;max-width:none;min-width:0}
   .admin-profile-page-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:0}
-  .admin-profile-page-header h1{margin:6px 0 10px}
+  .admin-profile-page-header h1{margin:0}
   .admin-profile-identity{display:flex;align-items:center;gap:16px;border-inline-start:3px solid var(--admin-accent);overflow-wrap:anywhere}
   .admin-profile-identity :global(.admin-photo-avatar.large){width:64px;height:64px;font-size:1.75rem}
   .profile-links{display:flex;flex-wrap:wrap;gap:6px}

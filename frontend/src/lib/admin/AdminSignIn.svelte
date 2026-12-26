@@ -90,11 +90,9 @@
   .admin-signin .admin-signin-heading .admin-signin-icon {
     align-items:center; gap:7px; font-size:.875rem; font-weight:600;
   }
-  .admin-signin .admin-signin-heading h1 {
-    font-size:clamp(1.625rem,3vw,2.125rem); line-height:1.13;
-  }
-  .admin-signin .admin-signin-grid > .admin-panel { gap:16px; }
-  .admin-signin form :is(input,select) { min-width:0; min-height:46px; font-size:1rem; }
+  .admin-signin .admin-signin-grid > .admin-panel { gap:12px; }
+  .admin-signin form { margin-block-start:4px; }
+  .admin-signin form :is(input,select) { min-width:0; min-height:44px; font-size:1rem; }
   .admin-signin .admin-access-footer a { min-height:44px; }
   @media(min-width:761px) {
     .admin-signin .admin-signin-grid > .admin-panel { border-radius:var(--admin-radius) 0 0 var(--admin-radius); }

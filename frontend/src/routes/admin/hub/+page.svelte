@@ -789,7 +789,6 @@
 {/if}
 <style>
   .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text)}
-  .hub-editor h1{font-size:var(--admin-title-size)}
   .hub-editor p{line-height:1.6}
   [data-workspace-panel][hidden]{display:none!important}
   .toolbar,.fields{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:16px 0}
@@ -813,7 +812,7 @@
   .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:18px}
   .layout.reading{grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr)}
   .panel{min-width:0;overflow-wrap:anywhere;padding:18px;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
-  .panel h2{margin-top:0;font-size:1.2rem}
+  .panel h2{margin-top:0}
   .drafts{list-style:none;padding:0;display:grid;gap:10px;max-height:600px;overflow:auto;grid-template-columns:minmax(0,1fr)}
   .drafts button[aria-current]{background:var(--admin-tint);border-color:var(--admin-accent)}
   .drafts button:focus-visible{outline-offset:-3px}

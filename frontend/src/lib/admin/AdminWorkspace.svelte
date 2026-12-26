@@ -91,25 +91,25 @@
 </AdminFrame>
 
 <style>
-  .admin-dashboard-body { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; align-items:start; }
-  .summary { display:grid; gap:16px; min-width:0; align-items:start; }
+  .admin-dashboard-body { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
+  .summary { display:grid; gap:12px; min-width:0; align-items:start; }
   .summary > :global(*) { min-width:0; }
   .today-panel { background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius); overflow:hidden; }
   .admin-dashboard-top {
     position:relative; isolation:isolate; display:flex; align-items:center;
     justify-content:space-between; gap:8px; overflow:hidden;
-    padding:clamp(14px,1.35vw,22px); min-height:108px;
+    padding:clamp(12px,1.2vw,18px); min-height:88px;
     background:linear-gradient(108deg,var(--admin-surface) 30%,var(--admin-tint));
   }
   .pitch { position:absolute; z-index:-1; right:-8%; width:90%; height:130%; pointer-events:none; color:var(--admin-gold); opacity:.52; mask-image:linear-gradient(to right,transparent 12%,black 68%); }
-  .admin-dashboard-top h1 { margin:0; font:700 clamp(1.45rem,2.4vw,2rem)/1.2 var(--admin-display); letter-spacing:-.02em; }
-  time span { display:block; margin-bottom:6px; font:600 .875rem/1.35 var(--admin-type); color:var(--admin-gold); letter-spacing:0; }
+  .admin-dashboard-top h1 { margin:0; font:700 var(--admin-title-size)/1.2 var(--admin-display); letter-spacing:-.02em; }
+  time span { display:block; margin-bottom:4px; font:600 .875rem/1.35 var(--admin-type); color:var(--admin-gold); letter-spacing:0; }
   time span::first-letter { text-transform:uppercase; }
   .admin-dashboard-top button { display:inline-grid; place-items:center; min-width:44px; padding:0; border-color:var(--admin-line); }
   @media(min-width:800px) {
-    .paired { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto 1fr; gap:16px 20px; }
+    .paired { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto 1fr; gap:12px 16px; }
     .agenda { grid-area:1/2/3/3; }
-    .paired .admin-dashboard-top { min-height:120px; }
+    .paired .admin-dashboard-top { min-height:100px; }
     .summary:not(.paired) .pitch { width:60%; right:4%; }
   }
   .admin-dashboard-metrics { display:grid; min-width:0; gap:14px; }

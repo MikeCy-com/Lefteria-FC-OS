@@ -300,8 +300,8 @@
 
 <style>
   .admin-news{width:100%;max-width:none;min-width:0}
-  .admin-news-heading{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:20px}
-  .admin-news-heading h1{margin:0 0 12px}
+  .admin-news-heading{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+  .admin-news-heading h1{margin:0 0 5px}
   .admin-news-heading .admin-muted{max-width:67ch;margin:0;font-size:.875rem}
   .admin-news-public{min-height:44px;display:inline-flex;align-items:center;gap:9px}
   .admin-news .admin-panel{margin:0 0 14px}
@@ -327,8 +327,6 @@
   .admin-news-article time{font-size:11px;color:var(--admin-muted)}
   .admin-news-article-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:10px}
   @media(max-width:720px){
-    .admin-news-heading{gap:10px;margin-bottom:12px}
-    .admin-news-heading h1{margin-bottom:5px}
     .admin-news .admin-workspace-tabs a{padding:7px 5px}
   }
   .admin-news-state{padding:23px;color:var(--admin-muted)}

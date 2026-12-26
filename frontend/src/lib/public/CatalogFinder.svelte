@@ -75,9 +75,9 @@
   .catalog-finder {max-width:80rem;margin:16px auto 10px;color:var(--lf-color-text)}
   .tools,.summary,label,button {display:flex;align-items:center;gap:10px}
   .tools {flex-wrap:wrap}
-  label,select {min-width:0;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);padding-inline:14px}
+  label,select {min-width:0;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);padding-inline:10px}
   label {flex:1 1 270px;color:var(--lf-color-accent)}
-  input,select,button {font:inherit;font-size:16px;color:var(--lf-color-text);min-height:46px}
+  input,select,button {font:inherit;font-size:16px;color:var(--lf-color-text);min-height:44px}
   label input {min-width:0;flex:1;border:0;background:transparent;padding:0;outline:none}
   label:focus-within {border-color:var(--lf-color-accent)}
   label input:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:-2px}

@@ -90,13 +90,13 @@
 
 <style>
   .inbox { container-type:inline-size; min-width:0; }
-  .inbox h2 { margin:0 0 10px; font:700 1.4rem/1.2 var(--admin-display); }
+  .inbox h2 { margin:0 0 8px; font:700 var(--club-section-size)/1.2 var(--admin-display); }
   .sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .admin-stat-tile:first-child:nth-last-child(odd) { grid-column:1/-1; }
   .inbox .failure { color:var(--admin-warning-ink); }
   @container(max-width:400px) {
     .sources { gap:8px; }
-    .inbox .admin-stat-tile { padding:10px; font-size:.9375rem; }
+    .inbox .admin-stat-tile { padding:9px; font-size:.875rem; }
     .inbox .admin-stat-value { gap:7px; }
   }
   @container(max-width:17rem) { .sources { grid-template-columns:1fr; } }

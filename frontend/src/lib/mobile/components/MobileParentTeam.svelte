@@ -105,7 +105,7 @@
   .team-jumps button:last-child{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
   .panel {scroll-margin-top:94px}
   .panel:focus,.team-jumps button:focus-visible {outline:2px solid var(--lf-accent);outline-offset:3px}
-  .panel h2::before{content:'';display:inline-block;width:5px;height:14px;background:var(--lf-accent);transform:skewX(-19deg);margin-right:9px}
+  .panel h2::before{content:'';display:inline-block;width:var(--lf-title-mark);height:.95em;margin-inline-end:8px;vertical-align:middle;background:var(--lf-accent)}
   .team-banner p{margin-top:4px;color:#eee;font-size:16px}
   .team-banner::before{content:'';position:absolute;inset:0 10% 0 auto;width:12%;border-left:3px solid #ffc14666;background:#ffc14629;transform:skewX(-22deg);z-index:-1}
   .member-panel{justify-items:center;max-width:680px;width:100%;margin-inline:auto}

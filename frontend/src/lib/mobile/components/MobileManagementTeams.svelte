@@ -38,7 +38,7 @@
   {:else if !rooms}<p role="status">Φόρτωση ομάδων…</p>
   {:else}
     {#if rooms.length>1}
-      <label class="team-search"><MobileIcon name="search" size={18}/>
+      <label class="team-search app-search-frame"><MobileIcon name="search" size={18}/>
         <input type="search" aria-label="Αναζήτηση ομάδας ή τμήματος" placeholder="Ομάδα ή τμήμα" bind:value={query}
           data-testid="management-room-search" autocomplete="off" maxlength="100"/>
       </label>
@@ -64,8 +64,8 @@
   {/if}
 </section>
 <style>
-  .team-search {display:flex;align-items:center;gap:12px;padding:0 14px;min-height:48px;color:var(--lf-accent);background:var(--lf-surface);border:1px solid var(--lf-line)}
-  .team-search:focus-within {outline:2px solid var(--lf-accent)}
+  .team-search {color:var(--lf-accent)}
+
   .team-search input {width:100%;min-width:0;background:transparent;color:var(--lf-text);font-size:16px;border:0;outline:none;min-height:44px}
   .results {margin:0;color:var(--lf-muted)}
   .team-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}

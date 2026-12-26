@@ -24,7 +24,6 @@
     <div class="media-admin" data-testid="admin-media-library">
       <header class="media-head admin-workspace-intro">
         <h1 class="admin-repeat-title">Βιβλιοθήκη εικόνων</h1>
-        <p class="admin-muted">Αντιγράψτε τον σύνδεσμο δημοσιευμένης εικόνας για τον σχεδιαστή ιστοσελίδας.</p>
       </header>
       {#if permitted.length&&organization}
         <section class="media-owner">
@@ -48,9 +47,8 @@
 <style>
 .media-admin{color:var(--admin-text);min-width:0}
 .media-head h1{margin:6px 0}
-.media-head .admin-muted{margin:0;font-size:.925rem}
 .media-owner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .media-owner label{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px;flex:1;min-width:min(100%,14rem);max-width:24rem}
-.media-admin .media-library{padding:clamp(12px,2vw,20px);margin:0;min-width:0}
+.media-admin .media-library{padding:12px;margin:0;min-width:0}
 .media-admin select:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
 </style>

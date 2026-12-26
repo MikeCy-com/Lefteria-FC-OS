@@ -80,7 +80,7 @@
     align-self:start;position:sticky;top:calc(var(--admin-header-height) + 16px);scroll-margin-top:calc(var(--admin-header-height) + 16px);
     padding:18px;border:1px solid var(--admin-line);border-top:3px solid var(--admin-gold);background:var(--admin-canvas)
   }
-  .guide :global(.setup-current h3){font-size:1.375rem;margin:10px 0}
+  .guide :global(.setup-current h3){margin:6px 0}
   .guide :global(.setup-current p){font-size:.9375rem}
   .guide :global(.setup-current .setup-count){color:var(--admin-accent);font-size:.8125rem;font-weight:700}
   .guide :global(.setup-actions button){flex-grow:1}

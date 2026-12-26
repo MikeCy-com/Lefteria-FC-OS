@@ -491,7 +491,7 @@
   .admin-provision-follow-up{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;margin:5px 0 14px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);font-weight:800;text-decoration:none}
   .admin-provision-follow-up:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .access-directory{width:100%;max-width:none;min-width:0;margin:0}
-  .access-directory h1{margin:8px 0 13px}
+  .access-directory h1{margin:0 0 6px}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
   .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:var(--admin-soft);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
   .access-list{list-style:none;margin:0;padding:0}
@@ -528,7 +528,7 @@
   .access-create-form>h3{grid-column:1/-1;margin:0;padding-top:16px;border-top:1px solid var(--admin-line);font-size:1rem}
   .access-create-form>label small{color:var(--admin-muted);font-weight:400;font-size:.8125rem;line-height:1.45}
   .access-create-panel .access-create-form>label :is(input,select){min-width:0;font-size:1rem}
-  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;max-width:none;min-width:0;margin-top:20px}
+  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:none;min-width:0;margin-top:12px}
   .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:var(--admin-text);font-size:13px;font-weight:700}
   .access-create-form :is(input,select){min-height:46px;width:100%;background:var(--admin-surface);color:var(--admin-text);
     border:1px solid var(--admin-accent-border);border-radius:4px;padding:9px 12px;font:inherit}

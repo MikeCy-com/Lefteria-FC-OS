@@ -262,7 +262,6 @@
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
       <header class="sponsorship-header admin-workspace-intro">
         <h1 class="admin-repeat-title">Χορηγοί & συνεργάτες</h1>
-        <p class="admin-muted">Οι νέες συνεργασίες παραμένουν ιδιωτικές μέχρι να εγκριθεί η δημοσίευσή τους.</p>
         {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>
       {#if allowed.length&&organization}
@@ -442,14 +441,13 @@
 .sponsorship-admin{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:var(--admin-text);min-width:0}
 .sponsorship-admin .sponsorship-header{margin:0}
 .sponsorship-header h1{margin:6px 0}
-.sponsorship-header .admin-muted{max-width:75ch;margin:0;font-size:.925rem}
 .sponsorship-target,.sponsorship-results{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sponsorship-target label{width:min(100%,22rem);grid-template-columns:max-content minmax(0,1fr);align-items:center}
 .sponsorship-results{color:var(--admin-gold);font-size:.875rem}
 .sponsorship-admin .sponsorship-editor{scroll-margin-block-start:calc(var(--admin-header-height) + 12px)}
 .sponsorship-grid{display:grid;grid-template-columns:minmax(230px,310px) minmax(0,1fr);align-items:start;gap:18px}
 .sponsorship-list{display:grid;gap:12px;padding:17px;min-width:0}
-.sponsorship-list h2{font-size:21px;margin:0}
+.sponsorship-list h2{margin:0}
 .sponsorship-new{width:100%;text-align:center;min-height:44px}
 .sponsorship-create{display:grid;gap:12px;padding:15px;border:1px solid var(--admin-accent-border);border-radius:7px;background:var(--admin-soft)}
 .sponsorship-create h3{font-size:16px;margin:0;color:var(--admin-accent)}
@@ -467,9 +465,9 @@
 .sponsorship-records strong{font-size:15px;overflow-wrap:anywhere}
 .sponsorship-records small{font-size:12px;color:var(--admin-muted)}
 .sponsorship-workspace{min-width:0;display:grid;gap:17px}
-.sponsorship-editor,.sponsorship-preview,.sponsorship-intro{padding:clamp(16px,2vw,24px);min-width:0}
+.sponsorship-editor,.sponsorship-preview,.sponsorship-intro{padding:12px;min-width:0}
 .sponsorship-editor-head{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap;margin-bottom:17px}
-.sponsorship-editor-head h2,.sponsorship-intro h2{font-size:23px;margin:0 0 5px}
+.sponsorship-editor-head h2,.sponsorship-intro h2{margin:0 0 5px}
 .sponsorship-editor form{display:grid;gap:15px}
 .sponsorship-actions{display:flex;gap:10px;flex-wrap:wrap}
 .sponsorship-actions :is(button),.sponsorship-editor .admin-secondary{min-height:44px}

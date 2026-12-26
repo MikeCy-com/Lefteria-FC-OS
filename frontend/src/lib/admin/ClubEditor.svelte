@@ -203,7 +203,7 @@
   .club-wide{grid-column:1/-1}
   .section-heading{border-bottom:1px solid var(--admin-line);padding-block-end:12px}
   .section-heading h2{display:flex;gap:10px;align-items:center}
-  .section-heading h2::before{content:'';flex:none;width:12px;height:18px;background:var(--admin-stripes);transform:skewX(-19deg)}
+  .section-heading h2::before{content:'';flex:none;width:var(--club-title-mark);height:1em;background:var(--admin-gold)}
   .section-heading a{display:none;min-width:44px;justify-content:center;border:1px solid var(--admin-line);font-size:20px}
   .club-save-actions{position:sticky;bottom:0;z-index:2;gap:8px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--admin-canvas);border-top:1px solid var(--admin-accent-border)}
   .club-dirty{margin-right:auto;display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--admin-muted)}

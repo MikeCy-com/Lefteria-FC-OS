@@ -678,7 +678,7 @@
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }
   }
-  .calendar-page:not(.match-list) .month-heading h2{font-size:18px}
+  .calendar-page:not(.match-list) .month-heading h2{font-size:var(--lf-workspace-section)}
   .calendar-page:not(.match-list) .month-heading button{padding-inline:4px}
   .calendar-page:not(.match-list) .month-arrow{color:var(--lf-accent)}
   .calendar-page:not(.match-list) .month-toggle{font-size:14px}

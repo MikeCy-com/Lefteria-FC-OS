@@ -76,9 +76,7 @@
     <section class="training-card school-entry app-surface" data-testid="training-hub-entry">
       <span class="entry-icon" aria-hidden="true"><MobileIcon name="book" size={28}/></span>
       <div>
-        <p class="eyebrow">TRAINING HUB</p>
         <h2>Η ποδοσφαιρική σου σχολή</h2>
-        <p>{enrollment.status==='enrolled'?'Το επόμενο μάθημα. Η επόμενη καλή απόφαση.':'Ξεκίνα τη δική σου διαδρομή μάθησης.'}</p>
         <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
       </div>
     </section>
@@ -88,7 +86,6 @@
     {#if !playing}
       <header class="school-heading" data-testid="training-school-welcome">
         <div class="school-heading-copy">
-          <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · TRAINING HUB</p>
           <h1>{learnerName.trim()?'Πάμε, '+learnerName.trim()+'!':'Η σχολή σου'}</h1>
           <p>Μαθήματα και ασκήσεις στο γήπεδο</p>
         </div>
@@ -208,18 +205,18 @@
 <style>
   .training-main{width:100%;gap:18px}
   .training-main.playing{gap:0}
-  .school-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:24px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:linear-gradient(112deg,var(--lf-elevated),var(--lf-surface) 66%);position:relative;overflow:hidden}
-  .school-heading::after{position:absolute;inset:0 -40% 0 auto;width:70%;border-inline-start:1px solid var(--lf-brand-edge);background:color-mix(in srgb,var(--lf-accent) 4%,transparent);transform:skewX(-25deg);content:'';pointer-events:none}
-  .school-heading-copy{position:relative;z-index:1;min-width:0}.school-heading h1{font-size:var(--lf-workspace-title);line-height:1.04;margin:7px 0 10px;overflow-wrap:anywhere;letter-spacing:-.02em}
+  .school-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:14px;border:1px solid var(--lf-line);border-inline-start:var(--lf-title-mark) solid var(--lf-accent);border-radius:var(--lf-radius);background:linear-gradient(112deg,var(--lf-elevated),var(--lf-surface) 66%);position:relative;overflow:hidden}
+
+  .school-heading-copy{position:relative;z-index:1;min-width:0}.school-heading h1{font-size:var(--lf-workspace-title);line-height:1.04;margin:0 0 6px;overflow-wrap:anywhere;letter-spacing:-.02em}
   .school-heading-copy>p:last-child{margin:0;color:var(--lf-muted)}
   .eyebrow{font-size:10px;font-weight:700;letter-spacing:.11em;line-height:1.4;color:var(--lf-accent);margin:0}
   .school-identity{position:relative;z-index:1;flex-shrink:0;display:grid;justify-items:center;gap:8px}.school-identity img{width:48px;height:60px;object-fit:contain}.age-band{font:700 13px/1.2 var(--lf-body);background:var(--lf-accent);color:var(--lf-on-accent);padding:4px 10px;border-radius:20px}
   .school-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius)}
   .school-nav button{display:flex;justify-content:center;align-items:center;gap:8px;min-width:0;min-height:48px;border-color:transparent;background:transparent;color:var(--lf-muted);font-size:13px;font-weight:600;padding:10px 6px;border-radius:4px}
   .school-nav button.active{background:var(--lf-accent);color:var(--lf-on-accent)}.school-nav button:not(.active):hover{color:var(--lf-text);background:var(--lf-elevated)}
-  .training-card{color:var(--lf-text)}.school-entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;margin-block:14px;border-inline-start:3px solid var(--lf-accent)}.school-entry h2{margin:5px 0 8px;font-size:26px}.school-entry p:not(.eyebrow){margin:0 0 14px}
+  .training-card{color:var(--lf-text)}.school-entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin-block:10px;border-inline-start:var(--lf-title-mark) solid var(--lf-accent)}.school-entry h2{margin:0 0 8px;font-size:var(--lf-workspace-section)}
   .entry-icon,.state-icon{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;background:var(--lf-accent-wash);color:var(--lf-accent);border:1px solid var(--lf-brand-edge);border-radius:12px;flex-shrink:0}
-  .school-state{padding:28px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface)}.school-state h2{font-size:28px;margin:16px 0 10px}.school-state>p{max-width:62ch}.school-state.onboarding{border-color:var(--lf-brand-edge);background:linear-gradient(120deg,var(--lf-elevated),var(--lf-surface))}.onboarding .eyebrow{margin-top:20px}
+  .school-state{padding:16px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface)}.school-state h2{font-size:var(--lf-workspace-section);margin:10px 0 8px}.school-state>p{max-width:62ch}.school-state.onboarding{border-color:var(--lf-brand-edge);background:linear-gradient(120deg,var(--lf-elevated),var(--lf-surface))}.onboarding .eyebrow{margin-top:20px}
   .loading-lines{display:grid;gap:10px;margin-top:20px}.loading-lines span{display:block;width:85%;height:12px;border-radius:4px;background:var(--lf-elevated)}.loading-lines span:last-child{width:60%}
   h2{font-size:23px;margin:0}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   button{display:inline-flex;justify-content:center;align-items:center;gap:9px;font:inherit;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-elevated);color:var(--lf-text);cursor:pointer}
@@ -233,5 +230,5 @@
   .classification-note{margin:0;border-inline-start:3px solid var(--lf-accent);padding:10px 14px;background:var(--lf-surface)}
   .training-footer{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--lf-line)}
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.school-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.school-nav{max-width:600px}}
-  @media(max-width:767px){.training-main{gap:14px}.school-heading{padding:18px;gap:14px}.school-heading h1{font-size:var(--lf-workspace-title)}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:22px}.eyebrow{font-size:9px}.school-entry{gap:12px}.school-entry h2{font-size:var(--lf-workspace-section)}.entry-icon{width:44px;height:44px}}
+  @media(max-width:767px){.training-main{gap:10px}.school-heading{padding:10px;gap:10px}.school-heading h1{font-size:var(--lf-workspace-title)}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:12px}.eyebrow{font-size:9px}.entry-icon{width:44px;height:44px}}
 </style>

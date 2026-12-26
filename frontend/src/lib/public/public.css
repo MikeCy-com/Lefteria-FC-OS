@@ -851,9 +851,9 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 .public-site {
   --public-content-width: 1400px;
   --public-page-gutter: 24px;
-  --public-title-size: clamp(2rem, 2.65vw, 2.5rem);
-  --public-title-line-height: 1.02;
-  --public-section-title-size: 18px;
+  --public-title-size: var(--club-title-size);
+  --public-title-line-height: var(--club-heading-line);
+  --public-section-title-size: var(--club-section-size);
   --public-hero-title-size: var(--public-title-size);
   --public-page-inset: max(var(--public-page-gutter), calc((100% - var(--public-content-width)) / 2));
 }
@@ -897,8 +897,6 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 @media (max-width: 767px) {
   .public-site {
     --public-page-gutter: 16px;
-    --public-title-size: 1.75rem;
-    --public-section-title-size: 16px;
     --public-hero-title-size: var(--public-title-size);
   }
   .public-site .public-page-heading { min-height: 0; padding-block: 35px 20px; }
@@ -1028,11 +1026,6 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 .public-site .public-section-heading h2,
 .public-site .section-heading h2 {
   display:flex;align-items:center;gap:12px;font-size:clamp(22px,2vw,30px);
-}
-.public-site .public-section-heading h2::before,
-.public-site .section-heading h2::before {
-  content:"";width:8px;align-self:stretch;min-height:23px;
-  flex-shrink:0;background:var(--public-gold);transform:skew(-20deg);
 }
 .public-site .public-hero-fixture {
   border-color:var(--lf-color-border,#8b826e);

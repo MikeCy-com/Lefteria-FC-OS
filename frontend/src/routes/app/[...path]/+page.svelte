@@ -833,7 +833,7 @@
           <div class="directory-toolbar">
             <label class="directory-search">
               <span class="directory-search-label">Αναζήτηση ενότητας</span>
-              <span class="directory-search-field">
+              <span class="directory-search-field app-search-frame">
                 <MobileIcon name="search" size={21}/>
                 <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
                   placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
@@ -998,11 +998,9 @@
   .directory-toolbar { display:flex; align-items:center; gap:10px; }
   .directory-search { display:grid; flex:1; min-width:0; max-width:560px; gap:8px; }
   .directory-search-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  .directory-search-field { display:flex; align-items:center; gap:10px; min-height:46px; padding-left:12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
-  .directory-search-field:focus-within { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); }
-  .directory-search-field > :global(svg) { flex:none; color:var(--lf-accent); }
-  .directory-search-field input { width:100%; min-width:0; min-height:44px; border:0; padding:8px 12px 8px 0; border-radius:0; background:transparent; color:var(--lf-text); font:400 16px/1.4 var(--lf-body); }
-  .directory-search-field input:focus-visible { outline:none; }
+  .directory-search-field { padding-inline-end:0; }
+  .directory-search-field > :global(svg) { color:var(--lf-accent); }
+  .directory-search-field input { border:0; padding:0 6px 0 0; border-radius:0; background:transparent; color:var(--lf-text); font:400 16px/1.4 var(--lf-body); }
   .directory-search-field input::-webkit-search-cancel-button { display:none; }
   .directory-search-field input::placeholder { color:var(--lf-muted); }
   .directory-search-field .directory-clear { display:grid; place-items:center; flex:none; min-width:44px; min-height:44px; margin-right:4px; padding:0; border:0; background:transparent; color:var(--lf-muted); }
@@ -1016,7 +1014,7 @@
   .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-surface); }
   .directory-icon { display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); color:var(--lf-accent); }
   .directory-entry-copy { display:grid; min-width:0; gap:4px; }
-  .directory-entry-copy strong { font:700 18px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .directory-entry-copy strong { font:700 var(--club-subheading-size, 1rem)/1.2 var(--lf-heading); overflow-wrap:anywhere; }
   .directory-entry-copy small { color:var(--lf-muted); font:400 12px/1.45 var(--lf-body); }
   .directory-entry > :global(svg) { color:var(--lf-muted); }
   .directory-entry:hover:not(:disabled) > :global(svg) { color:var(--lf-accent); }
@@ -1056,10 +1054,10 @@
     .directory-search { max-width:none; }
     .more-links { grid-template-columns:minmax(0,1fr); gap:12px; }
     .directory-group > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; border:0; }
-    .directory-group .directory-entry { display:flex; flex-direction:column; justify-content:center; gap:8px; min-height:90px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); text-align:center; }
+    .directory-group .directory-entry { display:flex; flex-direction:column; justify-content:center; gap:6px; min-height:82px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); text-align:center; }
     .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-elevated); border-color:var(--lf-brand-edge); }
     .directory-entry > :global(svg) { display:none; }
-    .directory-icon { width:32px; height:32px; border:none; background:var(--lf-accent-wash); }
+    .directory-icon { width:28px; height:28px; border:none; background:var(--lf-accent-wash); }
     .directory-entry-copy strong { font-size:15px; text-wrap:balance; }
     .directory-entry-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .directory-empty { padding:16px; }

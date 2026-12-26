@@ -378,7 +378,7 @@
   .schedule-month { color:var(--lf-muted); font-size:12px; text-align:end; }
   .parent-section h2 { margin:0 0 8px; font:700 var(--lf-workspace-section)/1.3 var(--lf-heading); }
   .parent-section-heading h2 { display:flex; align-items:center; gap:9px; margin:0; line-height:1.4; }
-  .parent-section-heading h2::before { content:''; flex:none; width:4px; height:.86em; transform:skewX(-18deg); margin:0 6px 0 3px; background:var(--lf-accent); box-shadow:6px 0 var(--lf-brand-edge); }
+  .parent-section-heading h2::before { content:''; flex:none; width:var(--lf-title-mark); height:.95em; background:var(--lf-accent); }
   .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
   .parent-section:has(.parent-child-list) { margin-bottom:6px; }
   .parent-section-heading button, .parent-error button, .parent-select-schedule, .parent-home-rsvp-actions button, .parent-response-buttons button {

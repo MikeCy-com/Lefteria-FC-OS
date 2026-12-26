@@ -161,7 +161,6 @@
   .moderation .review-grid article.admin-panel{margin:0;display:flex;flex-direction:column;align-items:start;gap:12px;min-width:0}
   .review-title{width:100%;justify-content:space-between}
   .review-title span{font-size:.8125rem;background:var(--admin-tint);color:var(--admin-accent);padding:4px 8px}
-  .review-title h2{font-size:1.375rem}
   article :is(h2,p){margin:0}
   .reference,small{font:400 .8125rem/1.5 var(--admin-display);color:var(--admin-muted)}
   article label{display:flex;align-items:center;gap:10px;padding-block:12px;min-height:44px;border-top:1px solid var(--admin-line);width:100%;margin-top:auto}

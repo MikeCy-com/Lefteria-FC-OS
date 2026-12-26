@@ -681,7 +681,6 @@
         {#if assignments.length>1&&!organization}
           <section class="admin-panel" aria-labelledby="combined-football-heading" data-testid="admin-combined-football">
             <h2 id="combined-football-heading">Πρώτη ομάδα & Ακαδημία</h2>
-            <p class="admin-muted">Όλες οι εξουσιοδοτημένες ομάδες σε μία οθόνη. Επιλέξτε τμήμα για τη διαχείρισή του.</p>
             <div class="admin-combined-grid">
               {#each combinedDirectories as item (item.owner)}
                 <section class="admin-combined-owner" aria-label={item.name}>
@@ -1155,7 +1154,6 @@
     background:var(--admin-surface);color:var(--admin-muted);border-radius:7px;font:700 13px/1.3 'Fira Sans',sans-serif}
   .admin-directory-switch button[aria-pressed='true']{color:var(--admin-accent);background:var(--admin-tint);border-color:var(--admin-accent-border)}
 
-  .admin-audiences h1{font-size:clamp(23px,2.1vw,30px);line-height:1.2}
   .admin-directory-metrics{margin-block:12px 16px}
   .admin-audience-search{display:grid;gap:7px;max-width:440px;margin:0 0 8px;
     font-size:12px;color:var(--admin-muted)}
@@ -1177,7 +1175,7 @@
     .admin-group-hierarchy-filters:has(option:checked:not([value=""])) {grid-template-columns:minmax(0,1fr)}
   }
   .admin-group-hierarchy-filters a{font-size:12px;color:var(--admin-accent,var(--admin-accent));
-    min-height:43px;display:flex;align-items:center;text-decoration:underline}
+    min-height:44px;display:flex;align-items:center;text-decoration:underline}
   .admin-audiences-list li.admin-group-location-heading{grid-column:1/-1;display:flex!important;
     flex-wrap:wrap;align-items:center;min-height:0;border:0!important;
     border-bottom:1px solid var(--admin-accent,var(--admin-accent-border))!important;
@@ -1197,7 +1195,7 @@
   .admin-audiences-list .admin-audiences-count{align-items:center;align-self:end}
   .admin-audiences-list .admin-audiences-count strong{font-size:21px}
   .admin-focused-group-header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
-  .admin-focused-group-header .admin-secondary{min-height:40px}
+  .admin-focused-group-header .admin-secondary{min-height:44px}
   @media(max-width:1020px){.admin-audiences-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:700px){.admin-audiences-list{grid-template-columns:1fr}}
 
@@ -1218,7 +1216,7 @@
     padding:14px;border:1px solid var(--admin-line);border-radius:10px;background:var(--admin-surface)}
   .admin-academy-placement label,.admin-inline-location label{display:grid;gap:6px;font-size:12px;color:var(--admin-muted)}
   .admin-academy-placement select,.admin-inline-location input{width:100%;min-width:0}
-  .admin-add-city-link{align-self:end;min-height:41px;color:var(--admin-accent,var(--admin-accent));
+  .admin-add-city-link{align-self:end;min-height:44px;color:var(--admin-accent,var(--admin-accent));
     font-size:12px;display:inline-flex;align-items:center;text-decoration:underline}
   .admin-location-toggle{grid-column:1/-1;justify-self:start}
   .admin-location-note{grid-column:1/-1;margin:0}
@@ -1247,8 +1245,7 @@
   .admin-audience-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;color:var(--admin-accent);border:1px solid var(--admin-line);border-radius:7px;font-size:14px}
   .admin-audience-actions a:hover{background:color-mix(in srgb, var(--admin-accent) 13%, transparent);border-color:var(--admin-accent-border)}
   .admin-audience-actions a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .admin-group-workspace{margin-top:22px;padding:18px;border:1px solid var(--admin-accent-border);background:linear-gradient(130deg,var(--admin-soft),var(--admin-surface));scroll-margin-top:100px}
-  .admin-group-workspace header h3{font:italic 900 clamp(26px,2.4vw,39px)/1 'Fira Sans Extra Condensed',sans-serif;margin:0 0 9px;color:var(--admin-text)}
+  .admin-group-workspace{margin-top:12px;padding:12px;border:1px solid var(--admin-accent-border);background:linear-gradient(130deg,var(--admin-soft),var(--admin-surface));scroll-margin-top:100px}
   .admin-group-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:19px 0}
   .admin-group-tools>a{display:flex;align-items:center;min-height:48px;padding:12px 15px;
     color:var(--admin-accent);background:var(--admin-soft);border:1px solid var(--admin-accent-border);text-decoration:none;
@@ -1256,8 +1253,8 @@
   .admin-group-tools>a:hover{border-color:var(--admin-accent-border);background:var(--admin-tint)}
   .admin-group-tools>a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   @media(max-width:700px){.admin-group-tools{grid-template-columns:1fr}}
-  .admin-group-create-next{padding:20px;border:1px solid var(--admin-accent-border)}
-  .admin-group-create-next h2{font-size:25px;margin:4px 0 10px}
+  .admin-group-create-next{padding:12px;border:1px solid var(--admin-accent-border)}
+  .admin-group-create-next h2{margin:4px 0 8px}
   .admin-group-create-next p{max-width:75ch;line-height:1.6}
   .admin-group-next-link{display:inline-flex;margin-top:12px;align-items:center;min-height:44px;
     padding:11px 16px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);

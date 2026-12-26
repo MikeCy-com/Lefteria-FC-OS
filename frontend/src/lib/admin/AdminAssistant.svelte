@@ -150,14 +150,14 @@
 </section>
 
 <style>
-  .assistant { min-width:0; display:grid; border-top:1px solid var(--admin-line); padding:0 clamp(12px,1.35vw,22px) 12px; }
+  .assistant { min-width:0; display:grid; border-top:1px solid var(--admin-line); padding:0 clamp(12px,1.2vw,18px) 9px; }
   header,h2,.examples,a,form { display:flex; align-items:center; gap:7px; }
   h2 { flex:1; margin:0; font:650 1rem/1.3 var(--admin-type); }
   h2 svg { color:var(--admin-gold); flex:none; }
   .assistant button { display:inline-grid; place-items:center; background:none; padding:0 6px; border:0; color:var(--admin-muted); font:550 .8125rem/1.2 var(--admin-type); }
   .assistant button:hover:not(:disabled) { color:var(--admin-gold); }
   .info { width:44px; margin-right:-10px; }
-  form { background:var(--admin-ink); border:1px solid var(--admin-border); border-radius:var(--admin-radius); gap:0; padding:3px; }
+  form { background:var(--admin-ink); border:1px solid var(--admin-border); border-radius:var(--admin-radius); gap:0; padding:2px; margin-block-start:5px; }
   form:focus-within { border-color:var(--admin-gold); }
   .assistant form input { flex:1; min-width:0; font-size:1rem; border:0; background:none; outline:0; padding:8px; }
   .assistant .send { background:var(--admin-gold); color:var(--admin-ink); width:44px; flex:none; border-radius:6px; }

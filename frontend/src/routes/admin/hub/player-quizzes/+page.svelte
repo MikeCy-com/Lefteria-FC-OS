@@ -411,12 +411,12 @@
 
 <style>
   .editor{min-width:0;overflow-wrap:anywhere}
-  h2{font-size:21px;margin:0 0 12px;scroll-margin-top:100px}
+  h2{margin:0 0 8px;scroll-margin-top:100px}
   .panel p,.toolbar,.row{color:var(--admin-muted);font-size:14px;line-height:1.55}
   a{color:var(--admin-accent)}
   .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
   .toolbar{justify-content:space-between}
-  .panel,.row,fieldset{min-width:0;border:1px solid var(--admin-line);padding:clamp(12px,2vw,22px);background:var(--admin-soft)}
+  .panel,.row,fieldset{min-width:0;border:1px solid var(--admin-line);padding:12px;background:var(--admin-soft)}
   .panel,fieldset{margin:14px 0}
   .filters,.fields,.answers,.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .fields{grid-template-columns:repeat(3,minmax(0,1fr))}

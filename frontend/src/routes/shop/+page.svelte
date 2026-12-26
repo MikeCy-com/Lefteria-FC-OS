@@ -321,7 +321,7 @@
   .store-filters .store-search { flex:2 1 14rem; }
   .product-search {background:var(--store-surface);border:1px solid var(--store-line);min-width:0}
   .product-search summary,.applied,.applied ul,.applied a {display:flex;align-items:center;gap:10px}
-  .product-search summary {min-height:50px;padding:12px 16px;cursor:pointer;font-weight:700;list-style:none}
+  .product-search summary {min-height:44px;padding:8px 12px;cursor:pointer;font-weight:700;list-style:none}
   .product-search summary::-webkit-details-marker {display:none}
   .product-search summary :global(svg) {flex:none;color:var(--store-accent)}
   .product-search summary :global(svg:last-child) {margin-inline-start:auto;transform:rotate(90deg)}

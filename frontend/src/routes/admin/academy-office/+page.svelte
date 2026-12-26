@@ -654,12 +654,12 @@
   .academy-registration-filters label{flex:1;min-width:min(100%,210px);font-size:.875rem}
   .academy-registration-filters input,.academy-registration-filters select{min-height:44px;font-size:1rem;font-weight:500}
   .academy-registration-filters button{min-height:44px}
-  .academy-inbox-empty{padding:22px;border:1px dashed var(--admin-border);
+  .academy-inbox-empty{padding:14px;border:1px dashed var(--admin-border);
     text-align:center;color:var(--admin-muted);font-size:.9375rem}
   .academy-registration-card{display:grid;gap:14px}
   .academy-registration-card-heading{display:flex;justify-content:space-between;
     gap:10px;align-items:start;flex-wrap:wrap}
-  .academy-registration-card-heading h3{font-size:22px;margin:0 0 4px}
+  .academy-registration-card-heading h3{margin:0 0 4px}
   .academy-registration-card-heading .admin-eyebrow{margin:0 0 4px}
   .academy-registration-status{font-size:12px;padding:6px 10px;
     border-radius:var(--admin-radius);border:1px solid var(--admin-accent-border);

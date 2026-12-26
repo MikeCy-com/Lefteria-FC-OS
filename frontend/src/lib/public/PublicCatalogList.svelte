@@ -142,15 +142,15 @@
   :global(.public-site[data-experience="club"]) .club-directory .directory-heading {
     display:block;
     max-width:none;
-    margin-bottom:var(--lf-layout-section-gap,24px);
-    padding:clamp(22px,3vw,34px) 0;
+    margin-bottom:var(--lf-layout-section-gap,16px);
+    padding:clamp(14px,2vw,22px) 0;
     border-block-start:3px solid var(--lf-color-accent);
     border-block-end:1px solid var(--lf-color-border);
     background:repeating-linear-gradient(110deg,transparent 0 32px,color-mix(in srgb,var(--lf-color-text) 3%,transparent) 32px 34px);
   }
   .directory-label {display:flex;align-items:center;gap:8px;font:700 14px var(--club-display);letter-spacing:.06em;color:var(--lf-color-accent);margin-bottom:10px}
   .event-options > summary,.directory-reset,.archive-scope,.archive-scope a {display:flex;align-items:center;gap:8px;min-height:44px}
-  .event-options > summary {cursor:pointer;list-style:none;padding:12px 16px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border)}
+  .event-options > summary {cursor:pointer;list-style:none;padding:8px 12px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border)}
   .event-options > summary::-webkit-details-marker {display:none}
   .event-options > summary strong {color:var(--lf-color-accent);margin-right:6px}
   .event-options > summary span {color:var(--lf-color-text);overflow-wrap:anywhere}

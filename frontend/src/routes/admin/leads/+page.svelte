@@ -242,7 +242,7 @@
 
 <style>
   .academy-crm{width:100%;max-width:none;min-width:0}.academy-crm h1{margin:0 0 10px}
-  .academy-crm>.admin-muted{max-width:83ch;margin:0 0 20px}
+  .academy-crm>.admin-muted{max-width:83ch;margin:0 0 10px}
   .crm-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
   .crm-controls label{font-size:13px}.crm-controls select{min-width:min(310px,100%);max-width:100%}
   .crm-summary{margin:14px 0;color:var(--admin-muted)}.crm-summary strong{color:var(--admin-accent);font-size:22px}

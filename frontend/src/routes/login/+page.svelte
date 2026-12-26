@@ -20,7 +20,6 @@
     <section class="club-access-panel" aria-labelledby="app-access-heading">
       <img class="club-access-crest" src={data.branding?.logo_url || '/mobile/club-logo.png'} alt="" width="84" height="84" />
       <h1 id="app-access-heading">Σύνδεση στην εφαρμογή</h1>
-      <p>Δες το πρόγραμμα, τα μηνύματα και τα νέα της ομάδας σου.</p>
       <a class="club-access-action" href="/app/login" data-testid="public-member-login">
         Σύνδεση με κινητό <span aria-hidden="true">→</span>
       </a>
@@ -28,7 +27,7 @@
         Εγγραφή φιλάθλου <span aria-hidden="true">→</span>
       </a>
       <a class="club-access-guest" href="/app">Συνέχεια ως επισκέπτης <span aria-hidden="true">→</span></a>
-      <p class="academy-link">Για εγγραφή αθλητή <a href="/academy/registration">Αίτηση στην Ακαδημία</a></p>
+      <p class="academy-link"><a href="/academy/registration">Εγγραφή αθλητή στην Ακαδημία <span aria-hidden="true">→</span></a></p>
       <details class="access-help">
         <summary>Βοήθεια με τη σύνδεση <PublicIcon name="chevron" size={18}/></summary>
         <p>Χρησιμοποίησε το κινητό που έχεις δηλώσει στον σύλλογο. Αν δεν έφτασε το SMS, έλεγξε τον αριθμό και ζήτησε νέο κωδικό όταν είναι διαθέσιμη η επαναποστολή.</p>
@@ -93,7 +92,7 @@
   .club-access-panel {
     min-width: 0;
     align-self:center;
-    padding:clamp(1.25rem,4vw,3.75rem);
+    padding:clamp(1rem,2.5vw,2rem);
     border-block-start:3px solid var(--lf-color-accent);
   }
   .club-access-crest {
@@ -102,7 +101,7 @@
   }
   .club-access-panel h1 {
     margin: .7rem 0 .55rem;
-    font: 750 clamp(1.625rem, 3.2vw, 2.125rem) / 1.12 var(--club-font-display);
+    font: 750 var(--club-title-size) / var(--club-heading-line) var(--club-font-display);
     overflow-wrap:anywhere;
   }
   .club-access-panel p {
@@ -116,10 +115,10 @@
     justify-content: space-between;
     align-items: center;
     gap: 1rem;
-    min-height: 3.25rem;
-    padding: .8rem 1rem;
+    min-height: 44px;
+    padding: .625rem .875rem;
     max-width:26rem;
-    margin-block:1.55rem .65rem;
+    margin-block:1rem .5rem;
     border-radius: var(--lf-layout-button-radius, .25rem);
     background: var(--public-gold);
     color: var(--lf-color-on-accent, var(--club-ink));
@@ -128,12 +127,12 @@
   }
   .club-access-action:hover { box-shadow: inset 0 0 0 2px currentColor; }
   .club-access-action.secondary { margin-top:0; border:1px solid var(--lf-color-border); background:transparent; color:var(--lf-color-text); }
-  .club-access-panel .academy-link { margin-top:1rem; padding-top:.7rem; border-top:1px solid var(--lf-color-border); font-size:.875rem; }
-  .academy-link a { display:inline-flex; align-items:center; min-height:44px; margin-inline-start:.35rem; color:var(--lf-color-link); }
+  .club-access-panel .academy-link { margin-top:8px; border-top:1px solid var(--lf-color-border); font-size:.9375rem; }
+  .academy-link a { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--lf-color-link); }
   .club-access-guest { display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--lf-color-link);font-weight:700; }
   .access-help summary,.access-help a,.access-links {display:flex;align-items:center;gap:12px}
   .access-help {border-block:1px solid var(--lf-color-border)}
-  .access-help summary {justify-content:space-between;cursor:pointer;min-height:50px;font-weight:700;list-style:none}
+  .access-help summary {justify-content:space-between;cursor:pointer;min-height:44px;font-weight:700;list-style:none}
   .access-help summary::-webkit-details-marker {display:none}
   .access-help[open] summary :global(svg) {transform:rotate(180deg)}
   .access-help a,.access-links a {min-height:44px;color:var(--lf-color-accent);font-size:15px}
@@ -146,7 +145,5 @@
     .club-access .club-access-panel {padding:16px}
     .club-access-crest {width:52px;height:52px}
     .club-access-panel h1 {margin-block:8px}
-    .club-access-action {min-height:48px;margin-block:16px 8px;padding:10px 14px}
-    .club-access-panel .academy-link {margin-top:8px;padding-top:4px}
   }
 </style>

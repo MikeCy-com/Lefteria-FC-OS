@@ -224,7 +224,7 @@
   {/if}
   {#if rooms.length}
     {#if rooms.length>1}
-      <label class="room-search">
+      <label class="room-search app-search-frame">
         <MobileIcon name="search" size={18}/>
         <input type="search" placeholder="Αναζήτηση ομάδας" aria-label="Αναζήτηση ομάδας" maxlength="100"
           autocomplete="off" bind:value={roomQuery} data-testid="chat-room-search"
@@ -323,9 +323,9 @@
   .chat-layout .chat-heading {border-inline-start:3px solid var(--lf-accent);padding:12px;background:var(--lf-surface)}
   .chat-layout .chat-heading h1 {font-size:var(--lf-workspace-title)}
   .directory-actions {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
-  .room-search{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;background:var(--lf-surface);border:1px solid var(--lf-line);color:var(--lf-accent)}
+  .room-search{color:var(--lf-accent)}
   .room-search input{flex:1;min-width:0;height:44px;border:0;outline:none;background:transparent;color:var(--lf-text);font-size:16px}
-  .room-search:focus-within{outline:2px solid var(--lf-accent);outline-offset:2px}
+
   .directory-actions .refresh,.open-inbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lf-accent);font-size:13px;cursor:pointer}
   .open-inbox{width:100%;margin-top:12px;border-top:1px solid var(--lf-line);text-align:start}
   .open-inbox span{flex:1}

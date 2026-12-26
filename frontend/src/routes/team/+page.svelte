@@ -542,10 +542,9 @@
     overflow-wrap:anywhere;
   }
   .team-edition,.team-fast-links,.team-fast-links a {display:flex;align-items:center;flex-wrap:wrap}
-  .team-edition {gap:8px 14px;font:700 15px/1.2 var(--club-display);letter-spacing:.1em;text-transform:uppercase}
+  .team-edition {gap:8px;font:700 15px/1.2 var(--club-display);letter-spacing:.1em;text-transform:uppercase}
   .team-edition::before {
-    content:"";width:22px;height:14px;transform:skewX(-19deg);
-    background:repeating-linear-gradient(90deg,var(--lf-color-accent) 0 5px,transparent 5px 8px);
+    content:"";width:var(--club-title-mark);height:1em;background:var(--lf-color-accent);
   }
   .team-edition p {margin:0}
   .team-fast-links {gap:8px 20px;margin-top:12px}

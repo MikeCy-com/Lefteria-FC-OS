@@ -30,16 +30,15 @@
 .club-story-label {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   font: 700 14px/1.2 var(--club-display);
   letter-spacing: .16em;
 }
 .club-story-label::before {
   content: "";
-  width: 25px;
-  height: 15px;
-  transform: skew(-22deg);
-  background: repeating-linear-gradient(90deg, var(--lf-color-accent) 0 6px, transparent 6px 9px);
+  width: var(--club-title-mark);
+  height: 1em;
+  background: var(--lf-color-accent);
 }
 .club-hero-copy { min-width: 0; max-width: 68%; }
 .public-site[data-experience="club"] .club-hero-copy h1 {

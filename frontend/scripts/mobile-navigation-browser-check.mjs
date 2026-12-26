@@ -451,9 +451,27 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await search.fill('no-such-navigation-section');
       await page.getByTestId('mobile-directory-empty').waitFor();
       assert.equal(await directory.locator('[data-testid^="directory-tab-"]').count(), 0);
+      const clear = directory.getByTestId('mobile-directory-clear');
+      const clearBox = await clear.boundingBox();
+      assert.ok(clearBox && clearBox.width >= 44 && clearBox.height >= 44, 'Directory clear target stays touch sized');
+      const field = await search.evaluate(node => {
+        const frame = getComputedStyle(node.closest('.app-search-frame'), '::before');
+        return {
+          height: node.getBoundingClientRect().height,
+          font: parseFloat(getComputedStyle(node).fontSize),
+          frame: parseFloat(frame.height),
+          outline: parseFloat(frame.outlineWidth)
+        };
+      });
+      assert.ok(field.height >= 44 && field.font >= 16, 'Search remains readable and touch sized');
+      assert.ok(field.frame > 0 && field.frame < field.height && field.outline >= 2, 'The inset frame shows the focused field');
       await search.press('Escape');
       assert.equal(await search.inputValue(), '');
       assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Escape clears search and keeps focus');
+      await search.fill('no-such-navigation-section');
+      await clear.press('Enter');
+      assert.equal(await search.inputValue(), '');
+      assert.ok(await search.evaluate(node => node === document.activeElement), 'Keyboard clear returns focus to search');
       await search.fill('no-such-navigation-section');
       await page.getByTestId('mobile-directory-empty').getByRole('button', { name: 'Όλες οι ενότητες' }).click();
       assert.equal(await search.inputValue(), '');

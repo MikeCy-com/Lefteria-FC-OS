@@ -117,7 +117,7 @@
         {/each}
       </div>
     {/if}
-    <label class="directory-search">
+    <label class="directory-search app-search-frame">
       <MobileIcon name="search" size={16}/>
       <span class="visually-hidden">Αναζήτηση παικτών</span>
       <input type="search" bind:this={searchField} bind:value={search} autocomplete="off" data-testid="coach-player-directory-search" placeholder="Όνομα παίκτη ή οργανισμός" />
@@ -210,11 +210,8 @@
   .scope-options { display:grid;grid-template-columns:.75fr 1.3fr 1fr;gap:4px; }
   .scope-options button { padding:6px 3px; color:var(--lf-text); border-radius:var(--lf-radius); font:600 15px/1.2 var(--lf-heading);overflow-wrap:anywhere; }
   .scope-options button[aria-pressed='true'] { background:var(--lf-accent); border-color:var(--lf-accent); color:var(--lf-on-accent); }
-  .directory-search { position:relative; display:flex; align-items:center; margin:8px 0 11px; }
-  .directory-search::before { position:absolute; inset:0; border:1px solid var(--lf-line); border-radius:4px; background:#111; pointer-events:none; content:''; }
-  .directory-search:focus-within::before { border-color:var(--lf-accent); }
-  .directory-search :global(svg) { position:absolute; inset-inline-start:12px; color:var(--lf-muted); pointer-events:none; }
-  .directory-search input { position:relative; width:100%; padding:8px 12px; padding-inline-start:38px; border:0; background:transparent; color:var(--lf-text); }
+  .directory-search { margin:6px 0 8px; color:var(--lf-muted); }
+  .directory-search input { padding:0; border:0; background:transparent; color:var(--lf-text); }
   .directory-list, .goal-list { list-style:none; margin:0; padding:0; }
   .directory-list { overflow:hidden; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
   .directory-search input {font-size:16px}

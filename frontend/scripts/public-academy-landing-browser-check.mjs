@@ -134,7 +134,8 @@ try{
       await page.evaluate(()=>document.fonts.ready);
       assert.equal(await image.getAttribute('src'),hasPhoto?group.banner_url:referenceHero);
       assert.equal(await image.getAttribute('loading'),'eager');
-      assert.equal(await hero.getByText('Ακαδημία ΛΕΥΤΕΡΙΑ FC',{exact:true}).isVisible(),true);
+      assert.equal(await heading.isVisible(),true);
+      assert.equal(await hero.getByText('Ακαδημία ΛΕΥΤΕΡΙΑ FC',{exact:true}).count(),0);
       assert.match(await heading.textContent(),/^ΛΕΥΤΕΡΙΑ FC\s+Ακαδημία$/);
       const lead=hero.locator('.academy-description');
       if(editorial)assert.equal(await lead.textContent(),editorialText);

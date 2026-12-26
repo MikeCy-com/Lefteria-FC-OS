@@ -161,7 +161,7 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
     assert.equal(computed.h2Size,'33px','Published H2 role applies to the fixture card');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
-    assert.equal(computed.sectionSize,'32px','Section titles share the desktop voting hierarchy');
+    assert.equal(computed.sectionSize,'19px','Section titles share the desktop voting hierarchy');
     assert.match(computed.sectionFamily,/Fira Sans Extra Condensed/);
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
@@ -1454,15 +1454,22 @@ async function checkAdminTitle(title) {
   const metrics = await title.evaluate(async el => {
     await document.fonts.ready;
     const style = getComputedStyle(el);
-    const rect = el.getBoundingClientRect();
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    // At desktop widths a matching authorized location can carry the visible title.
+    // Check that label's text and fit as well as the semantic heading's size.
+    const repeated = el.matches('.admin-workspace[data-admin-location] h1.admin-repeat-title') &&
+      matchMedia('(min-width:1024px)').matches;
+    const displayed = repeated ? document.querySelector('[data-testid="admin-current-location"]') : el;
+    const rect = displayed?.getBoundingClientRect();
     return {
       label:el.textContent, size:parseFloat(style.fontSize), line:parseFloat(style.lineHeight),
-      root:parseFloat(getComputedStyle(document.documentElement).fontSize),
-      fits:rect.left >= -1 && rect.right <= innerWidth+1 &&
-        el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1
+      expected:Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      matches:!repeated || (el.offsetWidth===1 && displayed?.textContent.trim()===el.textContent.trim()),
+      fits:rect && rect.width>1 && rect.height>1 && rect.left >= -1 && rect.right <= innerWidth+1 &&
+        displayed.scrollWidth <= displayed.clientWidth+1 && displayed.scrollHeight <= displayed.clientHeight+1
     };
   });
-  assert.ok(metrics.size >= 1.5*metrics.root && metrics.size <= 1.75*metrics.root &&
+  assert.ok(metrics.matches && Math.abs(metrics.size - metrics.expected)<.1 &&
     metrics.line >= metrics.size*1.15 && metrics.fits, JSON.stringify(metrics));
   return metrics.size;
 }
@@ -2063,7 +2070,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       }
       if(viewport.name==='phone'||viewport.name==='desktop'){
         await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});
-        await page.getByText('Δεν βρέθηκαν ασκήσεις.',{exact:true}).waitFor({state:'visible',timeout:20000});
+        await page.getByTestId('central-academy-drills').getByRole('status')
+          .getByRole('heading',{name:'Δεν υπάρχουν εγκεκριμένες ασκήσεις.',exact:true}).waitFor({state:'visible',timeout:20000});
         await page.getByTestId('admin-new-drill').click();
         await page.getByLabel('Τίτλος',{exact:true}).fill('Synthetic passing diagram');
         await page.getByLabel('Στόχος',{exact:true}).fill('Pass and move');
@@ -2914,7 +2922,8 @@ try {
         return root ? {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
-          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null
+          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
+          poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
         } : null;
       });
       if(publicFont) {
@@ -2923,7 +2932,9 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const expected = Math.min(40, Math.max(28, 20 + .015 * viewport.width));
+          const expected = publicFont.poster
+            ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
+            : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
           if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
             failures.push(route.path+' '+viewport.name+': native page heading '+publicFont.headlineSize+'px, expected '+expected+'px');
         }
@@ -3128,7 +3139,8 @@ try {
         const aboutHeadings=sectionDesign.sections
           .filter(item=>item.selector==='.section-heading' && item.heading)
           .map(item=>parseFloat(item.heading.fontSize));
-        if(aboutHeadings.length!==2 || aboutHeadings.some(size=>size<20||size>34))
+        const sectionSize=Math.min(19,Math.max(17,15.5 + .003 * viewport.width));
+        if(aboutHeadings.length!==2 || aboutHeadings.some(size=>!Number.isFinite(size) || Math.abs(size-sectionSize)>.1))
           failures.push('About '+viewport.name+': section headings differ from the shared Academy hierarchy: '+JSON.stringify(aboutHeadings));
       }
       const screenshot = `${route.name}-${viewport.name}.png`;

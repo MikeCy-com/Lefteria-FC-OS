@@ -145,7 +145,7 @@
 </section>
 
 <style>
-  .calendar { min-width:0; border:1px solid var(--admin-line); background:var(--admin-surface); border-radius:var(--admin-radius); padding:clamp(10px,1.3vw,20px); }
+  .calendar { min-width:0; border:1px solid var(--admin-line); background:var(--admin-surface); border-radius:var(--admin-radius); padding:clamp(10px,1.15vw,16px); }
   header,.steps,.filters,.labels,.labels span,.dots { display:flex; align-items:center; }
   header,.filters,.labels { flex-wrap:wrap; gap:4px 10px; }
   header { justify-content:space-between; }

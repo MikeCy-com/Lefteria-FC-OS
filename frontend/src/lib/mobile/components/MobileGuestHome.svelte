@@ -68,7 +68,6 @@
       <div class="guest-side">
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
           <h2 id="guest-member-heading">Με σύνδεση</h2>
-          <p>Συνδέσου με τον αντίστοιχο ρόλο.</p>
           <ul class="guest-links">
             {#each restrictedTabs as tab (tab)}
               <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>
@@ -94,11 +93,10 @@
 <style>
   .guest-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .guest-heading h2 { margin:0; }
-  .guest-content,.guest-side{display:grid;min-width:0;gap:16px}
+  .guest-content,.guest-side{display:grid;min-width:0;gap:10px}
   .sign-in{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:var(--lf-accent);color:var(--lf-on-accent);padding:8px 14px;text-decoration:none;font-weight:700}
-  .guest-content h2{font-size:clamp(20px,2vw,24px)}
-  .guest-member p{margin:0 0 12px;font-size:14px}
-  .guest-links{display:grid;list-style:none;padding:0;gap:8px;margin:12px 0 0}
+  .guest-content h2{font-size:var(--lf-workspace-section)}
+  .guest-links{display:grid;list-style:none;padding:0;gap:8px;margin:8px 0 0}
   .guest-links a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:50px;height:100%;padding:10px 12px;color:var(--lf-text);font-size:15px;font-weight:600;background:var(--lf-bg);text-decoration:none;border:1px solid var(--lf-line)}
   .guest-links a :global(svg){color:var(--lf-accent)}
   .guest-links a :global(svg:last-child){color:var(--lf-muted)}
@@ -120,7 +118,7 @@
   }
   @media(min-width:380px) and (max-width:729px){
     .guest-public .guest-links{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .guest-public .guest-links a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:8px 4px;min-height:90px;text-align:center;text-wrap:balance;font:600 15px/1.25 var(--lf-heading)}
+    .guest-public .guest-links a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;padding:6px 4px;min-height:82px;text-align:center;text-wrap:balance;font:600 15px/1.25 var(--lf-heading)}
     .guest-public .guest-links a :global(svg:last-child){display:none}
   }
 </style>

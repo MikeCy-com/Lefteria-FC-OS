@@ -149,7 +149,7 @@
 
 <style>
   .staff-workspace{width:100%;max-width:none;min-width:0;margin:0}
-  .staff-workspace h1{margin:8px 0 14px}
+  .staff-workspace h1{margin:0 0 6px}
   .staff-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px;margin-bottom:14px}
   .staff-tools a{gap:12px;text-decoration:none}
   .staff-owner-selector{display:grid;gap:6px;width:min(100%,360px);min-width:0;font-size:14px;color:var(--admin-muted)}

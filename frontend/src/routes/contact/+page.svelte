@@ -31,7 +31,6 @@
   <section class="public-page-heading contact-page-heading" data-testid="contact-page">
     <div class="contact-frame">
       <div class="contact-masthead">
-        <p class="contact-kicker">Επικοινωνήστε μαζί μας</p>
         <h1>Επικοινωνία</h1>
         {#if data.contactLead}<p class="contact-lead">{data.contactLead}</p>{/if}
         <nav class="contact-targets" aria-label="Παραλήπτης μηνύματος">
@@ -125,10 +124,6 @@
   .contact-form-column {scroll-margin-top:calc(var(--public-header,64px) + 18px);min-width:0}
   @media(max-width:500px){
     .contact-targets a {flex:auto;padding-inline:8px;font-size:15px}
-  }
-  .contact-kicker {
-    margin:0 0 6px;color:var(--lf-color-muted);
-    font-weight:700;font-size:14px;letter-spacing:.04em;text-transform:uppercase;
   }
   .contact-masthead h1 { margin:0;text-transform:uppercase; }
   :global(.public-site[data-experience="club"]:not([data-global-design])) .contact-masthead h1 { color:var(--lf-color-accent); }

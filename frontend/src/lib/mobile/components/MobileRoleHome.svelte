@@ -156,11 +156,6 @@
     squad:'users', teams:'users', financials:'wallet', matches:'trophy', news:'grid',
     team:'users', shop:'cart', potm:'trophy'
   } satisfies Record<(typeof ROLE_HOME_SHORTCUTS)[HomeRole][number], MobileIconName>;
-  const shortcutDetails: Partial<Record<HomeRole, Partial<Record<MobileTab, string>>>> = {
-    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Μαθήματα', chat:'Ομάδα', announcements:'Ενημερώσεις' },
-    coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
-    management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
-  };
   const showCoachMonth=$derived(role==='coach' && hasBottomNavigation && monthlyItems!==null);
   const primaryShortcuts=$derived.by(()=>{
     const candidates=role==='management' ? ['announcements','financials','calendar','teams'] as const
@@ -226,7 +221,7 @@
       {#if role==='management' && !needsOrganization}
         <a class="shortcut" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
           data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
-          <MobileIcon name="trophy" size={19}/><strong>Αγώνες</strong><small class="shortcut-detail">Πρόγραμμα αγώνων</small>
+          <MobileIcon name="trophy" size={19}/><strong>Αγώνες</strong>
         </a>
       {/if}
       {#each primaryShortcuts as tab (tab)}
@@ -242,7 +237,7 @@
             onclick={()=>void onNavigate(tab)}>
             <MobileIcon name={shortcutIcons[tab]} size={19}/>
             <strong>{tabNameFor(tab, role)}</strong>
-            <small class="shortcut-detail">{shortcutDetails[role]?.[tab]}</small>
+            {#if role==='management' && tab==='financials'}<small class="shortcut-detail">Διαχείριση</small>{/if}
           </button>
         {/if}
       {/each}
@@ -563,15 +558,14 @@
 <style>
   .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .phone-agenda, .shortcut-detail { display:none; }
-  .role-home { display:grid; gap:clamp(14px,1.3vw,24px); min-width:0; }
+  .role-home { display:grid; gap:clamp(10px,1vw,14px); min-width:0; }
   .role-home .app-home-heading { position:relative; isolation:isolate; background:linear-gradient(108deg,var(--lf-elevated),var(--lf-surface) 60%,var(--lf-bg)); }
   .role-home .welcome { font-weight:600; }
   .role-home :is(.tools-heading h2,.home-list h2,.agenda .panel-heading h2) {
-    display:flex; gap:9px; align-items:center; font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);
+    display:flex; gap:8px; align-items:center; font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);
   }
   .role-home :is(.tools-heading h2,.home-list h2,.agenda .panel-heading h2)::before {
-    content:''; display:block; flex:none; width:4px; height:.86em; transform:skewX(-18deg); margin:0 6px 0 3px;
-    background:var(--lf-accent); box-shadow:6px 0 var(--lf-brand-edge);
+    content:''; flex:none; width:var(--lf-title-mark); height:.95em; background:var(--lf-accent);
   }
   .role-greeting, .player-card, .coach-sections, .player-statistics { grid-column:1/-1; }
   .role-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -609,7 +603,7 @@
 
   .panel.app-surface { border-radius:var(--lf-radius); padding:12px; }
   .management-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; grid-column:1/-1; }
-  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 26px; align-items:center; gap:4px 8px; min-height:78px; padding:12px 16px; background:var(--lf-surface); border:1px solid var(--lf-line); border-radius:var(--lf-radius); }
+  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 26px; align-items:center; gap:4px 8px; min-height:68px; padding:8px 12px; background:var(--lf-surface); border:1px solid var(--lf-line); border-radius:var(--lf-radius); }
   .management-metrics dt { color:var(--lf-text); font:600 16px/1.2 var(--lf-heading); }
   .management-metrics dd { grid-column:1; grid-row:2; margin:0; color:var(--lf-accent); font:700 28px/1 var(--lf-heading); font-variant-numeric:tabular-nums; }
   .management-metrics :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; color:var(--lf-muted); height:22px; width:22px; }
@@ -660,7 +654,7 @@
   .training-rsvp summary :global(svg) { transform:rotate(-90deg); }
   .training-rsvp[open] summary :global(svg) { transform:none; }
   .training-rsvp .player-training-buttons { padding:0 12px 12px; }
-  [data-home-role='player'] .empty-agenda { display:grid; place-items:center; gap:8px; padding:24px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; color:var(--lf-muted); text-align:center; text-decoration:none; font:400 12px/1.45 var(--lf-body); }
+  [data-home-role='player'] .empty-agenda { display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-muted); text-align:start; text-decoration:none; font:400 13px/1.45 var(--lf-body); }
   [data-home-role='player'] .empty-agenda :global(svg) { color:#666; }
   .panel h2 { font:700 16px/1.2 var(--lf-heading); }
   .panel.shortcut-panel { padding:0; border:0; background:none; }
@@ -736,12 +730,13 @@
   @media(min-width:730px) {
     [data-home-role='coach'] .shortcut-detail { display:block; font:400 12px/1.4 var(--lf-body); color:var(--lf-muted); }
     .management-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    .role-home .shortcuts .shortcut { display:grid; align-content:center; grid-template-columns:auto minmax(0,1fr); justify-items:start; gap:4px 10px; text-align:start; min-height:86px; padding:14px; }
-    .shortcuts .shortcut :global(svg) { grid-row:1 / 3; box-sizing:content-box; padding:8px; background:var(--lf-accent-wash); }
-    .shortcuts .shortcut strong { font-size:18px; }
+    .role-home .shortcuts .shortcut { display:grid; align-content:center; grid-template-columns:auto minmax(0,1fr); justify-items:start; gap:4px 8px; text-align:start; min-height:68px; padding:10px; }
+    .shortcuts .shortcut :global(svg) { box-sizing:content-box; padding:8px; background:var(--lf-accent-wash); }
+    .shortcuts .shortcut:has(.shortcut-detail) :global(svg) { grid-row:1 / 3; }
+    .shortcuts .shortcut strong { font-size:var(--club-subheading-size, 1rem); }
     .shortcuts .shortcut-detail { display:block; font-size:13px; font-weight:400; color:var(--lf-muted); overflow-wrap:anywhere; }
     .tools-heading { margin-top:4px; }
-    .home-list, .agenda.panel { min-width:0; padding:16px; border:1px solid var(--lf-line); background:var(--lf-surface); }
+    .home-list, .agenda.panel { min-width:0; padding:12px; border:1px solid var(--lf-line); background:var(--lf-surface); }
     .home-list .club-row { background:var(--lf-bg); }
     [data-home-role='management']:not(:has(.home-list)) .agenda { grid-column:1/-1; }
     [data-home-role='management'] .shortcut-detail { display:block; font-size:13px; font-weight:400; color:var(--lf-muted); }
@@ -758,10 +753,9 @@
     .player-statistics dd { font:700 22px/1 var(--lf-heading); color:var(--lf-accent); font-variant-numeric:tabular-nums; }
     .player-statistics dt { order:0; margin:0; font:600 14px/1.2 var(--lf-heading); }
     .role-home .shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-    .role-home .shortcuts .shortcut { flex-direction:column; min-height:90px; gap:4px; padding:8px 4px; }
+    .role-home .shortcuts .shortcut { flex-direction:column; min-height:80px; gap:4px; padding:6px 4px; }
     .role-home .shortcuts .shortcut strong { font-size:15px; line-height:1.2; }
     .role-home .shortcuts .shortcut small { margin:0; text-wrap:balance; }
-    [data-home-role='player'] .empty-agenda { display:flex; align-items:center; padding:12px; text-align:start; }
     [data-home-role='coach'] .tools-heading { display:none; }
     .feedback-action { min-height:48px; }
     .calendar-action span { font-size:14px; }

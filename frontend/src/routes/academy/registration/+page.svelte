@@ -672,10 +672,6 @@
     display:flex;align-items:center;gap:12px;margin:0 0 10px;
     color:var(--public-gold);font:700 15px/1.3 var(--club-display);
   }
-  .registration-progress p::after {
-    content:'';flex:1;height:6px;max-width:48px;transform:skewX(-24deg);
-    background:repeating-linear-gradient(90deg,currentColor 0 9px, transparent 9px 13px);
-  }
   .academy-registration .registration-steps {margin:0;padding:0;gap:4px}
   .academy-registration .registration-steps li {display:block;min-width:0}
   .academy-registration .registration-steps li::after {display:none}
@@ -754,13 +750,13 @@
   .registration-full{grid-column:1/-1}
   .registration-fields label{display:block;min-width:0}
   .registration-fields :is(input,select){display:block}
-  .registration-choice-card{margin:18px 0;padding:18px;border:1px solid var(--lf-color-border,#333333);background:var(--lf-color-bg,#0d0d0d);border-radius:7px;display:flex;flex-wrap:wrap;gap:16px}
+  .registration-choice-card{margin:12px 0;padding:12px;border:1px solid var(--lf-color-border,#333333);background:var(--lf-color-bg,#0d0d0d);border-radius:7px;display:flex;flex-wrap:wrap;gap:10px}
   .registration-choice-card legend{font-weight:700;color:var(--lf-color-text,#ffffff);padding:0 8px}
   .registration-choice-card label,.registration-consents label,.registration-payment label{display:inline-flex;align-items:center;gap:10px;line-height:1.5;color:var(--lf-color-text,#ececec)}
   .registration-choice-card textarea{width:100%;min-height:88px;padding:12px;border:1px solid var(--lf-color-border,#555555);background:var(--lf-color-bg,#101010);color:var(--lf-color-text,white)}
   .registration-player-heading,.registration-subheading{font-size:17px!important;color:var(--public-gold);margin:12px 0!important}
   .registration-hint{min-width:0;font-size:13px;color:var(--lf-color-muted,#b1b1b1);margin:0}
-  .registration-hint summary{cursor:pointer;width:fit-content;max-width:100%;color:var(--public-gold);padding:8px 0;line-height:1.5}
+  .registration-hint summary{cursor:pointer;width:fit-content;max-width:100%;min-height:44px;color:var(--public-gold);padding:8px 0;line-height:1.5}
   .registration-hint p{margin:6px 0 0;padding:12px;border-left:2px solid var(--public-gold);line-height:1.65;overflow-wrap:anywhere}
   .registration-medical-player{display:grid;gap:16px;min-width:0;margin:20px 0}
   .registration-medical-player .registration-medical-child{margin:0;font-size:18px}

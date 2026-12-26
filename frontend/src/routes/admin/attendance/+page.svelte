@@ -478,7 +478,7 @@
   @media(max-width:620px){
     .attendance-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .attendance-filters label:first-child,.attendance-filters button{grid-column:1/-1}
-    .attendance-filters input{padding-inline:6px;font-size:13px}
+    .attendance-filters input{padding-inline:6px}
     .athlete-filter button{flex-grow:1}
   }
   @media(max-width:374px){.attendance-filters{grid-template-columns:minmax(0,1fr)}}

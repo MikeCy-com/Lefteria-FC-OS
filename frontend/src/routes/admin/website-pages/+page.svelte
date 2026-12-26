@@ -1001,7 +1001,6 @@
 }
 .cms-library-heading h2,.cms-block-heading h3 { margin:0; }
 .cms-library-heading { margin-inline:-8px;padding:7px 9px;background:var(--admin-soft); }
-.cms-library-heading h2 { font-size:1.35rem; }
 .cms-library-heading button { padding:5px 8px;font-size:.81rem; }
 .cms-library-group { margin-block-start:3px;border-block-start:1px solid var(--admin-line); }
 .cms-library-group summary,.cms-page-settings summary,.cms-seo summary { min-height:44px;padding:10px 0;cursor:pointer;font-weight:700; }
@@ -1017,7 +1016,7 @@
 .cms-canonical-link small,.cms-page-list small { color:var(--admin-muted); }
 .cms-page-list button.cms-selected { box-shadow:inset 3px 0 var(--admin-gold);background:var(--admin-tint); }
 .cms-page-search { display:grid;margin-block:0 9px;gap:5px;font-size:.875rem; }
-.cms-page-search :is(input,select) { min-height:44px;font-size:.9rem;font-weight:400; }
+.cms-page-search :is(input,select) { min-height:44px;font-weight:400; }
 .cms-library-group .cms-page-count { color:var(--admin-accent);margin:10px 0;font-size:.875rem; }
 .cms-library .cms-page-list { gap:5px; }
 .cms-page-list button:hover { border-color:var(--admin-accent-border); }
@@ -1093,7 +1092,7 @@
 }
 .cms-editor,.cms-start { padding:13px; }
 .cms-editor-heading { margin:-13px -13px 10px;padding:11px 12px;border-block-end:1px solid var(--admin-line);background:var(--admin-soft); }
-.cms-editor-heading h2 { margin:0;font-size:1.35rem; }
+.cms-editor-heading h2 { margin:0; }
 .cms-editor form { display:grid;gap:12px;margin:0; }
 .cms-page-settings { border-block-end:1px solid var(--admin-line); }
 .cms-page-settings-fields,.cms-field-grid { display:grid;gap:10px;min-width:0; }

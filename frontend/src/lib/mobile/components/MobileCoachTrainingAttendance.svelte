@@ -94,7 +94,7 @@
 <style>
   .training-attendance {display:grid;min-width:0;gap:14px;font-variant-numeric:tabular-nums}
   h2,p,dl,dd {margin:0}
-  h2 {font:700 21px/1.2 var(--lf-heading)}
+  h2 {font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
   p,dt,.rate span {color:var(--lf-muted)}
   .rate {display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
   .rate strong {font:800 36px/1 var(--lf-heading);color:var(--lf-accent)}

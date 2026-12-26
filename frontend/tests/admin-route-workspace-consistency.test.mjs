@@ -20,7 +20,14 @@ test('users, staff, drills and territories share the same content boundary and p
 
 test('standalone cashier terminal shares the admin workspace title scale',()=>{
  const css=read('src/lib/admin/admin-workspaces.css');
- assert.match(css,/\.admin-workspace \.admin-content h1,\s*\.admin-app \.terminal-header h1\s*\{[^}]*font-size:\s*clamp\(1\.5rem,[^,]+,\s*1\.75rem\)/);
+ assert.match(css,/\.admin-workspace \.admin-content h1,\s*\.admin-app \.terminal-header h1\s*\{[^}]*font-size:\s*var\(--admin-title-size\)/);
+ const admin=read('src/lib/admin/admin.css');
+ assert.match(admin,/--admin-title-size:\s*var\(--club-title-size\)/);
+ const brand=read('src/routes/app.css');
+ assert.match(brand,/--club-title-size: clamp\(1\.25rem,[^,]+, 1\.5rem\)/);
+ assert.match(brand,/--club-section-size: clamp\(1\.0625rem,[^,]+, 1\.1875rem\)/);
+ assert.match(admin,/border-inline-start:var\(--club-title-mark\) solid var\(--admin-gold\)/);
+ assert.doesNotMatch(admin+read('src/lib/admin/admin-shell.css'),/--admin-stripes/);
  const terminal=read('src/routes/admin/pos/terminal/+page.svelte');
  assert.match(terminal,/<header class="terminal-header">/);
  assert.doesNotMatch(terminal,/\.terminal-header h1\s*\{[^}]*font-size/);

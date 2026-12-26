@@ -211,8 +211,8 @@
   label {display:grid;gap:6px;min-width:0;flex:0 1 420px;font-weight:600}
   select {width:100%;min-width:0;min-height:44px;background:var(--admin-surface);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;font:inherit}
   .services,nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-  .services section {display:flex;flex-direction:column;gap:14px;border:1px solid var(--admin-line);border-top:3px solid var(--admin-accent);background:var(--admin-surface);padding:clamp(14px,2vw,24px)}
-  h2 {margin:0;font:800 26px/1.1 var(--admin-display)}
+  .services section {display:flex;flex-direction:column;gap:10px;border:1px solid var(--admin-line);background:var(--admin-surface);padding:12px}
+  h2 {margin:0;font-family:var(--admin-display)}
   .provider-settings :global(svg) {flex:none}
   .title span {padding:6px 10px;background:var(--admin-soft);font-weight:600}
   .title span.ready,.ready {color:var(--admin-success-ink)}

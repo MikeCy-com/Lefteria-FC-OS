@@ -62,14 +62,6 @@
     color: var(--lf-color-on-accent);
     font-weight: 800;
   }
-  .club-rail-links > a.is-current::after {
-    content: "";
-    width: 14px;
-    height: 14px;
-    transform: skew(-22deg);
-    background: repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 6px);
-    margin-inline-start: auto;
-  }
   .club-rail-fast {
     border-top: 1px solid var(--lf-color-border);
     padding: 12px 0 8px;

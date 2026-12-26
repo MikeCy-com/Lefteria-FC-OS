@@ -48,7 +48,7 @@
   <div class="toolbar">
     <button class="directory" type="button" onclick={()=>void onNavigate('/app?tab=announcements&view=groups'+(offset?'&archive_offset='+offset:''))}>Τμήματα <MobileIcon name="arrow" size={16}/></button>
     {#if page?.announcements.length}
-      <div class="search">
+      <div class="search app-search-frame">
         <MobileIcon name="search" size={18}/>
         <input bind:this={field} bind:value={search} type="search" autocomplete="off" placeholder="Αναζήτηση στη σελίδα"
           aria-label="Αναζήτηση στην τρέχουσα σελίδα ανακοινώσεων"/>
@@ -103,12 +103,12 @@
   .archive .app-workspace-heading{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .toolbar,.search,.foot span{display:flex;gap:8px;align-items:center}
   .toolbar,nav{flex-wrap:wrap}
-  .search{flex:1 1 270px;background:var(--lf-surface);border:1px solid var(--lf-line);padding-inline-start:12px;color:var(--lf-muted);min-width:0}
-  .search:focus-within{border-color:var(--lf-accent)}
+  .search{flex:1 1 270px;color:var(--lf-muted);padding-inline-end:0}
+
   .search input,.clear{background:none;border:0;color:var(--lf-text);font-size:16px;min-height:44px}
   .search input{flex:1;min-width:0;padding:0 6px}
   .search input::-webkit-search-cancel-button{display:none}
-  .clear{width:44px;display:grid;place-items:center}
+  .clear{flex:none;width:44px;display:grid;place-items:center}
   .results{color:var(--lf-muted);font-size:14px;font-variant-numeric:tabular-nums}
   button{font:inherit;cursor:pointer}
   .directory,.refresh,nav button{background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:2px;min-height:46px;padding:8px 12px}
@@ -124,7 +124,7 @@
   .notice{width:100%;height:100%;text-align:left;display:grid;grid-template-rows:auto auto 1fr auto;gap:8px;padding:clamp(14px,2vw,24px);background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:2px;overflow-wrap:anywhere}
   .notice:hover{border-color:var(--lf-accent)}
   .origin,.foot span{font-size:14px;font-weight:700;color:var(--lf-gold-light)}
-  .origin::before{content:'';display:inline-block;width:5px;height:12px;transform:skewX(-20deg);margin-right:8px;background:var(--lf-accent)}
+  .origin::before{content:'';display:inline-block;width:var(--lf-title-mark);height:.95em;margin-inline-end:8px;vertical-align:middle;background:var(--lf-accent)}
   strong{font:700 clamp(20px,2vw,25px)/1.2 var(--lf-heading)}
   .excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;white-space:pre-wrap;line-height:1.45;font-size:15px;color:var(--lf-muted)}
   .foot{margin-top:3px;padding-top:10px;border-top:1px solid var(--lf-line);font-size:13px;color:var(--lf-muted);flex-wrap:wrap}

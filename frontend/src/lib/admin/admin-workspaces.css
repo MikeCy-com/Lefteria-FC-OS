@@ -2,7 +2,7 @@
 .admin-app .admin-signin h1,
 .admin-app .admin-workspace .admin-content h1,
 .admin-app .terminal-header h1 {
-  font-size: clamp(1.5rem, 1.375rem + .5vw, 1.75rem);
+  font-size: var(--admin-title-size);
   line-height: 1.2;
   letter-spacing: -.01em;
   min-width: 0;
@@ -12,7 +12,7 @@
 }
 
 .admin-app :where(.admin-content) h2 {
-  font-size: clamp(1.1875rem, 1.125rem + .25vw, 1.375rem);
+  font-size: var(--club-section-size);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
@@ -62,8 +62,8 @@
   gap: 8px 18px;
   flex-wrap: wrap;
   min-width: 0;
-  margin-block-end: 12px;
-  padding-block-end: 10px;
+  margin-block-end: 10px;
+  padding-block-end: 8px;
   border-block-end: 1px solid var(--admin-line);
 }
 .admin-app .admin-page-heading > div { min-width: 0; }
@@ -98,8 +98,8 @@
   flex-wrap:wrap;
   gap:4px;
   min-width:0;
-  margin:9px 0 13px;
-  padding:4px;
+  margin:7px 0 10px;
+  padding:3px;
   border-radius:var(--admin-radius);
   border:1px solid var(--admin-line);
   background:var(--admin-surface);
@@ -151,9 +151,9 @@
   color:inherit;
 }
 
-.admin-app .admin-page-help { margin:8px 0 0;color:var(--admin-muted);font-size:.875rem; }
+.admin-app .admin-page-help { margin:4px 0 0;color:var(--admin-muted);font-size:.875rem; }
 .admin-app .admin-page-help summary { cursor:pointer;color:var(--admin-accent);width:fit-content;min-height:44px;display:flex;align-items:center;gap:7px; }
-.admin-app .admin-page-help summary::before { content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%; }
+.admin-app .admin-page-help summary::before { content:'?';display:inline-grid;place-items:center;width:18px;height:18px;flex:none;font-size:.75rem;border:1px solid currentColor;border-radius:50%; }
 .admin-app .admin-page-help p { margin:0 0 8px;max-width:85ch; }
 
 /* Keep secondary forms mounted so a directory lookup never discards a draft. */

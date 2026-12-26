@@ -180,7 +180,7 @@
 {/if}
 <style>
   .fan-admin{min-width:0;overflow-wrap:anywhere}
-  h2{font-size:21px;margin:0}
+  h2{margin:0}
   h3{margin:0;font:700 19px/1.3 var(--admin-display)}
   a,.enabled{color:var(--admin-accent)}
   .toolbar,.heading{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:16px 0}
@@ -190,10 +190,10 @@
     border:1px solid var(--admin-line);border-radius:var(--admin-radius);font:inherit}
   button:enabled:hover{border-color:var(--admin-accent)}
   button:disabled,select:disabled{opacity:.55;cursor:default}
-  section{margin:20px 0}
-  .metrics{margin:12px 0 20px}
-  ul{display:grid;gap:10px;padding:0;list-style:none;margin:12px 0 20px;grid-template-columns:repeat(3,minmax(0,1fr))}
-  li,.privacy{min-width:0;padding:clamp(12px,2vw,20px);background:var(--admin-soft);border:1px solid var(--admin-line)}
+  section{margin:12px 0}
+  .metrics{margin:8px 0 12px}
+  ul{display:grid;gap:10px;padding:0;list-style:none;margin:8px 0 12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  li,.privacy{min-width:0;padding:12px;background:var(--admin-soft);border:1px solid var(--admin-line)}
   li strong{font:700 28px/1 var(--admin-display);font-variant-numeric:tabular-nums}
   .note,.timestamp,li span{color:var(--admin-muted);font-size:14px;line-height:1.55}
   .timestamp{margin:0}

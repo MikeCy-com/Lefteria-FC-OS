@@ -163,6 +163,6 @@
   .comms-announcements{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   .comms-announcements a{justify-self:start;max-width:100%;overflow-wrap:anywhere}
   .comms-announcements+details{margin-top:12px}
-  details h2{margin:16px 0 4px;font-size:1.125rem}
+  details h2{margin:10px 0 4px}
   details p{margin:0;color:var(--admin-muted);font-size:.9375rem;line-height:1.5}
 </style>

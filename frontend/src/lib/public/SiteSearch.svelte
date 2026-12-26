@@ -64,8 +64,10 @@
 <svelte:window onkeydown={(event) => dialog?.open ? navigateResults(event) : shortcut(event)} />
 <button class="public-search-trigger" type="button" onclick={() => void open()} aria-label="Αναζήτηση" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" data-testid="public-search-open"><Icon name="search" size={19} /><span>Αναζήτηση</span><kbd>Ctrl K</kbd></button>
 <dialog bind:this={dialog} class="public-dialog public-search-dialog" aria-labelledby="public-search-title" aria-describedby="public-search-description" data-testid="public-search-dialog" onclose={() => { ++revision; request?.abort(); request = null; loading = false; releaseScroll(); }} onclick={backdrop}>
-  <h2 id="public-search-title">ΑΝΑΖΗΤΗΣΗ</h2>
-  <p id="public-search-description" data-testid="public-search-context">{organization === 'lefteria_fc_academy' ? 'Ακαδημία · Τμήματα, νέα και σελίδες' : 'Πρώτη ομάδα · Ρόστερ, αγώνες και νέα'}</p>
+  <div class="search-heading">
+    <h2 id="public-search-title">Αναζήτηση</h2>
+    <p id="public-search-description" data-testid="public-search-context">{organization === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</p>
+  </div>
   <div class="search-field">
   <Icon name="search" size={20} />
   <label class="sr-only" for="public-search">Αναζήτηση</label><input bind:this={input} id="public-search" bind:value={query} placeholder="Τι αναζητάς;" enterkeyhint="go"
@@ -96,15 +98,15 @@
 </dialog>
 
 <style>
+  .search-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-inline-end:44px}
   .search-field { position:relative; display:flex; align-items:center; color:var(--lf-color-accent); }
-  .search-field > :global(svg) { position:absolute; left:16px; pointer-events:none; }
-  .search-field #public-search { padding-inline:48px; }
-  .search-field button { position:absolute; right:4px; display:grid; place-items:center; width:44px; height:44px; color:inherit; }
+  .search-field > :global(svg) { position:absolute; left:12px; pointer-events:none; }
+  .search-field #public-search { padding-inline:40px 44px; }
+  .search-field button { position:absolute; right:0; display:grid; place-items:center; width:44px; height:44px; color:inherit; }
   .search-retry {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
   .search-retry p {margin:0;flex:1 1 12rem}
   .search-retry button {min-height:44px;padding-inline:12px;border:1px solid var(--lf-color-border);color:var(--lf-color-accent);font-weight:700}
   .search-retry button:focus-visible {outline:2px solid currentColor;outline-offset:2px}
-  .public-search-dialog .public-search-results a {min-height:44px}
   .public-search-results span { margin-right:auto; }
   .public-search-results kbd { border:1px solid currentColor; padding:3px 6px; font-size:12px; white-space:nowrap; }
   .public-search-dialog:has(input:focus) .public-search-results a:has(kbd) { color:var(--lf-color-accent); border-inline-start-color:currentColor; }
