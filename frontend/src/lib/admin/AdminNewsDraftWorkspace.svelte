@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import { getContext } from 'svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from './controller.ts';
 
@@ -232,6 +233,7 @@
             oninput={e => { form.image_url = e.currentTarget.value || null; }}
             disabled={!canWrite || saving || conflict} />
         </label>
+        <ImageResolutionHint kind="article"/>
         <label class="draft-featured">
           <input type="checkbox" bind:checked={form.is_featured} disabled={!canWrite || saving || conflict} />
           Προτεινόμενο όταν δημοσιευθεί

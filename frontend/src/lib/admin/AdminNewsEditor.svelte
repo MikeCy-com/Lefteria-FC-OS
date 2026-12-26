@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import { getContext } from 'svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from './controller.ts';
   import { articleLink } from '../public/content.ts';
@@ -194,6 +195,7 @@
           oninput={event => { if (draft) draft.image_url = event.currentTarget.value || null; }}
           disabled={!canWrite || saving || conflict} />
       </label>
+      <ImageResolutionHint kind="article"/>
       <label class="admin-news-editor-check">
         <input type="checkbox" bind:checked={draft.is_featured} disabled={!canWrite || saving || conflict} />
         Προτεινόμενο άρθρο

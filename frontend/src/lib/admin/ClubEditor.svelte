@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import { tick } from 'svelte';
   import { page } from '$app/state';
@@ -130,6 +131,9 @@
               <input id={`club-${field.key}`} type={field.key === 'email' ? 'email' : field.key === 'phone' ? 'tel' : field.key === 'website' ? 'url' : 'text'} value={$controller.draft[field.key]} maxlength={field.limit} required={field.key === 'name'}
                 readonly={!$controller.editing} disabled={$controller.saving} autocomplete="off"
                 oninput={(event) => controller.change(field.key, event.currentTarget.value)} data-testid={`club-${field.key}`} />
+              {#if field.key==='logo_url' || field.key==='stadium_image_url'}
+                <ImageResolutionHint kind={field.key==='logo_url'?'logo':'stadium'}/>
+              {/if}
             </div>
           {/each}
           {#if group.id === 'identity'}<div class="club-field"><label for="club-founded">Έτος ίδρυσης</label>

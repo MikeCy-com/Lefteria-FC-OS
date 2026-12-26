@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
   import { getContext, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -38,6 +39,7 @@
   let audience=$state<AnnouncementAudience>('both');
   let busy=$state(false);
   let loading=$state(false);
+  let mediaScopeEpoch=0;
   let error=$state<string|null>(null);
   let success=$state<string|null>(null);
   let reload=$state(0);
@@ -139,6 +141,7 @@
     const requestedGroup=page.url.searchParams.get('group_id');
     const requestedOwner=page.url.searchParams.get('organization_id');
     void actor;void grants;void generation;
+    mediaScopeEpoch++;
     inventoryReady=false;
     groups=[];drafts=[];published=[];groupId='';originGroupId='';title='';body='';audience='both';error=null;success=null;
     readerItem=null;readerRows=[];
@@ -337,9 +340,15 @@
       error='Εικόνα έως 3 MB (JPEG/PNG/WebP/GIF) ή PDF έως 2 MB. Έως τρία PDF, με απλό λατινικό όνομα.';
       return;
     }
+    const epoch=mediaScopeEpoch,version=draft.version,atReload=reload;
+    const current=()=>epoch===mediaScopeEpoch&&atReload===reload&&owner===organization&&
+      actor===$auth.session?.user.id&&$auth.status==='authenticated'&&
+      permitted.some(o=>o.id===owner)&&drafts.some(row=>row.id===draft.id&&row.version===version);
+    if(!current())return;
     busy=true;error=null;success=null;
     try{
       const bytes=new Uint8Array(await file.arrayBuffer());
+      if(!current())return;
       const chunks:string[]=[];
       for(let i=0;i<bytes.length;i+=0x4000)
         chunks.push(String.fromCharCode(...bytes.subarray(i,i+0x4000)));
@@ -353,11 +362,12 @@
             file_name:kind==='banner'?'banner.jpg':file.name,
             content_type:file.type,base64})
         });
-      if(owner!==organization||actor!==$auth.session?.user.id)return;
+      if(!current())return;
       if(response.status===401){auth.invalidateSession();return;}
       if(response.status===403){void auth.bootstrap();return;}
       if(!response.ok)throw new Error('Το αρχείο δεν αποθηκεύτηκε. Ελέγξτε τον τύπο και την έκδοση του προχείρου.');
       const data:unknown=await response.json();
+      if(!current())return;
       if(!data||typeof data!=='object'||Array.isArray(data))
         throw new Error('Μη επαληθευμένη αποθήκευση αρχείου.');
       const confirmed=data as Record<string,unknown>;
@@ -368,7 +378,7 @@
       drafts=drafts.map(d=>d.id===draft.id
         ?{...d,version:confirmed.version as number,media:confirmed.media as Media[]}:d);
       success='Το αρχείο αποθηκεύτηκε μόνο στο πρόχειρο.';
-    }catch(e){if(owner===organization&&actor===$auth.session?.user.id)
+    }catch(e){if(current())
       error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
     finally{busy=false;}
   }
@@ -479,12 +489,12 @@
               <span class="audience-badge">{ANNOUNCEMENT_AUDIENCE_LABELS[draft.audience]}</span>
               <p>{draft.body}</p>
               <div class="media-editor" data-testid="announcement-media">
-                <label>Εικόνα banner (έως 3 MB)
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif"
-                    disabled={busy||loading}
-                    onchange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';
-                      if(f)void uploadDraftMedia(draft,'banner',f);}}/>
-                </label>
+                {#key JSON.stringify([$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions,organization,draft.id,draft.version,reload])}
+                  <ImageFilePicker kind="announcement" label="Εικόνα banner"
+                    acceptedTypes={bannerTypes} maxBytes={3145728} disabled={busy||loading}
+                    uploadDetails="JPEG, PNG, WebP ή GIF έως 3 MiB. Αποθηκεύεται ως στατική JPEG."
+                    onConfirm={f=>void uploadDraftMedia(draft,'banner',f)}/>
+                {/key}
                 <label>Συνημμένο PDF (έως 2 MB, τρία συνολικά)
                   <input type="file" accept="application/pdf,.pdf"
                     disabled={busy||loading||(draft.media??[]).filter(f=>f.kind==='attachment').length>=3}
