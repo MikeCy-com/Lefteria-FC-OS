@@ -3,7 +3,7 @@
 - Baseline: main at 7298f666396e3cc936c6ac8e8a32d61c324ccfcb
 - Date: 2026-12-26
 - Authorization: combined owner-level Engineering Manager and Delivery & Quality Manager GO is recorded in issue #996.
-- Status: source audit complete; visual and authenticated operational acceptance remains open.
+- Status: initial source audit documented; route-by-route visual and authenticated operational acceptance remains open.
 
 ## 1. Product and brand direction
 
