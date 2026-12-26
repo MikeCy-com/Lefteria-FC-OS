@@ -1,4 +1,5 @@
 using LefteriaFc.Application.MobileAuth;
+using LefteriaFc.Application.Media;
 using LefteriaFc.Api.Hub;
 using System.Data.Common;
 using System.Text.RegularExpressions;
@@ -43,7 +44,11 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                         @"\A/api/admin/marketing/fan-feed-placements/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/image\z",
                         RegexOptions.CultureInvariant);
-                var approvedPhotoForm = (ownPhotoUpload || drillImageUpload || fanAdImageUpload) &&
+                var websiteMediaUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    Regex.IsMatch(context.Request.Path.Value ?? "",
+                        @"\A/api/admin/website/pages/(?=[a-z0-9-]{2,80}/media\z)[a-z0-9]+(?:-[a-z0-9]+)*/media\z",
+                        RegexOptions.CultureInvariant);
+                var approvedPhotoForm = (ownPhotoUpload || drillImageUpload || fanAdImageUpload || websiteMediaUpload) &&
                     context.Request.ContentType?.StartsWith(
                         "multipart/form-data;", StringComparison.OrdinalIgnoreCase) == true;
                 if (!context.Request.HasJsonContentType() && !approvedPhotoForm && !approvedVideoBody)
@@ -70,7 +75,8 @@ public static class WebAdminRequestGuards
                 // The policy endpoint also validates count, length, categories and optimistic version.
                 var fanContentPolicy = HttpMethods.IsPut(context.Request.Method) &&
                     string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/social/fan-content/policy", StringComparison.OrdinalIgnoreCase);
-                var limit = drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
+                var limit = websiteMediaUpload ? MediaImageLimits.RequestBytes :
+                    drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
                     (ownPhotoUpload || drillImageUpload || fanAdImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
                     adultEditorial ? AdminTrainingAdultEditorialEndpoints.RequestLimitBytes :
@@ -98,7 +104,7 @@ public static class WebAdminRequestGuards
                 }
                 // Drill uploads authorize the target before reading any body.
                 // Their endpoint independently bounds both total and file bytes.
-                if (drillImageUpload || drillVideoUpload || fanAdImageUpload)
+                if (drillImageUpload || drillVideoUpload || fanAdImageUpload || websiteMediaUpload)
                 {
                     await next(context);
                     return;

@@ -40,7 +40,7 @@ public static class AdminWebsiteMediaEndpoints
             "lefteria_fc_academy" => "lefteria_fc_academy",
             _ => throw new WebAdminException(400,"website_organization_invalid","Choose a valid website.")
         };
-        if (slug.Length is < 1 or > 80 || !SlugPattern.IsMatch(slug))
+        if (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug))
             throw new WebAdminException(422,"website_slug_invalid","Invalid page slug.");
         if (!string.Equals(context.Request.Headers["X-Lefteria-Admin"],"1",StringComparison.Ordinal))
             throw new WebAdminException(403,"admin_request_guard","Reload the admin workspace and try again.");

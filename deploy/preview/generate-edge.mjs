@@ -25,6 +25,26 @@ export function reviewedPublicMedia(document) {
   return publicMediaExpression;
 }
 
+// Managed website media is a separate GET/HEAD-only lane. Unlike imported
+// public folders, it may carry the WebAdmin cookie for an authorized draft
+// preview. The API independently checks publication or current authority.
+export const websiteMediaExpression = '^/api/media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(?:original|large|medium|small)$';
+export function reviewedWebsiteMedia(document) {
+  const item=document?.paths?.['/api/media/{assetId}/{variant}'];
+  if (!item || Object.keys(item).some(method=>methods.has(method)&&method!=='get'&&method!=='head'))
+    throw new Error('Website media preview requires exact GET and HEAD review.');
+  for (const [method,operationId] of [['get','GetWebsiteMediaAsset'],['head','HeadWebsiteMediaAsset']]) {
+    const operation=item[method];
+    if (!operation || operation.operationId!==operationId || JSON.stringify(operation.security??[])!=='[]')
+      throw new Error('Website media preview contract changed.');
+    const parameters=[...(item.parameters??[]),...(operation.parameters??[])];
+    if (!parameters.some(p=>p?.in==='path'&&p.name==='assetId'&&p.required===true&&p.schema?.format==='uuid') ||
+        !parameters.some(p=>p?.in==='path'&&p.name==='variant'&&p.required===true))
+      throw new Error('Website media requires exact asset and variant parameters.');
+  }
+  return websiteMediaExpression;
+}
+
 const entryOperations = [
   ['post', '/api/admin/auth/login', []], ['post', '/api/admin/auth/logout', []],
   ['get', '/api/admin/auth/setup', []], ['post', '/api/admin/auth/setup', []],
@@ -192,6 +212,7 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/website/pages'],
   ['put','/api/admin/website/pages/{slug}'],
   ['post','/api/admin/website/pages/{slug}/publication'],
+  ['post','/api/admin/website/pages/{slug}/media'],
   // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
@@ -369,6 +390,7 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
       const social = fanSocialParameter(path, parameter);
       if (social) return social;
@@ -618,6 +640,7 @@ export function generateEdge(document, hostname, contractDigest,
   }
   reviewedPublicReads(document);
   reviewedPublicMedia(document);
+  reviewedWebsiteMedia(document);
   reviewedRegistrationIngress(document);
   const matchers = groups.map(({ method, expression }) => `  @private_${method.toLowerCase()} {
     method ${method}
@@ -750,6 +773,10 @@ ${adultMatcher}${operatorMatchers}${ageMatchers}  @cached_basic header_regexp ca
     method GET HEAD
     path_regexp public_media ${publicMediaExpression}
   }
+  @website_media {
+    method GET HEAD
+    path_regexp website_media ${websiteMediaExpression}
+  }
   @legacy_upload {
     method GET HEAD
     path /uploads/* /api/uploads/*
@@ -786,6 +813,12 @@ ${adultHandle}${operatorHandles}${ageHandles}    handle @public_media {
       reverse_proxy api:8080 {
         header_up -Authorization
         header_up -Cookie
+      }
+    }
+    handle @website_media {
+      # Public bytes or an authorized WebAdmin draft preview; never use Bearer.
+      reverse_proxy api:8080 {
+        header_up -Authorization
       }
     }
     handle @legacy_upload {
