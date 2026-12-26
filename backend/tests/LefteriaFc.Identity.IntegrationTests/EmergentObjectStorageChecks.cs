@@ -42,19 +42,19 @@ internal static class EmergentObjectStorageChecks
     {
         var image = new byte[] { 0x52, 0x49, 0x46, 0x46, 0x01, 0x02, 0x03, 0x04 };
         var calls = new List<string>();
-        var handler = new CaptureHandler(async (request, cancellationToken) =>
+        var handler = new CaptureHandler((request, cancellationToken) =>
         {
             var path = request.RequestUri!.AbsolutePath;
             calls.Add(request.Method.Method + " " + path);
             if (path.EndsWith("/init", StringComparison.Ordinal))
-                return Json(HttpStatusCode.OK, "{\"storage_key\":\"fixture-storage-key\"}");
+                return Task.FromResult(Json(HttpStatusCode.OK, "{\"storage_key\":\"fixture-storage-key\"}"));
             if (request.Method == HttpMethod.Put)
             {
                 Require(request.Headers.TryGetValues("X-Storage-Key", out var values) &&
                     values.Single() == "fixture-storage-key", "Upload omitted the server-only storage key.");
                 Require(request.Content?.Headers.ContentType?.MediaType == "image/webp",
                     "Upload content type did not match the sanitized image.");
-                return Json(HttpStatusCode.OK, "{\"path\":\"" + CanonicalPath + "\"}");
+                return Task.FromResult(Json(HttpStatusCode.OK, "{\"path\":\"" + CanonicalPath + "\"}"));
             }
             if (request.Method == HttpMethod.Get)
             {
@@ -63,11 +63,11 @@ internal static class EmergentObjectStorageChecks
                     Content = new ByteArrayContent(image)
                 };
                 response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/webp");
-                return response;
+                return Task.FromResult(response);
             }
             if (request.Method == HttpMethod.Delete)
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
         });
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var storage = Create(client);
