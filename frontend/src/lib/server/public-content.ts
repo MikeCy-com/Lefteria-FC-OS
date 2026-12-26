@@ -181,8 +181,7 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
     const rows = result.data;
     if (!result.response.ok || !Array.isArray(rows)) return { birthdays: [], available: false };
 
-    const birthdays: PublicHomeData['birthdays'] = [];
-    for (const row of rows) {
+    const birthdays = rows.flatMap(row => {
       const day = typeof row.day === 'number' ? row.day :
         typeof row.day === 'string' && /^[0-9]{1,2}$/.test(row.day) ? Number(row.day) : NaN;
       const month = typeof row.month === 'number' ? row.month :
@@ -190,11 +189,9 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
       if (typeof row.name !== 'string' || !row.name.trim() ||
           !Number.isInteger(day) || day < 1 || day > 31 ||
           !Number.isInteger(month) || month < 1 || month > 12 ||
-          typeof row.today !== 'boolean') {
-        return { birthdays: [], available: false };
-      }
-      birthdays.push({ name: row.name.trim(), day, month, today: row.today });
-    }
+          typeof row.today !== 'boolean') return [];
+      return [{ name: row.name.trim(), day, month, today: row.today }];
+    });
     return { birthdays, available: true };
   } catch {
     return { birthdays: [], available: false };
