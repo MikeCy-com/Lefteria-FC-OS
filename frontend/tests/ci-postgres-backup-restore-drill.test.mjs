@@ -43,7 +43,9 @@ test('restore drill rejects external hosts and non-ephemeral ports before connec
       encoding:'utf8',timeout:4000,
       env:{PATH:process.env.PATH,LEFTERIA_DISPOSABLE_RESTORE_ACK:'ci-only',
         POSTGRES_DB:'lefteria_rewrite_identity_tests',POSTGRES_USER:'lefteria_tests',
-        POSTGRES_PASSWORD:'synthetic-only',...env}
+        POSTGRES_PASSWORD:'synthetic-only',
+        DATABASE_APP_USER:'lefteria_identity_tests_app',DATABASE_APP_PASSWORD:'synthetic-app-only',
+        DATABASE_ADMIN_AUTH_USER:'lefteria_admin_auth_tests',DATABASE_ADMIN_AUTH_PASSWORD:'synthetic-admin-only',...env}
     });
     assert.equal(failed.status,1);
     assert.match(failed.stderr,/only (local loopback PostgreSQL|the fixed CI PostgreSQL port) is allowed/);
@@ -53,7 +55,8 @@ test('restore drill rejects external hosts and non-ephemeral ports before connec
 test('actual restore is independent, format-checked and cleans its test archive',()=>{
   assert.match(script,/pg_dump/);
   assert.match(script,/--format=custom/);
-  assert.match(script,/--no-owner --no-acl/);
+  assert.match(script,/--no-owner/);
+  assert.doesNotMatch(script,/--no-acl/);
   assert.match(script,/PGPASSWORD="\$POSTGRES_PASSWORD" psql/);
   assert.match(script,/PGPASSWORD="\$password" psql/);
   assert.match(script,/identity-app-grants\.sql/);

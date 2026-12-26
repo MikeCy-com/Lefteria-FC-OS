@@ -181,7 +181,7 @@ source_manifest=$(psql_source -c "$manifest_sql")
 
 # Archive never leaves the container. Not a real backup: production needs
 # independently encrypted off-host copies, retention and an operator restore.
-pg_dump -h 127.0.0.1 -p "$port" -U "$owner" --format=custom   --compress=5 --no-owner --no-acl --file="$archive" "$source_db"
+pg_dump -h 127.0.0.1 -p "$port" -U "$owner" --format=custom   --compress=5 --no-owner --file="$archive" "$source_db"
 [ -s "$archive" ] || die 'backup archive is empty'
 pg_restore --list "$archive" >/dev/null || die 'backup format is invalid'
 
@@ -192,7 +192,7 @@ marker_created=0
 
 createdb -h 127.0.0.1 -p "$port" -U "$owner"   --template=template0 --encoding=UTF8 "$restore_db"
 restore_created=1
-pg_restore --exit-on-error --no-owner --no-acl -h 127.0.0.1   -p "$port" -U "$owner" -d "$restore_db" "$archive"
+pg_restore --exit-on-error --no-owner -h 127.0.0.1   -p "$port" -U "$owner" -d "$restore_db" "$archive"
 
 restored_manifest=$(psql_restore -c "$manifest_sql")
 [ "$restored_manifest" = "$source_manifest" ] ||
@@ -228,8 +228,9 @@ JOIN media.organization_usage u ON u.organization_id=a.organization_id WHERE m.i
 [ "$(psql_restore -c "$verify_media_sql")" = 'true' ] || die 'restored media bytes, ownership or quota mismatch'
 printf '%s\n' 'PASS: PostgreSQL-native JPEG and transparent PNG payloads, hashes, metadata and usage survived independent restore.'
 
-# The custom archive intentionally omits owner/ACL entries. Reapply the same
-# reviewed least-privilege scripts used by the source database, then execute
+# The custom archive preserves object ACLs and default privileges but omits
+# object ownership. Reapply the same reviewed least-privilege scripts used by
+# the source database, then execute
 # the real checks while connected as each restored runtime role. This proves
 # schema/table/column/function denials survive the restore procedure instead
 # of merely comparing RLS policy counts.
