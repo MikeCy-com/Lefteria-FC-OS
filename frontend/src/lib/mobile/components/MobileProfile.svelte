@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recommendationLabel } from '../../ui/image-recommendations.ts';
   import { onMount, tick, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import type { components } from '../../api/schema';
@@ -333,7 +334,7 @@
       <label for={`${id}-avatar-file`}>Νέα φωτογραφία προφίλ</label>
       <input bind:this={avatarInput} id={`${id}-avatar-file`} type="file" accept={AVATAR_FILE_TYPES.join(',')}
         disabled={isBusy} onchange={chooseAvatar} aria-describedby={`${id}-avatar-help`} data-testid="avatar-file-input" />
-      <p class="hint" id={`${id}-avatar-help`}>JPEG, PNG, WebP ή GIF, έως 5 MB. Η φωτογραφία προφίλ έχει δημόσιο σύνδεσμο. Τα κινούμενα αρχεία αποθηκεύονται ως στατική φωτογραφία.</p>
+      <p class="hint" id={`${id}-avatar-help`}>Προτεινόμενη ανάλυση: {recommendationLabel('avatar')} (ενδεικτικά). Πρόσωπο στο κέντρο. JPEG, PNG, WebP ή GIF, έως 5 MB. Η φωτογραφία προφίλ έχει δημόσιο σύνδεσμο. Τα κινούμενα αρχεία αποθηκεύονται ως στατική φωτογραφία.</p>
       {#if avatarSelectionError}<p class="error" role="alert" data-testid="avatar-selection-error">{avatarSelectionError}</p>{/if}
       {#if selectedAvatar && avatarPreview}
         <figure class="avatar-preview" data-testid="avatar-preview">

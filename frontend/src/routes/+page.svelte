@@ -90,8 +90,8 @@
             {/snippet}
             <HomeMatchShowcase site={data.site} available={data.available} standings={standingsBesideMatches ? standings : undefined} />
           </div>
-        {:else if section==='birthdays' && data.birthdays?.length}
-          <div data-native-section="birthdays"><HomeBirthdays birthdays={data.birthdays} /></div>
+        {:else if section==='birthdays'}
+          <div data-native-section="birthdays"><HomeBirthdays birthdays={data.birthdays} available={data.birthdaysAvailable} /></div>
         {:else if section==='player-of-the-month'}
           <div data-native-section="player-of-the-month"><HomePotmCallout potm={data.homePotm} available={data.homeFootballAvailable} /></div>
         {:else if section==='standings' && !standingsBesideMatches}

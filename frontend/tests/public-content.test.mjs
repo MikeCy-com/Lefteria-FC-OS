@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import { articleLink, greekDate, inlineTokens, markdownBlocks, newsLink, safePublicHref } from '../src/lib/public/content.ts';
+import { defaultNativeSectionLayout } from '../src/lib/public/website-pages.ts';
 
 test('public news links use the published slug and preserve explicit organization', () => {
   const article = { id: 'case-sensitive-ID', public_slug:'nea-omadas', title: 'Νέα Ομάδας!', organization_id: 'lefteria_fc_academy' };
@@ -88,6 +89,9 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
   let olderEdition = null;
   let navStatus = 200;
   let birthdayStatus = 200;
+  let birthdayPayload = [
+    {name:'Ανδρέας',day:8,month:12,today:true,private_dob:'private-year-birthday'}
+  ];
   let legacySite = academySite;
   let legacyRedirect = false;
   const privateSentinel = 'fixture-nonpublic-navigation-sentinel';
@@ -110,10 +114,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     }
     else if (url.pathname === '/api/public/birthdays') {
       response.statusCode = birthdayStatus;
-      response.end(JSON.stringify([
-        {name:'Ανδρέας',day:8,month:12,today:true,private_dob:'private-year-birthday'},
-        {name:'Invalid',day:99,month:12,today:false}
-      ]));
+      response.end(JSON.stringify(birthdayPayload));
     }
     else if (url.pathname === '/api/public/sections') {
       const organization = url.searchParams.get('organization_id');
@@ -205,6 +206,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.equal(home.navigationGroups[0].id, 'academy-group');
     assert.deepEqual(home.reviews, []);
     assert.deepEqual(home.birthdays,[{name:'Ανδρέας',day:8,month:12,today:true}]);
+    assert.equal(home.birthdaysAvailable,true);
     assert.deepEqual(home.homeSponsors.map(sponsor => sponsor.name), ['Fixture FC sponsor', 'Fixture Academy sponsor']);
     assert.equal(home.homeSponsors[0].logo_url, '/media/fc-sponsor.png');
     assert.equal(home.homeSponsors[1].logo_url, null);
@@ -231,11 +233,76 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.match(homeHtml,/Ανδρέας/);
     assert.match(homeHtml,/Γιορτάζει σήμερα/);
     assert.doesNotMatch(homeHtml,/private-year-birthday/);
+
+    // The CMS native layout remains authoritative: disabling birthdays hides
+    // the whole module even when the API has consented records available.
+    const defaultHomeLayout = defaultNativeSectionLayout('canonical-home-sections');
+    assert.ok(defaultHomeLayout);
+    const disabledBirthdayLayout = {
+      version: 1,
+      placements: defaultHomeLayout.placements.map(item =>
+        item.id === 'birthdays' ? { ...item, enabled: false } : item)
+    };
+    const { page: publicPage } = await import('$app/state');
+    const originalPageData = publicPage.data;
+    let disabledHomeHtml = '';
+    try {
+      publicPage.data = { websitePages: { lefteria_fc: [{
+        slug: 'canonical-home-sections',
+        page: { native_sections: disabledBirthdayLayout }
+      }] } };
+      disabledHomeHtml = render(Home, { props: { data: home } }).body;
+    } finally {
+      publicPage.data = originalPageData;
+    }
+    assert.doesNotMatch(disabledHomeHtml,/data-native-section="birthdays"|data-testid="birthday-section"/);
+    assert.match(disabledHomeHtml,/Fixture Academy global article/);
+    const { load: homePageLoad } = await import('../src/routes/+page.server.ts');
+    async function readBirthdayPage(expectedAvailable) {
+      const headers = [];
+      const data = await homePageLoad({url:new URL('https://preview.test/'),setHeaders:value=>headers.push(value)});
+      assert.equal(data.birthdaysAvailable,expectedAvailable);
+      assert.ok(headers.some(value=>value['cache-control']==='private, no-store' && value.pragma==='no-cache'));
+      return data;
+    }
+    const publishedBirthday = birthdayPayload[0];
+    assert.deepEqual((await readBirthdayPage(true)).birthdays,[{name:'Ανδρέας',day:8,month:12,today:true}]);
+    for (const malformed of [
+      [{name:'Invalid',day:99,month:12,today:false}],
+      [publishedBirthday,{name:'Invalid',day:31,month:4,today:false}],
+      [publishedBirthday,null],
+      [{name:'Impossible',day:30,month:2,today:false}],
+      {birthdays:[]}
+    ]) {
+      birthdayPayload=malformed;
+      const invalid = await readBirthdayPage(false);
+      assert.deepEqual(invalid.birthdays,[]);
+      const html=render(Home,{props:{data:invalid}}).body;
+      assert.match(html,/data-testid="birthday-unavailable"/);
+      assert.doesNotMatch(html,/data-testid="birthday-empty"|Ανδρέας|private-year-birthday/);
+    }
+    birthdayPayload=[{name:'Leap',day:'29',month:'2',today:false}];
+    assert.deepEqual((await readBirthdayPage(true)).birthdays,[{name:'Leap',day:29,month:2,today:false}]);
+    // A subsequent empty projection models publication withdrawal/reload.
+    birthdayPayload=[];
+    birthdayStatus=200;
+    const emptyBirthday=await readBirthdayPage(true);
+    assert.equal(emptyBirthday.birthdaysAvailable,true);
+    assert.deepEqual(emptyBirthday.birthdays,[]);
+    const emptyBirthdayHtml=render(Home,{props:{data:emptyBirthday}}).body;
+    assert.match(emptyBirthdayHtml,/data-testid="birthday-section"/);
+    assert.match(emptyBirthdayHtml,/data-testid="birthday-empty"/);
+    assert.doesNotMatch(emptyBirthdayHtml,/Ανδρέας|private-year-birthday/,
+      'A fresh empty projection after consent withdrawal must not render a previously published name.');
     birthdayStatus=503;
     const unavailableBirthday=await loadPublicHome(new URL('https://preview.test/'));
     assert.equal(unavailableBirthday.available,true);
+    assert.equal(unavailableBirthday.birthdaysAvailable,false);
     assert.deepEqual(unavailableBirthday.birthdays,[]);
-    assert.doesNotMatch(render(Home,{props:{data:unavailableBirthday}}).body,/data-testid="birthday-section"/);
+    const unavailableBirthdayHtml=render(Home,{props:{data:unavailableBirthday}}).body;
+    assert.match(unavailableBirthdayHtml,/data-testid="birthday-section"/);
+    assert.match(unavailableBirthdayHtml,/data-testid="birthday-unavailable"/);
+    assert.deepEqual((await readBirthdayPage(false)).birthdays,[]);
     const news = await loadPublicNews(new URL('https://preview.test/news?category=' + encodeURIComponent('Ακαδημία') + '&page=2'));
     assert.equal(news.newsScope, null);
     const newsRequest = requests.filter(row => row.url.pathname === '/api/public/news').at(-1).url;

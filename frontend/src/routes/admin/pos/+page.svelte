@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext, onMount, tick } from 'svelte';
   import IconAction from '../../../lib/public/IconAction.svelte';
@@ -617,6 +618,7 @@
                     <label>HTTPS εικόνας (προαιρετικό)
                       <input type="url" maxlength="2048" placeholder="https://" bind:value={productImage} disabled={productWriting}/>
                     </label>
+                    <ImageResolutionHint kind="product"/>
                     <label class="admin-pos-checkbox">
                       <input type="checkbox" bind:checked={productActive} disabled={productWriting}/>
                       Ενεργό προϊόν

@@ -3,6 +3,7 @@
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { getContext, tick, onDestroy } from 'svelte';
   import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import { websiteImageRecommendation } from '../../../lib/ui/image-recommendations.ts';
   import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError } from '../../../lib/admin/website-media-upload.ts';
   import { browser } from '$app/env';
@@ -1036,6 +1037,7 @@
                         {/if}
                         {#if block.type==='image' && canWrite && !isLockedRegion}
                           {#if creating || !selected}
+                            <ImageResolutionHint kind={websiteImageRecommendation(block.layout?.width)}/>
                             <p class="admin-muted">Αποθηκεύστε πρώτα τη νέα σελίδα με έγκυρο περιεχόμενο. Στη συνέχεια μπορείτε να ανεβάσετε εικόνες στο ιδιωτικό πρόχειρο.</p>
                           {:else}
                             {#key JSON.stringify([mediaScope(),index,block.text,block.url])}

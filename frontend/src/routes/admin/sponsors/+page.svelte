@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext, tick } from 'svelte';
@@ -364,6 +365,7 @@
                     <input type="text" maxlength="2048" placeholder="https://… ή /api/uploads/…"
                       value={draft.image_url??''} oninput={e=>{if(draft)draft.image_url=e.currentTarget.value||null;}}
                       disabled={!canWrite||saving}/></label>
+                  <ImageResolutionHint kind={selected.kind==='sponsor'?'logo':'partner'}/>
                   {#if canWrite}
                     <button class="admin-secondary" type="button" aria-expanded={mediaOpen}
                       disabled={saving} onclick={()=>mediaOpen=!mediaOpen}>
