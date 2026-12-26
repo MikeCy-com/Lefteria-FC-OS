@@ -281,7 +281,7 @@ jobs:
               FROM media.organization_usage u;
             SELECT EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
               WHERE "MigrationId"='20261226190000_PostgresMediaFoundation');
-            SQL
+          SQL
             }
             media_before="$(media_snapshot)"
             [[ -n "$media_before" ]]
