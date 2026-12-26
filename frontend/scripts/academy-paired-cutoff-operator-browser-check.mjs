@@ -152,9 +152,16 @@ try {
       pairUnavailable=false;release=releaseState(7,true);preparation=gate(true);
       await button(inspectAdult).click();await adultState.waitFor();
       await button(inspectPaired).click();await pairState.waitFor();await fillCutoff();
-      await page.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      // The library refresh applies only to its own tab. Reload the selected
+      // operator workspace and verify that it cannot replay either inspection.
+      const beforeReload=calls.length;
+      assert.equal(new URL(page.url()).hash,'#hub-adult');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await panel.waitFor();
+      assert.equal(calls.length,beforeReload);
       await adultState.waitFor({state:'detached'});await pairState.waitFor({state:'detached'});
       assert.equal(await field(priorLabel).count(),0);
+      assert.equal(await field(cutoffLabel).count(),0);
 
       // A late response cannot restore metadata when the browser hides and restores this document.
       const late=deferred();delayedPair=late;
