@@ -151,7 +151,7 @@
   .network { max-width:790px;margin:auto;color:var(--lf-text); }
   header,.actions,nav,.search { display:flex;align-items:center;gap:12px;flex-wrap:wrap; }
   header { justify-content:space-between;margin:16px 0 20px; }
-  h1 { font:800 clamp(30px,5vw,54px)/1 var(--lf-heading);margin:0; }
+  h1 { font:800 var(--lf-page-title)/1 var(--lf-heading);margin:0; }
   h2 { font:700 clamp(20px,3vw,30px)/1.2 var(--lf-heading); }
   h2 small,.reference,time { font:400 14px/1.4 var(--lf-body);color:var(--lf-muted); }
   .back,nav a,a.primary,header a { display:inline-flex;align-items:center;gap:5px;min-height:44px; }

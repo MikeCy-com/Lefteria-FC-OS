@@ -13,7 +13,11 @@ export function searchWorkspaceDirectory(areas:readonly WorkspaceArea[],query:st
   const words=normalizeWorkspaceSearch(query).split(/\s+/u).filter(Boolean);
   const aliases:Readonly<Record<string,string>>={crm:'CRM',football:'Ποδόσφαιρο',marketing:'Web website ιστοσελίδα προώθηση',education:'HUB Training Hub School εκπαίδευση μαθήματα',app:'App application επικοινωνία μελών',pos:'Shop κατάστημα',finance:'Finance'};
   const toolAliases:Readonly<Record<string,string>>={
-    drills:'ασκήσεις άσκηση drills προπόνηση',assigned_groups:'τμήματα προπονήσεις πρόγραμμα πλάνα',
+    published_fixtures:'αγώνες πρόγραμμα αποτελέσματα παιχνίδια matches fixtures results',
+    drills:'ασκήσεις άσκηση drills προπόνηση βιβλιοθήκη',
+    schedule:'προπόνηση προπονήσεις πλάνα συνεδρίες ημερολόγιο sessions training plans schedule',
+    assigned_groups:'τμήματα προπονήσεις πρόγραμμα πλάνα συνεδρίες ημερολόγιο sessions training plans schedule',
+    hub_editorial:'βιβλιοθήκη εκπαίδευση μαθήματα ύλη training hub curriculum',
     'academy-players':'παίκτης αθλητές αθλητής','first-team-players':'παίκτης αθλητές αθλητής',
     'supplier-bills':'τιμολόγιο προμηθευτές έξοδα','academy-fees':'δίδακτρα χρέωση πληρωμή',
     announcements:'ανακοίνωση',communications:'μηνύματα μήνυμα γονείς παίκτες ομάδες',registrations:'εγγραφή',

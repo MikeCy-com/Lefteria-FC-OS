@@ -18,7 +18,7 @@
   <AdminFrame user={$auth.session.user} active="onboarding" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΒΗΜΑ ΠΡΟΣ ΒΗΜΑ</p>
-    <h1>Ξεκινώντας με το Lefteria FC OS</h1>
+    <h1>Ξεκινώντας με τη Λευτεριά FC</h1>
     <p class="admin-muted">Ο οδηγός προσαρμόζεται στον ενεργό ρόλο και τα δικαιώματα του λογαριασμού σας. Η ολοκλήρωση ελέγχεται με πραγματικά δεδομένα όπου υποστηρίζεται και δεν ξεκλειδώνει πρόσθετα δικαιώματα.</p>
     {#key $auth.session.user.id+':'+$auth.session.user.role+':'+$auth.session.user.organizations.map(o=>o.id).join(',')+':'+$auth.session.user.permissions.join(',')}
       <GuidedSetup

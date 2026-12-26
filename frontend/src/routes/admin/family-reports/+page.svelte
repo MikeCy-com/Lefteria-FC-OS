@@ -7,7 +7,7 @@
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
 </script>
-<svelte:head><title>Αναφορές προς οικογένειες | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Αναφορές προς οικογένειες | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="family-reports" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="admin-record-workspace">

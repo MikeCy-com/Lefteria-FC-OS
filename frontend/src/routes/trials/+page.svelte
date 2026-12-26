@@ -8,7 +8,7 @@
 
 <svelte:head>
   <title>ΔΟΚΙΜΑΣΤΙΚΑ ΠΡΩΤΗΣ ΟΜΑΔΑΣ | ΛΕΥΤΕΡΙΑ FC</title>
-  <meta name="description" content="Πληροφορίες για τις αιτήσεις δοκιμαστικών της πρώτης ομάδας Λευτεριά FC. Η διαθεσιμότητα και η αποστολή αίτησης δεν έχουν ακόμη ενεργοποιηθεί στο OS." />
+  <meta name="description" content="Πληροφορίες για τις αιτήσεις δοκιμαστικών της πρώτης ομάδας Λευτεριά FC. Η διαθεσιμότητα και η αποστολή αίτησης δεν έχουν ακόμη ενεργοποιηθεί στην εφαρμογή." />
 </svelte:head>
 
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>

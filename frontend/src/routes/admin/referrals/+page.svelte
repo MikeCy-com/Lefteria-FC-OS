@@ -36,7 +36,7 @@
   return()=>abort.abort();
  });
 </script>
-<svelte:head><title>Συστάσεις συνεργατών | Λευτεριά FC OS</title><meta name="robots" content="noindex,nofollow"/></svelte:head>
+<svelte:head><title>Συστάσεις συνεργατών | Λευτεριά FC</title><meta name="robots" content="noindex,nofollow"/></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="referrals" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="admin-route-workspace referral-workspace" data-testid="admin-referral-workspace">

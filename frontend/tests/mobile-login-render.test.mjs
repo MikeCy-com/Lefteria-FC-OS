@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
-test('rendered OTP pattern accepts exactly six ASCII digits', async () => {
+async function withSignInViews(check) {
   const hooks = registerHooks({
     load(url, context, nextLoad) {
       if (url.endsWith('.svelte')) {
@@ -22,10 +22,20 @@ test('rendered OTP pattern accepts exactly six ASCII digits', async () => {
   });
   try {
     const { default: MobileLogin } = await import('../src/lib/mobile/components/MobileLogin.svelte');
-    const noop = () => {};
+    const { default: AdminSignIn } = await import('../src/lib/admin/AdminSignIn.svelte');
+    await check({ MobileLogin, AdminSignIn });
+  } finally {
+    hooks.deregister();
+  }
+}
+
+const noop = () => {};
+const actions = { onRequestOtp: noop, onVerifyOtp: noop, onChooseRole: noop, onRegisterFan: noop, onStepChange: noop };
+
+test('rendered OTP pattern accepts exactly six ASCII digits', () =>
+  withSignInViews(({ MobileLogin }) => {
     const { body } = render(MobileLogin, { props: {
-      step: 'otp', phone: '+35799000000', onRequestOtp: noop, onVerifyOtp: noop,
-      onChooseRole: noop, onRegisterFan: noop, onStepChange: noop
+      step: 'otp', phone: '+35799000000', ...actions
     } });
     const otpInput = body.match(/<input\b[^>]*\bdata-testid="otp-input"[^>]*>/)?.[0];
     assert.ok(otpInput, 'The actual OTP input must be rendered.');
@@ -38,7 +48,66 @@ test('rendered OTP pattern accepts exactly six ASCII digits', async () => {
     for (const value of ['', '12345', '1234567', 'abcdef', '12345a', '١٢٣٤٥٦', '１２３４５６']) {
       assert.equal(browserPattern.test(value), false, `Invalid OTP must be rejected: ${value}`);
     }
-  } finally {
-    hooks.deregister();
+  }));
+
+test('each member access step has one visible task heading and keeps guest access', () =>
+  withSignInViews(({ MobileLogin }) => {
+    for (const [step, title, screen] of [
+      ['phone', 'Σύνδεση με κινητό', 'phone-step'],
+      ['fan_register', 'Εγγραφή φιλάθλου', 'fan-register-step'],
+      ['otp', 'Επιβεβαίωση κινητού', 'otp-step'],
+      ['choose_role', 'Επίλεξε ρόλο', 'choose-role-step']
+    ]) {
+      const { body } = render(MobileLogin, { props: {
+        ...actions, step, identities: [{ role: 'fan', name: 'Δοκιμή' }], returnTab: 'matches'
+      } });
+      assert.equal(body.match(/<h1\b/g)?.length, 1, step);
+      assert.ok(body.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0].includes(title), step);
+      assert.ok(body.includes('data-testid="' + screen + '"'));
+      assert.match(body, /data-testid="continue-as-guest"/);
+      if (step === 'fan_register') {
+        for (const token of ['given-name','family-name','tel','bday']) assert.ok(body.includes('autocomplete="' + token + '"'));
+        assert.match(body, /data-testid="fan-back-btn"/);
+      }
+      if (step === 'otp') {
+        assert.match(body, /autocomplete="one-time-code"/);
+        assert.match(body, /<button[^>]*disabled[^>]*data-testid="verify-otp-btn"/);
+      }
+      if (step === 'choose_role') {
+        assert.match(body, /data-testid="choose-role-fan"/);
+        assert.doesNotMatch(body, /data-testid="choose-role-(management|coach|parent|player)"/);
+      }
+    }
+  }));
+
+test('short session remains the default and longer sessions are optional', () =>
+  withSignInViews(({ MobileLogin, AdminSignIn }) => {
+    const phone = render(MobileLogin, { props: actions }).body;
+    assert.match(phone, /Σύνδεση για 24 ώρες/);
+    assert.doesNotMatch(phone, /data-testid="remember-days"/);
+    const remembered = render(MobileLogin, { props: { ...actions, rememberDays: 60 } }).body;
+    assert.match(remembered, /data-testid="remember-days"/);
+    assert.match(remembered, /Σύνδεση για 60 ημέρες/);
+    const staff = render(AdminSignIn, { props: { onLogin: noop, error: 'Δοκιμή' } }).body;
+    assert.match(staff, /data-testid="admin-login-error"/);
+    assert.match(staff, /autocomplete="current-password"/);
+    assert.match(staff, /aria-controls="admin-password"/);
+    assert.match(staff, /24 ώρες/);
+    assert.doesNotMatch(staff, /data-testid="admin-owner-setup"/);
+  }));
+
+test('fan account links open only the existing registration step and keep athlete intake separate', () => {
+  const source = file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+  for (const path of ['routes/login/+page.svelte', 'lib/public/PublicFooter.svelte']) {
+    const view = source(path);
+    assert.match(view, /href="\/app\/login\?mode=register"/);
+    assert.match(view, /\/academy\/registration/);
   }
+  const login = source('routes/app/login/+page.svelte');
+  assert.match(login, /\$controller.status === 'anonymous' && \$controller.step === 'phone'/);
+  assert.match(login, /page.url.searchParams.get\('mode'\) === 'register'/);
+  assert.match(login, /controller.changeStep\('fan_register'\)/);
+  assert.match(login, /url.searchParams.delete\('mode'\)/);
+  assert.match(login, /controller.registerFan\(registration\)/);
+  assert.match(source('routes/register/+server.ts'), /redirect\(307, '\/academy\/registration'\)/);
 });

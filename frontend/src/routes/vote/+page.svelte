@@ -41,7 +41,7 @@
       {#if result.status === 'published'}
         {#if result.source === 'native-closed'}
           <p class="tally" data-testid="potm-total-votes"><strong>{result.totalVotes}</strong> έγκυρες καταχωρημένες ψήφοι στο κλείσιμο της περιόδου</p>
-          <p class="snapshot" data-testid="potm-native-closed">Η περίοδος έχει κλείσει. Η καταμέτρηση αφορά μόνο τις τελικές επιλογές στο Lefteria FC OS. Δεν ανακηρύσσεται νικητής από αυτή τη σελίδα.</p>
+          <p class="snapshot" data-testid="potm-native-closed">Η περίοδος έχει κλείσει. Η καταμέτρηση αφορά μόνο τις τελικές επιλογές στην εφαρμογή της Λευτεριάς FC. Δεν ανακηρύσσεται νικητής από αυτή τη σελίδα.</p>
           <p class="snapshot">Εγκεκριμένο στιγμιότυπο ρόστερ: {snapshot} · Ώρα Κύπρου.</p>
         {:else}
           <p class="tally" data-testid="potm-total-votes"><strong>{result.totalVotes}</strong> καταγεγραμμένες ψήφοι στο δημοσιευμένο στιγμιότυπο</p>

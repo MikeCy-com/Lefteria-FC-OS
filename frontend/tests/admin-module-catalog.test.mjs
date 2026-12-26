@@ -18,10 +18,11 @@ test('admin categories separate Marketing, School and App from operational owner
   assert.deepEqual(groups(all), ['marketing', 'education', 'app', 'crm', 'pos', 'finance', 'football', 'operations']);
   const available = modules(all).filter(module => module.status === 'live');
   assert.deepEqual(available.map(module => [module.id, module.href]), [
-    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['campaigns', '/admin/campaigns'], ['leads', '/admin/leads'], ['referrals', '/admin/referrals'], ['website_contact', '/admin/marketing/contact-inbox'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['registrations', '/admin/academy-office'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
+    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['campaigns', '/admin/campaigns'], ['leads', '/admin/leads'], ['referrals', '/admin/referrals'], ['website_contact', '/admin/marketing/contact-inbox'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['registrations', '/admin/academy-office'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['schedule', '/admin/schedule'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
   ]);
   const planned = modules(all).filter(module => module.status === 'planned');
-  assert.ok(planned.length >= 8, 'remaining placeholder modules are explicitly planned');
+  assert.deepEqual(planned.map(item => item.id),
+    ['social', 'messages', 'app_notifications', 'app_media', 'charges', 'reports', 'organization']);
   assert.ok(!planned.some(module => module.id === 'sponsors'), 'verified sponsor editorial module is no longer a placeholder');
   assert.ok(planned.some(module => module.id === 'social'));
   for(const item of modules(all)) {
@@ -179,8 +180,8 @@ test('live workflows are reachable in contextual groups and authorized standalon
     assert.ok(entry?.href,id);
     assert.ok(readFileSync(new URL('../src/routes'+entry.href+'/+page.svelte',import.meta.url),'utf8').includes('ADMIN_AUTH_CONTEXT'),id);
   }
-  // Old bookmarks still resolve to guarded routes. They are no longer
-  // advertised as standalone modules in the administration information architecture.
+  // Legacy bookmarks retain their guards, including routes that now
+  // also have a role-specific directory entry.
   for(const href of ['/admin/schedule','/admin/attendance','/admin/evaluations','/admin/documents','/admin/matches'])
     assert.match(readFileSync(new URL('../src/routes'+href+'/+page.svelte',import.meta.url),'utf8'),/ADMIN_AUTH_CONTEXT/);
   assert.ok(all.some(item=>item.href==='/admin/hub'));

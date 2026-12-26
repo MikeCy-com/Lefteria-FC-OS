@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,164);
+  assert.equal(guarded.length,166);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,147);
+  assert.equal(reviewed.size,149);
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
@@ -32,7 +32,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,164);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,166);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -49,6 +49,8 @@ test('family report publication uses only the reviewed coach backend routes',()=
 test('club administration operations are reached but never wrong verbs, trailing paths or unknown APIs',()=>{
   for(const [method,path] of [
     ['GET','/api/admin/football/audiences'],
+    ['GET','/api/admin/football/calendar'],
+    ['GET','/api/admin/health'],
     ['GET','/api/admin/pos/sites/ci-allowed/stock-reconciliation'],
     ['GET','/api/admin/pos/cashier/registers/ci-restricted/sellable-stock'],
     ['POST','/api/admin/football/groups'],

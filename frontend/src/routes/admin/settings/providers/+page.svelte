@@ -97,7 +97,7 @@
   });
 </script>
 
-<svelte:head><title>SMS / OTP & payabl. · Ρυθμίσεις | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>SMS / OTP & payabl. · Ρυθμίσεις | Λευτεριά FC</title></svelte:head>
 
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}

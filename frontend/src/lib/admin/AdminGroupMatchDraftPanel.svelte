@@ -472,7 +472,7 @@
   {#if bulkProgress}<p role="status">Επιβεβαιωμένες αποθηκεύσεις: {bulkProgress}</p>{/if}
   {#if error}<p class="admin-group-match-error" role="alert">{error}</p>{/if}
   {#if message}<p class="admin-group-match-success" role="status">{message}</p>{/if}
-  <p class="admin-muted admin-group-match-disclaimer">Δημοσίευση και σκορ αφορούν τους νέους αγώνες του OS στην ιστοσελίδα. Το ημερολόγιο μελών και οι εισαγόμενοι αγώνες δεν αλλάζουν από εδώ.</p>
+  <p class="admin-muted admin-group-match-disclaimer">Δημοσίευση και σκορ αφορούν τους νέους αγώνες που καταχωρίζονται εδώ. Το ημερολόγιο μελών και οι εισαγόμενοι αγώνες δεν αλλάζουν από εδώ.</p>
 </section>
 <style>
   .publication-actions{display:flex;flex-wrap:wrap;gap:6px}

@@ -14,9 +14,9 @@ test('Original club-site source font stack is self-hosted and scoped to public p
   assert.match(css,/\.public-site input:not\(\[type="checkbox"\]\)/);
   assert.match(css,/\.public-site \.catalog-heading h1,/);
   assert.match(css,/\[data-testid="academy-groups-hero"\] h1/);
-  assert.match(css,/font-size:58px/);
+  assert.match(css,/--public-title-size: clamp\(2rem, 2\.65vw, 2\.5rem\)/);
   assert.match(css,/@media\(max-width:650px\)/);
-  assert.match(css,/font-size:38px/);
+  assert.match(css,/--public-title-size: 1\.75rem/);
   assert.match(admin,/\.admin-app/);
   assert.doesNotMatch(css,/^body\s*\{[^}]*font-family:Manrope/m);
   assert.match(direction,/Current visual authority: the live Lefteria FC website/);
@@ -31,7 +31,7 @@ test('Chromium captures include Academy group view and check true computed typog
   assert.match(script,/name:'academy-groups-unavailable', path:'\/academy\/groups', expectedStatus:503/);
   assert.match(script,/getComputedStyle\(root\)\.fontFamily/);
   assert.match(script,/publicFont\.family\.replace\(/);
-  assert.match(script,/publicFont\.headlineSize < 32 \|\| publicFont\.headlineSize > 76/);
+  assert.match(script,/publicFont\.headlineSize < 24 \|\| publicFont\.headlineSize > 40/);
   assert.match(script,/results\.push\([^\n]*publicFont/);
   assert.doesNotMatch(script,/https:\/\/lefteriafc\.cy.*page\.goto/);
 });

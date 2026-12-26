@@ -271,7 +271,7 @@
   border-bottom-color:color-mix(in srgb,var(--lf-color-accent,#f6bb38) 20%,transparent);
 }
 .public-site[data-route="/about"] .source-about section:first-child h1 {
-  font-size:clamp(33px,3.45vw,55px);
+  font-size:var(--public-title-size);
   line-height:1.02;
   max-width:22ch;
   text-wrap:balance;
@@ -672,13 +672,12 @@
    text, data labels, navigation controls, forms or minimum touch targets.
    These overrides are confined to the public website shell. */
 .public-site {
-  --public-title-size:clamp(35px,3.05vw,49px);
   --public-section-title-size:clamp(21px,1.6vw,27px);
 }
 .public-site .public-page-heading:not(.academy-intro):not(.team-heading) h1,
 .public-site .catalog-heading h1,
 .public-site .journey-content h1 {
-  font-size:clamp(32px,2.8vw,45px);
+  font-size:var(--public-title-size);
   line-height:1.1;
 }
 .public-site .public-group-card h3 {
@@ -693,9 +692,8 @@
 .public-site .public-markdown h2 {font-size:clamp(21px,1.7vw,27px);}
 .public-site .public-markdown h3 {font-size:clamp(18px,1.4vw,23px);}
 @media(max-width:767px) {
-  .public-site {--public-title-size:clamp(32px,8vw,39px);}
   .public-site .public-page-heading:not(.academy-intro):not(.team-heading) h1 {
-    font-size:clamp(29px,7.5vw,36px);
+    font-size:var(--public-title-size);
   }
   .public-site .public-group-card h3 {font-size:clamp(20px,5.3vw,23px);}
   .public-site .public-club-story h2 {font-size:clamp(25px,6.4vw,30px);}
@@ -706,13 +704,12 @@
 /* Source-repository public typography parity. Headings use the condensed
    Fira face while Greek reading copy inherits Fira Sans from public.css. */
 .public-site{
-  --public-title-size:58px;
   --public-section-title-size:18px;
 }
 .public-site .public-page-heading:not(.academy-intro):not(.team-heading) h1,
 .public-site .catalog-heading h1,
 .public-site .journey-content h1{
-  font-size:clamp(38px,3.5vw,58px);
+  font-size:var(--public-title-size);
   font-family:'Fira Sans Extra Condensed',sans-serif;
   line-height:1.04;
   overflow-wrap:break-word;
@@ -730,9 +727,8 @@
 .public-site .public-markdown h2{font-size:clamp(22px,1.8vw,29px);}
 .public-site .public-markdown h3{font-size:clamp(19px,1.4vw,23px);}
 @media(max-width:767px){
-  .public-site{--public-title-size:38px;}
   .public-site .public-page-heading:not(.academy-intro):not(.team-heading) h1{
-    font-size:38px;
+    font-size:var(--public-title-size);
     line-height:1.05;
   }
 }

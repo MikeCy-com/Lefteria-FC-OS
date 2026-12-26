@@ -210,7 +210,7 @@
   .training-main.playing{gap:0}
   .school-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:24px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:linear-gradient(112deg,var(--lf-elevated),var(--lf-surface) 66%);position:relative;overflow:hidden}
   .school-heading::after{position:absolute;inset:0 -40% 0 auto;width:70%;border-inline-start:1px solid var(--lf-brand-edge);background:color-mix(in srgb,var(--lf-accent) 4%,transparent);transform:skewX(-25deg);content:'';pointer-events:none}
-  .school-heading-copy{position:relative;z-index:1;min-width:0}.school-heading h1{font-size:clamp(28px,4vw,48px);line-height:1.04;margin:7px 0 10px;overflow-wrap:anywhere;letter-spacing:-.02em}
+  .school-heading-copy{position:relative;z-index:1;min-width:0}.school-heading h1{font-size:var(--lf-page-title);line-height:1.04;margin:7px 0 10px;overflow-wrap:anywhere;letter-spacing:-.02em}
   .school-heading-copy>p:last-child{margin:0;color:var(--lf-muted)}
   .eyebrow{font-size:10px;font-weight:700;letter-spacing:.11em;line-height:1.4;color:var(--lf-accent);margin:0}
   .school-identity{position:relative;z-index:1;flex-shrink:0;display:grid;justify-items:center;gap:8px}.school-identity img{width:48px;height:60px;object-fit:contain}.age-band{font:700 13px/1.2 var(--lf-body);background:var(--lf-accent);color:var(--lf-on-accent);padding:4px 10px;border-radius:20px}
@@ -233,5 +233,5 @@
   .classification-note{margin:0;border-inline-start:3px solid var(--lf-accent);padding:10px 14px;background:var(--lf-surface)}
   .training-footer{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--lf-line)}
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.school-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.school-nav{max-width:600px}}
-  @media(max-width:767px){.training-main{gap:14px}.school-heading{padding:18px;gap:14px}.school-heading h1{font-size:30px}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:22px}.eyebrow{font-size:9px}.school-entry{gap:12px}.school-entry h2{font-size:23px}.entry-icon{width:44px;height:44px}}
+  @media(max-width:767px){.training-main{gap:14px}.school-heading{padding:18px;gap:14px}.school-heading h1{font-size:var(--lf-page-title)}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:22px}.eyebrow{font-size:9px}.school-entry{gap:12px}.school-entry h2{font-size:23px}.entry-icon{width:44px;height:44px}}
 </style>

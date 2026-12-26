@@ -125,7 +125,7 @@
 {/if}
 <style>
   .moderation { max-width:1100px;margin:auto;color:var(--lf-text); }
-  h1 { font:800 clamp(32px,5vw,58px)/1 var(--lf-heading); }
+  h1 { font:800 var(--admin-title-size)/1 var(--lf-heading); }
   h2 { font:700 clamp(21px,3vw,30px)/1.2 var(--lf-heading); }
   small,.reference { color:var(--lf-muted);font:400 14px/1.5 var(--lf-body); }
   nav,.actions,label { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }

@@ -111,7 +111,7 @@
   });
 </script>
 
-<svelte:head><title>Αξιολογήσεις αθλητών | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Αξιολογήσεις αθλητών | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
 <AdminFrame user={$auth.session.user} active="evaluations" busy={$auth.busy} onLogout={() => void auth.logout()}>
   <section class="admin-record-workspace">

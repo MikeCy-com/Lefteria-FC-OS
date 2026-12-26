@@ -25,7 +25,7 @@
   const canOnboard=$derived(Boolean($auth.session && adminSectionsFor($auth.session.user)
     .some(section=>section.modules.some(module=>module.id==='onboarding'&&module.status==='live'))));
 </script>
-<svelte:head><title>Ρυθμίσεις | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Ρυθμίσεις | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>

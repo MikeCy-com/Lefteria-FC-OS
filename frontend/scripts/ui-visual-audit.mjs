@@ -420,8 +420,8 @@ async function verifyAppInstall(browser, base, artifacts) {
     const manifest = await manifestResponse.json();
     assert.equal(manifest.start_url, '/app'); assert.equal(manifest.scope, '/');
     assert.equal(manifest.id,'/lefteria-fc-os');
-    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && icon.src==='/os/crest-192.png'));
-    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && icon.src==='/os/crest-512.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && new URL(icon.src,base).pathname==='/os/crest-192.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && new URL(icon.src,base).pathname==='/os/crest-512.png'));
     const worker = await context.request.get(base + '/app-service-worker.js');
     assert.equal(worker.status(), 200);
     assert.match(worker.headers()['content-type'] ?? '', /(?:text|application)\/javascript/);
@@ -532,7 +532,9 @@ async function verifyAppInstall(browser, base, artifacts) {
     }
     const svg=await installed.request.get(base+'/os/app-icon.svg');
     assert.equal(svg.status(),200);
-    assert.match(await svg.text(),/aria-label="ΛΕΥΤΕΡΙΑ FC OS"/);
+    const official=await installed.request.get(base+'/club/app-icon.svg');
+    assert.equal(official.status(),200);
+    assert.equal(await svg.text(),await official.text(),'the old launcher URL must serve the official crest');
     checks.push('Unchanged public/app and synthetic cashier POS manifest identity with Greek installed display names');
   } finally { await installed.close(); }
 
@@ -1656,6 +1658,31 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             (editorialReads.hub++,{organization_id:owner,items:[]});
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         }
+        if(pathname==='/api/admin/health'){
+          assert.equal(route.request().method(),'GET');
+          return route.fulfill({json:{status:'ready'}});
+        }
+        if(['/api/admin/website/contact-inbox','/api/admin/pos/sites','/api/admin/football/calendar'].includes(pathname)){
+          assert.equal(route.request().method(),'GET');
+          const query=new URL(route.request().url()).searchParams;
+          const organization_id=query.get('organization_id');
+          assert.ok(session.user.organizations.some(org=>org.id===organization_id));
+          if(pathname.endsWith('/sites'))return route.fulfill({json:{organization_id,sites:[]}});
+          if(pathname.endsWith('/contact-inbox')){
+            const items=organization_id==='lefteria_fc'?[{
+              organization_id,id:'11111111-2222-4333-8444-555555555555',sender_name:'Synthetic Contact',
+              sender_email:'inquiry@example.invalid',subject:'general',message:'Synthetic inquiry',
+              received_at:'2026-12-01T10:00:00Z',archived:false
+            }]:[];
+            return route.fulfill({json:{organization_id,offset:0,limit:50,total:items.length,items}});
+          }
+          const month=query.get('month'),day=month+'-12',academy=organization_id==='lefteria_fc_academy';
+          return route.fulfill({json:{organization_id,month,events:[{
+            id:'synthetic-'+organization_id,kind:academy?'training':'match',day,end_day:day,
+            time:academy?'15:00':'18:00',title:academy?'Προπόνηση Κ12':'Αγώνας πρώτης ομάδας',
+            location:null,is_cancelled:false,groups:[{id:'one',name:academy?'Κ12':'Ανδρών'}]
+          }]}});
+        }
         if(pathname==='/api/admin/football/audiences'){
           const owner=new URL(route.request().url()).searchParams.get('organization_id');
           if(owner==='lefteria_fc_academy'&&schoolGroupDirectory!=='original'){
@@ -1683,6 +1710,20 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.equal(response?.status(),200);
       const actions = page.getByTestId('admin-role-action-list');
       await actions.waitFor({state:'visible',timeout:20000});
+      const calendar=page.getByTestId('admin-dashboard-calendar');
+      await calendar.getByText('Προπόνηση Κ12',{exact:true}).waitFor();
+      await calendar.getByRole('button',{name:'Πρώτη ομάδα',exact:true}).click();
+      assert.equal(await calendar.locator('article').count(),1);
+      assert.equal(await calendar.getByText('Αγώνας πρώτης ομάδας',{exact:true}).count(),1);
+      await calendar.getByRole('button',{name:'Όλα',exact:true}).click();
+      await page.getByTestId('admin-inbox-badge').filter({hasText:/^1$/}).waitFor();
+      await page.getByTestId('admin-inbox-bell').click();
+      await page.getByTestId('admin-inbox-popup').waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByTestId('admin-health-trigger').click();
+      await page.getByTestId('admin-health-center').getByText('Οι έλεγχοι ολοκληρώθηκαν επιτυχώς.').waitFor();
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>window.scrollTo(0,0));
       const clubMetrics = page.getByRole('region',{name:'Στατιστικά συλλόγου',exact:true});
       await clubMetrics.locator('.admin-club-metrics-grid[aria-busy="false"]').waitFor({state:'visible'});
       const metricValues = clubMetrics.locator('.admin-club-metrics-grid strong');
@@ -2738,7 +2779,7 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          if(publicFont.headlineSize < 32 || publicFont.headlineSize > 76)
+          if(publicFont.headlineSize < 24 || publicFont.headlineSize > 40)
             failures.push(route.path+' '+viewport.name+': catalog heading outside the display type range '+publicFont.headlineSize+'px');
         }
       }

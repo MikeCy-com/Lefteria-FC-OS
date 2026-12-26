@@ -183,7 +183,7 @@
 {/if}
 <style>
   .fan-admin{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,var(--admin-text))}
-  .fan-admin h1{font-size:clamp(28px,4vw,42px)}
+  .fan-admin h1{font-size:var(--admin-title-size)}
   .fan-admin h2{font-size:23px;margin:0 0 15px}
   .intro{max-width:790px;line-height:1.65;color:var(--admin-muted)}
   .fan-admin a{color:var(--admin-accent)}

@@ -10,6 +10,7 @@
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
+  import { canReadPosSiteSales, inboxReview } from '../../../lib/admin/admin-inbox.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminPosBasketPreview from '../../../lib/admin/AdminPosBasketPreview.svelte';
   import AdminPosLocationsPanel from '../../../lib/admin/AdminPosLocationsPanel.svelte';
@@ -42,6 +43,8 @@
       : null
   );
   let owner = $state<Organization | null>(null);
+  const review = $derived(inboxReview(page.url.search,'orders'));
+  const canReadSites = $derived($auth.status==='authenticated' && canReadPosSiteSales($auth.session?.user,owner));
   let catalog = $state<Catalog | null>(null);
   let busy = $state(false);
   let unavailable = $state(false);
@@ -54,7 +57,7 @@
   type Section='pos-basket'|'pos-categories-heading'|'pos-products-heading'|'pos-sites'|'pos-shifts'|'pos-finance'|'pos-stock';
   const sections=$derived<Section[]>([
     'pos-basket','pos-categories-heading','pos-products-heading',
-    ...(owner&&$auth.session&&['manager','super_admin'].includes($auth.session.user.role)&&hasAdminPermission($auth.session.user.permissions,'finance:read')?['pos-sites' as const]:[]),
+    ...(canReadSites?['pos-sites' as const]:[]),
     ...(canEdit&&owner&&$auth.session&&['manager','super_admin'].includes($auth.session.user.role)?['pos-shifts' as const]:[]),
     ...(canEdit&&owner&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')?['pos-finance' as const]:[]),
     ...(owner&&$auth.session?.user.role==='super_admin'?['pos-stock' as const]:[])
@@ -365,7 +368,8 @@
 
   $effect(() => {
     const selected = scopedAdminOrganization($auth.session?.user ?? null, assignments.map(org => org.id));
-    if (!assignments.some(org => org.id === owner)) owner = selected;
+    owner = !review ? null : review.owner===null ? selected :
+      assignments.find(org => org.id === review?.owner)?.id ?? null;
   });
 
   $effect(() => {
@@ -444,7 +448,9 @@
         <p class="admin-muted">Διαχειριστείτε ταμεία, βάρδιες, προϊόντα και τιμές. Οι διαθέσιμες ενέργειες εξαρτώνται από τα δικαιώματά σας. Η παραγωγική διασύνδεση πληρωμών και οι ανεπαλήθευτες πωλήσεις παραμένουν ανενεργές.</p>
         <section class="admin-panel admin-pos-owner" aria-label="Επιλογή οργανισμού καταλόγου">
           <span class="admin-organization-context-label" data-testid="admin-pos-organization">{assignments.find(org => org.id === owner)?.name ?? 'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
-          {#if assignments.length>1}
+          {#if !owner}<p role="alert">Ο σύνδεσμος δεν είναι διαθέσιμος. Επιλέξτε οργανισμό.</p>
+          {:else if sectionHash==='#pos-sites'&&!canReadSites}<p role="alert">Δεν έχετε πρόσβαση στα σημεία πώλησης αυτού του οργανισμού.</p>{/if}
+          {#if assignments.length>1||!owner}
             <div class="admin-pos-owner-actions" role="group" aria-label="Κατάλογοι POS">
               {#each assignments as org (org.id)}
                 <button class="admin-secondary" type="button" aria-pressed={owner===org.id}
@@ -467,7 +473,7 @@
             <a href="#pos-basket" aria-current={activeSection==='pos-basket'?'page':undefined} onclick={event=>selectSection(event,'pos-basket')}>Καλάθι</a>
             <a href="#pos-categories-heading" aria-current={activeSection==='pos-categories-heading'?'page':undefined} onclick={event=>selectSection(event,'pos-categories-heading')}>Κατηγορίες</a>
             <a href="#pos-products-heading" aria-current={activeSection==='pos-products-heading'?'page':undefined} onclick={event=>selectSection(event,'pos-products-heading')}>Προϊόντα & τιμές</a>
-            {#if owner && ['manager','super_admin'].includes($auth.session.user.role) && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-sites" aria-current={activeSection==='pos-sites'?'page':undefined} onclick={event=>selectSection(event,'pos-sites')}>Σημεία πώλησης</a>{/if}
+            {#if canReadSites}<a href="#pos-sites" aria-current={activeSection==='pos-sites'?'page':undefined} onclick={event=>selectSection(event,'pos-sites')}>Σημεία πώλησης</a>{/if}
             {#if canEdit && owner && ['manager','super_admin'].includes($auth.session.user.role)}<a href="#pos-shifts" aria-current={activeSection==='pos-shifts'?'page':undefined} onclick={event=>selectSection(event,'pos-shifts')}>Βάρδιες</a>{/if}
             {#if canEdit && owner && $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-finance" aria-current={activeSection==='pos-finance'?'page':undefined} onclick={event=>selectSection(event,'pos-finance')}>Οικονομικές κινήσεις</a>{/if}
             {#if owner && $auth.session.user.role==='super_admin'}<a href="#pos-stock" aria-current={activeSection==='pos-stock'?'page':undefined} onclick={event=>selectSection(event,'pos-stock')}>Απόθεμα ανά τοποθεσία</a>{/if}
@@ -477,9 +483,9 @@
             <div><span>Προϊόντα</span><strong>{catalog.products.length}</strong></div>
             <div><span>Παραλλαγές</span><strong>{catalog.products.reduce((count, p) => count + p.variants.length, 0)}</strong></div>
           </div>
-          {#if owner && $auth.session && ['manager','super_admin'].includes($auth.session.user.role) &&
-            hasAdminPermission($auth.session.user.permissions,'finance:read')}
+          {#if owner && $auth.session && canReadSites}
             <div id="pos-sites" data-workspace-panel hidden={activeSection!=='pos-sites'}><AdminPosSitesPanel owner={owner as Organization}
+              requestedSite={review?.owner===owner?review?.site:null} requestedSale={review?.owner===owner?review?.sale:null}
               actorId={$auth.session.user.id}
               canProvision={$auth.session.user.role==='super_admin'}
               onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/></div>

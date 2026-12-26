@@ -177,6 +177,7 @@ builder.Services.AddScoped<IAdminPosCatalogReader, PostgresAdminPosCatalogReader
 builder.Services.AddScoped<IAdminPosCategoryWriter, PostgresAdminPosCategoryWriter>();
 builder.Services.AddScoped<IAdminPosProductWriter, PostgresAdminPosProductWriter>();
 builder.Services.AddScoped<IAdminAudienceDirectory, PostgresAdminAudienceDirectory>();
+builder.Services.AddScoped<IAdminDashboardCalendar, PostgresAdminDashboardCalendar>();
 builder.Services.AddScoped<IAdminRosterGroupWriter, PostgresAdminRosterGroupWriter>();
 builder.Services.AddScoped<IAdminRosterPlayerDirectory, PostgresAdminRosterPlayerDirectory>();
 builder.Services.AddScoped<IAdminRosterAssignmentWriter, PostgresAdminRosterAssignmentWriter>();
@@ -295,6 +296,7 @@ app.MapAdminPosLocations();
 app.MapAdminPosCashier();
 app.MapAdminPosSites();
 app.MapAdminAudiences();
+app.MapAdminDashboardCalendar();
 app.MapAdminGroupCreates();
 app.MapAdminProfiledGroupCreates();
 app.MapAdminAcademyGroupProfiles();

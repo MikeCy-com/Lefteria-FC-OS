@@ -1,7 +1,7 @@
 <script lang="ts">
   import {getContext,untrack} from 'svelte';
   import {browser} from '$app/env';
-  import {goto} from '$app/navigation';
+  import {beforeNavigate,goto} from '$app/navigation';
   import {page} from '$app/state';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
@@ -30,19 +30,46 @@
   let analysisSessionId=$state<string|null>(null);
   let loadingGroups=$state(false);
   let loadingSessions=$state(false);
-  let error=$state('');
+  let groupError=$state(''),error=$state('');
   let refresh=$state(0);
+  const requestedGroup=$derived(page.url.searchParams.get('group_id'));
+  const duplicateGroup=$derived(page.url.searchParams.getAll('group_id').length>1);
+  const task=$derived(page.url.searchParams.get('view'));
+  let plansEngaged=$state(false);
+  let planBusy=$state(false);
+  const showingPlans=$derived(task==='plans'||(task===null&&sessions?.sessions.length===0));
+  const confirmLeave=()=>!planBusy||globalThis.confirm('Θέλετε να φύγετε από το πλάνο; Τυχόν μη αποθηκευμένες αλλαγές θα χαθούν.');
+  beforeNavigate(navigation=>{
+    if(!browser||!permitted||!planBusy)return;
+    if(navigation.willUnload||!confirmLeave())navigation.cancel();
+  });
+  function selectGroup(id:string){
+    if(!groups.some(group=>group.id===id)||planBusy)return;
+    const destination=new URL(page.url.href);
+    destination.searchParams.set('group_id',id);
+    void goto(destination,{reset:false});
+  }
+  function selectTask(next:'calendar'|'plans'){
+    if(!permitted||!groupId||!window||planBusy||task===next)return;
+    const destination=new URL(page.url.href);
+    destination.searchParams.set('view',next);
+    void goto(destination,{replace:true,reset:false});
+  }
+  function planTaskChanged(busy:boolean){
+    planBusy=busy;
+    if(busy)plansEngaged=true;
+  }
   const window=$derived.by(()=>{if(coachMode){void refresh;return academyCoachWeek();}return academyMonthWindow(month);});
   const upcoming=$derived(sessions?upcomingAcademySessions(sessions,
     new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())):[]);
 
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,coach=coachMode;
-    const requestedGroup=page.url.searchParams.get('group_id');
-    void actor;void refresh;
+    void requestedGroup;void duplicateGroup;void actor;void refresh;
     groups=[];groupId='';sessions=null;analysisSessionId=null;
+    groupError='';loadingGroups=false;
     if(!browser||!allowed)return;
-    const ctrl=new AbortController();loadingGroups=true;error='';
+    const ctrl=new AbortController();loadingGroups=true;
     untrack(()=>{void(async()=>{
       try{
         const res=await fetch((coach?'/api/admin/academy/training/plans/assigned-groups':'/api/admin/football/audiences')+'?organization_id=lefteria_fc_academy',{
@@ -54,9 +81,10 @@
         if(!isAcademyScheduleGroupList(data))throw Error('Μη επαληθευμένη λίστα τμημάτων.');
         if(!ctrl.signal.aborted){
           groups=data.groups;
-          groupId=data.groups.find(g=>g.id===requestedGroup)?.id??data.groups[0]?.id??'';
+          groupId=requestedGroup===null?(data.groups[0]?.id??''):
+            duplicateGroup?'':(data.groups.find(g=>g.id===requestedGroup)?.id??'');
         }
-      }catch(e){if(!ctrl.signal.aborted)error=e instanceof Error?e.message:'Πρόβλημα σύνδεσης.';}
+      }catch(e){if(!ctrl.signal.aborted)groupError=e instanceof Error?e.message:'Πρόβλημα σύνδεσης.';}
       finally{if(!ctrl.signal.aborted)loadingGroups=false;}
     })();});
     return()=>ctrl.abort();
@@ -64,8 +92,9 @@
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,group=groupId,dates=window;
     void actor;void refresh;sessions=null;analysisSessionId=null;
-    if(!browser||!allowed||!group||!groups.some(g=>g.id===group)||!dates)return;
-    const ctrl=new AbortController();loadingSessions=true;error='';
+    loadingSessions=false;error='';plansEngaged=false;
+    if(!browser||!allowed||!group||!groups.some(g=>g.id===group)||!dates||task==='plans')return;
+    const ctrl=new AbortController();loadingSessions=true;
     untrack(()=>{void(async()=>{
       try{
         const params=new URLSearchParams({organization_id:'lefteria_fc_academy',
@@ -73,7 +102,10 @@
         const res=await fetch('/api/admin/academy/training/?'+params,{
           credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
         if(ctrl.signal.aborted)return;
-        if(res.status===401||res.status===403){void auth.bootstrap();throw Error('Τα δικαιώματα άλλαξαν.');}
+        if(res.status===401||res.status===403){
+          groups=[];groupId='';groupError='Τα δικαιώματα άλλαξαν.';
+          void auth.bootstrap();return;
+        }
         if(!res.ok)throw Error('Το επιλεγμένο πρόγραμμα δεν είναι διαθέσιμο.');
         const data:unknown=await res.json();
         if(!isAcademyTrainingList(data,group,dates.start,dates.end))
@@ -86,22 +118,24 @@
   });
 </script>
 
-<svelte:head><title>Πρόγραμμα προπονήσεων Ακαδημίας | Λευτεριά FC OS</title><meta name="robots" content="noindex"/></svelte:head>
+<svelte:head><title>Πρόγραμμα προπονήσεων Ακαδημίας | Λευτεριά FC</title><meta name="robots" content="noindex"/></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
-  <AdminFrame user={$auth.session.user} active="schedule" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <section class="academy-schedule" aria-labelledby="academy-schedule-title" data-testid="admin-academy-schedule">
+  <AdminFrame user={$auth.session.user} active="schedule" busy={$auth.busy} onLogout={()=>{if(confirmLeave())void auth.logout();}}>
+    <section class="academy-schedule admin-route-workspace" aria-labelledby="academy-schedule-title" data-testid="admin-academy-schedule">
       <header class="admin-workspace-intro">
         <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
-        <p class="intro">{coachMode?'Προετοιμάστε προπονήσεις, ασκήσεις και παρουσίες μόνο για τα ανατεθειμένα τμήματά σας.':'Εγκεκριμένο ημερολόγιο και ιδιωτικός σχεδιασμός προπονήσεων.'}</p>
       </header>
       {#if !permitted}
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}
-        {#if coachMode}<a class="go-attendance" href="/admin/drills">Κεντρική βιβλιοθήκη ασκήσεων ›</a>{/if}
+        <details class="admin-page-help"><summary>Πού θα βρω την προπόνησή μου;</summary>
+          <p>Το ημερολόγιο δείχνει τις δημοσιευμένες προπονήσεις. Για πρόχειρα και εγκρίσεις ανοίξτε τα πλάνα του ίδιου τμήματος και της ίδιας περιόδου.</p>
+          {#if coachMode}<p>Βλέπετε μόνο τα τμήματά σας για τις επόμενες 7 ημέρες.</p>{/if}
+        </details>
         <div class="filters">
           <label>Τμήμα
-            <select bind:value={groupId} disabled={loadingGroups||loadingSessions}>
-              {#if !groups.length}<option value="">Χωρίς διαθέσιμα τμήματα</option>{/if}
+            <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
+              {#if !groupId}<option value="" disabled>{loadingGroups?'Φόρτωση…':'Επιλέξτε τμήμα'}</option>{/if}
               {#each groups as group (group.id)}
                 <option value={group.id}>{group.name}</option>
               {/each}
@@ -109,18 +143,36 @@
           </label>
           {#if coachMode}<div class="notice" data-testid="coach-week-window"><strong>Επόμενες 7 ημέρες</strong> · {window?.start} – {window?.end}</div>
           {:else}<label>Μήνας
-            <input type="month" bind:value={month} min="2024-01" max="2032-12"/>
+            <input type="month" bind:value={month} min="2024-01" max="2032-12" disabled={planBusy}/>
           </label>{/if}
-          <button type="button" onclick={()=>refresh++} disabled={loadingGroups||loadingSessions}>Ανανέωση</button>
+          <button type="button" onclick={()=>refresh++} disabled={loadingGroups||loadingSessions||planBusy}>Ανανέωση</button>
         </div>
-        {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+        {#if groupId&&window}
+          <div class="admin-workspace-tabs" role="group" aria-label="Προπονήσεις τμήματος">
+            <button type="button" aria-pressed={!showingPlans} disabled={planBusy} onclick={()=>selectTask('calendar')}>Ημερολόγιο</button>
+            <button type="button" aria-pressed={showingPlans} disabled={planBusy} onclick={()=>selectTask('plans')}>Πλάνα προπόνησης</button>
+            <a class="go-attendance" href={`/admin/attendance?group_id=${encodeURIComponent(groupId)}`}>Παρουσίες</a>
+            <a class="go-attendance" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>
+          </div>
+        {:else if !loadingGroups}
+          <a class="go-attendance" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>
+        {/if}
         {#if loadingGroups||loadingSessions}
           <p role="status">Φόρτωση εγκεκριμένου προγράμματος…</p>
+        {:else if groupError||error}
+          <p class="notice error" role="alert">{groupError||error}</p>
+          <button class="admin-secondary" type="button" onclick={()=>refresh++}>Δοκιμή ξανά</button>
+        {:else if !groups.length}
+          <p class="notice" role="status">{coachMode?'Δεν σας έχει ανατεθεί τμήμα της Ακαδημίας.':'Δεν υπάρχουν διαθέσιμα τμήματα στην Ακαδημία.'}</p>
+        {:else if !groupId}
+          <p class="notice error" role="alert">Το τμήμα του συνδέσμου δεν είναι διαθέσιμο. Επιλέξτε τμήμα από τη λίστα.</p>
+        {:else if !window}
+          <p class="notice error" role="alert">Επιλέξτε έγκυρο μήνα.</p>
         {:else if sessions}
-          <p class="notice" role="status">{sessions.total} συνολικές καταχωρίσεις · {upcoming.length} επόμενες ενεργές</p>
-          {#if sessions.sessions.length===0}
-            <p class="notice">Δεν υπάρχουν καταχωρημένες προπονήσεις για αυτό το τμήμα και την επιλεγμένη περίοδο.</p>
-          {:else}
+          {#if !sessions.sessions.length&&task!=='plans'&&!plansEngaged}
+            <p class="notice" role="status">Δεν υπάρχουν δημοσιευμένες προπονήσεις για αυτό το τμήμα και την επιλεγμένη περίοδο.</p>
+          {:else if !showingPlans}
+            <p class="notice" role="status">{sessions.total} συνολικές καταχωρίσεις · {upcoming.length} επόμενες ενεργές</p>
             <ol class="schedule-list">
               {#each [...sessions.sessions].sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id)) as session (session.id)}
                 <li class:cancelled={session.is_cancelled||session.is_archived}>
@@ -142,18 +194,13 @@
               {/each}
             </ol>
           {/if}
-          <a class="go-attendance" href={`/admin/attendance?group_id=${encodeURIComponent(groupId)}`}>
-            Άνοιγμα παρουσιολογίου για το επιλεγμένο τμήμα ›
-          </a>
-        {:else if !loadingGroups&&!loadingSessions&&groups.length===0}
-          <p class="notice">Δεν υπάρχουν διαθέσιμα τμήματα για τον συγκεκριμένο οργανισμό.</p>
         {/if}
-        {#if window && groupId && groups.some(g=>g.id===groupId)}
+        {#if permitted && !loadingGroups && !groupError && showingPlans && window && groupId && groups.some(g=>g.id===groupId)}
           {#key $auth.session.user.id+':'+groupId+':'+window.start+':'+window.end}
             <AdminAcademyTrainingPlans {groupId} groupName={groups.find(g=>g.id===groupId)?.name??''}
               from={window.start} to={window.end}
               actor={$auth.session.user.id} allowed={permitted}
-              canWrite={canWritePlans} {coachMode}/>
+              canWrite={canWritePlans} {coachMode} onTaskChange={planTaskChanged}/>
           {/key}
         {/if}
       {/if}
@@ -164,12 +211,11 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .academy-schedule{width:100%;max-width:none;min-width:0;margin:0 auto;padding:22px 0 60px}
-  .eyebrow{font-size:11px;color:var(--admin-accent);letter-spacing:.1em}
-  h1{font-family:'Fira Sans Extra Condensed',sans-serif}
-  .intro,.notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
-  .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:24px 0}
-  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:210px}
+  .academy-schedule{width:100%;max-width:none;min-width:0;margin:0 auto;padding:0 0 60px}
+  .notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
+  .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
+  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:min(210px,100%);max-width:100%}
+  .filters select,.filters input{min-width:0;max-width:100%;box-sizing:border-box}
   .filters select,.filters input,.filters button{min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:7px;padding:9px}
   .filters button{color:var(--admin-accent)}
   .schedule-list{list-style:none;padding:0;display:grid;gap:9px}
@@ -179,7 +225,15 @@
   .schedule-list span{font-size:11px;color:var(--admin-muted)}
   .session-analysis{grid-column:1/-1;min-width:0;display:grid;gap:8px}.analysis-toggle{justify-self:start;min-height:44px;padding:8px 12px;color:var(--admin-text);background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:7px;cursor:pointer}
   .cancelled{opacity:.65}
-  .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px;margin-top:18px}
+  .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px}
   .error{color:var(--admin-error-ink)}
-  @media(max-width:640px){.schedule-list li{grid-template-columns:1fr}.filters label{width:100%}}
+  @media(max-width:640px){
+    .schedule-list li{grid-template-columns:1fr auto;gap:6px 12px}
+    .schedule-list strong{grid-row:2;grid-column:1/-1;font-size:1rem}
+    .schedule-list span{font-size:.8125rem}
+    .filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+    .filters label{min-width:0}.filters label:first-child{grid-column:1/-1}
+    .academy-schedule .admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+    .academy-schedule .admin-workspace-tabs :is(a,button){font-size:.875rem;text-align:center;padding:8px 4px}
+  }
 </style>

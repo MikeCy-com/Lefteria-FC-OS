@@ -260,10 +260,8 @@
 {/snippet}
 
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
-  <div class="identity-card" class:role-cover={activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}>
-  {#if activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}
+  <div class="identity-card">
     <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
-  {/if}
   <header class="profile-heading">
     <div class="photo">
       <div class="avatar" aria-hidden="true">
@@ -438,7 +436,6 @@
     </section>
   {/if}
 
-  <div class="club-info"><img src={clubLogoUrl || '/mobile/club-logo.png'} alt=""/><div><strong>{clubName}</strong><p>One Team • One Dream</p></div></div>
   <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5m5 5H3" transform="translate(6 0)"/><path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>Αποσύνδεση</button>
   </div>
   {#if awards}
@@ -457,20 +454,23 @@
   .profile-awards summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .profile-awards summary span { flex:1; font:400 14px/20px var(--lf-body); color:#fff; }
   .profile-awards[open] summary :global(svg:last-child) { transform:rotate(180deg); }
-  .profile-heading,.profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
+  .profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
     min-width:0; border:1px solid #1e1e1e; border-radius:16px; background:#121212;
   }
-  .profile-heading { display:flex; align-items:center; gap:16px; padding:16px; border-color:#292929; }
+  .profile-heading { display:flex; align-items:center; gap:14px; padding:16px; }
   .profile-name { flex:1; min-width:0; }
-  .profile-name h1 { margin:0; font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
-  .profile-name p { margin:4px 0 0; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  .profile-name h1 { margin:0; font-size:1.25rem; font-weight:650; line-height:1.2; overflow-wrap:anywhere; }
+  .profile-name p { margin:4px 0 0; font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; }
   .role { color:var(--lf-accent); font-family:var(--lf-heading); font-weight:600; }
   .email { color:var(--lf-muted); }
   .photo { position:relative; flex:none; }
-  .avatar { display:grid; place-items:center; width:64px; height:64px; overflow:hidden; border:2px solid color-mix(in srgb,var(--lf-accent) 30%,transparent); border-radius:50%; background:#1a1a1a; color:var(--lf-accent); font-size:16px; font-weight:700; }
+  .avatar { display:grid; place-items:center; width:72px; height:72px; overflow:hidden; border:2px solid var(--lf-accent); border-radius:50%; background:#1a1a1a; color:var(--lf-accent); font-size:16px; font-weight:700; }
   .avatar img { width:100%; height:100%; object-fit:cover; }
-  .photo .camera { position:absolute; bottom:-4px; right:-4px; display:grid; place-items:center; width:32px; min-height:32px; padding:0; border:0; border-radius:50%; background:var(--lf-accent); color:#080808; }
-  .camera::before { content:''; position:absolute; inset:-6px; border-radius:50%; }
+  .photo .camera { position:absolute; bottom:-7px; right:-8px; display:grid; place-items:center;
+    width:44px; height:44px; min-height:44px; padding:0; border:0; border-radius:50%;
+    background:transparent; color:var(--lf-on-accent); }
+  .camera::before { content:''; position:absolute; inset:5px; background:var(--lf-accent); border-radius:50%; }
+  .camera svg { position:relative; }
   .profile-heading .edit { flex:none; width:auto; min-height:44px; padding:0 12px; border:1px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); border-radius:12px; background:transparent; color:var(--lf-accent); font-size:12px; font-weight:600; }
   .profile-settings { min-width:0; display:grid; gap:16px; }
   .account-info summary { cursor:pointer; list-style:none; }
@@ -491,15 +491,13 @@
   .account-info { border:0; border-radius:0; }
   .account-info summary { border-bottom:0; }
   .account-info[open] summary .menu-arrow { transform:rotate(90deg); }
-  .club-info { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; }
-  .club-info img { width:40px; height:40px; object-fit:contain; }
-  .club-info strong { display:block; font-size:14px; line-height:20px; font-weight:500; }
-  .club-info p { margin:0; color:var(--lf-muted); font-size:12px; line-height:16px; }
-  .identity-card { min-width:0; }
-  .identity-card.role-cover { padding-bottom:14px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#16120a,#0b0b0b 72%); }
-  .role-cover .profile-heading { position:relative; align-items:flex-end; gap:10px; margin-top:-34px; padding:0 16px; border:0; border-radius:0; background:transparent; }
-  .role-cover .avatar { width:78px; height:78px; border:3px solid var(--lf-accent); background:#171717; box-shadow:0 4px 22px #000c; }
-  .role-cover .profile-name { padding-bottom:4px; }
+  .identity-card { min-width:0; border:1px solid var(--lf-line); border-radius:12px;
+    background:var(--lf-surface); overflow:hidden; container-type:inline-size; }
+  @container (max-width:380px) {
+    .profile-heading { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 16px; }
+    .profile-heading .photo { grid-row:1/3; align-self:start; }
+    .profile-heading .edit { grid-column:2; justify-self:start; }
+  }
   .avatar-preview { margin:18px 0 0; }
   .avatar-preview img { display:block; width:160px; height:160px; max-width:100%; margin:0 auto; border:1px solid var(--lf-brand-edge); border-radius:8px; object-fit:contain; background:var(--lf-bg); }
   .avatar-preview figcaption { margin-top:8px; color:var(--lf-muted); font-size:12px; text-align:center; overflow-wrap:anywhere; }
@@ -542,11 +540,9 @@
   .account-roles button { text-align:start; font-family:var(--lf-heading); font-weight:600; }
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(max-width:1023px) {
-    .photo .camera { min-height:44px; border-radius:9999px; color:#000; box-shadow:0 10px 15px -3px rgb(0 0 0 / 10%),0 4px 6px -4px rgb(0 0 0 / 10%); }
-    .profile-heading,.profile-actions,.logout { border-radius:12px; }
-    .role-cover .profile-heading { border-radius:0; }
+    .profile-actions,.logout { border-radius:12px; }
     .profile-name h1 { font-weight:700; }
-    .profile-name .role,.profile-name .email,.club-info strong,.club-info p { line-height:1.45; }
+    .profile-name .role,.profile-name .email { line-height:1.45; }
     .profile-heading .edit { line-height:16px; border-radius:8px; }
     .logout { min-height:49.5px; font-size:13px; line-height:19.5px; }
   }

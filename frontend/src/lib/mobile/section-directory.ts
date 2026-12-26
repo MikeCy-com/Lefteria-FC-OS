@@ -30,15 +30,15 @@ const descriptions: Partial<Record<MobileTab, string>> = {
   matches: 'Το πρόγραμμα και οι αγώνες της ομάδας',
   fixtures: 'Ημερομηνίες και ώρες αγώνων',
   standings: 'Η πορεία στο πρωτάθλημα',
-  squad: 'Παίκτες και καθοδήγηση',
+  squad: 'Ρόστερ και ατομική ανατροφοδότηση παικτών',
   reports: 'Οι αναφορές της ομάδας σου',
-  traininghub: 'Μαθήματα, Football IQ και πρόοδος στη Σχολή Ποδοσφαίρου',
+  traininghub: 'Μαθήματα, κουίζ, Football IQ και πρόοδος',
   education: 'Εκπαιδευτικό υλικό',
   chat: 'Συζητήσεις και επικοινωνία',
   announcements: 'Ενημερώσεις από τον σύλλογο',
   notifications: 'Όλες οι ενημερώσεις σου',
   social: 'Αναρτήσεις και νέα της κοινότητας',
-  children: 'Παίκτες, ομάδες και οικογενειακές ρυθμίσεις',
+  children: 'Ομάδες και ρυθμίσεις παιδιών',
   news: 'Άρθρα και ιστορίες του συλλόγου',
   events: 'Οι εκδηλώσεις του συλλόγου',
   gamehub: 'Παιχνίδια και συμμετοχή',
@@ -53,10 +53,18 @@ const descriptions: Partial<Record<MobileTab, string>> = {
 };
 
 export function sectionDescriptionFor(tab: MobileTab, role?: MobileRole): string {
+  if (tab === 'financials' && role === 'parent') return 'Χρεώσεις, πληρωμές, τιμολόγια και αποδείξεις';
   if (tab === 'hub') return role === 'parent' ? 'Η εκπαιδευτική διαδρομή του γονέα'
     : role === 'player' ? 'Προσωπικά μαθήματα και καθοδήγηση' : 'Εκπαιδευτικό υλικό και συνδρομές';
   if (tab === 'notifications' && role === 'fan') return 'Προσκλήσεις και οικογενειακή σύνδεση';
   return descriptions[tab] ?? '';
+}
+
+// Keep alternate wording from the destination searchable without adding menu items.
+function taskTerms(tab: MobileTab, role?: MobileRole): string {
+  if (tab === 'children' && role === 'parent') return 'οικογενειακές ρυθμίσεις παίκτες';
+  if (tab === 'hub' && role === 'fan') return 'ενδιαφέρον συνδρομής μαθήματα';
+  return '';
 }
 
 function groupTabs(tabs: readonly MobileTab[], role?: MobileRole, communityMessages = false): MobileSectionGroup[] {
@@ -97,7 +105,7 @@ export function filterSectionGroups(sections: readonly MobileSectionGroup[], que
   };
   return sections.map(group => ({
     ...group,
-    tabs: group.tabs.filter(tab => matches(group.title + ' ' + sectionLabelFor(tab, role) + ' ' + sectionDescriptionFor(tab, role))),
+    tabs: group.tabs.filter(tab => matches([group.title, sectionLabelFor(tab, role), sectionDescriptionFor(tab, role), taskTerms(tab, role)].join(' '))),
     communityMessages: group.communityMessages && matches(group.title + ' Μηνύματα Επαφές κοινότητας')
   })).filter(group => group.tabs.length > 0 || group.communityMessages);
 }

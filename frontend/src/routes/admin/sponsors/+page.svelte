@@ -325,7 +325,7 @@
                   <div>
                     <p class="admin-eyebrow">{selected.kind==='sponsor'?'ΧΟΡΗΓΟΣ':'ΣΥΝΕΡΓΑΤΗΣ'} · {title}</p>
                     <h2>{draft.name}</h2>
-                    <p class="admin-muted">Έκδοση {selected.version} · {selected.is_native?'Εγγραφή OS':'Εισαγμένη εγγραφή'} · {selected.published_at?'Δημοσιευμένη ενημέρωση':'Χωρίς δημοσιευμένη ενημέρωση'}</p>
+                    <p class="admin-muted">Έκδοση {selected.version} · {selected.is_native?'Τοπική καταχώριση':'Εισαγμένη εγγραφή'} · {selected.published_at?'Δημοσιευμένη ενημέρωση':'Χωρίς δημοσιευμένη ενημέρωση'}</p>
                   </div>
                   {#if publicPreview}<a class="admin-secondary" href={publicPreview}
                     target="_blank" rel="noopener noreferrer">Δημόσια προβολή</a>{/if}
@@ -416,7 +416,7 @@
 {/if}
 <style>
 .sponsorship-admin{display:grid;gap:18px;color:var(--admin-text);min-width:0}
-.sponsorship-header h1{font:italic 900 clamp(32px,4vw,55px)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
+.sponsorship-header h1{font:italic 900 var(--admin-title-size)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
 .sponsorship-header .admin-muted{max-width:75ch}
 .sponsorship-safety{max-width:78ch;padding:12px 16px;border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);font-size:13px}
 .sponsorship-target{display:flex;flex-wrap:wrap;gap:18px;align-items:end;padding:17px}

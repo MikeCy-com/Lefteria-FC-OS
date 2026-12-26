@@ -223,7 +223,7 @@
     new Intl.DateTimeFormat('el-GR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'})
       .format(new Date($auth.session.expires_at)):'');
 </script>
-<svelte:head><title>Το προφίλ μου | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Το προφίλ μου | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session && user}
   <AdminFrame {user} active="profile" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="admin-my-profile" data-testid="admin-my-profile">

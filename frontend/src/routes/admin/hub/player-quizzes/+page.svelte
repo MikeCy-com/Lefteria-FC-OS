@@ -299,7 +299,7 @@
   .editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--lf-text,var(--admin-text))}
   header{padding:25px;border:1px solid var(--admin-line);border-radius:14px;background:var(--admin-soft)}
   .eyebrow{font-size:11px;letter-spacing:.13em;color:var(--admin-accent);font-weight:700}
-  h1{font-size:clamp(28px,5vw,42px);margin:7px 0}h2{font-size:22px;margin:0 0 15px}
+  h1{font-size:var(--admin-title-size);margin:7px 0}h2{font-size:22px;margin:0 0 15px}
   header p,.panel p{font-size:14px;line-height:1.7;color:var(--admin-muted)}
   a{color:var(--admin-accent)}
   .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:18px 0}

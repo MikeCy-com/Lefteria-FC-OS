@@ -333,7 +333,7 @@
           </div>
           <p class="admin-muted">{totals.verified_matches} εγκεκριμένες καταχωρίσεις · {totals.first_match_date} – {totals.last_match_date}</p>
         {:else}<p class="admin-muted">Δεν υπάρχουν ακόμη εγκεκριμένα στατιστικά αγώνων.</p>{/if}
-        <p class="admin-muted">Επαληθευμένες καταχωρίσεις Lefteria FC OS. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα.</p>
+        <p class="admin-muted">Επαληθευμένες καταχωρίσεις της Λευτεριάς FC. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα.</p>
       </section>
     {/if}
     <div class="admin-private-profile-grid">

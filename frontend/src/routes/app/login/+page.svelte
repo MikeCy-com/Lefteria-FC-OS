@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getContext, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { mobileAfterLogin, readMobileTab, readFanMemberChannel, type GuestMatchReturn } from '../../../lib/mobile/guest-navigation.ts';
   import { browser } from '$app/env';
@@ -25,12 +25,21 @@
   });
   $effect(() => { if (confirmedPhone) phone = confirmedPhone; });
   onMount(() => {
+    // This public link may choose the first form only. Verification and role
+    // selection always remain with the existing authentication controller.
+    if ($controller.status === 'anonymous' && $controller.step === 'phone' &&
+        page.url.searchParams.get('mode') === 'register') {
+      controller.changeStep('fan_register');
+      const url = new URL(page.url.href);
+      url.searchParams.delete('mode');
+      replaceState(url, page.state);
+    }
     const interval = setInterval(() => { clock = Date.now(); }, 1000);
     return () => clearInterval(interval);
   });
 </script>
 
-<svelte:head><title>Σύνδεση | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>{$controller.step === 'fan_register' ? 'Εγγραφή φιλάθλου' : 'Σύνδεση'} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'anonymous'}
   <MobileLogin step={$controller.step} bind:phone bind:rememberDays identities={$controller.identities}

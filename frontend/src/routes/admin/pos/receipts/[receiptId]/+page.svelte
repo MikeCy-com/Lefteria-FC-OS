@@ -113,7 +113,7 @@
   });
 </script>
 
-<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC OS</title></svelte:head>
+<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
 <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy}
   onLogout={()=>void auth.logout()}>

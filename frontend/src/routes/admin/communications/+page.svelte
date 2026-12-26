@@ -187,7 +187,7 @@
 
 <style>
   .comms-intro{max-width:860px;margin-bottom:22px}
-  .comms-intro h1{font:800 clamp(32px,4vw,50px)/1 'Fira Sans Extra Condensed',sans-serif;
+  .comms-intro h1{font:800 var(--admin-title-size)/1 'Fira Sans Extra Condensed',sans-serif;
     text-transform:uppercase;margin:7px 0 10px}
   .comms-context{display:flex;align-items:center;justify-content:space-between;gap:20px;
     padding:19px 22px;margin:0 0 18px;border:1px solid var(--admin-line);background:var(--admin-soft);

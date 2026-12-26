@@ -15,9 +15,9 @@
   import type {TrainingPlanDraft,TrainingPlanForm,TrainingDistributionPreview,
     TrainingPublicationRecord} from './academy-training-plans.ts';
 
-  let {groupId,groupName='',from,to,actor,allowed,canWrite,coachMode=false}:{
+  let {groupId,groupName='',from,to,actor,allowed,canWrite,coachMode=false,onTaskChange}:{
     groupId:string;groupName?:string;from:string;to:string;actor:string;
-    allowed:boolean;canWrite:boolean;coachMode?:boolean;
+    allowed:boolean;canWrite:boolean;coachMode?:boolean;onTaskChange?:(busy:boolean)=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const org='lefteria_fc_academy';
@@ -48,6 +48,12 @@
   let editing=$state<TrainingPlanDraft|null>(null);
   let editorOpen=$state(false),seriesOpen=$state(false);
   let drillTarget=$state<TrainingPlanDraft|null>(null);
+  let loadFailed=$state(false);
+  const taskOpen=$derived(editorOpen||seriesOpen||!!drillTarget||!!preview||!!cancellationTarget);
+  $effect(()=>{
+    onTaskChange?.(taskOpen||saving||previewing);
+    return ()=>onTaskChange?.(false);
+  });
   let archiveConfirmed=$state(false);
   let themeText=$state('');
   let methodAge=$state<MethodologyAge|''>('');
@@ -96,6 +102,7 @@
     const scope=actor+':'+groupId+':'+from+':'+to;
     const valid=allowed&&!!actor&&!!groupId&&!!from&&!!to;
     void refreshNonce;void scope;
+    loadFailed=false;
     submitTarget=null;rows=[];approvedIds=[];publishedIds=[];publicationRows=[];
     cancellationTarget=null;cancellationReason='';cancellationConfirmed=false;
     preview=null;editing=null;drillTarget=null;
@@ -151,8 +158,10 @@
           publicationRows=published.publications;
         }
       }catch(e){
-        if(!controller.signal.aborted)
+        if(!controller.signal.aborted){
+          loadFailed=true;
           error=e instanceof Error?e.message:'Σφάλμα φόρτωσης προπονήσεων.';
+        }
       }finally{if(!controller.signal.aborted)loading=false;}
     })();});
     return()=>controller.abort();
@@ -365,25 +374,30 @@
 
 <section class="plan-drafts" aria-labelledby="training-plan-heading" data-testid="academy-private-training-plans">
   <header class="plan-header">
-    <h2 id="training-plan-heading">Προπονήσεις</h2>
+    <h2 id="training-plan-heading">Πλάνα προπόνησης</h2>
     {#if allowed}<a class="admin-secondary" href={methodologyHref}>Προπονητική μεθοδολογία</a>{/if}
+    {#if !taskOpen&&!loadFailed}
     <div class="plan-toolbar">
-      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canWrite}
-        <button type="button" class="admin-primary" data-testid="admin-new-training" disabled={saving||!!drillTarget} onclick={()=>{reset();editorOpen=true;seriesOpen=false;}}>+ Νέα προπόνηση</button>
+      {#if canWrite}
+        <button type="button" class="admin-primary" data-testid="admin-new-training" disabled={saving||loading||previewing} onclick={()=>{reset();editorOpen=true;seriesOpen=false;}}>+ Νέα προπόνηση</button>
       {/if}
-      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canManage&&allowed}
-        <button type="button" data-testid="admin-new-training-series" aria-expanded={seriesOpen} disabled={saving||!!drillTarget} onclick={()=>{seriesOpen=!seriesOpen;editorOpen=false;editing=null;}}>+ Πρόγραμμα σεζόν</button>
+      {#if canManage&&allowed}
+        <button type="button" data-testid="admin-new-training-series" aria-expanded={seriesOpen} disabled={saving||loading||previewing} onclick={()=>{seriesOpen=!seriesOpen;editorOpen=false;editing=null;}}>+ Πρόγραμμα σεζόν</button>
       {/if}
     </div>
+    {/if}
   </header>
-  {#if !editorOpen&&!seriesOpen&&!drillTarget}<details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>{/if}
+  {#if !taskOpen}<details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>{/if}
   {#if error}<p class="plan-error" role="alert">{error}</p>{/if}
+  {#if loadFailed&&!taskOpen}<button type="button" disabled={loading||saving} onclick={()=>refreshNonce++}>Δοκιμή ξανά</button>{/if}
   {#if notice}<p class="plan-notice" role="status">{notice}</p>{/if}
-  {#if !editorOpen&&!seriesOpen&&!drillTarget}
+  {#if !taskOpen}
   {#if loading}
     <p role="status">Επαλήθευση ιδιωτικών προπονήσεων…</p>
+  {:else if previewing}
+    <p role="status">Επαλήθευση αποδεκτών…</p>
   {:else}
-    {#if !rows.length&&!error}<p class="plan-note">Δεν έχουν δημιουργηθεί ιδιωτικά πρόχειρα για τον μήνα και το επιλεγμένο τμήμα.</p>{/if}
+    {#if !rows.length&&!error}<p class="plan-note" role="status">Δεν υπάρχουν πλάνα για {groupName||'το επιλεγμένο τμήμα'} από {from} έως {to}.</p>{/if}
     {#if rows.length}
       <div class="workflow-toolbar" data-testid="academy-training-workflow-filters">
         <div class="workflow-tabs" role="group" aria-label="Κατάσταση προπόνησης">
@@ -395,7 +409,10 @@
         <label>Αναζήτηση <input type="search" bind:value={trainingSearch} maxlength="120" placeholder="Τίτλος, θέμα, ημερομηνία ή γήπεδο" disabled={saving||previewing}/></label>
         <small role="status">{workflow.rows.length} / {rows.length} προπονήσεις</small>
       </div>
-      {#if !workflow.rows.length}<p class="plan-note">Δεν υπάρχουν προπονήσεις με αυτά τα φίλτρα.</p>{/if}
+      {#if !workflow.rows.length}
+        <p class="plan-note">Δεν υπάρχουν προπονήσεις με αυτά τα φίλτρα.</p>
+        <button type="button" disabled={saving} onclick={()=>{workflowFilter='all';trainingSearch='';}}>Καθαρισμός φίλτρων</button>
+      {/if}
     {/if}
     <ul class="plan-list">
       {#each workflow.rows as entry (entry.plan.id)}
@@ -556,7 +573,10 @@
           <button type="button" class="admin-secondary" onclick={applyMethod}>Εφαρμογή προτύπου</button>
           {#if methodApplied}<p role="status">Το πρότυπο {methodTheme(method.age)} περιλαμβάνεται στα θέματα του πρόχειρου.</p>{/if}
         {/if}
-        <small>Για νέο πρόχειρο, ένα σαφές όνομα ηλικιακής ομάδας προτείνει την αρχική διάρκεια. Στην επεξεργασία διατηρείται η αποθηκευμένη διάρκεια. Η ρητή εφαρμογή αλλάζει τη διάρκεια (όπου ορίζεται) και προσθέτει το πρότυπο στα υπάρχοντα θέματα. Δεν δημοσιεύει προπόνηση.</small>
+        <details class="admin-page-help"><summary>Πώς ορίζεται η διάρκεια;</summary>
+          <p>Η ηλικία του τμήματος προτείνει την αρχική διάρκεια. Η επεξεργασία διατηρεί την αποθηκευμένη διάρκεια μέχρι να εφαρμόσετε πρότυπο.</p>
+        </details>
+        {#if method}<small>Η εφαρμογή προσθέτει το πρότυπο στα θέματα και αλλάζει τη διάρκεια όπου ορίζεται. Δεν δημοσιεύει προπόνηση.</small>{/if}
       </fieldset>
       <div class="plan-fields">
         <label>Ημερομηνία <input type="date" bind:value={form.day} min={from} max={to} required disabled={saving}/></label>

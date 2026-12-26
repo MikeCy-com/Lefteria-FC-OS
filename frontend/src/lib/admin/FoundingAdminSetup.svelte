@@ -65,30 +65,36 @@
 </script>
 
 {#if available || message}
-  <section class="admin-panel owner-setup" aria-labelledby="owner-setup-title">
-    <h2 id="owner-setup-title">Αρχική ρύθμιση ιδιοκτήτη</h2>
+  <section class="owner-setup" aria-labelledby="owner-setup-title" data-testid="admin-owner-setup">
+    <h2 id="owner-setup-title">Πρώτη σύνδεση ιδιοκτήτη</h2>
     {#if message}<p role={failure ? 'alert' : 'status'}>{message}</p>{/if}
     {#if available && !open}
       <button type="button" class="admin-secondary" onclick={() => { open = true; }}>
-        Δημιουργία λογαριασμού ιδιοκτήτη
+        Δημιουργία λογαριασμού
       </button>
     {:else if available}
       <form onsubmit={createOwner} aria-busy={busy}>
         <fieldset disabled={busy}>
-          <legend>Στοιχεία ιδιοκτήτη</legend>
+          <legend>Χρειάζεστε τον κωδικό αρχικής ρύθμισης.</legend>
           <label>Ονοματεπώνυμο <input name="name" autocomplete="name" maxlength="200" required /></label>
-          <label>Όνομα χρήστη <input name="username" autocomplete="username" minlength="3" maxlength="80" required /></label>
-          <label>Νέος κωδικός πρόσβασης <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required /></label>
+          <label>Όνομα χρήστη <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="80" required /></label>
+          <label>Νέος κωδικός πρόσβασης <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
+            <small>12–72 χαρακτήρες</small></label>
           <label>Κωδικός αρχικής ρύθμισης <input name="setup_code" type="password" autocomplete="off" minlength="64" maxlength="64" required /></label>
         </fieldset>
-        <button class="admin-primary" disabled={busy}>Δημιουργία λογαριασμού</button>
+        <button type="submit" class="admin-primary" disabled={busy}>{busy ? 'Δημιουργία…' : 'Δημιουργία λογαριασμού'}</button>
+        <button type="button" class="admin-secondary" disabled={busy} onclick={() => { open = false; message = ''; }}>Ακύρωση</button>
       </form>
     {/if}
   </section>
 {/if}
 
 <style>
-  .owner-setup { max-width: 32rem; margin: 1rem auto; }
-  fieldset, label { display: grid; gap: .5rem; }
-  fieldset { margin-bottom: 1rem; border: 0; padding: 0; min-width: 0; }
+  .owner-setup { border-top:1px solid var(--admin-line); padding-top:1rem; }
+  .owner-setup h2 { font-size:1rem; }
+  .owner-setup :is(button,input) { width:100%; min-width:0; min-height:44px; font-size:1rem; }
+  .owner-setup :is(form,fieldset,label) { display:grid; gap:.5rem; min-width:0; }
+  fieldset { margin:0 0 .5rem; border:0; padding:0; }
+  legend,small { padding:0; color:var(--admin-muted); font-weight:400; }
+  legend { margin-bottom:.75rem; }
 </style>

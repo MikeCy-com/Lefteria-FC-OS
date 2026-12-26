@@ -292,12 +292,11 @@
       {:else}
         <section class="admin-panel access-create-panel" data-testid="admin-managed-user-creation">
           <div class="access-create-head">
-            <div><p class="admin-eyebrow">SUPER ADMIN · ΠΡΟΣΩΠΙΚΟ</p>
-              <h2>Νέος λογαριασμός διαχείρισης</h2></div>
+            <h2>Λογαριασμός προσωπικού</h2>
             <button type="button" class="admin-secondary" disabled={creating}
-              onclick={()=>{showCreate=!showCreate;createError='';}}
+              onclick={()=>{showCreate=!showCreate;createError='';if(!showCreate){password='';confirmPassword='';}}}
               aria-expanded={showCreate} data-testid="admin-create-account-toggle">
-              {showCreate?'Κλείσιμο':'Δημιουργία χρήστη'}
+              {showCreate?'Κλείσιμο':'Νέος λογαριασμός'}
             </button>
           </div>
           {#if createNotice}<p class="access-create-success" role="status" data-testid="admin-created-account">{createNotice}</p>{/if}
@@ -311,41 +310,48 @@
           {/if}
           {#if createError}<p role="alert" class="access-create-error">{createError}</p>{/if}
           {#if showCreate}
-            <form class="access-create-form" data-testid="admin-create-account-form"
+            <form class="access-create-form" data-testid="admin-create-account-form" aria-busy={creating}
               onsubmit={e=>{e.preventDefault();void createAccount();}}>
+              <h3>Στοιχεία χρήστη</h3>
               <label>Όνομα εμφάνισης
                 <input type="text" bind:value={displayName} required maxlength="200" autocomplete="off" disabled={creating}/>
               </label>
               <label>Όνομα χρήστη
                 <input type="text" bind:value={username} required minlength="3" maxlength="80"
                   autocomplete="off" autocapitalize="none" spellcheck="false" disabled={creating}/>
+                <small>3–80 χαρακτήρες με λατινικά γράμματα ή αριθμούς.</small>
               </label>
+              <h3>Πρόσβαση</h3>
               <label>Ρόλος πρόσβασης
                 <select bind:value={accountRole} disabled={creating}>
                   {#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}
                 </select>
               </label>
               <fieldset disabled={creating} class="access-owner-options">
-                <legend>Οργανισμοί · Επιλέξτε τουλάχιστον έναν</legend>
+                <legend>{accountRole==='cashier'?'Επιλέξτε έναν οργανισμό':'Επιλέξτε τουλάχιστον έναν οργανισμό'}</legend>
                 {#each availableOwners as org (org.id)}
                   <label><input type="checkbox" checked={selectedOwners.includes(org.id)}
+                    disabled={accountRole==='cashier'&&selectedOwners.length===1&&!selectedOwners.includes(org.id)}
                     onchange={e=>ownerToggle(org.id,e.currentTarget.checked)}/>{org.name}</label>
                 {/each}
+                {#if accountRole==='cashier'&&selectedOwners.length>1}
+                  <p role="alert" class="admin-error">Για τον ταμία κρατήστε μόνο έναν οργανισμό.</p>
+                {/if}
               </fieldset>
-              <label>Αρχικός κωδικός
+              <h3>Αρχικός κωδικός</h3>
+              <label>Κωδικός πρόσβασης
                 <input type="password" bind:value={password} required minlength="12" maxlength="72"
                   autocomplete="new-password" disabled={creating}/>
+                <small>12–72 χαρακτήρες, έως 72 bytes.</small>
               </label>
               <label>Επιβεβαίωση κωδικού
                 <input type="password" bind:value={confirmPassword} required minlength="12" maxlength="72"
                   autocomplete="new-password" disabled={creating}/>
               </label>
-              <p class="admin-muted">Ο κωδικός αποθηκεύεται ως bcrypt hash και δεν εμφανίζεται ξανά.
-                Δώστε τον στον χρήστη μέσω ασφαλούς καναλιού. Αναθέσεις πόλης/τοποθεσίας
-                πραγματοποιούνται χωριστά από τις Ρυθμίσεις → Πόλεις & τοποθεσίες.</p>
-              <button class="admin-secondary" type="submit" disabled={creating||selectedOwners.length===0}
+              <p class="admin-muted">Δώστε τον κωδικό με ασφαλή τρόπο. Δεν θα εμφανιστεί ξανά.</p>
+              <button class="admin-primary" type="submit" disabled={creating||selectedOwners.length===0||(accountRole==='cashier'&&selectedOwners.length!==1)}
                 data-testid="admin-managed-user-submit">
-                {creating?'Δημιουργία…':'Αποθήκευση λογαριασμού & ρόλου'}
+                {creating?'Δημιουργία…':'Δημιουργία λογαριασμού'}
               </button>
             </form>
           {/if}
@@ -495,18 +501,24 @@
   .access-create-panel{margin:20px 0 10px}
   .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .access-create-head h2{margin:4px 0 0}
+  .access-create-form>h3{grid-column:1/-1;margin:0;padding-top:16px;border-top:1px solid var(--admin-line);font-size:1rem}
+  .access-create-form>label small{color:var(--admin-muted);font-weight:400;font-size:.8125rem;line-height:1.45}
+  .access-create-panel .access-create-form>label :is(input,select){min-width:0;font-size:1rem}
   .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;max-width:none;min-width:0;margin-top:20px}
   .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:var(--admin-text);font-size:13px;font-weight:700}
   .access-create-form :is(input,select){min-height:46px;width:100%;background:var(--admin-surface);color:var(--admin-text);
     border:1px solid var(--admin-accent-border);border-radius:4px;padding:9px 12px;font:inherit}
-  .access-create-form .access-owner-options{display:flex;flex-wrap:wrap;gap:12px;
-    margin:0;border:1px solid var(--admin-line);align-items:center;padding:14px}
+  .access-create-form .access-owner-options{display:grid;min-width:0;gap:0;
+    margin:0;border:1px solid var(--admin-line);align-items:center;padding:4px 12px}
   .access-owner-options legend{font-size:13px;color:var(--admin-accent)}
-  .access-owner-options label{display:flex;align-items:center;gap:8px;font-size:13px}
-  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;accent-color:var(--admin-accent)}
+  .access-owner-options label{display:flex;align-items:center;gap:8px;font-size:13px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;flex-shrink:0;accent-color:var(--admin-accent)}
   .access-create-form>.admin-muted{grid-column:1/-1;font-size:12px;line-height:1.6}
   .access-create-form>button{grid-column:1/-1;justify-self:start;min-height:46px}
   .access-create-success{margin:16px 0;color:var(--admin-success-ink);border-left:3px solid var(--admin-success-border);padding:12px 15px}
   .access-create-error{margin:16px 0;color:var(--admin-error-ink);border-left:3px solid var(--admin-error-border);padding:12px 15px}
-  @media(max-width:730px){.access-create-form{grid-template-columns:1fr}}
+  @media(max-width:730px){
+    .access-create-form{grid-template-columns:minmax(0,1fr)}
+    .access-create-panel button{width:100%}
+  }
 </style>

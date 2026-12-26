@@ -202,7 +202,7 @@
     return()=>{active=false;};
   });
 </script>
-<svelte:head><title>Ιδιωτικά έγγραφα αθλητών | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Ιδιωτικά έγγραφα αθλητών | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="documents" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="admin-record-workspace">

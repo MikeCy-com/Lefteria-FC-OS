@@ -356,7 +356,7 @@
   .product-facts dt,.product-note{font-size:12px;color:var(--lf-muted)}
   .product-facts dd{margin:6px 0 0;font-weight:700;overflow-wrap:anywhere}
   button.action{margin-right:12px;background:transparent;color:var(--lf-accent);border:1px solid var(--lf-line);border-radius:8px;padding:8px 12px;cursor:pointer}
-  h1 { margin:0 0 12px; font:800 clamp(30px,5vw,46px)/1.04 var(--lf-heading); }
+  h1 { margin:0 0 12px; font:800 var(--lf-page-title)/1.04 var(--lf-heading); }
   .feed-sections { min-width:0; }
   .feed-sections summary { width:fit-content; color:var(--lf-muted); font-size:12px; padding:6px 0; cursor:pointer; }
   .channels { display:flex; gap:16px; overflow-x:auto; min-width:0; border-bottom:1px solid var(--lf-line); }

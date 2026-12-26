@@ -49,7 +49,7 @@
 {/if}
 <style>
 .media-admin{color:var(--admin-text);display:grid;gap:18px}
-.media-head h1{font:italic 900 clamp(34px,4vw,55px)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
+.media-head h1{font:italic 900 var(--admin-title-size)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
 .media-head .admin-muted{max-width:75ch}
 .media-safety{border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);padding:12px 15px;max-width:80ch;font-size:13px}
 .media-owner{display:flex;align-items:end;gap:20px;flex-wrap:wrap;padding:17px}
