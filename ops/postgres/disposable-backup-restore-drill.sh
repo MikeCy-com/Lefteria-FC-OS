@@ -36,10 +36,10 @@ die() { printf '%s\n' "Refusing disposable restore drill: $*" >&2; exit 1; }
   die 'only the fixed CI PostgreSQL port is allowed'
 
 psql_source() {
-  psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U "$owner" -d "$source_db" "$@"
+  PGPASSWORD="$POSTGRES_PASSWORD" psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U "$owner" -d "$source_db" "$@"
 }
 psql_restore() {
-  psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U "$owner" -d "$restore_db" "$@"
+  PGPASSWORD="$POSTGRES_PASSWORD" psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U "$owner" -d "$restore_db" "$@"
 }
 psql_restore_as() {
   role="$1"
