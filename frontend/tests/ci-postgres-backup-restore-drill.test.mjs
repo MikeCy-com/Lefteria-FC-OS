@@ -53,6 +53,8 @@ test('actual restore is independent, format-checked and cleans its test archive'
   assert.match(script,/pg_dump/);
   assert.match(script,/--format=custom/);
   assert.match(script,/--no-owner --no-acl/);
+  assert.match(script,/PGPASSWORD="\\$POSTGRES_PASSWORD" psql/);
+  assert.match(script,/PGPASSWORD="\\$password" psql/);
   assert.match(script,/identity-app-grants\.sql/);
   assert.match(script,/web-admin-auth-grants\.sql/);
   assert.match(script,/identity-app-permissions-check\.sql/);
