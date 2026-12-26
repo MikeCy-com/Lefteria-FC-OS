@@ -20,6 +20,8 @@ internal static class EmergentObjectStorageChecks
         await StaleKeyIsRefreshedOnceAsync();
         await TransientFailureRetriesOnceAsync();
         await QuotaIsReportedSeparatelyAsync();
+        await ProviderUnavailableIsReportedAsync();
+        await OversizedProviderReadIsRejectedAsync();
         await InvalidPathIsRejectedBeforeHttpAsync();
         Console.WriteLine("PASS Emergent Object Storage fake-transport contract; no provider network used.");
     }
@@ -153,6 +155,51 @@ internal static class EmergentObjectStorageChecks
         var error = await ThrowsAsync<ObjectStorageException>(() =>
             storage.PutAsync(RelativePath, new byte[] { 1, 2, 3 }, "image/webp", CancellationToken.None));
         Require(error.Code == "quota", "Provider quota response was not distinguished from general unavailability.");
+    }
+
+    private static async Task ProviderUnavailableIsReportedAsync()
+    {
+        var putCalls = 0;
+        var handler = new CaptureHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/init", StringComparison.Ordinal))
+                return Task.FromResult(Json(HttpStatusCode.OK, "{\"storage_key\":\"fixture-storage-key\"}"));
+            if (request.Method == HttpMethod.Put)
+            {
+                putCalls++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+        });
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var storage = Create(client);
+        var error = await ThrowsAsync<ObjectStorageException>(() =>
+            storage.PutAsync(RelativePath, new byte[] { 1, 2, 3 }, "image/webp", CancellationToken.None));
+        Require(error.Code == "unavailable" && putCalls == 2,
+            "Repeated provider outage was not returned as an explicit unavailable error after one retry.");
+    }
+
+    private static async Task OversizedProviderReadIsRejectedAsync()
+    {
+        var handler = new CaptureHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/init", StringComparison.Ordinal))
+                return Task.FromResult(Json(HttpStatusCode.OK, "{\"storage_key\":\"fixture-storage-key\"}"));
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Array.Empty<byte>())
+            };
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/webp");
+            response.Content.Headers.ContentLength = 20 * 1024 * 1024 + 1;
+            return Task.FromResult(response);
+        });
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var storage = Create(client);
+        var error = await ThrowsAsync<ObjectStorageException>(() =>
+            storage.GetAsync(CanonicalPath, CancellationToken.None));
+        Require(error.Code == "invalid_object",
+            "Provider read larger than the configured maximum was not rejected.");
     }
 
     private static async Task InvalidPathIsRejectedBeforeHttpAsync()
