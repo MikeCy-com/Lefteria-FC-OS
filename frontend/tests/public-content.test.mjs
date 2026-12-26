@@ -243,13 +243,18 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
       placements: defaultHomeLayout.placements.map(item =>
         item.id === 'birthdays' ? { ...item, enabled: false } : item)
     };
-    const disabledHomeHtml = render(Home, { props: { data: {
-      ...home,
-      websitePages: { lefteria_fc: [{
+    const { page: publicPage } = await import('$app/state');
+    const originalPageData = publicPage.data;
+    let disabledHomeHtml = '';
+    try {
+      publicPage.data = { websitePages: { lefteria_fc: [{
         slug: 'canonical-home-sections',
         page: { native_sections: disabledBirthdayLayout }
-      }] }
-    } } }).body;
+      }] } };
+      disabledHomeHtml = render(Home, { props: { data: home } }).body;
+    } finally {
+      publicPage.data = originalPageData;
+    }
     assert.doesNotMatch(disabledHomeHtml,/data-native-section="birthdays"|data-testid="birthday-section"/);
     assert.match(disabledHomeHtml,/Fixture Academy global article/);
     const { load: homePageLoad } = await import('../src/routes/+page.server.ts');
