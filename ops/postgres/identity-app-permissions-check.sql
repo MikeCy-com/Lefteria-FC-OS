@@ -9,18 +9,26 @@ DECLARE
   denied boolean;
   private_table text;
   private_table_id oid;
-  media_assets oid := to_regclass('media.assets');
-  media_objects oid := to_regclass('media.asset_objects');
+  media_schema oid;
+  media_assets oid;
+  media_objects oid;
   probe_id uuid := gen_random_uuid();
   training_probe_challenge uuid := gen_random_uuid();
   training_probe_sid uuid := gen_random_uuid();
   training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
-  IF media_assets IS NULL OR media_objects IS NULL
+  SELECT n.oid INTO media_schema FROM pg_namespace n WHERE n.nspname='media';
+  IF media_schema IS NOT NULL THEN
+    SELECT c.oid INTO media_assets FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='assets';
+    SELECT c.oid INTO media_objects FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='asset_objects';
+  END IF;
+  IF media_schema IS NULL OR media_assets IS NULL OR media_objects IS NULL
     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_assets)
     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_objects)
-    OR has_schema_privilege(current_user,'media','USAGE,CREATE')
+    OR has_schema_privilege(current_user,media_schema,'USAGE,CREATE')
     OR has_table_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(current_user,media_objects,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,REFERENCES')

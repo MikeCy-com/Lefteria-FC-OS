@@ -5,10 +5,17 @@ DO $media_registry$
 DECLARE
   mobile_name text := current_setting('lefteria.mobile_runtime_role');
   admin_name text := current_setting('lefteria.admin_auth_role');
-  media_schema oid := to_regnamespace('media');
-  assets_table oid := to_regclass('media.assets');
-  objects_table oid := to_regclass('media.asset_objects');
+  media_schema oid;
+  assets_table oid;
+  objects_table oid;
 BEGIN
+  SELECT n.oid INTO media_schema FROM pg_namespace n WHERE n.nspname='media';
+  IF media_schema IS NOT NULL THEN
+    SELECT c.oid INTO assets_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='assets';
+    SELECT c.oid INTO objects_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='asset_objects';
+  END IF;
   IF media_schema IS NULL OR assets_table IS NULL OR objects_table IS NULL THEN
     RAISE EXCEPTION 'media_registry_schema_missing';
   END IF;
