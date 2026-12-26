@@ -86,6 +86,7 @@ internal static class TestRunner
         {
             AcademyMvpBoundaryChecks.Run();
             MediaImageSanitizerChecks.Run();
+            await WebsiteMediaMultipartChecks.RunAsync();
             RegistrationPdfChecks.Run();
             await TrainingDraftGenerationChecks.RunAsync();
             await AdminAssistantProviderChecks.RunAsync();

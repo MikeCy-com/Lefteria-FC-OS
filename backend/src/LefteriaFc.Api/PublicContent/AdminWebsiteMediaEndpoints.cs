@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.Media;
@@ -49,10 +50,10 @@ public static class AdminWebsiteMediaEndpoints
         var digest=secrets.TokenDigest(cookie);
         if (!Guid.TryParse(context.Request.Headers["Idempotency-Key"],out var requestId))
             throw new WebAdminException(422,"media_idempotency_key_required","Retry with a new upload request.");
-        var alt=context.Request.Headers["X-Lefteria-Image-Alt"].ToString();
-        if (string.IsNullOrWhiteSpace(alt) || alt.Length>500 || alt.Any(char.IsControl))
-            throw new WebAdminException(422,"media_alt_text_required","Add a short description for accessibility.");
-
+        // Reject out-of-scope actors before bounded multipart parsing/decoding.
+        // The staging transaction independently rechecks authorization.
+        await WebsitePageEndpoints.Authorized(context,owner,"news:write",
+            (_,_,_,_)=>Task.FromResult(true),ct);
         var file=await ReadSingleImageAsync(context.Request,ct);
         SanitizedMediaImage? image=null;
         try
@@ -70,7 +71,7 @@ public static class AdminWebsiteMediaEndpoints
                     command.Parameters.AddWithValue("org",NpgsqlDbType.Text,owner);
                     command.Parameters.AddWithValue("slug",NpgsqlDbType.Text,slug);
                     command.Parameters.AddWithValue("request",NpgsqlDbType.Uuid,requestId);
-                    command.Parameters.AddWithValue("alt",NpgsqlDbType.Text,alt);
+                    command.Parameters.AddWithValue("alt",NpgsqlDbType.Text,file.Alt);
                     command.Parameters.AddWithValue("variants",NpgsqlDbType.Array|NpgsqlDbType.Text,sanitized.Variants.Select(v=>v.Name).ToArray());
                     command.Parameters.AddWithValue("types",NpgsqlDbType.Array|NpgsqlDbType.Text,sanitized.Variants.Select(v=>v.ContentType).ToArray());
                     command.Parameters.AddWithValue("widths",NpgsqlDbType.Array|NpgsqlDbType.Integer,sanitized.Variants.Select(v=>v.Width).ToArray());
@@ -97,6 +98,16 @@ public static class AdminWebsiteMediaEndpoints
                 variants=sanitized.Variants.Select(v=>new {name=v.Name,content_type=v.ContentType,width=v.Width,height=v.Height,bytes=v.Bytes.Length})
             });
         }
+        catch(MediaImageException error)
+        {
+            throw error.Failure switch
+            {
+                MediaImageFailure.InvalidInput => new WebAdminException(422,"media_image_invalid","Choose one complete JPEG, PNG or WebP image."),
+                MediaImageFailure.TooLarge => new WebAdminException(413,"media_upload_too_large","Image exceeds the permitted file or pixel limit."),
+                MediaImageFailure.ProcessingBusy => new WebAdminException(503,"media_processing_busy","Image processing is busy. Retry shortly."),
+                _ => new WebAdminException(503,"media_processing_unavailable","Image processing is temporarily unavailable.")
+            };
+        }
         catch(PostgresException error) { throw SqlError(error); }
         finally
         {
@@ -106,7 +117,9 @@ public static class AdminWebsiteMediaEndpoints
         }
     }
 
-    private static async Task<(byte[] Bytes,string? ContentType)> ReadSingleImageAsync(HttpRequest request,CancellationToken ct)
+    // Contract: one UTF-8 'alt' field followed by exactly one 'file' part.
+    // The parser is independently exercised by the isolated integration suite.
+    public static async Task<(byte[] Bytes,string? ContentType,string Alt)> ReadSingleImageAsync(HttpRequest request,CancellationToken ct)
     {
         if(request.ContentLength>MediaImageLimits.RequestBytes)
             throw new WebAdminException(413,"media_upload_too_large","Image exceeds 10 MiB.");
@@ -124,6 +137,7 @@ public static class AdminWebsiteMediaEndpoints
         };
         try
         {
+            var alt=await ReadAltAsync(reader,ct);
             var section=await reader.ReadNextSectionAsync(ct);
             if(section is null ||
                !ContentDispositionHeaderValue.TryParse(section.ContentDisposition,out var disposition) ||
@@ -145,13 +159,45 @@ public static class AdminWebsiteMediaEndpoints
             }
             finally { ArrayPool<byte>.Shared.Return(buffer,clearArray:true); }
             if(output.Length==0 || await reader.ReadNextSectionAsync(ct) is not null)throw InvalidForm();
-            return (output.ToArray(),section.ContentType);
+            return (output.ToArray(),section.ContentType,alt);
         }
         catch(BadHttpRequestException error) when(error.StatusCode==StatusCodes.Status413PayloadTooLarge)
         { throw new WebAdminException(413,"media_upload_too_large","Image exceeds 10 MiB."); }
         catch(InvalidDataException) { throw InvalidForm(); }
         catch(IOException) { throw InvalidForm(); }
     }
+
+    private static async Task<string> ReadAltAsync(MultipartReader reader,CancellationToken ct)
+    {
+        var section=await reader.ReadNextSectionAsync(ct);
+        if(section is null ||
+           !ContentDispositionHeaderValue.TryParse(section.ContentDisposition,out var disposition) ||
+           !string.Equals(disposition.DispositionType.Value,"form-data",StringComparison.OrdinalIgnoreCase) ||
+           HeaderUtilities.RemoveQuotes(disposition.Name).Value!="alt" ||
+           disposition.FileName.HasValue || disposition.FileNameStar.HasValue)
+            throw InvalidAlt();
+
+        // A 500-character UTF-8 description fits in at most 2000 bytes.
+        // Read one extra byte to detect oversized fields without buffering them.
+        var bytes=new byte[2001];
+        var count=0;
+        while(count<bytes.Length)
+        {
+            var read=await section.Body.ReadAsync(bytes.AsMemory(count),ct);
+            if(read==0)break;
+            count+=read;
+        }
+        if(count>2000)throw InvalidAlt();
+        string alt;
+        try { alt=new UTF8Encoding(false,true).GetString(bytes,0,count); }
+        catch(DecoderFallbackException) { throw InvalidAlt(); }
+        if(string.IsNullOrWhiteSpace(alt) || alt.Length>500 || alt.Any(char.IsControl))
+            throw InvalidAlt();
+        return alt;
+    }
+
+    private static WebAdminException InvalidAlt() =>
+        new(422,"media_alt_text_required","Add a short description for accessibility.");
 
     private static void NoStore(HttpContext context)
     {
