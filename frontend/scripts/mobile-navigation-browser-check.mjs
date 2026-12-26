@@ -457,14 +457,19 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       const field = await search.evaluate(node => {
         const frame = getComputedStyle(node.closest('.app-search-frame'), '::before');
         return {
+          focused: node === document.activeElement,
           height: node.getBoundingClientRect().height,
           font: parseFloat(getComputedStyle(node).fontSize),
+          shadow: getComputedStyle(node).boxShadow,
           frame: parseFloat(frame.height),
+          style: frame.outlineStyle,
           outline: parseFloat(frame.outlineWidth)
         };
       });
       assert.ok(field.height >= 44 && field.font >= 16, 'Search remains readable and touch sized');
-      assert.ok(field.frame > 0 && field.frame < field.height && field.outline >= 2, 'The inset frame shows the focused field');
+      assert.equal(field.shadow, 'none', 'The input shadow must not cover the search frame');
+      assert.ok(field.focused && field.frame > 0 && field.frame < field.height && field.style === 'solid' && field.outline >= 2,
+        'The inset frame shows the focused field: ' + JSON.stringify(field));
       await search.press('Escape');
       assert.equal(await search.inputValue(), '');
       assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Escape clears search and keeps focus');

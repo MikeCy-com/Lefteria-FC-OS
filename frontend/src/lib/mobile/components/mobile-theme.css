@@ -76,6 +76,8 @@
   inset: 4px 0;
   z-index: -1;
   pointer-events: none;
+  /* The shared reduced-motion duration would otherwise animate the focus ring. */
+  transition-property: none;
   border: 1px solid var(--lf-line);
   border-radius: var(--lf-radius);
   background: var(--lf-surface);
@@ -83,7 +85,7 @@
 .lf-mobile-theme .app-search-frame:focus-within::before {
   border-color: var(--lf-accent);
   outline: 2px solid var(--lf-accent);
-  outline-offset: 1px;
+  outline-offset: -1px;
 }
 .lf-mobile-theme .app-search-frame input {
   flex: 1;
@@ -92,7 +94,8 @@
   padding-block: 0;
   font-size: 16px;
 }
-.lf-mobile-theme .app-search-frame input:focus-visible { outline: none; }
+/* The surrounding frame owns focus. An input shadow would cut through it. */
+.lf-mobile-theme .app-search-frame input:focus-visible { outline: none; box-shadow: none; }
 .lf-mobile-theme .app-search-frame > svg { flex: none; }
 
 .lf-mobile-theme .app-home-heading {
