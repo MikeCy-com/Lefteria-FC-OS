@@ -28,12 +28,16 @@
     const items=page.items.map((row:unknown)=>{const comment=readFanSocialComment(row,true);if(!row||typeof row!=='object'||!('post_id'in row)||!fanSocialId(row.post_id))throw Error('Το σχόλιο δεν επαληθεύτηκε.');return {...comment,post_id:row.post_id};});
     if(alive&&request===commentRevision){comments=items;commentNext=page.next_offset;commentOffset=start;}
   }catch(cause){if(alive&&request===commentRevision){comments=[];error=cause instanceof Error?cause.message:'Αδυναμία φόρτωσης σχολίων.';}}finally{if(alive&&request===commentRevision)commentsLoading=false;}}
-  async function review(post:FanSocialPost,approve:boolean){if(busy)return;busy=post.id;error='';notice='';try{
+  async function review(post:FanSocialPost,approve:boolean){
+    if(busy||(!approve&&!window.confirm(post.state==='published'?'Να αφαιρεθεί η ανάρτηση από τη ροή;':'Να απορριφθεί η ανάρτηση;')))return;
+    busy=post.id;error='';notice='';try{
     const saved=readFanSocialPost(await response('/posts/'+post.id+'/review',{expected_version:post.revision,approve}),true);
     if(saved.id!==post.id||saved.state!==(approve?'published':'rejected'))throw Error('Η απόφαση δεν επιβεβαιώθηκε.');
     if(alive){notice=approve?'Η ανάρτηση εγκρίθηκε και εμφανίζεται στο κοινό που επέλεξε ο δημιουργός.':'Η ανάρτηση απορρίφθηκε και δεν εμφανίζεται στη ροή.';await load(offset);}
   }catch(cause){if(alive){if(cause instanceof FanModerationHttpError&&cause.status===409)await load(offset);if(alive)error=cause instanceof Error?cause.message:'Η απόφαση δεν ολοκληρώθηκε.';}}finally{if(alive)busy='';}}
-  async function reviewComment(comment:FanSocialComment,approve:boolean){if(busy)return;busy=comment.id;error='';notice='';try{
+  async function reviewComment(comment:FanSocialComment,approve:boolean){
+    if(busy||(!approve&&!window.confirm('Να αφαιρεθεί το σχόλιο;')))return;
+    busy=comment.id;error='';notice='';try{
     const saved=await response('/comments/'+comment.id+'/review',{approve});if(saved?.updated!==true)throw Error('Η απόφαση δεν επιβεβαιώθηκε.');
     if(alive){notice=approve?'Το σχόλιο εγκρίθηκε.':'Το σχόλιο αφαιρέθηκε.';await loadComments(commentOffset);}
   }catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η απόφαση δεν ολοκληρώθηκε.';}finally{if(alive)busy='';}}
@@ -50,9 +54,11 @@
     <div class="actions">
       {#if post.state!=='rejected'}
         <RecordActions label={'Ενέργειες ανάρτησης: '+post.author.display_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc',post.id,post.revision,post.state].join(':')} disabled={!!busy}>
+          {#snippet primary()}
+            {#if post.state==='pending'}<button type="button" class="approve" disabled={!!busy||!!post.video&&post.video.state!=='ready'} onclick={()=>void review(post,true)}>Έγκριση δημοσίευσης</button>{/if}
+          {/snippet}
           {#snippet more()}
-            {#if post.state==='pending'}<button class="approve" disabled={!!busy||!!post.video&&post.video.state!=='ready'} onclick={()=>void review(post,true)}>Έγκριση δημοσίευσης</button>{/if}
-            <button disabled={!!busy} onclick={()=>void review(post,false)}>{post.state==='published'?'Αφαίρεση από τη ροή':'Απόρριψη'}</button>
+            <button type="button" data-danger disabled={!!busy} onclick={()=>void review(post,false)}>{post.state==='published'?'Αφαίρεση από τη ροή':'Απόρριψη'}</button>
           {/snippet}
         </RecordActions>
       {:else}<p>Ο δημιουργός μπορεί να κάνει αλλαγές και να δημοσιεύσει ξανά. Θα εφαρμοστούν οι τρέχοντες κανόνες ελέγχου.</p>{/if}
@@ -63,9 +69,11 @@
     {#if commentsLoading}<p role="status">Φόρτωση σχολίων…</p>{:else if !comments.length}<p>Δεν υπάρχουν σχόλια σε αυτή την κατάσταση.</p>{/if}
     {#each comments as comment(comment.id)}<article><h3>{comment.author_name}</h3><p class="post-body">{comment.body}</p><small>Ανάρτηση {comment.post_id}{comment.parent_id?' · Απάντηση σε σχόλιο':''}</small><div class="actions">
       <RecordActions label={'Ενέργειες σχολίου: '+comment.author_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc',comment.post_id,comment.id,comment.state].join(':')} disabled={!!busy}>
+        {#snippet primary()}
+          {#if comment.state==='pending'}<button type="button" class="approve" disabled={!!busy} onclick={()=>void reviewComment(comment,true)}>Έγκριση σχολίου</button>{/if}
+        {/snippet}
         {#snippet more()}
-          {#if comment.state==='pending'}<button class="approve" disabled={!!busy} onclick={()=>void reviewComment(comment,true)}>Έγκριση σχολίου</button>{/if}
-          <button disabled={!!busy} onclick={()=>void reviewComment(comment,false)}>Αφαίρεση</button>
+          <button type="button" data-danger disabled={!!busy} onclick={()=>void reviewComment(comment,false)}>Αφαίρεση</button>
         {/snippet}
       </RecordActions>
     </div></article>{/each}

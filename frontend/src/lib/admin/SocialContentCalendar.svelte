@@ -154,7 +154,7 @@
     {/key}
     {#if canWrite}
       {#snippet archivePlan()}
-        {#if !plan.archived}<button type="button" class="admin-secondary" disabled={busy||editing} onclick={()=>void save(plan)}>Αρχειοθέτηση</button>{/if}
+        {#if !plan.archived}<button type="button" data-danger disabled={busy||editing} onclick={()=>void save(plan)}>Αρχειοθέτηση</button>{/if}
       {/snippet}
       <RecordActions label={'Ενέργειες: '+plan.title} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,plan.id,plan.revision,canWrite].join(':')} disabled={busy} more={plan.archived?undefined:archivePlan}>
         {#snippet primary()}

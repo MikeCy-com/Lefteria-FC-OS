@@ -44,6 +44,10 @@
   let selected=$state('');
   let reload=$state(0);
   let listing=$state<Listing|null>(null);
+  let expiryFilter=$state<'all'|'expired'|'upcoming'>('all');
+  const upcoming=(doc:Doc)=>['critical','warning','notice','watch'].includes(doc.status);
+  const visibleDocuments=$derived((listing?.documents??[]).filter(doc=>
+    expiryFilter==='all'||(expiryFilter==='expired'?doc.status==='expired':upcoming(doc))));
   let loading=$state(false);
   let error=$state('');
   const canUpload=$derived(permitted&&!!$auth.session&&
@@ -57,7 +61,18 @@
   let uploadBusy=$state(false);
   let uploadMessage=$state('');
   let uploadRequestId=$state('');
-  let uploadInput:HTMLInputElement;
+  let uploadInput=$state<HTMLInputElement>();
+  function clearUploadDraft(){
+    uploadFile=null;uploadMessage='';uploadRequestId='';
+    uploadType='birth_certificate';uploadTitle='';uploadIssueDate='';uploadExpiryDate='';
+    if(uploadInput)uploadInput.value='';
+  }
+  const draftScope=$derived(canUpload?organization+'|'+$auth.session?.user.id:'');
+  $effect(()=>{
+    // Keep a draft across disclosure toggles, never across authorization contexts.
+    void draftScope;
+    untrack(clearUploadDraft);
+  });
   const uploadTypes=[
     {value:'birth_certificate',label:'Πιστοποιητικό γέννησης'},
     {value:'id_passport',label:'Ταυτότητα / διαβατήριο'},
@@ -67,7 +82,7 @@
   ];
   async function uploadDocument(event:SubmitEvent){
     event.preventDefault();
-    if(uploadBusy||!canUpload||!validId(selected)||!uploadFile)return;
+    if(uploadBusy||!canUpload||!validId(selected)||selected!==playerId||!uploadFile)return;
     if(uploadFile.size<1||uploadFile.size>10*1024*1024||
        !['application/pdf','image/jpeg','image/png','image/webp'].includes(uploadFile.type)){
       error='Ανεβάστε PDF, JPG, PNG ή WebP έως 10 MB.';return;
@@ -169,7 +184,8 @@
   });
   function choosePlayer(){
     if(!validId(playerId)){error='Εισάγετε έγκυρο αναγνωριστικό αθλητή.';return;}
-    selected=playerId;uploadFile=null;uploadMessage='';uploadRequestId='';reload++;
+    if(selected!==playerId)clearUploadDraft();
+    selected=playerId;reload++;
   }
   $effect(()=>{
     const actor=$auth.session?.user.id;
@@ -177,7 +193,7 @@
     const player=selected;const owner=organization;
     void actor;void reload;
     let active=true;
-    listing=null;loading=false;error='';
+    listing=null;loading=false;error='';expiryFilter='all';
     if(!browser||!allowed||!validId(player))return;
     loading=true;
     untrack(()=>{void(async()=>{
@@ -202,26 +218,30 @@
     return()=>{active=false;};
   });
 </script>
-<svelte:head><title>Ιδιωτικά έγγραφα αθλητών | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Ιδιωτικά έγγραφα αθλητών | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="documents" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="admin-record-workspace">
-      <header class="admin-workspace-intro">
+      <header class="admin-page-heading">
         <h1>Έγγραφα αθλητών</h1>
-        <p class="admin-muted">Προβολή κατηγοριών, ημερομηνιών και κατάστασης λήξης. Η εξουσιοδοτημένη μεταφόρτωση αποθηκεύει κρυπτογραφημένα αρχεία σε καραντίνα.</p>
+        {#if permitted}<p class="admin-organization-context-label" data-testid="admin-documents-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>{/if}
       </header>
       {#if permitted}
-        <p class="admin-organization-context-label" data-testid="admin-documents-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>
         <form class="admin-panel admin-record-filter" onsubmit={e=>{e.preventDefault();choosePlayer();}}>
           <label>
             Αναγνωριστικό αθλητή
-            <input bind:value={playerId} required maxlength="128" />
+            <input bind:value={playerId} required maxlength="128" disabled={uploadBusy} />
           </label>
-          <button type="submit" class="admin-primary">Προβολή</button>
+          <button type="submit" class="admin-primary" disabled={uploadBusy}>Προβολή</button>
         </form>
         {#if loading}<p role="status">Φόρτωση μεταδεδομένων…</p>{/if}
         {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
+        {#if validId(selected)&&playerId!==selected}
+          <p role="status">Το αναγνωριστικό άλλαξε. Πατήστε «Προβολή» για να ανοίξει ο νέος φάκελος.</p>
+        {/if}
         {#if canUpload&&validId(selected)}
+          <details class="admin-task-disclosure" data-testid="documents-upload-disclosure" hidden={playerId!==selected}>
+            <summary>Μεταφόρτωση εγγράφου</summary>
           <form data-testid="player-private-document-upload" onsubmit={uploadDocument}
             class="admin-panel admin-record-panel">
             <h2>Ασφαλής μεταφόρτωση στον φάκελο αθλητή</h2>
@@ -261,21 +281,31 @@
               class="admin-primary">
               {uploadBusy?'Κρυπτογράφηση και αποθήκευση…':'Αποθήκευση στα έγγραφα του αθλητή'}
             </button>
-            {#if uploadMessage}<p role="status" class="text-emerald-300">{uploadMessage}</p>{/if}
           </form>
+          </details>
+          {#if uploadMessage&&selected===playerId}<p role="status" class="text-emerald-300">{uploadMessage}</p>{/if}
         {/if}
-        {#if listing}
-          <p class="text-sm text-zinc-400">Έγγραφα: {listing.total}</p>
-          {#each listing.documents as document (document.id)}
+        {#if listing&&selected===playerId}
+          {#if listing.total}
+            <div class="admin-workspace-tabs" role="group" aria-label="Λήξη εγγράφων" data-testid="documents-status-filter">
+              <button type="button" aria-pressed={expiryFilter==='all'} onclick={()=>expiryFilter='all'}>Όλα · {listing.total}</button>
+              <button type="button" aria-pressed={expiryFilter==='expired'} onclick={()=>expiryFilter='expired'}>Ληγμένα · {listing.documents.filter(doc=>doc.status==='expired').length}</button>
+              <button type="button" aria-pressed={expiryFilter==='upcoming'} onclick={()=>expiryFilter='upcoming'}>Λήγουν εντός 90 ημερών · {listing.documents.filter(upcoming).length}</button>
+            </div>
+            {#if !visibleDocuments.length}
+              <p role="status">Δεν υπάρχουν έγγραφα με αυτή την κατάσταση.</p>
+            {/if}
+          {/if}
+          {#each visibleDocuments as document (document.id)}
             <article class="admin-panel admin-record-panel">
               <div class="admin-record-header">
                 <div>
                   <h2 class="font-semibold">{document.title}</h2>
-                  <p class="text-xs text-zinc-400">{document.document_type}</p>
+                  <p class="admin-muted">{uploadTypes.find(type=>type.value===document.document_type)?.label??document.document_type}</p>
                 </div>
-                <span class="text-sm">{labels[document.status]}</span>
+                <span class="document-status" class:expired={document.status==='expired'} class:upcoming={upcoming(document)}>{labels[document.status]}</span>
               </div>
-              <p class="mt-2 text-sm text-zinc-400">
+              <p class="admin-muted">
                 Ημερομηνία λήξης: {document.expiry_date ?? 'Δεν ορίζεται'}
               </p>
             </article>
@@ -291,3 +321,14 @@
   <AdminSessionStatus unavailable={isUnavailable} busy={$auth.busy} error={$auth.error}
     onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
 {/if}
+
+<style>
+  .admin-record-workspace{grid-template-columns:minmax(0,1fr)}
+  .admin-record-workspace .admin-workspace-tabs{margin:0}
+  .admin-record-workspace .admin-workspace-tabs button{flex:auto}
+  .admin-record-panel{min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+  .admin-record-panel .admin-muted{font-size:.875rem}
+  .document-status{align-self:start;padding:5px 9px;background:var(--admin-soft);font-weight:700;font-size:.85rem}
+  .document-status.expired{background:var(--admin-error-fill);color:var(--admin-error-ink)}
+  .document-status.upcoming{background:var(--admin-warning-fill);color:var(--admin-warning-ink)}
+</style>

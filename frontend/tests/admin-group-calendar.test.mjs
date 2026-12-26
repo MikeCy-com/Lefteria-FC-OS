@@ -49,7 +49,7 @@ test('calendar is permission gated and existing sources are independently author
   for(const [name,source] of [['calendar',panel],['workspace',workspace]])
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
   assert.ok(panel.includes("canAttendance?read(base+'?'+query)"));
-  assert.ok(panel.includes("canTraining?read(base+'plans/?'+query)"));
+  assert.ok(panel.includes("canTraining?read(base+'/plans?'+query)"));
   assert.ok(panel.includes('if(canDrafts)'));
   assert.ok(panel.includes('validTrainingPublicationsPage'));
   assert.ok(workspace.includes('matchDrafts={access.matchWrite}'));

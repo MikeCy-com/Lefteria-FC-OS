@@ -186,6 +186,7 @@ test('parent response actions render only for trusted current child and retain s
   };
   const active=render(Home,{props:common}).body;
   assert.match(active,/parent-home-response-queue/);
+  assert.match(active,/parent-home-response-queue[\s\S]*parent-home-promo/);
   assert.match(active,/parent-home-response-needed/);
   assert.match(active,/ΧΡΕΙΑΖΕΤΑΙ ΑΠΑΝΤΗΣΗ/);
   assert.match(active,/Θα έρθει/);

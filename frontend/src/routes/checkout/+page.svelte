@@ -14,12 +14,14 @@
     </header>
     <div class="order-state-card">
       <div role="status" data-testid="checkout-unavailable">
+        <span class="order-state-icon"><Icon name="bag" size={25} /></span>
         <h2>Η ολοκλήρωση παραγγελίας δεν είναι ακόμη διαθέσιμη</h2>
         <p>Οι λογαριασμοί πελατών και η πληρωμή με κάρτα δεν είναι ενεργοί σε αυτή την έκδοση. Δεν έχει γίνει καμία χρέωση.</p>
+        <a class="order-state-contact" href="/contact"><Icon name="mail" size={17} />Επικοινωνία με τη γραμματεία</a>
       </div>
       <div class="order-state-actions">
         <a href="/shop?tab=merchandise" class="order-state-primary" data-testid="checkout-back-shop">Δείτε τα προϊόντα <Icon name="arrow" size={17} /></a>
-        <a href="/shop">Δείτε τα εισιτήρια</a>
+        <a href="/shop">Δείτε τα εισιτήρια <Icon name="event" size={17} /></a>
       </div>
     </div>
   </section>

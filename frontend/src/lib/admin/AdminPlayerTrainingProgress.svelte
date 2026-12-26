@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import {onMount} from 'svelte';
   import {educationalCatalog} from '../mobile/training-achievements.ts';
   import {validPlayerTrainingProgress,type PlayerTrainingProgress} from './player-training-progress.ts';
@@ -47,9 +48,8 @@
   {:else if error}<p role="status">{error}</p>
   {:else if progress?.status==='not_enrolled'}<p>Δεν έχει ξεκινήσει η εκπαιδευτική διαδρομή.</p>
   {:else if progress?.status==='available'}
-    <div class="summary" data-testid="admin-training-progress-count">
-      <strong>{progress.items.filter(item=>item.earned).length} / {educationalCatalog.length}</strong><span>Εκπαιδευτικά επιτεύγματα</span>
-    </div>
+    <AdminStatTile icon="trophy" testId="admin-training-progress-count" label="Εκπαιδευτικά επιτεύγματα"
+      value={progress.items.filter(item=>item.earned).length+' / '+educationalCatalog.length}/>
     <div class="badges">
       {#each progress.items as badge,i (badge.code)}
         <article class:earned={badge.earned} data-testid={'admin-educational-badge-'+badge.code}>
@@ -69,7 +69,6 @@
   .training-progress{min-width:0;margin-block:14px;padding:16px;border:1px solid var(--admin-line);border-radius:12px}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
   h3{margin:4px 0;font-size:20px}.kicker{color:var(--admin-accent);font-weight:700;font-size:11px;letter-spacing:.08em;margin:0}
-  .summary{display:flex;align-items:center;gap:12px;padding:12px 0}.summary strong{font-size:28px;font-variant-numeric:tabular-nums}
   .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
   article{display:grid;gap:8px;min-width:0;border:1px solid var(--admin-border);border-radius:8px;padding:12px}
   article.earned{border-color:var(--admin-accent-border)}.badge-heading{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}

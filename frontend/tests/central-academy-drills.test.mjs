@@ -44,6 +44,14 @@ test('central endpoints have no territorial selector and role-recheck database a
   assert.match(sql,/cross_city_catalogue_differs/);
   assert.match(sql,/revoked_coach_catalogue_read_allowed/);
 });
+test('drill library separates empty approvals, filtered searches and proposals and protects edits',()=>{
+  const ui=read('../src/routes/admin/drills/+page.svelte');
+  assert.match(ui,/st=canWrite\?status:'approved'/);
+  assert.match(ui,/loaded&&!rows.length[\s\S]*view==='proposals'[\s\S]*activeFilters[\s\S]*Δεν υπάρχουν εγκεκριμένες ασκήσεις/);
+  assert.match(ui,/\{#if canWrite\}<button[^>]*.*status='draft';filtersExpanded=true/);
+  assert.match(ui,/editorOpen&&draftState\(\)!==initialDraft/);
+  assert.equal((ui.match(/onclick=\{closeEditor\}/g)??[]).length,2);
+});
 test('library and navigation compile without granting session or player access',()=>{
   const ui=read('../src/routes/admin/drills/+page.svelte');
   const frame=read('../src/lib/admin/AdminFrame.svelte');

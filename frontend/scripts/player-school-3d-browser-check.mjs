@@ -632,9 +632,16 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
   async function prepareDefaultCameraCapture(app,capturePrefix=app.viewport.name,beforeFollow,settle){
     const viewport=app.viewport;
     phase(app,'school navigation');
-    await app.page.getByTestId('training-school-welcome').getByText('ΛΕΥΤΕΡΙΑ FC · TRAINING HUB',{exact:true}).waitFor();
+    const welcome=app.page.getByTestId('training-school-welcome');
+    await welcome.getByRole('heading',{level:1,name:'Πάμε, Alex!',exact:true}).waitFor();
+    await welcome.getByText('U12',{exact:true}).waitFor();
+    const crest=welcome.locator('img[src="/mobile/club-logo.png"]');
+    await crest.waitFor({state:'visible'});
+    await crest.evaluate(image=>image.decode());
+    const location=app.page.getByTestId('mobile-club-brand-name');
+    await location.waitFor({state:'visible'});
+    assert.equal((await location.textContent()).trim(),'Training Hub','The app header identifies the school workspace');
     await geometry(app);
-    await app.page.getByRole('heading',{name:'Πάμε, Alex!',exact:true}).waitFor();
     await app.page.getByRole('heading',{name:'Βλέπω, σκέφτομαι, πασάρω',exact:true}).waitFor();
     assert.equal(app.state.starts,0,'Viewing school cannot issue an attempt');
     await capture(app,capturePrefix+'-school');

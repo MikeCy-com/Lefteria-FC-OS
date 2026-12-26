@@ -106,7 +106,7 @@
     untrack(()=>void(async()=>{
       try{
         const query=new URLSearchParams({organization_id:'lefteria_fc_academy',group_id:group,start:from,end:to});
-        const response=await fetch(base+'/?'+query,{credentials:'same-origin',
+        const response=await fetch(base+'?'+query,{credentials:'same-origin',
           cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
         if(!current())return;
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}

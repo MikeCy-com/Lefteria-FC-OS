@@ -137,9 +137,23 @@ test('installed OS manifest is distinct from original app and has valid PWA icon
   assert.equal(manifest.name, 'ΛΕΥΤΕΡΙΑ FC · Επίσημη Εφαρμογή');
   assert.equal(manifest.short_name, 'ΛΕΥΤΕΡΙΑ FC');
   assert.equal(manifest.description, 'Η επίσημη εφαρμογή ΛΕΥΤΕΡΙΑ FC για αθλητές, γονείς, προπονητές και φιλάθλους');
-  assert.match(readFileSync(new URL('../static/os/app-icon.svg', import.meta.url), 'utf8'), /aria-label="ΛΕΥΤΕΡΙΑ FC OS"/);
-  for (const size of ['192x192','512x512'])
-    assert.ok(manifest.icons.some(icon => icon.sizes === size && icon.src.startsWith('/os/')),size);
+  const asset = path => readFileSync(new URL('../static/' + path, import.meta.url));
+  const pos = JSON.parse(asset('pos.webmanifest'));
+  const iconPath = (size, app) => app.icons.find(icon => icon.sizes === size+'x'+size)?.src;
+  for (const size of [192,512]) {
+    const crest = asset('os/crest-'+size+'.png');
+    const revision = createHash('sha256').update(crest).digest('hex').slice(0,8);
+    assert.deepEqual([crest.readUInt32BE(16),crest.readUInt32BE(20)],[size,size]);
+    assert.deepEqual(asset('os/icon-'+size+'.png'),crest,'old bookmarks must also serve the crest');
+    for (const app of [manifest,pos]) assert.equal(iconPath(size,app),'/os/crest-'+size+'.png?v='+revision);
+  }
+  const svg = asset('club/app-icon.svg');
+  assert.deepEqual(asset('mobile/club-logo.png'),asset('club/logo512.png'),
+    'the launch and recovery paths must use the exact same official crest');
+  assert.deepEqual(asset('os/app-icon.svg'),svg);
+  assert.deepEqual(Buffer.from(svg.toString().match(/base64,([^"]+)/)[1],'base64'),asset('club/logo512.png'));
+  const shell=readFileSync(new URL('../src/app.html',import.meta.url),'utf8');
+  assert.ok(shell.includes('rel="apple-touch-icon" sizes="192x192" href="'+iconPath(192,manifest)+'"'));
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');
   assert.match(component, /Εγκατάσταση επίσημης εφαρμογής/);
   assert.doesNotMatch(component, /Εγκατάσταση επίσημης εφαρμογής OS|εφαρμογή (?:Λευτεριά|Lefteria) FC OS/);

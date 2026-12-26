@@ -214,7 +214,7 @@
               <small>{scopeName(grant)} · {grant.role}</small></span>
             <RecordActions label={'Ενέργειες πρόσβασης: '+accountName(grant.admin_account_id)+' · '+scopeName(grant)} context={[actorId,organization,revision,focusAccountId,grant.admin_account_id,grant.kind,grant.scope_id,grant.role].join(':')} disabled={busy}>
               {#snippet more()}
-                <button type="button" disabled={busy}
+                <button type="button" data-danger disabled={busy}
                   onclick={()=>void apply(grant,false)}
                   aria-label={'Ανάκληση δικαιώματος '+accountName(grant.admin_account_id)+' σε '+scopeName(grant)}>
                   Ανάκληση

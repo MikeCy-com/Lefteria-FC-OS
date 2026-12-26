@@ -20,13 +20,16 @@
     if (browser && $auth.status === 'anonymous') void goto('/admin/login', { replace: true });
   });
   beforeNavigate(navigation => {
-    if (!browser || !editor.getState().dirty) return;
+    if (!browser || $auth.status !== 'authenticated' || !editor.getState().dirty) return;
     // Section links stay in this form and preserve the draft.
     if (navigation.to && navigation.from && navigation.to.url.pathname === navigation.from.url.pathname &&
         navigation.to.url.search === navigation.from.url.search && !navigation.willUnload) return;
-    if (navigation.willUnload || !confirmDiscard()) navigation.cancel();
+    if (editor.getState().saving || navigation.willUnload || !confirmDiscard()) navigation.cancel();
   });
-  function logout() { if (!editor.getState().dirty || confirmDiscard()) void auth.logout(); }
+  function logout() {
+    const state = editor.getState();
+    if (!state.saving && (!state.dirty || confirmDiscard())) void auth.logout();
+  }
   onDestroy(editor.dispose);
 </script>
 

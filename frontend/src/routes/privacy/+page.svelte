@@ -15,7 +15,7 @@
     ['privacy-section-contact','Αλλαγές και επικοινωνία']
   ] as const;
 </script>
-<LegalPage {data} {contents} intro={privacyIntroduction} title="Πολιτική Απορρήτου" description="Πολιτική Απορρήτου και προστασία προσωπικών δεδομένων της Λευτεριά FC σύμφωνα με τον GDPR και την Κυπριακή νομοθεσία." icon="shield" testid="privacy-page">
+<LegalPage kind="privacy" {data} {contents} intro={privacyIntroduction} title="Πολιτική Απορρήτου" description="Πολιτική Απορρήτου και προστασία προσωπικών δεδομένων της Λευτεριά FC σύμφωνα με τον GDPR και την Κυπριακή νομοθεσία." icon="shield" testid="privacy-page">
   {@render privacySections()}
   <div class="legal-other"><a href="/terms" data-testid="link-to-terms">Δείτε επίσης τους Όρους Χρήσης →</a></div>
 </LegalPage>

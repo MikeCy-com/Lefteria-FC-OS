@@ -32,5 +32,5 @@ test('coach structured editor submits content through the private review workflo
  assert.ok(page.includes('JSON.stringify(normalizeDrillContent(value.coaching_content??{}))!==structured'));
  assert.ok(inline.includes('bind:animation'));
  assert.ok(inline.includes('coaching_content_json:structured'));
- assert.ok(inline.includes("owner==='coach'?'proposals':''"));
+ assert.ok(inline.includes("owner==='coach'?'/proposals':''"));
 });

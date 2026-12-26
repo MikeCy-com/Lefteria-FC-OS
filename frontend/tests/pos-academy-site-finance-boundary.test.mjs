@@ -21,7 +21,7 @@ test('Academy POS locations map to canonical city and location, not another inde
   assert.match(boundary,/ensure_admin_academy_pos_site/);
   assert.match(boundary,/IF v_role<>'super_admin'/);
   assert.match(locations,/pos_academy_canonical_site_required/);
-  assert.match(ui,/Οι πόλεις και τα σημεία δημιουργούνται στην Ακαδημία/);
+  assert.match(ui,/<ContextHint label="Δεν βρίσκω την τοποθεσία μου" text="Δημιουργήστε πρώτα την πόλη και την τοποθεσία στην Ακαδημία\. Έπειτα συνδέστε εδώ το POS με την ίδια τοποθεσία\."\/>/);
 });
 
 test('manager POS site finances require exact active city/location grants at SQL boundary',()=>{

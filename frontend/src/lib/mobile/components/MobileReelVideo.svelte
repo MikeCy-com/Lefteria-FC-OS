@@ -2,6 +2,7 @@
   import {onMount} from 'svelte';
   let {src,title,active=true}:{src:string;title:string;active?:boolean}=$props();
   let video=$state<HTMLVideoElement>(), onscreen=$state(false), motion=$state(false), visible=$state(false);
+  let failedSource=$state('');
   onMount(()=>{
     if(!video)return;
     const element=video, preference=matchMedia('(prefers-reduced-motion: reduce)');
@@ -19,8 +20,19 @@
     else void video.play().catch(()=>{});
   });
 </script>
+<div class="player">
 <!-- svelte-ignore a11y_media_has_caption (Published media may supply embedded text tracks.) -->
-<video bind:this={video} {src} muted playsinline controls preload={active?'metadata':'none'} aria-label={title}>
+<video bind:this={video} {src} onerror={()=>failedSource=src} onloadedmetadata={()=>failedSource=''} muted playsinline controls preload={active?'metadata':'none'} aria-label={title}>
   <a href={src}>Άνοιγμα βίντεο</a>
 </video>
-<style>video{display:block;width:100%;height:100%;min-height:0;object-fit:contain;background:#111}</style>
+  {#if active&&failedSource===src}
+    <p role="status">Το βίντεο δεν φορτώθηκε. <a href={src} target="_blank" rel="noopener noreferrer">Άνοιγμα βίντεο ↗</a></p>
+  {/if}
+</div>
+<style>
+  .player { position:relative; min-width:0; min-height:0; background:#060606; }
+  video { display:block; width:100%; height:100%; object-fit:contain; }
+  p { position:absolute; inset:0 0 auto; margin:0; display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; padding:8px; background:var(--lf-surface); color:var(--lf-text); }
+  a { display:inline-flex; align-items:center; min-height:44px; color:var(--lf-accent); }
+  :focus-visible { outline:2px solid var(--lf-accent); outline-offset:-3px; }
+</style>

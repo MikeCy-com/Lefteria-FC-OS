@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {eventLabels,clockText,type AnalysisEvent,type Point} from './match-analysis.ts';
   import {mappedEventOverview,pitchGridColumns,pitchGridRows,type PitchOrientation} from './match-event-overview.ts';
   import type {PitchMappingDraft} from './match-pitch-mapping.ts';
@@ -16,8 +17,10 @@
   }
 </script>
 <section class="event-overview" aria-label="Κοινός χάρτης χειροκίνητων σημάνσεων" data-testid="analysis-event-overview">
-  <h3>Χάρτης σημάνσεων</h3>
-  <p>Ο χάρτης ακολουθεί τα φίλτρα της λίστας φάσεων. Μόνο έγκυρες χειροκίνητες θέσεις με επιβεβαιωμένο κοινό προσανατολισμό εμφανίζονται.</p>
+  <div class="analysis-heading">
+    <h3>Χάρτης σημάνσεων</h3>
+    <ContextHint label="Ποιες φάσεις εμφανίζονται στον χάρτη" context={mode} text="Ο χάρτης ακολουθεί τα φίλτρα της λίστας φάσεων. Μόνο έγκυρες χειροκίνητες θέσεις με επιβεβαιωμένο κοινό προσανατολισμό εμφανίζονται."/>
+  </div>
   <p data-testid="analysis-overview-counts">Χαρτογραφημένες {overview.mapped.length} / {overview.total} · Χωρίς θέση {overview.unmapped} · Χωρίς προσανατολισμό {overview.unconfirmed}</p>
   <div class="actions" role="group" aria-label="Προβολή χάρτη">
     {#each modes as choice}<button type="button" aria-pressed={mode===choice.id} onclick={()=>mode=choice.id}>{choice.label}</button>{/each}
@@ -64,6 +67,7 @@
   {:else}<p>Δεν υπάρχουν επιβεβαιωμένες θέσεις για τα επιλεγμένα φίλτρα.</p>{/if}
 </section>
 <style>
+  .analysis-heading{display:flex;align-items:center;gap:6px;min-width:0}
   .event-overview{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid #86764b;border-radius:8px}
   h3,p{margin:0}p{font-size:.85rem;line-height:1.55}.hint{opacity:.82}
   .actions,.event-list{display:flex;flex-wrap:wrap;gap:8px}.event-list{max-height:240px;overflow:auto;padding-top:6px}

@@ -48,10 +48,11 @@ test('all newly discoverable menu destinations use existing role and organizatio
  assert.ok(!links(user('super_admin',['*:*'],orgs.slice(0,1))).some(x=>['archive','academy-fees'].includes(x.id)));
 });
 test('poll field help remains accessible and preserves the actual form and safety warning',()=>{
- const hint=read('lib/admin/AdminFieldHint.svelte'),polls=read('routes/admin/polls/+page.svelte');
+ const hint=read('lib/ui/ContextHint.svelte'),polls=read('routes/admin/polls/+page.svelte');
  for(const [name,source] of [['hint',hint],['polls',polls]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
  for(const marker of ['aria-describedby','aria-expanded','onpointerenter','onfocus','onclick','Escape'])assert.ok(hint.includes(marker),marker);
  assert.match(polls,/for="poll-question"/);
+ assert.match(polls,/<ContextHint\b/);
  assert.match(polls,/id="poll-question"/);
  assert.match(polls,/onsubmit=\{createPoll\}/);
  assert.match(polls,/Η αλλαγή επιλογών διαγράφει τις ψήφους/);

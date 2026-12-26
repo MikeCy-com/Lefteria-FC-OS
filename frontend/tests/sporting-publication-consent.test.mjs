@@ -22,10 +22,8 @@ test('sporting consent and decisions accept only exact current policy fields',()
     assert.equal(validSportingDecision({...grant,...patch}),false);
 });
 
-test('Parent consent capability cannot cross child or session boundaries',async()=>{
-  let next=Response.json(receipt),held=null;
-  const calls=[];
-  const controller=createMobileAuthController({
+function parentController(onConsent) {
+  return createMobileAuthController({
     baseUrl:'https://club.example',storage:{readToken:()=> 'synthetic',write(){},clear(){}},
     async fetch(input,init){
       const request=new Request(input,init),path=new URL(request.url).pathname;
@@ -37,15 +35,63 @@ test('Parent consent capability cannot cross child or session boundaries',async(
         requires_organization_selection:false});
       if(path.endsWith('/family'))return Response.json({children:[
         {id:player,name:'Synthetic Child',organization_id:owner,team_type:'Academy',team_id:null,academy_group_ids:[]},
+        {id:'other-child',name:'Sibling',organization_id:owner,team_type:'Academy',team_id:null,academy_group_ids:[]},
         {id:'club-player',name:'Club player',organization_id:'lefteria_fc',team_type:'First Team',team_id:null,academy_group_ids:[]}
       ]});
       if(path.endsWith('/logout'))return Response.json({});
       if(path===route){
-        calls.push({body:await request.json(),method:request.method,cache:request.cache,authorization:request.headers.get('authorization')});
-        return held?await held.promise:next;
+        return onConsent({body:await request.json(),method:request.method,cache:request.cache,authorization:request.headers.get('authorization')});
       }
       throw new Error(path);
     }
+  });
+}
+
+test('returning to a child waits for a pending decision and reads fresh consent only for the current guardian',async()=>{
+  for(const outcome of ['confirmed','failed','logout']){
+    const pending=Promise.withResolvers(),started=Promise.withResolvers(),calls=[];
+    const controller=parentController(({body})=>{
+      calls.push([body.player_id,body.operation]);
+      if(body.operation==='read')return Response.json({...receipt,player_id:body.player_id,revision:2});
+      if(calls.length>1)return Response.json(receipt);
+      started.resolve();
+      return pending.promise;
+    });
+    await controller.bootstrap();
+    await controller.loadFamily();
+    const first=controller.guardianSportingConsentSession(actor,player);
+    const withdraw={...grant,operation:'withdraw',revision:1};
+    const saving=first.consent(withdraw);
+    await started.promise;
+    await controller.loadFamily();
+    assert.equal(first.isCurrent(),false);
+    const reopened=controller.guardianSportingConsentSession(actor,player);
+    const reading=reopened.consent();
+    const duplicate=await reopened.consent(withdraw);
+    assert.equal(duplicate,null);
+    const other=controller.guardianSportingConsentSession(actor,'other-child');
+    assert.equal((await other.consent()).player_id,'other-child');
+    assert.deepEqual(calls,[[player,'withdraw'],['other-child','read']]);
+    if(outcome==='logout')await controller.logout();
+    if(outcome==='failed')pending.reject(new Error('Interrupted'));
+    else pending.resolve(Response.json({...receipt,revision:2}));
+    assert.equal(await saving,null,'the original family session is no longer current');
+    if(outcome==='logout'){
+      assert.equal(await reading,null);
+      assert.equal(calls.length,2);
+    }else{
+      assert.deepEqual(await reading,{...receipt,revision:2});
+      assert.deepEqual(calls.slice(2),[[player,'read']]);
+    }
+  }
+});
+
+test('Parent consent capability cannot cross child or session boundaries',async()=>{
+  let next=Response.json(receipt),held=null;
+  const calls=[];
+  const controller=parentController(call=>{
+    calls.push(call);
+    return held?held.promise:next;
   });
   await controller.bootstrap();
   assert.equal(controller.guardianSportingConsentSession(actor,player),null);
@@ -66,6 +112,10 @@ test('Parent consent capability cannot cross child or session boundaries',async(
   assert.equal((await session.consent(grant))?.status,'granted');
   assert.deepEqual(calls.at(-1).body,{player_id:player,operation:'grant',policy_version:1,revision:0,request_id:grant.request_id});
   const withdraw={...grant,operation:'withdraw',revision:1,request_id:'33333333-3333-4333-8333-333333333333'};
+  next=Response.json({...receipt,revision:1});
+  assert.equal(await session.consent(withdraw),null,'a stale revision cannot confirm withdrawal');
+  next=Response.json({...receipt,player_id:'sibling',revision:2});
+  assert.equal(await session.consent(withdraw),null,'a sibling receipt cannot update this panel');
   next=Response.json({...receipt,revision:2});
   assert.deepEqual(await session.consent(withdraw),{...receipt,revision:2});
   next=Response.json({code:'role_unavailable'},{status:403});
@@ -90,6 +140,10 @@ test('child profile uses a separate confirmed optional sporting consent panel',(
   assert.match(panel,/operation==='grant'&&\(!record\.can_grant\|\|record\.status!=='not_granted'\|\|!confirmed\)/);
   assert.match(panel,/document\.visibilityState==='visible'/);
   assert.match(panel,/Ανάκληση άδειας/);
+  assert.match(panel,/aria-expanded=\{expanded\}[^>]*disabled=\{saving\}/);
+  assert.match(panel,/function toggle\(\)\s*\{\s*if\(saving\)return/);
+  assert.ok(panel.indexOf('Έχει δοθεί άδεια')<panel.indexOf('Η άδεια είναι προαιρετική'));
+  assert.ok(panel.indexOf('Η άδεια από μόνη της')<panel.indexOf('bind:checked={confirmed}'));
   assert.match(panel,/Η άδεια από μόνη της δεν ενεργοποιεί τη δημοσίευση/);
   assert.doesNotMatch(panel,/localStorage|sessionStorage/);
 });

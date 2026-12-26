@@ -4,6 +4,7 @@
   import {onMount,untrack} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {FanTarget,FanTargetKind} from '../fan-social.ts';
+  import {confirmFollowChange} from '../fan-action-guards.ts';
   import type {NetworkMember} from '../fan-community-network.ts';
   import {fanCreatorHref} from '../fan-social.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -23,10 +24,15 @@
       }
     }catch(cause){if(alive&&request===revision){rows=[];friends=[];error=cause&&typeof cause==='object'&&'status'in cause&&(cause.status===403||cause.status===404)?'Για να συνδεθείς με άλλα μέλη, ολοκλήρωσε τον έλεγχο του προφίλ σου.':'Η λίστα δεν φορτώθηκε. Δοκίμασε ξανά.';}}
     finally{if(alive&&request===revision)loading=false;}}
-  async function follow(row:FanTarget){if(busy)return;busy=row.kind+':'+row.id;error='';
+  async function follow(row:FanTarget){
+    if(busy)return;
+    if(!confirmFollowChange(row.relationship))return;
+    busy=row.kind+':'+row.id;error='';
     try{await controller.changeFanSocialFollow(row.kind,row.id,row.relationship==='none'?'follow':'unfollow');if(alive)await load();}
     catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η ακολούθηση δεν επιβεβαιώθηκε.';}finally{if(alive)busy='';}}
-  async function linkPlayer(row:{player_id:string;name:string;linked:boolean}){if(busy)return;busy=row.player_id;error='';try{await controller.setFanSocialPlayerLink(row.player_id,!row.linked);const result=await controller.getFanSocialPlayerLinks();if(alive)links=result;}
+  async function linkPlayer(row:{player_id:string;name:string;linked:boolean}){
+    if(busy||row.linked&&!window.confirm('Να αφαιρεθεί η σύνδεση του παίκτη με τις δημοσιεύσεις σου;'))return;
+    busy=row.player_id;error='';try{await controller.setFanSocialPlayerLink(row.player_id,!row.linked);const result=await controller.getFanSocialPlayerLinks();if(alive)links=result;}
     catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η σύνδεση δεν επιβεβαιώθηκε.';}finally{if(alive)busy='';}}
   onMount(()=>{alive=true;void load();void controller.getFanSocialPlayerLinks().then(result=>{if(alive)links=result;}).catch(()=>{});return()=>{alive=false;revision++;};});
 </script>
@@ -39,7 +45,7 @@
       <div class="identity"><small>{row.kind==='official'?'Επίσημη σελίδα':row.kind==='player'?'Παίκτης πρώτης ομάδας':'Φίλαθλος'}</small><h3>{row.display_name}</h3>{#if row.handle}<span>@{row.handle}</span>{/if}{#if row.bio}<p>{row.bio}</p>{/if}</div>
       <div class="connection-actions"><RecordActions label={'Σύνδεση: '+row.display_name} context={`${$controller.user?.id}:${$controller.user?.role}:${row.kind}:${row.id}:${row.relationship}:${row.can_follow}:${row.can_message}`}>
         {#snippet primary()}{#if row.member_id}<IconAction action="view" label="Δημοσιεύσεις" aria-label={'Δημοσιεύσεις: '+row.display_name} href={fanCreatorHref(row.member_id)}/>{:else if row.kind==='official'}<IconAction action="view" label="Δημοσιεύσεις σελίδας" href={'/app?tab=home&channel=community&official='+row.id}/>{:else if row.kind==='player'}<IconAction action="view" label="Δημόσιο προφίλ ομάδας" href="/app?tab=team"/>{/if}{/snippet}
-        {#snippet more()}{#if row.can_follow||row.relationship!=='none'}<button disabled={!!busy} class:active={row.relationship==='active'} onclick={()=>void follow(row)}>{row.relationship==='active'?'Ακολουθείς ✓':row.relationship==='pending'?'Ακύρωση αιτήματος':row.kind==='fan'?'Αίτημα ακολούθησης':'Ακολούθησε'}</button>{/if}
+        {#snippet more()}{#if row.can_follow||row.relationship!=='none'}<button type="button" disabled={!!busy} data-danger={row.relationship!=='none'||undefined} class:active={row.relationship==='active'} onclick={()=>void follow(row)}>{row.relationship==='active'?'Ακολουθείς ✓':row.relationship==='pending'?'Ακύρωση αιτήματος':row.kind==='fan'?'Αίτημα ακολούθησης':'Ακολούθησε'}</button>{/if}
         {#if row.can_message&&row.member_id}<a class="message" href={'/app?tab=home&channel=members&view=thread&member='+row.member_id}><MobileIcon name="messages" size={17}/>Μήνυμα</a>{/if}
         {#if row.kind==='fan'&&row.member_id}<a class="manage" href={'/app?tab=home&channel=members&view=member&member='+row.member_id}>Διαχείριση σύνδεσης</a>{/if}
         {/snippet}</RecordActions></div></article>{/each}
@@ -50,7 +56,7 @@
   {#if error}<p role="alert">{error}</p><button disabled={loading} onclick={()=>void load()}>Δοκίμασε ξανά</button>{/if}
   {#if next!==null}<button disabled={loading} onclick={()=>next!==null&&void load(next)}>Περισσότερα προφίλ</button>{/if}
   <div class="settings-links"><a href="/app?tab=home&channel=members&view=requests">Αιτήματα ακολούθησης</a><a href="/app?tab=home&channel=members&view=settings">Ορατότητα & επικοινωνία</a><a href="/app?tab=home&channel=members&view=blocked">Αποκλεισμοί</a></div>
-  {#if links.length}<section class="player-link"><h3>Το δημόσιο προφίλ σου ως παίκτης</h3><p>Επίλεξε αν οι δημοσιεύσεις σου θα συνδέονται με το εγκεκριμένο δημόσιο προφίλ σου στην πρώτη ομάδα.</p>{#each links as row(row.player_id)}<div><strong>{row.name}</strong><RecordActions label={'Παίκτης: '+row.name} context={`${$controller.user?.id}:${$controller.user?.role}:${row.player_id}:${row.linked}`}>{#snippet more()}<button type="button" disabled={!!busy} onclick={()=>void linkPlayer(row)}>{row.linked?'Αφαίρεση σύνδεσης':'Σύνδεση δημοσιεύσεων'}</button>{/snippet}</RecordActions></div>{/each}</section>{/if}
+  {#if links.length}<section class="player-link"><h3>Το δημόσιο προφίλ σου ως παίκτης</h3><p>Επίλεξε αν οι δημοσιεύσεις σου θα συνδέονται με το εγκεκριμένο δημόσιο προφίλ σου στην πρώτη ομάδα.</p>{#each links as row(row.player_id)}<div><strong>{row.name}</strong><RecordActions label={'Παίκτης: '+row.name} context={`${$controller.user?.id}:${$controller.user?.role}:${row.player_id}:${row.linked}`}>{#snippet more()}<button type="button" disabled={!!busy} data-danger={row.linked||undefined} onclick={()=>void linkPlayer(row)}>{row.linked?'Αφαίρεση σύνδεσης':'Σύνδεση δημοσιεύσεων'}</button>{/snippet}</RecordActions></div>{/each}</section>{/if}
 </section>
 <style>
   .connections{width:min(100%,64rem);margin:auto}header{margin-bottom:20px}header>span,.identity small{font-size:11px;letter-spacing:.05em;color:var(--lf-accent)}h2{font:800 clamp(28px,4vw,42px)/1 var(--lf-heading);margin:8px 0}header p,.empty p,.player-link p{color:var(--lf-muted);font-size:13px;line-height:1.5}form{display:flex;gap:8px}form label{display:flex;align-items:center;gap:8px;flex:1;background:var(--lf-surface);border:1px solid var(--lf-line);padding:0 12px;border-radius:var(--lf-radius)}input{width:100%;min-width:0;background:transparent;color:var(--lf-text);border:0;min-height:44px;font:inherit}nav{display:flex;gap:8px;overflow:auto;margin:12px 0 20px}button,a{min-height:44px;box-sizing:border-box;font:600 13px var(--lf-body)}button{padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);cursor:pointer}nav button{white-space:nowrap}button.active,button[aria-pressed=true]{border-color:var(--lf-accent);color:var(--lf-accent)}

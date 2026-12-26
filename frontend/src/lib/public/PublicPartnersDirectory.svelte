@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CatalogFinder from './CatalogFinder.svelte';
   import type { CatalogData } from '../server/public-catalog';
   import { catalogListHref, catalogScopeLabel, partnerIntroduction, partnerTypeLabel, type CatalogScope } from './PublicCatalog';
   import PublicSectionHeading from "./PublicSectionHeading.svelte";
@@ -31,29 +32,35 @@
         {/each}
       </nav>
     </div>
-    {#if data.cards.length}
-      <div class="partners-grid">
-        {#each data.cards as card (`${card.organization}:${card.id}`)}
-          <a class="catalog-card partner-card" href={card.href}>
-            <div class="partner-photo">
-              {#if card.image}<PublicImage src={card.image} alt="" />{:else}<PublicIcon name="users" size={32} />{/if}
+    {#key data.cards}
+      <CatalogFinder {data}>
+        {#snippet children(cards)}
+          {#if data.cards.length}
+            <div class="partners-grid">
+              {#each cards as card (`${card.organization}:${card.id}`)}
+                <a class="catalog-card partner-card" href={card.href}>
+                  <div class="partner-photo">
+                    {#if card.image}<PublicImage src={card.image} alt="" />{:else}<PublicIcon name="users" size={32} />{/if}
+                  </div>
+                  <div class="partner-copy">
+                    <div class="partner-card-badges">
+                      <span class="partner-badge">{partnerTypeLabel(card.label)}</span>
+                      <span class="partner-badge partner-scope">{card.scopeLabel || catalogScopeLabel(card.organization)}</span>
+                    </div>
+                    <h3>{card.title}</h3>
+                    {#if card.summary}<p>{card.summary}</p>{/if}
+                    {#if card.executiveName}<p class="executive">{#if card.executiveRole}{card.executiveRole} · {/if}{card.executiveName}</p>{/if}
+                    <span class="partner-cta">Μάθε περισσότερα <PublicIcon name="arrow" size={15}/></span>
+                  </div>
+                </a>
+              {/each}
             </div>
-            <div class="partner-copy">
-              <div class="partner-card-badges">
-                <span class="partner-badge">{partnerTypeLabel(card.label)}</span>
-                <span class="partner-badge partner-scope">{card.scopeLabel || catalogScopeLabel(card.organization)}</span>
-              </div>
-              <h3>{card.title}</h3>
-              {#if card.summary}<p>{card.summary}</p>{/if}
-              {#if card.executiveName}<p class="executive">{#if card.executiveRole}{card.executiveRole} · {/if}{card.executiveName}</p>{/if}
-              <span class="partner-cta">Μάθε περισσότερα <PublicIcon name="arrow" size={15}/></span>
-            </div>
-          </a>
-        {/each}
-      </div>
-    {:else}
-      <p class="catalog-empty">Δεν έχουν δημοσιευτεί συνεργάτες για αυτή την ενότητα.</p>
-    {/if}
+          {:else}
+            <p class="catalog-empty">Δεν έχουν δημοσιευτεί συνεργάτες για αυτή την ενότητα.</p>
+          {/if}
+        {/snippet}
+      </CatalogFinder>
+    {/key}
     <aside class="join-partners">
       <p data-section-eyebrow>Νέες συνεργασίες</p>
       <h2 data-section-title>ΓΙΝΕ <em>ΣΥΝΕΡΓΑΤΗΣ</em></h2>
@@ -66,7 +73,7 @@
 <style>
   .partners-directory { width:100%;margin-inline:auto;padding-inline:clamp(16px,1.67vw,24px);color:var(--lf-color-text);background:var(--lf-color-bg); }
   .partners-intro,.partners-index { max-width:80rem;margin-inline:auto; }
-  .partners-intro { padding-block:clamp(34px,4vw,58px) clamp(42px,4.2vw,64px);border-bottom:1px solid var(--lf-color-border); }
+  .partners-intro { padding-block:clamp(24px,3vw,44px);border-bottom:1px solid var(--lf-color-border); }
   .partners-directory :is(h1,h2,h3),.partner-cta,.partner-badge { font-family:var(--club-display);text-transform:uppercase; }
   .partners-directory :is(h1,h2,h3,p) { margin:0; }
   .partners-intro h1 { margin-top:14px;font-size:clamp(36px,3.8vw,56px);font-weight:800;line-height:1.04; }
@@ -74,12 +81,13 @@
   .partners-intro p { margin-top:24px;max-width:66ch;font-size:clamp(16px,1.3vw,19px);line-height:1.65;color:var(--lf-color-muted); }
   .partner-badge { display:inline-block;align-self:start;padding:5px 10px;border:1px solid var(--lf-color-border);
     color:var(--lf-color-accent);background:var(--lf-color-surface);font-size:12px;font-weight:650;line-height:1.1; }
-  .partners-index { padding-block:clamp(34px,4.5vw,65px); }
-  .index-heading { display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:clamp(24px,2.4vw,40px); }
+  .partners-index { padding-block:clamp(20px,3vw,44px); }
+  .index-heading { display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px; }
   .join-partners h2 { font-size:clamp(23px,2.1vw,32px);line-height:1.1; }
-  .index-heading nav { display:flex;align-items:center;gap:clamp(12px,1.8vw,24px); }
-  .index-heading nav a { display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;color:var(--lf-color-muted);text-decoration:none; }
-  .index-heading nav a[aria-current="page"] { color:var(--lf-color-accent);text-decoration:underline;text-underline-offset:5px; }
+  .index-heading nav { display:flex;flex-wrap:wrap;gap:4px; }
+  .index-heading nav a { display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-inline:12px;background:var(--lf-color-surface);color:var(--lf-color-text);text-decoration:none;font-weight:650; }
+  .index-heading nav a[aria-current="page"] { color:var(--lf-color-on-accent);background:var(--lf-color-accent) }
+  .index-heading nav a:is(:hover,:focus-visible) {outline:2px solid var(--lf-color-accent);outline-offset:1px}
   .partners-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.6vw,24px); }
   .partners-grid .partner-card { display:flex;min-width:0;flex-direction:column;border:1px solid var(--lf-color-border);overflow:hidden;
     background:var(--lf-color-surface);color:inherit;text-decoration:none;transition:border-color 180ms ease; }

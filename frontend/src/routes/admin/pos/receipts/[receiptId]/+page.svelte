@@ -2,6 +2,7 @@
   import {browser} from '$app/env';
   import RecordActions from '../../../../../lib/public/RecordActions.svelte';
   import {page} from '$app/state';
+  import {goto} from '$app/navigation';
   import {getContext} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../../../lib/admin/permissions.ts';
@@ -33,11 +34,22 @@
       ? hasAdminPermission($auth.session.user.permissions,'shop:operate')
       : ['manager','super_admin'].includes($auth.session.user.role)&&
         hasAdminPermission($auth.session.user.permissions,'shop:write')));
-  let owner=$state<Org>('lefteria_fc');
+  // A checkout link must never fall back to a different granted organization.
+  const owner=$derived.by(()=>{
+    const requested=page.url.searchParams.getAll('organization_id');
+    if(!requested.length)return assigned.find(org=>org==='lefteria_fc')??assigned[0]??null;
+    return requested.length===1?assigned.find(org=>org===requested[0])??null:null;
+  });
+  let retry=$state(0);
+  function selectOwner(value:string){
+    if(!assigned.some(org=>org===value)||!allowed||value===owner)return;
+    const url=new URL(page.url.href);
+    url.searchParams.set('organization_id',value);
+    void goto(url.href);
+  }
   let receipt=$state<Receipt|null>(null);
   let loading=$state(false);
   let error=$state('');
-  $effect(()=>{if(assigned.length&&!assigned.includes(owner))owner=assigned[0];});
   const euros=(cents:number)=>new Intl.NumberFormat('el-CY',{
     style:'currency',currency:'EUR'}).format(cents/100);
   function safeReceipt(raw:unknown,org:Org,id:string):raw is Receipt{
@@ -50,6 +62,7 @@
       typeof r.payload_sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.payload_sha256)||
       !r.receipt||typeof r.receipt!=='object'||Array.isArray(r.receipt))return false;
     const p=r.receipt as Record<string,unknown>;
+    const lineNumbers=new Set<number>();
     return (p.schema_version===1||p.schema_version===2)&&p.receipt_kind==='pos_sale'&&
       (p.schema_version!==2||(p.tax_cents===0&&p.discount_cents===0))&&
       p.organization_id===org&&p.currency==='EUR'&&
@@ -68,12 +81,16 @@
       p.lines.every((v:unknown)=>{
         if(!v||typeof v!=='object'||Array.isArray(v))return false;
         const l=v as Record<string,unknown>;
-        return Number.isSafeInteger(l.line_number)&&
-          typeof l.product_name==='string'&&l.product_name.length<=100&&
+        // Match the POS sale line key and price bounds before rendering or printing.
+        if(typeof l.line_number!=='number'||!Number.isSafeInteger(l.line_number)||
+          l.line_number<1||l.line_number>30||lineNumbers.has(l.line_number))return false;
+        lineNumbers.add(l.line_number);
+        return typeof l.product_name==='string'&&l.product_name.length<=100&&
           typeof l.variant_name==='string'&&l.variant_name.length<=80&&
           Number.isSafeInteger(l.quantity)&&(l.quantity as number)>=1&&
           (l.quantity as number)<=99&&
-          Number.isSafeInteger(l.unit_price_cents)&&
+          typeof l.unit_price_cents==='number'&&Number.isSafeInteger(l.unit_price_cents)&&
+          l.unit_price_cents>=1&&l.unit_price_cents<=10000000&&
           Number.isSafeInteger(l.line_total_cents)&&
           l.line_total_cents===(l.quantity as number)*(l.unit_price_cents as number)&&
           (p.schema_version!==2||(l.vat_treatment_code==='exempt'&&
@@ -83,11 +100,14 @@
       });
   }
   $effect(()=>{
-    const org=owner,user=$auth.session?.user.id,permitted=allowed&&assigned.includes(org);
+    const org=owner,user=$auth.session?.user.id;
+    void retry;
     const id=page.params.receiptId;
     receipt=null;error='';loading=false;
-    if(!browser||!permitted||!user||typeof id!=='string'||
-      !/^[0-9a-f-]{36}$/.test(id))return;
+    if(!browser||!allowed||!org||!assigned.includes(org)||!user)return;
+    if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id)){
+      error='Ο σύνδεσμος απόδειξης δεν είναι έγκυρος.';return;
+    }
     let active=true;const controller=new AbortController();
     loading=true;
     void(async()=>{
@@ -113,70 +133,82 @@
   });
 </script>
 
-<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC OS</title></svelte:head>
+<svelte:head><title>Εκδοθείσα απόδειξη | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
 <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy}
   onLogout={()=>void auth.logout()}>
   <section class="pos-receipt-page admin-record-workspace">
     <header class="admin-workspace-intro no-print">
-      <h1>Προβολή εκδοθείσας απόδειξης</h1>
-      <p class="admin-muted">Εκτύπωση της αποθηκευμένης απόδειξης.</p>
+      <h1>Εκδοθείσα απόδειξη</h1>
+      <a href="/admin/pos">← Επιστροφή στο POS</a>
     </header>
-    <div class="no-print">
-      {#if allowed}
-      <label>Οργανισμός
-        <select bind:value={owner}>
-          {#each assigned as org}
-            <option value={org}>{org==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
-          {/each}
-        </select>
-      </label>
-      {/if}
-      {#if loading}<p role="status">Φόρτωση απόδειξης…</p>{/if}
-      {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
-    </div>
-    {#if receipt}
-      <article class="pos-print-receipt" aria-label="Εκδοθείσα απόδειξη">
-        <h2>ΛΕΥΤΕΡΙΑ FC</h2>
-        <p>Απόδειξη #{receipt.receipt_number}</p>
-        <p>{new Date(receipt.issued_at).toLocaleString('el-CY')}</p>
-        <p>Ταμείο: {receipt.register_id}</p>
-        <table>
-          <thead><tr><th>Προϊόν</th><th>Ποσ.</th><th>Τιμή</th><th>Σύνολο</th></tr></thead>
-          <tbody>
-            {#each receipt.receipt.lines as line (line.line_number)}
-              <tr>
-                <td>{line.product_name} · {line.variant_name}
-                  {#if receipt.receipt.schema_version===2}
-                    <div class="small">Απαλλαγή ΦΠΑ · έκδοση {line.vat_policy_revision}</div>
-                  {/if}
-                </td>
-                <td>{line.quantity}</td>
-                <td>{euros(line.unit_price_cents)}</td>
-                <td>{euros(line.line_total_cents)}</td>
-              </tr>
+    {#if !allowed||!assigned.length}
+      <p class="admin-error no-print" role="alert">Δεν έχετε πρόσβαση σε αποδείξεις POS.</p>
+    {:else}
+      <div class="receipt-tools no-print">
+        <label>Οργανισμός
+          <select value={owner??''} onchange={event=>selectOwner(event.currentTarget.value)}>
+            {#if !owner}<option disabled value="">Επιλέξτε οργανισμό</option>{/if}
+            {#each assigned as org}
+              <option value={org}>{org==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
             {/each}
-          </tbody>
-        </table>
-        <p>Υποσύνολο: {euros(receipt.receipt.subtotal_cents)}</p>
-        <p>ΦΠΑ: {euros(receipt.receipt.tax_cents)}</p>
-        {#if receipt.receipt.schema_version===2}
-          <p>Καθαρή αξία: {euros(receipt.receipt.subtotal_cents)}</p>
+          </select>
+        </label>
+        {#if receipt&&receipt.organization_id===owner&&receipt.receipt_id===page.params.receiptId}
+          <RecordActions label={'Ενέργειες απόδειξης: #'+receipt.receipt_number} context={JSON.stringify([$auth.session?.user.id,owner,receipt.receipt_id,allowed])}>
+            {#snippet more()}
+              <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>Εκτύπωση</button>
+            {/snippet}
+          </RecordActions>
         {/if}
-        <p>Έκπτωση: {euros(receipt.receipt.discount_cents)}</p>
-        <p class="total">Πληρωτέο: {euros(receipt.receipt.total_cents)}</p>
-        <p class="small">Έκδοση φορολογικού κανόνα: {receipt.receipt.fiscal_policy_version}</p>
-        <p class="small">Ακεραιότητα: {receipt.payload_sha256}</p>
-      </article>
-      <div class="no-print">
-        <RecordActions label={'Ενέργειες απόδειξης: #'+receipt.receipt_number} context={JSON.stringify([$auth.session?.user.id,owner,receipt.receipt_id,allowed])}>
-          {#snippet more()}
-            <button type="button" class="no-print admin-secondary" onclick={()=>window.print()}>
-              Εκτύπωση
-            </button>
-          {/snippet}
-        </RecordActions>
       </div>
+      {#if !owner}
+        <p role="alert" class="admin-error no-print">Δεν είναι διαθέσιμος ο οργανισμός του συνδέσμου.</p>
+      {:else if loading}
+        <p role="status" class="no-print">Φόρτωση απόδειξης…</p>
+      {:else if error}
+        <p role="alert" class="admin-error no-print">{error}</p>
+        <button type="button" class="admin-secondary no-print" onclick={()=>retry++}>Δοκιμή ξανά</button>
+      {:else if receipt&&receipt.organization_id===owner&&receipt.receipt_id===page.params.receiptId}
+        <article class="pos-print-receipt" aria-label="Εκδοθείσα απόδειξη">
+          <div class="receipt-head">
+            <h2>ΛΕΥΤΕΡΙΑ FC</h2>
+            <strong>Απόδειξη #{receipt.receipt_number}</strong>
+          </div>
+          <div class="receipt-meta">
+            <span>{owner==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'} · Ταμείο {receipt.register_id}</span>
+            <time datetime={receipt.issued_at}>{new Date(receipt.issued_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})} (Κύπρος)</time>
+          </div>
+          <ol>
+            {#each receipt.receipt.lines as line (line.line_number)}
+              <li>
+                <div>
+                  <strong>{line.product_name} · {line.variant_name}</strong>
+                  <span>{line.quantity} × {euros(line.unit_price_cents)}</span>
+                  {#if receipt.receipt.schema_version===2}
+                    <span>Απαλλαγή ΦΠΑ · έκδοση {line.vat_policy_revision}</span>
+                  {/if}
+                </div>
+                <strong>{euros(line.line_total_cents)}</strong>
+              </li>
+            {/each}
+          </ol>
+          <dl>
+            <div><dt>Υποσύνολο</dt><dd>{euros(receipt.receipt.subtotal_cents)}</dd></div>
+            <div><dt>ΦΠΑ</dt><dd>{euros(receipt.receipt.tax_cents)}</dd></div>
+            {#if receipt.receipt.schema_version===2}
+              <div><dt>Καθαρή αξία</dt><dd>{euros(receipt.receipt.subtotal_cents)}</dd></div>
+            {/if}
+            <div><dt>Έκπτωση</dt><dd>{euros(receipt.receipt.discount_cents)}</dd></div>
+            <div class="total"><dt>Πληρωτέο</dt><dd>{euros(receipt.receipt.total_cents)}</dd></div>
+          </dl>
+          <div class="audit">
+            <p>Έκδοση φορολογικού κανόνα · {receipt.receipt.fiscal_policy_version}</p>
+            <p>Ακεραιότητα · SHA-256</p>
+            <span>{receipt.payload_sha256}</span>
+          </div>
+        </article>
+      {/if}
     {/if}
   </section>
 </AdminFrame>
@@ -186,20 +218,38 @@
 {/if}
 
 <style>
-.pos-receipt-page{max-width:52rem}
-.pos-print-receipt{padding:clamp(10px,2.4vw,24px);border:1px solid #777;background:white;color:black;font:14px system-ui}
-.pos-print-receipt table{width:100%;border-collapse:collapse}
-.pos-print-receipt td,.pos-print-receipt th{padding:8px 4px;text-align:left;border-bottom:1px solid #ddd}
-.pos-print-receipt .total{font-weight:700;font-size:18px}
-.pos-print-receipt .small{font-size:10px;overflow-wrap:anywhere}
-@media print{
-  :global(body){background:white!important;color:black!important}
-  :global(header),:global(nav),:global(aside),:global(footer){display:none!important}
-  :global(.admin-workspace:has(.pos-receipt-page) .admin-brand),:global(.admin-workspace:has(.pos-receipt-page) .admin-skip){display:none!important}
-  :global(.admin-workspace:has(.pos-receipt-page)),:global(.admin-workspace:has(.pos-receipt-page) .admin-workspace-body){display:block!important;background:white!important}
-  :global(.admin-workspace:has(.pos-receipt-page) .admin-content){padding:0!important}
-  .no-print{display:none!important}
-  .pos-receipt-page{padding:0!important;max-width:none!important}
-  .pos-print-receipt{border:0;padding:0}
-}
+  .pos-receipt-page{max-width:48rem;min-width:0;overflow-wrap:anywhere}
+  header a{color:var(--admin-accent);display:inline-flex;align-items:center;min-height:44px}
+  .receipt-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+  label{display:grid;gap:6px;flex:auto;min-width:0;max-width:22rem;color:var(--admin-muted)}
+  select,button{min-height:44px}
+  .pos-print-receipt{padding:clamp(14px,3vw,26px);background:var(--admin-soft);border:1px solid var(--admin-line);
+    border-top:3px solid var(--admin-gold);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums}
+  .receipt-head,.receipt-meta,li,dl div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+  .receipt-head h2{margin:0;font:700 23px/1.2 var(--admin-display)}
+  .receipt-meta,li span,.audit{color:var(--admin-muted);font-size:14px}
+  .receipt-meta{margin-top:8px}
+  ol{list-style:none;padding:0;border-bottom:1px solid var(--admin-line)}
+  li{padding:12px 0;border-top:1px solid var(--admin-line);break-inside:avoid}
+  li div{flex:1 1 50%;min-width:0}
+  li span{display:block}
+  dd{margin:0}
+  dl,.audit{break-inside:avoid}
+  dl div{margin-top:6px}
+  .total{margin-top:12px;padding-top:12px;border-top:1px dashed var(--admin-line);font:700 22px/1.2 var(--admin-display);color:var(--admin-accent)}
+  .audit p{margin:4px 0}
+  .audit span{display:block;font:12px/1.45 monospace}
+  @media(max-width:540px){.audit span{max-width:32ch}}
+  @media print{
+    :global(body){background:white!important;color:black!important}
+    :global(header),:global(nav),:global(aside),:global(footer){display:none!important}
+    :global(.admin-workspace:has(.pos-receipt-page) .admin-brand),:global(.admin-workspace:has(.pos-receipt-page) .admin-skip){display:none!important}
+    :global(.admin-workspace:has(.pos-receipt-page)),:global(.admin-workspace:has(.pos-receipt-page) .admin-workspace-body){display:block!important;background:white!important}
+    :global(.admin-workspace:has(.pos-receipt-page) .admin-content){padding:0!important}
+    .no-print{display:none!important}
+    .pos-receipt-page{display:block!important;padding:0!important;max-width:none!important}
+    .pos-print-receipt{border:0;padding:0;font:14px/1.4 system-ui;background:white}
+    .pos-print-receipt,.pos-print-receipt :global(*){color:black!important;border-color:#777}
+    .receipt-head,.receipt-meta{break-after:avoid}
+  }
 </style>

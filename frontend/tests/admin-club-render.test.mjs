@@ -10,6 +10,7 @@ import { createClubEditorController } from '../src/lib/admin/club-controller.ts'
 test('actual club form renders safe public fields, scoped choices, read-only permissions and explicit conflict recovery', async () => {
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+      if (specifier === '$app/navigation') return { url: 'data:text/javascript,export function beforeNavigate(){}', shortCircuit: true };
       if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page={url:new URL("https://fixture.test/admin/settings")};'), shortCircuit: true };
       return nextResolve(specifier, context);
     },

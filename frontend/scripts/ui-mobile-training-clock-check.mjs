@@ -14,6 +14,7 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       const actions=[],errors=[];
       let paired=false,cancelled=false;
       const writes=[];
+      const finish = Promise.withResolvers();
       await context.addInitScript(t=>{
         localStorage.setItem('mobile_token',t);
         const revoke=URL.revokeObjectURL.bind(URL);
@@ -44,7 +45,10 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
             if(command.action==='start'||command.action==='resume')state.status='running';
             else if(command.action==='pause')state.status='paused';
             else if(command.action==='next'&&state.status==='break'){state.step++;state.elapsed_seconds=0;state.status='running';}
-            else if(command.action==='finish')state.status='finished';
+            else if(command.action==='finish'){
+              await finish.promise;
+              state.status='finished';
+            }
           }
           return route.fulfill({json:state});
         }
@@ -56,6 +60,12 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       const component=page.getByTestId('coach-training-clock');
       await component.locator('summary').click();
       await component.getByText('1/2 · Πάσες').waitFor();
+      const plan = component.getByRole('button',{name:/^Πλάνο/});
+      await plan.click();
+      const stepsList = component.getByRole('list',{name:'Πλάνο προπόνησης'});
+      assert.equal(await stepsList.getByRole('listitem').count(),2);
+      assert.match(await stepsList.locator('[aria-current="step"]').innerText(),/Πάσες/);
+      await plan.click();
       await component.getByRole('button',{name:'Ρολόι προπονητή'}).click();
       await component.getByLabel('Κωδικός από το ρολόι').fill('abcd efab cdef abcd efab cdef');
       await component.getByRole('button',{name:'Σύνδεση με την προπόνηση',exact:true}).click();
@@ -71,7 +81,17 @@ export async function verifyCoachTrainingClock(browser, origin, viewports, resul
       await component.getByRole('button',{name:'Έναρξη επόμενης άσκησης'}).click();
       await component.getByText('2/2 · Αποκατάσταση').waitFor();
       await component.getByRole('button',{name:'Λήξη προπόνησης',exact:true}).click();
-      await component.getByRole('button',{name:'Επιβεβαίωση λήξης'}).click();
+      const cancel = component.getByRole('button',{name:'Ακύρωση'});
+      await cancel.waitFor();
+      assert.ok(await cancel.evaluate(button => button === document.activeElement));
+      await cancel.click();
+      assert.ok(!actions.includes('finish'));
+      await component.getByRole('button',{name:'Λήξη προπόνησης',exact:true}).click();
+      try {
+        await component.getByRole('button',{name:'Επιβεβαίωση λήξης'}).click();
+        await component.getByRole('button',{name:'Ολοκλήρωση…'}).waitFor();
+        assert.ok(await cancel.isDisabled(), 'The finish command cannot be cancelled after submission');
+      } finally { finish.resolve(); }
       await component.getByText('Η προπόνηση ολοκληρώθηκε.').waitFor();
       assert.deepEqual(actions,['start','pause','resume','next','finish']);
       const open=page.getByTestId('mobile-training-analysis-open');

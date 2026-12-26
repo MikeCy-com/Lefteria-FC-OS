@@ -53,6 +53,7 @@ internal sealed class WebAdminApplicationFactory : WebApplicationFactory<global:
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Postgres"] = fixture.AppConnectionString,
+            ["AdminAssistant:Enabled"] = "false",
             ["Database:Host"] = mobile.Host, ["Database:Port"] = mobile.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["Database:Database"] = mobile.Database, ["Database:Username"] = mobile.Username, ["Database:Password"] = mobile.Password,
             ["MobileAuth:SigningKey"] = SigningKey, ["MobileAuth:OtpKey"] = OtpKey,

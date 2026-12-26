@@ -16,12 +16,14 @@
     </header>
     <div class="order-state-card">
       <div role="status">
+        <span class="order-state-icon"><Icon name="info" size={25} /></span>
         <h2>Η πληρωμή δεν επιβεβαιώθηκε</h2>
         <p data-testid="checkout-result-message">{message}</p>
+        <a class="order-state-contact" href="/contact"><Icon name="mail" size={17} />Επικοινωνία με τη γραμματεία</a>
       </div>
       <div class="order-state-actions">
         <a href="/shop?tab=merchandise" class="order-state-primary" data-testid="success-back-cart">Επιστροφή στο κατάστημα <Icon name="arrow" size={17} /></a>
-        <a href="/login" data-testid="success-view-orders">Σύνδεση μέλους</a>
+        <a href="/login" data-testid="success-view-orders">Σύνδεση μέλους <Icon name="user" size={17} /></a>
       </div>
     </div>
   </section>

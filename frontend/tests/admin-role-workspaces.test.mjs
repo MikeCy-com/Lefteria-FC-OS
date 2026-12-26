@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {adminRoleActions,adminRoleIntro} from '../src/lib/admin/admin-role-workflows.ts';
+import {adminRoleActions,adminRoleIntro,dashboardTasks} from '../src/lib/admin/admin-role-workflows.ts';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 import {adminSectionsFor} from '../src/lib/admin/module-catalog.ts';
 
 const read=path=>readFileSync(new URL('../src/lib/admin/'+path,import.meta.url),'utf8');
@@ -12,6 +13,41 @@ const user=(role,permissions,ids=['lefteria_fc_academy'])=>({
 });
 const ids=account=>adminRoleActions(account).map(a=>a.id);
 const urls=account=>adminRoleActions(account).map(a=>a.href);
+const dashboard=account=>dashboardTasks(account,adminRoleActions(account));
+
+test('role dashboards reuse permitted tools and preserve the exact owner and section',()=>{
+  const cases=[
+    [user('super_admin',['*:*']),['registrations','groups','schedule','drills','hub_editorial','payabl']],
+    [user('accountant',['finance:read']),['payabl','supplier-bills','supplier-payments','vat']],
+    [user('cashier',['shop:operate']),['registers','pos-install']],
+    [user('coach',['training:read_assigned','attendance:read_assigned','messages:write_assigned']),['assigned_groups','attendance','drills','family-reports']],
+    [user('marketing',['news:*','marketing:*','gallery:*','sponsors:*']),['campaigns','news','media','fan-reels','pages','sponsors']],
+    [user('editor',['news:read','gallery:read']),['news','pages','media']],
+    [user('matchday_editor',['fixtures:read','teams:read'],['lefteria_fc']),['published_fixtures']]
+  ];
+  for(const [actor,expected] of cases){
+    const tasks=dashboard(actor);
+    assert.deepEqual(tasks.slice(0,expected.length).map(task=>task.id),expected,actor.role);
+    const allowed=new Set([...urls(actor),...workspaceDirectoryFor(actor).flatMap(area=>area.links.map(link=>link.href))]);
+    assert.ok(tasks.every(task=>allowed.has(task.href)));
+    assert.equal(new Set(tasks.map(task=>task.href)).size,tasks.length);
+    assert.ok(tasks.length<=6);
+    assert.deepEqual(dashboard({...actor,organizations:[]}),[]);
+  }
+  const manager=user('manager',['finance:read','academy:read','academy:write','training:read']);
+  const links=dashboard(manager).map(t=>t.href);
+  assert.ok(links.includes('/admin/territories?organization_id=lefteria_fc_academy&tab=finance'));
+  assert.ok(!links.some(link=>link.startsWith('/admin/finance')));
+});
+
+test('desk shortcuts disappear when a separate permission or owner is missing',()=>{
+  const coach=user('coach',['training:read_assigned']);
+  assert.ok(!dashboard(coach).some(task=>['attendance','family-reports'].includes(task.id)));
+  assert.ok(!workspaceDirectoryFor(coach).some(section=>section.links.some(tool=>tool.id==='attendance')));
+  assert.deepEqual(dashboard(user('cashier',[])),[]);
+  assert.deepEqual(dashboard(user('accountant',['news:read'])),[]);
+  assert.deepEqual(dashboard(user('matchday_editor',['fixtures:read','teams:read'])),[]);
+});
 
 test('role workflow cards are a strict subset of authorized live modules',()=>{
   const fixtures=[

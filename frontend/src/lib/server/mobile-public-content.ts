@@ -1,5 +1,5 @@
 import {guestRequestedTab} from '../mobile/guest-navigation';
-import {isPublicAppTab,type PublicAppTab} from '../mobile/navigation';
+import {isPublicAppTab,publicNewsContext,publicRetryHref,type PublicAppTab} from '../mobile/navigation';
 import {loadPublicSite,loadPublicNews,loadPublicArticle,publicApi} from './public-content';
 import {loadSectionPage} from './public-sections';
 import { lookupPublicMatch } from './public-match';
@@ -16,9 +16,9 @@ import type {CatalogCard} from './public-catalog';
 import type {PotmView} from '../public/potm';
 
 export type MobilePublicView=
- | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;organization?:PublicPageData['organization'];shopRetry?:{organization:ShopOrganization|null;tab:ShopTab}|null}
+ | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;retryHref:string;organization?:PublicPageData['organization'];shopRetry?:{organization:ShopOrganization|null;tab:ShopTab}|null}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
- | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
+ | {kind:'article';article:PublicArticle;scope:PublicNewsScope;listScope:PublicNewsScope;page:number}
  | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null; selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';organization:ShopOrganization|null;catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
@@ -43,26 +43,34 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
  const tab=guestRequestedTab(url);
  if(!isPublicAppTab(tab))return {kind:'none'};
  const owner=url.searchParams.get('organization_id');
- const unavailable:MobilePublicView={kind:'unavailable',tab,...(tab==='contact' && owner==='lefteria_fc_academy'
-   ? {organization:'lefteria_fc_academy' as const} : {})};
- if(tab==='contact' && (url.searchParams.getAll('organization_id').length>1 ||
+ const scoped=tab==='contact'||tab==='about'||tab==='news';
+ const academy=scoped&&owner==='lefteria_fc_academy'&&
+   url.searchParams.getAll('organization_id').length===1;
+ const unavailable:MobilePublicView={kind:'unavailable',tab,retryHref:publicRetryHref(tab,url.searchParams),
+   ...(academy?{organization:'lefteria_fc_academy' as const}:{})};
+ if(scoped && (url.searchParams.getAll('organization_id').length>1 ||
     owner!==null && owner!=='lefteria_fc' && owner!=='lefteria_fc_academy')) return unavailable;
  const request=new URL('/',url.origin);
  if(owner==='lefteria_fc'||owner==='lefteria_fc_academy')request.searchParams.set('organization_id',owner);
  try{
   if(tab==='news'){
-   if(owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;
+   if(url.searchParams.getAll('article').length>1)return unavailable;
+   const {page,list_scope}=publicNewsContext(url.searchParams);
    const article=url.searchParams.get('article');
    if(article){
     if(article.length>210)return unavailable;
     const value=await loadPublicArticle(request,article);
     if(!value.articleAvailable||!value.article||value.newsScope&&value.article.organization_id!==value.newsScope)return unavailable;
-    return {kind:'article',article:value.article,scope:value.newsScope};
+    return {kind:'article',article:value.article,scope:value.newsScope,
+      listScope:list_scope==='all'?null:value.newsScope,page:Number(page??1)};
    }
-   const page=url.searchParams.get('page');
-   if(page&&/^[1-9][0-9]{0,3}$/.test(page)&&Number(page)<=1667)request.searchParams.set('page',page);
+   if(page)request.searchParams.set('page',page);
    const value=await loadPublicNews(request);
-   return value.newsAvailable&&value.news?{kind:'news',scope:value.newsScope,page:value.page,news:value.news}:unavailable;
+   if(!value.newsAvailable||!value.news||!Array.isArray(value.news.items))return unavailable;
+   if(!value.news.items.every(item=>item&&
+     (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')&&
+     (!value.newsScope||item.organization_id===value.newsScope)))return unavailable;
+   return {kind:'news',scope:value.newsScope,page:value.page,news:value.news};
   }
   if(tab==='matches'||tab==='fixtures'||tab==='standings'||tab==='team'){
    const selectors=url.searchParams.getAll('match');
@@ -79,7 +87,9 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
       if(lookup && (owner===null || owner===lookup.fixture.organization_id)) selectedMatch=lookup.fixture;
     }
     const entries=selectedMatch ? await loadFanMatchEntries(selectedMatch) : {};
-    return {kind:'football',tab,matchSelector:selected??'',selectedMatch,...entries,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
+    const organization=owner==='lefteria_fc_academy'&&url.searchParams.getAll('organization_id').length===1
+      ?owner:undefined;
+    return {kind:'football',tab,organization,matchSelector:selected??'',selectedMatch,...entries,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
    }
    if(url.searchParams.getAll('organization_id').length>1 ||
       owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;

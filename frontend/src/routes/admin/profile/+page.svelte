@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {getContext} from 'svelte';
+  import {getContext, tick} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
@@ -22,6 +22,30 @@
   let savingName=$state(false),savingPassword=$state(false);
   let nameError=$state(''),nameSuccess=$state(''),passwordError=$state('');
   let emailValue=$state(''),emailPassword=$state('');
+  let savedEmail=$state('');
+  const sections=[
+    {id:'account',label:'Στοιχεία'},
+    {id:'email',label:'Email'},
+    {id:'photo',label:'Φωτογραφία'},
+    {id:'security',label:'Ασφάλεια'},
+    {id:'access',label:'Αναθέσεις'}
+  ];
+  let activeSection=$state('');
+  function accountNavigation(node:HTMLElement){
+    async function sync(){
+      const id=window.location.hash.slice(1);
+      activeSection=sections.some(section=>section.id===id)?id:'';
+      if(!activeSection)return;
+      await tick();
+      if(!node.isConnected||id!==activeSection)return;
+      const target=node.querySelector<HTMLElement>('#'+id);
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start'});
+    }
+    void sync();
+    window.addEventListener('hashchange',sync);
+    return {destroy:()=>window.removeEventListener('hashchange',sync)};
+  }
   let emailReading=$state(false),emailSaving=$state(false),emailRevision=$state(0);
   let emailError=$state(''),emailSuccess=$state('');
   let emailLoaded=$state(false);
@@ -87,7 +111,7 @@
       profileActor=actor;displayName=user?.name??'';
       namePassword='';currentPassword='';nextPassword='';confirmPassword='';
       nameError='';nameSuccess='';passwordError='';
-      emailValue='';emailPassword='';emailError='';emailSuccess='';emailLoaded=false;
+      savedEmail='';emailValue='';emailPassword='';emailError='';emailSuccess='';emailLoaded=false;
       photoError='';photoSuccess='';photoBusy=false;
       if(photoInput)photoInput.value='';
     }
@@ -118,7 +142,8 @@
             typeof raw.email==='string'&&raw.email.length<=254))
           throw Error('Η απάντηση στοιχείων email δεν επαληθεύτηκε.');
         if(!controller.signal.aborted&&user?.id===actor){
-          emailValue=raw.email??'';
+          savedEmail=raw.email??'';
+          emailValue=savedEmail;
           emailLoaded=true;
         }
       }catch(e){
@@ -223,15 +248,12 @@
     new Intl.DateTimeFormat('el-GR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'})
       .format(new Date($auth.session.expires_at)):'');
 </script>
-<svelte:head><title>Το προφίλ μου | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Το προφίλ μου | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session && user}
   <AdminFrame {user} active="profile" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <div class="admin-my-profile" data-testid="admin-my-profile">
+    <div class="admin-my-profile" data-testid="admin-my-profile" use:accountNavigation>
       <header class="admin-profile-page-header admin-page-heading">
-        <div><p class="admin-eyebrow">ΠΡΟΣΩΠΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΣ</p>
-          <h1>Το προφίλ μου</h1>
-          <p class="admin-muted">Τα στοιχεία αυτά ανήκουν στον συνδεδεμένο, επαληθευμένο λογαριασμό διαχείρισης.</p>
-        </div>
+        <h1>Το προφίλ μου</h1>
         <button class="admin-secondary" type="button" disabled={$auth.busy}
           onclick={()=>void auth.bootstrap()}>Ανανέωση στοιχείων</button>
       </header>
@@ -239,17 +261,23 @@
         <AdminProfilePhoto actorId={user.id} {initials} size="large"/>
         <div><h2>{user.name || user.username}</h2>
           <p class="admin-muted"><span class="admin-role-label">{roleName}</span> · {user.username}</p>
-          <p class="admin-muted">Η φωτογραφία είναι ιδιωτική και εμφανίζεται μόνο στον δικό σας λογαριασμό.</p>
         </div>
       </section>
+      <nav class="profile-links" aria-label="Ενότητες προφίλ" id="profile-links">
+        {#each sections as section (section.id)}
+          <a href={'#'+section.id} aria-current={activeSection===section.id?'location':undefined}>{section.label}</a>
+        {/each}
+      </nav>
       <div class="admin-profile-columns">
-        <section class="admin-panel" id="account" aria-labelledby="my-profile-account-heading">
+        <section class="admin-panel" id="account" aria-labelledby="my-profile-account-heading" tabindex="-1">
           <h2 id="my-profile-account-heading">Στοιχεία λογαριασμού</h2>
           <dl class="admin-details">
             <div><dt>Όνομα</dt><dd>{user.name || '—'}</dd></div>
             <div><dt>Όνομα χρήστη</dt><dd>{user.username}</dd></div>
             <div><dt>Ρόλος</dt><dd class="admin-role-label" data-testid="admin-role">{roleName}</dd></div>
-            <div><dt>Email επικοινωνίας</dt><dd>{emailLoaded ? (emailValue || 'Δεν έχει οριστεί') : 'Δεν έχει ανακτηθεί'} · Μη επαληθευμένο</dd></div>
+            <div><dt>Email επικοινωνίας</dt>
+              <dd>{emailLoaded ? (savedEmail ? savedEmail+' · Μη επαληθευμένο' : 'Δεν έχει οριστεί') : emailReading?'Φόρτωση…':'Δεν έχει ανακτηθεί'}</dd>
+            </div>
           </dl>
           <form class="admin-self-form" onsubmit={saveName} data-testid="admin-self-name-form">
             <h3>Αλλαγή ονόματος</h3>
@@ -265,8 +293,10 @@
             {#if nameError}<p role="alert" class="admin-self-error">{nameError}</p>{/if}
             {#if nameSuccess}<p role="status" class="admin-self-success">{nameSuccess}</p>{/if}
           </form>
+        </section>
+        <section class="admin-panel" id="email" aria-labelledby="my-profile-email-heading" tabindex="-1">
+          <h2 id="my-profile-email-heading">Email επικοινωνίας</h2>
           <form class="admin-self-form" onsubmit={saveContactEmail} data-testid="admin-self-contact-email-form">
-            <h3>Email επικοινωνίας</h3>
             <p class="admin-profile-unavailable">Η αλλαγή email απαιτεί επαλήθευση της νέας διεύθυνσης πριν
               χρησιμοποιηθεί για ειδοποιήσεις, προσκλήσεις ή ανάκτηση κωδικού.
               Προς το παρόν αποθηκεύεται μόνο ως <strong>μη επαληθευμένο στοιχείο προφίλ</strong>.</p>
@@ -283,10 +313,16 @@
             </button>
             {#if emailReading}<p role="status">Φόρτωση email…</p>{/if}
             {#if emailError}<p role="alert" class="admin-self-error">{emailError}</p>{/if}
+            {#if !emailLoaded&&!emailReading&&emailError}
+              <button type="button" class="admin-secondary" onclick={()=>emailRevision++}>Νέα προσπάθεια φόρτωσης email</button>
+            {/if}
             {#if emailSuccess}<p role="status" class="admin-self-success">{emailSuccess}</p>{/if}
           </form>
+        </section>
+        <section class="admin-panel" id="photo" aria-labelledby="my-profile-photo-heading" tabindex="-1">
+          <h2 id="my-profile-photo-heading">Φωτογραφία προφίλ</h2>
+          <p class="admin-muted">Η φωτογραφία είναι ιδιωτική και εμφανίζεται μόνο στον δικό σας λογαριασμό.</p>
           <form class="admin-self-form" onsubmit={uploadOwnPhoto} data-testid="admin-self-photo-form">
-            <h3>Φωτογραφία προφίλ</h3>
             <p class="admin-muted">Η εικόνα μετατρέπεται σε προστατευμένο JPEG, χωρίς μεταδεδομένα τοποθεσίας. Έως 5 MB.</p>
             <label for="admin-own-photo-file">Επιλογή προσωπικής φωτογραφίας</label>
             <input id="admin-own-photo-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp"
@@ -300,7 +336,7 @@
             {#if photoSuccess}<p role="status" class="admin-self-success">{photoSuccess}</p>{/if}
           </form>
         </section>
-        <section class="admin-panel" id="security" aria-labelledby="my-profile-security-heading">
+        <section class="admin-panel" id="security" aria-labelledby="my-profile-security-heading" tabindex="-1">
           <h2 id="my-profile-security-heading">Ασφάλεια & σύνδεση</h2>
           <p>Η τρέχουσα σύνδεση λήγει <time datetime={$auth.session.expires_at}>{expiry}</time> (ώρα Κύπρου).</p>
           <p class="admin-muted">Η αλλαγή κωδικού απαιτεί τον τρέχοντα κωδικό.
@@ -311,7 +347,8 @@
               bind:value={currentPassword} disabled={savingPassword||savingName}/>
             <label for="admin-password-next">Νέος κωδικός</label>
             <input type="password" id="admin-password-next" required minlength="12" maxlength="72"
-              autocomplete="new-password" bind:value={nextPassword} disabled={savingPassword||savingName}/>
+              autocomplete="new-password" bind:value={nextPassword} disabled={savingPassword||savingName} aria-describedby="password-length"/>
+            <small id="password-length" class="admin-muted">12 έως 72 χαρακτήρες, διαφορετικός από τον τρέχοντα κωδικό.</small>
             <label for="admin-password-confirm">Επιβεβαίωση νέου κωδικού</label>
             <input type="password" id="admin-password-confirm" required minlength="12" maxlength="72"
               autocomplete="new-password" bind:value={confirmPassword} disabled={savingPassword||savingName}/>
@@ -324,7 +361,7 @@
             onclick={()=>void auth.logout()}>Αποσύνδεση από αυτή τη συσκευή</button>
         </section>
       </div>
-      <section class="admin-panel" id="access" aria-labelledby="my-profile-access-heading">
+      <section class="admin-panel" id="access" aria-labelledby="my-profile-access-heading" tabindex="-1">
         <h2 id="my-profile-access-heading">Οι αναθέσεις μου</h2>
         {#if user.organizations.length}
           <ul class="admin-profile-orgs">
@@ -350,22 +387,36 @@
 {/if}
 <style>
   .admin-my-profile{display:grid;gap:16px;width:100%;max-width:none;min-width:0}
-  .admin-profile-page-header{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:20px}
-  .admin-profile-page-header h1{margin:6px 0 10px}
-  .admin-profile-identity{display:flex;align-items:center;gap:20px}
-  .admin-profile-initials{display:grid;place-items:center;width:96px;height:96px;flex:none;border-radius:50%;
-    background:var(--admin-gold);color:var(--admin-ink);
-    font:900 37px/1 'Fira Sans Extra Condensed',sans-serif}
+  .admin-profile-page-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:0}
+  .admin-profile-page-header h1{margin:0}
+  .admin-profile-identity{display:flex;align-items:center;gap:16px;border-inline-start:3px solid var(--admin-accent);overflow-wrap:anywhere}
+  .admin-profile-identity :global(.admin-photo-avatar.large){width:64px;height:64px;font-size:1.75rem}
+  .profile-links{display:flex;flex-wrap:wrap;gap:6px}
+  .profile-links a{display:flex;flex:1 1 auto;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;
+    background:var(--admin-surface);border:1px solid var(--admin-line);color:var(--admin-text);font:650 1rem/1.2 var(--admin-display);text-decoration:none}
+  .profile-links a:hover{border-color:var(--admin-accent)}
+  .profile-links a[aria-current]{background:var(--admin-gold);border-color:var(--admin-gold);color:var(--admin-ink)}
+  .admin-my-profile section[id]{scroll-margin-top:calc(var(--admin-header-height) + 16px);min-width:0;overflow-wrap:anywhere}
+  .admin-my-profile section:target{border-top-color:var(--admin-accent)}
+  .admin-my-profile section[id] h2{margin-top:0}
+  #security>.admin-secondary{margin-top:16px}
   .admin-profile-identity h2{margin:0 0 8px}
-  .admin-profile-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .admin-profile-columns .admin-panel{margin:0}
-  .admin-profile-unavailable{font-size:13px;line-height:1.55;color:var(--admin-accent);margin-top:17px}
+  .admin-profile-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .admin-my-profile .admin-profile-columns>.admin-panel+.admin-panel{margin-block-start:0}
+  .admin-profile-unavailable{font-size:14px;line-height:1.55;color:var(--admin-muted);margin:0 0 8px}
+  .admin-profile-unavailable strong{color:var(--admin-accent)}
   .admin-profile-orgs{display:flex;gap:12px;flex-wrap:wrap;list-style:none;padding:0;margin:15px 0}
   .admin-profile-orgs li{display:grid;gap:4px;background:var(--admin-soft);border:1px solid var(--admin-line);padding:14px}
   .admin-profile-orgs span{color:var(--admin-muted);font-size:12px}
   .admin-profile-permissions{margin-top:12px;color:var(--admin-text)}
-  .admin-profile-permissions summary{cursor:pointer;color:var(--admin-accent)}
-  @media(max-width:750px){.admin-profile-columns{grid-template-columns:1fr}.admin-profile-identity{align-items:flex-start}}
+  .admin-profile-permissions summary{cursor:pointer;color:var(--admin-accent);min-height:44px;padding-block:10px}
+  .admin-profile-permissions ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:6px}
+  @media(max-width:750px){
+    .admin-profile-columns{grid-template-columns:minmax(0,1fr)}
+    .profile-links a{flex-basis:28%;min-width:max-content;padding-inline:6px}
+    .admin-my-profile{gap:12px}
+    .admin-profile-page-header button{font-size:.875rem}
+  }
 
   .admin-self-form{display:flex;flex-direction:column;gap:9px;
     margin-top:18px;padding-top:16px;border-top:1px solid var(--admin-line)}

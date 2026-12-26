@@ -123,6 +123,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("POS categories POST/PUT atomically audit and honor owner, versions, origin and revocation", AdminPosCategoryWritesAsync),
         ("POS products POST/PUT replace whole variants atomically with fresh grants and audit", AdminPosProductWritesAsync),
         ("Admin audiences derive live FC/Academy membership counts without exposing child data", AdminAudienceDirectoryAsync),
+        ("Admin assistant accepts only a bounded staff vocabulary", AdminAssistantIntentAsync),
         ("Admin team/group POST creates one audited canonical group and honors current owner and role", AdminGroupCreateAsync),
         ("Admin roster players are manager-only and reflect private scoped memberships", AdminRosterPlayerDirectoryAsync),
         ("Academy sporting publication review is exact-player Super Admin only and fails closed", SportingPublicationBoundaryAsync),

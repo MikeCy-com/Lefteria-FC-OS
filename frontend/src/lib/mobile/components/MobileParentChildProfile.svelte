@@ -103,14 +103,14 @@
     {/key}
   {:else}
     <header class="identity"><span class="avatar"><MobileIcon name="user" size={24}/></span>
-      <div><h1 id="child-profile-title">{child.name}</h1><p>{child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</p></div>
+      <div><p>{child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</p><h1 id="child-profile-title">{child.name}</h1></div>
     </header>
     {#if !showProgress}
       <nav aria-label="Προφίλ παίκτη" class="child-menu">
         <a href={childProfileHref(child.id,true)} onclick={event=>followChildLink(event,onNavigate)}
-          data-testid="parent-child-open-progress"><MobileIcon name="chart" size={19}/>Προπονητική πρόοδος <MobileIcon name="chevron" size={16}/></a>
+          data-testid="parent-child-open-progress"><MobileIcon name="chart" size={19}/><span>Προπονητική πρόοδος<small>Αναφορές προπονητή{child.organization_id==='lefteria_fc_academy' && child.team_type==='Academy'?' και στόχοι':''}</small></span> <MobileIcon name="chevron" size={16}/></a>
         <a href={'/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})} onclick={event=>followChildLink(event,onNavigate)}>
-          <MobileIcon name="calendar" size={19}/>Πρόγραμμα <MobileIcon name="chevron" size={16}/></a>
+          <MobileIcon name="calendar" size={19}/><span>Πρόγραμμα<small>Αγώνες και προπονήσεις</small></span> <MobileIcon name="chevron" size={16}/></a>
       </nav>
       {#if child.organization_id === 'lefteria_fc_academy' && child.team_type === 'Academy'}
         {#key JSON.stringify([identityId,child.id])}
@@ -137,7 +137,7 @@
             </section>
           {/if}
           <section class="panel" data-testid="parent-child-coach-reports" aria-labelledby="child-reports-title">
-            <h3 id="child-reports-title">Αναφορές προπονητή</h3>
+            <h3 id="child-reports-title">Αναφορές προπονητή <small>({progress.coach_reports.length})</small></h3>
             {#each progress.coach_reports as report (report.id)}
               <article><time datetime={report.published_at}>{formatCalendarDate(clubToday('Asia/Nicosia',Date.parse(report.published_at)), {day:'numeric',month:'long',year:'numeric'})}</time><p>{report.text}</p></article>
             {:else}<p>Ο προπονητής δεν έχει κοινοποιήσει αναφορά για αυτόν τον παίκτη.</p>{/each}
@@ -150,13 +150,21 @@
 <style>
   .child-page,.progress,.panel,.child-menu { display:grid; gap:12px; min-width:0; }
   h1,h2,h3,p { margin:0; overflow-wrap:anywhere; }
-  .identity { display:flex; align-items:center; gap:12px; }
+  .identity{display:flex;align-items:center;gap:16px;padding:clamp(16px,2.5vw,28px);border-inline-start:3px solid var(--lf-accent);background:linear-gradient(112deg,transparent 71%,#ffbe3719 71% 76%,transparent 76% 79%,#ffbe3710 79% 83%,transparent 83%),var(--lf-surface)}
+  .child-page .identity p{font-size:14px;font-weight:700;color:var(--lf-gold-light);margin-bottom:3px}
+  .child-menu a span{font:700 20px/1.2 var(--lf-heading);overflow-wrap:anywhere}
+  .child-menu a small{display:block;margin-top:6px;font:400 14px/1.3 var(--lf-body);color:var(--lf-muted)}
+  .child-menu a:hover{border-color:var(--lf-accent)}
+  .child-menu a :global(svg){flex:none}
+  .panel time{color:var(--lf-gold-light);font-size:14px}
+  .panel article p{line-height:1.55;max-width:72ch}
+  @media(min-width:730px){.child-menu{grid-template-columns:repeat(2,minmax(0,1fr))}.child-menu a{min-height:92px}}
   .avatar { display:grid; place-items:center; flex:none; width:46px; height:46px; border:1px solid var(--lf-accent); border-radius:50%; color:var(--lf-accent); }
-  h1 { font:700 24px/1.15 var(--lf-heading); }
+  h1 { font:700 clamp(24px,2.5vw,32px)/1.15 var(--lf-heading); }
   h2 { font:700 21px/1.2 var(--lf-heading); }
-  h3 { font:700 17px/1.2 var(--lf-heading); }
+  h3 { font:700 20px/1.2 var(--lf-heading); }
   .identity p,time { color:var(--lf-muted); font-size:13px; }
-  .panel,.child-menu a { padding:12px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); }
+  .panel,.child-menu a { padding:clamp(14px,2vw,24px); border:1px solid var(--lf-line); border-radius:2px; background:var(--lf-surface); }
   .child-menu a { display:flex; align-items:center; gap:10px; min-height:48px; color:var(--lf-text); font-weight:600; text-decoration:none; }
   .child-menu a :global(svg) { color:var(--lf-accent); }
   .child-menu a :global(svg:last-child) { margin-inline-start:auto; transform:rotate(-90deg); }

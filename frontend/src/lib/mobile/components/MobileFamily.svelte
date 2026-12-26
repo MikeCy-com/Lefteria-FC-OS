@@ -229,7 +229,7 @@
   <header class="family-heading">
     <div>{#if settingsPage}<p class="eyebrow" lang="en">Family Settings</p>{/if}
       <h1 id={id + '-title'}>{settingsPage ? 'Οικογενειακές ρυθμίσεις' : 'Τα παιδιά μου'}</h1>
-      <p>{settingsPage ? 'Πρόσβαση παιδιών, στοιχεία επικοινωνίας και ενημερώσεις της οικογένειας.' : 'Πρόγραμμα παιδιών και διαχείριση των οικογενειακών αδειών πρόσβασης.'}</p>
+      <p>{settingsPage ? 'Πρόσβαση παιδιών, επικοινωνία και ενημερώσεις.' : 'Πρόγραμμα και άδειες πρόσβασης.'}</p>
     </div>
     <button type="button" class="family-refresh" aria-label="Ανανέωση οικογένειας"
       disabled={busy || submitting || guardianPending || !!guardianRevokingId || !!revokingPlayerId || !!outgoingCancellingId || status==='loading' || status==='idle'} onclick={()=>void refreshFamily()}><MobileIcon name="refresh" size={16}/></button>
@@ -257,12 +257,7 @@
             <a class="child-identity" id={id+'-calendar-'+child.id} href={busy ? undefined : '/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})}
               aria-label={`Πρόγραμμα για ${child.name}`} aria-disabled={busy}
               onclick={(event)=>{ if (!busy) followLink(event,()=>onCalendar(child.id)); }} data-testid="family-child-calendar">
-              <span class="family-child-avatar" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m2 2 20 20m-11.59-11.59a2 2 0 1 1-2.83-2.83M13.5 13.5 6 21m12-9 3 3"/>
-                  <path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9"/>
-                </svg>
-              </span>
+              <span class="family-child-avatar" aria-hidden="true"><MobileIcon name="user" size={22}/></span>
               <div><h3>{child.name}</h3><p>{#if child.team_type==='Academy' && child.organization_id==='lefteria_fc_academy'}{organizationLabel(child.organization_id)}{:else}{teamTypeLabel(child.team_type)} · {organizationLabel(child.organization_id)}{/if}</p></div>
               <span class="child-schedule"><MobileIcon name="calendar" size={15}/><span>Πρόγραμμα</span></span>
             </a>
@@ -277,21 +272,23 @@
               {:else if !active && onCreatePermission}
                 <p>Προσθέστε το δικό του κινητό για πρόσβαση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
               {/if}
-              <RecordActions label={'Πρόσβαση παιδιού: '+child.name} context={`${id}:${child.id}:${!!active}:${!!pending}:${!!onCreatePermission}:${!!onRevokeDelegation}`}>
+              <RecordActions label={'Πρόσβαση παιδιού: '+child.name} context={`${id}:${child.organization_id}:${child.id}:${!!active}:${!!pending}:${!!onCreatePermission}:${!!onRevokeDelegation}`}>
+                {#snippet primary()}
+                  {#if onCreatePermission}
+                    {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
+                    <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
+                      aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
+                      <MobileIcon name="phone" size={15}/>{actionLabel}
+                    </button>
+                  {/if}
+                {/snippet}
                 {#snippet more()}
-              {#if onCreatePermission}
-                {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
-                <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
-                  aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
-                  <MobileIcon name="phone" size={15}/>{actionLabel}
-                </button>
-              {/if}
-                {#if onRevokeDelegation&&active&&confirmingRevokeId!==child.id}
-                  <button type="button" class="family-cancel-start"
-                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
-                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
-                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
-                {/if}
+                  {#if onRevokeDelegation&&active&&confirmingRevokeId!==child.id}
+                    <button type="button" class="family-cancel-start" data-danger
+                      disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
+                      aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
+                      onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
+                  {/if}
                 {/snippet}
               </RecordActions>
               {#if onRevokeDelegation && active}
@@ -426,7 +423,7 @@
                     </div>
                   {:else}
                     <RecordActions label={'Άδεια κηδεμόνα: '+(child?.name??'Παιδί')} context={`${id}:${permission.organization_id}:${permission.id}`}>
-                      {#snippet more()}                    <button type="button" class="family-cancel-start"
+                      {#snippet more()}                    <button type="button" class="family-cancel-start" data-danger
                       onclick={()=>confirmingGuardianId=permission.id}>
                       Διαγραφή άδειας
                     </button>{/snippet}
@@ -490,7 +487,7 @@
                       </div>
                     {:else}
                       <RecordActions label={'Πρόσκληση: '+(child?.name??'Παιδί')} context={`${id}:${item.id}:${item.player_id}`}>
-                        {#snippet more()}                      <button type="button" class="family-cancel-start"
+                        {#snippet more()}                      <button type="button" class="family-cancel-start" data-danger
                         disabled={busy || !!outgoingCancellingId}
                         onclick={() => { confirmingId = item.id; }}
                         aria-label={'Ακύρωση εκκρεμούς πρόσκλησης για ' + (child?.name ?? 'παιδί')}
@@ -513,7 +510,7 @@
     {:else}
       <div class="family-invitations" data-testid="family-invitations-unavailable">
         <h2>Οικογενειακές ρυθμίσεις</h2>
-        <p>Under Developments</p>
+        <p>Οι οικογενειακές ρυθμίσεις δεν είναι ακόμη διαθέσιμες.</p>
         <span>Οι προσκλήσεις, η σύνδεση νέου παιδιού και η ανάκληση πρόσβασης θα ενεργοποιηθούν μετά τον έλεγχο ταυτότητας και ασφάλειας.</span>
       </div>
     {/if}
@@ -531,7 +528,7 @@
   .family-page { width:100%; max-width:1180px; color:var(--lf-text); }
   .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .family-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; }
-  .family-heading h1 { margin:0; font:700 clamp(25px,4vw,46px)/1.1 var(--lf-heading); }
+  .family-heading h1 { margin:0; font:700 var(--lf-workspace-title)/1.2 var(--lf-heading); }
   .family-heading p { margin:4px 0 0; color:var(--lf-muted); font-size:13px; line-height:1.625; }
   .family-heading .eyebrow { margin:0 0 6px; color:var(--lf-accent); font-weight:600; }
   .family-refresh,.family-access,.family-destination,.family-calendar-link { display:inline-flex; gap:8px; align-items:center; justify-content:center; }
@@ -592,14 +589,13 @@
   .family-outgoing-error { border: 1px solid #934840; border-radius: 6px; padding: 12px; }
   .family-outgoing-error button { min-height: 44px; border: 1px solid var(--lf-brand-edge); background: var(--lf-elevated); color: var(--lf-accent-bright); border-radius: 5px; cursor: pointer; padding: 9px 14px; }
   .family-invitations-pending { margin-top: 15px; border-top: 1px solid #303333; padding-top: 16px; }
-  .family-cancel-start { display: block; margin-top: 14px; min-height: 44px; border: 1px solid #82513c; border-radius: 6px; background: #302018; padding: 10px 14px; color: #f7b9a3; cursor: pointer; font-size: 12px; }
   .family-cancel-confirm { margin-top: 14px; padding: 12px; border: 1px solid #925844; border-radius: 6px; }
   .family-cancel-confirm p { margin: 0 0 10px; color: #f0d0c5; font-size: 12px; }
   .family-cancel-actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .family-cancel-actions button { min-height: 44px; padding: 9px 14px; border: 1px solid #775c3f; border-radius: 6px; color: #f7e1ba; background: #201c16; cursor: pointer; }
   .family-cancel-actions button:last-child { border-color: #ae5f49; background: #3c1c17; color: #ffd0c5; }
-  .family-cancel-actions button:disabled,.family-cancel-start:disabled { opacity: .6; cursor: wait; }
-  .family-cancel-start:focus-visible,.family-cancel-actions button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
+  .family-cancel-actions button:disabled { opacity: .6; cursor: wait; }
+  .family-cancel-actions button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
 
   .family-invitations p { margin: 0 0 8px; font-size: 13px; color: var(--lf-accent-bright); font-weight: 700; }
   .family-invitations span { font-size: 13px; color: #a6abac; line-height: 1.65; }
@@ -623,7 +619,17 @@
     .family-invitations p { color:var(--lf-muted); font-weight:400; }
     .family-permission-fields input,.family-permission-fields select { width:100%; min-width:0; border-radius:10px; }
   }
-  @media(max-width:359px) {
-    .child-schedule span { display:none; }
-  }
+  .family-heading {padding:12px 16px;border-inline-start:3px solid var(--lf-accent);background:var(--lf-surface)}
+  .family-heading h1 {font-size:var(--lf-workspace-title)}
+  .family-panel:has(.family-children) {padding:0;background:transparent;border:0}
+  .family-child {border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:var(--lf-surface);padding:16px}
+  .child-identity {display:grid;grid-template-columns:44px minmax(0,1fr);align-content:start}
+  .child-identity h3 {font-size:20px}
+  .child-identity .family-child-avatar {background:var(--lf-accent-wash);color:var(--lf-accent)}
+  .child-schedule {grid-column:1/-1;width:100%;min-height:44px;justify-content:center;background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;font-size:16px}
+  .family-child-body {display:grid;gap:12px}
+  .family-child-body>p {font-size:14px;line-height:1.55;margin:0}
+  .family-child-body :is(.family-access,.family-calendar-link){border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-elevated);color:var(--lf-text);font-size:15px;line-height:1.35}
+  .family-child-body :is(.family-access,.family-calendar-link):hover{border-color:var(--lf-accent)}
+  .family-page .family-destination strong{font-size:15px}
 </style>

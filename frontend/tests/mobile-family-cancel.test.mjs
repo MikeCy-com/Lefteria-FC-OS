@@ -152,6 +152,8 @@ test('Svelte pending card only offers cancellation when explicitly enabled; no f
     onCancelOutgoing:async()=>true,outgoingCancellingId:null,
     outgoingCancelError:null}}).body;
   assert.match(ready,/data-testid="family-cancel-start"/);
+  assert.match(ready,/<button[^>]*data-danger[^>]*data-testid="family-cancel-start"/);
+  assert.doesNotMatch(ready,/data-testid="family-cancel-confirm"/);
   assert.match(ready,/Ακύρωση καταχώρισης/);
   assert.match(ready,/Δεν έχει αποσταλεί πρόσκληση ή SMS/);
   assert.doesNotMatch(ready,/target_phone|guardian_phone|accept-invitation|send-sms/);

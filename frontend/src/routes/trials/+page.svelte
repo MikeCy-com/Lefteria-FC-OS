@@ -8,7 +8,7 @@
 
 <svelte:head>
   <title>ΔΟΚΙΜΑΣΤΙΚΑ ΠΡΩΤΗΣ ΟΜΑΔΑΣ | ΛΕΥΤΕΡΙΑ FC</title>
-  <meta name="description" content="Πληροφορίες για τις αιτήσεις δοκιμαστικών της πρώτης ομάδας Λευτεριά FC. Η διαθεσιμότητα και η αποστολή αίτησης δεν έχουν ακόμη ενεργοποιηθεί στο OS." />
+  <meta name="description" content="Πληροφορίες για τις αιτήσεις δοκιμαστικών της πρώτης ομάδας Λευτεριά FC. Δείτε την τρέχουσα ενημέρωση και τα στοιχεία επικοινωνίας του συλλόγου." />
 </svelte:head>
 
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>
@@ -31,6 +31,7 @@
         <a class="action-primary" href="/team">ΓΝΩΡΙΣΕ ΤΗΝ ΠΡΩΤΗ ΟΜΑΔΑ <span aria-hidden="true">↗</span></a>
         <a class="action-secondary" href="/contact">ΕΠΙΚΟΙΝΩΝΙΑ <span aria-hidden="true">→</span></a>
       </div>
+      <a class="academy-trials" href="/join">Δοκιμαστικά Ακαδημίας <span aria-hidden="true">→</span></a>
     </section>
   </div>
 </div>
@@ -51,9 +52,16 @@
     margin:0;text-align:start;border:0;border-block-start:1px solid var(--lf-color-border);background:var(--lf-color-surface);
     border-radius:var(--lf-layout-card-radius,0);
   }
-  .closed-card .actions { justify-content:start; }
+  .closed-card .actions {justify-content:start}
+  .closed-card .academy-trials {display:flex;align-items:center;gap:12px;min-height:44px;margin-top:12px;color:var(--lf-color-muted);text-underline-offset:4px}
+  .closed-card .academy-trials:is(:hover,:focus-visible) {color:var(--lf-color-accent)}
   @media(max-width:720px) {
-    :global(.public-site[data-experience="club"]) .trials-shell { grid-template-columns:minmax(0,1fr); }
+    :global(.public-site[data-experience="club"]) .trials-page { padding-inline:var(--lf-layout-page-side-padding,16px); }
+    :global(.public-site[data-experience="club"]) .trials-shell { grid-template-columns:minmax(0,1fr);gap:10px; }
+    .trials-shell .back-link {margin:0;min-height:44px}
+    .trials-shell .closed-card {padding:16px}
+    .trials-shell .closed-card .actions {gap:8px;margin-top:12px}
+    .closed-card .academy-trials {margin-top:8px}
   }
 </style>
 

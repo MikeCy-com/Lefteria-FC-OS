@@ -1,3 +1,6 @@
+using LefteriaFc.Api.WebAdmin;
+using LefteriaFc.Application.WebAdmin;
+using LefteriaFc.Domain.AdminAuth;
 using LefteriaFc.Infrastructure.Persistence;
 using LefteriaFc.Infrastructure.WebAdmin;
 using Microsoft.Extensions.Options;
@@ -17,6 +20,27 @@ public static class HealthEndpoints
             .WithName("GetReadiness")
             .Produces<HealthResponse>()
             .Produces<HealthResponse>(StatusCodes.Status503ServiceUnavailable);
+        // The deployment probes stay private at the preview edge. Only an authenticated
+        // settings reader can request the same bounded, non-diagnostic result here.
+        endpoints.MapGet("/api/admin/health", CheckReadiness)
+            .RequireAuthorization(WebAdminServices.Policy)
+            .AddEndpointFilter((context, next) =>
+            {
+                var http = context.HttpContext;
+                http.Response.Headers.CacheControl = "private, no-store";
+                if (http.Items[typeof(WebAdminSessionDto)] is WebAdminSessionDto session &&
+                    session.User.Role is "super_admin" or "manager" &&
+                    AdminPermissions.Has(session.User.Role, "settings:read"))
+                    return next(context);
+                return ValueTask.FromResult<object?>(Results.Json(
+                    new WebAdminError("Access denied.", "not_authorized"), statusCode: 403));
+            })
+            .WithTags("Health")
+            .WithName("GetAdminHealth")
+            .Produces<HealthResponse>()
+            .Produces<WebAdminError>(401)
+            .Produces<WebAdminError>(403)
+            .Produces<HealthResponse>(503);
         return endpoints;
     }
 

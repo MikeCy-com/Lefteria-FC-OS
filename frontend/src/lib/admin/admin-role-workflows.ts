@@ -1,6 +1,7 @@
 import type {WebAdminSession} from './controller.ts';
 import {adminSectionsFor} from './module-catalog.ts';
-import {hasAdminPermission} from './permissions.ts';
+import {hasAdminPermission,isAdminRole,type AdminRole} from './permissions.ts';
+import {workspaceDirectoryFor} from './workspace-directory.ts';
 
 type AdminUser=WebAdminSession['user'];
 export type AdminRoleAction={
@@ -18,8 +19,14 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
   groups:{id:'groups',title:'Αθλητές & τμήματα',
     description:'Άνοιγμα επαληθευμένων ομάδων, συμμετοχών και αναθέσεων.',
     area:'academy'},
+  published_fixtures:{id:'published_fixtures',title:'Αγώνες & αποτελέσματα',
+    description:'Δες το πρόγραμμα και τα αποτελέσματα της πρώτης ομάδας.',area:'team'},
+  schedule:{id:'schedule',title:'Προπονήσεις',
+    description:'Ημερολόγιο και πλάνα προπόνησης ανά τμήμα.',area:'academy'},
+  drills:{id:'drills',title:'Ασκήσεις',
+    description:'Αναζήτηση στη βιβλιοθήκη ασκήσεων της Ακαδημίας.',area:'academy'},
   assigned_groups:{id:'assigned_groups',title:'Τα τμήματά μου',
-    description:'Πρόγραμμα, προπονήσεις και παρουσίες στα τμήματα που σου έχουν ανατεθεί.',
+    description:'Δες το πρόγραμμα και οργάνωσε την επόμενη προπόνηση.',
     area:'team'},
   territories:{id:'territories',title:'Πόλεις & γήπεδα',
     description:'Κοινά γήπεδα και αντίπαλοι ανά πόλη, ομάδες ανά τοποθεσία.',
@@ -27,11 +34,11 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
   staff:{id:'staff',title:'Προπονητές & αναθέσεις',
     description:'Ορατοί προπονητές και αναθέσεις εντός των εξουσιοδοτημένων οργανισμών.',
     area:'team'},
-  payabl:{id:'payabl',title:'Οικονομικός έλεγχος',
-    description:'Επαληθευμένα παραστατικά και οικονομικές αναφορές. Οι πληρωμές απαιτούν ιδιαίτερη εξουσιοδότηση.',
+  payabl:{id:'payabl',title:'Οικονομική επισκόπηση',
+    description:'Δες τα παραστατικά και τις οικονομικές αναφορές του συλλόγου.',
     area:'finance'},
-  registers:{id:'registers',title:'Ταμείο & βάρδια',
-    description:'Άνοιγμα του προστατευμένου POS και των επιτρεπόμενων εργασιών.',
+  registers:{id:'registers',title:'Το ταμείο μου',
+    description:'Επίλεξε ταμείο για να ξεκινήσεις ή να συνεχίσεις τη βάρδια σου.',
     area:'finance'},
   communications:{id:'communications',title:'Επικοινωνία μελών',
     description:'Καταστάσεις επικοινωνίας και επιτρεπόμενες ανακοινώσεις.',
@@ -66,16 +73,16 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
 };
 
 const BY_ROLE:Readonly<Record<string,readonly string[]>>={
-  super_admin:['registrations','groups','payabl','territories','staff',
+  super_admin:['registrations','groups','schedule','drills','hub_editorial','payabl','territories','staff',
     'users','communications','announcements','leads','pages','news','registers','onboarding'],
-  manager:['registrations','groups','territories','staff','communications',
+  manager:['registrations','groups','schedule','drills','hub_editorial','territories','staff','communications',
     'announcements','leads','registers','onboarding'],
   accountant:['payabl','onboarding'],
   cashier:['registers'],
   editor:['news','pages','hub_editorial','sponsors','club'],
   marketing:['leads','news','pages','sponsors'],
-  coach:['assigned_groups','onboarding'],
-  matchday_editor:['groups','announcements','onboarding']
+  coach:['assigned_groups','drills','onboarding'],
+  matchday_editor:['published_fixtures','groups','announcements','onboarding']
 };
 
 export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
@@ -98,7 +105,8 @@ export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
       hasAdminPermission(user.permissions,'academy:write')
       ?'/admin/groups?organization_id=lefteria_fc_academy&view=players':href;
     // Only a verified Academy registration page accepts the review-queue hint.
-    const finalHref=id==='registrations'?'/admin/academy-office?queue=action':target;
+    const finalHref=id==='registrations'?'/admin/academy-office?queue=action':
+      id==='published_fixtures'?href+'?organization_id=lefteria_fc':target;
     if(links.has(finalHref))continue;
     links.add(finalHref);
     actions.push({...item,href:finalHref});
@@ -107,6 +115,55 @@ export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
   // An unassigned coach, marketing or matchday account gets no manufactured
   // privileges: the profile/access page remains available separately.
   return actions;
+}
+
+type DashboardTask = Pick<AdminRoleAction, 'id'|'title'|'description'|'href'>;
+
+// A task can be a specific destination within an authorized module. Keep its
+// anchor, owner and filters identical to the sidebar and command search.
+const taskHints:Readonly<Record<string,readonly [string,string]>>={
+  'site-finance':['Οικονομικά τοποθεσίας','Επίλεξε πόλη και τοποθεσία για να δεις τα οικονομικά της.'],
+  'supplier-bills':['Τιμολόγια προμηθευτών','Βρες τα τιμολόγια και τα ποσά που εκκρεμούν.'],
+  'supplier-payments':['Εξοφλήσεις','Δες τις πληρωμές προμηθευτών και τον ανεξάρτητο έλεγχο.'],
+  vat:['ΦΠΑ προϊόντων','Δες τους συντελεστές ΦΠΑ και τις προτεινόμενες αλλαγές.'],
+  'pos-install':['Εφαρμογή ταμείου','Άνοιξε την εφαρμογή POS για χρήση ή εγκατάσταση στη συσκευή.'],
+  attendance:['Παρουσίες','Επίλεξε τμήμα και προπόνηση για να ανοίξεις το παρουσιολόγιο.'],
+  'family-reports':['Αναφορές προς οικογένειες','Βρες τις αναφορές για τις οικογένειες των παικτών σου.'],
+  'academy-methodology':['Μεθοδολογία','Δες τις οδηγίες προπόνησης της Ακαδημίας.'],
+  campaigns:['Καμπάνιες','Οργάνωσε στόχους, κανάλια και προϋπολογισμό.'],
+  media:['Βιβλιοθήκη εικόνων','Βρες φωτογραφίες για το περιεχόμενο της ιστοσελίδας.'],
+  'fan-reels':['Επίσημα Reels','Δες τα σύντομα βίντεο του συλλόγου.']
+};
+
+const taskOrder:Partial<Record<AdminRole,readonly string[]>>={
+  manager:['registrations','groups','schedule','drills','hub_editorial','site-finance'],
+  coach:['assigned_groups','attendance','drills','family-reports','academy-methodology'],
+  accountant:['payabl','supplier-bills','supplier-payments','vat'],
+  cashier:['registers','pos-install'],
+  editor:['news','pages','media','hub_editorial','sponsors','club'],
+  marketing:['campaigns','news','media','fan-reels','pages','sponsors']
+};
+
+export function dashboardTasks(user:AdminUser,primary:readonly AdminRoleAction[]):DashboardTask[]{
+  const order=isAdminRole(user.role)?taskOrder[user.role]:undefined;
+  if(!order)return [...primary];
+  const choices=new Map<string,DashboardTask>(primary.map(action=>[action.id,action]));
+  for(const area of workspaceDirectoryFor(user)){
+    for(const link of area.links){
+      const hint=taskHints[link.id];
+      if(!hint||!order.includes(link.id))continue;
+      if(link.id==='pos-install'&&!choices.has('registers'))continue;
+      choices.set(link.id,{id:link.id,title:hint[0],description:hint[1],href:link.href});
+    }
+  }
+  const tasks:DashboardTask[]=[];
+  for(const id of [...order,...choices.keys()]){
+    const task=choices.get(id);
+    if(!task||tasks.some(item=>item.href===task.href))continue;
+    tasks.push(task);
+    if(tasks.length===6)break;
+  }
+  return tasks;
 }
 
 export function adminRoleIntro(role:string):string{

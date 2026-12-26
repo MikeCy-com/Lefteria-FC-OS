@@ -54,16 +54,16 @@
       if(canTraining||canAttendance){
         names.push('Προπονήσεις');
         work.push((async()=>{
-          const base='/api/admin/academy/training/';
+          const base='/api/admin/academy/training';
           const [sessions,plans]=await Promise.all([
             canAttendance?read(base+'?'+query):Promise.resolve(null),
-            canTraining?read(base+'plans/?'+query):Promise.resolve(null)
+            canTraining?read(base+'/plans?'+query):Promise.resolve(null)
           ]);
           if(canAttendance&&!isAcademyTrainingList(sessions,group,w.start,w.end))throw Error('invalid session scope');
           const recorded=isAcademyTrainingList(sessions,group,w.start,w.end)?sessions.sessions:[];
           if(!canTraining)return calendarTraining(recorded,[],[]);
           if(!validTrainingPlanPage(plans,group,w.start,w.end))throw Error('invalid training scope');
-          const publications=await read(base+'plans/publications?'+query);
+          const publications=await read(base+'/plans/publications?'+query);
           if(!validTrainingPublicationsPage(publications,group,w.start,w.end,plans.plans))throw Error('invalid publications');
           return calendarTraining(recorded,plans.plans,publications.publications);
         })());

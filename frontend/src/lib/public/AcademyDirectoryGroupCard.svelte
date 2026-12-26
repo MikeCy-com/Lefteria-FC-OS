@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
   import { academyGroupLink } from './navigation';
   import type { PublicGroup } from './types';
@@ -20,18 +21,22 @@
     {#if coaches.length}
       <p class="card-coaches" data-testid="academy-public-coach">ΠΡΟΠΟΝΗΤΗΣ: {coaches.map(coach => coach.name).join(' · ')}</p>
     {/if}
-    {#if group.training_schedule}<p class="card-training">{group.training_schedule}</p>{/if}
+    {#if group.training_schedule}<p class="card-training"><Icon name="clock" size={17}/><span>{group.training_schedule}</span></p>{/if}
     {#if group.season}<p class="card-season">Σεζόν {group.season}</p>{/if}
     <span class="card-action">ΓΝΩΡΙΣΕ ΤΟ ΤΜΗΜΑ <span aria-hidden="true">→</span></span>
   </div>
 </a>
 
 <style>
+  .academy-card .card-content {display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+  .academy-card .card-content p {margin:0;line-height:1.5;overflow-wrap:anywhere}
+  .academy-card .card-action {display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:14px;border-top:1px solid var(--lf-color-border);font-weight:700;color:var(--lf-color-accent)}
   .group-card-heading { display:flex;gap:12px;align-items:baseline;justify-content:space-between }
   .group-card-heading h3 { color:var(--lf-color-accent);margin:0 }
-  .group-card-heading span,.card-season { color:var(--lf-color-muted);font-size:.8rem }
+  .group-card-heading span,.card-season { color:var(--lf-color-muted);font-size:14px;overflow-wrap:anywhere }
 
-  .card-coaches,.card-training{font-size:13px;line-height:1.55;color:var(--lf-color-muted,#cacaca);margin:16px 0;overflow-wrap:anywhere}
+  .card-coaches,.card-training{font-size:15px;line-height:1.55;color:var(--lf-color-muted,#cacaca);overflow-wrap:anywhere}
   .card-coaches{color:var(--lf-color-accent,#e7c47f);font-weight:700}
-  .card-training{border-left:2px solid var(--lf-color-accent,#e7b644);padding-left:11px;white-space:pre-line}
+  .card-training{display:grid;align-items:baseline;grid-template-columns:18px minmax(0,1fr);gap:8px;white-space:pre-line}
+  .card-training :global(svg){color:var(--lf-color-accent);align-self:start;margin-top:3px}
 </style>

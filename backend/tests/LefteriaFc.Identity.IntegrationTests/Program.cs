@@ -8,6 +8,11 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
+        {
+            await AdminAssistantProviderChecks.RunAsync();
+            return 0;
+        }
         if (args.SequenceEqual(["--fan-ad-codec-policy"], StringComparer.Ordinal))
         {
             try { IdentityHttpChecks.RunFanAdvertisementCodecChecks(); return 0; }
@@ -82,6 +87,7 @@ internal static class TestRunner
             AcademyMvpBoundaryChecks.Run();
             RegistrationPdfChecks.Run();
             await TrainingDraftGenerationChecks.RunAsync();
+            await AdminAssistantProviderChecks.RunAsync();
             Console.WriteLine("PASS isolated School and simulator draft inspection, validation and provider fixtures.");
             Console.WriteLine("PASS Academy MVP-only core/optional endpoint boundary.");
         }

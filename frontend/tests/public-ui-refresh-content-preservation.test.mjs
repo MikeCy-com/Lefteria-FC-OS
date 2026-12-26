@@ -30,12 +30,14 @@ test('existing homepage, fixture, navigation and footer remain the content owner
     /<HomeAcademySpotlight\b/, /<SidelineBanner\b/
   ]) assert.match(home, expression);
   assert.match(hero, /firstTeamHeroBanner\(site\?\.teams\)/);
-  assert.match(hero, /nextPublicFixture\(fixtureRows, now\)/);
+  assert.match(hero, /upcomingPublicFixtures\(fixtureRows, now\)/);
+  assert.match(hero, /const fixtureIndex = \$derived\(Math\.max\(0, nextPublicFixtures\.findIndex/);
+  assert.match(hero, /nextPublicFixtures\[fixtureIndex\]/);
   assert.match(hero, /fixturePublicLink\(fixture\)/);
   assert.match(nav, /withWebsitePages\(publicNavigation, publishedPages, organization\)/);
   assert.match(nav, /<SiteSearch\b/);
   assert.match(nav, /href="\/app"[^"]*"[^>]*data-testid="public-account-link"/);
-  assert.match(nav, /href="\/cart"/);
+  assert.match(nav, /href="\/shop\?tab=merchandise"/);
   assert.match(footer, /const isAcademy = \$derived/);
   assert.match(footer, /footerSocialGroups\(site \?\? \{ club \}\)/);
   assert.match(home, /section==='match-center'/);

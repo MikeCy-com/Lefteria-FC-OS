@@ -109,6 +109,15 @@ BEGIN
     VALUES(gen_random_uuid(),v_foreign_digest,v_foreign,repeat('b',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
   INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role)
     VALUES(v_actor,v_site,'location_manager'),(v_foreign,v_other_site,'location_manager');
+  v_result:=club.read_admin_calendar_month(v_digest,v_owner,DATE '2026-11-01');
+  IF v_result->>'month'<>'2026-11' OR v_result->>'organization_id'<>v_owner
+    OR jsonb_array_length(v_result->'events')<>1
+    OR v_result->'events'->0->>'id'<>v_event
+    OR v_result->'events'->0->'groups'->0->>'id'<>v_group OR strpos(v_result::text,v_player)>0
+    OR jsonb_array_length(club.read_admin_calendar_month(v_foreign_digest,v_owner,DATE '2026-11-01')->'events')<>0
+    OR jsonb_array_length(club.read_admin_calendar_month(v_digest,v_owner,DATE '2026-12-01')->'events')<>0 THEN
+    RAISE EXCEPTION 'Dashboard calendar owner, site, month or projection mismatch';
+  END IF;
   BEGIN
     PERFORM club.read_admin_academy_training_sessions(v_foreign_digest,v_owner,v_group,DATE '2026-11-01',DATE '2026-11-09');
     RAISE EXCEPTION 'foreign_attendance_list_accepted';
@@ -205,6 +214,37 @@ BEGIN
   INSERT INTO identity.admin_staff_links(admin_account_id,staff_id) VALUES(v_coach,v_staff);
   INSERT INTO club.staff_academy_groups(staff_id,academy_group_id,organization_id,from_plural,from_singular,from_group_coach,from_admin)
     VALUES(v_staff,v_group,v_owner,false,false,false,true);
+  -- The web coach can read assigned training and fixtures, but no generic
+  -- private events even when the host happens to be the coach's own group.
+  INSERT INTO migration.calendar_source_documents(
+    collection,ordinal,import_digest,disposition,target_kind,target_id,source_json)
+    VALUES('events',0,v_calendar_digest,'item','event',v_event||'_private','{"title":"CI event"}'),
+          ('fixtures',0,v_calendar_digest,'item','match',v_event||'_match','{"title":"CI match"}');
+  INSERT INTO club.calendar_items(kind,id,organization_id,source_collection,source_ordinal,
+    event_type,is_cancelled,is_archived,staff_day,staff_end_day,staff_projection_json)
+    VALUES('event',v_event||'_private',v_owner,'events',0,'event',false,false,
+      DATE '2026-12-01',DATE '2026-12-02','{"title":"Private calendar event"}'),
+      ('match',v_event||'_match',v_owner,'fixtures',0,'match',false,false,
+      DATE '2026-12-02',DATE '2026-12-02','{"title":"Assigned match"}');
+  INSERT INTO club.calendar_item_scopes(kind,event_id,scope_kind,record_id,organization_id,team_id,academy_group_id)
+    VALUES('event',v_event||'_private','group',v_group,v_owner,NULL,v_group),
+          ('match',v_event||'_match','group',v_group,v_owner,NULL,v_group);
+  v_result:=club.read_admin_calendar_month(v_coach_digest,v_owner,DATE '2026-12-01');
+  IF jsonb_array_length(v_result->'events')<>1 OR v_result->'events'->0->>'kind'<>'match'
+    OR jsonb_array_length(club.read_admin_calendar_month(v_digest,v_owner,DATE '2026-12-01')->'events')<>2 THEN
+    RAISE EXCEPTION 'Dashboard calendar event kind permission mismatch';
+  END IF;
+  v_result:=club.read_admin_calendar_month(v_coach_digest,v_owner,DATE '2026-11-01');
+  IF jsonb_array_length(v_result->'events')<>1 OR v_result->'events'->0->>'id'<>v_event THEN
+    RAISE EXCEPTION 'Assigned coach calendar missing';
+  END IF;
+  INSERT INTO club.calendar_item_scopes(kind,event_id,scope_kind,record_id,organization_id,team_id,academy_group_id)
+    VALUES('training',v_event,'group',v_other_group,v_owner,NULL,v_other_group);
+  IF jsonb_array_length(club.read_admin_calendar_month(v_coach_digest,v_owner,DATE '2026-11-01')->'events')<>0
+    OR jsonb_array_length(club.read_admin_calendar_month(v_digest,v_owner,DATE '2026-11-01')->'events')<>0 THEN
+    RAISE EXCEPTION 'Shared calendar event crossed unassigned group';
+  END IF;
+  DELETE FROM club.calendar_item_scopes WHERE kind='training' AND event_id=v_event AND record_id=v_other_group;
   v_result:=club.read_admin_academy_training_attendance(v_coach_digest,v_owner,v_event);
   IF (v_result->>'total')::int<>1 OR v_result->'players'->0->>'player_id'<>v_player
     THEN RAISE EXCEPTION 'coach_attendance_roster_missing'; END IF;
@@ -216,6 +256,9 @@ BEGIN
   IF (v_result->>'version')::int<>3 OR (v_result->>'changed')::boolean IS DISTINCT FROM true
     THEN RAISE EXCEPTION 'coach_attendance_write_failed'; END IF;
   DELETE FROM club.staff_academy_groups WHERE staff_id=v_staff AND academy_group_id=v_group;
+  IF jsonb_array_length(club.read_admin_calendar_month(v_coach_digest,v_owner,DATE '2026-11-01')->'events')<>0 THEN
+    RAISE EXCEPTION 'Revoked coach calendar assignment retained';
+  END IF;
   BEGIN
     PERFORM club.read_admin_academy_training_attendance(v_coach_digest,v_owner,v_event);
     RAISE EXCEPTION 'coach_removed_attendance_read_accepted';

@@ -262,7 +262,7 @@
    fixed header controls or overriding CMS block layout. */
 /* Footer section headings use the compact configured H4 role. */
 .public-site[data-global-design="true"] .public-footer-grid h2,
-.public-site[data-global-design="true"] .public-footer-app h4{
+.public-site[data-global-design="true"] .public-footer-app h2{
   font-family:var(--lf-h4-family)!important;font-size:var(--lf-h4-desktop)!important;font-weight:var(--lf-h4-weight)!important;line-height:var(--lf-h4-line)!important
 }
 .public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p:not(.public-footer-social-label){
@@ -281,7 +281,7 @@
 .public-site[data-global-design="true"] .website-page-return a:hover{color:var(--lf-color-on-accent)}
 @media(max-width:767px){
   .public-site[data-global-design="true"] .public-footer-grid h2,
-  .public-site[data-global-design="true"] .public-footer-app h4{font-size:var(--lf-h4-mobile)!important}
+  .public-site[data-global-design="true"] .public-footer-app h2{font-size:var(--lf-h4-mobile)!important}
   .public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p:not(.public-footer-social-label){font-size:var(--lf-p-mobile)!important}
   .public-site[data-global-design="true"] .public-main :is(.registration-fields,.contact-message-form,.roster-filters,.catalog-filters) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:var(--lf-p-mobile)!important}
 }

@@ -9,6 +9,12 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
   const academy='lefteria_fc_academy',club='lefteria_fc';
   const actor='11111111-1111-4111-8111-111111111119';
   const organizations=[{id:academy,name:'Lefteria FC Academy'},{id:club,name:'Lefteria FC'}];
+  const contacts=[club,academy].map((organization_id,index)=>({
+    id:`11111111-1111-4111-8111-11111111116${index}`,organization_id,
+    sender_name:'Δοκιμή '+(index+1),sender_email:`contact-${index}@example.test`,
+    subject:index?'academy':'general',message:index?'Δοκιμαστικό μήνυμα Ακαδημίας':'Δοκιμαστικό μήνυμα Πρώτης Ομάδας',
+    archived:index===1,received_at:index?'2026-02-01T11:00:00Z':'2026-02-01T12:00:00Z'
+  }));
   const makeUser=(role='super_admin',permissions=['*:*'],id=actor)=>({id,username:'synthetic-admin',name:'Alex · Δοκιμή',role,permissions,organizations});
   const titles=['Πάσα και κίνηση σε τρίγωνο','Παιχνίδι κατοχής 4 εναντίον 4'];
   const drills=titles.map((title,index)=>({id:`11111111-1111-4111-8111-11111111113${index}`,
@@ -26,7 +32,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
   for(const viewport of [{name:'desktop',width:1440,height:1000},{name:'phone',width:390,height:844},{name:'small-phone',width:320,height:740}]) {
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
     const page=await context.newPage();page.setDefaultTimeout(15000);
-    let user=makeUser(),anonymous=false,catalogueState='ok';
+    let user=makeUser(),anonymous=false,catalogueState='ok',emptyContacts=false;
     const errors=[],unexpected=[],writes=[],reads=[];
     page.on('pageerror',error=>errors.push(error.message));
     const capture=async name=>{
@@ -48,7 +54,14 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       if(pathname==='/api/admin/auth/me')return anonymous?send(401,{}):send(200,{user,expires_at:'2090-01-01T00:00:00Z'});
       if(pathname==='/api/admin/auth/setup'&&request.method()==='GET')return send(200,{available:false});
       if(pathname==='/api/admin/auth/profile/photo')return send(404,{code:'synthetic_no_profile_photo'});
-      if(pathname==='/api/admin/website/contact-inbox')return send(200,{organization_id:url.searchParams.get('organization_id'),offset:0,limit:25,total:0,items:[]});
+      if(pathname==='/api/admin/website/contact-inbox'){
+        const organization_id=url.searchParams.get('organization_id');
+        const offset=Number(url.searchParams.get('offset')),limit=Number(url.searchParams.get('limit'));
+        if(user.role!=='super_admin'||!user.organizations.some(org=>org.id===organization_id))
+          return send(403,{code:'synthetic_denied'});
+        const rows=emptyContacts?[]:contacts.filter(row=>row.organization_id===organization_id);
+        return send(200,{organization_id,offset,limit,total:rows.length,items:rows.slice(offset,offset+limit)});
+      }
       if(pathname==='/api/admin/communications/announcement-drafts')return send(200,{organization_id:url.searchParams.get('organization_id'),drafts:[]});
       if(pathname==='/api/admin/communications/app-announcements')return send(200,{organization_id:url.searchParams.get('organization_id'),announcements:[]});
       if(pathname==='/api/admin/hub/editorial')return send(200,{organization_id:url.searchParams.get('organization_id'),items:[]});
@@ -144,9 +157,29 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       assert.equal(contactReads(),0,'member communications must not load public-site enquiries');
       await page.getByTestId('website-contact-relocation').getByRole('link').click();
       await page.waitForURL(url=>url.pathname==='/admin/marketing/contact-inbox');
-      await page.getByText('Δεν υπάρχουν μηνύματα στη σελίδα.',{exact:true}).waitFor();
+      const inbox=page.getByTestId('website-contact-inbox');
+      const recipient=inbox.getByRole('combobox',{name:'Παραλήπτης'});
+      await inbox.locator('article').nth(1).waitFor();
+      assert.equal(await inbox.count(),1);
+      assert.equal(await recipient.inputValue(),'');
+      assert.deepEqual(await inbox.locator('article').evaluateAll(rows=>rows.map(row=>row.id)),contacts.map(row=>'message-'+row.id));
       assert.equal(await page.getByTestId('admin-current-location').innerText(),'Μηνύματα ιστοσελίδας');
-      assert.ok(contactReads()>0);await fit('Marketing website inbox');await capture('marketing-inbox');
+      assert.equal(contactReads(),2,'one page per authorized recipient');
+      await fit('Marketing website inbox');await capture('marketing-inbox');
+      await recipient.selectOption(academy);
+      await page.waitForURL(url=>url.searchParams.get('organization_id')===academy);
+      await inbox.getByText(contacts[1].message,{exact:true}).waitFor();
+      assert.equal(await inbox.locator('article').count(),1);
+      assert.equal(contactReads(),3,'a scoped review only loads the selected recipient');
+      emptyContacts=true;
+      await inbox.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      await inbox.getByText('Δεν υπάρχουν διαθέσιμα μηνύματα στη σελίδα.',{exact:true}).waitFor();
+      assert.equal(await inbox.locator('article').count(),0);
+      emptyContacts=false;
+      await recipient.selectOption('');
+      await page.waitForURL(url=>url.pathname==='/admin/marketing/contact-inbox'&&!url.search);
+      await inbox.locator('article').nth(1).waitFor();
+      record('one chronological website inbox combines authorized recipients, supports scoped reviews and verified empty results');
       const loadedContactReads=contactReads();
       user=makeUser('marketing',['news:read','marketing:read']);await refreshIdentity();
       await page.getByTestId('website-contact-access-denied').waitFor();
@@ -218,7 +251,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
 
       await page.goto(base+'/admin/settings',{waitUntil:'domcontentloaded'});await page.getByTestId('admin-settings-home').waitFor();
       await open();await input.fill('τιμολογια');
-      user=makeUser('coach',['training:read_assigned','messages:write_assigned']);await refreshIdentity();
+      user=makeUser('coach',['training:read_assigned','attendance:read_assigned','messages:write_assigned']);await refreshIdentity();
       await dialog.waitFor({state:'hidden'});await open();assert.equal(await input.inputValue(),'');
       assert.deepEqual((await resultLinks.evaluateAll(links=>links.map(link=>link.getAttribute('data-testid')))).sort(),
         ['admin-tool-result-assigned_groups','admin-tool-result-attendance','admin-tool-result-drills','admin-tool-result-academy-methodology','admin-tool-result-family-reports'].sort());
@@ -226,6 +259,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       await open();await input.fill('οικογενειες');
       user=makeUser('coach',['training:read_assigned']);await refreshIdentity();await dialog.waitFor({state:'hidden'});
       await open();assert.equal(await input.inputValue(),'');assert.equal(await page.getByTestId('admin-tool-result-family-reports').count(),0);
+      assert.equal(await page.getByTestId('admin-tool-result-attendance').count(),0,'attendance requires an assignment grant');
       await input.fill('ασκησεις');user=makeUser('coach',['training:read_assigned'],'11111111-1111-4111-8111-111111111120');
       await refreshIdentity();await dialog.waitFor({state:'hidden'});await open();assert.equal(await input.inputValue(),'');await close();
       record('role, grant and same-role actor changes clear the tool dialog and query');
@@ -266,6 +300,9 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       record('cashier discovery stays restricted and direct private route stays denied');
 
       user=makeUser();catalogueState='empty';await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'Δεν υπάρχουν εγκεκριμένες ασκήσεις.'}).waitFor();
+      const drillSearch=page.getByPlaceholder('Τίτλος ή στόχος άσκησης');
+      await drillSearch.fill('Σουτ');await drillSearch.press('Enter');
       await page.getByRole('heading',{name:'Δεν βρέθηκαν ασκήσεις.'}).waitFor();await open();await input.fill('ασκησεις');assert.equal(await resultLinks.count(),1);await close();
       catalogueState='error';await page.reload({waitUntil:'domcontentloaded'});
       await page.getByRole('alert').filter({hasText:'Η βιβλιοθήκη δεν είναι διαθέσιμη.'}).waitFor();await open();await input.fill('ασκησεις');assert.equal(await resultLinks.count(),1);await close();

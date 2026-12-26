@@ -23,6 +23,12 @@
   let reviewing=$state(false);
   let controls:HTMLDivElement|undefined=$state();
   let completionHeading:HTMLHeadingElement|undefined=$state();
+  let reviewButton:HTMLButtonElement|undefined=$state();
+  async function returnToResult(){
+    reviewing=false;
+    await tick();
+    if(alive&&receipt&&!pageIsHidden()&&!isExpired())reviewButton?.focus();
+  }
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let paused=$state(false);
   let assisted=$state(false),immersive=$state(false);
@@ -399,7 +405,7 @@
   {#if expired}
     <div class="result"><h3>Η προσπάθεια έληξε</h3><p role="status">Ο χρόνος της άσκησης έληξε. Άνοιξε νέα διαθέσιμη προσπάθεια.</p><button type="button" class="primary" onclick={close}>Επιστροφή στο μάθημα</button></div>
   {:else if reviewing&&receipt}
-    <MobileFootballIqReview {scenario} {replay} onBack={()=>{reviewing=false;}}/>
+    <MobileFootballIqReview {scenario} {replay} onBack={returnToResult}/>
   {:else}
     <p class="objective" title={run.objective}>{run.objective}</p>
     <div class="lesson-workspace">
@@ -504,7 +510,7 @@
         <h3>Μπράβο για την προσπάθειά σου!</h3>
         <p>Επιτυχημένες πάσες: <strong>{receipt.received}/{receipt.opportunities}</strong></p>
         <p>Πόντοι απόφασης: {receipt.decision_points} · Πόντοι εκτέλεσης: {receipt.execution_points}</p>
-        <div class="result-actions"><button type="button" class="primary" data-testid="football-iq-review-open" onclick={()=>{reviewing=true;}}>Ανάλυση προσπάθειας</button>
+        <div class="result-actions"><button type="button" class="primary" bind:this={reviewButton} data-testid="football-iq-review-open" onclick={()=>{reviewing=true;}}>Ανάλυση προσπάθειας</button>
         <button type="button" onclick={close}>Επιστροφή στο μάθημα</button></div>
       </div>
     {:else if frame.finished}
@@ -680,7 +686,8 @@
   summary::after{content:'+';font-size:22px;color:var(--lf-accent);font-weight:400}.assist[open] summary::after{content:'−'}summary span{font-size:10px;font-weight:400;color:var(--lf-muted);margin-left:auto}
   .controls{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:12px 0 18px}
   .movement{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px;flex:0 0 140px}
-  .movement button{padding:0;font-size:23px;font-weight:700}.up{grid-column:2;grid-row:1}.down{grid-column:2;grid-row:3}.left{grid-column:1;grid-row:2}.wait{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+  .movement button{padding:0;font-size:23px;font-weight:700;grid-row:2}.movement .up,.movement .down,.movement .wait{grid-column:2}
+  .movement .up{grid-row:1}.movement .down{grid-row:3}.movement .left{grid-column:1}.movement .right{grid-column:3}
   .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets>span{flex-basis:100%;font-size:10px;letter-spacing:.08em;font-weight:700;color:var(--lf-muted);margin-bottom:4px}.targets small{font-size:11px;line-height:1.5;color:var(--lf-muted);flex-basis:100%;margin-top:5px}
   .pass,.primary{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent);font-weight:800}
   .field-description{flex-basis:100%;min-width:0}.field-description p,.field-description ul{font-size:13px;margin:6px 0}.field-description ul{padding-inline-start:20px;line-height:1.55}

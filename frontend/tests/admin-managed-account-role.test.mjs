@@ -14,6 +14,10 @@ const integration=read('backend/tests/LefteriaFc.Identity.IntegrationTests/WebAd
 
 test('managed-role control is accessible only for eligible users with confirmation',()=>{
   assert.ok(compile(page,{filename:'admin/users/+page.svelte',generate:'server'}).js.code.length>100);
+  assert.match(page,/<RecordActions\b[\s\S]*?\{#snippet more\(\)\}[\s\S]*?data-testid="admin-role-open"[\s\S]*?<\/RecordActions>/);
+  assert.match(page,/\{#if roleEditor===account\.id[\s\S]*?data-testid="admin-account-role-select"[\s\S]*?cancelRole\(account\)/);
+  assert.match(page,/document\.getElementById\('change-role-'\+account\.id\)\?\.focus\(\)/);
+  assert.match(page,/\[data-record-actions-trigger\][^\n]*?\.focus\(\)/);
   assert.match(page,/data-testid="admin-account-role-select"/);
   assert.match(page,/data-testid="admin-account-role-submit"/);
   assert.match(page,/account\.role!=='super_admin'/);

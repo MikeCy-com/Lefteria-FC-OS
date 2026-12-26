@@ -86,10 +86,8 @@
 
 <section class="journey" data-testid="hub-individual-learning" aria-labelledby="journey-title">
   <header>
-    <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΡΟΣΩΠΙΚΗ ΜΑΘΗΣΙΑΚΗ ΔΙΑΔΡΟΜΗ</p>
     <h2 id="journey-title">Το επόμενο εγκεκριμένο μάθημά σου</h2>
-    <p class="description">Κάθε νέο μέλος ξεκινά από το πρώτο εγκεκριμένο μάθημα.
-      Προχωράς με τον δικό σου ρυθμό, ανεξάρτητα από το πότε γράφτηκαν άλλοι.</p>
+    <p class="description">Ξεκινάς από το πρώτο μάθημα και προχωράς με τον ρυθμό σου.</p>
   </header>
   <div class="organizations" role="group" aria-label="Οργανισμός μαθημάτων">
     {#if !fixedOrganization}
@@ -163,12 +161,12 @@
 </section>
 
 <style>
-  .journey{margin:0 0 18px;padding:22px;border-radius:14px;background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-brand-edge)}
+  .journey{padding:clamp(12px,2vw,18px);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-line)}
   .eyebrow{color:var(--lf-gold);font-weight:700;letter-spacing:.1em;font-size:13px}
-  h2{font:700 clamp(24px,5vw,31px) var(--lf-heading);margin:6px 0}
+  h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:6px 0}
   h3{font:700 23px var(--lf-heading);margin:8px 0 14px}
-  .description{color:var(--lf-muted);font-size:15px;line-height:1.7}
-  .organizations{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0}
+  .description{margin:8px 0;color:var(--lf-muted);font-size:14px;line-height:1.45}
+  .organizations{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   button{min-height:44px;padding:10px 15px;border:1px solid var(--lf-brand-edge);border-radius:10px;background:var(--lf-elevated);color:var(--lf-gold-light);cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
   button.chosen,button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}

@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   adminOrganizationsFor, preferredAdminOrganization, scopedAdminOrganization
 } from '../src/lib/admin/admin-organization.ts';
-import { verifiedAdminAudiences, verifiedAdminPublishedNews, verifiedAdminNewLeads } from '../src/lib/admin/admin-overview-data.ts';
+import { overviewAccess, verifiedAdminAudiences, verifiedAdminPublishedNews, verifiedAdminNewLeads } from '../src/lib/admin/admin-overview-data.ts';
 import { adminSectionsFor } from '../src/lib/admin/module-catalog.ts';
 
 const club = 'lefteria_fc', academy = 'lefteria_fc_academy';
@@ -88,6 +88,23 @@ test('Academy-only and Club-only deep links use role plus grant, not global stat
   const trials=page('trials');
   assert.match(trials,/canViewFirstTeamTrials/);
   assert.doesNotMatch(trials,/preferredAdminOrganization/);
+});
+
+test('overview lists only owners with at least one authorized metric', () => {
+  const teams = {...admin,permissions:['teams:read']};
+  assert.deepEqual(overviewAccess(teams,club),{roster:true,news:false,leads:false,visible:true});
+  assert.equal(overviewAccess(teams,academy).visible,false);
+  const crm = {...admin,permissions:['marketing:read']};
+  assert.deepEqual(overviewAccess(crm,academy),{roster:false,news:false,leads:true,visible:true});
+  assert.equal(overviewAccess(crm,club).visible,false);
+  assert.equal(overviewAccess({...crm,role:'coach'},academy).visible,false);
+  assert.equal(overviewAccess({...admin,organizations:[]},academy).visible,false);
+  assert.equal(overviewAccess({...admin,permissions:['news:read']},club).news,true);
+});
+
+test('the Academy dashboard requests the exact CRM collection path',()=>{
+  const metrics=readFileSync(new URL('../src/lib/admin/AdminClubMetrics.svelte',import.meta.url),'utf8');
+  assert.ok(metrics.includes("fetch('/api/admin/crm/academy/leads?organization_id='"));
 });
 
 test('overview verifies actual numbers without inventing cross-org results', () => {

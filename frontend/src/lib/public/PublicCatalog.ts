@@ -116,7 +116,7 @@ export function partnerTypeLabel(value: string): string {
 }
 
 export function eventTypeLabel(value: string): string {
-  const labels: Record<string, string> = { open_day: 'Open Day', camp: 'Camp', tournament: 'Τουρνουά', webinar: 'Webinar', social: 'Κοινωνική', trial: 'Δοκιμαστικά', other: 'Εκδήλωση' };
+  const labels: Record<string, string> = { open_day: 'Open Day', camp: 'Camp', tournament: 'Τουρνουά', webinar: 'Webinar', social: 'Κοινωνική', community: 'Κοινότητα', trial: 'Δοκιμαστικά', other: 'Εκδήλωση' };
   return Object.hasOwn(labels, value) ? labels[value] : value;
 }
 export function eventDateTime(value: string): string {

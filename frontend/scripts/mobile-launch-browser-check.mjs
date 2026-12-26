@@ -32,7 +32,7 @@ async function startRuntime(){
     env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
   });
   let output='';for(const stream of [runtime.stdout,runtime.stderr])stream.on('data',x=>output=(output+x).slice(-6000));
-  const deadline=Date.now()+90000;let ready=false;
+  const deadline=Date.now()+Number(process.env.LEFTERIA_UI_START_TIMEOUT_MS||90000);let ready=false;
   while(Date.now()<deadline&&!ready){
     try{ready=(await fetch(origin+'/app/login',{signal:AbortSignal.timeout(7000)})).ok;}catch{}
     if(!ready){assert.equal(runtime.exitCode,null,output);await delay(400);}
@@ -41,7 +41,92 @@ async function startRuntime(){
 }
 try {
   await startRuntime();
-  browser=await chromium.launch();
+  browser=await chromium.launch(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+    ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {});
+  for(const width of [320,390,1440]){
+    const context=await browser.newContext({viewport:{width,height:width===320?568:844},serviceWorkers:'block'});
+    try {
+      const page=await context.newPage();
+      const errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      // Check the actual server entry and hydration, even when a fast session
+      // finishes before Playwright can locate the first frame.
+      await page.addInitScript(shouldSkip=>{
+        window.firstView={welcome:0,inert:false,skipped:false};
+        const observer=new MutationObserver(()=>{
+          const welcome=document.querySelector('[data-testid="mobile-welcome"]');
+          if(welcome)window.firstView.welcome=1;
+          if(document.querySelector('.app-destination[inert]'))window.firstView.inert=true;
+          const skip=shouldSkip && document.querySelector('button.skip');
+          if(skip && !window.firstView.skipped){
+            window.firstView.skipped=true;
+            skip.click();
+          }
+        });
+        observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['inert']});
+      },width===320);
+      const intro=page.getByTestId('mobile-welcome');
+      const home=page.getByTestId('mobile-guest-app');
+      await page.goto(origin+'/app',{waitUntil:'domcontentloaded'});
+      await home.waitFor();
+      await intro.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.firstView.welcome),1);
+      assert.equal(await page.evaluate(()=>window.firstView.inert),true,'covered controls stay inert');
+      assert.equal(await page.evaluate(()=>window.firstView.skipped),width===320);
+      assert.equal(await home.evaluate(node=>!!node.closest('[inert]')),false);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
+      await home.waitFor();
+      assert.equal(await page.evaluate(()=>window.firstView.welcome),0,'skip intro on deep links');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.goto(origin+'/app',{waitUntil:'domcontentloaded'});
+      await home.waitFor();
+      assert.equal(await intro.count(),0,'no welcome hold with reduced motion');
+      assert.deepEqual(errors,[]);
+    } finally {await context.close();}
+  }
+  // Hold a real home entry beyond the intro. A late session response must
+  // reveal the destination directly without replacing or replaying the crest.
+  {
+    const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+    let release,reads=0;
+    const pending=new Promise(resolve=>release=resolve);
+    try {
+      const page=await context.newPage();
+      await page.addInitScript(()=>localStorage.setItem('mobile_token','isolated-launch-fixture'));
+      await page.route('**/api/mobile/auth/me',async route=>{
+        reads++;
+        await pending;
+        await route.fulfill({status:503,json:{code:'fixture_unavailable'}});
+      });
+      await Promise.all([
+        page.waitForRequest('**/api/mobile/auth/me'),
+        page.goto(origin+'/app',{waitUntil:'domcontentloaded'})
+      ]);
+      const intro=page.getByTestId('mobile-welcome');
+      const original=await intro.elementHandle();
+      await delay(1900);
+      assert.equal(await intro.evaluate((node,start)=>node===start,original),true,'same welcome on slow launch');
+      assert.equal(await intro.isVisible(),true);
+      assert.deepEqual(await intro.evaluate(node=>({
+        images:[...node.querySelectorAll('img')].map(img=>img.getAttribute('src')),
+        text:node.textContent.trim(),decorations:node.querySelectorAll('svg,canvas,video').length
+      })),{images:['/mobile/club-logo.png'],text:'',decorations:0});
+      const pitch=page.getByTestId('launch-pitch');
+      assert.equal(await pitch.isVisible(),true,'field stays behind the crest during a slow session');
+      assert.equal(await pitch.getByTestId('launch-ball').evaluate(ball=>
+        ball.getAnimations({subtree:true}).filter(animation=>animation.playState==='running').length>=2
+      ),true,'ball travels and rotates independently');
+      assert.equal(await page.getByRole('button',{name:'Παράλειψη εισαγωγής'}).count(),0);
+      assert.equal(await page.getByTestId('mobile-app-launch').count(),1);
+      assert.equal(reads,1);
+      release();
+      await intro.waitFor({state:'detached'});
+      await page.getByRole('button',{name:'Συνέχεια ως επισκέπτης'}).waitFor();
+      assert.equal(await page.locator('.app-destination[inert]').count(),0);
+      assert.equal(reads,1);
+    } finally {release();await context.close();}
+  }
   for(const width of [390,1440]){
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
     await context.addInitScript(()=>{
@@ -68,6 +153,7 @@ try {
       const splash=page.getByTestId('mobile-app-launch');
       await splash.getByRole('heading',{name:'Είσαι εκτός σύνδεσης'}).waitFor();
       assert.equal(authReads,0);
+      assert.equal(await page.getByTestId('mobile-welcome').count(),0);
       assert.equal(await page.getByTestId('mobile-login-os-install').count(),0);
       await page.evaluate(()=>{window.fixtureOffline=false;window.dispatchEvent(new Event('online'));});
       const crest=splash.getByRole('img',{name:'Λευτεριά FC'});
@@ -79,6 +165,7 @@ try {
       await splash.waitFor({state:'hidden'});
       await page.getByRole('button',{name:'Νέα σύνδεση'}).waitFor();
       assert.equal(authReads,1);
+      assert.equal(await page.getByTestId('mobile-welcome').count(),0);
       await page.evaluate(()=>{window.fixtureOffline=true;window.dispatchEvent(new Event('offline'));});
       await page.getByText('Είσαι εκτός σύνδεσης.', {exact:false}).waitFor();
       await page.evaluate(()=>{window.fixtureOffline=false;window.dispatchEvent(new Event('online'));});
@@ -188,7 +275,7 @@ try {
     assert.equal(await page.getByTestId('link-to-terms').getAttribute('href'),'/terms');
   } finally {await context.close();}
 
-  console.log('Mobile crest-only launch, club and Academy inquiries, in-app privacy and PWA offline deep-link recovery passed.');
+  console.log('Mobile welcome, slow launch, club and Academy inquiries, in-app privacy and PWA offline deep-link recovery passed.');
 } finally {
   await browser?.close();
   runtime?.kill();

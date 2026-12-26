@@ -150,7 +150,7 @@ test('validates candidate SHA and token before any external request',async()=>{
 test('exact-main release browser coverage runs for every main push, even backend-only',()=>{
   const workflow=readFileSync(
     new URL('../../.github/workflows/browser-ui-visual-audit.yml',import.meta.url),
-    'utf8');
+    'utf8').replaceAll('\r\n','\n');
   assert.match(workflow,/on:\s*\n\s*#.*\n\s*#.*\n\s*push:\s*\n\s*branches: \[main\]/);
   assert.match(workflow,/pull_request:\s*\n\s*branches: \[main, 'rewrite\/\*\*', 'feat\/\*\*', 'fix\/\*\*'\]\s*\n\s*paths:/);
   // The browser audit on main must not have a paths filter;

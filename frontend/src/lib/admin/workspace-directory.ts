@@ -40,7 +40,8 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(football.academyGroups,'academy','Τμήματα Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy'),
     custom(football.firstTeamGroups,'first-team-venues','Αντίπαλοι & γήπεδα πρώτης ομάδας','/admin/territories?organization_id=lefteria_fc'),
     custom(football.academyGroups,'academy-venues','Πόλεις, τοποθεσίες & γήπεδα','/admin/territories?organization_id=lefteria_fc_academy'),
-    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills'),
+    entry('published_fixtures',undefined,'/admin/matches?organization_id=lefteria_fc'),
+    entry('trials'),entry('schedule'),entry('assigned_groups'),custom(football.academyCoachTools&&has('attendance:read_assigned'),'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills'),
     custom(canReadCoachingMethodology(user),'academy-methodology','Προπονητική μεθοδολογία',methodologyHref)
   ]);
   section('finance','Οικονομικά',[
@@ -56,7 +57,8 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(shop,'pos',user.role==='cashier'?'Το ταμείο μου':'POS','/admin/pos'),
     custom(shop&&(admin||user.role==='cashier'),'pos-install','Εγκατάσταση εφαρμογής POS','/admin/pos/terminal'),
     custom(shop&&manager,'pos-catalog','Κατηγορίες & προϊόντα','/admin/pos#pos-products-heading'),
-    custom(shop&&manager&&has('finance:read'),'pos-sites','Σημεία πώλησης & ταμεία','/admin/pos#pos-sites'),
+    custom(links.has('orders'),'pos-sites','Σημεία πώλησης & ταμεία',
+      admin?'/admin/pos#pos-sites':'/admin/pos?organization_id=lefteria_fc_academy#pos-sites'),
     custom(shop&&manager&&has('shop:write'),'pos-shifts','Βάρδιες ταμείων','/admin/pos#pos-shifts'),
     custom(shop&&admin,'pos-stock','Απόθεμα ανά τοποθεσία','/admin/pos#pos-stock')
   ]);
@@ -70,7 +72,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
   section('app','Εφαρμογή & Επικοινωνία',[entry('communications'),entry('announcements'),entry('polls'),entry('fan_network'),
     custom(user.role==='coach'&&has('messages:write_assigned')&&user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'),
       'family-reports','Αναφορές προς οικογένειες','/admin/family-reports')]);
-  section('management','Διαχείριση & ρυθμίσεις',[entry('staff'),entry('users'),entry('club'),
+  section('management','Διοίκηση συλλόγου',[entry('staff'),entry('users'),entry('club'),
     custom(admin&&user.organizations.length>0,'providers','SMS / OTP & πάροχοι','/admin/settings/providers'),entry('onboarding')]);
   const order=['crm','football','marketing','education','app','finance','pos','management'];
   return areas.sort((left,right)=>order.indexOf(left.id)-order.indexOf(right.id));

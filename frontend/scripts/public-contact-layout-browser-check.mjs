@@ -65,7 +65,8 @@ try{
       assert.equal(await organization.count(),0);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(await details.getByRole('link',{name:'club@example.test'}).getAttribute('href'),'mailto:club@example.test');
-      assert.equal(await main.getByText('Επικοινωνήστε μαζί μας',{exact:true}).isVisible(),true);
+      assert.equal(await main.getByRole('heading',{level:1,name:/Επικοινωνία/i}).isVisible(),true);
+      assert.equal(await main.getByText('Επικοινωνήστε μαζί μας',{exact:true}).count(),0);
       const info=await details.locator('.contact-info-column').boundingBox();
       const form=await details.locator('.contact-form-column').boundingBox();
       assert.ok(info&&form);

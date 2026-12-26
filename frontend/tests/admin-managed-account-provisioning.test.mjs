@@ -36,6 +36,15 @@ test('super admin role-limited credential creation is a real POST and never retu
   assert.doesNotMatch(endpoint,/return Results\.Json\(new \{[^}]*password/i);
 });
 
+test('cashier creation explains and prevents multiple owners while preserving existing selections for correction',()=>{
+  const form=page.match(/data-testid="admin-create-account-form"([\s\S]*?)<\/form>/)?.[1];
+  assert.ok(form);
+  assert.match(form,/disabled=\{accountRole==='cashier'&&selectedOwners.length===1&&!selectedOwners.includes\(org.id\)\}/);
+  assert.match(form,/accountRole==='cashier'&&selectedOwners.length>1\}\s*<p role="alert"/);
+  assert.match(form,/disabled=\{creating\|\|selectedOwners.length===0\|\|\(accountRole==='cashier'&&selectedOwners.length!==1\)\}/);
+  assert.match(page,/if\(!showCreate\)\{password='';confirmPassword='';\}/);
+});
+
 test('account creation is independently authorization-checked inside narrow PostgreSQL writer',()=>{
   assert.match(migration,/SECURITY DEFINER/);
   assert.match(migration,/SET search_path=pg_catalog,pg_temp/);

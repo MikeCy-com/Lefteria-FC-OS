@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {fixturePublicLink} from '../../../lib/public/public-urls';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -80,9 +81,12 @@
   }
 
   const seasons = $derived([...new Set(fixtures.map(item => item.match_date.slice(0, 4)))].sort().reverse());
-  const filtered = $derived(fixtures.filter(fixture => {
+  const scoped = $derived(fixtures.filter(fixture => {
     if (team !== 'all' && fixture.team_id !== team && fixture.academy_group_id !== team) return false;
     if (season !== 'all' && !fixture.match_date.startsWith(season)) return false;
+    return true;
+  }));
+  const filtered = $derived(scoped.filter(fixture => {
     if (tab === 'upcoming' && !upcoming(fixture)) return false;
     if (tab === 'results' && !completed(fixture)) return false;
     if (tab === 'cup' && !cup(fixture)) return false;
@@ -91,14 +95,18 @@
     const order = a.match_date.localeCompare(b.match_date);
     return tab === 'results' ? -order : order;
   }));
-  const upcomingCount = $derived(fixtures.filter(upcoming).length);
-  const resultsCount = $derived(fixtures.filter(completed).length);
-  const cupCount = $derived(fixtures.filter(cup).length);
+  const counts=$derived({upcoming:scoped.filter(upcoming).length,results:scoped.filter(completed).length,
+    cup:scoped.filter(cup).length,all:scoped.length});
+  let teamSelect=$state<HTMLSelectElement>();
+  function resetFilters(){
+    team='all';season='all';tab='all';
+    teamSelect?.focus();
+  }
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'upcoming', label: 'ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟΙ' },
-    { id: 'results', label: 'ΑΠΟΤΕΛΕΣΜΑΤΑ' },
-    { id: 'cup', label: 'ΚΥΠΕΛΛΟ' },
-    { id: 'all', label: 'ΟΛΟΙ ΟΙ ΑΓΩΝΕΣ' }
+    { id: 'upcoming', label: 'Πρόγραμμα' },
+    { id: 'results', label: 'Αποτελέσματα' },
+    { id: 'cup', label: 'Κύπελλο' },
+    { id: 'all', label: 'Όλοι οι αγώνες' }
   ];
 
   $effect(() => {
@@ -154,13 +162,14 @@
   <AdminFrame user={$auth.session.user} active="matches" busy={$auth.busy} onLogout={() => void auth.logout()}>
     <section class="admin-matches" data-testid="admin-matches-page">
       <header class="admin-matches-heading admin-workspace-intro">
+        <p class="admin-eyebrow">{organization==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ':'ΛΕΥΤΕΡΙΑ FC'} · ΔΗΜΟΣΙΕΥΜΕΝΟΙ ΑΓΩΝΕΣ</p>
         <h1>Αγώνες &amp; αποτελέσματα</h1>
         {#if team!=='all' && choices.some(item=>item.id===team)}
           <a class="admin-match-back-to-group"
-             href={`/admin/groups?group_id=${encodeURIComponent(team)}`}
+             href={`/admin/groups?group_id=${encodeURIComponent(team)}&organization_id=${organization}`}
              data-testid="admin-match-back-to-group">← Επιστροφή στο τμήμα</a>
         {/if}
-        <p>Αγωνιστικό πρόγραμμα και αποτελέσματα που έχουν ήδη δημοσιευθεί. Η δημιουργία αγώνων και η επεξεργασία σκορ δεν έχουν ενεργοποιηθεί.</p>
+        <p>Μόνο ανάγνωση · έως 50 δημοσιευμένοι αγώνες με φίλτρα ομάδας και έτους.</p>
       </header>
       {#if !canRead}
         <section class="admin-panel" role="alert" data-testid="admin-matches-denied">
@@ -171,23 +180,11 @@
           <button type="button" class="admin-secondary" data-testid="admin-match-analysis-open" aria-expanded={analysisOpen} onclick={()=>analysisOpen=!analysisOpen}>Ανάλυση βίντεο · Match Analysis</button>
           {#if analysisOpen}{#key organization+':'+$auth.session.user.id+':'+$auth.session.user.role}<MatchAnalysisStudio onClose={()=>analysisOpen=false}/>{/key}{/if}
         {/if}
-        <div class="admin-matches-overview" aria-label="Σύνοψη δημοσιευμένων αγώνων">
-          <div><span>ΕΠΟΜΕΝΟΙ</span><strong>{loading || unavailable ? '—' : upcomingCount}</strong></div>
-          <div><span>ΑΠΟΤΕΛΕΣΜΑΤΑ</span><strong>{loading || unavailable ? '—' : resultsCount}</strong></div>
-          <div><span>ΚΥΠΕΛΛΟ</span><strong>{loading || unavailable ? '—' : cupCount}</strong></div>
-        </div>
-        <div class="admin-matches-tabs admin-workspace-tabs" role="group" aria-label="Κατηγορία αγώνων">
-          {#each tabs as item (item.id)}
-            <button type="button" aria-pressed={tab === item.id}
-              onclick={() => tab = item.id}>{item.label}</button>
-          {/each}
-        </div>
         <section class="admin-matches-panel" aria-label="Δημοσιευμένοι αγώνες">
           <div class="admin-matches-controls">
-            <h2>{tabs.find(item => item.id === tab)?.label}</h2>
             <div class="admin-matches-filters">
               <label>Ομάδα / τμήμα
-                <select bind:value={team} aria-label="Φίλτρο ομάδας">
+                <select bind:this={teamSelect} bind:value={team} aria-label="Φίλτρο ομάδας">
                   <option value="all">Όλες οι ομάδες</option>
                   {#each choices as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
                 </select>
@@ -199,7 +196,18 @@
                 </select>
               </label>
               <button type="button" disabled={loading} onclick={() => reload++}>Ανανέωση</button>
+              <ContextHint label="Τι περιλαμβάνει η λίστα;" context={[$auth.session?.user.id,organization].join(":")} text="Οι αριθμοί αφορούν μόνο την τρέχουσα προβολή. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API."/>
+              {#if team!=='all'||season!=='all'||tab!=='all'}
+                <button type="button" data-testid="match-filter-clear" onclick={resetFilters}>Καθαρισμός</button>
+              {/if}
             </div>
+          </div>
+          <div class="admin-matches-tabs admin-workspace-tabs" role="group" aria-label="Κατηγορία αγώνων">
+            {#each tabs as item (item.id)}
+              <button type="button" aria-pressed={tab === item.id} onclick={()=>tab=item.id}>
+                {item.label}<strong>{loading||unavailable?'—':counts[item.id]}</strong>
+              </button>
+            {/each}
           </div>
           {#if loading}
             <p class="admin-matches-state" role="status">Φόρτωση επαληθευμένων αγώνων…</p>
@@ -209,7 +217,7 @@
               <button type="button" onclick={() => reload++}>Δοκιμή ξανά</button>
             </div>
           {:else if filtered.length === 0}
-            <p class="admin-matches-state" data-testid="admin-matches-empty">Δεν υπάρχουν δημοσιευμένοι αγώνες για τα επιλεγμένα φίλτρα.</p>
+            <p class="admin-matches-state" role="status" data-testid="admin-matches-empty">Δεν υπάρχουν δημοσιευμένοι αγώνες για τα επιλεγμένα φίλτρα.</p>
           {:else}
             <div class="admin-matches-list" data-testid="admin-matches-list">
               {#each filtered as fixture (fixture.id)}
@@ -252,7 +260,6 @@
               {/each}
             </div>
           {/if}
-          <p class="admin-matches-footnote">Το δημόσιο API επιστρέφει έως 50 πρόσφατους και επόμενους δημοσιευμένους αγώνες. Οι αριθμοί αφορούν μόνο αυτή την προβολή, όχι όλη τη σεζόν. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API.</p>
         </section>
       {/if}
     </section>
@@ -265,22 +272,21 @@
 <style>
   .admin-matches{width:100%;max-width:none;min-width:0;margin:0 auto;padding:0 0 60px;color:var(--admin-text)}
   .admin-matches-heading>p:last-child{margin:8px 0 0;color:var(--admin-muted);max-width:72ch}
-  .admin-matches-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0;border:1px solid var(--admin-line);background:var(--admin-surface)}
-  .admin-matches-overview>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 15px}
-  .admin-matches-overview>div+div{border-inline-start:1px solid var(--admin-line)}
-  .admin-matches-overview span{font:680 1rem/1.1 var(--admin-display);color:var(--admin-muted)}
-  .admin-matches-overview strong{font:750 2rem/1 var(--admin-display);color:var(--admin-gold)}
-  .admin-matches-tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:2px solid var(--admin-accent-border);margin:0 0 21px}
-  .admin-matches-tabs button{min-height:47px;padding:11px 17px;border:1px solid var(--admin-line);border-bottom:0;border-radius:0;color:white;background:var(--admin-surface);font:800 15px/1.2 'Fira Sans Extra Condensed',sans-serif}
-  .admin-matches-tabs button[aria-pressed=true]{background:var(--admin-gold);color:#090909;border-color:var(--admin-accent-border)}
+  .admin-matches-heading h1{margin:5px 0}
+  .admin-match-back-to-group{display:inline-flex;align-items:center;min-height:44px}
+  .admin-matches .admin-matches-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border:0;border-bottom:1px solid var(--admin-line);background:var(--admin-ink)}
+  .admin-matches .admin-matches-tabs button{justify-content:space-between;gap:6px;padding:9px 12px}
+  .admin-matches-tabs strong{font:700 1.375rem var(--admin-display)}
+  .admin-matches-tabs button[aria-pressed=false] strong{color:var(--admin-gold)}
   .admin-matches-panel{border:1px solid var(--admin-line);background:var(--admin-surface);min-width:0}
-  .admin-matches-controls{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:15px;border-bottom:1px solid var(--admin-line);padding:17px 21px}
-  .admin-matches-controls h2{font:italic 800 27px/1.2 'Fira Sans Extra Condensed',sans-serif;margin:0;color:white}
-  .admin-matches-filters{display:flex;align-items:end;flex-wrap:wrap;gap:9px}
+  .admin-matches-controls{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--admin-line);padding:12px}
+  .admin-matches-filters{display:flex;align-items:end;flex-wrap:wrap;gap:9px;width:100%}
+  .admin-matches-filters label{flex:1 1 10rem;min-width:0}
   .admin-matches-filters label{font:600 12px/1.5 'Fira Sans',sans-serif;color:var(--admin-muted);margin:0}
-  .admin-matches-filters select,.admin-matches-filters button{display:block;min-height:42px;width:auto;max-width:220px;margin:4px 0 0;padding:8px 12px;border:1px solid var(--admin-line);background:var(--admin-surface);color:var(--admin-text);font:700 13px 'Fira Sans',sans-serif}
+  .admin-matches-filters select{display:block;margin-top:4px}
+  .admin-matches-filters button,.admin-match-actions :global(.admin-match-detail){min-height:44px}
   .admin-matches-filters button{color:var(--admin-accent)}
-  .admin-matches-state{margin:0;padding:27px 20px;color:var(--admin-muted)}
+  .admin-matches-state{margin:0;padding:14px 12px;color:var(--admin-muted)}
   .admin-matches-state button{display:block;margin-top:15px;color:var(--admin-accent)}
   .admin-match-card{display:grid;grid-template-columns:minmax(102px,.68fr) minmax(0,2fr) minmax(110px,.9fr) auto;align-items:center;gap:12px;min-height:82px;padding:12px 15px;border-bottom:1px solid var(--admin-line)}
   .admin-match-card:last-child{border-bottom:0}
@@ -295,15 +301,14 @@
   .admin-match-meta small{font-size:11px;color:var(--admin-muted)}
   .admin-match-status{font:800 14px/1.2 'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent)}
   .admin-match-actions{justify-self:end}
-  .admin-matches-footnote{margin:0;padding:15px 20px;border-top:1px solid var(--admin-line);font-size:12px;color:var(--admin-muted)}
   @media(max-width:1100px){.admin-match-card{grid-template-columns:125px minmax(0,1fr);}.admin-match-meta{grid-column:1}.admin-match-actions{grid-column:2;justify-self:end}}
   @media(max-width:700px){
-    .admin-matches-heading h1{font-size:36px}
-    .admin-matches-overview>div{padding:11px;flex-direction:column;align-items:start}
-    .admin-matches-overview span{font-size:12px}.admin-matches-overview strong{font-size:31px}
-    .admin-matches-tabs button{flex:1 1 40%;font-size:13px;padding:8px}
-    .admin-matches-controls{padding:15px}
-    .admin-matches-filters{width:100%}.admin-matches-filters label{flex:1 1 130px}
+    .admin-matches .admin-matches-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .admin-matches .admin-matches-tabs button{padding:7px}
+    .admin-matches-filters label:first-child{flex:1.55}.admin-matches-filters label:nth-child(2){flex:1}
+    .admin-matches-filters{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+    .admin-matches-filters button{padding:8px 5px}
+    .admin-matches-filters button:last-child:nth-child(odd){grid-column:1/-1}
     .admin-matches-filters select{width:100%}
     .admin-match-card{display:flex;flex-direction:column;align-items:stretch;padding:15px}
     .admin-match-date{flex-direction:row;flex-wrap:wrap;gap:9px}

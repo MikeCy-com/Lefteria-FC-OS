@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
+  import PublicSectionLinks from '../../../lib/public/PublicSectionLinks.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
   import type { PublicIconName } from '../../../lib/public/icon-types';
   import type { PublicPageData } from '../../../lib/public/types';
@@ -33,7 +34,7 @@
   <div class="academy-philosophy" data-testid="philosophy-page">
     <section class="philosophy-hero" aria-labelledby="philosophy-heading">
       <div class="philosophy-container">
-        <p class="philosophy-eyebrow">Ακαδημία Λευτεριά FC</p>
+        <a class="philosophy-back" href="/academy"><PublicIcon name="back" size={18}/>Ακαδημία Λευτεριά FC</a>
         <h1 id="philosophy-heading" class="philosophy-title">
           Η ΦΙΛΟΣΟΦΙΑ <span>ΜΑΣ</span>
         </h1>
@@ -42,7 +43,11 @@
         </p>
       </div>
     </section>
-    <div class="philosophy-container"><div class="philosophy-divider" aria-hidden="true"></div></div>
+    <PublicSectionLinks label="Η φιλοσοφία της Ακαδημίας" links={[
+      {label:'Οι αξίες μας', href:'#philosophy-values-heading', icon:'heart'},
+      {label:'Η προσέγγισή μας', href:'#philosophy-approach-heading', icon:'target'},
+      {label:'Βρες τμήμα', href:'/academy/groups', icon:'users'}
+    ]} />
 
     <section class="philosophy-section" aria-labelledby="philosophy-values-heading">
       <div class="philosophy-container">
@@ -66,8 +71,9 @@
         <p class="public-eyebrow" data-section-eyebrow>ΠΡΟΠΟΝΗΤΙΚΗ ΜΕΘΟΔΟΣ</p>
         <h2 id="philosophy-approach-heading" class="philosophy-section-title" data-section-title>Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
         <div class="philosophy-approaches">
-          {#each approaches as approach (approach.title)}
+          {#each approaches as approach, index (approach.title)}
             <article class="philosophy-card philosophy-approach-card">
+              <strong class="approach-number" aria-hidden="true">{String(index + 1).padStart(2,'0')}</strong>
               <div>
                 <h3 class="philosophy-card-title">{approach.title}</h3>
                 <p class="philosophy-card-description">{approach.description}</p>
@@ -85,6 +91,36 @@
 </PublicShell>
 
 <style>
+  .philosophy-hero {
+    background:
+      linear-gradient(90deg,var(--lf-color-bg) 4%,color-mix(in srgb,var(--lf-color-bg) 94%,transparent) 34%,color-mix(in srgb,var(--lf-color-bg) 28%,transparent)),
+      url('/club/academy-training.webp') 75% 42% / cover no-repeat;
+  }
+  .philosophy-back {
+    display:inline-flex;align-items:center;gap:8px;min-height:44px;
+    color:var(--public-gold);font-weight:700;text-decoration:none;
+  }
+  .philosophy-back:hover {text-decoration:underline;text-underline-offset:4px}
+  .philosophy-hero .philosophy-title {margin-block:14px;font:800 clamp(40px,6vw,80px)/1 var(--club-display)}
+  .philosophy-hero .philosophy-lead {max-width:min(53ch,62%);color:var(--lf-color-text);line-height:1.55}
+  .philosophy-section-title {scroll-margin-top:calc(var(--public-header,64px) + 52px)}
+  .philosophy-values .philosophy-card {background:var(--lf-color-surface);border:0;border-top:2px solid var(--lf-color-accent)}
+  .philosophy-card .philosophy-card-description {font-size:16px;line-height:1.5}
+  .philosophy-approaches .philosophy-approach-card {
+    display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;
+    padding-inline:0;border:0;border-top:1px solid var(--lf-color-border)
+  }
+  .approach-number {font:italic 800 clamp(36px,4vw,60px)/1 var(--club-display);color:var(--public-gold)}
+  @media(max-width:680px) {
+    .philosophy-hero {
+      padding:24px 0 34px;
+      background-image:linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg) 94%,transparent),color-mix(in srgb,var(--lf-color-bg) 66%,transparent)),url('/club/academy-training.webp');
+    }
+    .philosophy-hero .philosophy-lead {max-width:none;color:var(--lf-color-text)}
+    .philosophy-actions a {flex:1 1 190px}
+    .philosophy-values .philosophy-card {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 15px;padding:18px}
+    .philosophy-values .philosophy-card-icon {grid-row:span 2}
+  }
   .philosophy-actions {display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 </style>
 

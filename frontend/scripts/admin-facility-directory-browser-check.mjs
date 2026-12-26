@@ -94,8 +94,13 @@ export async function verifyAdminFacilityDirectory(browser, base, artifacts) {
       const assertFit=async label=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),label+' overflows '+viewport.name);
       const capture=async name=>{
         if(!artifacts)return;
-        await page.evaluate(()=>document.fonts.ready);await page.getByRole('heading',{name:'Πόλεις · Τοποθεσίες · Γήπεδα',exact:true}).click();
-        await page.evaluate(()=>window.scrollTo(0,0));
+        await page.getByRole('heading',{level:1,name:'Πόλεις, τοποθεσίες & γήπεδα',exact:true}).waitFor();
+        // The authorized desktop breadcrumb can replace the visible page heading.
+        await page.evaluate(async()=>{
+          await document.fonts.ready;
+          if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+          window.scrollTo(0,0);
+        });
         await page.screenshot({path:path.join(artifacts,`facilities-${name}-${viewport.name}.png`),fullPage:true,animations:'disabled'});
         await directoryView.evaluate(element=>window.scrollTo(0,element.getBoundingClientRect().top+window.scrollY-110));
         await page.screenshot({path:path.join(artifacts,`facilities-${name}-viewport-${viewport.name}.png`),animations:'disabled'});

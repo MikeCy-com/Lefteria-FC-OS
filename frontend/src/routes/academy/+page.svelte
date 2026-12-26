@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
   import { publicImages } from '../../lib/public/images';
@@ -75,7 +76,6 @@
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
     <EditorialPhoto src={academyBanner} fallback={publicImages.hero} class="academy-hero-image" eager />
     <div class="academy-intro-copy">
-      <p class="academy-hero-kicker">Ακαδημία ΛΕΥΤΕΡΙΑ FC</p>
       <h1>ΛΕΥΤΕΡΙΑ FC <span class="academy-title-gold">Ακαδημία</span></h1>
 
       <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της ομάδας ΛΕΥΤΕΡΙΑ FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
@@ -85,7 +85,14 @@
       </nav>
     </div>
   </section>
-  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a><a href="/partners?scope=academy">ΣΥΝΕΡΓΑΤΕΣ ΑΚΑΔΗΜΙΑΣ</a><a href="/contact?organization_id=lefteria_fc_academy">ΕΠΙΚΟΙΝΩΝΙΑ</a></nav>
+  <PublicSectionLinks label="Ακαδημία" links={[
+    { label:'Γνώρισε την Ακαδημία', href:'#explore', icon:'academy' },
+    { label:'Ηλικιακά τμήματα', href:'/academy/groups', icon:'users' },
+    { label:'Αγώνες', href:'#academy-fixtures', icon:'calendar' },
+    { label:'Νέα Ακαδημίας', href:'/news?organization_id=lefteria_fc_academy', icon:'news' },
+    { label:'Συνεργάτες', href:'/partners?scope=academy', icon:'shield' },
+    { label:'Επικοινωνία', href:'/contact?organization_id=lefteria_fc_academy', icon:'mail' }
+  ]} />
   <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title">
     <div class="academy-section-heading">
       <p class="public-eyebrow" data-section-eyebrow>ΟΔΗΓΟΣ ΑΚΑΔΗΜΙΑΣ</p>
@@ -179,7 +186,7 @@
         </div>
         {#if group.description || group.training_schedule}
           <details class="academy-age-details">
-            <summary>Περισσότερες πληροφορίες</summary>
+            <summary>{group.training_schedule ? 'Πρόγραμμα προπονήσεων' : 'Περισσότερες πληροφορίες'}</summary>
             {#if group.description}<p>{group.description}</p>{/if}
             {#if group.training_schedule}<p class="preserve-lines">{group.training_schedule}</p>{/if}
           </details>
@@ -266,7 +273,7 @@
   </div>
 
   {#if !data.available}
-    <Unavailable />
+    <div id="academy-fixtures" class="public-section"><Unavailable /></div>
   {:else}
     <section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title">
       <div class="academy-section-heading">
@@ -388,8 +395,7 @@
     color:var(--lf-color-text,#f3f2ed);margin:0 0 11px;
   }
   .academy-location-block>h4::before{
-    content:"";width:4px;height:1.05em;flex:none;
-    transform:skew(-16deg);background:var(--public-gold);
+    content:"";width:var(--club-title-mark);height:1em;flex:none;background:var(--public-gold);
   }
   .academy-age-card:focus-within{border-color:var(--public-gold);box-shadow:0 0 0 1px var(--public-gold)}
   .academy-age-card :is(a,summary):focus-visible{outline:3px solid var(--lf-color-text,#ffffff);outline-offset:3px}
@@ -552,12 +558,6 @@
     min-width:0;width:100%;max-width:min(100%,var(--lf-layout-page-max-width,1280px));margin-inline:auto;
     padding:clamp(30px,6.5vw,90px) var(--club-page-padding) clamp(30px,5vw,68px);
     background:none;text-shadow:none;
-  }
-  .academy-hero-kicker {
-    display:inline-flex;align-items:center;margin:0 0 16px;padding:7px 12px;
-    color:var(--lf-color-accent);background:var(--lf-color-bg);
-    border:1px solid color-mix(in srgb,var(--lf-color-accent) 40%,var(--lf-color-border));
-    font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   }
   :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro h1 {
     max-width:15ch;margin:0;font:800 clamp(38px,5.8vw,82px)/.93 var(--club-display);letter-spacing:-.03em;

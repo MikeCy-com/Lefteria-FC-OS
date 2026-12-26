@@ -5,7 +5,7 @@ interface WorkspaceArea {
   icon: PublicIconName;
 }
 
-const overview = { title: 'Διαχείριση συλλόγου', icon: 'home' } satisfies WorkspaceArea;
+const overview = { title: 'Επισκόπηση', icon: 'home' } satisfies WorkspaceArea;
 const football = { title: 'Αγωνιστικό', icon: 'shield' } satisfies WorkspaceArea;
 const academy = { title: 'Ακαδημία', icon: 'academy' } satisfies WorkspaceArea;
 const crm = { title: 'Παίκτες & εγγραφές', icon: 'users' } satisfies WorkspaceArea;

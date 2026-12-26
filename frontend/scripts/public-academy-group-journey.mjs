@@ -179,10 +179,24 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   await page.getByTestId('academy-hero-groups').click();
   await page.waitForURL(origin + '/academy/groups');
   await verifySectionHeadings(page);
-  await page.getByTestId('academy-group-card').filter({ hasText: group.name }).click();
+  const search = page.getByTestId('group-search');
+  const cards = page.getByTestId('academy-group-card');
+  const originalCount = await cards.count();
+  await search.fill('no-such-academy-group');
+  await page.getByRole('button', { name:'Όλα τα τμήματα' }).click();
+  assert.equal(await search.evaluate(field => field === document.activeElement), true);
+  assert.equal(await cards.count(), originalCount);
+  await search.fill(group.name);
+  await search.press('Escape');
+  assert.equal(await search.inputValue(), '');
+  await search.fill(group.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+  await cards.filter({ hasText: group.name }).click();
   const nav = page.getByTestId('group-page-navigation');
   const tabPath = section => section === 'roster' ? groupPath : groupPath + '/' + section;
   const tab = section => nav.locator('a[href="' + tabPath(section) + '"]');
+  await page.getByRole('link', { name:'Ώρες και τοποθεσία' }).click();
+  await page.waitForURL(origin + tabPath('training'));
+  await tab('roster').click();
   for (const section of ['roster', 'statistics', 'gallery', 'matches', 'results', 'training']) {
     if (section !== 'roster') await tab(section).click();
     await page.waitForURL(origin + tabPath(section));
@@ -192,17 +206,49 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
     assert.equal(await linkedCoach.getAttribute('href'), '/staff/proponitis-dokimis');
     assert.equal(await header.getByText('Προπονητής δοκιμής', {exact:true}).count(), 2, section);
     assert.equal(await header.getByText('Δοκιμή άλλου τμήματος').count(), 0);
-    if (section === 'statistics') await verifySeasonRecord(page, groupPath, origin, setMode);
+    if (section === 'statistics') {
+      const table = page.getByTestId('group-stats-section').getByRole('table');
+      const goals = table.getByRole('button', {name:'Γκολ'});
+      for (const direction of ['descending', 'ascending', null]) {
+        await goals.click();
+        assert.equal(await goals.locator('..').getAttribute('aria-sort'), direction);
+        assert.equal(await table.locator('tbody td').nth(1).innerText(), '0');
+      }
+      await verifySeasonRecord(page, groupPath, origin, setMode);
+    }
     await verifySectionHeadings(page);
     assert.equal(await tab(section).getAttribute('aria-current'), 'page');
     for (const [name, count] of Object.entries({ roster: 1, matches: 2, results: 6, gallery: 1 })) {
       assert.ok((await tab(name).innerText()).includes('(' + count + ')'), section + ' → ' + name);
+    }
+    if (section === 'roster') {
+      const row = page.getByTestId('group-public-player');
+      assert.equal(await row.count(), 1);
+      assert.equal(await row.getByRole('link').count(), 0, 'Unrouted youth identities stay readable without a link');
+    }
+    if (section === 'gallery') {
+      const open = page.getByRole('button', {name:/Μεγέθυνση φωτογραφίας/});
+      await open.click();
+      const viewer = page.getByRole('dialog', {name:'Φωτογραφίες τμήματος ' + group.name});
+      await viewer.waitFor();
+      await page.keyboard.press('Escape');
+      await viewer.waitFor({state:'hidden'});
+      assert.ok(await open.evaluate(button => button === document.activeElement));
     }
     if (section === 'matches') {
       const matches = page.locator('#matches .fixture-row');
       assert.equal(await matches.count(), 2);
       assert.match(await matches.last().innerText(), /Επόμενος αντίπαλος εκτός αρχικής/);
       assert.equal(await matches.last().locator('a').count(), 0);
+      const filters = page.getByTestId('group-filters');
+      const search = filters.getByRole('searchbox');
+      await search.fill('επομενος');
+      assert.equal(await matches.count(), 1);
+      await filters.getByRole('combobox').selectOption('2026-12');
+      assert.equal(await matches.count(), 0);
+      await filters.getByRole('button', {name:'Καθαρισμός'}).click();
+      assert.equal(await matches.count(), 2);
+      assert.ok(await search.evaluate(field => field === document.activeElement));
     }
     if (section === 'results') {
       const results = page.locator('#results .fixture-row');

@@ -153,7 +153,7 @@
 <style>
   .weekly{padding:22px;border-radius:14px;margin:18px 0;border:1px solid var(--lf-brand-edge);background:var(--lf-surface);color:var(--lf-text)}
   .eyebrow{font-size:13px;font-weight:700;letter-spacing:.12em;color:var(--lf-gold)}
-  h2{font:700 clamp(24px,5vw,32px) var(--lf-heading);margin:7px 0 12px}
+  h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:7px 0 12px}
   h3{font:700 23px var(--lf-heading);margin:10px 0}
   .description{font-size:15px;line-height:1.7;color:var(--lf-muted)}
   .organizations{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}

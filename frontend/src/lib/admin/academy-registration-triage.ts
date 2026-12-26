@@ -1,5 +1,5 @@
 export type RegistrationQueue='action'|'all'|'pending'|'under_review'|
-  'needs_information'|'approved'|'closed';
+  'needs_information'|'approved'|'linked'|'closed';
 export interface RegistrationQueueRecord{
   id:string;
   status:string;
@@ -28,19 +28,23 @@ export function registrationNextStep(row:RegistrationQueueRecord):string{
     default:return 'Επαληθεύστε την τρέχουσα κατάσταση πριν από αλλαγές.';
   }
 }
+const registrationLinked=(row:RegistrationQueueRecord)=>row.status==='approved'&&!!row.onboarded_player_id;
+const searchKey=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'')
+  .toLocaleLowerCase('el-GR').replaceAll('ς','σ').trim().replace(/\s+/gu,' ');
+
 export function filterRegistrations<T extends RegistrationQueueRecord>(
   rows:readonly T[],queue:RegistrationQueue,search:string
 ):T[]{
-  const term=search.trim().toLocaleLowerCase('el-GR');
+  const term=searchKey(search);
   return rows.filter(row=>{
     const matchQueue=queue==='all' ||
       (queue==='action'&&registrationNeedsAttention(row)) ||
       (queue==='closed'&&['withdrawn','rejected'].includes(row.status)) ||
-      row.status===queue;
+      (queue==='linked'?registrationLinked(row):row.status===queue);
     if(!matchQueue)return false;
     return !term || [row.applicant_first_name+' '+row.applicant_last_name,
       row.guardian_name,row.id].some(text=>
-      text.toLocaleLowerCase('el-GR').includes(term));
+      searchKey(text).includes(term));
   });
 }
 export function registrationPageSummary(rows:readonly RegistrationQueueRecord[]){
@@ -49,7 +53,7 @@ export function registrationPageSummary(rows:readonly RegistrationQueueRecord[])
   return {
     loaded:rows.length,
     needsAttention:rows.filter(registrationNeedsAttention).length,
-    linked:rows.filter(r=>r.status==='approved'&&!!r.onboarded_player_id).length,
+    linked:rows.filter(registrationLinked).length,
     awaitingGuardianInfo:rows.filter(r=>r.status==='needs_information').length
   };
 }

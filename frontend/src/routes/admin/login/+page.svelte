@@ -13,8 +13,9 @@
 
 <svelte:head><title>Σύνδεση διαχείρισης | Λευτεριά FC</title></svelte:head>
 {#if $controller.status === 'anonymous'}
-  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login} />
-  <FoundingAdminSetup />
+  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login}>
+    <FoundingAdminSetup />
+  </AdminSignIn>
 {:else}
   <AdminSessionStatus unavailable={$controller.status === 'unavailable'} busy={$controller.busy} error={$controller.error}
     onRetry={() => void controller.bootstrap()} onLogout={() => void controller.logout()} />

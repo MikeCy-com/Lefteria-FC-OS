@@ -4,7 +4,15 @@
   --club-accent: #f6bb38;
   --club-font-body: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --club-font-display: 'Fira Sans Extra Condensed', sans-serif;
+  /* Keep section and card titles stable on phones, then scale up to desktop. */
+  --club-title-size: clamp(1.25rem, 1.0625rem + .6vw, 1.5rem);
+  --club-section-size: clamp(1.0625rem, .96875rem + .3vw, 1.1875rem);
+  --club-subheading-size: clamp(.9375rem, .84375rem + .3vw, 1.0625rem);
+  --club-title-mark: 3px;
+  --club-heading-line: 1.2;
   font-family: var(--club-font-body);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   color: var(--club-paper);
   background: var(--club-ink);
   font-synthesis: none;

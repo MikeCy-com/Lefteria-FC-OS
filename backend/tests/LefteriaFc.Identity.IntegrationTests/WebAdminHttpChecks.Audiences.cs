@@ -24,10 +24,16 @@ internal sealed partial class WebAdminHttpChecks
         using var anonymous=Client();
         using(var response=await anonymous.GetAsync(FcAudiencePath))
             await ExpectJsonAsync(response,401,"not_authenticated");
+        const string calendar="/api/admin/football/calendar?organization_id=lefteria_fc&month=2026-11";
+        using(var response=await anonymous.GetAsync(calendar))
+            await ExpectJsonAsync(response,401,"not_authenticated");
 
         var admin=await database.SeedAsync(role:"super_admin",organizations:["lefteria_fc","lefteria_fc_academy"]);
         using var client=Client();
         var login=await LoginAsync(client,admin);
+        foreach(var suffix in new[]{"&month=2026-12","&organization_id=lefteria_fc_academy","&group_id=all"})
+            using(var invalid=await GetAsync(client,calendar+suffix,login.Cookie))
+                await ExpectJsonAsync(invalid,400,"invalid_calendar_scope");
 
         using(var scope=factory.Services.CreateScope())
         await using(var auth=await scope.ServiceProvider.GetRequiredService<WebAdminConnections>()
@@ -166,6 +172,8 @@ internal sealed partial class WebAdminHttpChecks
             using(var editorClient=Client())
             {
                 var editorSession=await LoginAsync(editorClient,editor);
+                using(var denied=await GetAsync(editorClient,calendar,editorSession.Cookie))
+                    await ExpectJsonAsync(denied,403,"not_authorized");
                 foreach(var path in new[]{FcAudiencePath,AcademyAudiencePath})
                     using(var denied=await GetAsync(editorClient,path,editorSession.Cookie))
                         await ExpectJsonAsync(denied,403,"not_authorized");
@@ -206,6 +214,8 @@ internal sealed partial class WebAdminHttpChecks
             {
                 var session=await LoginAsync(academyClient,onlyAcademy);
                 using(var denied=await GetAsync(academyClient,FcAudiencePath,session.Cookie))
+                    await ExpectJsonAsync(denied,403,"not_authorized");
+                using(var denied=await GetAsync(academyClient,calendar,session.Cookie))
                     await ExpectJsonAsync(denied,403,"not_authorized");
                 using(var permitted=await GetAsync(academyClient,AcademyAudiencePath,session.Cookie))
                     await ExpectJsonAsync(permitted,200);

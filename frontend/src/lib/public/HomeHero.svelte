@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { PublicSite } from './types';
   import type { WebsitePageContent } from './website-pages';
-  import { CLUB_TIME_ZONE, nextPublicFixture, fixtureCountdown, snapshotInstant } from './fixture-clock';
+  import { CLUB_TIME_ZONE, upcomingPublicFixtures, fixtureCountdown, snapshotInstant } from './fixture-clock';
   import { firstTeamHeroBanner } from './first-team-hero';
   import { publicImages } from './images';
   import { fixturePublicLink } from './public-urls';
@@ -26,7 +26,7 @@
   const teamHeading = $derived(headingLines(teamEditorial));
   const academyDescription = $derived(editorialDescription(academyEditorial));
   const teamDescription = $derived(editorialDescription(teamEditorial));
-  let index = $state(0); let paused = $state(false); let visible = $state(true); let reduced = $state(false);
+  let index = $state(0); let paused = $state(false); let visible = $state(true); let ready = $state(false);
   let hovered = $state(false); let focused = $state(false); let hidden = $state(false); let region: HTMLElement;
   const club = $derived(site?.club); const firstTeamBanner = $derived(firstTeamHeroBanner(site?.teams));
   const homeMotto = $derived(club?.motto?.trim());
@@ -37,7 +37,14 @@
     { src: academyBanner, fallback: publicImages.hero },
     { src: firstTeamBanner || club?.stadium_image_url, fallback: publicImages.pitch }
   ]);
-  const running = $derived(!paused && !hovered && !focused && visible && !hidden && !reduced);
+  const running = $derived(ready && !paused && !hovered && !focused && visible && !hidden);
+  const slideDuration = 6500;
+  $effect(() => {
+    if (!running) return;
+    const next = (index + 1) % backgrounds.length;
+    const timer = window.setTimeout(() => { index = next; }, slideDuration);
+    return () => window.clearTimeout(timer);
+  });
   let clock = $state<number | null>(null);
   // SSR and initial hydration share the server snapshot. The mounted clock then
   // advances every second for the real countdown and refreshes on focus.
@@ -48,30 +55,60 @@
   const fixtureRows = $derived(site?.fixtures.filter(row => row.organization_id === 'lefteria_fc' &&
     matchesPublicClubTeam(row.team_id,defaultTeamId,clubTeams.length)).map(row => ({ ...row,
     kickoff_at: site.fixture_clock?.find(instant => instant.id === row.id)?.kickoff_at ?? null })) ?? []);
-  const fixture = $derived(nextPublicFixture(fixtureRows, now));
+  // Keep the selected match as earlier games kick off. Return to the next game
+  // if the selected fixture is no longer scheduled.
+  let selectedFixture = $state<string | null>(null);
+  const nextPublicFixtures = $derived(upcomingPublicFixtures(fixtureRows, now));
+  const fixtureIndex = $derived(Math.max(0, nextPublicFixtures.findIndex(row => row.id === selectedFixture)));
+  const fixture = $derived(nextPublicFixtures[fixtureIndex]);
+  function stepFixture(direction: number) {
+    const count = nextPublicFixtures.length;
+    if (count < 2) return;
+    selectedFixture = nextPublicFixtures[(fixtureIndex + direction + count) % count].id;
+  }
   const countdown = $derived(fixture && now !== null ? fixtureCountdown(fixture,now) : null);
   const fixtureDate = new Intl.DateTimeFormat('el-GR', { weekday:'long',day:'numeric',month:'long',timeZone:CLUB_TIME_ZONE });
   function select(next: number) { index = (next + 2) % 2; paused = true; }
+  let start: Touch | null = null;
+  function startSwipe(event: TouchEvent) {
+    const target = event.target as Element;
+    start = null;
+    if (!target.closest('.club-hero-panel, .club-hero-media') || target.closest('a,button')) return;
+    paused = true;
+    if (event.touches.length === 1) start = event.touches[0];
+  }
+  function finishSwipe(event: TouchEvent) {
+    const origin = start;
+    start = null;
+    const end = event.changedTouches[0];
+    if (!origin || !end || end.identifier !== origin.identifier || event.touches.length) return;
+    const dx = end.clientX - origin.clientX;
+    const dy = end.clientY - origin.clientY;
+    if (Math.abs(dx) > Math.max(50, Math.abs(dy) * 1.5)) select(index + (dx < 0 ? 1 : -1));
+  }
   onMount(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const updateMotion = () => { reduced = motion.matches; if (motion.matches) paused = true; };
+    const updateMotion = () => { if (motion.matches) paused = true; };
     const visibility = () => { hidden = document.hidden; };
     const updateClock = () => { clock = Date.now(); };
     updateMotion(); visibility(); motion.addEventListener('change', updateMotion); document.addEventListener('visibilitychange', visibility);
     const observer = new IntersectionObserver(entries => { visible = entries.some(entry => entry.isIntersecting); }, { threshold: 0.1 });
     observer.observe(region);
-    const timer = window.setInterval(() => { if (running) index = (index + 1) % 2; }, 5000);
+    ready = true;
     updateClock(); window.addEventListener('focus',updateClock);
     const clockTimer = window.setInterval(updateClock,1000);
-    return () => { window.clearInterval(timer); window.clearInterval(clockTimer); window.removeEventListener('focus',updateClock); observer.disconnect(); motion.removeEventListener('change', updateMotion); document.removeEventListener('visibilitychange', visibility); };
+    return () => { window.clearInterval(clockTimer); window.removeEventListener('focus',updateClock); observer.disconnect(); motion.removeEventListener('change', updateMotion); document.removeEventListener('visibilitychange', visibility); };
   });
 </script>
 <section class="club-hero" data-testid="hero-section" aria-label="Λευτεριά FC">
-  <div class="club-hero-layout" bind:this={region} role="region" aria-roledescription="καρουζέλ" aria-label="Ακαδημία και πρώτη ομάδα" data-testid="hero-carousel" data-slide={academySlide ? 'academy' : 'first-team'} data-rotating={running}
+  <div class="club-hero-layout" bind:this={region} role="region" aria-roledescription="καρουζέλ" aria-label="Ακαδημία και πρώτη ομάδα" data-testid="hero-carousel" data-slide={academySlide ? 'academy' : 'first-team'} data-rotating={running} style:--slide-duration={`${slideDuration}ms`}
     onpointerenter={event => { if (event.pointerType === 'mouse') hovered = true; }} onpointerleave={() => { hovered = false; }}
     onfocusin={() => { focused = true; }} onfocusout={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) focused = false; }}
-    ontouchstart={event => { if (!(event.target as Element).closest('[data-testid="hero-slide-toggle"]')) paused = true; }}>
+    ontouchstart={startSwipe} ontouchend={finishSwipe} ontouchcancel={() => { start = null; }}>
     <div class="club-hero-panel">
+    <div class="club-story-label">
+      {academySlide ? 'ΑΚΑΔΗΜΙΑ' : 'ΠΡΩΤΗ ΟΜΑΔΑ'}
+    </div>
     <div class="club-hero-copy" aria-live={running ? 'off' : 'polite'} aria-atomic="true">
       <h1 class="club-slide-stack" data-testid="public-hero-title">
         <span aria-hidden={!academySlide}>{#if academyHeading?.length}
@@ -106,12 +143,26 @@
         </div>
       {/each}
     </div>
+    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
+      <div class="club-hero-control-buttons">
+        <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
+        {#each ['Ακαδημία','Ομάδα'] as label, position}
+          <button type="button" class="club-slide-select" onclick={() => select(position)} aria-label={`Προβολή εικόνας: ${label}`} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
+        {/each}
+        <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
+        <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
+      </div>
+      <div class="home-brand-interval" data-testid="home-brand-interval">
+        {#if defaultMotto}<span lang="en">One Team <b aria-hidden="true">•</b> One Dream</span>
+        {:else}<span>{homeMotto}</span>{/if}
+      </div>
+    </div>
     <div class="club-fixture-strip">
       <aside class="public-hero-fixture" class:public-hero-fixture-empty={!fixture}
         aria-labelledby="home-next-fixture" data-testid="public-hero-fixture" data-state={fixture ? undefined : 'unavailable'}>
         <div class="public-fixture-heading">
           <div>
-            <h2 id="home-next-fixture"><Icon name="calendar" size={19} />Επόμενος αγώνας</h2>
+            <h2 id="home-next-fixture"><Icon name="calendar" size={19} />{fixtureIndex ? 'Πρόγραμμα αγώνων' : 'Επόμενος αγώνας'}</h2>
             {#if fixture?.competition}<p class="public-fixture-competition">{fixture.competition}</p>{/if}
           </div>
           {#if fixture}
@@ -120,7 +171,8 @@
           {/if}
         </div>
         {#if fixture}
-          <a href={fixturePublicLink(fixture)} class="public-fixture-teams">
+          {@const matchHref = fixturePublicLink(fixture)}
+          <a href={matchHref ?? '/team?tab=schedule'} class="public-fixture-teams">
             <div>
               <TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} clubName={club?.name} clubLogo={club?.logo_url} />
               <strong>{fixture.home_team}</strong>
@@ -137,6 +189,16 @@
               <span>{fixtureDate.format(new Date(fixture.match_date+'T12:00:00Z'))}{fixture.match_time ? ` · ${fixture.match_time}` : ''}</span>
             </p>
             {#if fixture.venue}<p class="public-fixture-venue"><Icon name="pin" size={16} /><span>{fixture.venue}</span></p>{/if}
+            {#if nextPublicFixtures.length > 1}
+              <div class="club-fixture-picker" role="group" aria-label="Αγώνες πρώτης ομάδας">
+                <button type="button" aria-label="Προηγούμενος αγώνας" data-testid="hero-fixture-prev" onclick={() => stepFixture(-1)}><Icon name="back" size={18} /></button>
+                <span aria-live="polite" aria-atomic="true">
+                  {fixtureIndex+1} / {nextPublicFixtures.length}
+                  <span class="fixture-announcement">{fixture.home_team} – {fixture.away_team}, {fixture.match_date} {fixture.match_time ?? ''}</span>
+                </span>
+                <button type="button" aria-label="Επόμενος αγώνας" data-testid="hero-fixture-next" onclick={() => stepFixture(1)}><Icon name="chevron" size={18} /></button>
+              </div>
+            {/if}
           </div>
           {#if countdown}
             <div class="public-countdown" data-testid="public-hero-countdown">
@@ -144,29 +206,17 @@
                 <div><strong>{String(value).padStart(2,'0')}</strong><span>{['ΗΜΕΡΕΣ','ΩΡΕΣ','ΛΕΠΤΑ','ΔΕΥΤ.'][index]}</span></div>
               {/each}
             </div>
+          {:else if !fixture.match_time}
+            <p class="fixture-time-pending">Η ώρα θα ανακοινωθεί</p>
           {/if}
-          <a href={fixturePublicLink(fixture)} class="public-button public-fixture-details" data-testid="hero-fixture-details">Λεπτομέρειες αγώνα <Icon name="arrow" size={18} /></a>
+          <a href={matchHref ?? '/team?tab=schedule'} class="public-button public-fixture-details" data-testid="hero-fixture-details">{matchHref ? 'Λεπτομέρειες αγώνα' : 'Πρόγραμμα αγώνων'} <Icon name="arrow" size={18} /></a>
         {:else}
           <div class="public-fixture-empty-copy" role="status">
-            <strong>{site ? 'ΔΕΝ ΕΧΕΙ ΔΗΜΟΣΙΕΥΤΕΙ ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ' : 'ΤΟ ΠΡΟΓΡΑΜΜΑ ΔΕΝ ΕΙΝΑΙ ΔΙΑΘΕΣΙΜΟ'}</strong>
+            <strong>{site ? 'Δεν έχει δημοσιευτεί επόμενος αγώνας' : 'Το πρόγραμμα δεν είναι διαθέσιμο'}</strong>
           </div>
           <a href="/team?tab=schedule" class="public-button public-fixture-details" data-testid="hero-fixture-schedule">Δες το πρόγραμμα <Icon name="arrow" size={18} /></a>
         {/if}
       </aside>
-    </div>
-    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
-      <div class="club-hero-control-buttons">
-        <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
-        {#each ['Ακαδημία','Ομάδα'] as label, position}
-          <button type="button" class="club-slide-select" onclick={() => select(position)} aria-label={`Προβολή εικόνας: ${label}`} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
-        {/each}
-        <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
-        <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
-      </div>
-      <div class="home-brand-interval" data-testid="home-brand-interval">
-        {#if defaultMotto}<span lang="en">One Team <b aria-hidden="true">•</b> One Dream</span>
-        {:else}<span>{homeMotto}</span>{/if}
-      </div>
     </div>
   </div>
 </section>

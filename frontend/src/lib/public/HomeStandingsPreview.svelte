@@ -1,29 +1,28 @@
 <script lang="ts">
   import type { PublicSectionStanding } from './types';
+  import { clubRow } from './team-tables';
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
 
   let { standings = [], available = true, compact = false }: { standings: PublicSectionStanding[]; available?: boolean; compact?: boolean } = $props();
-  function isClubRow(name:string) {
-    const key = name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('el');
-    return ['lefteria fc','λευτερια fc','λευτερια φκ'].includes(key);
-  }
   const rows = $derived(standings.slice(0, 5));
+  const board = $derived(rows[0]);
 </script>
 
 <section class="home-standings" class:compact aria-labelledby="home-standings-title" data-testid="home-standings-preview">
   <header>
-    <div><p class="public-eyebrow" data-section-eyebrow>{rows[0]?.competition || 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p><h2 id="home-standings-title" data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2></div>
+    <div><p class="public-eyebrow" data-section-eyebrow>{[board?.competition || 'ΠΡΩΤΗ ΟΜΑΔΑ', board?.season].filter(Boolean).join(' · ')}</p><h2 id="home-standings-title" data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2></div>
     <a href="/team/standings">ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ <Icon name="arrow" size={17} /></a>
   </header>
   {#if rows.length}
-    <div class="home-standings-scroll" tabindex="0" aria-label="Οριζόντια κύλιση βαθμολογίας">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard users to scroll the table on narrow screens.) -->
+    <div class="home-standings-scroll" role="region" tabindex="0" aria-label="Οριζόντια κύλιση βαθμολογίας">
       <table>
         <caption class="sr-only">Δημοσιευμένη βαθμολογία πρώτης ομάδας</caption>
         <thead><tr><th scope="col">Θ.</th><th scope="col">ΟΜΑΔΑ</th><th scope="col">ΑΓ</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">ΔΓ</th><th scope="col">ΒΑΘ</th></tr></thead>
         <tbody>
           {#each rows as row, index (row.id)}
-            <tr class:club-row={isClubRow(row.team_name)}>
+            <tr class:club-row={clubRow(row.team_name)}>
               <td>{index + 1}</td>
               <th scope="row"><span class="standing-team">{#if row.team_logo}<PublicImage src={row.team_logo} alt="" />{/if}<span>{row.team_name}</span></span></th>
               <td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td>

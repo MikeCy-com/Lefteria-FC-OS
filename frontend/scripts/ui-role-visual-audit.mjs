@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { primaryTabs, canComposePost } from '../src/lib/mobile/navigation.ts';
+import { primaryTabs, desktopSecondaryTabs, canComposePost } from '../src/lib/mobile/navigation.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const auditRoute = path.join(frontend, 'src', 'routes', 'visual-role-audit');
@@ -133,6 +133,40 @@ try {
       await page.keyboard.press('Enter');
       const skipped=await page.evaluate(()=>document.activeElement?.tagName==='MAIN');
       if(!skipped)failures.push(prefix+': skip link failed to focus main content');
+
+      const menuTrigger=page.getByTestId('mobile-menu-toggle');
+      if(viewport.width < 1024){
+        await menuTrigger.click();
+        const drawer=page.locator('.app-drawer:modal');
+        await drawer.waitFor({state:'visible'});
+        const links=await drawer.locator('[data-testid^="drawer-tab-"]').evaluateAll(
+          elements=>elements.map(el=>el.dataset.testid.slice('drawer-tab-'.length)));
+        assert.deepEqual(links,[...primaryTabs(role),...desktopSecondaryTabs(role)],prefix+' menu destinations');
+        const box=await drawer.boundingBox();
+        assert.ok(box && box.x===0 && box.width<=viewport.width,prefix+' left drawer fits');
+        if(viewport.name==='phone')await page.screenshot({path:path.join(artifacts,role+'-drawer.png')});
+        const search=drawer.getByTestId('drawer-menu-search');
+        await search.fill('αρχικη');
+        assert.deepEqual(await drawer.locator('[data-testid^="drawer-tab-"]').evaluateAll(
+          elements=>elements.map(el=>el.dataset.testid)),['drawer-tab-home'],prefix+' accent-free menu search');
+        await page.keyboard.press('Escape');
+        assert.equal(await search.inputValue(),'');
+        assert.ok(await drawer.isVisible(),prefix+' first Escape clears search');
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({state:'hidden'});
+        assert.ok(await menuTrigger.evaluate(el=>el===document.activeElement),prefix+' returns focus on close');
+      }else{
+        const nav=page.getByTestId('bottom-nav');
+        const crest=await nav.locator('.rail-brand img').boundingBox();
+        const first=await nav.locator('[data-testid^="bottom-tab-"]').first().boundingBox();
+        assert.ok(crest && first && crest.y+crest.height<=first.y,prefix+' brand above side menu');
+        const search=nav.getByTestId('rail-menu-search');
+        await search.fill('αρχικη');
+        assert.deepEqual(await nav.locator('[data-testid^="bottom-tab-"]').evaluateAll(
+          elements=>elements.map(el=>el.dataset.testid)),['bottom-tab-home'],prefix+' desktop search');
+        await page.keyboard.press('Escape');
+        assert.equal(await search.inputValue(),'');
+      }
 
       // Role switch must be limited to the supplied verified choice and close with Escape.
       const trigger=page.getByTestId('role-switcher');

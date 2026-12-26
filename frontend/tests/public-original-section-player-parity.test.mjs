@@ -10,15 +10,20 @@ const person=read('src/lib/public/PublicPersonProfile.svelte');
 const shell=read('src/lib/public/PublicShell.svelte');
 const nav=read('src/lib/public/navigation.ts');
 
-test('the legacy section skin defines a single leading gold accent',()=>{
-  const section=skin.match(/\.public-site :is\(\.public-section-heading,\.section-heading\) h2::before\s*\{([^}]+)\}/)?.[1];
+test('public section and page titles use a single vertical gold accent',()=>{
+  const section=skin.match(/\.public-site :is\(\.public-section-heading,\.section-heading\) h2::before,[^{]*\{([^}]+)\}/)?.[1];
   assert.ok(section,'canonical heading accent rule missing');
   assert.match(section,/content:""/);
-  assert.match(section,/flex:0 0 5px/);
+  assert.match(section,/flex:0 0 var\(--club-title-mark\)/);
   assert.match(section,/background:var\(--public-gold\)/);
-  assert.match(section,/box-shadow:none/);
-  assert.doesNotMatch(section,/box-shadow:5px/);
-  assert.match(base,/\.public-site \.section-heading h2::before/,'legacy accent remains but is overridden by final skin');
+  assert.doesNotMatch(section,/box-shadow|skew|gradient/);
+  assert.doesNotMatch(base,/\.public-site \.section-heading h2::before/);
+  assert.match(read('src/lib/public/club-site.css'),/border-inline-start: var\(--club-title-mark\) solid var\(--lf-color-accent\)/);
+  for (const sheet of ['lib/public/club-home.css','routes/team/+page.svelte']) {
+    const mark=read('src/'+sheet).match(/\.(?:club-story-label|team-edition)::before\s*\{([^}]+)\}/)?.[1];
+    assert.match(mark,/var\(--club-title-mark\)/);
+    assert.doesNotMatch(mark,/box-shadow|skew|gradient/);
+  }
 });
 
 test('player profile preserves the published identity, portrait and verified statistics',()=>{

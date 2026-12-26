@@ -25,19 +25,19 @@ test('homepage opens with the Academy player and keeps separate published covers
 test('homepage still shows an honest next-match panel when future fixtures are unavailable',()=>{
   assert.match(hero, /class:public-hero-fixture-empty=\{!fixture\}/);
   assert.match(hero, /data-state=\{fixture \? undefined : 'unavailable'\}/);
-  assert.match(hero, /site \? 'ΔΕΝ ΕΧΕΙ ΔΗΜΟΣΙΕΥΤΕΙ ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ'/);
-  assert.match(hero, /'ΤΟ ΠΡΟΓΡΑΜΜΑ ΔΕΝ ΕΙΝΑΙ ΔΙΑΘΕΣΙΜΟ'/);
+  assert.match(hero, /site \? 'Δεν έχει δημοσιευτεί επόμενος αγώνας'/);
+  assert.match(hero, /'Το πρόγραμμα δεν είναι διαθέσιμο'/);
   assert.match(hero, /data-testid="hero-fixture-schedule"/);
   assert.match(hero, /href="\/team\?tab=schedule"/);
   assert.ok(compile(hero,{filename:'HomeHero.svelte',generate:'server'}).js.code.length>100);
 });
 
-test('one next-match panel occupies the hero media column and stacks below the photo on compact screens',()=>{
+test('one next-match strip follows the hero controls and stacks its contents on compact screens',()=>{
   assert.equal((hero.match(/data-testid="public-hero-fixture"/g) ?? []).length, 1);
   assert.match(hero, /href="\/team\?tab=schedule" class="club-fixture-overview" aria-label="Όλο το πρόγραμμα της πρώτης ομάδας"/);
   assert.match(hero, /class="club-hero-layout"[\s\S]*class="club-hero-media"[\s\S]*class="club-fixture-strip"/);
-  assert.match(reference, /\.club-fixture-strip \{\s*position: relative;\s*grid-column: 2;\s*grid-row: 1;/);
-  assert.match(reference, /@media \(max-width: 767px\)[\s\S]*?\.club-fixture-strip \{ grid-column: 1; grid-row: 2;/);
+  assert.match(reference, /\.club-fixture-strip \{\s*grid-column: 1 \/ -1;\s*grid-row: 3;/);
+  assert.match(reference, /\.club-fixture-strip \.public-hero-fixture \{[^}]*grid-template-columns: minmax\(0, 1fr\);[\s\S]*@container \(min-width: 640px\)/);
 });
 
 test('compact masthead preserves a usable menu trigger while desktop shows a labeled side rail',()=>{
@@ -47,10 +47,10 @@ test('compact masthead preserves a usable menu trigger while desktop shows a lab
   assert.match(navigation,/data-testid="public-sidebar"/);
   assert.match(navigation,/data-testid="public-menu-drawer"/);
 });
-test('public app entry opens the PWA and the member profile link reaches dedicated OTP login',()=>{
+test('public app entry opens the PWA and the mobile sign-in link reaches dedicated OTP login',()=>{
   assert.match(navigation,/href="\/app" class="public-icon-button"[^>]+data-testid="public-account-link"/);
   assert.ok(navigation.includes('href="/app"') && navigation.includes('data-testid="public-menu-account"'));
-  assert.match(footer,/\['profile','Το προφίλ μου','\/app\/login','user'\]/);
+  assert.match(footer,/\['profile','Σύνδεση με κινητό','\/app\/login','user'\]/);
   assert.match(footer,/target=\{id === 'profile' \? '_blank'/);
   for(const [name,source] of [['HomeHero',hero],['PublicNavigation',navigation],['PublicFooter',footer]])
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);

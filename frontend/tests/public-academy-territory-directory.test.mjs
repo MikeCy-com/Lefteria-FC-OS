@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildAcademyTerritoryDirectory} from '../src/lib/public/academy-territory-directory.ts';
+import {buildAcademyTerritoryDirectory, filterAcademyDirectory} from '../src/lib/public/academy-territory-directory.ts';
 
 const verified = (id,cityId,cityName,citySlug,locationId,locationName,locationSlug) => ({
   id, organization_id:'lefteria_fc_academy', name:'U12 '+id,
@@ -76,4 +76,18 @@ test('Backend geography projection is privileged, active-only, published-only an
   assert.match(checks,/Unassigned legacy content was falsely promoted/);
   assert.match(checks,/ROLLBACK;/);
   assert.match(ci,/public-academy-territory-checks\.sql/);
+});
+
+test('group discovery searches only published age bands and verified locations', () => {
+  const north = {...verified('A','city','Λεμεσός','limassol','north','Βόρειο γήπεδο','north'), age_range:'11–12'};
+  const other = verified('B','city','Λεμεσός','limassol','south','Νότιο γήπεδο','south');
+  const legacy = {...north, id:'legacy', name:'U8', city_id:null};
+  const directory = buildAcademyTerritoryDirectory([north,other,legacy,{...north,organization_id:'lefteria_fc'}]);
+  const filtered = filterAcademyDirectory(directory, ' λεμεσοσ   ΒΟΡΕΙΟ 11 ');
+  assert.deepEqual(filtered.cities[0].locations.map(place=>place.groups.map(row=>row.id)), [['A']]);
+  assert.deepEqual(filtered.unassigned, []);
+  assert.deepEqual(filterAcademyDirectory(directory, 'u8').unassigned, [legacy]);
+  assert.deepEqual(filterAcademyDirectory(directory, 'no match'), {cities:[],unassigned:[]});
+  assert.equal(filterAcademyDirectory(directory, '  '), directory);
+  assert.equal(directory.cities[0].locations.length, 2);
 });

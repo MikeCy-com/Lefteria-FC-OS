@@ -49,7 +49,8 @@ test('scoped navigation opens exact organization workspace with no sibling selec
   assert.ok(compile(frame,{filename:'AdminFrame.svelte',generate:'server'}).js.code.length>100);
   assert.match(frame,/data-testid="admin-first-team-navigation"/);
   assert.match(frame,/data-testid="admin-academy-navigation"/);
-  assert.match(frame,/\{#if firstTeamGroups \|\| firstTeamTrials\}/);
+  assert.match(frame,/\{#if firstTeamGroups \|\| firstTeamTrials \|\| liveIds\.has\('published_fixtures'\)\}/);
+  assert.match(frame,/linksFor\('football',\['published_fixtures'\]\)/);
   assert.match(frame,/\{#if academyGroups \|\| academyCoachTools \|\| academyDrills \|\| academyMethodology\}/);
   assert.match(groups,/grantedAssignments\.filter\(org=>org\.id===routeOwner\)/);
   assert.match(territories,/grantedOwners\.filter\(id=>id===routeOwner\)/);

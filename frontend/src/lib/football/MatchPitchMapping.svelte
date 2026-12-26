@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {mappedPitchEvent,pitchCornerNames,type PitchMappingDraft,type PitchPickMode} from './match-pitch-mapping.ts';
   import {normalizedPoint,type Point} from './match-analysis.ts';
   import type {PitchOrientation} from './match-event-overview.ts';
@@ -14,9 +15,11 @@
   function orient(e:Event){const value=(e.currentTarget as HTMLSelectElement).value;onOrientation(value==='reference'||value==='rotated'?value:null);}
 </script>
 <section class="pitch-mapping" aria-label="Χειροκίνητη χαρτογράφηση φάσης" data-testid="analysis-pitch-mapping">
-  <h3>Χαρτογράφηση φάσης · 2D</h3>
+  <div class="analysis-heading">
+    <h3>Χαρτογράφηση φάσης · 2D</h3>
+    <ContextHint label="Πώς διαβάζονται οι θέσεις" text="Σχετική θέση στο γήπεδο, όχι μέτρα, αυτόματη ανίχνευση ή παρακολούθηση. Η βαθμονόμηση ισχύει μόνο για αυτή τη φάση."/>
+  </div>
   <p>Στο ίδιο παγωμένο καρέ, επίλεξε τις τέσσερις ορατές γωνίες του γηπέδου με σταθερό προσανατολισμό. Αν δεν είναι ορατές όλες, μην κάνεις βαθμονόμηση. Χρησιμοποίησε μόνο σημεία στο έδαφος, όχι στον αέρα ή στο σώμα παίκτη.</p>
-  <p class="hint">Σχετική θέση στο γήπεδο, όχι μέτρα, αυτόματη ανίχνευση ή παρακολούθηση. Η βαθμονόμηση ισχύει μόνο για αυτή τη φάση.</p>
   {#if !enabled}<p role="status">Πάγωσε τη φάση και περίμενε να ολοκληρωθεί η μετακίνηση του βίντεο.</p>{/if}
   <div class="actions">
     <button type="button" disabled={!enabled||draft.corners.length===4} aria-pressed={mode==='corner'} onclick={()=>onMode(mode==='corner'?null:'corner')}>Επιλογή γωνιών · {draft.corners.length}/4</button>
@@ -61,6 +64,7 @@
   {:else}<p>Δεν έχει καταχωριστεί έγκυρο σημείο φάσης.</p>{/if}
 </section>
 <style>
+  .analysis-heading{display:flex;align-items:center;gap:6px;min-width:0}
   .pitch-mapping{display:grid;gap:10px;min-width:0;border:1px solid #86764b;border-radius:10px;padding:12px}
   h3,p{margin:0}p{font-size:.85rem;line-height:1.55}.hint{opacity:.82}
   .actions{display:flex;flex-wrap:wrap;gap:8px}.coordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.coordinates button{grid-column:1/-1}

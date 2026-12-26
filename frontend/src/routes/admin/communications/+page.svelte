@@ -6,6 +6,7 @@
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import {scopedAdminOrganization} from '../../../lib/admin/admin-organization.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
 
   type Organization='lefteria_fc'|'lefteria_fc_academy';
@@ -24,6 +25,7 @@
   let counts=$state<{drafts:number;published:number}|null>(null);
   let loading=$state(false);
   let error=$state<string|null>(null);
+  let reload=$state(0);
 
   $effect(()=>{
     if(browser && $auth.status==='anonymous')void goto('/admin/login',{replace:true});
@@ -35,7 +37,7 @@
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id;
     const grants=permitted.map(o=>o.id).join('|');
-    void grants;
+    void grants;void reload;
     counts=null;error=null;loading=false;
     if(!browser||!owner||!permitted.some(org=>org.id===owner))return;
     const controller=new AbortController();
@@ -93,10 +95,12 @@
   <AdminFrame user={$auth.session.user} active="communications" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <header class="comms-intro admin-workspace-intro" data-testid="app-communications-centre">
-      <p class="admin-eyebrow">ΙΔΙΩΤΙΚΗ ΕΦΑΡΜΟΓΗ · ΕΠΙΚΟΙΝΩΝΙΑ</p>
       <h1>Επικοινωνία μελών</h1>
-      <p class="admin-muted">Ανακοινώσεις, συνομιλίες, ειδοποιήσεις και προστατευμένα αρχεία.
-        Αφορά αποκλειστικά την εφαρμογή μελών, όχι τη δημόσια ιστοσελίδα ή το CRM.</p>
+      {#if $auth.session.user.role==='super_admin' && $auth.session.user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy')}
+        <p class="comms-website" data-testid="website-contact-relocation">
+          <a href="/admin/marketing/contact-inbox" class="admin-secondary">Μηνύματα ιστοσελίδας <span aria-hidden="true">→</span></a>
+        </p>
+      {/if}
     </header>
 
     {#if permitted.length===0}
@@ -106,78 +110,46 @@
           επεξεργασίας του αντίστοιχου οργανισμού.</p>
       </section>
     {:else}
-      <section class="comms-context" aria-label="Ενεργό πλαίσιο πρόσβασης">
-        <div>
-          <span class="comms-small">ΕΝΕΡΓΟΣ ΟΡΓΑΝΙΣΜΟΣ</span>
-          <strong>{organization==='lefteria_fc_academy'?'Ακαδημία':organization==='lefteria_fc'?'Πρώτη ομάδα':'Δεν επιλέχθηκε οργανισμός'}</strong>
-        </div>
-        <p>Τα μέλη και οι ομάδες επαληθεύονται ξανά στο API. Τα δεδομένα της
-          Ακαδημίας και της Πρώτης ομάδας δεν αναμειγνύονται.</p>
-      </section>
-
-      <div class="comms-grid" data-testid="communications-four-areas">
-        <section class="comms-card" aria-labelledby="comms-announcements">
-          <p class="comms-index">01 / ΔΗΜΟΣΙΕΥΣΗ ΣΤΗΝ ΕΦΑΡΜΟΓΗ</p>
-          <h2 id="comms-announcements">Ανακοινώσεις</h2>
-          <p>Δημιουργία πρόχειρων, στόχευση πραγματικής ομάδας, δημοσίευση,
-            ανάγνωση από μέλη και απόσυρση από το web admin.</p>
+      <div data-testid="communications-four-areas">
+        <section class="admin-panel comms-announcements" aria-labelledby="comms-announcements">
+          <div class="comms-context">
+            <h2 id="comms-announcements">Ανακοινώσεις · {organization==='lefteria_fc_academy'?'Ακαδημία':organization==='lefteria_fc'?'Πρώτη ομάδα':'Δεν επιλέχθηκε οργανισμός'}</h2>
+            <button class="admin-secondary" type="button" disabled={loading||!organization}
+              data-testid="communications-refresh" onclick={()=>reload++}>{error?'Δοκιμή ξανά':'Ανανέωση σύνοψης'}</button>
+          </div>
           {#if loading}
-            <p class="comms-count" role="status">Φόρτωση πραγματικών στοιχείων…</p>
+            <p class="comms-count" role="status">Φόρτωση σύνοψης…</p>
           {:else if counts}
-            <p class="comms-count" data-testid="communications-announcement-counts">
-              <strong>{counts.drafts}</strong> πρόχειρα <span aria-hidden="true">·</span>
-              <strong>{counts.published}</strong> δημοσιευμένες
-            </p>
+            <div class="admin-stat-grid" role="status" data-testid="communications-announcement-counts">
+              <AdminStatTile icon="file" value={counts.drafts} label="Πρόχειρα"/>
+              <AdminStatTile icon="bell" value={counts.published} label="Δημοσιευμένες"/>
+            </div>
           {:else if error}
             <p class="comms-count" role="status">{error}</p>
           {/if}
-          <a href="/admin/announcements" class="comms-link">Διαχείριση ανακοινώσεων <span aria-hidden="true">↗</span></a>
+          <a href="/admin/announcements" class="admin-primary">Διαχείριση ανακοινώσεων <span aria-hidden="true">→</span></a>
         </section>
-
-        <section class="comms-card" aria-labelledby="comms-messages">
-          <p class="comms-index">02 / ΣΥΝΟΜΙΛΙΕΣ ΜΕΛΩΝ</p>
-          <h2 id="comms-messages">Μηνύματα</h2>
-          <p>Η εφαρμογή διαθέτει ομαδικές συνομιλίες και ιδιωτικά αιτήματα με αποδοχή.
-            Ομαδικές αντιδράσεις και ανάγνωση ελέγχονται ανά ενεργό μέλος.</p>
-          <p class="comms-note">Η διαχείριση/εποπτεία συνομιλιών από το web admin
-            δεν είναι διαθέσιμη. Καμία προβολή ιδιωτικού ιστορικού τρίτων.</p>
-          <span class="comms-limited">Διαχειριστικό API σε ανάπτυξη</span>
-        </section>
-
-        <section class="comms-card" aria-labelledby="comms-notifications">
-          <p class="comms-index">03 / ΠΑΡΑΔΟΣΗ & ΕΝΗΜΕΡΩΣΕΙΣ</p>
-          <h2 id="comms-notifications">Ειδοποιήσεις</h2>
-          <p>Υπάρχει ιδιωτικό inbox και υποδομή Web Push με ρητή συγκατάθεση
-            συσκευής. Η αποστολή εξαρτάται από τη διαμόρφωση του παρόχου.</p>
-          <p class="comms-note">Η χειροκίνητη αποστολή, η διαχείριση απόπειρων
-            και οι επαναλήψεις από το web admin δεν έχουν ενεργοποιηθεί.</p>
-          <span class="comms-limited">Διαχειριστικό API σε ανάπτυξη</span>
-        </section>
-
-        <section class="comms-card" aria-labelledby="comms-attachments">
-          <p class="comms-index">04 / ΠΡΟΣΤΑΤΕΥΜΕΝΑ ΑΡΧΕΙΑ</p>
-          <h2 id="comms-attachments">Συνημμένα</h2>
-          <p>Ένα banner και έως τρία PDF ανά πρόχειρη ανακοίνωση, με
-            ελεγχόμενη λήψη μόνο για τα μέλη που δικαιούνται την ανακοίνωση.</p>
-          <p class="comms-note">Δεν υπάρχει γενική βιβλιοθήκη συνημμένων
-            συνομιλιών. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
-          <a href="/admin/announcements" class="comms-link">Αρχεία ανακοινώσεων <span aria-hidden="true">↗</span></a>
-        </section>
+        <details class="admin-task-disclosure">
+          <summary>Συνημμένα, συνομιλίες και ειδοποιήσεις</summary>
+          <section aria-labelledby="comms-attachments">
+            <h2 id="comms-attachments">Συνημμένα ανακοινώσεων</h2>
+            <p>Προσθέστε μία εικόνα και έως τρία PDF σε κάθε πρόχειρη ανακοίνωση. Μόνο οι παραλήπτες μπορούν να δουν τα αρχεία. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
+          </section>
+          <section aria-labelledby="comms-messages">
+            <h2 id="comms-messages">Συνομιλίες μελών</h2>
+            <p>Τα μέλη συνομιλούν σε ομάδες ή ιδιωτικά με αποδοχή αιτήματος. Καμία προβολή ιδιωτικού ιστορικού τρίτων από τη διαχείριση.</p>
+          </section>
+          <section aria-labelledby="comms-notifications">
+            <h2 id="comms-notifications">Ειδοποιήσεις</h2>
+            <p>Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο. Η χειροκίνητη αποστολή και οι επαναλήψεις δεν έχουν ενεργοποιηθεί.</p>
+            <p>Διαχειριστικό API σε ανάπτυξη για συνομιλίες και ειδοποιήσεις.</p>
+          </section>
+          <section aria-labelledby="comms-security-heading">
+            <h2 id="comms-security-heading">Προστασία επικοινωνίας</h2>
+            <p>Κάθε ανάγνωση και ενέργεια απαιτεί ενεργή εξουσιοδότηση για τον οργανισμό, την πόλη, την τοποθεσία και την ομάδα. Ισχύουν οι αναθέσεις προπονητών και οι συνδέσεις γονέα και παιδιού.</p>
+          </section>
+        </details>
       </div>
-
-      <section class="comms-security" aria-labelledby="comms-security-heading">
-        <h2 id="comms-security-heading">Προστασία επικοινωνίας</h2>
-        <p>Ορατότητα μόνο σε ενεργά εξουσιοδοτημένα μέλη της συγκεκριμένης ομάδας.
-          Η πόλη, η τοποθεσία, οι αναθέσεις προπονητών και η σύνδεση γονέα–παιδιού
-          πρέπει να ελέγχονται από τη βάση δεδομένων σε κάθε ανάγνωση και ενέργεια.
-          Η καταχώριση εδώ δεν παρακάμπτει τα δικαιώματα της εφαρμογής.</p>
-      </section>
-    {/if}
-    {#if $auth.session.user.role==='super_admin' && $auth.session.user.organizations.some(org=>org.id==='lefteria_fc'||org.id==='lefteria_fc_academy')}
-      <p class="admin-muted" data-testid="website-contact-relocation">
-        Τα μηνύματα από τη δημόσια ιστοσελίδα βρίσκονται στο
-        <a href="/admin/marketing/contact-inbox">Marketing · Μηνύματα ιστοσελίδας</a>.
-      </p>
     {/if}
   </AdminFrame>
 {:else}
@@ -186,36 +158,11 @@
 {/if}
 
 <style>
-  .comms-intro{max-width:860px;margin-bottom:22px}
-  .comms-intro h1{font:800 clamp(32px,4vw,50px)/1 'Fira Sans Extra Condensed',sans-serif;
-    text-transform:uppercase;margin:7px 0 10px}
-  .comms-context{display:flex;align-items:center;justify-content:space-between;gap:20px;
-    padding:19px 22px;margin:0 0 18px;border:1px solid var(--admin-line);background:var(--admin-soft);
-    border-left:4px solid var(--admin-accent-border)}
-  .comms-context div{display:grid;gap:6px}
-  .comms-small,.comms-index{color:var(--admin-accent);letter-spacing:.12em;font-size:11px;font-weight:800}
-  .comms-context strong{font-size:19px}
-  .comms-context p{max-width:450px;margin:0;color:var(--admin-muted);font-size:13px;line-height:1.6}
-  .comms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
-  .comms-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:292px;
-    padding:25px;background:linear-gradient(145deg,var(--admin-soft),var(--admin-surface) 70%);border:1px solid var(--admin-line)}
-  .comms-index,.comms-card h2,.comms-card p{margin:0}
-  .comms-card h2{color:var(--admin-text);font:800 clamp(25px,3vw,33px)/1 'Fira Sans Extra Condensed',sans-serif;
-    text-transform:uppercase}
-  .comms-card>p:not(.comms-index):not(.comms-count):not(.comms-note){
-    color:var(--admin-text);font-size:14px;line-height:1.6}
-  .comms-note{color:var(--admin-muted);font-size:13px;line-height:1.55}
-  .comms-count{font-size:14px;color:var(--admin-muted);line-height:1.6}
-  .comms-count strong{font-size:22px;color:var(--admin-accent)}
-  .comms-link{display:inline-flex;gap:16px;align-items:center;margin-top:auto;padding:12px 16px;
-    border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-text);font-weight:750;text-decoration:none}
-  .comms-link:hover{background:var(--admin-tint);border-color:var(--admin-accent-border)}
-  .comms-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
-  .comms-limited{margin-top:auto;border:1px solid var(--admin-line);padding:10px 12px;
-    color:var(--admin-muted);font-size:12px;font-weight:700}
-  .comms-security{margin-top:18px;padding:23px;background:var(--admin-surface);border:1px solid var(--admin-line)}
-  .comms-security h2{margin:0 0 9px;text-transform:uppercase;font-size:19px}
-  .comms-security p{margin:0;color:var(--admin-muted);line-height:1.7;font-size:14px}
-  @media(max-width:800px){.comms-grid{grid-template-columns:1fr}.comms-context{align-items:flex-start;flex-direction:column}.comms-card{min-height:unset}}
-  @media(prefers-reduced-motion:no-preference){.comms-link{transition:background .15s,border-color .15s}}
+  .comms-intro,.comms-context{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .comms-intro h1,.comms-website,.comms-context h2,.comms-count{margin:0}
+  .comms-announcements{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  .comms-announcements a{justify-self:start;max-width:100%;overflow-wrap:anywhere}
+  .comms-announcements+details{margin-top:12px}
+  details h2{margin:10px 0 4px}
+  details p{margin:0;color:var(--admin-muted);font-size:.9375rem;line-height:1.5}
 </style>

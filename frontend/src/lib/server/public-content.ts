@@ -3,6 +3,8 @@ import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
+import { publishedCurrentSeason } from '../public/current-season';
+import { previewTable } from '../public/team-tables';
 import { isPollList, type ClubPoll } from '../engagement/polls';
 import { validGroupSlug, withAcademyGroupSlugs } from '../public/academy-group-urls';
 import { verifiedPublicSite } from '../public/verified-site';
@@ -144,7 +146,10 @@ async function requestHomepageSections(organization: PublicOrganization): Promis
     return {
       sponsors: publishedHomeSponsors(data, organization),
       reviews: data.reviews ?? [],
-      standings: organization === 'lefteria_fc' ? data.standings.filter(row => row.organization_id === organization) : [],
+      standings: organization === 'lefteria_fc' ? previewTable(
+        data.standings.filter(row => row.organization_id === organization),
+        null, publishedCurrentSeason(data.seasons, organization)?.name
+      )?.rows ?? [] : [],
       productImage: organization === 'lefteria_fc' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
       potm: organization === 'lefteria_fc' ? projectPotm(data) : projectPotm(null),
       available: true

@@ -102,7 +102,17 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
     async function fresh(fan){const receipt=fan.waitForResponse(response=>new URL(response.url()).pathname===mobile+'/advertisements');await fan.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await receipt;}
     async function approve(panel){await panel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση δημοσίευσης',exact:true}).click();}
     try{
-      await setup(context);const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));admin.on('dialog',dialog=>dialog.accept());await admin.clock.setFixedTime(new Date(time));
+      await setup(context);const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));
+      let dismissImageRemoval=false;
+      const imageConfirmations=[];
+      admin.on('dialog',dialog=>{
+        if(dialog.type()==='confirm'&&dialog.message()==='Να αφαιρεθεί η εικόνα από το ιδιωτικό πρόχειρο της διαφήμισης;'){
+          imageConfirmations.push(!dismissImageRemoval);
+          if(dismissImageRemoval)return dialog.dismiss();
+        }
+        return dialog.accept();
+      });
+      await admin.clock.setFixedTime(new Date(time));
       await admin.goto(origin+'/admin/sponsors');const panel=admin.getByTestId('admin-fan-advertisements');await panel.getByRole('button',{name:'＋ Νέα διαφήμιση',exact:true}).click();
       await panel.getByLabel('Εγκεκριμένο περιεχόμενο διαφήμισης').selectOption('sponsor:'+creative.source_id);await panel.getByLabel('Έναρξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T13:00');await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T14:00');await panel.getByLabel('Συχνότητα διαφήμισης').fill('3');await panel.getByLabel('Προτεραιότητα διαφήμισης').fill('70');
       await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();
@@ -143,18 +153,36 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       await advertised.waitFor();await advertised.scrollIntoViewIfNeeded();await advertised.locator('img[src^="blob:"]').waitFor();
       assert.equal(context.pages().length,initialPages);
       assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
-      const oldImage=await advertised.locator('img').getAttribute('src');await panel.getByRole('button',{name:'Αφαίρεση εικόνας προχείρου',exact:true}).click();await panel.getByText('Η εικόνα αφαιρέθηκε από το πρόχειρο. Δημοσίευσε για να αλλάξει και η ενεργή διαφήμιση.',{exact:true}).waitFor();assert.equal(saved.published_has_image,true,'Private image edits do not mutate approved media');
+      const oldImage=await advertised.locator('img').getAttribute('src');
+      const more=panel.locator('[data-record-actions-trigger]');
+      const removeImage=panel.getByRole('button',{name:'Αφαίρεση εικόνας προχείρου',exact:true});
+      const beforeRemoval=state.mutations.length;
+      dismissImageRemoval=true;
+      await more.click();
+      await removeImage.click();
+      await removeImage.waitFor({state:'hidden'});
+      assert.deepEqual(imageConfirmations,[false]);
+      assert.equal(state.mutations.length,beforeRemoval,'A dismissed image removal cannot write');
+      assert.equal(saved.draft_has_image,true);
+      dismissImageRemoval=false;
+      await more.click();
+      await removeImage.click();
+      await panel.getByText('Η εικόνα αφαιρέθηκε από το πρόχειρο. Δημοσίευσε για να αλλάξει και η ενεργή διαφήμιση.',{exact:true}).waitFor();
+      assert.deepEqual(imageConfirmations,[false,true]);
+      assert.equal(state.mutations.length,beforeRemoval+1);
+      assert.equal(saved.published_has_image,true,'Private image edits do not mutate approved media');
       await panel.getByLabel('Συχνότητα διαφήμισης').fill('5');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.every_n,3);
       state.wrongReceipt=true;await approve(panel);await panel.getByRole('alert').filter({hasText:'Η νέα έκδοση δεν επιβεβαιώθηκε.'}).waitFor();assert.equal(await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).count(),0,'A mismatched publication receipt never claims success');
       await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();await fresh(fan);await advertised.waitFor();assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),5);assert.ok(await fan.evaluate(url=>window.__adRevoked.includes(url),oldImage),'Previously loaded creative is revoked on new publication revision');
       state.rows.get(saved.id).revision++;await panel.getByLabel('Προτεραιότητα διαφήμισης').fill('71');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByRole('alert').filter({hasText:'Η διαφήμιση άλλαξε από άλλον διαχειριστή.'}).waitFor();await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();
+      await more.click();
       await panel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση απόσυρσης',exact:true}).click();await panel.getByText('Η διαφήμιση αποσύρθηκε. Οι ανοιχτές ροές ενημερώνονται το αργότερο σε 30 δευτερόλεπτα.',{exact:true}).waitFor();await fresh(fan);await fan.getByTestId('fan-advertisement').waitFor({state:'detached'});assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0,'Withdrawal cannot fall back to an automatic sponsor promotion');
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);await advertised.waitFor();state.sourcesAvailable=false;await fresh(fan);await fan.getByTestId('fan-advertisement').waitFor({state:'detached'});state.sourcesAvailable=true;
       await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T12:01');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();state.now='2026-12-19T10:00:58Z';await fresh(fan);await advertised.waitFor();const beforeExpiry=state.feedReceipts;state.blockReads=Promise.withResolvers();await fan.getByTestId('fan-advertisement').waitFor({state:'detached',timeout:5000});assert.equal(state.feedReceipts,beforeExpiry,'Known end removes a placement without waiting for another successful response');state.blockReads.resolve();state.blockReads=null;
       if(viewport.name==='phone'){
         state.now=time;await fresh(fan);await advertised.waitFor();state.blockReads=Promise.withResolvers();const before=state.feedReads,started=performance.now();
         await fan.waitForFunction(()=>document.querySelectorAll('[data-testid="fan-advertisement"]').length===0,{},{timeout:35000});state.leaseRemovalMs=Math.round(performance.now()-started);assert.ok(state.leaseRemovalMs<=31000,'A stalled renewal cannot retain the previous ad beyond its30s lease');assert.ok(state.feedReads>before,'One background renewal was attempted before the hard lease expired');state.blockReads.resolve();state.blockReads=null;
-        const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
+        const marketing=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});contexts.push(marketing);await setup(marketing,'marketing');const staff=await marketing.newPage();await staff.goto(origin+'/admin/sponsors');const staffPanel=staff.getByTestId('admin-fan-advertisements');await staffPanel.getByRole('button').filter({hasText:creative.title}).first().click();assert.equal(await staffPanel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).count(),0);assert.equal(await staffPanel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true,includeHidden:true}).count(),0);await staffPanel.getByText('Η δημοσίευση και η απόσυρση εγκρίνονται από Manager.',{exact:true}).waitFor();
       }
       // The exact promoted product, not the general shop or ad snapshot price,
       // is the destination. Retain all preceding campaign/lease assertions.

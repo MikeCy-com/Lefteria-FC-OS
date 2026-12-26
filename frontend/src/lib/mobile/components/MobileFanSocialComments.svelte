@@ -22,7 +22,7 @@
     busy=true;error='';try{const comment=await controller.saveFanSocialComment(postId,writeId,draft.trim(),reply?.id??null);if(alive){rows=[comment,...rows.filter(row=>row.id!==comment.id)];draft='';reply=null;lastBody='';onChanged();}}
     catch(cause){if(alive)failed(cause);}finally{if(alive)busy=false;}
   }
-  async function remove(row:FanSocialComment){if(busy)return;busy=true;try{await controller.removeFanSocialComment(postId,row.id);if(alive){rows=rows.filter(item=>item.id!==row.id&&item.parent_id!==row.id);if(reply?.id===row.id)reply=null;onChanged();await load();}}
+  async function remove(row:FanSocialComment){if(busy||!row.own||!window.confirm(row.parent_id?'Να διαγραφεί η απάντησή σου;':'Να διαγραφεί το σχόλιό σου μαζί με τις απαντήσεις του;'))return;busy=true;try{await controller.removeFanSocialComment(postId,row.id);if(alive){rows=rows.filter(item=>item.id!==row.id&&item.parent_id!==row.id);if(reply?.id===row.id)reply=null;onChanged();await load();}}
     catch(cause){if(alive)failed(cause);}finally{if(alive)busy=false;}}
   onMount(()=>{alive=true;dialog?.showModal();void load();return()=>{alive=false;};});
 </script>
@@ -30,8 +30,13 @@
   <header><h2 id="fan-social-comments-title">Η κερκίδα μιλά</h2><button aria-label="Κλείσιμο σχολίων" onclick={onClose}><MobileIcon name="close"/></button></header>
   <div class="comment-list">{#each rows as row(row.id)}<article class:reply={!!row.parent_id}><strong>{row.author_name}</strong><p>{row.body}</p><small>{row.state==='pending'?'Σε έλεγχο · ορατό μόνο σε εσένα':new Date(row.created_at).toLocaleDateString('el-CY',{timeZone:'Asia/Nicosia'})}</small>
     <RecordActions label={'Σχόλιο: '+row.author_name} context={`${$controller.user?.id}:${$controller.user?.role}:${postId}:${row.id}:${row.state}:${row.own}`}>
-      {#snippet primary()}{#if row.own}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>void remove(row)}/>{/if}{/snippet}
-      {#snippet more()}{#if row.state==='approved'&&!row.parent_id}<button type="button" disabled={busy} onclick={()=>reply=row}>Απάντηση</button>{/if}{/snippet}
+      {#snippet primary()}{#if row.own&&(row.state!=='approved'||row.parent_id)}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>void remove(row)}/>{/if}{/snippet}
+      {#snippet more()}
+        {#if row.state==='approved'&&!row.parent_id}
+          <button type="button" disabled={busy} onclick={()=>reply=row}>Απάντηση</button>
+          {#if row.own}<button type="button" data-danger disabled={busy} onclick={()=>void remove(row)}>Διαγραφή σχολίου</button>{/if}
+        {/if}
+      {/snippet}
     </RecordActions></article>{/each}
     {#if loading}<p role="status">Φόρτωση σχολίων…</p>{:else if !rows.length&&!error}<p>Άνοιξε τη συζήτηση με το πρώτο σχόλιο.</p>{/if}
     {#if next!==null}<button disabled={loading} onclick={()=>next!==null&&void load(next)}>Περισσότερα σχόλια</button>{/if}

@@ -16,8 +16,11 @@
 
 <svelte:head><title>Διαχείριση | Λευτεριά FC</title></svelte:head>
 {#if $controller.status === 'authenticated' && $controller.session}
-  <AdminWorkspace session={$controller.session} busy={$controller.busy} onLogout={() => void controller.logout()}
-    onRefresh={() => void controller.bootstrap()} />
+  {@const user = $controller.session.user}
+  {#key JSON.stringify([user.id,user.role,user.organizations.map(org=>org.id).sort(),[...user.permissions].sort()])}
+    <AdminWorkspace session={$controller.session} busy={$controller.busy} onLogout={() => void controller.logout()}
+      onRefresh={() => void controller.bootstrap()} />
+  {/key}
 {:else}
   <AdminSessionStatus unavailable={$controller.status === 'unavailable'} busy={$controller.busy} error={$controller.error}
     onRetry={() => void controller.bootstrap()} onLogout={() => void controller.logout()} />

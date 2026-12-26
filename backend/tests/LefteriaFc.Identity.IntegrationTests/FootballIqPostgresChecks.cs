@@ -100,7 +100,7 @@ internal static partial class FootballIqPostgresChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE approved_by={owner}");
             var session=await Query($"SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS \"Value\" FROM identity.training_mobile_sessions WHERE identity_id={identity} AND revoked_at IS NULL");
             var actor=new MobileSession(session.GetProperty("sid").GetGuid(),identity,phone,MobileRole.Player,
-                session.GetProperty("expires").GetDateTimeOffset()){TrainingGeneration=session.GetProperty("generation").GetInt64()};
+                session.GetProperty("expires").GetDateTimeOffset().ToUniversalTime()){TrainingGeneration=session.GetProperty("generation").GetInt64()};
             var issued=await Game(start);
             var same=await Game(start);
             Check.Equal(issued.GetProperty("run_id").GetGuid(),same.GetProperty("run_id").GetGuid(),"HTTP start retry changed run.");

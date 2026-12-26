@@ -18,6 +18,13 @@
   function hidden():boolean{return document.visibilityState==='hidden';}
   function clear(){epoch++;practice=null;article=null;preview=null;acknowledged=null;ackError=false;readingNotice=false;busy=false;notice=false;}
   let hideButton=$state<HTMLButtonElement>(),showButton=$state<HTMLButtonElement>();
+  let readingTitle=$state<HTMLHeadingElement>(),openButton=$state<HTMLButtonElement>();
+  async function closeReading(){
+    article=null;readingNotice=false;
+    const id=epoch;
+    await tick();
+    if(alive&&id===epoch&&!hidden()&&currentScope()&&session?.isCurrent())openButton?.focus();
+  }
   const currentScope=()=>scopeCurrent(assignmentId,unitVersionId);
   async function dismiss(){
     const snapshot=practice;
@@ -74,6 +81,11 @@
           readingNotice=true;return;
         }
         article=material;
+        if(read){
+          await tick();
+          if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
+          if(document.activeElement===document.body)readingTitle?.focus();
+        }
         await loadAcknowledgment(data,material.revision_id,id,capability);
       }
     }catch{if(alive&&id===epoch&&!hidden()&&currentScope()&&capability.isCurrent()){notice=open||reveal;readingNotice=read||!!previousArticle;}}
@@ -121,6 +133,7 @@
       <button bind:this={showButton} type="button" class="quiet" aria-disabled={busy}
         data-testid="football-iq-recommendation-show" onclick={()=>void check(false,false,true)}>Εμφάνιση πρότασης</button>
     {:else if practice}
+      <div class="practice">
       <p class="kicker">FOOTBALL IQ · ΠΡΟΣΩΠΙΚΗ ΕΞΑΣΚΗΣΗ</p>
       <h3>{practice.focus==='passing_decisions'?'Δοκίμασε διαφορετικές επιλογές πάσας':'Εξασκήσου στην αποφυγή ανακοπών'}</h3>
       <p>{practice.focus==='passing_decisions'?'Σήκωσε το βλέμμα, δες τις ελεύθερες γραμμές πάσας και επίλεξε πότε θα πασάρεις.':'Δες πώς κινούνται οι αντίπαλοι και αναζήτησε χώρο πριν την πάσα.'}</p>
@@ -128,10 +141,11 @@
       <button type="button" disabled={busy} data-testid="football-iq-recommended-start" onclick={()=>void check(true)}>Άνοιγμα προτεινόμενης άσκησης</button>
       <button bind:this={hideButton} type="button" class="quiet" data-testid="football-iq-recommendation-hide"
         onclick={()=>void dismiss()}>Απόκρυψη για τώρα</button>
+      </div>
       {#if article}
         <article class="reading" data-testid="football-iq-material">
           <p class="kicker">ΠΡΟΑΙΡΕΤΙΚΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
-          <h3>{article.title}</h3>
+          <h3 bind:this={readingTitle} tabindex="-1">{article.title}</h3>
           <p class="article-body">{article.body}</p>
           {#if acknowledged===true}
             <p role="status" data-testid="football-iq-material-acknowledged">✓ Καταχωρίστηκε η ανάγνωσή σου</p>
@@ -140,17 +154,17 @@
             <p class="note">Η επιβεβαίωση είναι προαιρετική και δεν επηρεάζει τη βαθμολογία σου.</p>
           {/if}
           <button type="button" disabled={busy} data-testid="football-iq-material-refresh" onclick={()=>void check(false,true)}>Έλεγχος διαθεσιμότητας</button>
-          <button type="button" disabled={busy} onclick={()=>{article=null;readingNotice=false;}}>Κλείσιμο ανάγνωσης</button>
+          <button type="button" disabled={busy} onclick={()=>void closeReading()}>Κλείσιμο ανάγνωσης</button>
         </article>
       {:else if preview}
         <div class="reading" data-testid="football-iq-material-available">
           <p class="kicker" role="status" data-testid="football-iq-material-notice">ΔΙΑΘΕΣΙΜΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
           <h3>{preview.title}</h3>
           {#if acknowledged!==null}<p data-testid="football-iq-material-reading-state">{acknowledged?'✓ Επιβεβαιωμένη ανάγνωση':'Προς ανάγνωση'}</p>{/if}
-          <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
+          <button bind:this={openButton} type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
         </div>
       {:else}
-        <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Έλεγχος σχετικού υλικού</button>
+        <button bind:this={openButton} type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Έλεγχος σχετικού υλικού</button>
       {/if}
     {/if}
     {#if ackError}<p role="status" data-testid="football-iq-material-ack-error">Δεν επιβεβαιώθηκε η καταχώριση. Έλεγξε ξανά το υλικό.</p>{/if}
@@ -161,10 +175,26 @@
   </section>
 {/if}
 <style>
-  .recommendation{padding:14px;border:1px solid var(--lf-accent);border-radius:12px;margin:12px 0;min-width:0;background:var(--lf-accent-wash)}
-  .kicker{color:var(--lf-accent);font-size:11px;font-weight:700;letter-spacing:.08em}h3{margin:8px 0;font-size:18px}
-  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.note{font-size:12px;color:#c5c5c5}
-  button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer}
-  .reading{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
-  button:disabled{opacity:.5;cursor:default}
+  .recommendation{padding:14px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);margin:12px 0;min-width:0;background:var(--lf-bg);overflow-wrap:anywhere;display:grid;gap:12px}
+  .practice,.reading{min-width:0}
+  .kicker{color:var(--lf-accent);font:700 13px/1.3 var(--lf-heading);letter-spacing:.05em;margin:0}
+  h3{margin:8px 0;font:700 21px/1.2 var(--lf-heading)}
+  p{font-size:15px;line-height:1.45;margin:8px 0}
+  .note{font-size:14px;color:var(--lf-muted)}
+  .reading{border-left:2px solid var(--lf-brand-edge);padding:12px;background:var(--lf-surface)}
+  .article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;max-width:65ch}
+  h3,button{scroll-margin-block:96px}
+  button{font:700 16px/1.2 var(--lf-heading);min-height:44px;min-width:44px;max-width:100%;padding:8px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  button:hover{border-color:var(--lf-accent)}
+  button:disabled{opacity:.55;cursor:default}
+  h3:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  button{margin-top:6px;padding:10px 12px}
+  button+button{margin-inline-end:4px}
+  [data-testid=football-iq-recommended-start],[data-testid=football-iq-material-acknowledge]{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
+  button.quiet{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+  [aria-disabled=true]{opacity:.55}
+  [data-testid=football-iq-material-acknowledged]{color:var(--lf-accent)}
+  .recommendation > [role=status]{grid-column:1/-1}
+  @media(max-width:767px){button{width:100%}}
 </style>

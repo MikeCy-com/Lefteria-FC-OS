@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {onMount} from 'svelte';
   import MatchPitchMapping from './MatchPitchMapping.svelte';
   import MatchEventOverview from './MatchEventOverview.svelte';
@@ -113,7 +114,9 @@
   function edit(patch:Partial<Pick<AnalysisEvent,'note'|'quality'|'favorite'|'marks'>>){
     if(!selected)return;events=events.map(row=>row.id===selectedId?{...row,...patch}:row);
   }
-  function remove(){if(!selected)return;const id=selected.id;pausePlayback();events=events.filter(row=>row.id!==id);
+  function remove(){
+    if(!selected||!window.confirm('Να διαγραφεί η φάση μαζί με τις σημειώσεις και τα σχέδιά της; Η διαγραφή δεν αναιρείται.'))return;
+    const id=selected.id;pausePlayback();events=events.filter(row=>row.id!==id);
     const next={...pitchDrafts};delete next[id];pitchDrafts=next;clearOrientation(id);
     const ranges={...clipRanges};delete ranges[id];clipRanges=ranges;playlistIds=playlistIds.filter(value=>value!==id);
     const tracks={...timedTracks};delete tracks[id];timedTracks=tracks;clearTimedDraft();
@@ -295,9 +298,10 @@
     </div>
     {#if duration!==null}
       <label>Χρόνος βίντεο <input type="range" aria-label="Χρόνος βίντεο" min="0" max={duration} step="1" value={time} oninput={e=>seek(Number(e.currentTarget.value))}/></label>
-      <fieldset><legend>Σήμανση φάσεων · 1–8</legend>
+      <fieldset><legend>Σήμανση φάσεων · 1–8
+        <ContextHint label="Συντομεύσεις σήμανσης φάσεων" text="Τα πλήκτρα 1–8 λειτουργούν όταν είναι επιλεγμένο ένα κουμπί σήμανσης. Οι χρόνοι αναφέρονται στο αρχείο, όχι στο επίσημο χρονόμετρο αγώνα."/>
+      </legend>
         <div class="tags">{#each eventKinds as item,i}<button type="button" disabled={events.length>=maximumEvents} onclick={()=>tag(item)} onkeydown={keys}><small>{i+1}</small> {eventLabels[item]}</button>{/each}</div>
-        <p class="hint">Τα πλήκτρα 1–8 λειτουργούν όταν είναι επιλεγμένο ένα κουμπί σήμανσης. Οι χρόνοι αναφέρονται στο αρχείο, όχι στο επίσημο χρονόμετρο αγώνα.</p>
       </fieldset>
       <div class="tools">
         <label>Φάση <select aria-label="Φάση" bind:value={kindFilter}><option value="all">Όλες</option>{#each eventKinds as item}<option value={item}>{eventLabels[item]}</option>{/each}</select></label>
@@ -321,8 +325,10 @@
         {#if overviewOpen}<MatchEventOverview events={visible} drafts={pitchDrafts} orientations={pitchOrientations} onJump={jump}/>{/if}
       {/if}
       <section class="presentation" aria-label="Λίστα παρουσίασης" data-testid="analysis-playlist">
-        <h3>Λίστα παρουσίασης · {playlist.length}</h3>
-        <p class="hint">Επίλεξε και ταξινόμησε φάσεις για παρουσίαση στο ίδιο βίντεο. Δεν εξάγονται αρχεία.</p>
+        <div class="analysis-heading">
+          <h3>Λίστα παρουσίασης · {playlist.length}</h3>
+          <ContextHint label="Λίστα παρουσίασης" text="Επίλεξε και ταξινόμησε φάσεις για παρουσίαση στο ίδιο βίντεο. Δεν εξάγονται αρχεία."/>
+        </div>
         {#if playlist.length}
           <div class="tools">
             <button type="button" disabled={playlistIndex<=0} onclick={()=>stepPlaylist(-1)}>Προηγούμενο απόσπασμα</button>
@@ -343,7 +349,7 @@
           <h3>{eventLabels[selected.kind]} · {clockText(selected.timeMs)}</h3>
           <div class="tools"><button type="button" onclick={()=>jump(selected!.id)}>Πάγωμα φάσης</button><button type="button" disabled={!selectedClip} onclick={()=>void playClip()}>{clipRanges[selected.id]?'Προβολή αποσπάσματος':'Προβολή ±5″'}</button>
             <button type="button" aria-pressed={playlistIds.includes(selected.id)} onclick={()=>togglePlaylist(selected!.id)}>{playlistIds.includes(selected.id)?'Αφαίρεση από παρουσίαση':'Προσθήκη στην παρουσίαση'}</button>
-            <button type="button" aria-pressed={selected.favorite} onclick={()=>edit({favorite:!selected?.favorite})}>★ Αγαπημένη</button><button type="button" onclick={remove}>Διαγραφή</button></div>
+            <button type="button" aria-pressed={selected.favorite} onclick={()=>edit({favorite:!selected?.favorite})}>★ Αγαπημένη</button><button type="button" data-danger onclick={remove}>Διαγραφή</button></div>
           <label>Σημείωση (χωρίς προσωπικά στοιχεία)<textarea maxlength="300" rows="2" value={selected.note} oninput={e=>edit({note:e.currentTarget.value})}></textarea></label>
           <label>Χαρακτηρισμός <select aria-label="Χαρακτηρισμός" value={selected.quality} onchange={e=>edit({quality:e.currentTarget.value as Quality})}><option value="neutral">Ουδέτερο</option><option value="positive">Θετικό</option><option value="review">Για συζήτηση</option></select></label>
           {#if selectedClip}
@@ -415,6 +421,8 @@
   {#if playbackError}<p role="alert">{playbackError}</p>{/if}
 </section>
 <style>
+  button[data-danger]{color:var(--admin-error-ink,#ffb7b2);background:var(--admin-error-fill,#331e1e)}
+  .analysis-heading{display:flex;align-items:center;gap:6px;min-width:0}
   .analysis-studio{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid #8e793d;border-radius:12px;background:var(--lf-surface,var(--admin-soft,#171d21));color:var(--lf-text,var(--admin-text,#fff))}
   header,.tools{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:space-between}h2,h3,p{margin:0}.eyebrow,.hint,.notice{font-size:.8rem;line-height:1.55}.eyebrow{font-weight:800;letter-spacing:.08em;color:var(--lf-accent,var(--admin-gold,#f6c231))}
   label{display:grid;gap:5px;min-width:0;font-size:.85rem}.confirm{display:flex;align-items:center;gap:8px}.confirm input{width:20px;min-height:20px}

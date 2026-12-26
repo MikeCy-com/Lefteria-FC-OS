@@ -44,7 +44,7 @@ function configFromStaticFixture(enabled = []) {
     WebAdmin__Enabled: enabled.includes('WebAdmin__Enabled') ? 'true' : 'false' } };
   const web = { environment: {} };
   let target;
-  for (const line of override.split('\n')) {
+  for (const line of override.split(/\r?\n/)) {
     if (line === '  web:') target = web;
     else if (line === '  api:') target = api;
     else if (/^\s*(#.*|services:|environment:)?$/.test(line)) continue;

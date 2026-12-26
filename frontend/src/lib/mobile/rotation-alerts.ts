@@ -25,12 +25,20 @@ export async function subscribeRotation(match:string,publicKey:string,
   // A shared phone may switch accounts. A fresh endpoint prevents the previous
   // identity from receiving wakes on this registration after a new opt-in.
   const old=await reg.pushManager.getSubscription();
+  if(!alive())return false;
   if(old&&!await old.unsubscribe())return false;
   if(!alive())return false;
   const device=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  // A new session may already own the endpoint when a prompt or request returns.
+  if(!alive())return false;
+  let saved:boolean;
   try{
-    if(alive()&&await persist(device.endpoint)&&alive())return true;
-    await device.unsubscribe();
-    return false;
-  }catch(error){await device.unsubscribe().catch(()=>false);throw error;}
+    saved=await persist(device.endpoint);
+  }catch(error){
+    if(alive())await device.unsubscribe().catch(()=>false);
+    throw error;
+  }
+  if(!alive())return false;
+  if(!saved)await device.unsubscribe();
+  return saved;
 }

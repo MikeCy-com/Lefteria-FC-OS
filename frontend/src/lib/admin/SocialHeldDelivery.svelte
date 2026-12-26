@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../public/RecordActions.svelte';
  import {getContext,onDestroy} from 'svelte';
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
  type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -72,7 +73,13 @@
    {#if canApprove&&!archived&&chosen===revision&&ledger?.plan_revision===chosen&&!ledger.attempted&&ledger.approval_status==='unapproved'&&ledger.jobs.length>0&&ledger.jobs.every(j=>j.current&&j.state==='held')}
     <button type="button" class="admin-primary" disabled={loading} onclick={()=>void request('approve',chosen)}>Έγκριση περιεχομένου</button>
    {/if}
-   {#if canWrite&&ledger?.plan_revision===chosen&&!ledger.attempted&&ledger.jobs.some(j=>j.state==='held')}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>void request('cancel',chosen)}>Ακύρωση αναμονής</button>{/if}
+   {#if canWrite&&ledger?.plan_revision===chosen&&!ledger.attempted&&ledger.jobs.some(j=>j.state==='held')}
+    <RecordActions label={'Ενέργειες αποστολής · έκδοση '+chosen} context={JSON.stringify([$auth.session?.user.id,owner,planId,revision,chosen,canWrite,archived])}>
+     {#snippet more()}
+      <button type="button" data-danger disabled={loading} onclick={()=>void request('cancel',chosen)}>Ακύρωση αναμονής</button>
+     {/snippet}
+    </RecordActions>
+   {/if}
   </div>
   {#if loading}<p role="status">Φόρτωση…</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}

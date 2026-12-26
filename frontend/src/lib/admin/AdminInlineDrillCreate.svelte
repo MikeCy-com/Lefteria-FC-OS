@@ -23,7 +23,8 @@
     const request=new AbortController();controller=request;busy=true;onBusy(true);error='';notice='';
     const current=()=>!disposed&&!request.signal.aborted&&role===owner;
     try{
-      const response=await fetch('/api/admin/academy/drills/'+(approve&&previous?encodeURIComponent(previous.id):owner==='coach'?'proposals':''),{
+      const suffix=approve&&previous?'/'+encodeURIComponent(previous.id):owner==='coach'?'/proposals':'';
+      const response=await fetch('/api/admin/academy/drills'+suffix,{
         method:approve?'PUT':'POST',credentials:'same-origin',cache:'no-store',signal:request.signal,
         headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify(approve&&previous?{action:'approve',expected_version:previous.version,title:null,category:null,age_band:null,duration_minutes:null,objective:null,instructions:null}:owner==='admin'?{action:'create',expected_version:0,...body,coaching_content_json:structured}:{...body,coaching_content_json:structured})
