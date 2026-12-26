@@ -72,7 +72,21 @@ public sealed record WebsitePageContent(
          value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) &&
         Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out var uri) &&
         (!uri.IsAbsoluteUri || uri.Scheme == Uri.UriSchemeHttps) &&
-        (!image || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase));
+        (!image || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) &&
+        ManagedMediaUrlAllowed(value,image);
+
+    // Keep ordinary URLs compatible, but reserve the managed asset namespace
+    // for exact relative image references, rather than absolute or encoded links.
+    private static bool ManagedMediaUrlAllowed(string value,bool image)
+    {
+        if (!Uri.TryCreate(new Uri("https://lefteriafc.cy"),value,out var resolved)) return false;
+        var path=Uri.UnescapeDataString(resolved.AbsolutePath);
+        if (!path.Equals("/api/media",StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("/api/media/",StringComparison.OrdinalIgnoreCase)) return true;
+        return image && Regex.IsMatch(value,
+            "^/api/media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(original|large|medium|small)$",
+            RegexOptions.CultureInvariant);
+    }
     public void Validate()
     {
         if (Title is not {Length: > 0 and <= 180} || string.IsNullOrWhiteSpace(Title) ||
@@ -284,9 +298,18 @@ public static class WebsitePageEndpoints
                 requirePublisher && role is not ("super_admin" or "manager"))
                 throw new WebAdminException(403, "website_page_forbidden", "This website page is outside your publishing permissions.");
         }
-        var value = await work(db, tx, actor, session);
-        await tx.CommitAsync(ct);
-        return value;
+        try
+        {
+            var value = await work(db, tx, actor, session);
+            await tx.CommitAsync(ct);
+            return value;
+        }
+        catch(PostgresException error) when(error.SqlState=="23514" &&
+            error.ConstraintName=="ck_website_page_media_reference")
+        {
+            throw new WebAdminException(422,"website_page_media_reference_invalid",
+                "Η εικόνα δεν ανήκει σε αυτή τη σελίδα ή δεν είναι διαθέσιμη. Επιλέξτε ξανά εικόνα.");
+        }
     }
 
     private static async Task Audit(NpgsqlConnection db, NpgsqlTransaction tx,

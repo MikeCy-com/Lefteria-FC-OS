@@ -95,6 +95,45 @@ public sealed class WebsitePageMediaAccess : Migration
         $public_read$;
         REVOKE ALL ON FUNCTION media.read_public_asset(uuid,text) FROM PUBLIC;
 
+        -- Validate managed references before either snapshot can be committed.
+        CREATE FUNCTION media.validate_website_page_references()
+        RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $validate$
+        DECLARE snapshot jsonb; block jsonb; ref text; parts text[];
+        BEGIN
+          FOREACH snapshot IN ARRAY ARRAY[NEW.draft_json,NEW.published_json] LOOP
+            IF snapshot IS NULL THEN CONTINUE; END IF;
+            FOR block IN SELECT value FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(snapshot->'blocks')='array'
+                   THEN snapshot->'blocks' ELSE '[]'::jsonb END)
+            LOOP
+              ref:=block->>'url';
+              IF ref IS NULL OR ref !~* '^(/|https://[^/]+/)api/media([/?#]|$)' THEN CONTINUE; END IF;
+              parts:=regexp_match(ref,
+                '^/api/media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/(original|large|medium|small)$');
+              IF parts IS NULL OR block->>'type' IS DISTINCT FROM 'image' THEN
+                RAISE EXCEPTION 'media_website_page_reference_invalid'
+                  USING ERRCODE='23514',CONSTRAINT='ck_website_page_media_reference';
+              END IF;
+              PERFORM 1 FROM media.assets a
+                JOIN media.asset_objects o ON o.asset_id=a.id AND o.variant=parts[2]
+                WHERE a.id=parts[1]::uuid AND a.organization_id=NEW.organization_id
+                  AND a.owner_kind='website_page' AND a.owner_id=NEW.slug
+                  AND ((a.lifecycle='ready' AND a.visibility='draft')
+                    OR (a.lifecycle='published' AND a.visibility='public'))
+                FOR SHARE OF a,o;
+              IF NOT FOUND THEN
+                RAISE EXCEPTION 'media_website_page_reference_invalid'
+                  USING ERRCODE='23514',CONSTRAINT='ck_website_page_media_reference';
+              END IF;
+            END LOOP;
+          END LOOP;
+          RETURN NEW;
+        END $validate$;
+        REVOKE ALL ON FUNCTION media.validate_website_page_references() FROM PUBLIC;
+        CREATE TRIGGER website_page_media_validate
+          BEFORE INSERT OR UPDATE OF draft_json,published_json ON public_content.website_pages
+          FOR EACH ROW EXECUTE FUNCTION media.validate_website_page_references();
+
         CREATE FUNCTION media.sync_website_page_assets()
         RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $sync$
         BEGIN
@@ -140,6 +179,8 @@ public sealed class WebsitePageMediaAccess : Migration
           THEN RAISE EXCEPTION 'Preserve website-page media assets and lifecycle using audited forward recovery.'; END IF;
         END $guard$;
         DROP TRIGGER website_page_media_sync ON public_content.website_pages;
+        DROP TRIGGER website_page_media_validate ON public_content.website_pages;
+        DROP FUNCTION media.validate_website_page_references();
         DROP FUNCTION media.sync_website_page_assets();
         DROP FUNCTION media.read_public_asset(uuid,text);
         DROP FUNCTION media.read_admin_website_page_asset(text,uuid,text);
