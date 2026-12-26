@@ -42,5 +42,6 @@ export type PublicHomeData = PublicPageData & {
   homeProductImage: string | null;
   homePotm: PublicHomePotm;
   birthdays: HomeBirthday[];
+  birthdaysAvailable: boolean;
   homeFootballAvailable: boolean;
 };
