@@ -178,18 +178,24 @@ type HomepageBirthdaysResult = {
 async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   try {
     const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store' });
-    const valid = result.response.ok && Array.isArray(result.data) &&
-      result.data.every(row => typeof row.name === 'string' && row.name.trim().length > 0 &&
-        typeof row.day === 'number' && Number.isInteger(row.day) && row.day >= 1 && row.day <= 31 &&
-        typeof row.month === 'number' && Number.isInteger(row.month) && row.month >= 1 && row.month <= 12 &&
-        typeof row.today === 'boolean');
-    if (!valid) return { birthdays: [], available: false };
-    return {
-      birthdays: result.data.map(row => ({
-        name: row.name.trim(), day: row.day, month: row.month, today: row.today
-      })),
-      available: true
-    };
+    const rows = result.data;
+    if (!result.response.ok || !Array.isArray(rows)) return { birthdays: [], available: false };
+
+    const birthdays: PublicHomeData['birthdays'] = [];
+    for (const row of rows) {
+      const day = typeof row.day === 'number' ? row.day :
+        typeof row.day === 'string' && /^[0-9]{1,2}$/.test(row.day) ? Number(row.day) : NaN;
+      const month = typeof row.month === 'number' ? row.month :
+        typeof row.month === 'string' && /^[0-9]{1,2}$/.test(row.month) ? Number(row.month) : NaN;
+      if (typeof row.name !== 'string' || !row.name.trim() ||
+          !Number.isInteger(day) || day < 1 || day > 31 ||
+          !Number.isInteger(month) || month < 1 || month > 12 ||
+          typeof row.today !== 'boolean') {
+        return { birthdays: [], available: false };
+      }
+      birthdays.push({ name: row.name.trim(), day, month, today: row.today });
+    }
+    return { birthdays, available: true };
   } catch {
     return { birthdays: [], available: false };
   }
