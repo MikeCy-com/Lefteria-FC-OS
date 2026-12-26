@@ -286,10 +286,10 @@ jobs:
             media_before="$(media_snapshot)"
             [[ -n "$media_before" ]]
             for digest_line in 1 2 3; do
-              digest="$(printf '%s\\n' "$media_before" | sed -n "${digest_line}p")"
+              digest="$(printf '%s\n' "$media_before" | sed -n "${digest_line}p")"
               [[ "$digest" =~ ^[0-9a-f]{32}$ ]]
             done
-            [[ "$(printf '%s\\n' "$media_before" | sed -n '4p')" == "t" ]]
+            [[ "$(printf '%s\n' "$media_before" | sed -n '4p')" == "t" ]]
             if dotnet ef database update "$media_previous" "${ef[@]}" > "$RUNNER_TEMP/media-downgrade.log" 2>&1; then
               echo 'ERROR: populated media downgrade unexpectedly succeeded'
               exit 1
