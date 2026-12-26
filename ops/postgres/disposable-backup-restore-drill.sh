@@ -22,6 +22,14 @@ die() { printf '%s\n' "Refusing disposable restore drill: $*" >&2; exit 1; }
   die 'unexpected test database owner'
 [ "${POSTGRES_PASSWORD:-}" != '' ] ||
   die 'missing dedicated test database credentials'
+[ "${DATABASE_APP_USER:-}" = 'lefteria_identity_tests_app' ] ||
+  die 'unexpected mobile runtime role'
+[ "${DATABASE_ADMIN_AUTH_USER:-}" = 'lefteria_admin_auth_tests' ] ||
+  die 'unexpected admin-auth role'
+[ "${DATABASE_APP_PASSWORD:-}" != '' ] ||
+  die 'missing mobile runtime role credential'
+[ "${DATABASE_ADMIN_AUTH_PASSWORD:-}" != '' ] ||
+  die 'missing admin-auth role credential'
 [ "${PGHOST:-127.0.0.1}" = '127.0.0.1' ] ||
   die 'only local loopback PostgreSQL is allowed'
 [ "${PGPORT:-54329}" = "$port" ] ||
@@ -32,6 +40,13 @@ psql_source() {
 }
 psql_restore() {
   psql -X -A -t -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U "$owner" -d "$restore_db" "$@"
+}
+psql_restore_as() {
+  role="$1"
+  password="$2"
+  shift 2
+  PGPASSWORD="$password" psql -X -A -t -q -v ON_ERROR_STOP=1 \
+    -h 127.0.0.1 -p "$port" -U "$role" -d "$restore_db" "$@"
 }
 [ "$(psql_source -c 'SHOW listen_addresses')" = '127.0.0.1' ] ||
   die 'database is not explicitly loopback-bound'
@@ -213,5 +228,20 @@ JOIN media.organization_usage u ON u.organization_id=a.organization_id WHERE m.i
 [ "$(psql_restore -c "$verify_media_sql")" = 'true' ] || die 'restored media bytes, ownership or quota mismatch'
 printf '%s\n' 'PASS: PostgreSQL-native JPEG and transparent PNG payloads, hashes, metadata and usage survived independent restore.'
 
+# The custom archive intentionally omits owner/ACL entries. Reapply the same
+# reviewed least-privilege scripts used by the source database, then execute
+# the real checks while connected as each restored runtime role. This proves
+# schema/table/column/function denials survive the restore procedure instead
+# of merely comparing RLS policy counts.
+psql_restore -v app_role="$DATABASE_APP_USER" \
+  -f /opt/lefteria-postgres/identity-app-grants.sql >/dev/null
+psql_restore -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+  -f /opt/lefteria-postgres/web-admin-auth-grants.sql >/dev/null
+psql_restore_as "$DATABASE_APP_USER" "$DATABASE_APP_PASSWORD" \
+  -f /opt/lefteria-postgres/identity-app-permissions-check.sql >/dev/null
+psql_restore_as "$DATABASE_ADMIN_AUTH_USER" "$DATABASE_ADMIN_AUTH_PASSWORD" \
+  -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" \
+  -f /opt/lefteria-postgres/web-admin-auth-permissions-check.sql >/dev/null
+printf '%s\n' 'PASS: restored mobile and admin-auth roles retain reviewed least-privilege grants and media registry denials.'
 printf '%s\n' 'PASS: isolated PostgreSQL custom backup, separate database restore, schema, migration, RLS/policy counts and synthetic data checks.'
 printf '%s\n' 'No production access, no off-host archive, no go-live approval.'

@@ -53,6 +53,13 @@ test('actual restore is independent, format-checked and cleans its test archive'
   assert.match(script,/pg_dump/);
   assert.match(script,/--format=custom/);
   assert.match(script,/--no-owner --no-acl/);
+  assert.match(script,/identity-app-grants\\.sql/);
+  assert.match(script,/web-admin-auth-grants\\.sql/);
+  assert.match(script,/identity-app-permissions-check\\.sql/);
+  assert.match(script,/web-admin-auth-permissions-check\\.sql/);
+  assert.match(script,/psql_restore_as \"\\$DATABASE_APP_USER\" \"\\$DATABASE_APP_PASSWORD\"/);
+  assert.match(script,/psql_restore_as \"\\$DATABASE_ADMIN_AUTH_USER\" \"\\$DATABASE_ADMIN_AUTH_PASSWORD\"/);
+  assert.match(script,/restored mobile and admin-auth roles retain reviewed least-privilege grants/);
   assert.match(script,/pg_restore --list/);
   assert.match(script,/pg_restore --exit-on-error/);
   assert.match(script,/createdb/);
