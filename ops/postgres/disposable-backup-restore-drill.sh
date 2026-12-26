@@ -193,6 +193,12 @@ marker_created=0
 createdb -h 127.0.0.1 -p "$port" -U "$owner"   --template=template0 --encoding=UTF8 "$restore_db"
 restore_created=1
 pg_restore --exit-on-error --no-owner -h 127.0.0.1   -p "$port" -U "$owner" -d "$restore_db" "$archive"
+# Database-level ACLs are not part of pg_dump. Rebuild the same restricted
+# connection-only grants used by the source database; schema/object ACLs and
+# default privileges are preserved in the archive above.
+psql_restore -c "REVOKE CREATE, TEMPORARY ON DATABASE \"$restore_db\" FROM PUBLIC;" >/dev/null
+psql_restore -c "REVOKE ALL PRIVILEGES ON DATABASE \"$restore_db\" FROM \"$DATABASE_APP_USER\", \"$DATABASE_ADMIN_AUTH_USER\";" >/dev/null
+psql_restore -c "GRANT CONNECT ON DATABASE \"$restore_db\" TO \"$DATABASE_APP_USER\", \"$DATABASE_ADMIN_AUTH_USER\";" >/dev/null
 
 restored_manifest=$(psql_restore -c "$manifest_sql")
 [ "$restored_manifest" = "$source_manifest" ] ||
