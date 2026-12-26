@@ -552,7 +552,7 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
 test('managed website images use exact reviewed preview paths and cookie-only draft reads',()=>{
   const read=new RegExp(reviewedWebsiteMedia(contract));
   const id='12345678-1234-1234-1234-123456789abc';
-  assert.equal(read.source,websiteMediaExpression);
+  assert.equal(reviewedWebsiteMedia(contract),websiteMediaExpression);
   for(const variant of ['original','large','medium','small'])assert.ok(read.test('/api/media/'+id+'/'+variant));
   for(const path of ['/api/media/'+id+'/private','/api/media/'+id+'/large/extra',
     '/api/media/not-a-uuid/large','/api/media/'+id+'/large/','/api/admin/media/'+id+'/large'])

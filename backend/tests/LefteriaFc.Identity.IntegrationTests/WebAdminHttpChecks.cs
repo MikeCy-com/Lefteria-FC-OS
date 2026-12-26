@@ -119,6 +119,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Official fan Reels use scoped draft and publication permissions", OfficialReelAdministrationHttpAsync),
         ("Website news CMS private GET serves published owner-scoped content and honors fresh role revocation", WebsiteNewsAdminHttpAsync),
         ("Website news drafts stay private and honor fresh version, owner, role and public-content boundaries", WebsiteNewsDraftWorkspaceHttpAsync),
+        ("Website image uploads remain private until publication and honor withdrawal and revocation", WebsiteMediaLifecycleHttpAsync),
         ("POS private catalog GET uses locked current shop grants, rejects table access and is read-only", AdminPosCatalogHttpAsync),
         ("Dashboard can list assigned POS sites and read their sales through the restricted admin connection", AdminPosInboxHttpAsync),
         ("POS categories POST/PUT atomically audit and honor owner, versions, origin and revocation", AdminPosCategoryWritesAsync),
