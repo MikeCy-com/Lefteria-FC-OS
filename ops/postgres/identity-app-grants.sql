@@ -16,7 +16,8 @@ BEGIN;
 SELECT set_config('lefteria.runtime_role', :'app_role', true)
 \gset
 REVOKE ALL ON SCHEMA media FROM PUBLIC, :"app_role";
-REVOKE ALL ON TABLE media.assets, media.asset_objects FROM PUBLIC, :"app_role";
+REVOKE ALL ON ALL TABLES IN SCHEMA media FROM PUBLIC, :"app_role";
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA media FROM PUBLIC, :"app_role";
 
 DO $guard$
 DECLARE

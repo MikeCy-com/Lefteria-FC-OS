@@ -271,6 +271,9 @@ jobs:
           for fixture in academy-adult-learner-release-operator-proof.sql academy-youth-cutoff-operator-checks.sql academy-continuation-preparation-operator-checks.sql academy-paired-cutoff-operator-checks.sql; do
             docker exec identity-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "/opt/lefteria-postgres/$1"' sh "$fixture"
           done
+      - name: Verify PostgreSQL native media bytes, transaction and scope boundaries
+        run: |
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/media-registry-storage-checks.sql
       - name: Verify disposable PostgreSQL backup and isolated restore
         env:
           LEFTERIA_RESTORE_DRILL_DISPOSABLE_ONLY: "1"

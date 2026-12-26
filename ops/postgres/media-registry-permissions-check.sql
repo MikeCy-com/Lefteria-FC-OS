@@ -8,6 +8,7 @@ DECLARE
   media_schema oid;
   assets_table oid;
   objects_table oid;
+  usage_table oid;
 BEGIN
   SELECT n.oid INTO media_schema FROM pg_namespace n WHERE n.nspname='media';
   IF media_schema IS NOT NULL THEN
@@ -15,12 +16,15 @@ BEGIN
       WHERE c.relnamespace=media_schema AND c.relname='assets';
     SELECT c.oid INTO objects_table FROM pg_class c
       WHERE c.relnamespace=media_schema AND c.relname='asset_objects';
+    SELECT c.oid INTO usage_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='organization_usage';
   END IF;
-  IF media_schema IS NULL OR assets_table IS NULL OR objects_table IS NULL THEN
+  IF media_schema IS NULL OR assets_table IS NULL OR objects_table IS NULL OR usage_table IS NULL THEN
     RAISE EXCEPTION 'media_registry_schema_missing';
   END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=assets_table)
-    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=objects_table) THEN
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=objects_table)
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=usage_table) THEN
     RAISE EXCEPTION 'media_registry_row_security_missing';
   END IF;
   IF has_schema_privilege(mobile_name,media_schema,'USAGE,CREATE')
@@ -32,7 +36,11 @@ BEGIN
     OR has_any_column_privilege(mobile_name,assets_table,'SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(admin_name,assets_table,'SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(mobile_name,objects_table,'SELECT,INSERT,UPDATE,REFERENCES')
-    OR has_any_column_privilege(admin_name,objects_table,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+    OR has_any_column_privilege(admin_name,objects_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(mobile_name,usage_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(admin_name,usage_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(mobile_name,usage_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(admin_name,usage_table,'SELECT,INSERT,UPDATE,REFERENCES') THEN
     RAISE EXCEPTION 'media_registry_runtime_direct_access';
   END IF;
   IF EXISTS (
