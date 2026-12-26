@@ -85,10 +85,12 @@ internal static class TestRunner
         try
         {
             AcademyMvpBoundaryChecks.Run();
+            MediaImageSanitizerChecks.Run();
             RegistrationPdfChecks.Run();
             await TrainingDraftGenerationChecks.RunAsync();
             await AdminAssistantProviderChecks.RunAsync();
             Console.WriteLine("PASS isolated School and simulator draft inspection, validation and provider fixtures.");
+            Console.WriteLine("PASS bounded media image sanitization, responsive variants, transparency and EXIF normalization.");
             Console.WriteLine("PASS Academy MVP-only core/optional endpoint boundary.");
         }
         catch (Exception error)
