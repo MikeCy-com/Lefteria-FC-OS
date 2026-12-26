@@ -1278,13 +1278,11 @@ try {
         };
       });
       if (!typography.italicLoaded) failures.push(route.path + ' ' + viewport.name + ': real Greek italic font did not load');
-      // Lefteria-FC source public skin uses Fira Sans body and condensed Fira
-      // display: keep 16px reading baseline and 38px/58px catalog headings.
-      // A former live-screenshot snapshot used Manrope; the source-repository
-      // CSS is now the explicit migration reference.
+      // Measure native page headings independently of published CMS settings.
+      // The public reading baseline remains 16px.
       const publicFont = await page.evaluate(() => {
         const root = document.querySelector('.public-site');
-        const headline = document.querySelector('[data-testid="academy-groups-hero"] h1, .catalog-heading h1');
+        const headline = root?.matches('[data-global-design="true"]') ? null : root?.querySelector('.public-main h1');
         return root ? {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
@@ -1297,8 +1295,9 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          if(publicFont.headlineSize < 32 || publicFont.headlineSize > 76)
-            failures.push(route.path+' '+viewport.name+': catalog heading outside the display type range '+publicFont.headlineSize+'px');
+          const expected = Math.min(40, Math.max(28, 20 + .015 * viewport.width));
+          if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
+            failures.push(route.path+' '+viewport.name+': native page heading '+publicFont.headlineSize+'px, expected '+expected+'px');
         }
       }
       // Public footer navigation is contextual: Academy pages cannot inherit
@@ -1331,7 +1330,7 @@ try {
       }));
       // Typography audit: source screenshots exposed oversized display type.
       // Check actual computed CSS, not just tokens, at every viewport including
-      // phone and 4K. Body text and the fixed Academy groups baseline stay intact.
+      // phone and 4K. Preserve the route-specific selector checks.
       const displayType = await page.evaluate(kind => {
         const selectors = {
           home:'.club-hero-copy h1',
@@ -1356,7 +1355,7 @@ try {
           'team-schedule':viewport.width<=767?40:68,
           'app-login':viewport.width<=720?35:57
         };
-        const cap=caps[route.name];
+        const cap=publicFont?.headlineSize!=null ? 40 : caps[route.name];
         if(displayType.px===null || !Number.isFinite(displayType.px) || displayType.px>cap)
           failures.push(route.path+' '+viewport.name+': display typography '+JSON.stringify(displayType)+' exceeds '+cap+'px');
       }

@@ -260,7 +260,7 @@
 }
 .admin-app .admin-signin-heading { display:flex;align-items:center;gap:12px; }
 .admin-app .admin-signin-icon { display:flex;color:var(--admin-gold); }
-.admin-app .admin-signin-heading h1 { margin:0;font-size:clamp(1.625rem,3vw,2.25rem);line-height:1.15; }
+.admin-app .admin-signin-heading h1 { margin:0; }
 .admin-app .admin-signin form { gap:8px; }
 .admin-app .admin-signin form label:not(:first-child) { margin-block-start:6px; }
 .admin-app .admin-password-field { display:flex;gap:6px; }
@@ -277,7 +277,7 @@
 }
 .admin-app .admin-access-footer a { display:inline-flex;align-items:center;gap:6px;min-height:36px;color:inherit; }
 .admin-app .admin-session-panel { display:grid;gap:13px;margin-block-start:10px; }
-.admin-app .admin-session-panel h1 { margin:0;font-size:2rem; }
+.admin-app .admin-session-panel h1 { margin:0; }
 .admin-app .admin-session-panel :is(p,.admin-session-check) { margin:0; }
 
 @media (max-width: 1023px) {

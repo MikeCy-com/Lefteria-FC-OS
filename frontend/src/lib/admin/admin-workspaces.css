@@ -1,5 +1,5 @@
-/* Keep task headings compact across roles, including routes with local
-   display fonts. Login and CMS previews have their own scale. */
+/* Use one page title scale from sign-in through the standalone terminal. */
+.admin-app .admin-signin h1,
 .admin-app .admin-workspace .admin-content h1,
 .admin-app .terminal-header h1 {
   font-size: clamp(1.5rem, 1.375rem + .5vw, 1.75rem);
@@ -15,6 +15,21 @@
   font-size: clamp(1.1875rem, 1.125rem + .25vw, 1.375rem);
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+/* Preserve the print layout and published typography inside editors.
+   Scope the scale to headings so labels, totals and controls stay independent. */
+@media screen {
+  .admin-app :is(.admin-workspace, .terminal-shell, .admin-signin)
+    :is(h2, h3):not(.cms-rendered-page *, .cms-preview-heading *, .sponsorship-preview *, [contenteditable] *) {
+    font: 700 var(--club-section-size)/var(--club-heading-line) var(--admin-display);
+    letter-spacing: normal;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    &:is(h3) { font-size: var(--club-subheading-size); }
+  }
 }
 
 .admin-app .admin-page-heading {
