@@ -123,7 +123,7 @@
   <section class="admin-record-workspace">
     <header class="admin-workspace-intro">
       <h1>{$auth.session.user.role==='coach'?'Αναφορές αθλητών':'Αξιολογήσεις αθλητών'}</h1>
-      {#if $auth.session.user.role!=='coach'}<p class="admin-muted">Προβολή καταχωρισμένων αξιολογήσεων. Μόνο ανάγνωση.</p>{/if}
+      {#if $auth.session.user.role!=='coach'}<p class="admin-muted">Μόνο ανάγνωση.</p>{/if}
     </header>
     {#if $auth.session.user.role==='coach' && hasAdminPermission($auth.session.user.permissions,'messages:write_assigned')}
       {#key $auth.session.user.id}<CoachFamilyReports user={$auth.session.user}/>{/key}

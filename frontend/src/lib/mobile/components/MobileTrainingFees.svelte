@@ -220,8 +220,7 @@
 
 <section class="parent-fees app-destination" aria-label="Οικονομικά Ακαδημίας" data-testid="parent-training-fees">
   <header class="app-workspace-heading">
-    <h1>Οικονομικά</h1>
-    <p>Οφειλές, ιστορικό πληρωμών διδάκτρων και παραστατικά.</p>
+    <h1>Δίδακτρα Ακαδημίας</h1>
   </header>
   {#if status==='loading'}
     <p class="fee-notice" role="status">Έλεγχος οφειλών και επαληθευμένης κηδεμονίας…</p>

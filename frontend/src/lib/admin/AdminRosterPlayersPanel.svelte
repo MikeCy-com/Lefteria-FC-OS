@@ -389,9 +389,7 @@
   {#if !focusedPlayer360 && requestedPlayerId===null}
   <div class="admin-player-heading">
     <div>
-      <p class="admin-eyebrow">ΕΞΟΥΣΙΟΔΟΤΗΜΕΝΟ ΡΟΣΤΕΡ · ΜΟΝΟ ΔΙΑΧΕΙΡΙΣΤΕΣ</p>
       <h2 id="admin-private-player-heading">Παίκτες & αναθέσεις τμημάτων</h2>
-      <p class="admin-muted">Προβολή ενεργών παικτών για επαλήθευση ανάθεσης. Επιλέξτε παίκτη και αναθέστε τον σε επαληθευμένη ομάδα. Κάθε αλλαγή ελέγχεται και καταγράφεται.</p>
     </div>
     <button type="button" class="admin-secondary" onclick={()=>refresh++} disabled={loading}>
       Ανανέωση παικτών
@@ -407,8 +405,7 @@
         Εύρεση αθλητή για ανάθεση</button>
     </div>
     {#if rosterMode==='assign'}
-      <p class="admin-muted">Η εύρεση χρησιμοποιεί τον εξουσιοδοτημένο κατάλογο του οργανισμού
-        για να προσθέσετε αθλητή στο τμήμα. Η ανάθεση ελέγχεται από το API.</p>
+      <p class="admin-muted">Επιλέξτε αθλητή από τον κατάλογο του οργανισμού για προσθήκη στο τμήμα.</p>
     {/if}
   {/if}
   <form class="admin-player-filters" role="search" aria-label="Αναζήτηση αθλητών" onsubmit={event=>{event.preventDefault();applySearch();}}>
@@ -431,7 +428,11 @@
       <button type="submit" class="admin-primary" disabled={saving||editing!==null}>Αναζήτηση</button>
       {#if searchActive}<button type="button" class="admin-secondary" disabled={saving||editing!==null} onclick={clearSearch}>Καθαρισμός</button>{/if}
     </div>
-    <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
+    <details class="admin-page-help">
+      <summary>Πώς λειτουργεί η αναζήτηση;</summary>
+      <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
+      {#if allowAssignments}<p class="admin-muted">Επιλέξτε παίκτη για ανάθεση σε τμήμα. Κάθε αλλαγή ελέγχεται και καταγράφεται.</p>{/if}
+    </details>
   </form>
   {/if}
   {#if loading}
@@ -705,11 +706,12 @@
   .admin-player-directory{margin:16px 0;border-radius:11px}
   .admin-player-directory.admin-player-directory-focused{padding:0;border:0;border-radius:0;background:transparent}
   .admin-player-directory h2{font-size:clamp(18px,1.7vw,23px)}
-  .admin-player-filters{margin-top:16px;padding:13px;border:1px solid var(--admin-line);
+  .admin-player-filters{margin-top:10px;padding:12px;border:1px solid var(--admin-line);
     border-radius:9px;background:var(--admin-surface);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .admin-player-filters label{display:grid;gap:7px;margin:0;color:var(--admin-muted);font-size:12px}
   .admin-player-filters input{min-height:42px;border-radius:6px}
-  .admin-player-filters p{grid-column:1/-1;font-size:11px;margin:0;line-height:1.5}
+  .admin-player-filters details{grid-column:1/-1;margin:0}
+  .admin-player-filters p{font-size:.875rem;margin:0;line-height:1.5}
   @media(max-width:670px){.admin-player-filters{grid-template-columns:1fr}}
   .admin-player-filter-count{margin-left:auto}
   .admin-player-columns{display:grid;grid-template-columns:1fr 1.5fr;gap:15px;
@@ -762,7 +764,6 @@
   .admin-player-finance-link:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
   .admin-player-heading{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .admin-player-heading h2{margin:0 0 7px}
-  .admin-player-heading .admin-muted{margin:0;max-width:80ch}
   .admin-player-total{display:flex;align-items:baseline;gap:10px;padding:14px 0}
   .admin-player-total strong{font-family:'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent);font-size:29px}
   .admin-player-total span{color:var(--admin-muted);font-size:12px}

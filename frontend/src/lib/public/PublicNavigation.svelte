@@ -268,8 +268,8 @@
   .club-menu-category { margin: 0 0 8px; font: 700 19px/1.2 var(--club-font-display); }
   .club-rail-children .section-banner {
     margin: 0;
-    min-height: clamp(90px,18vh,162px);
-    padding: 18px 20px;
+    min-height: clamp(76px,11vh,104px);
+    padding: 12px 16px;
     align-items: end;
     background: linear-gradient(90deg, var(--lf-color-bg), transparent 130%),
       linear-gradient(0deg, var(--lf-color-bg), transparent 100%),
@@ -298,5 +298,18 @@
   .primary-action .section-symbol { color:inherit; }
   .public-submenu .section-link.primary-action:is(:hover,:focus-visible) {
     background:var(--lf-color-text); color:var(--lf-color-bg);
+  }
+  @media(max-width:767px) {
+    .public-menu-dialog .club-menu-body .public-menu-account {
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+      margin-top:12px;padding:12px 0;
+    }
+    .public-menu-dialog .stadium-menu-account-label {grid-column:1/-1;margin:0}
+    .public-menu-dialog .public-menu-account a {
+      display:flex;align-items:center;justify-content:center;min-height:44px;
+      margin:0;padding:8px;text-align:center;line-height:1.2;overflow-wrap:anywhere;
+    }
+    .public-menu-dialog .public-menu-row {min-height:44px;padding-block:8px}
+    .public-menu-dialog .public-submenu a.section-link {min-height:44px;padding-block:8px}
   }
 </style>

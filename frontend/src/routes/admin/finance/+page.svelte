@@ -246,14 +246,12 @@
 {#if $auth.status === 'authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="finance" busy={$auth.busy} onLogout={() => void auth.logout()}>
     <div class="admin-workspace-intro" data-testid="payabl-admin-sandbox">
-      <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ · ΟΙΚΟΝΟΜΙΚΑ</p>
       <h1>Οικονομικά & λογιστήριο</h1>
       {#if $auth.session.user.role==='super_admin'||$auth.session.user.role==='accountant'}
         <a class="admin-secondary" href="/admin/settings/pos-vat"
           data-testid="finance-vat-settings-link">Ρυθμίσεις ΦΠΑ προϊόντων <span aria-hidden="true">→</span></a>
       {/if}
-      <p class="admin-muted">Ξεχωριστά οικονομικά Πρώτης Ομάδας και Ακαδημίας. Τα ιστορικά
-        στοιχεία προέρχονται από επαληθευμένα μητρώα, ενώ το Payabl παραμένει sandbox.</p>
+      <p class="admin-muted">Στοιχεία ανά οργανισμό · Payabl μόνο σε δοκιμαστικό περιβάλλον.</p>
     </div>
     {#if organizations.length}
       <section class="finance-context">
@@ -301,10 +299,7 @@
         <section class="admin-panel" data-testid="finance-scoped-access">
           {#if $auth.session.user.role === 'accountant'}
             <h2>Πρόσβαση λογιστή</h2>
-            <p>Η συνολική αναφορά είναι διαθέσιμη μόνο για τους οργανισμούς που σας έχουν ανατεθεί.
-              Η χειροκίνητη καταχώριση τιμολογίων προμηθευτών είναι διαθέσιμη παραπάνω.
-              Οι αιτήσεις χειροκίνητης εξόφλησης υποβάλλονται για ανεξάρτητο έλεγχο παραπάνω.
-              Η πραγματική τραπεζική συμφωνία, η έκδοση εισπράξεων και η διπλογραφία παραμένουν υπό ανάπτυξη.</p>
+            <p>Βλέπετε μόνο τους οργανισμούς που σας έχουν ανατεθεί. Καταχωρίστε τιμολόγια προμηθευτών και υποβάλετε εξοφλήσεις για ανεξάρτητο έλεγχο. Η τραπεζική συμφωνία, η έκδοση εισπράξεων και η διπλογραφία παραμένουν υπό ανάπτυξη.</p>
           {:else}
             <h2>Οικονομικά ανατεθειμένων τοποθεσιών</h2>
             <p>Οι διαχειριστές πόλης ή τοποθεσίας δεν έχουν πρόσβαση στα συνολικά
@@ -402,7 +397,7 @@
   #academy-fees,#finance-overview,#finance-supplier-bills,#finance-supplier-payments,#finance-provider{scroll-margin-top:96px}
   .admin-workspace-intro{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
   .admin-workspace-intro :is(h1,p){margin:0}
-  .admin-workspace-intro a{grid-column:2;grid-row:1/3}
+  .admin-workspace-intro a{grid-column:2;grid-row:1}
   .admin-workspace-intro .admin-muted{grid-column:1/-1;font-size:.875rem}
   .finance-context{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
   .finance-context .finance-organization-tabs{margin:0;padding:0;border:0;background:none}

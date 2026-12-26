@@ -50,12 +50,12 @@
     {#if activeTab === 'home'}
       <MobileFanClubFeed guest headingId="guest-feed-heading" preview={clubHome}/>
     {:else if activeTab === 'more'}
-      <header class="app-workspace-heading">
-        <h1>Ενότητες συλλόγου</h1>
-        <a class="sign-in" href="/app/login" data-testid="guest-sign-in"><MobileIcon name="user" size={18}/>Σύνδεση</a>
-      </header>
+      <h1 class="shell-title">Ενότητες συλλόγου</h1>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
-        <h2 id="guest-public-heading">Χωρίς σύνδεση</h2>
+        <div class="guest-heading">
+          <h2 id="guest-public-heading">Χωρίς σύνδεση</h2>
+          <a class="sign-in" href="/app/login" data-testid="guest-sign-in"><MobileIcon name="user" size={18}/>Σύνδεση</a>
+        </div>
         <ul class="guest-links">
           {#each GUEST_PUBLIC_LINKS.filter(link => !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
             <li><a href={link.href} data-testid={'guest-public-'+link.tab}>
@@ -68,7 +68,7 @@
       <div class="guest-side">
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
           <h2 id="guest-member-heading">Με σύνδεση</h2>
-          <p>Επίλεξε ενότητα και συνδέσου με τον αντίστοιχο ρόλο.</p>
+          <p>Συνδέσου με τον αντίστοιχο ρόλο.</p>
           <ul class="guest-links">
             {#each restrictedTabs as tab (tab)}
               <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>
@@ -92,8 +92,9 @@
 </MobileShell>
 
 <style>
+  .guest-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .guest-heading h2 { margin:0; }
   .guest-content,.guest-side{display:grid;min-width:0;gap:16px}
-  .guest-content .app-workspace-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
   .sign-in{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:var(--lf-accent);color:var(--lf-on-accent);padding:8px 14px;text-decoration:none;font-weight:700}
   .guest-content h2{font-size:clamp(20px,2vw,24px)}
   .guest-member p{margin:0 0 12px;font-size:14px}
@@ -111,11 +112,15 @@
     .guest-content:has(.guest-public){grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
   }
   @media(max-width:639px){
-    .guest-content .app-workspace-heading h1{font-size:20px}
     .sign-in{padding-inline:10px}
     .guest-public .guest-links{grid-template-columns:repeat(2,minmax(0,1fr))}
     .guest-public .guest-links a{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:10px;font-size:14px;align-content:space-between}
     .guest-public .guest-links span{grid-row:2;grid-column:1/-1}
     .guest-links a{font-size:14px}
+  }
+  @media(min-width:380px) and (max-width:729px){
+    .guest-public .guest-links{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .guest-public .guest-links a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:8px 4px;min-height:90px;text-align:center;text-wrap:balance;font:600 15px/1.25 var(--lf-heading)}
+    .guest-public .guest-links a :global(svg:last-child){display:none}
   }
 </style>

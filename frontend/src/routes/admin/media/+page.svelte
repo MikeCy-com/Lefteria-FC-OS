@@ -23,8 +23,7 @@
   <AdminFrame user={$auth.session.user} active="media" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="media-admin" data-testid="admin-media-library">
       <header class="media-head admin-workspace-intro">
-        <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΠΟΛΥΜΕΣΑ</p>
-        <h1>Βιβλιοθήκη εικόνων</h1>
+        <h1 class="admin-repeat-title">Βιβλιοθήκη εικόνων</h1>
         <p class="admin-muted">Αντιγράψτε τον σύνδεσμο δημοσιευμένης εικόνας για τον σχεδιαστή ιστοσελίδας.</p>
       </header>
       {#if permitted.length&&organization}

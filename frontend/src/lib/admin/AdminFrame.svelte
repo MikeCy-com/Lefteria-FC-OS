@@ -207,7 +207,7 @@
 <svelte:window onkeydown={navigationKey} onpointerdown={dismissProfile} onfocusin={dismissProfile}
 />
 
-<div class="admin-workspace" data-admin-workspace={active}>
+<div class="admin-workspace" data-admin-workspace={active} data-admin-location={currentDestination?.link.id}>
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
   <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
     <img src="/mobile/club-logo.png" alt="" width="36" height="42" />

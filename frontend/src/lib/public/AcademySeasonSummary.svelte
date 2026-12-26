@@ -92,7 +92,12 @@
   .score { white-space:nowrap; }
   .recent-results time { text-align:right; }
   @media (max-width:650px) {
-    .record-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .record-filters {margin:12px 0;gap:8px}
+    .record-filters button {flex:auto;padding-inline:8px}
+    .record-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--lf-layout-card-gap,8px);padding:0;border:none}
+    .record-metrics div {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border)}
+    .record-metrics dt {line-height:1.2;overflow-wrap:anywhere}
+    .record-metrics dd {margin:0;font-size:1.4rem}
     .recent-results li > :is(a,div) { grid-template-columns:4.4rem minmax(0,1fr) auto; gap:3px 8px; }
     .recent-results time { grid-column:2 / -1; text-align:left; font-size:.85em; }
   }

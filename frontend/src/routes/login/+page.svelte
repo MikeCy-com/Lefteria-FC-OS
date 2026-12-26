@@ -143,5 +143,10 @@
   @media (max-width: 720px) {
     .club-access { grid-template-columns: minmax(0, 1fr); }
     .club-access-photo { min-height:clamp(8rem,36vw,13rem); }
+    .club-access .club-access-panel {padding:16px}
+    .club-access-crest {width:52px;height:52px}
+    .club-access-panel h1 {margin-block:8px}
+    .club-access-action {min-height:48px;margin-block:16px 8px;padding:10px 14px}
+    .club-access-panel .academy-link {margin-top:8px;padding-top:4px}
   }
 </style>

@@ -199,7 +199,7 @@
 
 <section class="chat-layout member-chat app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
   <header class="chat-heading" class:inside-thread={threadOpen}>
-    <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>{initialChannel==='players'?'Το κανάλι των παικτών της ομάδας':'Συζητήσεις με την ομάδα'}</p></div>
+    <div class="heading-copy"><h1 id="group-chat-title">{initialChannel==='players'?'Συζητήσεις παικτών':'Συζητήσεις ομάδας'}</h1></div>
     {#if onPrivate&&canStartPrivateChat(role)}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
   </header>
   <div class="channel-context">
@@ -334,7 +334,6 @@
     .desktop-chat-hint { display:none; }
   }
   .heading-copy{flex:1;min-width:0}
-  .heading-copy p{margin:2px 0 0;color:var(--lf-muted);font-size:12px}
   .chat-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .thread header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   .outline{border:1px solid var(--lf-brand-edge);border-radius:8px;background:transparent;color:var(--lf-gold-light);min-height:44px;padding:7px 12px;cursor:pointer}

@@ -88,7 +88,7 @@
     <section class="moderation" data-testid="admin-fan-network">
       <header class="admin-workspace-intro">
         <p class="admin-eyebrow">ΠΡΩΤΗ ΟΜΑΔΑ · ΕΛΕΓΧΟΣ ΠΡΟΦΙΛ</p>
-        <h1>Κερκίδα φιλάθλων</h1>
+        <h1 class="admin-repeat-title">Κερκίδα φιλάθλων</h1>
       </header>
       {#if !permitted}<p>Απαιτείται πρόσβαση Super Admin στην πρώτη ομάδα.</p>
       {:else}

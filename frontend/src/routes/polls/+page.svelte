@@ -18,7 +18,7 @@
       <div>
         <p class="public-eyebrow">{academy ? 'Ακαδημία Λευτεριάς FC' : 'Λευτεριά FC'}</p>
         <h1>Δημοσκοπήσεις</h1>
-        <p>Δείτε τα αποτελέσματα των δημοσκοπήσεων του συλλόγου. Οι επαληθευμένοι λογαριασμοί ψηφίζουν στην εφαρμογή.</p>
+        <p>Οι επαληθευμένοι λογαριασμοί ψηφίζουν στην εφαρμογή.</p>
       </div>
       <a class="public-button" href="/app">Ψήφος στην εφαρμογή ↗</a>
     </header>
@@ -57,8 +57,8 @@
 </PublicShell>
 
 <style>
-  .poll-page {display:grid;gap:var(--lf-layout-section-gap,28px);max-width:var(--club-page-width);margin-inline:auto;padding:var(--club-gutter) var(--club-page-padding)}
-  .poll-page-heading {display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:24px;border-bottom:1px solid var(--lf-color-border)}
+  .poll-page {display:grid;gap:var(--lf-layout-section-gap,16px);max-width:var(--club-page-width);margin-inline:auto;padding:var(--club-gutter) var(--club-page-padding)}
+  .poll-page-heading {display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--lf-color-border)}
   .poll-page-heading p {max-width:64ch}
   .poll-scopes {display:flex;gap:6px;flex-wrap:wrap}
   .poll-scopes a,.poll-retry {

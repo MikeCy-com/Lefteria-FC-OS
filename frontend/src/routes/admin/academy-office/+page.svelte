@@ -319,7 +319,7 @@
 {#if $auth.status === 'authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="academy-office" busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if access}
-      <header class="registration-heading"><h1>Εγγραφές Ακαδημίας</h1></header>
+      <header class="registration-heading"><h1 class="admin-repeat-title">Εγγραφές Ακαδημίας</h1></header>
       <AdminCrmWorkspaceNav user={$auth.session.user} active="registrations"/>
       {#if $auth.session.user.role !== 'super_admin'}
         <p class="admin-muted registration-scope">Βλέπεις μόνο τις αιτήσεις που καταχώρισες. Οι νέες δημόσιες αιτήσεις είναι διαθέσιμες μόνο στον Super Admin.</p>

@@ -112,7 +112,7 @@
 .admin-app :where(.admin-content tbody td) { padding:10px 12px; border-block-end:1px solid var(--admin-line); }
 .admin-app :where(.admin-content tbody tr:is(:hover,:focus-within)) { background:var(--admin-soft); }
 
-.admin-app .admin-workspace-intro { padding-block-end:14px;margin-block-end:16px;border-block-end:1px solid var(--admin-line); }
+.admin-app .admin-workspace-intro { padding-block-end:10px;margin-block-end:12px;border-block-end:1px solid var(--admin-line); }
 .admin-app :is(.admin-workspace-intro,.admin-page-heading,.admin-dashboard-top) h1::before {
   content:'';
   display:inline-block;
@@ -201,13 +201,19 @@
 }
 .admin-app .admin-stat-tile:focus-visible { outline:2px solid var(--admin-accent); outline-offset:2px; }
 @media (max-width:640px) {
+  .admin-app { --admin-gutter:clamp(12px,4vw,16px); }
+  .admin-app .admin-content { padding-block-start:14px; }
+  .admin-app .admin-content :where(input:not([type=checkbox],[type=radio]),select,textarea) { font-size:1rem; }
   .admin-app .admin-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .admin-app .admin-stat-grid > :last-child:nth-child(odd) { grid-column:1/-1; }
   .admin-app .admin-stat-tile { padding:10px; font-size:.9375rem; }
   .admin-app .admin-stat-value { gap:7px; flex-wrap:wrap; }
 }
 @media (max-width:350px) {
-  .admin-app .admin-stat-grid { grid-template-columns:minmax(0,1fr); }
+  .admin-app .admin-stat-tile { padding:9px; font-size:.875rem; }
+  .admin-app .admin-stat-value { gap:6px; }
+  .admin-app .admin-stat-icon { width:27px; height:27px; }
+  .admin-app .admin-stat-value strong { font-size:1.35rem; }
 }
 .admin-app .admin-club-metrics-grid[aria-busy='true'] strong {
   min-width:3ch; border-radius:var(--admin-radius); background:var(--admin-elevated); color:transparent;

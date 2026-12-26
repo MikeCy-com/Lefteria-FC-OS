@@ -401,6 +401,27 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
+      const createPost = directory.getByTestId('mobile-create-post');
+      assert.equal(await createPost.count(), Number(role === 'player'), 'Only players have a contextual post action in the directory');
+      if (role === 'player') {
+        const [field, button] = await Promise.all([search.boundingBox(), createPost.boundingBox()]);
+        assert.ok(field && button && button.width >= 44 && button.height >= 44);
+        assert.ok(Math.abs((field.y + field.height / 2) - (button.y + button.height / 2)) < 2,
+          'Player posting shares the directory toolbar without an extra row');
+        const writes = () => state.requests.filter(request => request.method !== 'GET').length;
+        const before = writes();
+        await createPost.press('Enter');
+        const info = page.getByRole('heading', { name: 'Δημιουργία ανάρτησης', exact: true });
+        await info.waitFor();
+        assert.ok(await info.evaluate(node => document.activeElement === node));
+        await page.keyboard.press('Tab');
+        const back = page.getByRole('button', { name: 'Πίσω', exact: true });
+        assert.ok(await back.evaluate(node => document.activeElement === node));
+        await page.keyboard.press('Enter');
+        await assertRenderedDestination(page, role, 'more');
+        assert.ok(await createPost.evaluate(node => document.activeElement === node));
+        assert.equal(writes(), before, 'Opening and leaving the post action must not submit data');
+      }
       const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
       const displayed = await directory.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
       assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');

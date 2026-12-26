@@ -728,7 +728,7 @@ try {
           try{
             await page.goto(origin+'/app?tab=financials');
             const finance=page.getByTestId('parent-training-fees');
-            await finance.getByRole('heading',{name:'Οικονομικά',exact:true}).waitFor();
+            await finance.getByRole('heading',{name:'Δίδακτρα Ακαδημίας',exact:true}).waitFor();
             assert.equal(await page.getByTestId('bottom-tab-financials').locator('.nav-label').innerText(),'Οικονομικά');
             const filter=finance.getByTestId('parent-finance-child-filter');
             await filter.locator('option[value="'+childC.id+'"]').waitFor({state:'attached'});

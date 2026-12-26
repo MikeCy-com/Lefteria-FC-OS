@@ -447,7 +447,10 @@
       {#if owner==='lefteria_fc_academy'}
         <div class="pos-config-block">
           <h3>1. Σύνδεση με υπάρχουσα τοποθεσία Ακαδημίας</h3>
-          <p class="admin-muted">Οι πόλεις και τα σημεία δημιουργούνται στην Ακαδημία. Εδώ συνδέεται το POS, χωρίς δεύτερο ανεξάρτητο μητρώο.</p>
+          <details class="admin-page-help">
+            <summary>Δεν βρίσκω την τοποθεσία μου</summary>
+            <p>Δημιουργήστε πρώτα την πόλη και την τοποθεσία στην Ακαδημία. Έπειτα συνδέστε εδώ το POS με την ίδια τοποθεσία.</p>
+          </details>
           {#if setup.academy_locations.some(l=>!l.pos_location_id)}
             <label>Τοποθεσία
               <select bind:value={academyLocationId}>

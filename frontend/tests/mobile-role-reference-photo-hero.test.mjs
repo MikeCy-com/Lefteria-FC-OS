@@ -75,6 +75,20 @@ test('management alerts precede quick actions and the schedule while preserving 
   }
 });
 
+test('phone shortcuts retain one actionable route per task even when monthly totals are unavailable',()=>{
+  const coach={role:'coach',hasBottomNavigation:true,calendar:{...calendar,role:'coach',organization_id:null,players:[],selected_player_id:null}};
+  for(const body of [home(coach),home({...coach,calendar:null,calendarStatus:'error'})]){
+    assert.equal(body.match(/data-testid="coach-home-training-filter"/g)?.length,1);
+    assert.match(body,/member-home-shortcuts[\s\S]*coach-home-training-filter[\s\S]*coach-home-reports/);
+    assert.doesNotMatch(body,/data-testid="coach-roster-shortcut"|management-home-matches/);
+  }
+  const management=home({role:'management',organizationId:organization,hasBottomNavigation:true,
+    calendar:{...calendar,role:'management',players:[],selected_player_id:null}});
+  assert.equal(management.match(/data-testid="management-home-matches"/g)?.length,1);
+  assert.match(management,/class="shortcuts\b[^"]*"[\s\S]*href="\/app\?tab=matches"[^>]*data-testid="management-home-matches"/);
+  assert.doesNotMatch(management,/data-testid="coach-home-training-filter"/);
+});
+
 test('a compact management home shows the organization select whenever a choice or recovery is needed',async()=>{
   const {default:Switcher}=await import('../src/lib/mobile/components/OrganizationSwitcher.svelte');
   const orgs=[{id:'lefteria_fc',name:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',name:'Ακαδημία'}];

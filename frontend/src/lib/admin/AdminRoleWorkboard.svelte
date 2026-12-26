@@ -118,6 +118,27 @@
     .admin-workboard-header h2 { font-size:1rem; }
     .task-help,.assignments { font-size:.8125rem; }
   }
+  /* Shortcuts stay compact. Descriptions keep the existing full-width rows. */
+  @media (min-width:376px) and (max-width:600px) {
+    .admin-workboard-actions:not(.expanded):is(:has(li:nth-child(6)),:has(li:nth-child(3):last-child)) {
+      grid-template-columns:repeat(3,minmax(0,1fr));
+    }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3):last-child) li:last-child { grid-column:auto; }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) .admin-workboard-action {
+      grid-template-columns:minmax(0,1fr);
+      place-items:center;
+      align-content:center;
+      gap:6px;
+      min-height:92px;
+      text-align:center;
+      padding:8px 6px;
+    }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) strong {
+      font:600 .9375rem/1.2 var(--admin-display);
+      text-wrap:balance;
+    }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) .action-arrow {display:none}
+  }
   @media (prefers-reduced-motion:no-preference) {
     .admin-workboard-action, .action-arrow { transition:background-color .16s ease, border-color .16s ease, transform .16s ease; }
   }

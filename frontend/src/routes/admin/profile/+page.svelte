@@ -253,9 +253,7 @@
   <AdminFrame {user} active="profile" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="admin-my-profile" data-testid="admin-my-profile" use:accountNavigation>
       <header class="admin-profile-page-header admin-page-heading">
-        <div><p class="admin-eyebrow">ΠΡΟΣΩΠΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΣ</p>
-          <h1>Το προφίλ μου</h1>
-        </div>
+        <h1>Το προφίλ μου</h1>
         <button class="admin-secondary" type="button" disabled={$auth.busy}
           onclick={()=>void auth.bootstrap()}>Ανανέωση στοιχείων</button>
       </header>

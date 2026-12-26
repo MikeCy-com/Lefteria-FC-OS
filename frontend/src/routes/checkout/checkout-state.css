@@ -5,12 +5,11 @@
   --order-line: var(--lf-color-border, #3e3e3e);
   --order-muted: var(--lf-color-muted, #c8c8c8);
   display: grid;
-  gap: clamp(18px, 3vw, 30px);
+  gap: clamp(10px, 2vw, 20px);
   width: min(100%, 1020px);
-  min-height: min(60vh, 530px);
   align-content: center;
   margin-inline: auto;
-  padding: clamp(28px, 6vw, 80px) clamp(16px, 4vw, 50px);
+  padding: clamp(16px, 4vw, 48px) var(--club-page-padding,16px);
   color: var(--order-text);
 }
 .order-state-heading { display:grid;gap:8px;padding-block:4px; }
@@ -32,6 +31,6 @@
 .order-state-actions a:hover { border-color: var(--order-accent); }
 .order-state-actions .order-state-primary { border-color: var(--order-accent); background: var(--order-accent); color: var(--order-ink); }
 @media(max-width:800px) {
-  .order-state-card { grid-template-columns:minmax(0,1fr); }
+  .order-state-card { grid-template-columns:minmax(0,1fr);gap:10px; }
   .order-state-actions { grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)); }
 }

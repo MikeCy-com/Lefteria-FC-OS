@@ -99,7 +99,7 @@
         disabled={!available} onclick={()=>void load(f.id,0)}>{f.label}</button>
     {/each}
   </div>
-  <p class="hint">Οι ενημερώσεις ανοίγουν την αντίστοιχη ανακοίνωση ή συνομιλία. Η λίστα δεν καταγράφει ανάγνωση.</p>
+  {#if items.length}<p class="hint">Η λίστα δεν καταγράφει ανάγνωση. Επίλεξε ενημέρωση για να την ανοίξεις.</p>{/if}
   {#if busy}<p role="status">Έλεγχος ενημερώσεων…</p>
   {:else if error}<p role="alert">{error}</p>
   {:else if !items.length}<p role="status">Δεν υπάρχουν μη αναγνωσμένες ενημερώσεις σε αυτή τη σελίδα.</p>

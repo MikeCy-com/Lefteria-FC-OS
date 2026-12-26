@@ -112,7 +112,9 @@ test('search UI compiles, scopes backend news and announces keyboard-accessible 
   // Navigation and current search matches remain countable while the news
   // request is pending. The loading message must not replace the live count.
   assert.match(search,/\{results\.length\} \{results\.length === 1/);
-  assert.match(search,/\{loading \? ' · Ενημερώνονται τα δημοσιευμένα νέα…' : ''\}/);
+  assert.match(search,/data-testid="public-search-count">[^<]*\{#if loading\}<span data-testid="public-search-loading">/);
+  assert.equal(search.match(/role="status"/g)?.length,1,'announce results and loading together');
+  assert.match(search,/data-testid="public-search-error">[\s\S]*?onclick=\{\(\) => void open\(\)\}>Δοκιμή ξανά/);
   assert.doesNotMatch(search,/loading \? 'Αναζήτηση δημοσιευμένων νέων…'/);
   assert.match(search,/data-testid="public-search-loading"/);
   assert.match(search,/aria-live="polite"/);

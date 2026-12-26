@@ -409,16 +409,15 @@
 <svelte:head><title>Πρόχειρες ανακοινώσεις | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="announcements" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <header class="admin-workspace-intro announcement-intro">
-      <p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΜΕΛΩΝ · ΕΠΙΚΟΙΝΩΝΙΑ</p>
+    <header class="admin-page-heading announcement-intro">
       <h1>Ανακοινώσεις</h1>
-      <p class="admin-muted">Η δημοσίευση απαιτεί επιβεβαίωση και αφορά μόνο την εφαρμογή της επιλεγμένης ομάδας. Δεν στέλνει SMS ή email.</p>
+      {#if permitted.length}
+        <span class="admin-organization-context-label" data-testid="announcement-owner">{permitted.find(org=>org.id===organization)?.name??'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
+      {/if}
     </header>
     {#if !permitted.length}
       <section class="admin-panel" role="alert">Δεν υπάρχει δικαίωμα δημιουργίας πρόχειρων ανακοινώσεων.</section>
     {:else}
-      <div class="announcement-context">
-        <span class="admin-organization-context-label" data-testid="announcement-owner">{permitted.find(org=>org.id===organization)?.name??'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
       {#if organization && originGroupId}
         <a class="announcement-back-link"
           data-testid="announcement-return-to-group"
@@ -427,7 +426,6 @@
           ← Επιστροφή στην ομάδα {groups.find(g=>g.id===originGroupId)?.name??''}
         </a>
       {/if}
-      </div>
       {#if loading}<p role="status">Φόρτωση…</p>{/if}
       {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
       {#if success}<p role="status">{success}</p>{/if}
@@ -472,6 +470,7 @@
       </section>
       <section class="admin-panel" data-testid="announcement-draft-list" hidden={panel!=='drafts'}>
         <div class="draft-heading"><h2>Αποθηκευμένα πρόχειρα</h2><button type="button" class="admin-secondary" disabled={loading || busy} onclick={refreshAnnouncements}>Ανανέωση</button></div>
+        {#if drafts.length}<p class="admin-muted">Η δημοσίευση απαιτεί επιβεβαίωση και αφορά μόνο την εφαρμογή της επιλεγμένης ομάδας. Δεν στέλνει SMS ή email.</p>{/if}
         {#if !drafts.length}<p class="admin-muted">Δεν υπάρχουν πρόχειρα σε αυτόν τον οργανισμό.</p>{/if}
         <ul class="draft-list">
           {#each drafts as draft (draft.id)}
@@ -567,8 +566,7 @@
 <style>
   .audience-choice{margin:16px 0;padding:14px;border:1px solid var(--admin-line);border-radius:8px;min-width:0}.audience-choice legend{font-weight:700;font-size:14px;padding:0 6px}.audience-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.audience-options label{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:6px;cursor:pointer;font-size:13px;margin:0}.audience-options label:has(input:checked){border-color:var(--admin-accent);background:color-mix(in srgb,var(--admin-accent) 9%,transparent)}.audience-options input{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:var(--admin-accent)}.audience-options span{overflow-wrap:anywhere}.audience-summary{margin:8px 0 16px;font-size:13px;color:var(--admin-muted)}.audience-badge{display:inline-flex;align-items:center;min-height:26px;margin:6px 0;padding:3px 8px;border:1px solid var(--admin-line);border-radius:5px;color:var(--admin-accent);font-size:12px;font-weight:600}@media(max-width:600px){.audience-options{grid-template-columns:1fr}.audience-options label{min-height:48px}}
   .announcement-intro h1{margin:6px 0}
-  .announcement-intro .admin-muted,.announcement-compose p{font-size:.875rem;margin:0}
-  .announcement-context{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .announcement-compose p{font-size:.875rem;margin:0}
   .announcement-tabs.admin-workspace-tabs button{flex:auto;padding-inline:6px}
   .announcement-compose form{margin:0;gap:8px}
   .announcement-compose form>label{display:flex;justify-content:space-between}

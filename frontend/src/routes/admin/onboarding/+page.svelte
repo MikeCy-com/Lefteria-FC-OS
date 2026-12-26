@@ -33,10 +33,9 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="onboarding" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
-    <header class="admin-workspace-intro">
-      <p class="admin-eyebrow">ΠΡΩΤΑ ΒΗΜΑΤΑ{#if isAdminRole($auth.session.user.role)} · {ADMIN_ROLE_NAMES[$auth.session.user.role]}{/if}</p>
+    <header class="admin-page-heading">
       <h1>Οδηγός διαχείρισης</h1>
-      <p class="admin-muted">Επιλέξτε ένα βήμα για να δείτε τις οδηγίες. Η πρόοδος δεν αλλάζει τα δικαιώματά σας.</p>
+      {#if isAdminRole($auth.session.user.role)}<span class="admin-organization-context-label">{ADMIN_ROLE_NAMES[$auth.session.user.role]}</span>{/if}
     </header>
     <div class="guide" use:revealStep>
     {#key $auth.session.user.id+':'+$auth.session.user.role+':'+$auth.session.user.organizations.map(o=>o.id).join(',')+':'+$auth.session.user.permissions.join(',')}
@@ -47,6 +46,7 @@
         onNavigate={async href=>{await goto(href);}}/>
     {/key}
     </div>
+    <p class="admin-muted">Η πρόοδος δεν αλλάζει τα δικαιώματά σας.</p>
     <section class="admin-panel guide-account">
       <div>
         <h2>Προσωπικός λογαριασμός</h2>

@@ -359,7 +359,7 @@
     onLogout={()=>void auth.logout()}>
     <div class="pos-vat-settings" data-testid="admin-pos-vat-settings">
       <header class="admin-workspace-intro">
-        <h1>ΦΠΑ προϊόντων</h1>
+        <h1 class="admin-repeat-title">ΦΠΑ προϊόντων</h1>
         {#if authorized&&organizations.length}
           <a href={owner?'/admin/finance?organization_id='+encodeURIComponent(owner):'/admin/finance'}>
             <Icon name="back" size={16}/> Οικονομικά

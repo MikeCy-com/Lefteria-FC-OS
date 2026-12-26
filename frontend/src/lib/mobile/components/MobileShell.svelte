@@ -24,7 +24,8 @@
     hasClubContact?: boolean;
     notificationCount?: number;
     busy?: boolean;
-    children: Snippet;
+    children?: Snippet;
+    workspace?: Snippet<[Snippet]>;
     onTabChange: (tab: MobileTab) => UiAction;
     onRoleChange: (role: MobileRole) => UiAction;
     onNotifications: () => UiAction;
@@ -34,7 +35,7 @@
   }
 
   let { role, guest = false, activeTab, primaryDetail = false, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
-    busy = false, hasClubContact = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
+    busy = false, hasClubContact = false, children, workspace, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
   let roleDialog = $state<HTMLDialogElement>();
   let menuDialog = $state<HTMLDialogElement>();
@@ -366,24 +367,32 @@
   </nav>
 
   <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">
-    {#if playerCommunityAction}
-      <div class="player-community-tools">
-        <button type="button" disabled={busy} onclick={() => void onCreatePost?.()}
-          aria-label="Δημιουργία ανάρτησης" data-testid="mobile-create-post">
-          <MobileIcon name="plus" size={18} /><span>Νέα ανάρτηση</span>
+    {#snippet playerPost()}
+      {#if playerCommunityAction}
+        <button type="button" id="player-post-info" class="player-post" disabled={busy} onclick={() => void onCreatePost?.()}
+          aria-label="Πληροφορίες για τις αναρτήσεις παικτών" title="Αναρτήσεις παικτών · Υπό ανάπτυξη" data-testid="mobile-create-post">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3h.01"/>
+          </svg>
+          <span>Αναρτήσεις</span>
         </button>
-      </div>
+      {/if}
+    {/snippet}
+    {#if workspace}
+      {@render workspace(playerPost)}
+    {:else}
+      {@render playerPost()}
+      {@render children?.()}
     {/if}
-    {@render children()}
   </main>
 </div>
 
 <style>
-  .mobile-shell { --app-bar:72px; --app-bottom-bar:68px; min-height:100dvh; }
+  .mobile-shell { --app-bar:72px; --app-bottom-bar:60px; min-height:100dvh; }
   .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); }
   .header-inner { display:flex; align-items:center; gap:12px; height:100%; padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px)); }
   .brand { flex:1; min-width:0; }
-  .role-trigger { display:flex; align-items:center; width:fit-content; max-width:100%; min-height:44px; padding:0; border:0; border-radius:4px; background:none; color:inherit; text-align:start; cursor:pointer; }
+  .role-trigger { display:flex; align-items:center; width:fit-content; min-width:44px; max-width:100%; min-height:44px; padding:0; border:0; border-radius:4px; background:none; color:inherit; text-align:start; cursor:pointer; }
   .brand-lockup { display:block; width:100%; min-width:0; }
   .brand-role { display:flex; align-items:center; gap:5px; color:var(--lf-accent); font:600 13px/1.5 var(--lf-heading); }
   .brand-role :global(svg) { flex:none; }
@@ -411,9 +420,8 @@
   @media(min-width:640px) { .role-sheet { inset:0; margin:auto; height:fit-content; } }
   .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(13px,3vw,32px) clamp(13px,3vw,38px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
   .mobile-content:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
-  .player-community-tools { display:flex; justify-content:flex-end; margin-bottom:12px; }
-  .player-community-tools button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:8px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); font:600 13px/1.3 var(--lf-body); cursor:pointer; }
-  .player-community-tools button:hover:not(:disabled) { color:var(--lf-accent); border-color:var(--lf-brand-edge); }
+  .player-post { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:8px; min-height:44px; min-width:44px; margin-inline-start:auto; padding:8px 12px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-accent); font:600 14px/1.25 var(--lf-heading); cursor:pointer; }
+  .player-post:hover:not(:disabled) { color:var(--lf-accent-bright); background:var(--lf-elevated); }
   .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
   .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-height:var(--app-bottom-bar); padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px)); }
   .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:var(--app-bottom-bar); padding:8px 0 5px; border:0; background:transparent; color:var(--lf-muted); cursor:pointer; }
@@ -462,15 +470,20 @@
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
   @media(max-width:1023px) {
+    .mobile-shell { --app-bar:60px; }
+    .bottom-items > button { padding:4px 0; gap:2px; }
+    .bottom-items > button:not(.fan-create-action) .nav-icon { height:26px; }
+    .header-inner { gap:8px; padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px)); }
+    .player-post { padding:8px; }
+    .player-post span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .brand-lockup { font-size:16px; line-height:1.5; }
     .brand-role { font-size:12px; }
     .brand-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; white-space:normal; overflow-wrap:anywhere; font-size:17px; }
     .header-inner:has(.back-action) { gap:4px; padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px)); }
     .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }
-    .mobile-content { padding:18px max(16px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
+    .mobile-content { padding:12px max(14px,env(safe-area-inset-right,0px)) calc(var(--app-bottom-bar) + 18px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); }
     :is([data-mobile-tab='calendar'],[data-mobile-tab='matches'],[data-mobile-tab='chat']) .mobile-content { padding-top:4px; }
-    [data-mobile-tab='profile'] .mobile-content { padding-top:16px; }
-    [data-mobile-tab='home'] .mobile-content { padding:14px max(14px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); }
+    [data-mobile-tab='home'] .mobile-content { padding-top:10px; }
   }
   @media(max-width:389px) {
     .header-inner { gap:6px; padding-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px)); }

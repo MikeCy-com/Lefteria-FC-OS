@@ -301,6 +301,14 @@
       void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
   });
   $effect(() => { void role; composing = false; });
+  async function showPlayerPostInfo(open: boolean) {
+    if (role !== 'player' || !user?.current_role_available) return;
+    const actor = user.id, tab = activeTab;
+    composing = open;
+    await tick();
+    if (user?.id !== actor || !user.current_role_available || role !== 'player' || activeTab !== tab || composing !== open) return;
+    document.getElementById(open ? 'development-title' : 'player-post-info')?.focus();
+  }
   async function openChatDestination(mode:ChatMode, record?:Record<string,string>){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
     composing=false;
@@ -376,9 +384,10 @@
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);
-      composing = true;
+      return showPlayerPostInfo(true);
     } : undefined}
     >
+    {#snippet workspace(playerPost)}
     {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
       <section class="app-surface content-card" aria-labelledby="revoked-title" data-testid="revoked-role">
@@ -456,7 +465,7 @@
         {#key user.id}<MobileCoachReports {controller} identityId={user.id}/>{/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
-          <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
+          <MobileRoleHome {role} {playerPost} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading} fanController={role==='fan'&&user.current_role_available?controller:undefined}
             onLoadCoachRoster={user.current_role_available && role==='coach' ? controller.getCoachFeedbackTargets : undefined}
@@ -561,7 +570,7 @@
           {:else}
             {#snippet legacy(legacyRole:'parent'|'player', fixedOrganization?:'lefteria_fc_academy'|'lefteria_fc')}
               <section class="app-destination" aria-labelledby="member-hub-title">
-                <header class="app-workspace-heading">
+          <header class="app-workspace-heading" class:shell-title={legacyRole==='parent'||fixedOrganization!=='lefteria_fc'}>
                   <h1 id="member-hub-title">{legacyRole === 'parent' ? 'Εκπαίδευση γονέων' :
                     fixedOrganization==='lefteria_fc' ? 'Εκπαίδευση Πρώτης Ομάδας' : 'Εκπαίδευση παίκτη'}</h1>
                 </header>
@@ -681,9 +690,9 @@
         {/if}
       {:else if activeTab === 'notifications' && !composing}
         <section class="app-destination notification-board" aria-labelledby="notification-board-title">
-          <header class="app-workspace-heading"><h1 id="notification-board-title">Ειδοποιήσεις</h1></header>
+          <h1 id="notification-board-title" class="shell-title">Ειδοποιήσεις</h1>
         {#if role==='fan'}
-          <p class="app-surface">Εδώ θα βρεις τις προσκλήσεις οικογενειακής πρόσβασης για τον λογαριασμό σου.</p>
+          <p class="app-surface">Προσκλήσεις οικογενειακής πρόσβασης</p>
           {#key JSON.stringify([user.id,user.phone,role])}
             <MobileInvitationActions {controller} {role} onOpen={()=>openTab('profile')}/>
           {/key}
@@ -795,43 +804,39 @@
         </MobilePublicContent>
       {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
         <section class="app-destination" data-testid="mobile-gamehub" aria-labelledby="game-hub-title">
-          <header class="app-workspace-heading"><h1 id="game-hub-title">Παιχνίδια</h1></header>
+          <h1 id="game-hub-title" class="shell-title">Παιχνίδια</h1>
           <div class="game-options">
             <article class="app-surface">
               <MobileIcon name="gamepad" size={27}/>
               <h2>Πρόβλεψε το σκορ</h2>
-              <p>Δώσε το σκορ του αγώνα της πρώτης ομάδας και δες τη θέση σου στην κατάταξη.</p>
+              <p>Πρόβλεψε το σκορ της πρώτης ομάδας και δες την κατάταξη.</p>
               <button type="button" class="primary" onclick={()=>void openTab('predict')}>Αγώνες και προβλέψεις</button>
             </article>
             <article class="app-surface">
               <MobileIcon name="users" size={27}/>
               <h2>Παίκτης του αγώνα</h2>
-              <p>Άνοιξε έναν ολοκληρωμένο αγώνα της πρώτης ομάδας για να ψηφίσεις ή να δεις το αποτέλεσμα.</p>
+              <p>Ψήφισε μετά τον αγώνα της πρώτης ομάδας ή δες το αποτέλεσμα.</p>
               <button type="button" class="secondary" onclick={()=>void openTab('matches')}>Αποτελέσματα αγώνων</button>
               <a class="workspace-link" href="/app?tab=more#fan-club-polls">Δημοσκοπήσεις συλλόγου</a>
             </article>
             <article class="app-surface">
               <MobileIcon name="trophy" size={27}/>
               <h2>Παίκτης του μήνα</h2>
-              <p>Δες την τρέχουσα ψηφοφορία ή τα δημοσιευμένα αποτελέσματα.</p>
+              <p>Ψήφισε ή δες τα δημοσιευμένα αποτελέσματα.</p>
               <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Άνοιγμα ψηφοφορίας</button>
             </article>
           </div>
         </section>
       {:else if activeTab === 'more' && !composing}
         <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
-          <header class="app-workspace-heading">
-            <p class="more-role">{ROLE_NAMES[role]}</p>
-            <h1 id="more-title">{TAB_NAMES.more}</h1>
-            <p>Διάλεξε ενότητα ή βρες γρήγορα αυτό που χρειάζεσαι.</p>
-          </header>
+          <h1 id="more-title" class="shell-title">{TAB_NAMES.more}</h1>
           <div class="directory-toolbar">
             <label class="directory-search">
               <span class="directory-search-label">Αναζήτηση ενότητας</span>
               <span class="directory-search-field">
                 <MobileIcon name="search" size={21}/>
                 <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
-                  placeholder="Βρες μια ενότητα…" autocomplete="off" data-testid="mobile-directory-search"
+                  placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
                   onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); void clearDirectorySearch(); } }}/>
                 {#if directoryQuery}
                   <button type="button" class="directory-clear" aria-label="Καθαρισμός αναζήτησης" data-testid="mobile-directory-clear"
@@ -840,6 +845,7 @@
               </span>
             </label>
             <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
+            {@render playerPost()}
           </div>
           <nav class="more-links" aria-label="Ενότητες εφαρμογής">
             {#each filteredDirectory as group (group.id)}
@@ -867,7 +873,7 @@
               <div class="directory-empty" data-testid="mobile-directory-empty">
                 <MobileIcon name="search" size={28}/>
                 <h2>Δεν βρέθηκε ενότητα</h2>
-                <p>Δοκίμασε άλλη λέξη ή δες όλες τις διαθέσιμες ενότητες.</p>
+                <p>Δοκίμασε άλλη λέξη.</p>
                 <button type="button" onclick={() => void clearDirectorySearch()}>Όλες οι ενότητες</button>
               </div>
             {/each}
@@ -900,14 +906,13 @@
             <GuidedSetup
               steps={mobileGuide({...user,role})}
               scope={'mobile:'+user.id+':'+role}
-              title="Οδηγός χρήσης εφαρμογής"
+              title="Οδηγός χρήσης εφαρμογής" initiallyOpen={false}
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC</h2>
-          <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
+          <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
           <AppInstallButton />
         </section>
         {#key user.id+':'+role}
@@ -924,18 +929,21 @@
 
       {:else}
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">
-          <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
-          <h1 id="development-title">{composing ? 'Δημιουργία ανάρτησης' : tabNameFor(activeTab, role)}</h1>
+          <h1 id="development-title" tabindex="-1" class:shell-title={!composing}>{composing ? 'Δημιουργία ανάρτησης' : tabNameFor(activeTab, role)}</h1>
           <p class="development-label">Υπό ανάπτυξη</p>
           {#if composing}
-            <p>Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.</p>
-            <button class="secondary" type="button" onclick={() => { composing = false; }}>Πίσω</button>
+            <p>Οι αναρτήσεις παικτών δεν είναι ακόμη διαθέσιμες.</p>
+            <button class="secondary" type="button" onclick={()=>void showPlayerPostInfo(false)}>Πίσω</button>
+            {#if role==='player' && allowedTabs(role).includes('chat')}
+              <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
+            {/if}
           {:else if activeTab==='social'}
-            <p>Για τις νεότερες ενημερώσεις της ομάδας σου, άνοιξε τις επίσημες ανακοινώσεις ή τη συζήτηση της ομάδας.</p>
+            {@render playerPost()}
+            <p>Για νέα της ομάδας, άνοιξε τις ανακοινώσεις ή τη συζήτηση.</p>
             <button class="secondary" type="button" onclick={()=>void openTab('announcements')}>Ανακοινώσεις</button>
             <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
           {:else if role==='management' && (activeTab==='teams'||activeTab==='financials')}
-            <p>Για αυτή την εργασία χρησιμοποίησε τον ξεχωριστό λογαριασμό διαχείρισης.</p>
+            <p>Χρειάζεται ξεχωριστή σύνδεση στη διαχείριση.</p>
             <a class="workspace-link" href={activeTab==='teams' ? '/admin/groups' : '/admin/finance'}>Άνοιγμα διαχείρισης <MobileIcon name="arrow" size={17}/></a>
           {/if}
         </section>
@@ -953,6 +961,7 @@
         {/key}
       {/if}
     {/if}
+    {/snippet}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab) && !guestMemberChannel}
   <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
@@ -975,7 +984,6 @@
   .content-card { margin-bottom:16px; }
   .content-card h1 { font-size:clamp(28px,4vw,40px); }
   .content-card h2 { font-size:clamp(22px,3vw,30px); }
-  .content-card .context { margin:0 0 8px; color:var(--lf-accent); font:700 13px/1.5 var(--lf-heading); }
   .development { min-height:170px; }
   .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
   button { min-height:44px; padding:8px 13px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); font-weight:600; cursor:pointer; }
@@ -983,33 +991,28 @@
   .primary { margin:8px 8px 0 0; border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
   .primary:hover:not(:disabled) { background:var(--lf-accent-bright); color:var(--lf-on-accent); }
   .club-mobile-contact, .os-install-card { display:grid; gap:9px; }
-  .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
+  .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2 { margin:0; }
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links p, .club-mobile-contact-links span { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
-  .more-workspace { margin-bottom:24px; gap:24px; }
-  .more-workspace .app-workspace-heading { min-height:0; gap:8px; padding:0 0 24px; border:0; border-bottom:1px solid var(--lf-line); background:none; }
-  .more-workspace .app-workspace-heading::before { content:none; }
-  .more-workspace .app-workspace-heading h1 { font-size:clamp(28px,3.8vw,46px); line-height:1.04; }
-  .more-workspace .app-workspace-heading p { margin:0; }
-  .more-workspace .more-role { color:var(--lf-accent); font:700 13px/1.3 var(--lf-heading); }
-  .directory-toolbar { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-  .directory-search { display:grid; flex:1; min-width:min(100%,240px); max-width:560px; gap:8px; }
-  .directory-search-label { font:600 13px/1.3 var(--lf-heading); color:var(--lf-muted); }
-  .directory-search-field { display:flex; align-items:center; gap:12px; min-height:52px; padding-left:16px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); }
+  .more-workspace { margin-bottom:16px; gap:16px; }
+  .directory-toolbar { display:flex; align-items:center; gap:10px; }
+  .directory-search { display:grid; flex:1; min-width:0; max-width:560px; gap:8px; }
+  .directory-search-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .directory-search-field { display:flex; align-items:center; gap:10px; min-height:46px; padding-left:12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
   .directory-search-field:focus-within { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); }
   .directory-search-field > :global(svg) { flex:none; color:var(--lf-accent); }
-  .directory-search-field input { width:100%; min-width:0; min-height:50px; border:0; padding:10px 12px 10px 0; border-radius:0; background:transparent; color:var(--lf-text); font:400 16px/1.4 var(--lf-body); }
+  .directory-search-field input { width:100%; min-width:0; min-height:44px; border:0; padding:8px 12px 8px 0; border-radius:0; background:transparent; color:var(--lf-text); font:400 16px/1.4 var(--lf-body); }
   .directory-search-field input:focus-visible { outline:none; }
   .directory-search-field input::-webkit-search-cancel-button { display:none; }
   .directory-search-field input::placeholder { color:var(--lf-muted); }
   .directory-search-field .directory-clear { display:grid; place-items:center; flex:none; min-width:44px; min-height:44px; margin-right:4px; padding:0; border:0; background:transparent; color:var(--lf-muted); }
   .directory-search-field .directory-clear:hover { color:var(--lf-text); background:var(--lf-elevated); }
-  .directory-count { margin:0 0 15px; color:var(--lf-muted); font:600 13px/1.3 var(--lf-heading); }
-  .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); align-items:start; gap:28px; }
+  .directory-count { margin:0; flex:none; color:var(--lf-muted); font:600 14px/1.3 var(--lf-heading); }
+  .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,288px),1fr)); align-items:start; gap:16px; }
   .directory-group { display:grid; min-width:0; gap:8px; align-content:start; }
   .directory-group h2 { margin:0; color:var(--lf-muted); font:700 14px/1.3 var(--lf-heading); }
   .directory-group > div { border-top:1px solid var(--lf-line); }
-  .directory-group .directory-entry { display:grid; grid-template-columns:44px minmax(0,1fr) 18px; align-items:center; gap:12px; width:100%; min-height:78px; margin:0; padding:12px 8px; border:0; border-bottom:1px solid var(--lf-line); border-radius:0; background:transparent; color:var(--lf-text); text-align:start; }
+  .directory-group .directory-entry { display:grid; grid-template-columns:40px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:66px; margin:0; padding:8px 4px; border:0; border-bottom:1px solid var(--lf-line); border-radius:0; background:transparent; color:var(--lf-text); text-align:start; }
   .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-surface); }
   .directory-icon { display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); color:var(--lf-accent); }
   .directory-entry-copy { display:grid; min-width:0; gap:4px; }
@@ -1047,17 +1050,32 @@
     .game-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   @media(max-width:1023px) {
-    .more-workspace { gap:22px; }
-    .more-workspace .app-workspace-heading { gap:8px; padding-bottom:18px; }
-    .more-workspace .app-workspace-heading h1 { font-size:30px; }
-    .more-workspace .app-workspace-heading p:last-child { font-size:13px; line-height:1.5; }
-    .directory-search { max-width:none; }
+    .more-workspace { gap:10px; }
     .directory-toolbar { gap:8px; }
-    .directory-count { width:100%; margin:0; }
-    .more-links { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:24px; }
-    .directory-group .directory-entry { gap:10px; padding:12px 4px; min-height:76px; }
-    .directory-entry-copy strong { font-size:17px; }
-    .directory-empty { padding:22px; }
+    .directory-count { font-size:13px; }
+    .directory-search { max-width:none; }
+    .more-links { grid-template-columns:minmax(0,1fr); gap:12px; }
+    .directory-group > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; border:0; }
+    .directory-group .directory-entry { display:flex; flex-direction:column; justify-content:center; gap:8px; min-height:90px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); text-align:center; }
+    .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-elevated); border-color:var(--lf-brand-edge); }
+    .directory-entry > :global(svg) { display:none; }
+    .directory-icon { width:32px; height:32px; border:none; background:var(--lf-accent-wash); }
+    .directory-entry-copy strong { font-size:15px; text-wrap:balance; }
+    .directory-entry-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .directory-empty { padding:16px; }
+    .more-account-actions { padding-top:10px; gap:8px; }
+    .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { gap:10px; }
+    .game-options article { gap:8px; }
+    .game-options article p { font-size:14px; line-height:1.4; }
+  }
+  @media(min-width:380px) and (max-width:1023px) {
+    .directory-group > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .directory-group .directory-entry:last-child:nth-child(3n+1) { grid-column:1/-1; min-height:54px; flex-direction:row; justify-content:start; text-align:start; gap:10px; padding:8px 10px; }
+    .directory-entry:last-child:nth-child(3n+1) .directory-entry-copy small { position:static; width:auto; height:auto; clip-path:none; }
+    .directory-entry:last-child:nth-child(3n+1) > :global(svg) { display:block; margin-inline-start:auto; }
+  }
+  @media(min-width:730px) and (max-width:1023px) {
+    .more-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   .app-guide { margin-top:16px; }
   .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }

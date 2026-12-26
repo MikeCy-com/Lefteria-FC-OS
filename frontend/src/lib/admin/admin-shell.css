@@ -59,6 +59,16 @@
 .admin-app .admin-location-copy { display: grid; gap: 3px; min-width: 0; }
 .admin-app .admin-location-copy small { color: var(--admin-muted); font: 500 .6875rem/1.15 var(--admin-display); }
 .admin-app .admin-location-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 .9375rem/1.2 var(--admin-display); }
+@media (min-width:1024px) and (max-width:1279px) {
+  .admin-app .admin-location-copy strong {
+    white-space:normal;
+    text-wrap:balance;
+    line-height:1.15;
+  }
+  .admin-app .admin-header-context { gap:6px; }
+  .admin-app .admin-header-context .admin-header-scope { max-width:9rem; white-space:normal; line-height:1.2; overflow-wrap:anywhere; }
+}
+
 .admin-app .admin-header-scope {
   padding-inline-start: 10px;
   border-inline-start: 1px solid var(--admin-line);

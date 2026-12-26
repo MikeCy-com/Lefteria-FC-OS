@@ -127,7 +127,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="news" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="reel-editor" aria-labelledby="official-reel-heading" data-testid="admin-official-reels">
-      <header class="admin-workspace-intro"><p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΦΙΛΑΘΛΩΝ</p><h1 id="official-reel-heading">Επίσημα Reels</h1></header>
+      <header class="admin-workspace-intro"><h1 class="admin-repeat-title" id="official-reel-heading">Επίσημα Reels</h1></header>
       {#if !owner}<p role="alert">Απαιτείται πρόσβαση στο περιεχόμενο του συλλόγου.</p>
       {:else}
         <div class="actions reel-tools"><label>Οργανισμός <select value={owner} disabled={busy} onchange={e=>switchOwner(e.currentTarget)}>

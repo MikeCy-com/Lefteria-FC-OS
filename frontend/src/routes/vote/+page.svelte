@@ -24,19 +24,15 @@
       <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΡΩΤΗ ΟΜΑΔΑ</p>
       <h1 id="potm-title">ΠΑΙΚΤΗΣ <span>ΤΟΥ ΜΗΝΑ</span></h1>
       {#if month}<p class="month" data-testid="potm-month">{month}</p>{/if}
-      <p>Γνώρισε τους ποδοσφαιριστές της πρώτης ομάδας και δες τα διαθέσιμα δημοσιευμένα αποτελέσματα.</p>
+      <p class="vote-notice" role="status" data-testid="potm-voting-disabled">Όταν η ψηφοφορία είναι ανοικτή, ψηφίζεις μόνο στην εφαρμογή με επαληθευμένο λογαριασμό φιλάθλου.</p>
       <div class="links">
+        <a class="public-button" href="/app?tab=potm">Ψηφοφορία στην εφαρμογή ↗</a>
         <a class="public-button public-button-outline" href="/team?tab=roster">Ρόστερ ↗</a>
-        <a class="public-button" href="/app?tab=potm">ΨΗΦΟΦΟΡΙΑ ΣΤΗΝ ΕΦΑΡΜΟΓΗ ↗</a>
         <a class="all-polls" href="/polls">Δημοσκοπήσεις →</a>
       </div>
     </section>
 
     <section class="potm-results" aria-labelledby="potm-results-title">
-      <div class="vote-notice" role="status" data-testid="potm-voting-disabled">
-        <strong>ΕΝΗΜΕΡΩΣΗ ΨΗΦΟΦΟΡΙΑΣ</strong>
-        <p>Η ψηφοφορία γίνεται μόνο στην εφαρμογή με επαληθευμένο λογαριασμό φιλάθλου, όταν η περίοδος είναι ανοικτή. Δεν υποβάλλονται ούτε αλλάζουν ψήφοι από αυτή τη δημόσια σελίδα.</p>
-      </div>
       <p data-section-eyebrow>{month || 'Παίκτης του μήνα'}</p>
       <h2 id="potm-results-title" data-section-title>{result.status === 'published' ? 'ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΠΟΔΟΣΦΑΙΡΙΣΤΕΣ ΠΡΩΤΗΣ ΟΜΑΔΑΣ'}</h2>
       {#if result.status === 'published'}
@@ -88,7 +84,7 @@
   .potm-heading h1 span,.month,.number,.tally strong{color:var(--lf-color-accent,#f6bb38)}
   .potm-heading p,.snapshot,.state{line-height:1.55}
   .month{font-weight:700;text-transform:capitalize}
-  .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .potm-page .potm-heading {
     background:linear-gradient(110deg,var(--lf-color-surface) 56%,transparent),
       repeating-linear-gradient(110deg,var(--lf-color-surface) 0 22px,var(--lf-color-bg) 22px 40px);
@@ -96,9 +92,13 @@
   }
   .links .all-polls {display:inline-flex;align-items:center;min-height:44px;padding:8px;color:var(--lf-color-text);font-weight:700;text-underline-offset:4px}
   .potm-results{margin-top:24px}
-  .vote-notice{border:1px solid var(--lf-color-accent,#f6bb38);padding:16px;border-radius:8px;margin-bottom:24px;background:var(--lf-color-surface,#151719)}
-  .vote-notice strong{color:var(--lf-color-accent,#f6bb38)}
-  .vote-notice p{margin:6px 0 0;line-height:1.5}
+  .vote-notice{max-width:60ch;margin:0;color:var(--lf-color-muted)}
+  @media(max-width:600px){
+    .potm-page .potm-heading{padding:16px}
+    .links a:first-child{width:100%;justify-content:center}
+    .links a{flex:auto;justify-content:center;min-height:44px}
+    .potm-results{margin-top:16px}
+  }
   .potm-results h2{font-size:clamp(23px,3vw,34px);line-height:1.2}
   .snapshot,.state{color:var(--lf-color-muted,#b9bbbc);font-size:14px}
   .candidate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:var(--lf-layout-card-gap,14px);margin-top:20px}

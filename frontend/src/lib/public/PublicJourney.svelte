@@ -96,10 +96,11 @@
   .journey-notice p {color:var(--lf-color-text);font-size:17px}
   .journey-actions .journey-team {padding-inline:0;margin-top:8px}
   @media(max-width:840px) {
-    .source-journey {padding:18px 14px;min-height:auto}
-    .source-journey .journey-heading {min-height:0;padding:22px 18px}
-  }
-  @media(max-width:840px) {
+    :global(.public-site[data-experience="club"]) .source-journey {padding:16px var(--lf-layout-page-side-padding,14px);min-height:auto}
+    .source-journey .journey-heading {min-height:0;padding:16px}
+    .journey-actions {margin-top:10px}
+    .journey-next {margin-bottom:8px}
+    .journey-actions .journey-team {margin-top:0}
     :global(.public-site[data-experience="club"]) .source-journey .journey-content { grid-template-columns:minmax(0,1fr); }
   }
 </style>

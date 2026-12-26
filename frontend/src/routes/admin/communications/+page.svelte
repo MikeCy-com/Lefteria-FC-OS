@@ -6,6 +6,7 @@
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import {scopedAdminOrganization} from '../../../lib/admin/admin-organization.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
 
   type Organization='lefteria_fc'|'lefteria_fc_academy';
@@ -119,10 +120,10 @@
           {#if loading}
             <p class="comms-count" role="status">Φόρτωση σύνοψης…</p>
           {:else if counts}
-            <p class="comms-count comms-metrics" role="status" data-testid="communications-announcement-counts">
-              <span><strong>{counts.drafts}</strong> Πρόχειρα</span>
-              <span><strong>{counts.published}</strong> Δημοσιευμένες</span>
-            </p>
+            <div class="admin-stat-grid" role="status" data-testid="communications-announcement-counts">
+              <AdminStatTile icon="file" value={counts.drafts} label="Πρόχειρα"/>
+              <AdminStatTile icon="bell" value={counts.published} label="Δημοσιευμένες"/>
+            </div>
           {:else if error}
             <p class="comms-count" role="status">{error}</p>
           {/if}
@@ -161,9 +162,7 @@
   .comms-intro h1,.comms-website,.comms-context h2,.comms-count{margin:0}
   .comms-announcements{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   .comms-announcements a{justify-self:start;max-width:100%;overflow-wrap:anywhere}
-  .comms-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .comms-metrics span{padding:10px 12px;background:var(--admin-soft);font-size:.875rem;overflow-wrap:anywhere}
-  .comms-count strong{display:block;font:700 1.65rem var(--admin-display);color:var(--admin-accent)}
+  .comms-announcements+details{margin-top:12px}
   details h2{margin:16px 0 4px;font-size:1.125rem}
   details p{margin:0;color:var(--admin-muted);font-size:.9375rem;line-height:1.5}
 </style>

@@ -358,8 +358,7 @@
     onclick={event=>followChildLink(event,onNavigate,busy)} data-testid="parent-home-promo">
     <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
     <span class="promo-copy"><strong>Εκπαιδευτικό υλικό για γονείς</strong>
-      <small>Τα μαθήματα και οι ενημερώσεις της Ακαδημίας για εσένα.</small>
-      <span>Άνοιγμα υλικού</span>
+      <span>Άνοιγμα μαθημάτων</span>
     </span>
     <MobileIcon name="chevron" size={22}/>
   </a>
@@ -368,7 +367,7 @@
 <style>
   .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .parent-icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  .parent-home { display:grid; min-width:0; gap:14px; }
+  .parent-home { display:grid; min-width:0; gap:10px; }
   .parent-home .parent-greeting { position:relative; isolation:isolate; background:linear-gradient(108deg,var(--lf-elevated),var(--lf-surface) 60%,var(--lf-bg)); grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .parent-settings { flex:none; display:flex; align-items:center; gap:10px; text-align:left; max-width:142px; min-height:48px; padding:8px 10px; border:1px solid var(--lf-accent); border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); font:700 15px/1.2 var(--lf-heading); cursor:pointer; }
   .parent-settings:hover:not(:disabled) { background:var(--lf-accent-bright); }
@@ -465,14 +464,13 @@
   .parent-rsvp fieldset, p.parent-rsvp { padding:5px 9px 12px; }
   .parent-more-note { font-size:14px; }
 
-  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:var(--lf-radius); background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; text-decoration:none; }
+  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:10px; min-height:78px; width:100%; overflow:hidden; padding:10px 12px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:var(--lf-radius); background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; text-decoration:none; }
   .parent-promo::after { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
   .parent-promo::after { content:''; background:linear-gradient(90deg,#000d,#0006 64%,#0003); }
   .parent-promo:hover { border-color:var(--lf-accent); }
   .promo-crest { flex:none; object-fit:contain; }
   .promo-copy { flex:1; display:grid; min-width:0; gap:7px; overflow-wrap:anywhere; }
-  .parent-promo strong { max-width:235px; font:700 21px/1.12 var(--lf-heading); text-transform:uppercase; }
-  .parent-promo small { color:var(--lf-text); font:400 14px/1.4 var(--lf-body); }
+  .parent-promo strong { font:700 18px/1.2 var(--lf-heading); }
   .promo-copy > span { color:var(--lf-accent); font:700 13px/1.25 var(--lf-body); }
   .parent-promo :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {

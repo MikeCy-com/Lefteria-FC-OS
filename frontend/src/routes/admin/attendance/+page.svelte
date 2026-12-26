@@ -282,10 +282,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     {#if permitted}
       <div class="academy-attendance" data-testid="admin-academy-attendance">
-        <header class="admin-workspace-intro">
-          <h1>Παρουσίες προπονήσεων</h1>
-          <p class="admin-muted">Η πραγματική παρουσία καταχωρίζεται χωριστά από τις απαντήσεις συμμετοχής των γονέων.</p>
-        </header>
+        <header class="admin-page-heading"><h1>Παρουσίες προπονήσεων</h1></header>
         <section class="admin-panel attendance-filters">
           <label>Τμήμα
             <select value={groupId} disabled={loadingGroups}
@@ -330,7 +327,7 @@
               </div>
             {/if}
           </section>
-        {:else if !loadingGroups}
+        {:else if !loadingGroups&&!error}
           <section class="admin-panel">Δεν υπάρχει διαθέσιμο επαληθευμένο πρόγραμμα.</section>
         {/if}
         {#if loadingRegister}
@@ -442,7 +439,7 @@
 {/if}
 
 <style>
-  .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0 0 12px}
+  .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0}
   .attendance-filters,.athlete-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
   .attendance-filters label,.athlete-filter label{display:grid;gap:7px;color:var(--admin-muted);font-size:12px;min-width:0;flex:1 1 152px}
   .attendance-filters label:first-child,.athlete-filter label:first-child{flex-grow:2;flex-basis:218px}

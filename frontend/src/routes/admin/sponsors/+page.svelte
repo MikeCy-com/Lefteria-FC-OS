@@ -261,8 +261,7 @@
   <AdminFrame user={$auth.session.user} active="sponsors" busy={$auth.busy||saving||adBusy} onLogout={()=>void auth.logout()}>
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
       <header class="sponsorship-header admin-workspace-intro">
-        <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΣΥΝΕΡΓΑΣΙΕΣ</p>
-        <h1>Χορηγοί & συνεργάτες</h1>
+        <h1 class="admin-repeat-title">Χορηγοί & συνεργάτες</h1>
         <p class="admin-muted">Οι νέες συνεργασίες παραμένουν ιδιωτικές μέχρι να εγκριθεί η δημοσίευσή τους.</p>
         {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>

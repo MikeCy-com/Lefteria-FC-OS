@@ -81,7 +81,7 @@
 
 <section class="recorded-history" data-testid="player360-recorded-attendance" aria-label="Ιστορικό παρουσιών παίκτη">
   <h4>Ιστορικό παρουσιών</h4>
-  <p class="admin-muted">Καταγεγραμμένα στοιχεία από τις επαληθευμένες προπονήσεις, ανεξάρτητα από το σημερινό τμήμα.</p>
+  <p class="admin-muted">Επαληθευμένες προπονήσεις από όλα τα τμήματα του παίκτη.</p>
   <div class="history-filters">
     <label>Ιστορικό από <input type="date" bind:value={start}/></label>
     <label>Ιστορικό έως <input type="date" bind:value={end}/></label>
@@ -98,7 +98,10 @@
       <div class="admin-stat-tile"><dt class="admin-stat-label">Δηλώσεις χωρίς επιβεβαίωση</dt><dd data-testid="player360-history-unrecorded">{totals.unrecorded}</dd></div>
       <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες στις καταχωρίσεις</dt><dd>{totals.recordedPresencePercent===null?'—':totals.recordedPresencePercent+'%'}</dd></div>
     </dl>
-    <p class="admin-muted">Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου.</p>
+    <details class="admin-page-help">
+      <summary>Πώς υπολογίζεται το ποσοστό;</summary>
+      <p class="admin-muted">Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου.</p>
+    </details>
     {#if report.rows.length===0}
       <p role="status">Δεν βρέθηκαν καταγεγραμμένα στοιχεία για αυτό το διάστημα.</p>
     {:else}
@@ -121,6 +124,11 @@
   .history-filters label{display:grid;gap:5px;font-size:12px;min-width:0}
   .history-filters input{min-height:44px;max-width:100%}
   .history-filters button{min-height:44px}
+  @media(max-width:600px){
+    .history-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px}
+    .history-filters input{width:100%;min-width:0}
+    .history-filters button{grid-column:1/-1}
+  }
   .history-summary{margin:0}
   .history-rows li{border:1px solid var(--admin-accent-border);padding:10px;min-width:0}
   .history-rows small{font-size:12px;color:var(--admin-muted)}

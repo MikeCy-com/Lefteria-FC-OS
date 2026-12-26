@@ -17,8 +17,7 @@
   <AdminFrame user={$auth.session.user} active="family-reports" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="family-report-page">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΠΡΟΠΟΝΗΤΗΣ · ΙΔΙΩΤΙΚΗ ΕΠΙΚΟΙΝΩΝΙΑ</p>
-        <h1>Αναφορές προς οικογένειες</h1>
+        <h1 class="admin-repeat-title">Αναφορές προς οικογένειες</h1>
       </header>
       {#if $auth.session.user.role==='coach' && hasAdminPermission($auth.session.user.permissions,'messages:write_assigned')}
         {#key $auth.session.user.id}<CoachFamilyReports user={$auth.session.user}/>{/key}

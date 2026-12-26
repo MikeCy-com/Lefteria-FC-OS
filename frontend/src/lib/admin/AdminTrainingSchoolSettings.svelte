@@ -84,9 +84,7 @@
 
 <section class="school-settings" data-testid="training-school-settings" aria-labelledby="school-settings-title">
   <header>
-    <p class="admin-eyebrow">TRAINING HUB · ΑΚΑΔΗΜΙΑ</p>
     <h2 id="school-settings-title">Ρυθμίσεις σχολής</h2>
-    <p class="admin-muted">Διαχείριση εκπαιδευτικού υλικού, πρόσβασης και προγραμματισμού. Οι αλλαγές αποθηκεύονται στο σύστημα χωρίς αλλαγές στον κώδικα.</p>
   </header>
   <section class="calendar-panel" aria-labelledby="school-calendar-title">
     <div class="panel-head"><div><h3 id="school-calendar-title">Ημερολόγιο παράδοσης μαθημάτων</h3>
@@ -97,7 +95,10 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if calendar}
-      <p class="admin-muted">Ο κανόνας της σχολής και ο κανόνας ηλικιακής κατηγορίας ισχύουν ταυτόχρονα, μαζί με τους περιορισμούς των τμημάτων του παίκτη. Κανένας δεν παρακάμπτει την έγκριση υλικού, την επιλεξιμότητα ή την απαιτούμενη πρόοδο.</p>
+      <details class="admin-page-help">
+        <summary>Πότε παραδίδεται η επόμενη ενότητα;</summary>
+        <p>Ισχύουν μαζί οι κανόνες σχολής, ηλικίας και τμήματος. Απαιτούνται έγκριση υλικού, επιλεξιμότητα και η αντίστοιχη πρόοδος του παίκτη.</p>
+      </details>
       <div class="rule-grid" aria-label="Κανόνες παράδοσης">
         {#each calendar.rules as rule (rule.scope)}
           <button type="button" class="rule" class:selected={selected===rule.scope} aria-pressed={selected===rule.scope}

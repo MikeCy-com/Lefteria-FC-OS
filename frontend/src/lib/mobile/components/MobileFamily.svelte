@@ -229,7 +229,7 @@
   <header class="family-heading">
     <div>{#if settingsPage}<p class="eyebrow" lang="en">Family Settings</p>{/if}
       <h1 id={id + '-title'}>{settingsPage ? 'Οικογενειακές ρυθμίσεις' : 'Τα παιδιά μου'}</h1>
-      <p>{settingsPage ? 'Πρόσβαση παιδιών, στοιχεία επικοινωνίας και ενημερώσεις της οικογένειας.' : 'Πρόγραμμα παιδιών και διαχείριση των οικογενειακών αδειών πρόσβασης.'}</p>
+      <p>{settingsPage ? 'Πρόσβαση παιδιών, επικοινωνία και ενημερώσεις.' : 'Πρόγραμμα και άδειες πρόσβασης.'}</p>
     </div>
     <button type="button" class="family-refresh" aria-label="Ανανέωση οικογένειας"
       disabled={busy || submitting || guardianPending || !!guardianRevokingId || !!revokingPlayerId || !!outgoingCancellingId || status==='loading' || status==='idle'} onclick={()=>void refreshFamily()}><MobileIcon name="refresh" size={16}/></button>

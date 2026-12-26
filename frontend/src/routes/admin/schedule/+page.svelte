@@ -131,7 +131,7 @@
   <AdminFrame user={$auth.session.user} active="schedule" busy={$auth.busy} onLogout={()=>{if(confirmLeave())void auth.logout();}}>
     <section class="academy-schedule admin-route-workspace" aria-labelledby="academy-schedule-title" data-testid="admin-academy-schedule">
       <header class="admin-workspace-intro">
-        <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
+        <h1 class="admin-repeat-title" id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
       </header>
       {#if !permitted}
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>

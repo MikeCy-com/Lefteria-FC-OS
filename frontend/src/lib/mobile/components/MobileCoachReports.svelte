@@ -95,7 +95,7 @@
 <svelte:window onfocus={() => today = clubToday()}/>
 <section class="coach-reports" class:reviewing={selected && matches.includes(selected)} data-testid="coach-reports-page" aria-labelledby="coach-report-title">
   <header>
-    <h1 id="coach-report-title">Αναφορές</h1>
+    <h1 id="coach-report-title" class="shell-title">Αναφορές</h1>
     <p><MobileIcon name="calendar" size={18}/>{formatCalendarDate(today, { month: 'long', year: 'numeric' })}</p>
   </header>
   {#if isCoach}
@@ -119,7 +119,7 @@
     {:else}
       <section data-testid="coach-report-matches" aria-labelledby="coach-recent-title">
         <h2 id="coach-recent-title">Πρόσφατοι αγώνες</h2>
-        <p class="hint">Επίλεξε έναν από τους τελευταίους ολοκληρωμένους αγώνες του μήνα για να δεις την αναφορά.</p>
+        <p class="hint">Επίλεξε ολοκληρωμένο αγώνα για την αναφορά του.</p>
         <ul class="matches">
           {#each matches as item (item.organization_id + ':' + item.id)}
             <li><button class="match" type="button" aria-pressed={item === selected} data-testid="coach-report-match"
@@ -173,7 +173,7 @@
   .coach-reports { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:16px; color:var(--lf-text); overflow-wrap:anywhere; }
   .coach-reports :is(h1,h2,h3,p) { margin:0; }
   header,.detail-title,header p,.match,h3,.back { display:flex; align-items:center; gap:10px; }
-  header { grid-column:1/-1; justify-content:space-between; flex-wrap:wrap; padding:16px; border-left:4px solid var(--lf-accent); background:linear-gradient(112deg,transparent 58%,var(--lf-accent-wash) 58% 60%,transparent 60% 62%,var(--lf-accent-wash) 62% 64%,transparent 64%),var(--lf-surface); }
+  header { grid-column:1/-1; flex-wrap:wrap; padding:4px 0; }
   h1 { font:800 clamp(24px,4vw,32px)/1.1 var(--lf-heading); }
   header p,h3,.detail-title p { color:var(--lf-accent); font:700 17px/1.2 var(--lf-heading); }
   h2 { font:700 21px/1.2 var(--lf-heading); }

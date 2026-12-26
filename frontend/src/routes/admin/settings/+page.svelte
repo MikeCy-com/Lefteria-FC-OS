@@ -39,10 +39,7 @@
     onLogout={()=>void auth.logout()}>
     <div class="admin-settings-home" data-testid="admin-settings-home">
       <header class="admin-page-heading">
-        <div>
-          <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΠΡΟΣΒΑΣΗ</p>
-          <h1>Ρυθμίσεις συλλόγου</h1>
-        </div>
+        <h1>Ρυθμίσεις συλλόγου</h1>
         <form class="settings-jump" onsubmit={event=>{event.preventDefault();if(sectionSelect)jumpToSection(sectionSelect);}}>
           <label for="settings-section">Μετάβαση σε ενότητα</label>
           <select id="settings-section" required data-testid="admin-settings-jump" bind:this={sectionSelect}>
@@ -64,7 +61,6 @@
       <div class="admin-settings-grid">
         {#if organizations.length}
           <section class="admin-panel" id="organization-settings" tabindex="-1" data-testid="admin-organization-settings">
-            <p class="admin-eyebrow">ΟΡΓΑΝΙΣΜΟΙ · ΠΡΟΣΒΑΣΗ</p>
             <h2>Οι οργανισμοί μου</h2>
             <ul class="admin-organization-list" aria-label="Οργανισμοί με εξουσιοδοτημένη πρόσβαση">
               {#each organizations as org (org.id)}
@@ -75,7 +71,6 @@
         {/if}
         {#if canClub}
           <section class="admin-panel" id="website-settings" tabindex="-1">
-            <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ</p>
             <h2>Ταυτότητα & στοιχεία οργανισμών</h2>
             <a class="admin-settings-link" href="/admin/club" data-testid="admin-settings-club">
               Επεξεργασία λογότυπου & επαφών <span aria-hidden="true">↗</span></a>
@@ -85,7 +80,6 @@
         {/if}
         {#if canTerritories}
           <section class="admin-panel" id="football-settings" tabindex="-1">
-            <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΥΠΟΔΟΜΕΣ</p>
             <h2>Πόλεις, τοποθεσίες & εγκαταστάσεις</h2>
             <a class="admin-settings-link" href="/admin/territories" data-testid="admin-settings-territories">Άνοιγμα διαχείρισης υποδομών <span aria-hidden="true">↗</span></a>
             <a class="admin-settings-link" href="/admin/groups">Ομάδες & τμήματα <span aria-hidden="true">↗</span></a>
@@ -93,7 +87,7 @@
         {/if}
         {#if canStaff || canUsers}
           <section class="admin-panel" id="access-settings" tabindex="-1">
-            <p class="admin-eyebrow">ΡΟΛΟΙ & ΠΡΟΣΒΑΣΗ</p><h2>Χρήστες & αναθέσεις</h2>
+            <h2>Χρήστες & αναθέσεις</h2>
             {#if canStaff}<a class="admin-settings-link" href="/admin/staff">Προσωπικό & προπονητές <span aria-hidden="true">↗</span></a>{/if}
             {#if canUsers}
               <a class="admin-settings-link" href="/admin/users">Χρήστες & δικαιώματα <span aria-hidden="true">↗</span></a>
@@ -105,14 +99,12 @@
         {/if}
         {#if $auth.session.user.role==='super_admin'&&organizations.length}
           <section class="admin-panel" id="social-settings" tabindex="-1" data-testid="admin-social-settings-entry">
-            <p class="admin-eyebrow">MARKETING · ΔΙΑΣΥΝΔΕΣΕΙΣ</p>
             <h2>Κοινωνικά δίκτυα</h2>
             <a class="admin-settings-link" href="/admin/settings/social">Σύνδεση λογαριασμών ανά οργανισμό <span aria-hidden="true">↗</span></a>
           </section>
         {/if}
         {#if $auth.session.user.role==='super_admin'}
           <section class="admin-panel" id="integration-settings" tabindex="-1" data-testid="admin-provider-settings-entry">
-            <p class="admin-eyebrow">ΔΙΑΣΥΝΔΕΣΕΙΣ · ΠΑΡΟΧΟΙ</p>
             <h2>SMS / OTP & Πληρωμές</h2>
             <a class="admin-settings-link" href="/admin/settings/providers"
               data-testid="admin-settings-provider-link">Άνοιγμα ρυθμίσεων παρόχων <span aria-hidden="true">↗</span></a>
@@ -121,13 +113,12 @@
         {/if}
         {#if canOnboard}
           <section class="admin-panel" id="help-settings" tabindex="-1" data-testid="admin-settings-onboarding">
-            <p class="admin-eyebrow">ΠΡΩΤΗ ΧΡΗΣΗ · ΛΕΙΤΟΥΡΓΙΕΣ</p>
             <h2>Οδηγός διαχειριστή</h2>
             <a class="admin-settings-link" href="/admin/onboarding" data-testid="admin-settings-guide">Οδηγός πρώτης χρήσης <span aria-hidden="true">↗</span></a>
           </section>
         {/if}
         <section class="admin-panel" id="personal-settings" tabindex="-1">
-          <p class="admin-eyebrow">ΠΡΟΣΩΠΙΚΑ</p><h2>Προφίλ & ασφάλεια</h2>
+          <h2>Προφίλ & ασφάλεια</h2>
           <p>Τα στοιχεία του δικού σας λογαριασμού δεν εμφανίζονται στον πίνακα εργασιών.</p>
           <a class="admin-settings-link" href="/admin/profile">Άνοιγμα προσωπικού προφίλ <span aria-hidden="true">↗</span></a>
         </section>
@@ -150,7 +141,7 @@
   .admin-settings-grid .admin-panel:focus{outline:2px solid var(--admin-gold);outline-offset:3px}
   .admin-settings-grid summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--admin-muted)}
   .admin-settings-grid summary::marker{color:var(--admin-gold)}
-  .admin-settings-grid .admin-panel .admin-eyebrow{color:var(--admin-gold)}
+
   .admin-settings-grid h2{margin:0}
   .admin-settings-grid p{margin:0;line-height:1.55;color:var(--admin-muted)}
   .admin-settings-grid .admin-settings-link{display:flex;align-items:center;justify-content:space-between;gap:12px;

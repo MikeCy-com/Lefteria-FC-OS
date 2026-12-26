@@ -181,9 +181,8 @@
       <div class="admin-news" data-testid="admin-news-readonly">
         <header class="admin-news-heading admin-page-heading">
           <div>
-            <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΔΗΜΟΣΙΕΥΜΕΝΟ ΠΕΡΙΕΧΟΜΕΝΟ</p>
-            <h1>Άρθρα & νέα</h1>
-            <p class="admin-muted">Επεξεργασία άρθρων και ιδιωτικά πρόχειρα. Η νέα δημοσίευση και ο προγραμματισμός δεν είναι διαθέσιμα.</p>
+            <h1 class="admin-repeat-title">Άρθρα & νέα</h1>
+            <p class="admin-muted">Ιδιωτικά πρόχειρα · Χωρίς νέα δημοσίευση ή προγραμματισμό.</p>
           </div>
           <a class="admin-news-public admin-secondary" href="/news">Δημόσια νέα <span aria-hidden="true">↗</span></a>
         </header>

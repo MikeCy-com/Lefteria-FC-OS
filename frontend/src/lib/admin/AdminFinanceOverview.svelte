@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import { untrack } from 'svelte';
 
   type Bucket={issued_count:number;issued_cents:number;paid_cents:number;
@@ -72,11 +73,8 @@
 </script>
 
 <section class="admin-panel" data-testid="accounting-overview">
-  <h2>Οικονομική εικόνα · ανά οργανισμό</h2>
-  <p class="admin-muted">
-    Επαληθευμένα σύνολα από ξεχωριστά μητρώα. Δεν αποτελούν ενοποιημένο ισοζύγιο,
-    κατάσταση αποτελεσμάτων ή φορολογική αναφορά και δεν προστίθενται μεταξύ τους.
-  </p>
+  <h2>Οικονομική εικόνα</h2>
+  <p class="admin-muted accounting-note">Ξεχωριστά μητρώα ανά οργανισμό. Τα ποσά δεν αθροίζονται και δεν αποτελούν ισοζύγιο, κατάσταση αποτελεσμάτων ή φορολογική αναφορά.</p>
   <label for="accounting-month">Περίοδος αναφοράς</label>
   <div class="accounting-period">
     <button class="admin-secondary" type="button" disabled={!previousMonth} onclick={()=>month=previousMonth}
@@ -95,20 +93,20 @@
   {:else if data}
     {#if owner==='lefteria_fc_academy'}
       <h3>Ακαδημία · μηνιαία δίδακτρα</h3>
-      <div class="accounting-cards">
-        <div><strong>{euro(data.academy_training_fees.issued_cents)}</strong><span>Εκδοθέντα · {data.academy_training_fees.issued_count}</span></div>
-        <div><strong>{euro(data.academy_training_fees.paid_cents)}</strong><span>Επαληθευμένα εξοφλημένα</span></div>
-        <div><strong>{euro(data.academy_training_fees.open_cents)}</strong><span>Ανοικτές χρεώσεις</span></div>
-        <div><strong>{euro(data.academy_training_fees.review_cents)}</strong><span>Προς συμφωνία</span></div>
-        <div data-testid="academy-fees-cancelled-stat"><strong>{euro(data.academy_training_fees.cancelled_cents)}</strong><span>Ακυρωμένες χρεώσεις · {data.academy_training_fees.cancelled_count} (δεν υπολογίζονται ως έσοδα ή οφειλές)</span></div>
+      <div class="accounting-cards admin-stat-grid">
+        <AdminStatTile icon="file" value={euro(data.academy_training_fees.issued_cents)} label={'Εκδοθέντα · '+data.academy_training_fees.issued_count} />
+        <AdminStatTile icon="shield" value={euro(data.academy_training_fees.paid_cents)} label="Επαληθευμένα εξοφλημένα" />
+        <AdminStatTile icon="clock" value={euro(data.academy_training_fees.open_cents)} label="Ανοικτές χρεώσεις" />
+        <AdminStatTile icon="scale" value={euro(data.academy_training_fees.review_cents)} label="Προς συμφωνία" />
+        <AdminStatTile icon="ban" value={euro(data.academy_training_fees.cancelled_cents)} label={'Ακυρωμένες χρεώσεις · '+data.academy_training_fees.cancelled_count} testId="academy-fees-cancelled-stat" hint="Δεν υπολογίζονται ως έσοδα ή οφειλές." />
       </div>
     {/if}
     <h3>Λοιπές χρεώσεις · εκδοθείσες στην περίοδο</h3>
-    <div class="accounting-cards">
-      <div><strong>{euro(data.general_charges.issued_cents)}</strong><span>Εκδοθείσες · {data.general_charges.issued_count}</span></div>
-      <div><strong>{euro(data.general_charges.collected_cents)}</strong><span>Καταγεγραμμένες εισπράξεις</span></div>
-      <div><strong>{euro(data.general_charges.outstanding_cents)}</strong><span>Υπόλοιπο</span></div>
-      <div><strong>{data.general_charges.overdue_count}</strong><span>Ληξιπρόθεσμες χρεώσεις</span></div>
+    <div class="accounting-cards admin-stat-grid">
+      <AdminStatTile icon="file" value={euro(data.general_charges.issued_cents)} label={'Εκδοθείσες · '+data.general_charges.issued_count} />
+      <AdminStatTile icon="bag" value={euro(data.general_charges.collected_cents)} label="Καταγεγραμμένες εισπράξεις" />
+      <AdminStatTile icon="scale" value={euro(data.general_charges.outstanding_cents)} label="Υπόλοιπο" />
+      <AdminStatTile icon="clock" value={data.general_charges.overdue_count} label="Ληξιπρόθεσμες χρεώσεις" />
     </div>
     <h3>Payabl · δοκιμαστικές συναλλαγές</h3>
     <p>Αιτήματα: <strong>{data.payabl_sandbox.request_count}</strong> ·
@@ -125,13 +123,10 @@
   .accounting-period{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:5px;max-width:21rem;margin:6px 0 18px}
   .accounting-period button{font:700 1.5rem/1 var(--admin-display);padding:0;color:var(--admin-gold)}
   .accounting-period input{padding:5px;text-align:center;font-size:.9rem}
-  .accounting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:8px;margin:.8rem 0 1.6rem}
-  .accounting-cards>div{border:1px solid var(--admin-line);border-top:2px solid var(--admin-accent-border);
-    padding:14px;display:flex;flex-direction:column;gap:6px;background:var(--admin-ink);overflow-wrap:anywhere}
-  .accounting-cards strong{font:700 1.6rem/1.2 var(--admin-display);font-variant-numeric:tabular-nums}
-  .accounting-cards span{font-size:.875rem;color:var(--admin-muted)}
-  @media(min-width:380px) and (max-width:650px){
-    .accounting-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .accounting-cards>div:last-child:nth-child(odd){grid-column:1/-1}
+  .accounting-note{margin:0 0 12px;font-size:.875rem}
+  .accounting-cards{margin:8px 0 16px}
+  .accounting-cards :global(.admin-stat-tile){background:var(--admin-canvas)}
+  @media(max-width:640px){
+    .accounting-cards :global(.admin-stat-value){flex-wrap:wrap}
   }
 </style>

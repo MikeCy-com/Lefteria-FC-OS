@@ -79,7 +79,7 @@
     <div class="fan-admin" data-testid="hub-fan-overview-workspace">
       <header class="admin-workspace-intro">
         <h1>Συνδρομές φιλάθλων</h1>
-        <p>Μόνο συγκεντρωτικά στοιχεία ανά οργανισμό. Δεν εμφανίζονται προσωπικά στοιχεία ή κάρτες.</p>
+        <p>Σύνολα ανά οργανισμό, χωρίς προσωπικά στοιχεία ή κάρτες.</p>
         <a href="/admin/hub">← Περιεχόμενο HUB</a>
       </header>
       {#if permitted.length}

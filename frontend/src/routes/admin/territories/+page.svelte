@@ -383,8 +383,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="territory-page admin-route-workspace" data-testid="admin-football-territories">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΟΜΑΔΕΣ & ΑΚΑΔΗΜΙΑ · ΥΠΟΔΟΜΕΣ</p>
-        <h1>Πόλεις, τοποθεσίες & γήπεδα</h1>
+        <h1 class:admin-repeat-title={organization==='lefteria_fc_academy'&&page.url.searchParams.get('tab')!=='finance'}>Πόλεις, τοποθεσίες & γήπεδα</h1>
         <details class="admin-page-help"><summary>Οργάνωση καταλόγων</summary><p class="admin-muted">Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη.
           Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία.
           Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους.</p></details>

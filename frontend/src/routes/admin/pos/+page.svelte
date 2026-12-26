@@ -465,8 +465,7 @@
   <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if $auth.session.user.role === 'cashier'}
       <header class="admin-workspace-intro" data-testid="admin-pos-cashier-only">
-        <h1>Το ταμείο μου</h1>
-        <p>Διαχειριστείτε τη βάρδια σας στο ταμείο που σας έχει ανατεθεί.</p>
+        <h1 class="admin-repeat-title">Το ταμείο μου</h1>
       </header>
       {#if cashierOwner&&hasAdminPermission($auth.session.user.permissions,'shop:operate')}
         <span class="admin-organization-context-label">{$auth.session.user.organizations.find(org=>org.id===cashierOwner)?.name}</span>

@@ -324,7 +324,7 @@
     {#if profile.verified_match_statistics}
       {@const totals=profile.verified_match_statistics}
       <section class="registration-source-card" data-testid="admin-player-verified-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">
-        <h3>Επιβεβαιωμένα στατιστικά αγώνων</h3>
+        <h3>Επιβεβαιωμένα στατιστικά αγώνων <AdminFieldHint label="Πηγή στατιστικών" text="Επαληθευμένες καταχωρίσεις της Λευτεριάς FC. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα."/></h3>
         {#if totals.verified_matches>0}
           <div class="verified-match-totals admin-stat-grid">
             <AdminStatTile icon="calendar" label="Συμμετοχές" value={totals.appearances}/>
@@ -334,7 +334,6 @@
           </div>
           <p class="admin-muted">{totals.verified_matches} εγκεκριμένες καταχωρίσεις · {totals.first_match_date} – {totals.last_match_date}</p>
         {:else}<p class="admin-muted">Δεν υπάρχουν ακόμη εγκεκριμένα στατιστικά αγώνων.</p>{/if}
-        <p class="admin-muted">Επαληθευμένες καταχωρίσεις της Λευτεριάς FC. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα.</p>
       </section>
     {/if}
     <div class="admin-private-profile-grid">

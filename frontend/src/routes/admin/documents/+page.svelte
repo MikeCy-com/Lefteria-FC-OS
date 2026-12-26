@@ -222,13 +222,11 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="documents" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="admin-record-workspace">
-      <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΙΔΙΩΤΙΚΟΣ ΦΑΚΕΛΟΣ</p>
+      <header class="admin-page-heading">
         <h1>Έγγραφα αθλητών</h1>
-        <p class="admin-muted">Προβολή κατηγοριών, ημερομηνιών και κατάστασης λήξης. Η εξουσιοδοτημένη μεταφόρτωση αποθηκεύει κρυπτογραφημένα αρχεία σε καραντίνα.</p>
+        {#if permitted}<p class="admin-organization-context-label" data-testid="admin-documents-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>{/if}
       </header>
       {#if permitted}
-        <p class="admin-organization-context-label" data-testid="admin-documents-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>
         <form class="admin-panel admin-record-filter" onsubmit={e=>{e.preventDefault();choosePlayer();}}>
           <label>
             Αναγνωριστικό αθλητή

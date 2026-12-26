@@ -37,31 +37,36 @@
   });
   function submit(e:SubmitEvent){e.preventDefault();applied=search.trim().slice(0,100);offset=0;revision++;}
 </script>
-<section id="archived-players" class="admin-panel archive-directory" data-testid="admin-archived-player-directory">
-  <h2>Αρχείο αθλητών Ακαδημίας</h2>
-  <p>Αναζητήστε υπάρχοντα μη ενεργό αθλητή πριν δημιουργήσετε νέα εγγραφή. Το αρχείο δεν εμφανίζεται στο ενεργό ρόστερ.</p>
-  <a class="admin-secondary" href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Ενεργοί αθλητές ›</a>
+<section id="archived-players" class="admin-panel archive-directory" data-testid="admin-archived-player-directory" aria-label="Αρχείο αθλητών Ακαδημίας">
+  <p>Ελέγξτε το αρχείο πριν από νέα εγγραφή.</p>
     <form onsubmit={submit}><label>Όνομα ή ID αθλητή <input type="search" bind:value={search} maxlength="100"/></label>
       <button type="submit" class="admin-secondary">Αναζήτηση</button></form>
     {#if loading}<p role="status">Φόρτωση…</p>
     {:else if error}<p role="alert">{error}</p>
+      <button type="button" class="admin-secondary" onclick={()=>revision++}>Επανάληψη</button>
     {:else}
-      <p>{total} εγγραφές</p>
+      {#if total>0}<p role="status">{total} {total===1?'εγγραφή':'εγγραφές'}</p>{/if}
       {#each rows as row (row.id)}
         <article class="archive-row"><div><strong>{row.name}</strong><p>{row.state==='archived'?'Αρχειοθετημένος':row.state==='transferred'?'Μεταγραφή':'Απαιτείται έλεγχος'} · {row.groups.join(', ')||'Χωρίς τμήμα'}</p><small>{row.id}</small></div>
           <a class="admin-secondary" href={'/admin/finance?'+new URLSearchParams({organization_id:'lefteria_fc_academy',player_id:row.id})}>Έλεγχος κατάστασης & οικονομικών ›</a>
         </article>
-      {:else}<p>Δεν βρέθηκαν εγγραφές.</p>{/each}
+      {:else}<p role="status">Δεν βρέθηκαν εγγραφές.</p>{/each}
+      {#if total>limit||offset>0}
       <div class="archive-paging"><button type="button" class="admin-secondary" disabled={offset===0} onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενα</button>
         <button type="button" class="admin-secondary" disabled={offset+limit>=total||offset+limit>20000} onclick={()=>offset+=limit}>Επόμενα</button></div>
+      {/if}
     {/if}
+  <a href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Ενεργοί αθλητές ›</a>
 </section>
 <style>
 .archive-directory{display:grid;gap:12px}
 .archive-directory>button{justify-self:start}
-.archive-directory form{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
-.archive-directory label{display:grid;gap:5px}
+.archive-directory>p{margin:0}
+.archive-directory>a{display:inline-flex;align-items:center;justify-self:start;min-height:44px}
+.archive-directory form{margin:0;display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.archive-directory label{display:grid;gap:5px;flex:1 1 9rem;max-width:28rem;min-width:0}
+.archive-directory input{min-width:0;width:100%}
 .archive-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
 .archive-row p{margin:4px 0}
-.archive-paging{display:flex;gap:8px}
+.archive-paging{display:flex;flex-wrap:wrap;gap:8px}
 </style>

@@ -45,7 +45,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="referrals" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="admin-route-workspace referral-workspace" data-testid="admin-referral-workspace">
-   <header class="admin-workspace-intro"><h1>Συστάσεις συνεργατών</h1>{#if permitted}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>refresh++}>Ανανέωση</button>{/if}</header>
+   <header class="admin-workspace-intro"><h1 class="admin-repeat-title">Συστάσεις συνεργατών</h1>{#if permitted}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>refresh++}>Ανανέωση</button>{/if}</header>
    {#if !permitted}<p role="alert">Δεν έχετε πρόσβαση στις συστάσεις της Ακαδημίας.</p>
    {:else}
     <AdminCrmWorkspaceNav user={$auth.session.user} active="referrals"/>

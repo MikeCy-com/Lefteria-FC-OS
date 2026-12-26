@@ -17,7 +17,7 @@
 
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="website-contact" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <header class="admin-page-heading"><h1>Μηνύματα ιστοσελίδας</h1></header>
+    <header class="admin-page-heading"><h1 class="admin-repeat-title">Μηνύματα ιστοσελίδας</h1></header>
     {#if allowed}
       <WebsiteContactInbox />
     {:else}

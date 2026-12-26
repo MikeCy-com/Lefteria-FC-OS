@@ -125,7 +125,7 @@
     <button type="button" class="outline" disabled={busy}
       onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
-  <p class="hint">Η προβολή αυτής της λίστας δεν σημειώνει τις ανακοινώσεις των τμημάτων σου ως διαβασμένες.</p>
+  {#if items.length}<p class="hint">Οι ανακοινώσεις μένουν αδιάβαστες όσο βλέπεις τη λίστα.</p>{/if}
   {#if busy&&items.length===0}<p role="status">Φόρτωση ειδοποιήσεων…</p>{/if}
   {#if !enabled}
     <p class="notice" role="status">Οι ενημερώσεις συλλόγου είναι απενεργοποιημένες στις

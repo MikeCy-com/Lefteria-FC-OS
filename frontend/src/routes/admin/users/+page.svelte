@@ -276,8 +276,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="access-directory admin-route-workspace" data-testid="admin-users-directory">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΛΟΓΑΡΙΑΣΜΟΙ ΔΙΑΧΕΙΡΙΣΗΣ</p>
-        <h1>Χρήστες & δικαιώματα</h1>
+        <h1 class="admin-repeat-title">Χρήστες & δικαιώματα</h1>
         <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Δημιουργία χρηστών με ισχυρό αρχικό κωδικό, ρόλο και οργανισμούς.
         Μόνο Super Admin μπορεί να απενεργοποιεί ή επανενεργοποιεί υπάρχοντες λογαριασμούς.
         Αλλαγή ρόλου επιτρέπεται αφού αφαιρεθούν οι παλιές αναθέσεις πόλης,

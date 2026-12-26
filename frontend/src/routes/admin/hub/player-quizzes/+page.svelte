@@ -221,7 +221,7 @@
     <div class="editor" data-testid="weekly-quiz-admin">
       <header class="admin-workspace-intro">
         <h1>Εβδομαδιαία ποδοσφαιρικά κουίζ</h1>
-        <p>Κάθε αθλητής προχωρά με δικό του ρυθμό. Άλλος υπεύθυνος εγκρίνει το κουίζ πριν από τη δημοσίευση.</p>
+        <p>Άλλος υπεύθυνος εγκρίνει το κουίζ πριν από τη δημοσίευση.</p>
         <a href="/admin/hub">← Περιεχόμενο HUB</a>
       </header>
       {#if permitted.length}

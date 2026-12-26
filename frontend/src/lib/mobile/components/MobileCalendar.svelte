@@ -235,7 +235,7 @@
 {/snippet}
 
 <section bind:this={calendarSection} class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
+  <header class="app-workspace-heading" class:shell-title={matchList && !initialEvent}><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1></div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">
@@ -678,7 +678,6 @@
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }
   }
-  .calendar-page > header p { margin:2px 0 0; color:var(--lf-muted); font-size:14px; line-height:1.45; }
   .calendar-page:not(.match-list) .month-heading h2{font-size:18px}
   .calendar-page:not(.match-list) .month-heading button{padding-inline:4px}
   .calendar-page:not(.match-list) .month-arrow{color:var(--lf-accent)}

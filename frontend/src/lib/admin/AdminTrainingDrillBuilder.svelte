@@ -162,7 +162,10 @@
         {#if method.duration}<p>Προτεινόμενη ροή: {method.duration[0]}′ αρχικό παιχνίδι · {method.duration[1]}′ εξάσκηση · {method.duration[2]}′ τελικό παιχνίδι.</p>{:else}<p>Προοδευτική εξάσκηση και αγωνιστική εφαρμογή· η διάρκεια ορίζεται βάσει του στόχου.</p>{/if}
         {#if methodCheck.matches}<p class="method-success" role="status">Η χρονική δομή και οι ηλικιακές ζώνες συμφωνούν με τον οδηγό.</p>
         {:else}<ul>{#each methodCheck.issues as issue}<li>{issue}</li>{/each}</ul>{/if}
-        <p>Ερώτηση: {method.question}</p><p>Παρατήρηση: {method.observe}</p>
+        <details class="admin-page-help">
+          <summary>Ερώτηση και παρατήρηση για τον προπονητή</summary>
+          <p>Ερώτηση: {method.question}</p><p>Παρατήρηση: {method.observe}</p>
+        </details>
         <small>Συμβουλευτικός έλεγχος, όχι πιστοποίηση ποιότητας ή αλλαγή των υφιστάμενων κανόνων έγκρισης. Επιβεβαιώστε τις ασκήσεις και την ασφάλεια με τον προπονητή.</small>
       </section>
     {:else}

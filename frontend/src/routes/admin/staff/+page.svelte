@@ -92,8 +92,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="staff-workspace admin-route-workspace" data-testid="admin-staff-workspace">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ · ΠΡΟΣΩΠΙΚΟ & ΠΡΟΠΟΝΗΤΕΣ</p>
-        <h1>Προσωπικό & προπονητές</h1>
+        <h1 class="admin-repeat-title">Προσωπικό & προπονητές</h1>
         <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Επαληθευμένος κατάλογος προπονητών και αναθέσεων.
         Οι διαχειριστές βλέπουν μόνο τις δικές τους ομάδες και εγκαταστάσεις· ο Super Admin βλέπει τις συνολικές αναθέσεις του εξουσιοδοτημένου οργανισμού.
         Οι αλλαγές τμημάτων αποθηκεύονται μόνο μέσω των προστατευμένων API με έλεγχο σύγκρουσης.

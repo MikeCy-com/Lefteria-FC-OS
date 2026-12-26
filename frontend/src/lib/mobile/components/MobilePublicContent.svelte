@@ -122,7 +122,7 @@
 
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
   {#if view.kind!=='article'}
-    <header class="app-workspace-heading">
+    <header class="app-workspace-heading" class:shell-title={title===TAB_NAMES[tab] && !academyFootball && !academyRetry && !shopScopeLabel}>
       <h1>{title}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1>
     </header>
   {/if}

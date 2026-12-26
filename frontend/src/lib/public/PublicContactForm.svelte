@@ -116,10 +116,10 @@
 </form>
 
 <style>
-  .contact-message-form { display:grid;gap:12px;padding-block-start:24px; }
-  .contact-direct-fields { display:grid;gap:14px; }
+  .contact-message-form { display:grid;gap:10px;padding-block-start:12px; }
+  .contact-direct-fields { display:grid;gap:10px; }
   .contact-direct-fields label { display:grid;gap:8px; }
-  .contact-message-form label { margin-top:5px;font-weight:700;font-size:.88rem;color:var(--lf-color-text); }
+  .contact-message-form label { margin:0;font-weight:700;font-size:.88rem;color:var(--lf-color-text); }
   .contact-message-form :is(input:not([type="checkbox"]),select,textarea) {
     display:block;width:100%;min-height:48px;
     background:var(--lf-color-surface);border:1px solid var(--lf-color-border);

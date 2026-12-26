@@ -671,7 +671,7 @@
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !player360Focused && (!focusedGroup||directoryView==='players'||archiveRequested)}
         <header class="admin-directory-header admin-page-heading">
-          <h1>{archiveRequested?'Αρχείο αθλητών':directoryView==='players'?'Παίκτες & προφίλ':organization==='lefteria_fc_academy'?'Τμήματα Ακαδημίας':'Ομάδες & τμήματα'}</h1>
+          <h1 class:admin-repeat-title={archiveRequested?archiveAllowed:directoryView==='groups'&&organization==='lefteria_fc_academy'}>{archiveRequested?'Αρχείο αθλητών':directoryView==='players'?'Παίκτες & προφίλ':organization==='lefteria_fc_academy'?'Τμήματα Ακαδημίας':'Ομάδες & τμήματα'}</h1>
           {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>{organization==='lefteria_fc_academy'?'+ Νέο τμήμα':'+ Νέα ομάδα / τμήμα'}</button>
           {/if}
@@ -986,7 +986,7 @@
                 <div class="admin-group-hierarchy-filters" data-testid="academy-city-location-hierarchy">
                   <label>Πόλη
                     <select value={cityFilter} onchange={event=>{cityFilter=event.currentTarget.value;siteFilter='';}}>
-                      <option value="">Όλες οι εξουσιοδοτημένες πόλεις</option>
+                      <option value="">Όλες</option>
                       {#each placementCities as [id,label] (id)}
                         <option value={id}>{label}</option>
                       {/each}
@@ -994,14 +994,14 @@
                   </label>
                   <label>Τοποθεσία
                     <select value={siteFilter} onchange={event=>siteFilter=event.currentTarget.value}>
-                      <option value="">Όλες οι τοποθεσίες</option>
+                      <option value="">Όλες</option>
                       {#each placementSites as [id,label] (id)}
                         <option value={id}>{label}</option>
                       {/each}
                     </select>
                   </label>
                   <a href="/admin/territories?organization_id=lefteria_fc_academy"
-                    data-testid="academy-shared-city-directory">Πόλεις, εγκαταστάσεις & κοινά γήπεδα/αντίπαλοι</a>
+                    data-testid="academy-shared-city-directory">Πόλεις, εγκαταστάσεις, γήπεδα & αντίπαλοι</a>
                 </div>
               {/if}
             {/if}
@@ -1159,7 +1159,7 @@
   .admin-directory-metrics{margin-block:12px 16px}
   .admin-audience-search{display:grid;gap:7px;max-width:440px;margin:0 0 8px;
     font-size:12px;color:var(--admin-muted)}
-  .admin-audience-search input{min-height:42px;border-radius:7px}
+  .admin-audience-search input{min-height:44px;border-radius:7px}
   .admin-audiences-list{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));
     gap:13px;margin:14px 0 4px!important}
   .admin-audiences-list li{display:grid!important;grid-template-columns:1fr auto;gap:14px;
@@ -1169,7 +1169,13 @@
   .admin-group-hierarchy-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0 18px}
   .admin-group-hierarchy-filters label{display:grid;gap:5px;min-width:min(100%,215px);
     flex:1;font-size:12px;color:var(--admin-muted,var(--admin-muted))}
-  .admin-group-hierarchy-filters select{min-height:43px;width:100%}
+  .admin-group-hierarchy-filters select{min-height:44px;min-width:0;width:100%}
+  @media(max-width:640px){
+    .admin-group-hierarchy-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin:8px 0}
+    .admin-group-hierarchy-filters label{min-width:0;grid-template-columns:minmax(0,1fr);font-size:.875rem}
+    .admin-group-hierarchy-filters a{grid-column:1/-1}
+    .admin-group-hierarchy-filters:has(option:checked:not([value=""])) {grid-template-columns:minmax(0,1fr)}
+  }
   .admin-group-hierarchy-filters a{font-size:12px;color:var(--admin-accent,var(--admin-accent));
     min-height:43px;display:flex;align-items:center;text-decoration:underline}
   .admin-audiences-list li.admin-group-location-heading{grid-column:1/-1;display:flex!important;
@@ -1257,6 +1263,11 @@
     padding:11px 16px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);
     font-weight:800;text-decoration:none}
   .admin-group-next-link:hover{background:var(--admin-tint)}
-  .admin-audiences-note{max-width:80ch;color:var(--admin-muted);font-size:12px;margin-top:18px}
-  @media(max-width:650px){.admin-audiences-list li{align-items:start}.admin-audiences-count{flex-direction:column;align-items:flex-end;gap:2px}}
+  @media(max-width:650px){
+    .admin-audiences-list{gap:8px;margin-block-start:8px!important}
+    .admin-audiences-list li:not(.admin-group-location-heading){min-height:0;gap:6px 10px;padding:10px!important}
+    .admin-audiences-list li .admin-audience-card-title{gap:1px}
+    .admin-audiences-list .admin-audiences-count{align-self:center;gap:6px;flex-wrap:wrap;white-space:normal}
+    .admin-audience-card-title .admin-group-name-link{display:flex;align-items:center;font-size:1.0625rem}
+  }
 </style>

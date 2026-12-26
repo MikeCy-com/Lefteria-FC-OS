@@ -54,14 +54,14 @@
   data-testid="mobile-player-coach-feedback">
   <header class="heading">
     <div>
-      <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΡΟΣΩΠΙΚΑ</p>
-      <h2 id="player-feedback-title">Μηνύματα από τους προπονητές μου</h2>
+      <h2 id="player-feedback-title">Μηνύματα προπονητών</h2>
     </div>
     <button type="button" class="action" disabled={busy}
       onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
-  <p class="privacy">Εδώ εμφανίζονται μόνο μηνύματα που έχουν εγκριθεί και αποσταλεί
-    προσωπικά σε εσένα από τον προπονητή σου. Δεν είναι ομαδικές ανακοινώσεις.</p>
+  {#if items.length}
+    <p class="privacy">Μόνο εγκεκριμένα μηνύματα που έστειλαν οι προπονητές σου προσωπικά σε εσένα.</p>
+  {/if}
   {#if busy&&items.length===0}
     <p class="state" role="status">Φόρτωση προσωπικών μηνυμάτων…</p>
   {:else if !busy&&items.length===0&&!error}
@@ -101,15 +101,13 @@
 </section>
 
 <style>
-  .feedback{padding:18px 16px 25px;margin:0 0 20px;background:var(--lf-surface);
+  .feedback{padding:12px;margin:10px 0;background:var(--lf-surface);
     border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);color:var(--lf-text);
     font-family:var(--lf-body);font-size:var(--lf-type-body)}
   .heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
   .heading>div{flex:1 1 190px}
   .feedback-search{display:grid;gap:6px;margin-bottom:12px;color:var(--lf-muted);font-size:14px}
   .feedback-search input{width:100%;min-width:0;min-height:46px;padding:8px 12px;font-size:16px;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line)}
-  .eyebrow{font-size:10px;font-weight:700;letter-spacing:.13em;color:var(--lf-gold);
-    margin:0 0 5px}
   h2{font-family:var(--lf-heading);font-size:var(--lf-workspace-section);
     line-height:1.2;margin:0}
   .privacy,.state{color:var(--lf-muted);font-size:14px;line-height:1.5}

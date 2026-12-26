@@ -511,7 +511,7 @@
     onLogout={()=>{if(mayLeaveHub())void auth.logout();}}>
     <div class="hub-editor" data-testid="hub-editorial-workspace">
       <header class="admin-workspace-intro">
-        <h1>{canSchoolSettings?'Σχολή Ποδοσφαίρου · Training Hub':'Training Hub'}</h1>
+        <h1 class:admin-repeat-title={!canSchoolSettings}>{canSchoolSettings?'Σχολή Ποδοσφαίρου · Training Hub':'Training Hub'}</h1>
       </header>
       {#if permitted.length&&invalidOwner}
         <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
@@ -528,7 +528,7 @@
 
         <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
-            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
+            <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
           {/each}
           {#if canReadEditorial}
             <a href="/admin/hub/player-quizzes" aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ ↗</a>
@@ -646,11 +646,10 @@
                   </label>
                 {/if}
                 <button type="button" disabled={busy} onclick={refreshLibrary}>Ανανέωση</button>
-                {#if canWrite}<a class="task-link create-lesson" href="#hub-create" onclick={event=>selectSection(event,'hub-create')}>+ Νέο υλικό</a>{/if}
               </div>
               {#if items.length===0}
                 <p role="status" data-testid="hub-library-empty">Δεν υπάρχουν καταχωρίσεις.</p>
-                <p class="hint">Εδώ εμφανίζονται τα πρόχειρα και οι δημοσιεύσεις του επιλεγμένου οργανισμού. Τα αρχεία προετοιμασίας χρειάζονται καταχώριση και έλεγχο.</p>
+                <p class="hint">Τα αρχεία προετοιμασίας χρειάζονται καταχώριση και έλεγχο.</p>
               {:else}
                 <p class="hint" role="status">{filteredItems.length} από {items.length} εγγραφές · έως 100 πιο πρόσφατες</p>
                 {#if statusFilter!=='all'}
@@ -797,8 +796,7 @@
   .toolbar{justify-content:space-between;align-items:center}
   .task-link,.help summary{align-content:center;min-height:44px;cursor:pointer;color:var(--admin-accent);font-weight:600}
   .task-link{display:inline-flex;align-items:center;text-underline-offset:.2em}
-  .create-lesson{background:var(--admin-gold);color:var(--admin-ink);padding:8px 14px;border-radius:var(--admin-radius);text-decoration:none}
-  .create-lesson:hover{text-decoration:underline}
+  .create-lesson::before{content:'+';margin-inline-end:4px}
   .library .hint{font-size:.875rem;max-width:62ch}
   .help{margin-block:10px;border-block-start:1px solid var(--admin-line)}
   label{display:grid;gap:7px;font-size:13px;min-width:0;max-width:100%}

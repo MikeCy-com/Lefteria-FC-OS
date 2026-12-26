@@ -1,6 +1,7 @@
 <script lang="ts">
   import {homeOwner} from '../management-scope.ts';
   import {tick,untrack} from 'svelte';
+  import type {Snippet} from 'svelte';
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {MobileRole,MobileTab} from '../navigation.ts';
@@ -22,6 +23,7 @@
 
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
+    playerPost?:Snippet;
     hasBottomNavigation?: boolean;
     fanController?: MobileAuthController;
     role:HomeRole;identityId:string;userName:string;
@@ -37,7 +39,7 @@
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
-  let {role,fanController,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
+  let {role,fanController,playerPost,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
     calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
@@ -155,7 +157,7 @@
     team:'users', shop:'cart', potm:'trophy'
   } satisfies Record<(typeof ROLE_HOME_SHORTCUTS)[HomeRole][number], MobileIconName>;
   const shortcutDetails: Partial<Record<HomeRole, Partial<Record<MobileTab, string>>>> = {
-    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Εκπαίδευση', chat:'Ομάδα', announcements:'Ενημερώσεις' },
+    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Μαθήματα', chat:'Ομάδα', announcements:'Ενημερώσεις' },
     coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
     management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
   };
@@ -165,7 +167,7 @@
       : shortcuts.slice(0,hasBottomNavigation && role==='player' ? 5 : 4);
     if(!hasBottomNavigation) return candidates;
     // Coach training opens the filtered calendar, a different destination from the calendar tab.
-    return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar' && !showCoachMonth);
+    return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar');
   });
   const calendarScope=$derived(identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7));
   const reportRows=[
@@ -212,23 +214,21 @@
   <section class="panel app-surface shortcut-panel" data-testid="member-home-shortcuts" aria-labelledby={id+'-tools'}>
     <div class="tools-heading">
       <h2 id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
-      {#if role==='management'}
+      {#if role==='management' && (!hasBottomNavigation || !bottomTabs.includes('chat'))}
       <div class="management-actions">
-        {#if !needsOrganization}
-          <a class="management-action" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
-            data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
-            <MobileIcon name="trophy" size={18}/>Πρόγραμμα αγώνων
-          </a>
-        {/if}
-        {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
-          <button class="management-action" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
-            <MobileIcon name="messages" size={18}/>Μηνύματα
-          </button>
-        {/if}
+        <button class="management-action" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
+          <MobileIcon name="messages" size={18}/>Μηνύματα
+        </button>
       </div>
       {/if}
     </div>
     <div class="shortcuts">
+      {#if role==='management' && !needsOrganization}
+        <a class="shortcut" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
+          data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
+          <MobileIcon name="trophy" size={19}/><strong>Αγώνες</strong><small class="shortcut-detail">Πρόγραμμα αγώνων</small>
+        </a>
+      {/if}
       {#each primaryShortcuts as tab (tab)}
         {#if role==='coach' && tab==='squad'}
           <a class="shortcut" data-testid="coach-roster-shortcut" href={busy ? undefined : '/app?tab=squad&view=roster'} aria-disabled={busy} onclick={event=>followHomeLink(event,onOpenRoster)}>
@@ -327,6 +327,7 @@
         <div><h1 id={id+'-title'}>{ownPlayer?.name || userName}</h1>
           <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'Λευτεριά FC' : ROLE_NAMES[role]}</p>
         </div>
+        {@render playerPost?.()}
       </header>
       {#if statistics}
         <dl class="player-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">
@@ -375,7 +376,6 @@
               <div><dt>Εκδηλώσεις</dt><dd>{monthlyCount('event')}</dd></div>
             </dl>
           </section>
-          {@render coachTrainingShortcut()}
         </div>
       {:else if role==='coach' && !hasBottomNavigation}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
@@ -583,15 +583,13 @@
   .calendar-action small { color:inherit; font:500 13px/1.25 var(--lf-body); }
   .calendar-action:hover:not(:disabled) { background:var(--lf-accent-bright); }
   .feedback-action { flex:none; text-decoration:none; }
-  .coach-month { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 8px; }
-  .coach-month section { display:grid; grid-area:1 / 1 / 3 / 3; grid-template-columns:subgrid; grid-template-rows:subgrid; }
-  .coach-month .shortcut { grid-area:2 / 2; z-index:1; }
-  .coach-month h2 { grid-column:1/-1; margin:0; padding:0; color:var(--lf-text); font:700 18px/1.3 var(--lf-heading); }
+  .coach-month { grid-column:1/-1; }
+  .coach-month h2 { margin:0 0 8px; color:var(--lf-text); font:700 18px/1.3 var(--lf-heading); }
   .coach-month time { color:var(--lf-accent); }
-  .coach-month dl { display:grid; align-content:center; gap:4px; margin:0; min-height:80px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
-  .coach-month dl div { display:flex; justify-content:space-between; align-items:baseline; gap:5px; }
-  .coach-month dt { color:var(--lf-muted); font:400 13px/1.35 var(--lf-body); }
-  .coach-month dd { margin:0; font:600 14px/1.2 var(--lf-body); font-variant-numeric:tabular-nums; }
+  .coach-month dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; }
+  .coach-month dl div { display:grid; align-content:center; gap:4px; padding:8px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
+  .coach-month dt { color:var(--lf-muted); font:600 14px/1.25 var(--lf-heading); overflow-wrap:anywhere; }
+  .coach-month dd { margin:0; color:var(--lf-accent); font:700 22px/1 var(--lf-heading); font-variant-numeric:tabular-nums; }
   .feedback-action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .coach-sections { display:flex; gap:14px; overflow-x:auto; border-bottom:1px solid var(--lf-line); scrollbar-width:none; }
   .coach-sections > * { position:relative; flex:none; display:grid; place-items:center; min-height:44px; padding:0 8px; border:0; font:600 16px/1.3 var(--lf-heading); color:#d0d0d0; background:transparent; text-decoration:none; }
@@ -610,8 +608,8 @@
   .player-statistics dt { order:2; color:var(--lf-muted); font-size:10px; margin-top:3px; }
 
   .panel.app-surface { border-radius:var(--lf-radius); padding:12px; }
-  .management-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; border:1px solid var(--lf-line); background:var(--lf-line); margin:0; grid-column:1/-1; }
-  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 26px; align-items:center; gap:4px 8px; min-height:78px; padding:12px 16px; background:var(--lf-surface); }
+  .management-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; grid-column:1/-1; }
+  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 26px; align-items:center; gap:4px 8px; min-height:78px; padding:12px 16px; background:var(--lf-surface); border:1px solid var(--lf-line); border-radius:var(--lf-radius); }
   .management-metrics dt { color:var(--lf-text); font:600 16px/1.2 var(--lf-heading); }
   .management-metrics dd { grid-column:1; grid-row:2; margin:0; color:var(--lf-accent); font:700 28px/1 var(--lf-heading); font-variant-numeric:tabular-nums; }
   .management-metrics :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; color:var(--lf-muted); height:22px; width:22px; }
@@ -619,7 +617,6 @@
   .tools-heading h2, .agenda .panel-heading h2 { margin:0; }
   .agenda .panel-heading { align-items:center; margin-bottom:10px; }
   .management-actions { display:flex; justify-content:flex-end; align-items:flex-start; flex-wrap:wrap; gap:8px; }
-  .management-actions:empty { display:none; }
   .management-action { text-decoration:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 12px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-accent); font:600 15px/1.2 var(--lf-heading); cursor:pointer; }
   .month-report { overflow-x:auto; margin-top:10px; padding:12px; background:#111; border:1px solid var(--lf-line); border-radius:var(--lf-radius); }
   .month-report table { width:100%; border-collapse:collapse; text-align:right; font:400 13px/1.4 var(--lf-body); font-variant-numeric:tabular-nums; }
@@ -751,16 +748,20 @@
   }
   @media(max-width:729px) {
     .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 12px/1.3 var(--lf-body); color:var(--lf-muted); }
-    .player-card p { margin-top:8px; }
-    .player-statistics { margin-bottom:6px; }
-    .player-statistics div { min-height:91px; justify-content:flex-start; }
-    .player-statistics :global(svg) { width:13px; height:13px; padding:7.5px; border-radius:4px; }
-    .player-statistics dd { font-size:14px; line-height:1.45; }
-    .player-statistics dt { line-height:1.3; margin-top:2px; }
-    [data-home-role='player'] .shortcut { display:grid; grid-template-columns:26px minmax(0,1fr); align-content:center; justify-items:start; gap:3px 9px; min-height:58px; padding:11px 12px; border-left:0; border-radius:0; text-align:left; }
-    [data-home-role='player'] .shortcut :global(svg) { grid-row:1/3; justify-self:center; }
-    [data-home-role='player'] .shortcut strong { font-size:14px; line-height:1.3; }
-    .coach-month { margin-bottom:2px; }
+    .role-home { gap:10px; }
+    .player-card { gap:10px; }
+    .identity-avatar { width:46px; height:46px; }
+    .player-card p { margin-top:2px; }
+    .player-statistics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .player-statistics div { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; align-content:center; min-height:60px; padding:8px 10px; }
+    .player-statistics :global(svg) { grid-row:1/3; margin:0; }
+    .player-statistics dd { font:700 22px/1 var(--lf-heading); color:var(--lf-accent); font-variant-numeric:tabular-nums; }
+    .player-statistics dt { order:0; margin:0; font:600 14px/1.2 var(--lf-heading); }
+    .role-home .shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .role-home .shortcuts .shortcut { flex-direction:column; min-height:90px; gap:4px; padding:8px 4px; }
+    .role-home .shortcuts .shortcut strong { font-size:15px; line-height:1.2; }
+    .role-home .shortcuts .shortcut small { margin:0; text-wrap:balance; }
+    [data-home-role='player'] .empty-agenda { display:flex; align-items:center; padding:12px; text-align:start; }
     [data-home-role='coach'] .tools-heading { display:none; }
     .feedback-action { min-height:48px; }
     .calendar-action span { font-size:14px; }
@@ -769,25 +770,16 @@
     [data-home-role='coach'] .role-greeting > div { align-self:flex-start; }
     .coach-sections { gap:8px; flex-wrap:wrap; }
     .coach-sections > * { font-size:14px; padding:0 4px; }
-    [data-home-role='coach'] .shortcut-panel { margin-top:-2px; }
     [data-home-role='coach'] .home-list, [data-home-role='player'] .training-list { margin-top:6px; }
-    [data-home-role='coach'] .shortcut { min-height:80px; }
-    [data-home-role='coach'] .shortcut strong { line-height:1.3; }
-    [data-home-role='coach'] .shortcut small { margin-top:3px; }
     :is([data-home-role='player'],[data-home-role='coach']) .home-list h2 { line-height:1.45; }
     :is([data-home-role='player'],[data-home-role='coach']) .club-copy strong { font-size:12px; line-height:1.45; }
     :is([data-home-role='player'],[data-home-role='coach']) .club-copy small { font-size:13px; line-height:1.4; }
-    [data-home-role='management'] .shortcut-panel { margin-top:-2px; margin-bottom:6px; }
-    [data-home-role='management'] .shortcut { min-height:80px; }
-    [data-home-role='management'] .shortcut strong { font-size:14px; line-height:1.3; }
-    [data-home-role='management'] .shortcut small { margin-top:3px; }
     .management-metrics > div { min-height:64px; padding:9px 11px; }
     .management-metrics dt { font-size:15px; }
     .management-metrics :global(svg) { width:18px; height:18px; }
     .role-greeting time { max-width:76px; font-size:14px; }
     .calendar-action { max-width:140px; padding:6px 8px; }
     .agenda-empty { background:var(--lf-surface); font-size:14px; }
-    .shortcuts > .shortcut:last-child:nth-child(odd) { grid-column:1/-1; }
     .management-metrics dd { font-size:23px; }
     [data-home-role='management'] .home-list .club-row:not(.unavailable) { display:grid; grid-template-columns:58px minmax(0,1fr) 17px 16px; min-height:66px; gap:9px; padding:7px; border-radius:0; background:var(--lf-surface); }
     [data-home-role='management'] .home-list .club-icon { width:56px; height:48px; border-radius:3px; background:#1b1a17; }
@@ -827,12 +819,18 @@
     .event-copy strong { line-height:1; }
     .event-copy small { line-height:1.3; }
   }
+  @media(min-width:380px) and (max-width:729px) {
+    .role-home .shortcuts:has(> :nth-child(3)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .role-home .shortcuts .shortcut:last-child:nth-child(4) { grid-column:1/-1; flex-direction:row; min-height:46px; gap:10px; }
+  }
+  @media(max-width:379px) {
+    .role-home .shortcuts .shortcut:last-child:nth-child(odd) { grid-column:1/-1; flex-direction:row; min-height:50px; gap:8px; }
+  }
   @media(max-width:359px) {
     .management-metrics > div { grid-template-columns:minmax(0,1fr) 16px; column-gap:4px; }
     .management-metrics dt { font-size:14px; }
     [data-home-role='coach'] .role-greeting { flex-wrap:wrap; }
     [data-home-role='coach'] .feedback-action { width:100%; }
-    [data-home-role='management'] .shortcut strong, [data-home-role='management'] .shortcut-detail { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     [data-home-role='management'] .event-category { font-size:12px; letter-spacing:0; }
   }
   @media(max-width:430px) {
@@ -842,8 +840,6 @@
     span.identity-avatar { cursor:default; }
     p.empty-agenda { margin:0; }
     .match-detail { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); color:var(--lf-accent); text-decoration:none; }
-    [data-home-role='management'] .shortcuts { display:flex; flex-wrap:wrap; }
-    [data-home-role='management'] .shortcut { flex:1 1 7rem; min-width:min(7rem,100%); max-width:100%; padding-inline:8px; }
     [data-home-role='management'] :is(.home-list .section-label,.agenda .panel-heading),
     [data-home-role='coach'] .training-list .section-label { min-height:44px; }
   }

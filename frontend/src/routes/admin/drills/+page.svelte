@@ -209,12 +209,12 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="drills" busy={$auth.busy} onLogout={()=>{if(confirmDiscard())void auth.logout();}}>
     <section class="library admin-route-workspace" aria-labelledby="library-title" data-testid="central-academy-drills">
-      <header class="admin-workspace-intro library-header">
-        <div class="library-heading"><p class="library-eyebrow">ΑΚΑΔΗΜΙΑ · ΠΡΟΠΟΝΗΤΙΚΗ</p>
-          <h1 id="library-title">{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
+      <header class="admin-workspace-intro library-header" class:editing={editorOpen}>
+        <div class="library-heading">
+          <h1 id="library-title" class:admin-repeat-title={!editorOpen}>{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
         </div>
         <div class="actions library-primary-actions">
-          {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule?view=plans">Πλάνα προπόνησης</a><a class="admin-secondary" href="/admin/academy/methodology">Προπονητική μεθοδολογία</a>{/if}
+          {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule?view=plans" aria-label="Πλάνα προπόνησης">Πλάνα</a><a class="admin-secondary" href="/admin/academy/methodology" aria-label="Προπονητική μεθοδολογία">Μεθοδολογία</a>{/if}
         {#if !editorOpen&&(canWrite||canPropose)}
           <button type="button" class="admin-primary" data-testid="admin-new-drill" disabled={saving||loading} onclick={newDrill}>+ Νέα άσκηση</button>
         {:else if editorOpen}
@@ -225,20 +225,15 @@
       {#if !allowed}
         <p role="alert">Δεν έχετε δικαίωμα πρόσβασης στην κεντρική βιβλιοθήκη.</p>
       {:else}
-        <details class="admin-page-help"><summary>Ποιες ασκήσεις εμφανίζονται;</summary>
-          <p class="admin-muted">Μόνο οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι ασκήσεις από αρχεία σχεδιασμού χρειάζονται καταχώριση και έγκριση.</p>
-          {#if canWrite}<p>Από την «Κατάσταση» επιλέξτε πρόχειρες ή αρχειοθετημένες ασκήσεις. Ελέγξτε τις προτάσεις προπονητών χωριστά.</p>
-          {:else if canPropose}<p>Οι υποβολές σας εμφανίζονται στις «Προτάσεις μου» μέχρι την έγκρισή τους.</p>{/if}
-        </details>
         {#if notice}<p role="status">{notice}</p>{/if}
         {#if writeError}<p role="alert">{writeError}</p>{/if}
         {#if !editorOpen}
-        {#if canSeeProposals}<nav class="actions admin-workspace-tabs" aria-label="Βιβλιοθήκη και προτάσεις">
-          <button type="button" aria-pressed={view==='catalogue'} disabled={saving} onclick={()=>switchView('catalogue')}>Κεντρική βιβλιοθήκη</button>
-          <button type="button" aria-pressed={view==='proposals'} disabled={saving} onclick={()=>switchView('proposals')}>{canPropose?'Οι προτάσεις μου':'Προτάσεις προπονητών · έλεγχος'}</button>
+        {#if canSeeProposals}<nav class="actions admin-workspace-tabs library-tabs" aria-label="Βιβλιοθήκη και προτάσεις">
+          <button type="button" aria-pressed={view==='catalogue'} disabled={saving} onclick={()=>switchView('catalogue')}>Βιβλιοθήκη</button>
+          <button type="button" aria-pressed={view==='proposals'} disabled={saving} onclick={()=>switchView('proposals')}>{canPropose?'Οι προτάσεις μου':'Έλεγχος προτάσεων'}</button>
         </nav>{/if}
         {#if view==='catalogue'}
-        <form class="filters" onsubmit={e=>{e.preventDefault();searchNow();}}>
+        <form class="filters" class:with-status={canWrite} onsubmit={e=>{e.preventDefault();searchNow();}}>
           <label class="search-field">Αναζήτηση<input type="search" bind:value={search} maxlength="100" disabled={saving} placeholder="Τίτλος ή στόχος άσκησης"/></label>
           <button type="button" class="filter-toggle" aria-expanded={filtersExpanded} aria-controls="drill-library-filter-fields" disabled={saving} onclick={()=>filtersExpanded=!filtersExpanded}>Φίλτρα{selectedFilterCount?' · '+selectedFilterCount:''} <span aria-hidden="true">{filtersExpanded?'−':'+'}</span></button>
           <div class="filter-options" class:expanded={filtersExpanded} id="drill-library-filter-fields">
@@ -357,6 +352,11 @@
           </nav>
         {/if}
         {/if}
+        <details class="admin-page-help"><summary>Ποιες ασκήσεις εμφανίζονται;</summary>
+          <p class="admin-muted">Μόνο οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι ασκήσεις από αρχεία σχεδιασμού χρειάζονται καταχώριση και έγκριση.</p>
+          {#if canWrite}<p>Από την «Κατάσταση» επιλέξτε πρόχειρες ή αρχειοθετημένες ασκήσεις. Ελέγξτε τις προτάσεις προπονητών χωριστά.</p>
+          {:else if canPropose}<p>Οι υποβολές σας εμφανίζονται στις «Προτάσεις μου» μέχρι την έγκρισή τους.</p>{/if}
+        </details>
         {#if editorOpen&&(canWrite||canPropose)}
           <section class="editor" aria-labelledby="editor-title">
             <h2 id="editor-title">{editing?'Επεξεργασία · έκδοση '+editing.version:canPropose?(source?(proposalKind==='revision'?'Πρόταση αλλαγής':'Νέα παραλλαγή'):'Πρόταση νέας άσκησης'):'Νέα άσκηση'}</h2>
@@ -405,9 +405,13 @@
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}
   error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>
-  .library>*+*{margin-top:16px}
+  .library>*+*{margin-top:12px}
   .library-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-  .library-heading{min-width:0;flex:1 1 420px}.library-eyebrow{font-size:.75rem;color:var(--admin-accent);letter-spacing:.08em;margin:0 0 8px}
+  .library-heading{min-width:0}
+  .library .library-header:not(.editing){margin-bottom:0;padding-bottom:0;border-bottom:0}
+  .library-primary-actions{flex:1 0 auto;justify-content:flex-end}
+  .library-primary-actions .admin-primary{background:var(--admin-gold);color:var(--admin-ink);font-weight:700}
+  .library-tabs button{min-height:44px}
   .library-primary-actions a{display:inline-flex;align-items:center;padding:9px 14px;text-decoration:none;box-sizing:border-box}
   .basic-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
   .basic-fields[hidden]{display:none}
@@ -415,7 +419,10 @@
   h2{margin:.35rem 0}
   p{overflow-wrap:anywhere}.muted{color:var(--admin-muted);font-size:.9rem;margin:0}
   .filters,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem;align-items:end}
-  .filters{padding:16px 0;border-block:1px solid var(--admin-line)}.filters .search-field{grid-column:span 2}.filter-clear{grid-column:1/-1;justify-self:start}
+  .filters{padding-bottom:12px;border-bottom:1px solid var(--admin-line);grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)) auto}
+  .filters label{min-width:0}
+  @media(min-width:761px){.filters.with-status{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)) auto}}
+  .filter-clear{grid-column:1/-1;justify-self:start}
   .filter-toggle{display:none}.filter-options{display:contents}
   .library-results{display:flex;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;color:var(--admin-muted);font-size:.8125rem}
   .library-empty{display:grid;gap:12px;padding:24px 0}.library-empty button{justify-self:start}
@@ -435,5 +442,19 @@
   .drill details p{white-space:pre-wrap}.metadata{font-size:.8rem;color:var(--admin-accent)}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
   summary{cursor:pointer;color:var(--admin-accent)}.wide{grid-column:1/-1}
   [role=alert]{color:var(--admin-error-ink)}
-  @media(max-width:600px){.filters{grid-template-columns:1fr auto}.filters .search-field{grid-column:1/-1}.filter-toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;grid-column:1;grid-row:2}.filter-submit{grid-column:2;grid-row:2}.filter-clear{width:100%}.filter-options{display:none}.filter-options.expanded{display:grid;grid-template-columns:1fr;gap:12px;grid-column:1/-1}.library-primary-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.library-primary-actions :is(a,button){justify-content:center;text-align:center;font-size:.875rem;padding:8px}.library-primary-actions button{grid-column:1/-1}.library-heading{flex-basis:100%}}
+  @media(max-width:760px){
+    .filters{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+    .filters .search-field{grid-column:1/-1}
+    .filter-toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;grid-column:1;grid-row:2}
+    .filter-submit{grid-column:2;grid-row:2}.filter-clear{width:100%}
+    .filter-options{display:none}.filter-options.expanded{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;grid-column:1/-1}
+    .library-primary-actions{width:100%;display:flex;align-items:stretch;gap:6px;flex-wrap:nowrap}
+    .library-primary-actions :is(a,button){justify-content:center;text-align:center;min-height:44px;font-size:.875rem;padding:6px;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+    .library-header:not(.editing) .library-heading{flex-basis:100%}
+    .library-header.editing .library-heading{flex:1 1 min(140px,100%);overflow-wrap:anywhere}
+    .library-header.editing .library-primary-actions{flex:0 0 auto;width:auto}
+    .library .library-tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:4px}
+    .library .library-tabs button{padding-inline:6px;font-size:.875rem}
+    .library-results{gap:4px 10px}
+  }
 </style>

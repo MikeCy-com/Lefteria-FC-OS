@@ -90,7 +90,7 @@
         <div class="school-heading-copy">
           <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · TRAINING HUB</p>
           <h1>{learnerName.trim()?'Πάμε, '+learnerName.trim()+'!':'Η σχολή σου'}</h1>
-          <p>Μάθε. Μπες στο γήπεδο. Εξελίξου.</p>
+          <p>Μαθήματα και ασκήσεις στο γήπεδο</p>
         </div>
         <div class="school-identity">
           <img src="/mobile/club-logo.png" alt="" width="48" height="60"/>

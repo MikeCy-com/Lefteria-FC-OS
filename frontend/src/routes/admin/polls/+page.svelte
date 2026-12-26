@@ -148,7 +148,6 @@
       <section class="poll-workspace" data-testid="admin-polls">
         <header class="admin-page-heading">
           <div>
-            <p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ · ΔΗΜΟΣΚΟΠΗΣΕΙΣ</p>
             <h1>Δημοσκοπήσεις μελών</h1>
           </div>
           <a class="admin-secondary" href={'/polls?organization_id='+owner}>Δημόσια σελίδα <span aria-hidden="true">→</span></a>

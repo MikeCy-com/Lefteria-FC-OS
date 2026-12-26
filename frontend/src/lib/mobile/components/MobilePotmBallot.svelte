@@ -84,7 +84,7 @@
 
 <section class="ballot-panel app-destination" data-testid="mobile-potm-ballot" aria-labelledby={id+'-title'}>
   <header class="app-workspace-heading">
-    <h1 id={id+'-title'}>Παίκτης του μήνα</h1>
+    <h1 id={id+'-title'} class="shell-title">Παίκτης του μήνα</h1>
     {#if ballot}<p class="month" data-testid="mobile-potm-month">{potmMonthLabel(ballot.month_key)}</p>{/if}
     <p>Μία ψήφος ανά μήνα. Μπορείς να την αλλάξεις ή να την αποσύρεις όσο η ψηφοφορία είναι ανοικτή.</p>
   </header>

@@ -168,7 +168,7 @@
              href={`/admin/groups?group_id=${encodeURIComponent(team)}&organization_id=${organization}`}
              data-testid="admin-match-back-to-group">← Επιστροφή στο τμήμα</a>
         {/if}
-        <p>Μόνο ανάγνωση. Οι αριθμοί αφορούν τη φορτωμένη λίστα για την επιλεγμένη ομάδα και το έτος.</p>
+        <p>Μόνο ανάγνωση · έως 50 δημοσιευμένοι αγώνες με φίλτρα ομάδας και έτους.</p>
       </header>
       {#if !canRead}
         <section class="admin-panel" role="alert" data-testid="admin-matches-denied">
@@ -258,7 +258,10 @@
               {/each}
             </div>
           {/if}
-          <p class="admin-matches-footnote">Το δημόσιο API επιστρέφει έως 50 πρόσφατους και επόμενους δημοσιευμένους αγώνες. Οι αριθμοί αφορούν μόνο αυτή την προβολή, όχι όλη τη σεζόν. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API.</p>
+          <details class="admin-page-help admin-matches-footnote">
+            <summary>Τι περιλαμβάνει η λίστα;</summary>
+            <p>Οι αριθμοί αφορούν μόνο την τρέχουσα προβολή. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API.</p>
+          </details>
         </section>
       {/if}
     </section>

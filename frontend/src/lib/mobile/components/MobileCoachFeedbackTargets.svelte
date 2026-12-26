@@ -90,25 +90,23 @@
   }
 </script>
 <section class="targets" data-testid="coach-home-feedback-targets" aria-labelledby="coach-roster-heading">
-  <header class="heading">
-    <div><p class="eyebrow">ΠΡΟΠΟΝΗΤΙΚΗ ΠΕΡΙΟΧΗ</p><h1 id="coach-roster-heading">Ρόστερ</h1></div>
-    <button type="button" class="refresh" aria-label="Ανανέωση καταλόγου παικτών" title="Ανανέωση καταλόγου παικτών" data-testid="coach-player-directory-refresh" disabled={loading} onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/></button>
-  </header>
-  <p class="hint">Επίλεξε παίκτη για στόχους και ανατροφοδότηση.</p>
+  <h1 id="coach-roster-heading" class="shell-title">Ρόστερ</h1>
   <nav class="roster-tabs" aria-label="Ενότητες προπονητή">
     <span aria-current="page">Ρόστερ</span>
     <a class="calendar-tab" href="/app?tab=calendar">Πρόγραμμα</a>
     {#if !goalKey}
       <button type="button" data-testid="coach-player-directory-feedback" onclick={()=>void onOpenFeedback()}>Ιδιωτική ανατροφοδότηση</button>
     {/if}
+    <button type="button" class="refresh" aria-label="Ανανέωση καταλόγου παικτών" title="Ανανέωση καταλόγου παικτών" data-testid="coach-player-directory-refresh" disabled={loading} onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/></button>
   </nav>
   {#if loading}
     <p class="state" role="status">Επαλήθευση αναθέσεων…</p>
   {:else if error}
     <p class="state error" role="alert">{error}</p>
   {:else if targets.length===0}
-    <p class="state">Δεν υπάρχουν αυτή τη στιγμή επιτρεπόμενοι παραλήπτες.</p>
+    <p class="state" role="status">Δεν υπάρχουν διαθέσιμοι παίκτες στις αναθέσεις σου.</p>
   {:else}
+    <p class="hint">Επίλεξε παίκτη για στόχους και ανατροφοδότηση.</p>
     {#if scopes.length===1}
       <div class="scope-card"><strong>{scopes[0].name}</strong><small>{targets.length} {targets.length===1?'παίκτης':'παίκτες'}</small></div>
     {:else}
@@ -190,8 +188,6 @@
     color: var(--lf-text);
     font-family: var(--lf-body);
   }
-  .heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-inline-start:3px solid var(--lf-accent);background:var(--lf-surface) }
-  .eyebrow { margin:0 0 8px; color:var(--lf-accent); font-size:13px; line-height:1.45; }
   h1 { margin:0; font:700 var(--lf-workspace-title)/1.2 var(--lf-heading); letter-spacing:-.015em; }
   .hint, .state, .privacy-note { color:var(--lf-muted); font-size:13px; line-height:1.5; }
   .hint { margin:10px 0 4px; font-size:14px; line-height:1.45; }
@@ -202,7 +198,7 @@
   button, input { box-sizing:border-box; min-height:44px; font:inherit; }
   button { cursor:pointer; }
   button:disabled { cursor:wait; }
-  .refresh { display:grid; place-items:center; width:44px; padding:0; background:none; border:0; color:var(--lf-accent); }
+  .roster-tabs .refresh { display:grid; place-items:center; width:44px; padding:0; margin-inline-start:auto; background:none; border:0; color:var(--lf-accent); }
   .roster-tabs { display:flex; flex-wrap:wrap; gap:0 14px; margin:0 0 12px; border-bottom:1px solid var(--lf-line); }
   .roster-tabs :is(span,a,button) { position:relative; display:inline-flex; align-items:center; min-height:44px; padding:0 8px; border:0; border-radius:0; background:none; color:#d0d0d0; font:600 13px/1.5 var(--lf-heading); text-decoration:none; }
   .roster-tabs [aria-current] { color:var(--lf-accent); }
