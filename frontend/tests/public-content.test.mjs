@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import { articleLink, greekDate, inlineTokens, markdownBlocks, newsLink, safePublicHref } from '../src/lib/public/content.ts';
+import { defaultNativeSectionLayout } from '../src/lib/public/website-pages.ts';
 
 test('public news links use the published slug and preserve explicit organization', () => {
   const article = { id: 'case-sensitive-ID', public_slug:'nea-omadas', title: 'Νέα Ομάδας!', organization_id: 'lefteria_fc_academy' };
@@ -232,6 +233,25 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.match(homeHtml,/Ανδρέας/);
     assert.match(homeHtml,/Γιορτάζει σήμερα/);
     assert.doesNotMatch(homeHtml,/private-year-birthday/);
+
+    // The CMS native layout remains authoritative: disabling birthdays hides
+    // the whole module even when the API has consented records available.
+    const defaultHomeLayout = defaultNativeSectionLayout('canonical-home-sections');
+    assert.ok(defaultHomeLayout);
+    const disabledBirthdayLayout = {
+      version: 1,
+      placements: defaultHomeLayout.placements.map(item =>
+        item.id === 'birthdays' ? { ...item, enabled: false } : item)
+    };
+    const disabledHomeHtml = render(Home, { props: { data: {
+      ...home,
+      websitePages: { lefteria_fc: [{
+        slug: 'canonical-home-sections',
+        page: { native_sections: disabledBirthdayLayout }
+      }] }
+    } } }).body;
+    assert.doesNotMatch(disabledHomeHtml,/data-native-section="birthdays"|data-testid="birthday-section"/);
+    assert.match(disabledHomeHtml,/Fixture Academy global article/);
     const { load: homePageLoad } = await import('../src/routes/+page.server.ts');
     async function readBirthdayPage(expectedAvailable) {
       const headers = [];
@@ -267,6 +287,8 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const emptyBirthdayHtml=render(Home,{props:{data:emptyBirthday}}).body;
     assert.match(emptyBirthdayHtml,/data-testid="birthday-section"/);
     assert.match(emptyBirthdayHtml,/data-testid="birthday-empty"/);
+    assert.doesNotMatch(emptyBirthdayHtml,/Ανδρέας|private-year-birthday/,
+      'A fresh empty projection after consent withdrawal must not render a previously published name.');
     birthdayStatus=503;
     const unavailableBirthday=await loadPublicHome(new URL('https://preview.test/'));
     assert.equal(unavailableBirthday.available,true);
