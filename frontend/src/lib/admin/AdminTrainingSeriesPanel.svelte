@@ -10,7 +10,7 @@
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owner='lefteria_fc_academy';
-  const base='/api/admin/academy/training/plans/';
+  const base='/api/admin/academy/training/plans';
   const days=[{id:1,label:'Δευτέρα'},{id:2,label:'Τρίτη'},{id:3,label:'Τετάρτη'},{id:4,label:'Πέμπτη'},{id:5,label:'Παρασκευή'},{id:6,label:'Σάββατο'},{id:0,label:'Κυριακή'}];
   let today=$state(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');

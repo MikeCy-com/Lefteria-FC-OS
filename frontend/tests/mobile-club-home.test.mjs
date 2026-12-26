@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
 import { readClubHome } from '../src/lib/mobile/club-home.ts';
 
 const owner = 'lefteria_fc';
@@ -47,4 +52,34 @@ test('Fan stream keeps live score, a separate scheduled kickoff and only publish
   assert.equal(preview.scheduled.kickoff,Date.parse('2026-12-09T13:00:00Z'));
   assert.equal(preview.socials[0].links.length,1);
   assert.equal(preview.socials[0].links[0].platform,'instagram');
+});
+
+test('guest fallback retains the live score, the next kickoff in Cyprus, and the archive', async () => {
+  const hooks=registerHooks({
+    load(url,context,nextLoad) {
+      if(!url.endsWith('.svelte'))return nextLoad(url,context);
+      const filename=fileURLToPath(url);
+      return {format:'module',source:compile(readFileSync(filename,'utf8'),
+        {filename,generate:'server'}).js.code,shortCircuit:true};
+    }
+  });
+  try {
+    const {default:Preview}=await import('../src/lib/mobile/components/MobileClubPreview.svelte');
+    const display=fixtures=>render(Preview,{props:{preview:readClubHome(
+      {organization_id:owner,news:[story],fixtures},'2026-12-08')}}).body;
+    const html=display([
+      {...fixture,id:'live',status:'Half Time',home_score:2,away_score:0,public_slug:'home-away',match_date:'2026-12-08'},
+      {...fixture,id:'soon',kickoff_at:'2026-12-09T13:00:00Z',match_time:'15:00',public_slug:'away-home'}
+    ]);
+    assert.match(html,/Ημίχρονο/);
+    assert.match(html,/2 – 0/);
+    assert.match(html,/15:00/);
+    assert.match(html,/tab=matches&amp;match=home-away/);
+    assert.match(html,/tab=matches&amp;match=away-home/);
+    assert.match(html,/href="\/app\?tab=news"/);
+    const noSlug=display([fixture]);
+    assert.doesNotMatch(noSlug,/tab=matches| · 00:00/);
+    assert.match(noSlug,/tab=fixtures/);
+    assert.match(display([]),/Δεν έχει δημοσιευτεί επόμενος αγώνας/);
+  } finally {hooks.deregister();}
 });

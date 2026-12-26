@@ -62,6 +62,14 @@
   const window=$derived.by(()=>{if(coachMode){void refresh;return academyCoachWeek();}return academyMonthWindow(month);});
   const upcoming=$derived(sessions?upcomingAcademySessions(sessions,
     new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())):[]);
+  const sessionDate=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',weekday:'short',day:'numeric',month:'short'});
+  const allSessions=$derived([...(sessions?.sessions??[])].sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id)));
+  const sessionViews=$derived([
+    {label:'Όλες',rows:allSessions},
+    {label:'Από σήμερα',rows:upcoming},
+    {label:'Ακυρωμένες ή στο αρχείο',rows:allSessions.filter(s=>s.is_cancelled||s.is_archived)}
+  ]);
+  let view=$state(0);
 
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,coach=coachMode;
@@ -91,7 +99,7 @@
   });
   $effect(()=>{
     const allowed=permitted,actor=$auth.session?.user.id,group=groupId,dates=window;
-    void actor;void refresh;sessions=null;analysisSessionId=null;
+    void actor;void refresh;sessions=null;view=0;analysisSessionId=null;
     loadingSessions=false;error='';plansEngaged=false;
     if(!browser||!allowed||!group||!groups.some(g=>g.id===group)||!dates||task==='plans')return;
     const ctrl=new AbortController();loadingSessions=true;
@@ -99,7 +107,7 @@
       try{
         const params=new URLSearchParams({organization_id:'lefteria_fc_academy',
           group_id:group,start:dates.start,end:dates.end});
-        const res=await fetch('/api/admin/academy/training/?'+params,{
+        const res=await fetch('/api/admin/academy/training?'+params,{
           credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
         if(ctrl.signal.aborted)return;
         if(res.status===401||res.status===403){
@@ -151,7 +159,9 @@
           <div class="admin-workspace-tabs" role="group" aria-label="Προπονήσεις τμήματος">
             <button type="button" aria-pressed={!showingPlans} disabled={planBusy} onclick={()=>selectTask('calendar')}>Ημερολόγιο</button>
             <button type="button" aria-pressed={showingPlans} disabled={planBusy} onclick={()=>selectTask('plans')}>Πλάνα προπόνησης</button>
-            <a class="go-attendance" href={`/admin/attendance?group_id=${encodeURIComponent(groupId)}`}>Παρουσίες</a>
+            {#if hasAdminPermission($auth.session.user.permissions,coachMode?'attendance:read_assigned':'attendance:read')}
+              <a class="go-attendance" href={`/admin/attendance?group_id=${encodeURIComponent(groupId)}`}>Παρουσίες</a>
+            {/if}
             <a class="go-attendance" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>
           </div>
         {:else if !loadingGroups}
@@ -172,11 +182,21 @@
           {#if !sessions.sessions.length&&task!=='plans'&&!plansEngaged}
             <p class="notice" role="status">Δεν υπάρχουν δημοσιευμένες προπονήσεις για αυτό το τμήμα και την επιλεγμένη περίοδο.</p>
           {:else if !showingPlans}
-            <p class="notice" role="status">{sessions.total} συνολικές καταχωρίσεις · {upcoming.length} επόμενες ενεργές</p>
+            <div class="admin-workspace-tabs session-tabs" role="group" aria-label="Προβολή προπονήσεων">
+              {#each sessionViews as item,i (item.label)}
+                <button type="button" aria-pressed={i===view} onclick={()=>view=i}>{item.label} · {item.rows.length}</button>
+              {/each}
+            </div>
+            <p class="notice" role="status">
+              {sessionViews[view].rows.length} από {allSessions.length} στη λίστα
+              {#if allSessions.length<sessions.total} · Σύνολο περιόδου {sessions.total}{/if}
+              {#if view===1} · Μόνο ενεργές προπονήσεις{/if}
+            </p>
+            {#if !sessionViews[view].rows.length}<p>Καμία προπόνηση σε αυτή την προβολή.</p>{/if}
             <ol class="schedule-list">
-              {#each [...sessions.sessions].sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id)) as session (session.id)}
+              {#each sessionViews[view].rows as session (session.id)}
                 <li class:cancelled={session.is_cancelled||session.is_archived}>
-                  <time datetime={session.day}>{session.day}</time>
+                  <time datetime={session.day}>{sessionDate.format(new Date(session.day+'T12:00:00Z'))}</time>
                   <strong>{session.title}</strong>
                   <span>{session.is_archived?'Αρχειοθετημένη':session.is_cancelled?'Ακυρωμένη':'Καταχωρισμένη'}</span>
                   {#if !session.is_archived&&!session.is_cancelled}
@@ -211,21 +231,25 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .academy-schedule{width:100%;max-width:none;min-width:0;margin:0 auto;padding:0 0 60px}
+  .academy-schedule{width:100%;max-width:none;min-width:0;margin:0 auto;padding-bottom:60px}
+  .session-tabs button{min-height:44px}
+  h1{font-family:'Fira Sans Extra Condensed',sans-serif}
   .notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
-  .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
-  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:min(210px,100%);max-width:100%}
+  .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0;padding:14px;background:var(--admin-soft);border:1px solid var(--admin-line)}
+  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:0;flex:1 1 190px}
+  .filters label:first-child{flex-grow:2}
   .filters select,.filters input{min-width:0;max-width:100%;box-sizing:border-box}
   .filters select,.filters input,.filters button{min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:7px;padding:9px}
   .filters button{color:var(--admin-accent)}
   .schedule-list{list-style:none;padding:0;display:grid;gap:9px}
-  .schedule-list li{display:grid;grid-template-columns:minmax(95px,.5fr) minmax(140px,2fr) minmax(95px,1fr);gap:10px;align-items:center;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:9px;padding:13px}
-  .schedule-list time{font-size:12px;color:var(--admin-accent)}
+  .schedule-list li{display:grid;grid-template-columns:minmax(105px,.5fr) minmax(140px,2fr) auto;gap:10px;align-items:center;background:var(--admin-soft);border:1px solid var(--admin-line);border-left:3px solid var(--admin-accent);padding:13px}
+  .schedule-list time{font-size:13px;color:var(--admin-accent);font-weight:700}
   .schedule-list strong{overflow-wrap:anywhere;font-size:14px}
   .schedule-list span{font-size:11px;color:var(--admin-muted)}
   .session-analysis{grid-column:1/-1;min-width:0;display:grid;gap:8px}.analysis-toggle{justify-self:start;min-height:44px;padding:8px 12px;color:var(--admin-text);background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:7px;cursor:pointer}
-  .cancelled{opacity:.65}
-  .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px}
+  .schedule-list li.cancelled{border-left-color:var(--admin-muted)}
+  .cancelled time,.cancelled strong{color:var(--admin-muted)}
+  .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px;font-weight:700}
   .error{color:var(--admin-error-ink)}
   @media(max-width:640px){
     .schedule-list li{grid-template-columns:1fr auto;gap:6px 12px}
@@ -235,5 +259,6 @@
     .filters label{min-width:0}.filters label:first-child{grid-column:1/-1}
     .academy-schedule .admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
     .academy-schedule .admin-workspace-tabs :is(a,button){font-size:.875rem;text-align:center;padding:8px 4px}
+    .session-tabs button:last-child{grid-column:1/-1}
   }
 </style>

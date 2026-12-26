@@ -23,10 +23,10 @@ test('inline editor uses protected existing APIs and requires explicit approval 
   const read=p=>readFileSync(new URL('../src/lib/admin/'+p,import.meta.url),'utf8');
   const panel=read('AdminInlineDrillCreate.svelte'),builder=read('AdminTrainingDrillBuilder.svelte');
   for(const [name,source] of [['panel',panel],['builder',builder]])assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
-  assert.match(panel,/\/api\/admin\/academy\/drills\//);
+  assert.ok(panel.includes("fetch('/api/admin/academy/drills'+suffix"));
   assert.match(panel,/'X-Lefteria-Admin':'1'/);
   assert.match(panel,/action:'approve',expected_version:previous.version/);
-  assert.match(panel,/owner==='coach'\?'proposals'/);
+  assert.ok(panel.includes("approve&&previous?'/'+encodeURIComponent(previous.id):owner==='coach'?'/proposals':''"));
   assert.match(panel,/if\(approve\)\{reset\(\);open=false;onApproved\(raw\)/);
   assert.match(panel,/matchingInlineDrill\(raw,body/);
   assert.match(builder,/<AdminInlineDrillCreate \{actor\}/);

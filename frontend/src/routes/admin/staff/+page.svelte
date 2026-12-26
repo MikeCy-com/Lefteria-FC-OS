@@ -101,19 +101,21 @@
         Η δημιουργία άλλων ειδικοτήτων προσωπικού, οι συμβάσεις και τα στοιχεία επικοινωνίας δεν υποστηρίζονται ακόμη.
         Η δημιουργία λογαριασμού χρήστη Coach δεν δημιουργεί αυτόματα εγγραφή προπονητή.</p></details>
       </header>
-      {#if $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'users:read')}
-        <p><a href="/admin/users" data-testid="admin-staff-account-creation">Δημιουργία νέου λογαριασμού Coach / προσωπικού</a></p>
-      {/if}
-      {#if permitted && authorizedOwners.length > 1}
-        <label class="staff-owner-selector">Οργανισμός αναθέσεων
-          <select value={owner??''} data-testid="admin-staff-organization"
-            onchange={event=>selectedOwner=event.currentTarget.value as Owner}>
-            {#each authorizedOwners as option (option)}
-              <option value={option}>{option==='lefteria_fc'?'Lefteria FC':'Lefteria FC Academy'}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
+      <div class="staff-tools">
+        {#if permitted && authorizedOwners.length > 1}
+          <label class="staff-owner-selector">Οργανισμός αναθέσεων
+            <select value={owner??''} data-testid="admin-staff-organization"
+              onchange={event=>selectedOwner=event.currentTarget.value as Owner}>
+              {#each authorizedOwners as option (option)}
+                <option value={option}>{option==='lefteria_fc'?'Lefteria FC':'Lefteria FC Academy'}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+        {#if $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'users:read')}
+          <a class="admin-secondary" href="/admin/users" data-testid="admin-staff-account-creation">Λογαριασμοί πρόσβασης <span aria-hidden="true">→</span></a>
+        {/if}
+      </div>
       {#if !permitted}
         <div class="admin-panel" role="alert" data-testid="admin-staff-denied">
           Δεν έχεις δικαίωμα διαχείρισης αναθέσεων για τον επιλεγμένο οργανισμό.
@@ -127,9 +129,12 @@
         </div>
       {:else if owner==='lefteria_fc'||owner==='lefteria_fc_academy'}
         {#if $auth.session.user.role==='super_admin'}
-          <AdminNativeCoachForm {owner} actorId={$auth.session.user.id} {groups}
-            onSaved={()=>coachRevision++}
-            onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()} />
+          <details class="admin-task-disclosure" data-testid="staff-create-disclosure">
+            <summary>Νέα εγγραφή προπονητή</summary>
+            <AdminNativeCoachForm {owner} actorId={$auth.session.user.id} {groups}
+              onSaved={()=>coachRevision++}
+              onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()} />
+          </details>
         {/if}
         <AdminCoachDirectoryPanel {owner} actorId={$auth.session.user.id} {groups}
           revision={coachRevision}
@@ -146,6 +151,7 @@
 <style>
   .staff-workspace{width:100%;max-width:none;min-width:0;margin:0}
   .staff-workspace h1{margin:8px 0 14px}
-  .staff-owner-selector{display:grid;gap:8px;width:min(100%,360px);margin:20px 0;font-size:15px;color:var(--admin-accent)}
-  .staff-owner-selector select{min-height:44px;padding:9px 12px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text)}
+  .staff-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px;margin-bottom:14px}
+  .staff-tools a{gap:12px;text-decoration:none}
+  .staff-owner-selector{display:grid;gap:6px;width:min(100%,360px);min-width:0;font-size:14px;color:var(--admin-muted)}
 </style>

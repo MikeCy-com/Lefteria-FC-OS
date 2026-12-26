@@ -1,14 +1,15 @@
 <script lang="ts">
   import {untrack} from 'svelte';
   import {useAdminInbox} from './admin-inbox.svelte.ts';
-  import {inboxDestination,inboxOwner} from './admin-inbox.ts';
+  import {inboxSummaries,inboxOwner} from './admin-inbox.ts';
   let {onOpen}:{onOpen?:()=>void}=$props();
   const inbox=useAdminInbox();
   const key=$derived(inbox.identity());
   const snapshot=$derived($inbox.key===key?$inbox:null);
-  const count=$derived(snapshot?.groups.reduce((n,group)=>n+group.entries.length,0)??0);
-  const limited=$derived(snapshot?.groups.some(group=>group.limited));
-  const failed=$derived(snapshot?.status==='error'||snapshot?.status==='denied'||snapshot?.groups.some(group=>group.unavailable));
+  const summaries=$derived(inboxSummaries(snapshot?.groups??[]));
+  const count=$derived(summaries.reduce((n,group)=>n+group.count,0));
+  const limited=$derived(summaries.some(group=>group.limited));
+  const failed=$derived(snapshot?.status==='error'||snapshot?.status==='denied'||summaries.some(group=>group.unavailable||group.partial));
   const partial=$derived(limited||failed);
   const label=$derived(count?'Ειδοποιήσεις · '+(partial?'τουλάχιστον ':'')+count+(count===1?' εκκρεμότητα':' εκκρεμότητες'):failed?'Ειδοποιήσεις · μη διαθέσιμα στοιχεία':'Ειδοποιήσεις');
   let popup=$state<HTMLDialogElement>();
@@ -44,10 +45,13 @@
         <button type="button" aria-label="Κλείσιμο ειδοποιήσεων" onclick={()=>popup?.close()}>×</button>
       </header>
       {#if snapshot?.status==='ready'}
-        {#each snapshot.groups as group (group.source+group.owner)}
-          <a href={group.denied?undefined:group.entries[0]?.href??inboxDestination(group)} onclick={()=>popup?.close()}>
-            <span>{group.source==='contact'?'Ενεργά μηνύματα ιστοσελίδας':'Παραγγελίες POS'}<small>{inboxOwner(group.owner)}</small></span>
-            <strong>{group.denied?'Χωρίς πρόσβαση':group.unavailable?'Μη διαθέσιμο':group.unassigned?'Χωρίς σημείο':group.entries.length?group.entries.length+(group.limited?'+':''):group.limited?'Πρόσφατες μόνο':'0'}</strong>
+        {#each summaries as group (group.id)}
+          <a href={group.denied?undefined:group.href} onclick={()=>popup?.close()}>
+            <span>{group.source==='contact'?'Ενεργά μηνύματα ιστοσελίδας':'Παραγγελίες POS'}
+              {#if group.owner}<small>{inboxOwner(group.owner)}</small>{/if}
+              {#if group.partial}<small>Μερικά στοιχεία δεν είναι διαθέσιμα.</small>{/if}
+            </span>
+            <strong>{group.denied?'Χωρίς πρόσβαση':group.unavailable?'Μη διαθέσιμο':group.unassigned?'Χωρίς σημείο':group.count?group.count+(group.limited||group.partial?'+':''):group.partial?'—':group.limited?'Πρόσφατες μόνο':'0'}</strong>
           </a>
         {/each}
         {#if limited}<p>Ο έλεγχος καλύπτει έως 50 πρόσφατες εγγραφές ανά οργανισμό ή σημείο POS.</p>{/if}

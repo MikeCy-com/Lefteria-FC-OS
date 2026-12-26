@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { workspaceDirectoryFor } from '../src/lib/admin/workspace-directory.ts';
+import { workspaceLinkMatches } from '../src/lib/admin/workspace-sections.ts';
 import { adminSectionsFor } from '../src/lib/admin/module-catalog.ts';
 
 const user = (permissions, organizations = ['lefteria_fc'], role = 'manager') => ({
@@ -263,4 +265,25 @@ test('POS site sales history requires manager or Super Admin with BOTH shop and 
   assert.ok(!ids(user(['shop:read','finance:read'],['lefteria_fc_academy'],'editor')).includes('orders'));
   assert.ok(!ids(user(['finance:read'],['lefteria_fc_academy'],'manager')).includes('payabl'));
   assert.ok(ids(user(['finance:read'],['lefteria_fc_academy'],'accountant')).includes('payabl'));
+});
+
+test('only authorized first team reviewers see the fan network with its own active destination', () => {
+  const links = viewer => workspaceDirectoryFor(viewer).find(area => area.id === 'app')?.links ?? [];
+  const visible = links(user(['users:read'], ['lefteria_fc'], 'super_admin'));
+  assert.equal(visible.find(link => link.id === 'fan_network')?.href, '/admin/social');
+  for (const viewer of [
+    user(['users:read'], ['lefteria_fc_academy'], 'super_admin'),
+    user(['users:read'], ['lefteria_fc'], 'manager'),
+    user(['users:read'], ['lefteria_fc'], 'cashier'),
+    user([], ['lefteria_fc'], 'super_admin')
+  ]) assert.equal(links(viewer).some(link => link.id === 'fan_network'), false);
+  const frame = read('AdminFrame.svelte');
+  assert.match(frame, /\{#each domains as domain \(domain\.id\)\}/);
+  assert.match(frame, /\{#each domain\.links as link,index \(link\.id\)\}/);
+  assert.match(frame, /href=\{link\.href\} aria-current=\{currentLink\(link\.href\)\}/);
+  const app = links(user(['*:*'], ['lefteria_fc'], 'super_admin'));
+  for (const path of ['/admin/social', '/admin/communications']) {
+    const current = new URL(path + '?page=1', 'https://example.test');
+    assert.deepEqual(app.filter(link => workspaceLinkMatches(link.href, current)).map(link => link.href), [path]);
+  }
 });

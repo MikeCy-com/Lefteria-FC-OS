@@ -69,11 +69,20 @@ test('current session, source owner, group and date bound the answer and follow-
 });
 test('pending answers expose only scoped counts and review links, never bodies',async()=>{
   const snapshot=async()=>[{owner:academy,source:'contact',limited:true,unavailable:false,
-    entries:[{href:'/admin/communications',message:{body:'private body'}}]}];
+    entries:[{id:'one',href:'/admin/communications',message:{body:'private body'}}]}];
   const reply=await ask(admin,'Μηνύματα Ακαδημίας',noCalls,{},snapshot);
   assert.equal(reply.links.length,1);
+  assert.equal(reply.links[0].href,'/admin/marketing/contact-inbox?organization_id='+academy);
   assert.match(reply.text,/τουλάχιστον 1/);
   assert.doesNotMatch(JSON.stringify(reply),/private body/);
+  const combined=await ask(admin,'Website messages',noCalls,{},async()=>[
+    ...await snapshot(),{owner:team,source:'contact',entries:[{id:'two'}],limited:false,unavailable:false}]);
+  assert.equal(combined.links.length,1);
+  assert.equal(combined.links[0].href,'/admin/marketing/contact-inbox');
+  assert.match(combined.text,/τουλάχιστον 2/);
+  assert.doesNotMatch(JSON.stringify(combined),/private body|\/admin\/communications/);
+  const partial=await ask(admin,'Website messages',noCalls,{},snapshot);
+  assert.match(partial.text,/μερικά στοιχεία/);
   assert.equal((await ask(coach,'messages',noCalls,{},snapshot)).links,undefined);
   const sales=unassigned=>async()=>[{owner:academy,source:'orders',unassigned,limited:true,unavailable:false,entries:[]}];
   assert.match((await ask(admin,'Academy orders',noCalls,{},sales(true))).text,/δεν έχει ανατεθεί/);

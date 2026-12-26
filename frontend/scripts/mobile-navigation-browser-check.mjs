@@ -148,7 +148,8 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (response.status() >= 400) state.failures.push({ endpoint: new URL(response.url()).pathname, status: response.status() });
   });
   await page.goto(origin + '/app?tab=more', { waitUntil: 'domcontentloaded' });
-  await page.getByTestId(options.guest ? 'mobile-guest-app' : 'mobile-app').waitFor();
+  // The first loopback visit also compiles the member shell and its route modules.
+  await page.getByTestId(options.guest ? 'mobile-guest-app' : 'mobile-app').waitFor({timeout:60_000});
   if (!options.guest) await page.getByTestId('mobile-more-workspace').waitFor();
   await page.evaluate(() => document.fonts.ready);
   return { context, page, state, viewport };
@@ -170,8 +171,11 @@ async function geometry(app, guest = false) {
   })));
   assert.deepEqual(tabs.map(tab => tab.id), guest ? GUEST_PRIMARY_TABS : primaryTabs(state.role));
   assert.ok(tabs.every(tab => tab.width >= 44 && tab.height >= 44), 'Primary touch targets are at least 44px');
+  assert.equal(await page.getByTestId('mobile-menu-toggle').isVisible(), viewport.width < 1024,
+    'Only narrow layouts need a drawer in addition to the bottom bar');
   const header = await page.locator('.header-inner').evaluate(node => {
-    const controls = [...node.querySelectorAll('button')].map(button => {
+    const controls = [...node.querySelectorAll('button')].filter(button =>
+      button.dataset.testid !== 'mobile-menu-toggle' || innerWidth < 1024).map(button => {
       const rect = button.getBoundingClientRect();
       return { label: button.getAttribute('aria-label'), x: rect.x, right: rect.right, width: rect.width, height: rect.height };
     });
@@ -568,7 +572,8 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
       };
     });
-    const text=title=>inbox.getByRole('button',{name:'Άνοιγμα ανακοίνωσης: '+title,exact:true});
+    // The accessible name also includes the team, audience and unread status.
+    const text=title=>inbox.getByRole('button',{name:title}).filter({has:page.getByText(title,{exact:true})});
     const rows=inbox.locator('ol.items li');
     await waitRead(0,0);await reply(0,'Synthetic initial',30);await text('Synthetic initial').waitFor();
     await inbox.getByRole('button',{name:'Επόμενη',exact:true}).click();
@@ -678,7 +683,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     await waitRead(5);
     await reply(5,'Unused',null,503);
     await activity.getByRole('alert').waitFor();assert.equal(await rows.count(),0);
-    await activity.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+    await activity.getByRole('button',{name:'Ανανέωση ενημερώσεων',exact:true}).click();
     await waitRead(6);await reply(6,'Activity authorized');await text('Activity authorized').waitFor();
     await activity.getByRole('button',{name:'Ανακοινώσεις',exact:true}).click();
     await waitRead(7,0,'announcement');await reply(7,'Activity filtered');await text('Activity filtered').waitFor();

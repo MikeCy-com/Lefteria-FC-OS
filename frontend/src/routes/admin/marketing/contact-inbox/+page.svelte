@@ -17,11 +17,7 @@
 
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="website-contact" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <header class="admin-workspace-intro">
-      <p class="admin-eyebrow">Marketing</p>
-      <h1>Επικοινωνία ιστοσελίδας</h1>
-      <p class="admin-muted">Αιτήματα που υποβάλλονται από τη δημόσια φόρμα επικοινωνίας της Ακαδημίας και της Πρώτης Ομάδας.</p>
-    </header>
+    <header class="admin-page-heading"><h1>Μηνύματα ιστοσελίδας</h1></header>
     {#if allowed}
       <WebsiteContactInbox />
     {:else}

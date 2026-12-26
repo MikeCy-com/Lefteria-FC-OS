@@ -369,7 +369,7 @@
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
-    clubLogoUrl={publicClubBrand?.logoUrl??null}
+    clubLogoUrl={publicClubBrand?.logoUrl??null} hasClubContact={!!publicClubBrand}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
     onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
@@ -926,7 +926,7 @@
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">
           <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
           <h1 id="development-title">{composing ? 'Δημιουργία ανάρτησης' : tabNameFor(activeTab, role)}</h1>
-          <p class="development-label">Under Developments</p>
+          <p class="development-label">Υπό ανάπτυξη</p>
           {#if composing}
             <p>Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.</p>
             <button class="secondary" type="button" onclick={() => { composing = false; }}>Πίσω</button>
@@ -1027,7 +1027,19 @@
   .more-account-actions button:last-child { color:var(--lf-muted); border-color:transparent; background:transparent; }
   .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { display:grid; gap:16px; min-width:0; align-items:start; }
   .notification-board :global(.actions-panel), .notification-board :global(.invitation-actions), .notification-board :global(.unread-actions) { margin:0; }
-  .game-options :global(svg) { margin-bottom:12px; color:var(--lf-accent); }
+  .game-options {align-items:stretch}
+  .game-options article {
+    display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;
+    gap:10px 12px;align-items:center;border-block-start:3px solid var(--lf-brand-edge);
+  }
+  .game-options article:first-child {border-color:var(--lf-accent)}
+  .game-options article :global(svg) {color:var(--lf-accent)}
+  .game-options article h2 {margin:0;font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
+  .game-options article :is(p,button,a){grid-column:1/-1;margin:0}
+  .game-options article p {align-self:start;line-height:1.5;font-size:15px;color:var(--lf-muted)}
+  .game-options article :is(button,a){justify-content:center;min-height:46px;padding:10px 12px;border-radius:var(--lf-radius);font:600 16px/1.3 var(--lf-heading);text-align:center;white-space:normal}
+  .game-options article a {border:1px solid var(--lf-line);text-decoration:none}
+  .game-options article:focus-within {border-color:var(--lf-accent)}
   .workspace-link { display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--lf-accent-bright); font-weight:700; }
   @media(min-width:730px) and (max-width:1023px), (min-width:1180px) {
     .notification-columns { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }

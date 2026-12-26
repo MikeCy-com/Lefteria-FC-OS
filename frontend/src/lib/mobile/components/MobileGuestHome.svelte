@@ -3,6 +3,7 @@
   import MobileIcon from './MobileIcon.svelte';
   import MobilePublicContent from './MobilePublicContent.svelte';
   import MobileFanClubFeed from './MobileFanClubFeed.svelte';
+  import type { MobileIconName } from './component-types.ts';
   import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
@@ -18,6 +19,11 @@
   } = $props();
   const destination = $derived(guestPublicLink(activeTab));
   const restrictedTabs = ['profile', 'notifications', 'hub', 'gamehub', 'potm'] as const;
+
+  const icons: Partial<Record<MobileTab,MobileIconName>> = {
+    fixtures:'calendar',standings:'chart',team:'users',potm:'trophy',academy:'book',events:'star',
+    about:'crest',contact:'phone',profile:'user',notifications:'bell',hub:'book',gamehub:'gamepad'
+  };
 
   async function openTab(tab: MobileTab) {
     const link = guestPublicLink(tab);
@@ -44,28 +50,38 @@
     {#if activeTab === 'home'}
       <MobileFanClubFeed guest headingId="guest-feed-heading" preview={clubHome}/>
     {:else if activeTab === 'more'}
-      <header class="app-workspace-heading"><h1>Σύλλογος</h1></header>
+      <header class="app-workspace-heading">
+        <h1>Ενότητες συλλόγου</h1>
+        <a class="sign-in" href="/app/login" data-testid="guest-sign-in"><MobileIcon name="user" size={18}/>Σύνδεση</a>
+      </header>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
-        <h2 id="guest-public-heading">Ο σύλλογός μας</h2>
+        <h2 id="guest-public-heading">Χωρίς σύνδεση</h2>
         <ul class="guest-links">
           {#each GUEST_PUBLIC_LINKS.filter(link => !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
-            <li><a href={link.href} data-testid={'guest-public-'+link.tab}>{link.label}<MobileIcon name="arrow" size={17} /></a></li>
+            <li><a href={link.href} data-testid={'guest-public-'+link.tab}>
+              <MobileIcon name={icons[link.tab]??'grid'} size={18}/><span>{link.label}</span><MobileIcon name="arrow" size={16}/>
+            </a></li>
           {/each}
         </ul>
       </section>
 
       <div class="guest-side">
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
-          <h2 id="guest-member-heading">Για μέλη & φιλάθλους</h2>
+          <h2 id="guest-member-heading">Με σύνδεση</h2>
+          <p>Επίλεξε ενότητα και συνδέσου με τον αντίστοιχο ρόλο.</p>
           <ul class="guest-links">
             {#each restrictedTabs as tab (tab)}
-              <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>{TAB_NAMES[tab]}<MobileIcon name="arrow" size={17} /></a></li>
+              <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>
+                <MobileIcon name={icons[tab]??'shield'} size={18}/>
+                <span>{tab==='potm'?'Παίκτης του μήνα · ψηφοφορία':tab==='hub'?'Εκπαίδευση · HUB':TAB_NAMES[tab]}</span>
+                <MobileIcon name="arrow" size={16}/>
+              </a></li>
             {/each}
           </ul>
         </section>
 
         <section class="app-surface guest-install" aria-labelledby="guest-install-heading">
-          <h2 id="guest-install-heading">Πρόσβαση από την αρχική οθόνη</h2>
+          <h2 id="guest-install-heading">Επίσημη εφαρμογή</h2>
           <AppInstallButton />
         </section>
       </div>
@@ -76,22 +92,30 @@
 </MobileShell>
 
 <style>
-  .guest-content, .guest-side { display:grid; gap:16px; }
-  .guest-content h2 { font-size:clamp(23px,3vw,30px); }
-  .guest-links { list-style:none; display:grid; gap:0 16px; margin:0; padding:0; }
-  .guest-links a { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; font-size:15px; font-weight:600; text-decoration:none; }
-  .guest-links a { min-height:49px; padding:8px 0; border-top:1px solid var(--lf-line); color:var(--lf-text); }
-  .guest-links a :global(svg) { flex-shrink:0; color:var(--lf-accent); }
-  .guest-links a:hover { color:var(--lf-accent-bright); }
-  @media(max-width:767px) {
-    .guest-content h2 { font-size:16px; }
-    .guest-public, .guest-member { padding:0; border:0; background:transparent; }
-    .guest-links a { font:600 14px/1.3 var(--lf-heading); }
+  .guest-content,.guest-side{display:grid;min-width:0;gap:16px}
+  .guest-content .app-workspace-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+  .sign-in{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:var(--lf-accent);color:var(--lf-on-accent);padding:8px 14px;text-decoration:none;font-weight:700}
+  .guest-content h2{font-size:clamp(20px,2vw,24px)}
+  .guest-member p{margin:0 0 12px;font-size:14px}
+  .guest-links{display:grid;list-style:none;padding:0;gap:8px;margin:12px 0 0}
+  .guest-links a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:50px;height:100%;padding:10px 12px;color:var(--lf-text);font-size:15px;font-weight:600;background:var(--lf-bg);text-decoration:none;border:1px solid var(--lf-line)}
+  .guest-links a :global(svg){color:var(--lf-accent)}
+  .guest-links a :global(svg:last-child){color:var(--lf-muted)}
+  .guest-links a:hover{color:var(--lf-accent-bright);border-color:var(--lf-brand-edge)}
+  .guest-member{border-block-start:2px solid var(--lf-accent)}
+  @media(min-width:640px) and (max-width:849px),(min-width:1000px){
+    .guest-public .guest-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .guest-public .guest-links a{min-height:78px;font-size:16px}
   }
-  @media(min-width:660px) and (max-width:1023px), (min-width:1220px) {
-    .guest-public .guest-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  @media(min-width:850px){
+    .guest-content:has(.guest-public){grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
   }
-  @media(min-width:780px) {
-    .guest-content:has(.guest-public) { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); align-items:start; }
+  @media(max-width:639px){
+    .guest-content .app-workspace-heading h1{font-size:20px}
+    .sign-in{padding-inline:10px}
+    .guest-public .guest-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .guest-public .guest-links a{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:10px;font-size:14px;align-content:space-between}
+    .guest-public .guest-links span{grid-row:2;grid-column:1/-1}
+    .guest-links a{font-size:14px}
   }
 </style>

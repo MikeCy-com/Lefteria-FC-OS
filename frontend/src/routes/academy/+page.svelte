@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
   import { publicImages } from '../../lib/public/images';
@@ -85,7 +86,14 @@
       </nav>
     </div>
   </section>
-  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a><a href="/partners?scope=academy">ΣΥΝΕΡΓΑΤΕΣ ΑΚΑΔΗΜΙΑΣ</a><a href="/contact?organization_id=lefteria_fc_academy">ΕΠΙΚΟΙΝΩΝΙΑ</a></nav>
+  <PublicSectionLinks label="Ακαδημία" links={[
+    { label:'Γνώρισε την Ακαδημία', href:'#explore', icon:'academy' },
+    { label:'Ηλικιακά τμήματα', href:'/academy/groups', icon:'users' },
+    { label:'Αγώνες', href:'#academy-fixtures', icon:'calendar' },
+    { label:'Νέα Ακαδημίας', href:'/news?organization_id=lefteria_fc_academy', icon:'news' },
+    { label:'Συνεργάτες', href:'/partners?scope=academy', icon:'shield' },
+    { label:'Επικοινωνία', href:'/contact?organization_id=lefteria_fc_academy', icon:'mail' }
+  ]} />
   <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title">
     <div class="academy-section-heading">
       <p class="public-eyebrow" data-section-eyebrow>ΟΔΗΓΟΣ ΑΚΑΔΗΜΙΑΣ</p>
@@ -179,7 +187,7 @@
         </div>
         {#if group.description || group.training_schedule}
           <details class="academy-age-details">
-            <summary>Περισσότερες πληροφορίες</summary>
+            <summary>{group.training_schedule ? 'Πρόγραμμα προπονήσεων' : 'Περισσότερες πληροφορίες'}</summary>
             {#if group.description}<p>{group.description}</p>{/if}
             {#if group.training_schedule}<p class="preserve-lines">{group.training_schedule}</p>{/if}
           </details>
@@ -266,7 +274,7 @@
   </div>
 
   {#if !data.available}
-    <Unavailable />
+    <div id="academy-fixtures" class="public-section"><Unavailable /></div>
   {:else}
     <section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title">
       <div class="academy-section-heading">

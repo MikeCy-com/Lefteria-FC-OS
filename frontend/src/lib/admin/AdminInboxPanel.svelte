@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
   import {useAdminInbox} from './admin-inbox.svelte.ts';
-  import {inboxDestination,inboxOwner,type InboxGroup} from './admin-inbox.ts';
+  import {inboxSummaries,inboxOwner,type InboxSummary} from './admin-inbox.ts';
   let {revision=0} : {revision?:number}=$props();
   const inbox=useAdminInbox();
   const key=$derived(inbox.identity());
@@ -24,7 +24,7 @@
   });
 </script>
 
-{#snippet tile(group:InboxGroup)}
+{#snippet tile(group:InboxSummary)}
   {@const contact=group.source==='contact'}
   <span class="admin-stat-value">
     <span class="admin-stat-icon">
@@ -38,7 +38,7 @@
       </svg>
     </span>
     {#if !group.unavailable&&!group.unassigned}
-      <strong>{group.entries.length}{group.limited&&group.entries.length?'+':''}</strong>
+      <strong>{group.limited||group.partial?group.count?group.count+'+':'—':group.count}</strong>
     {/if}
     <svg class="admin-stat-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -50,14 +50,15 @@
     </svg>
   </span>
   <span class="admin-stat-label">{contact?'Μηνύματα ιστοσελίδας':'Παραγγελίες POS'}</span>
-  <small class="admin-stat-hint">{inboxOwner(group.owner)}</small>
+  {#if group.owner}<small class="admin-stat-hint">{inboxOwner(group.owner)}</small>{/if}
   {#if group.unavailable}
     <small class="admin-stat-hint failure">{group.denied?'Χωρίς πρόσβαση':'Μη διαθέσιμο'} · Δοκιμή ξανά</small>
   {:else if group.unassigned}
     <small class="admin-stat-hint">Χωρίς σημείο POS</small>
   {:else if group.limited}
-    <small class="admin-stat-hint">{contact?'Στα τελευταία 50 μηνύματα':'Στις τελευταίες 50 πωλήσεις ανά σημείο'}</small>
+    <small class="admin-stat-hint">{contact?'Στα τελευταία 50 μηνύματα ανά παραλήπτη':'Στις τελευταίες 50 πωλήσεις ανά σημείο'}</small>
   {/if}
+  {#if group.partial}<small class="admin-stat-hint failure">Μερικά στοιχεία δεν είναι διαθέσιμα.</small>{/if}
 {/snippet}
 
 {#if key}
@@ -70,15 +71,14 @@
       <button type="button" class="admin-secondary" onclick={()=>void inbox.load(true)}>Δοκιμή ξανά</button>
     {:else}
       <div class="sources">
-        {#each snapshot.groups as group (group.source+group.owner)}
-          {@const testId='admin-inbox-'+group.source+'-'+group.owner}
+        {#each inboxSummaries(snapshot.groups) as group (group.id)}
+          {@const testId='admin-inbox-'+group.id}
           {#if group.unavailable}
             <button class="admin-stat-tile quiet" data-testid={testId} type="button" onclick={()=>void inbox.load(true)}>
               {@render tile(group)}
             </button>
           {:else}
-            <a class="admin-stat-tile" class:quiet={!group.entries.length} data-testid={testId}
-              href={group.entries[0]?.href??inboxDestination(group)}>
+            <a class="admin-stat-tile" class:quiet={!group.count} data-testid={testId} href={group.href}>
               {@render tile(group)}
             </a>
           {/if}
@@ -92,7 +92,7 @@
   .inbox { container-type:inline-size; min-width:0; }
   .inbox h2 { margin:0 0 10px; font:700 1.4rem/1.2 var(--admin-display); }
   .sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .admin-stat-tile:only-child { grid-column:1/-1; }
+  .admin-stat-tile:first-child:nth-last-child(odd) { grid-column:1/-1; }
   .inbox .failure { color:var(--admin-warning-ink); }
   @container(max-width:400px) {
     .sources { gap:8px; }

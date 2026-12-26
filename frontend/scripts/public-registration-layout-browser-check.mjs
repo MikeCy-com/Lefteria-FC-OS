@@ -203,6 +203,7 @@ try{
       await page.waitForFunction(()=>document.activeElement?.matches('[data-testid="step-1"] h2'));
       assert.equal(await first.inputValue(),'Synthetic');
       assert.equal(posts,0,'Step navigation has no submission or upload');
+      await verifyRegistrationRetry(page,width,origin);
 
       // The real public route uses only invented, already-projected identities.
       await page.addInitScript(()=>{
@@ -269,4 +270,65 @@ try{
   await browser?.close();
   runtime?.kill();
   await new Promise(resolve=>fixture.close(resolve));
+}
+
+async function verifyRegistrationRetry(page,width,origin) {
+  const test=id=>page.getByTestId(id);
+  const endpoint=origin+'/api/public/academy/registration';
+  const receipt='a'.repeat(32);
+  let submissions=0, uploads=0;
+  // Intercept both POSTs in Chromium. No application or document leaves the test.
+  await page.route(endpoint,route=>{
+    assert.equal(route.request().method(),'POST');
+    if(++submissions===1)return route.fulfill({status:503,json:{code:'unavailable'}});
+    return route.fulfill({status:202,json:{receipt,receipts:[receipt],upload_tokens:['b'.repeat(64)]}});
+  });
+  await page.route(endpoint+'/'+receipt+'/documents',route=>{
+    assert.equal(route.request().method(),'POST');
+    if(++uploads===1)return route.fulfill({status:503,json:{code:'unavailable'}});
+    return route.fulfill({status:202,json:{status:'quarantined',slot:'birth_certificate'}});
+  });
+  const advance=async step=>{
+    await test('next-step-btn').click();
+    await test('step-'+step).locator('h2:focus').waitFor();
+    await page.waitForFunction(()=>{
+      const progress=document.getElementById('registration-progress');
+      const {top,left,width,height}=progress.getBoundingClientRect();
+      return top>=0 && progress.contains(document.elementFromPoint(left+width/2,top+height/2));
+    });
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+  };
+  await advance(2);
+  assert.ok(await test('step-btn-1').isEnabled());
+  assert.ok(await test('step-btn-4').isDisabled());
+  await test('parent-name').fill('Synthetic Parent');
+  await test('parent-relationship').selectOption({index:1});
+  await test('parent-phone').fill('99111111');
+  await test('parent-email').fill('parent@example.test');
+  await test('emergency-name').fill('Synthetic Contact');
+  await test('emergency-phone').fill('99222222');
+  await test('emergency-relationship').selectOption({index:1});
+  await advance(3);
+  await advance(4);
+  for(const id of ['consent-participation','consent-medical','consent-gdpr','consent-liability','consent-financial','media-no'])
+    await test(id).check();
+  await advance(5);
+  await test('payment-cash').check();
+  const canvas=test('signature-canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const {x,y}=await canvas.boundingBox();
+  await page.mouse.move(x+15,y+30);
+  await page.mouse.down();
+  await page.mouse.move(x+90,y+64,{steps:10});
+  await page.mouse.move(x+140,y+22,{steps:10});
+  await page.mouse.up();
+  await test('submit-btn').click();
+  await page.locator('[data-testid="registration-submit-error"]:focus').waitFor();
+  assert.equal(submissions,1);
+  await test('submit-btn').click();
+  await test('registration-success').locator('h1:focus').waitFor();
+  await test('retry-child-uploads').click();
+  await test('documents-uploaded').waitFor();
+  assert.equal(submissions,2,'Retrying a document must never resubmit the application');
+  assert.equal(uploads,2);
 }

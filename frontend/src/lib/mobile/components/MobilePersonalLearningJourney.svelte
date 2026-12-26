@@ -165,7 +165,7 @@
 <style>
   .journey{margin:0 0 18px;padding:22px;border-radius:14px;background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-brand-edge)}
   .eyebrow{color:var(--lf-gold);font-weight:700;letter-spacing:.1em;font-size:13px}
-  h2{font:700 clamp(24px,5vw,31px) var(--lf-heading);margin:6px 0}
+  h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:6px 0}
   h3{font:700 23px var(--lf-heading);margin:8px 0 14px}
   .description{color:var(--lf-muted);font-size:15px;line-height:1.7}
   .organizations{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0}

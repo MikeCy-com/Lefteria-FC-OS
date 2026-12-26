@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, tick } from 'svelte';
+  import { getContext, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -41,6 +41,12 @@
   let error=$state<string|null>(null);
   let success=$state<string|null>(null);
   let reload=$state(0);
+  let panel=$state<'compose'|'drafts'|'published'>('compose');
+  let inventoryReady=$state(false);
+  function refreshAnnouncements(){
+    if((title||body)&&!window.confirm('Η ανανέωση θα διαγράψει το μη αποθηκευμένο κείμενο. Συνέχεια;'))return;
+    reload++;
+  }
   type Reader={id:string;name:string};
   let readerDialog=$state<HTMLDialogElement>();
   let readerItem=$state<Published|null>(null);
@@ -133,9 +139,10 @@
     const requestedGroup=page.url.searchParams.get('group_id');
     const requestedOwner=page.url.searchParams.get('organization_id');
     void actor;void grants;void generation;
+    inventoryReady=false;
     groups=[];drafts=[];published=[];groupId='';originGroupId='';title='';body='';audience='both';error=null;success=null;
     readerItem=null;readerRows=[];
-    if(readerDialog?.open)readerDialog.close();
+    untrack(()=>{if(readerDialog?.open)readerDialog.close();});
     loading=false;
     if(!browser || !owner || !permitted.some(o=>o.id===owner))return;
     const controller=new AbortController();
@@ -160,6 +167,7 @@
           throw new Error('Μη επαληθευμένη λίστα.');
         if(!controller.signal.aborted){
           groups=groupRaw.groups;drafts=draftRaw.drafts;published=liveRaw.announcements;
+          inventoryReady=true;
           // Never trust the URL's group ID by itself: it must be returned
           // from the fresh organization-scoped canonical audience directory.
           if(requestedOwner===owner && requestedGroup &&
@@ -401,12 +409,16 @@
 <svelte:head><title>Πρόχειρες ανακοινώσεις | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="announcements" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΜΕΛΩΝ · ΕΠΙΚΟΙΝΩΝΙΑ · ΑΝΑΚΟΙΝΩΣΕΙΣ</p>
-    <h1>Ανακοινώσεις</h1>
-    <p class="admin-muted">Οι ανακοινώσεις δημιουργούνται ως πρόχειρα και δημοσιεύονται μόνο στην εφαρμογή της επιλεγμένης ομάδας. Η δημοσίευση απαιτεί ρητή επιβεβαίωση διαχειριστή. Δεν στέλνει SMS ή email.</p>
+    <header class="admin-workspace-intro announcement-intro">
+      <p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΜΕΛΩΝ · ΕΠΙΚΟΙΝΩΝΙΑ</p>
+      <h1>Ανακοινώσεις</h1>
+      <p class="admin-muted">Η δημοσίευση απαιτεί επιβεβαίωση και αφορά μόνο την εφαρμογή της επιλεγμένης ομάδας. Δεν στέλνει SMS ή email.</p>
+    </header>
     {#if !permitted.length}
       <section class="admin-panel" role="alert">Δεν υπάρχει δικαίωμα δημιουργίας πρόχειρων ανακοινώσεων.</section>
     {:else}
+      <div class="announcement-context">
+        <span class="admin-organization-context-label" data-testid="announcement-owner">{permitted.find(org=>org.id===organization)?.name??'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
       {#if organization && originGroupId}
         <a class="announcement-back-link"
           data-testid="announcement-return-to-group"
@@ -414,15 +426,23 @@
             '&group_id='+encodeURIComponent(originGroupId)}>
           ← Επιστροφή στην ομάδα {groups.find(g=>g.id===originGroupId)?.name??''}
         </a>
-        <p class="admin-muted" data-testid="announcement-verified-target">
-          Επιλέχθηκε επαληθευμένο τμήμα από τον κατάλογο του οργανισμού.
-          Μπορείτε να αλλάξετε παραλήπτες πριν αποθηκεύσετε νέο πρόχειρο.
-        </p>
       {/if}
-      <section class="admin-panel">
-        <span class="admin-organization-context-label" data-testid="announcement-owner">{permitted.find(org=>org.id===organization)?.name??'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
-        {#if loading}
-          <p role="status">Φόρτωση…</p>
+      </div>
+      {#if loading}<p role="status">Φόρτωση…</p>{/if}
+      {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+      {#if success}<p role="status">{success}</p>{/if}
+      {#if !inventoryReady&&!loading}
+        <button type="button" class="admin-secondary" onclick={refreshAnnouncements}>Δοκιμή ξανά</button>
+      {/if}
+      {#if inventoryReady}
+        <div class="admin-workspace-tabs announcement-tabs" role="group" aria-label="Εργασίες ανακοινώσεων" data-testid="announcement-tabs">
+          <button type="button" aria-pressed={panel==='compose'} onclick={()=>panel='compose'}>Σύνταξη</button>
+          <button type="button" aria-pressed={panel==='drafts'} onclick={()=>panel='drafts'}>Πρόχειρα · {drafts.length}</button>
+          <button type="button" aria-pressed={panel==='published'} onclick={()=>panel='published'}>Δημοσιευμένες · {published.length}</button>
+        </div>
+      <section class="admin-panel announcement-compose" hidden={panel!=='compose'}>
+        {#if !groups.length}
+          <p role="status">Δεν υπάρχει επαληθευμένο τμήμα για νέα ανακοίνωση.</p>
         {:else}
           <form onsubmit={e=>{e.preventDefault();void saveDraft();}} data-testid="announcement-draft-form">
             <label for="announcement-group">Ομάδα ή τμήμα</label>
@@ -439,18 +459,19 @@
               </div>
             </fieldset>
             {#if groupId}<p class="audience-summary" data-testid="announcement-audience-summary"><strong>{groups.find(g=>g.id===groupId)?.name}</strong> · {ANNOUNCEMENT_AUDIENCE_LABELS[audience]}</p>{/if}
-            <label for="announcement-title">Τίτλος (έως 140 χαρακτήρες)</label>
+            {#if originGroupId&&originGroupId===groupId}
+              <p class="admin-muted" data-testid="announcement-verified-target">Επιλέχθηκε το τμήμα από τον κατάλογο. Μπορείτε να αλλάξετε παραλήπτες.</p>
+            {/if}
+            <label for="announcement-title">Τίτλος <span>{title.length} / 140</span></label>
             <input id="announcement-title" bind:value={title} maxlength="140" required disabled={busy}/>
-            <label for="announcement-body">Κείμενο (έως 4.000 χαρακτήρες)</label>
+            <label for="announcement-body">Κείμενο <span>{body.length} / 4.000</span></label>
             <textarea id="announcement-body" bind:value={body} maxlength="4000" rows="6" required disabled={busy}></textarea>
             <button type="submit" class="admin-primary" disabled={busy || !groups.length}>Αποθήκευση ως πρόχειρο</button>
           </form>
         {/if}
-        {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
-        {#if success}<p role="status">{success}</p>{/if}
       </section>
-      <section class="admin-panel" data-testid="announcement-draft-list">
-        <div class="draft-heading"><h2>Αποθηκευμένα πρόχειρα</h2><button type="button" class="admin-secondary" disabled={loading || busy} onclick={()=>reload++}>Ανανέωση</button></div>
+      <section class="admin-panel" data-testid="announcement-draft-list" hidden={panel!=='drafts'}>
+        <div class="draft-heading"><h2>Αποθηκευμένα πρόχειρα</h2><button type="button" class="admin-secondary" disabled={loading || busy} onclick={refreshAnnouncements}>Ανανέωση</button></div>
         {#if !drafts.length}<p class="admin-muted">Δεν υπάρχουν πρόχειρα σε αυτόν τον οργανισμό.</p>{/if}
         <ul class="draft-list">
           {#each drafts as draft (draft.id)}
@@ -491,8 +512,8 @@
           {/each}
         </ul>
       </section>
-      <section class="admin-panel" data-testid="app-announcement-published-list">
-        <div class="draft-heading"><h2>Δημοσιευμένες ανακοινώσεις εφαρμογής</h2></div>
+      <section class="admin-panel" data-testid="app-announcement-published-list" hidden={panel!=='published'}>
+        <div class="draft-heading"><h2>Δημοσιευμένες ανακοινώσεις εφαρμογής</h2><button type="button" class="admin-secondary" disabled={loading||busy||readerBusy} onclick={refreshAnnouncements}>Ανανέωση</button></div>
         {#if !published.length}<p class="admin-muted">Δεν υπάρχουν δημοσιευμένες ανακοινώσεις στον οργανισμό.</p>{/if}
         <ul class="draft-list">
           {#each published as item (item.id)}
@@ -523,6 +544,7 @@
           {/each}
         </ul>
       </section>
+      {/if}
     {/if}
     <dialog bind:this={readerDialog} class="readers-dialog"
       onclose={()=>{readerItem=null;readerRows=[];}}>
@@ -544,11 +566,22 @@
 {/if}
 <style>
   .audience-choice{margin:16px 0;padding:14px;border:1px solid var(--admin-line);border-radius:8px;min-width:0}.audience-choice legend{font-weight:700;font-size:14px;padding:0 6px}.audience-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.audience-options label{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:6px;cursor:pointer;font-size:13px;margin:0}.audience-options label:has(input:checked){border-color:var(--admin-accent);background:color-mix(in srgb,var(--admin-accent) 9%,transparent)}.audience-options input{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:var(--admin-accent)}.audience-options span{overflow-wrap:anywhere}.audience-summary{margin:8px 0 16px;font-size:13px;color:var(--admin-muted)}.audience-badge{display:inline-flex;align-items:center;min-height:26px;margin:6px 0;padding:3px 8px;border:1px solid var(--admin-line);border-radius:5px;color:var(--admin-accent);font-size:12px;font-weight:600}@media(max-width:600px){.audience-options{grid-template-columns:1fr}.audience-options label{min-height:48px}}
-  .announcement-back-link{display:inline-block;margin:10px 0 14px;padding:9px 13px;color:var(--admin-accent);border:1px solid var(--admin-line);text-decoration:none;font-weight:700}
+  .announcement-intro h1{margin:6px 0}
+  .announcement-intro .admin-muted,.announcement-compose p{font-size:.875rem;margin:0}
+  .announcement-context{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .announcement-tabs.admin-workspace-tabs button{flex:auto;padding-inline:6px}
+  .announcement-compose form{margin:0;gap:8px}
+  .announcement-compose form>label{display:flex;justify-content:space-between}
+  .announcement-compose form>label span{font-variant-numeric:tabular-nums;color:var(--admin-muted)}
+  .announcement-compose button{justify-self:start;margin-top:8px}
+  .announcement-back-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;color:var(--admin-accent);border:1px solid var(--admin-line);text-decoration:none;font-weight:700}
   .announcement-back-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .media-editor{display:grid;gap:9px;margin:14px 0;padding:12px;border:1px solid var(--admin-line);
     background:var(--admin-surface);border-radius:11px}
-  .media-editor label{display:grid;gap:6px;font-size:12px;color:var(--admin-accent)}
+  .media-editor label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:6px;font-size:13px;color:var(--admin-accent)}
+  .draft-list li{overflow-wrap:anywhere}
+  .draft-list li>button{margin-top:8px}
+  @media(max-width:600px){.draft-list li>button,.announcement-compose button{width:100%}}
   .media-editor input{max-width:100%;font:inherit}
   .media-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;
     padding:6px 0;font-size:12px;color:var(--admin-accent)}

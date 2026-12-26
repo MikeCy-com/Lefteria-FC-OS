@@ -1,3 +1,4 @@
+import { normalizeSearch } from './navigation.ts';
 import type { PublicGroup } from './types';
 
 /**
@@ -54,4 +55,24 @@ export function buildAcademyTerritoryDirectory(
     location.groups.push(group);
   }
   return { cities, unassigned };
+}
+
+/** Filter the verified tree, never imported location labels or person records. */
+export function filterAcademyDirectory(directory: AcademyTerritoryDirectory, query: string) {
+  const words = normalizeSearch(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return directory;
+  const matches = (group: PublicGroup, place = '') => {
+    const text = normalizeSearch([group.name, group.age_range, place].join(' '));
+    return words.every(word => text.includes(word));
+  };
+  return {
+    cities: directory.cities.map(city => ({
+      ...city,
+      locations: city.locations.map(location => ({
+        ...location,
+        groups: location.groups.filter(group => matches(group, city.name + ' ' + location.name))
+      })).filter(location => location.groups.length)
+    })).filter(city => city.locations.length),
+    unassigned: directory.unassigned.filter(group => matches(group))
+  };
 }

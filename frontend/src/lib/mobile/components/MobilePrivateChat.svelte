@@ -400,12 +400,20 @@
   .outline{background:transparent;border:1px solid var(--lf-brand-edge);color:var(--lf-gold-light)}
   button:disabled{opacity:.55;cursor:default}
   .conversation-list{display:grid;gap:8px}
-  .conversation{border:1px solid #151515;background:#0e0e0e;padding:12px;border-radius:12px}
-  .conversation.current{border-color:var(--lf-gold)}
+  .conversation{border:1px solid var(--lf-line);background:var(--lf-surface);padding:12px;border-radius:var(--lf-radius)}
+  .conversation.current{border-color:var(--lf-accent);background:var(--lf-accent-wash)}
+  .private-layout .chat-heading{padding:12px;border-inline-start:3px solid var(--lf-accent);background:var(--lf-surface)}
+  .private-layout .chat-heading h1{font-size:var(--lf-workspace-title);min-width:min(100%,150px)}
+  .private-layout .chat-heading p{font-size:14px;line-height:1.45}
+  .private-layout .chat-heading .outline{padding-inline:6px}
+  .private-layout .new-private{border-radius:var(--lf-radius)}
+  .private-layout :is(input,select),.private-layout .messages li p{font-size:16px}
+  .private-layout .messages .message-head time{font-size:12px}
+  .conversation.current .contact-avatar {background:var(--lf-accent);color:var(--lf-on-accent)}
   .conversation-target{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:12px;align-items:center;align-content:center;min-height:44px}.conversation-target[role=button]{cursor:pointer}
   .conversation-target strong,.conversation-target small{display:block}
-  .conversation-target strong{color:white;font-size:14px;font-weight:500;overflow-wrap:anywhere}
-  .conversation-target small{color:var(--lf-muted);font-size:11px;margin-top:4px}
+  .conversation-target strong{color:var(--lf-text);font-size:16px;font-weight:600;overflow-wrap:anywhere}
+  .conversation-target small{color:var(--lf-muted);font-size:13px;margin-top:4px}
   .conversation-target:focus-visible{outline:2px solid var(--lf-gold)}
   .older{width:100%;margin:8px 0}
   .messages li.deleted{opacity:.7}

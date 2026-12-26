@@ -9,6 +9,7 @@
   import { articleLink, greekDate, newsLink } from '../../lib/public/content';
   import type { PublicNews, PublicNewsScope, PublicPageData } from '../../lib/public/types';
   let { data }: { data: PublicPageData & { newsScope: PublicNewsScope; news: PublicNews | null; newsAvailable: boolean; page: number; category: string; editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null } } = $props();
+  let compact = $state(false);
   const categories = ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία'];
   const articles = $derived(data.news?.items ?? []);
   const featuredArticle = $derived(data.page === 1 && !data.category
@@ -35,7 +36,7 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading news-index-heading">
-    <h1>Νέα &amp; ανακοινώσεις</h1>
+    <h1>Νέα <span>&amp; ανακοινώσεις</span></h1>
     <div class="news-index-filters">
       <nav class="news-scope" aria-label="Νέα ανά οργανισμό">
         <a href={newsLink(null, data.category)} aria-current={data.newsScope === null ? 'page' : undefined}>Όλα τα νέα</a>
@@ -49,6 +50,9 @@
         {/each}
         {#if data.category && !categories.includes(data.category)}<a href={newsLink(data.newsScope, data.category)} aria-current="page">{data.category}</a>{/if}
       </nav>
+      {#if data.category || data.newsScope || data.page > 1}
+        <a class="news-reset" href={newsLink(null)}><PublicIcon name="close" size={16}/>Καθαρισμός φίλτρων</a>
+      {/if}
     </div>
   </section>
   {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []} editorial/></section>{/if}
@@ -78,11 +82,18 @@
         </article>
       {/if}
       {#if remainingArticles.length}
-        {#if featuredArticle}
-          <p data-section-eyebrow>{data.newsScope === 'lefteria_fc_academy' ? 'Ακαδημία' : data.newsScope === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Από τον σύλλογο'}</p>
-          <h2 class="news-list-title" data-section-title>Τελευταία νέα</h2>
-        {/if}
-        <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
+        <div class="edition-bar">
+          <div>
+            <p data-section-eyebrow>{data.newsScope === 'lefteria_fc_academy' ? 'Ακαδημία' : data.newsScope === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Από τον σύλλογο'}</p>
+            <h2 class="news-list-title" data-section-title>{data.category || 'Τελευταία νέα'}</h2>
+          </div>
+          <button type="button" aria-pressed={compact} onclick={()=>compact=!compact} data-testid="news-compact">
+            <PublicIcon name="menu" size={17}/>Σύνοψη
+          </button>
+        </div>
+        <div class="edition-list" class:compact>
+          <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
+        </div>
       {:else if !featuredArticle}
         <p class="public-empty" data-testid="public-news-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>
       {/if}
@@ -181,11 +192,49 @@
   }
   .news-feature-excerpt { color: var(--lf-color-muted, #b0b0b0); line-height: 1.65; }
   .news-feature-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .news-index-content .news-list-title { margin: clamp(26px, 4vw, 52px) 0 18px; }
+  .news-index-heading h1 span {color:var(--public-gold)}
+  .news-index-filters .news-scope {gap:4px;border:0}
+  .news-index-filters .news-scope a {
+    flex:1 1 auto;justify-content:center;min-height:48px;
+    color:var(--lf-color-text);background:var(--lf-color-surface);border:1px solid var(--lf-color-border)
+  }
+  .news-index-filters .news-scope a[aria-current] {
+    background:var(--lf-color-accent);color:var(--lf-color-on-accent);border-color:transparent
+  }
+  .news-index-filters .news-scope a:hover {border-color:var(--lf-color-accent)}
+  .news-index-filters .news-categories {margin-top:8px;gap:2px 10px}
+  .news-index-filters .news-reset {gap:5px;color:var(--lf-color-muted);font-size:15px}
+  .news-feature > a:not(:has(.news-feature-image)) {
+    background:linear-gradient(110deg,var(--lf-color-surface) 60%,transparent),
+      repeating-linear-gradient(110deg,var(--lf-color-surface) 0 20px,var(--lf-color-bg) 20px 34px)
+  }
+  .news-feature-copy {overflow-wrap:anywhere;min-width:0}
+  .edition-bar {display:flex;align-items:end;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .news-feature + .edition-bar {margin-top:clamp(28px,4vw,52px)}
+  .edition-bar > div {min-width:0;overflow-wrap:anywhere}
+  .news-index-content .news-list-title {margin:4px 0 0}
+  .edition-bar button {
+    display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;
+    background:var(--lf-color-surface);border:1px solid var(--lf-color-border);color:var(--lf-color-text);
+    cursor:pointer;font-weight:700;font-size:15px
+  }
+  .edition-bar button:is([aria-pressed=true],:hover) {border-color:var(--lf-color-accent);color:var(--lf-color-accent)}
+  .edition-bar button:focus-visible,.news-index-filters a:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .edition-list.compact :global(.public-news-grid) {grid-template-columns:1fr;gap:0}
+  .edition-list.compact :global(.public-news-card) {display:block;border:0;border-bottom:1px solid var(--lf-color-border);border-radius:0}
+  .edition-list.compact :global(.public-news-body) {display:grid;align-items:center;gap:8px;padding:16px}
+  .edition-list.compact :global(.public-news-body h3) {margin:0}
+  .edition-list.compact :global(.public-news-image),
+  .edition-list.compact :global(.public-news-body p),
+  .edition-list.compact :global(.public-news-read) {display:none}
+  @media(min-width:768px) {
+    .news-index-filters .news-scope {max-width:570px}
+    .edition-list.compact :global(.public-news-body) {grid-template-columns:minmax(210px,25%) 1fr}
+  }
   @media (min-width: 768px) {
     .news-feature > a:has(.news-feature-image) { grid-template-columns: minmax(0, 1.13fr) minmax(0, .87fr); }
     .news-feature-image { grid-area: 1 / 1; }
-    .news-feature-copy { grid-area: 1 / 2; }
+    .news-feature-image + .news-feature-copy { grid-area: 1 / 2; }
     .news-index-content :global(.public-news-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (min-width: 1120px) {

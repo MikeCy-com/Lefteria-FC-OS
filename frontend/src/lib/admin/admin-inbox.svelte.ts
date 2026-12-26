@@ -15,10 +15,11 @@ export function createAdminInbox(actor:()=>User,auth:Pick<AdminAuthController,'b
   };
   const store=writable<Snapshot>({key:'',status:'idle',groups:[]});
   let active:AbortController|undefined;
+  let pending:Promise<void>|undefined;
   let loadedKey='',loadedAt=0;
   function reset(){
     active?.abort();
-    active=undefined;loadedKey='';loadedAt=0;
+    active=undefined;pending=undefined;loadedKey='';loadedAt=0;
     store.set({key:'',status:'idle',groups:[]});
   }
   function sync(){
@@ -27,9 +28,16 @@ export function createAdminInbox(actor:()=>User,auth:Pick<AdminAuthController,'b
   async function load(force=false){
     sync();
     const key=identity();
-    if(!key||active||(!force&&loadedAt&&Date.now()-loadedAt<30_000))return;
+    if(!key)return;
+    // The assistant, bell and dashboard must await the same verified snapshot.
+    if(active)return pending;
+    if(!force&&loadedAt&&Date.now()-loadedAt<30_000)return;
     const controller=new AbortController();
     active=controller;loadedKey=key;
+    pending=refresh(key,controller);
+    return pending;
+  }
+  async function refresh(key:string,controller:AbortController){
     store.set({key,status:'loading',groups:[]});
     try{
       const groups=await readInbox(actor(),controller.signal,request,()=>auth.bootstrap());
@@ -43,7 +51,7 @@ export function createAdminInbox(actor:()=>User,auth:Pick<AdminAuthController,'b
       store.set({key,status:error instanceof InboxAccessError?'denied':'error',groups:[]});
       if(error instanceof InboxAccessError&&error.status===401)auth.invalidateSession();
     }finally{
-      if(active===controller)active=undefined;
+      if(active===controller){active=undefined;pending=undefined;}
     }
   }
   return {subscribe:store.subscribe,identity,sync,reset,load};

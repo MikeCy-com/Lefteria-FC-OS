@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingPushQuietHoursRequest} from '../training-push-quiet-hours.ts';
   import MobileTrainingPushQuietHours from './MobileTrainingPushQuietHours.svelte';
@@ -105,27 +106,65 @@
       document.removeEventListener('visibilitychange',visible);};
   });
 </script>
-{#if key||hasDevice||error}
+{#if key||hasDevice||error||busy}
   <section class="preference" data-testid="training-fan-push-preference" aria-busy={busy}>
-    <h3>Εκπαιδευτικές ειδοποιήσεις</h3>
-    <p>Προαιρετική ρύθμιση μόνο για τη συγκεκριμένη συσκευή. Η αποστολή θα λειτουργήσει όταν ενεργοποιηθεί από τον σύλλογο.</p>
-    {#if enabled===true}<p role="status">Καταχωρίστηκε η συγκατάθεσή σου.</p>{/if}
-    {#if key&&enabled!==true}
-      <button type="button" disabled={busy} onclick={()=>void change(true)}>Ενεργοποίηση εκπαιδευτικών ειδοποιήσεων</button>
-    {/if}
-    {#if hasDevice}
-      <button type="button" disabled={busy} onclick={()=>void change(false)}>Απενεργοποίηση εκπαιδευτικών ειδοποιήσεων</button>
-    {/if}
-    {#if enabled===true&&quietHash}
-      {#key quietHash}
-        <MobileTrainingPushQuietHours track="fan" hash={quietHash} isCurrent={isQuietCurrent} operate={operateQuietHours}/>
-      {/key}
-    {/if}
-    {#if error}<p role="status">Δεν επιβεβαιώθηκε η ρύθμιση.</p><button type="button" disabled={busy} onclick={()=>void check()}>Έλεγχος ρύθμισης</button>{/if}
+    <div class="layout" class:withHours={enabled===true&&!!quietHash}>
+      <div class="consent">
+        <h3><MobileIcon name="bell" size={20}/>Εκπαιδευτικές ειδοποιήσεις</h3>
+        <div class="body">
+          {#if busy}
+            <p role="status">Έλεγχος ρύθμισης…</p>
+          {:else if enabled===true}
+            <p class="enabled" role="status"><MobileIcon name="check" size={18}/>Καταχωρίστηκε η συγκατάθεσή σου.</p>
+          {:else if enabled===false}
+            <p class="state" role="status">Η προτίμηση είναι ανενεργή.</p>
+          {/if}
+          <p>Για νέο υλικό στο Training Hub σε αυτή τη συσκευή. Η αποστολή θα ξεκινήσει όταν την ενεργοποιήσει ο σύλλογος.</p>
+          {#if key&&enabled!==true}
+            <button type="button" class="primary" disabled={busy} onclick={()=>void change(true)}>Ενεργοποίηση εκπαιδευτικών ειδοποιήσεων</button>
+          {/if}
+          {#if hasDevice}
+            <button type="button" disabled={busy} onclick={()=>void change(false)}>Απενεργοποίηση εκπαιδευτικών ειδοποιήσεων</button>
+          {/if}
+          {#if error}
+            <p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση.</p>
+            <button type="button" disabled={busy} onclick={()=>void check()}>Έλεγχος ρύθμισης</button>
+          {/if}
+        </div>
+      </div>
+      {#if enabled===true&&quietHash}
+        {#key quietHash}
+          <MobileTrainingPushQuietHours track="fan" hash={quietHash} isCurrent={isQuietCurrent} operate={operateQuietHours}/>
+        {/key}
+      {/if}
+    </div>
   </section>
 {/if}
 <style>
-  .preference{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin:12px 0;min-width:0}
-  h3{font-size:17px}p{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;padding:10px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-elevated);color:inherit}
+  .preference { min-width:0; margin:12px 0; color:var(--lf-text); container-type:inline-size; overflow-wrap:anywhere; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:14px; }
+  .consent { border:1px solid var(--lf-line); background:var(--lf-bg); }
+  h3,.enabled { display:flex; align-items:center; gap:8px; }
+  h3 { margin:0; padding:12px; border-left:3px solid var(--lf-accent); font:700 19px/1.2 var(--lf-heading); background:linear-gradient(112deg,transparent 77%,var(--lf-accent-wash) 77% 80%,transparent 80% 83%,var(--lf-accent-wash) 83% 86%,transparent 86%),var(--lf-surface); }
+  .consent :global(svg) { flex:none; color:var(--lf-accent); }
+  .body { display:grid; gap:12px; padding:12px; }
+  p { margin:0; font:400 15px/1.4 var(--lf-body); color:var(--lf-muted); }
+  .enabled,.state { color:var(--lf-accent); font:700 17px/1.2 var(--lf-heading); }
+  .state { color:var(--lf-text); }
+  button { min-height:44px; padding:8px 10px; border:1px solid var(--lf-brand-edge); background:var(--lf-surface); color:var(--lf-text); font:700 16px/1.2 var(--lf-heading); cursor:pointer; }
+  .primary { color:var(--lf-on-accent); background:var(--lf-accent); }
+  button:hover { border-color:var(--lf-accent); }
+  button:focus-visible { outline:2px solid var(--lf-accent); outline-offset:3px; }
+  button:disabled { opacity:.55; cursor:default; }
+  @container (max-width:379px){
+    .body { padding:10px; gap:8px; }
+    h3 { padding:10px; }
+    button { padding:6px; }
+    p { font-size:14px; }
+  }
+  @container (min-width:670px) {
+    .layout.withHours { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:20px; }
+    h3,.body { padding:18px; }
+    .layout:not(.withHours) button { justify-self:start; }
+  }
 </style>

@@ -68,11 +68,13 @@
         {:else if !goals.length}
           <p data-testid="athletic-goals-empty">Δεν έχουν κοινοποιηθεί αθλητικοί στόχοι.</p>
         {:else}
+          <p class="summary">Ολοκληρωμένοι στόχοι · {goals.filter(goal=>goal.status==='completed').length} από {goals.length}</p>
           <ul>
             {#each goals as goal (goal.id)}
               <li data-testid="athletic-goal-row">
                 <strong>{goal.title}</strong>
-                <span>{goal.status === 'completed' ? 'Ολοκληρώθηκε' : 'Σε εξέλιξη'} · {goal.progress}%</span>
+                <span class="status">{goal.status === 'completed' ? 'Ολοκληρώθηκε' : 'Σε εξέλιξη'} · {goal.progress}%</span>
+                <progress value={goal.progress} max="100" aria-label={goal.title}></progress>
                 {#if goal.target_date}<span>Ημερομηνία στόχου · <time datetime={goal.target_date}>{formatCalendarDate(goal.target_date,{day:'numeric',month:'long',year:'numeric'})}</time></span>{/if}
               </li>
             {/each}
@@ -85,13 +87,22 @@
 {/if}
 
 <style>
-  .athletic-goals{margin-block:12px;border:1px solid var(--lf-line,#353535);border-radius:12px;background:var(--lf-panel,#141414);color:var(--lf-text,#fff);min-width:0}
+  .athletic-goals{margin-block:12px;border:1px solid var(--lf-line,#353535);border-radius:2px;background:var(--lf-panel,#141414);color:var(--lf-text,#fff);min-width:0}
   summary{padding:14px 16px;cursor:pointer;font-weight:650}
   .goal-list{display:grid;gap:12px;padding:0 16px 16px}
   p,ul{margin:0}
+  summary{min-height:48px;font:700 19px/1.2 var(--lf-heading);color:var(--lf-gold-light)}
+  .summary{font-size:14px;color:var(--lf-muted)}
+  .goal-list ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+  .goal-list li{align-content:start;padding:14px;gap:7px;border:1px solid var(--lf-line);background:var(--lf-bg)}
+  .status{color:var(--lf-gold-light);font-weight:700}
+  progress{display:block;width:100%;height:6px;margin-block:4px;appearance:none;background:var(--lf-line);border:0}
+  progress::-webkit-progress-bar{background:var(--lf-line)}
+  progress::-webkit-progress-value{background:var(--lf-accent)}
+  progress::-moz-progress-bar{background:var(--lf-accent)}
   ul{display:grid;gap:10px;list-style:none;padding:0}
   li{display:grid;gap:4px;border-top:1px solid var(--lf-line,#353535);padding-block-start:10px;overflow-wrap:anywhere}
   li span{font-size:.9rem;color:var(--lf-muted,#c6c6c6)}
-  button{justify-self:start;min-height:40px;border:1px solid var(--lf-line,#353535);border-radius:8px;background:transparent;color:inherit;padding:4px 12px;cursor:pointer}
+  button{justify-self:start;min-height:44px;border:1px solid var(--lf-line,#353535);border-radius:2px;background:transparent;color:inherit;padding:4px 12px;cursor:pointer}
   summary:focus-visible,button:focus-visible{outline:2px solid var(--lf-accent,#f7bc32);outline-offset:2px}
 </style>

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="210" viewBox="0 0 1600 210" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#272727"/><stop offset="1" stop-color="#dedede"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#696969"/><stop offset="1" stop-color="#151515"/>
+    </linearGradient>
+    <pattern id="windows" width="36" height="18" patternUnits="userSpaceOnUse">
+      <rect width="36" height="18" fill="#252525"/>
+      <path stroke="#555" stroke-width="2" d="M0 4h31M0 10h31M0 16h31"/>
+      <path stroke="#bbb" stroke-width="2" d="M8 4h5M23 4h6M2 10h5M15 16h4"/>
+    </pattern>
+    <pattern id="terraces" width="250" height="72" patternUnits="userSpaceOnUse">
+      <path fill="#292929" d="M0 20h15V9h5V1h3v8h14v10h20v7h13V13h13V6h6v7h11v18h12V20h26V9h19v33h14V21h9v-3h10v3h15v-8h8V2h3v11h10v19h24v40H0z"/>
+      <path fill="url(#windows)" d="M0 30h25v33H0zM30 33h12v10h25v20H30zM72 18h25v46H72zM112 30h36v34h-36zM171 29h32v29h-32zM206 22h19v30h-19z"/>
+    </pattern>
+    <pattern id="glimmer" width="144" height="24" patternUnits="userSpaceOnUse">
+      <path stroke="#aaa" d="M0 2h53m8 0h19m35 0h24M21 7h7m3 0h6m8 0h60M4 13h16m5 0h40m11 0h18m2 0h48M27 21h49m7 0h36"/>
+      <path stroke="#ddd" stroke-width="2" d="M24 5h14m-8 5h7m-12 8h6M85 2h3m-7 11h10m4-8h4"/>
+    </pattern>
+    <g id="tower">
+      <path d="M0 0l32 7v109H0z" fill="#191919"/>
+      <path d="M3 5l24 5v106H3z" fill="url(#windows)"/>
+      <path d="M30 8v108M1 3v113" stroke="#929292"/>
+    </g>
+    <g id="yacht" fill="#101010">
+      <path d="M0 0h60L47 8H9zM22-5v-55L8-5zM25-5v-42L50-5z"/>
+      <path stroke="#111" stroke-width="2" d="M23 2v-69"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v170H0z"/>
+  <path fill="#686868" d="M0 79l73-18 25 3 65-19 56 24 85 10 54-7 50 16 26-8 34 3 21-4 42 13 45-18 140 27 119-13 139 16 48-21 98-5 80-19 131 16 52-6 28-14 40 4 38-15 28 7 11-2 72 22v82H0z"/>
+  <path fill="#444" d="M0 85l71 11 67-10 74 9 44-15 90 18 42-9 131 18 199-6 186 14 279-23 45 4 101-26 77 19 123-25 71 8v87H0z"/>
+  <path fill="url(#terraces)" opacity=".58" d="M0 73h1600v61H0z"/>
+  <use xlink:href="#tower" transform="translate(57 63) scale(1.2 .78)"/>
+  <use xlink:href="#tower" transform="translate(175 22) scale(1.18 1.14)"/>
+  <use xlink:href="#tower" transform="translate(222 41) scale(.8 .95)"/>
+  <use xlink:href="#tower" transform="translate(382 66) scale(.9 .77)"/>
+  <use xlink:href="#tower" transform="translate(1110 51) scale(1.15 .85)"/>
+  <use xlink:href="#tower" transform="translate(1296 44) scale(1 .9)"/>
+  <use xlink:href="#tower" transform="translate(1344 30) scale(1.26 1.1)"/>
+  <use xlink:href="#tower" transform="translate(1504 53) scale(.9 .88)"/>
+  <path fill="url(#terraces)" transform="translate(-60 30)" d="M60 72h1600v57H60z"/>
+  <path d="M0 153h1600" stroke="#151515" stroke-width="15"/>
+  <path d="M0 152h1600" stroke="#eee" stroke-dasharray="3 7 6 18 4 4 3 3" stroke-width="2"/>
+  <path fill="url(#water)" d="M0 158h1600v52H0z"/>
+  <path fill="url(#glimmer)" opacity=".55" d="M0 158h1600v52H0z"/>
+  <use xlink:href="#yacht" transform="translate(311 176) scale(.64)"/>
+  <use xlink:href="#yacht" transform="translate(1206 171) scale(.43)"/>
+  <use xlink:href="#yacht" transform="translate(1435 190) scale(.91)"/>
+</svg>

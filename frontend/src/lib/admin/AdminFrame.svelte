@@ -32,15 +32,75 @@
   let releaseScroll: (() => void) | undefined;
   let profileMenu: HTMLDetailsElement;
   let navigationHref=$state('');
+  let filter = $state('');
+  let matchCount = $state(0);
+  let navigationSearch: HTMLInputElement;
+  function dismissProfile(event: Event) {
+    if (profileMenu?.open && event.target instanceof Node && !profileMenu.contains(event.target))
+      profileMenu.open = false;
+  }
+
+  function menuSearchKey(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Escape' && filter) {
+      event.preventDefault();
+      filter = '';
+    } else if (event.key === 'ArrowDown' || (event.key === 'Enter' && filter.trim())) {
+      const links = navigationSearch.closest('nav')?.querySelectorAll('a:not([hidden])');
+      const first = Array.from(links ?? []).find((link): link is HTMLAnchorElement =>
+        link instanceof HTMLAnchorElement && link.getClientRects().length > 0);
+      if (!first) return;
+      event.preventDefault();
+      if (event.key === 'Enter' && matchCount === 1) first.click();
+      else first.focus();
+    }
+  }
+
+  // Search only the links already rendered for this user. Keep their original
+  // hrefs, reload rules and native disclosure state when the filter clears.
+  function filterNavigation(nav: HTMLElement) {
+    const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu,'')
+      .toLocaleLowerCase('el-GR').replaceAll('ς','σ');
+    $effect(() => {
+      void user;
+      const query = normalize(filter.trim());
+      if (!query) return;
+      const words = query.split(/\s+/);
+      const matches = (text: string) => words.every(word => normalize(text).includes(word));
+      const groups = [...nav.querySelectorAll('details')];
+      const original = groups.map(group => group.open);
+      const links = [...nav.querySelectorAll('a')];
+      let count = 0;
+      for (const link of links) {
+        const category = link.closest('details')?.querySelector('summary')?.textContent ?? '';
+        link.hidden = !matches(category + ' ' + link.textContent);
+        if (!link.hidden) count++;
+      }
+      for (const group of groups) {
+        group.hidden = !group.querySelector('a:not([hidden])');
+        group.open = !group.hidden;
+      }
+      matchCount = count;
+      nav.scrollTop = 0;
+      return () => {
+        for (const link of links) link.hidden = false;
+        groups.forEach((group,index) => {
+          group.hidden = false;
+          group.open = original[index];
+        });
+      };
+    });
+  }
 
   function releaseDrawer() {
+    filter = '';
     navigationOpen = false;
     releaseScroll?.();
     releaseScroll = undefined;
   }
 
   onMount(() => {
-    const syncLocation=()=>{navigationHref=window.location.href;};
+    const syncLocation=()=>{navigationHref=window.location.href;drawer?.close();};
     syncLocation();
     window.addEventListener('hashchange',syncLocation);
     window.addEventListener('popstate',syncLocation);
@@ -65,6 +125,8 @@
   $effect(() => {
     navigationHref=page.url.href;
     if (drawer?.open) drawer.close();
+    filter = '';
+    if (profileMenu?.open) profileMenu.open = false;
   });
 
   function openDrawer() {
@@ -82,8 +144,16 @@
         event.clientY < rect.top || event.clientY >= rect.bottom) drawer.close();
   }
 
-  function closeMenuOnEscape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Node)) return;
+  function navigationKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || !(event.target instanceof Node)) return;
+    if (drawer?.open && event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      event.preventDefault();
+      navigationSearch.focus();
+      navigationSearch.select();
+      return;
+    }
+    if (event.key !== 'Escape') return;
     if (profileMenu.open && profileMenu.contains(event.target)) {
       profileMenu.open = false;
       profileMenu.querySelector('summary')?.focus();
@@ -134,7 +204,8 @@
   const workspaceName=$derived(workspaceOwner && user.organizations.find(organization=>organization.id===workspaceOwner)?.name);
 </script>
 
-<svelte:window onkeydown={closeMenuOnEscape}/>
+<svelte:window onkeydown={navigationKey} onpointerdown={dismissProfile} onfocusin={dismissProfile}
+/>
 
 <div class="admin-workspace" data-admin-workspace={active}>
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
@@ -179,9 +250,16 @@
   </header>
   <div class="admin-workspace-body">
     {#snippet workspaceNavigation()}
-    <nav class="admin-sidebar"
+    <nav class="admin-sidebar" use:filterNavigation
       aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
-      <div class="admin-navigation-heading">Χώροι εργασίας</div>
+      <label class="admin-nav-search">
+        <PublicIcon name="search" size={16}/>
+        <input type="search" aria-label="Αναζήτηση στο μενού" placeholder="Αναζήτηση μενού"
+          autocomplete="off" bind:this={navigationSearch} bind:value={filter} onkeydown={menuSearchKey} />
+      </label>
+      <div class="admin-navigation-heading" role="status">
+        {filter.trim() ? (matchCount ? 'Αποτελέσματα · ' + matchCount : 'Δεν βρέθηκαν επιλογές') : 'Χώροι εργασίας'}
+      </div>
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
@@ -364,6 +442,10 @@
       <a class="admin-nav-settings-home" href="/admin/settings"
         aria-current={currentLink('/admin/settings')}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
+      <div class="admin-site-links">
+        <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Δημόσια ιστοσελίδα <PublicIcon name="external" size={15}/></a>
+        <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή μελών <PublicIcon name="external" size={15}/></a>
+      </div>
     </nav>
     {/snippet}
     {#if compactNavigation}

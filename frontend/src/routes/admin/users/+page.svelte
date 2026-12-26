@@ -21,6 +21,7 @@
   let searchDraft=$state(''),roleDraft=$state('all'),stateDraft=$state('all');
   let appliedSearch=$state(''),appliedRole=$state('all'),appliedState=$state('all');
   const filtered=$derived(!!appliedSearch||appliedRole!=='all'||appliedState!=='all');
+  const filtersChanged=$derived(searchDraft.trim()!==appliedSearch||roleDraft!==appliedRole||stateDraft!==appliedState);
   function applyFilters(){if(creating||statusPending||rolePending||resetBusy)return;closeReset();appliedSearch=searchDraft.trim();appliedRole=roleDraft;appliedState=stateDraft;offset=0;revision++;}
   function clearFilters(){searchDraft='';roleDraft='all';stateDraft='all';applyFilters();}
   let revision=$state(0);
@@ -292,7 +293,7 @@
       {:else}
         <section class="admin-panel access-create-panel" data-testid="admin-managed-user-creation">
           <div class="access-create-head">
-            <h2>Λογαριασμός προσωπικού</h2>
+            <h2>{showCreate?'Νέος λογαριασμός διαχείρισης':'Κατάλογος λογαριασμών'}</h2>
             <button type="button" class="admin-secondary" disabled={creating}
               onclick={()=>{showCreate=!showCreate;createError='';if(!showCreate){password='';confirmPassword='';}}}
               aria-expanded={showCreate} data-testid="admin-create-account-toggle">
@@ -360,12 +361,19 @@
         {#if roleNotice}<p role="status" class="access-create-success" data-testid="admin-account-role-success">{roleNotice}</p>{/if}
         {#if statusError}<p role="alert" class="access-create-error" data-testid="admin-account-status-error">{statusError}</p>{/if}
         {#if statusNotice}<p role="status" class="access-create-success" data-testid="admin-account-status-success">{statusNotice}</p>{/if}
-        <form class="access-filters admin-panel" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
+        <form class="access-filters admin-panel" aria-label="Φίλτρα καταλόγου λογαριασμών" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
           <label>Αναζήτηση ονόματος<input type="search" bind:value={searchDraft} maxlength="100" placeholder="Όνομα εμφάνισης" disabled={resetBusy||!!statusPending||!!rolePending||creating}/></label>
           <label>Ρόλος<select bind:value={roleDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλοι οι ρόλοι</option><option value="super_admin">Super Admin</option>{#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}</select></label>
           <label>Κατάσταση<select bind:value={stateDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλες</option><option value="active">Ενεργοί</option><option value="inactive">Ανενεργοί</option><option value="invited">Εκκρεμεί πρόσκληση</option></select></label>
           <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||!!statusPending||!!rolePending||creating}>Αναζήτηση</button><button type="button" class="admin-secondary" disabled={resetBusy||!!statusPending||!!rolePending||creating} onclick={clearFilters}>Καθαρισμός</button></div>
         </form>
+        <div class="access-filter-state" role="status">
+          {#if filtersChanged}
+            Τα φίλτρα άλλαξαν. Πατήστε «Αναζήτηση» για εφαρμογή.
+          {:else if filtered}
+            Ενεργά φίλτρα · Πατήστε «Καθαρισμός» για όλους τους λογαριασμούς.
+          {/if}
+        </div>
         {#if resetNotice}<p role="status" class="access-create-success" data-testid="managed-password-reset-success">{resetNotice}</p>{/if}
         {#if resetTarget}
           <section class="admin-panel" data-testid="managed-password-reset">
@@ -380,9 +388,13 @@
           </section>
         {/if}
         <div class="access-toolbar">
-          <button type="button" class="admin-secondary" disabled={loading||resetBusy}
-            onclick={()=>revision++}>Ανανέωση καταλόγου</button>
-          {#if page}<span role="status">{page.total} {filtered?'αποτελέσματα':'λογαριασμοί'}</span>{/if}
+          {#if page}
+            <span role="status">{page.total} {filtered?(page.total===1?'αποτέλεσμα':'αποτελέσματα'):(page.total===1?'λογαριασμός':'λογαριασμοί')}</span>
+          {/if}
+          {#if !error}
+            <button type="button" class="admin-secondary" disabled={loading||resetBusy}
+              onclick={()=>revision++}>Ανανέωση καταλόγου</button>
+          {/if}
         </div>
         {#if loading}
           <div class="admin-panel" role="status">Φόρτωση επαληθευμένων χρηστών…</div>
@@ -498,9 +510,22 @@
   @media(max-width:690px){.access-list li{grid-template-columns:1fr 1fr}.access-organizations{grid-column:1/-1}}
   @media(max-width:390px){.access-list li{grid-template-columns:1fr}.access-organizations{grid-column:auto}}
 
-  .access-create-panel{margin:20px 0 10px}
-  .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-  .access-create-head h2{margin:4px 0 0}
+  .access-directory .access-create-panel{margin:0;padding:0 0 12px;background:none;border:0}
+  .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .access-create-head h2{margin:0}
+  .access-create-head button{color:var(--admin-gold);border-color:var(--admin-accent-border);background:var(--admin-tint)}
+  .access-directory .access-filters{margin:0;grid-template-columns:repeat(2,minmax(0,1fr));font-size:.875rem}
+  .access-filters label:first-child,.access-filters .access-filter-actions{grid-column:1/-1}
+  .access-filters .access-filter-actions button{flex:1}
+  .access-filter-state{font-size:.875rem;color:var(--admin-gold)}
+  .access-filter-state:not(:empty){padding:10px 0 0}
+  .access-toolbar span{font:700 1.2rem var(--admin-display)}
+  @media(min-width:1200px){
+    .access-directory .access-filters{grid-template-columns:1.35fr 1fr 1fr auto}
+    .access-filters label:first-child,.access-filters .access-filter-actions{grid-column:auto}
+  }
+  @media(max-width:480px){.access-create-head button{width:100%}}
+  @media(max-width:360px){.access-directory .access-filters{grid-template-columns:1fr}}
   .access-create-form>h3{grid-column:1/-1;margin:0;padding-top:16px;border-top:1px solid var(--admin-line);font-size:1rem}
   .access-create-form>label small{color:var(--admin-muted);font-weight:400;font-size:.8125rem;line-height:1.45}
   .access-create-panel .access-create-form>label :is(input,select){min-width:0;font-size:1rem}

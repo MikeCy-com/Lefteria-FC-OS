@@ -43,8 +43,8 @@
   let focusedStep: MobileLoginStep | null = null;
   let phoneInput = $state<HTMLInputElement>();
   let otpInput = $state<HTMLInputElement>();
-  let registrationHeading = $state<HTMLHeadingElement>();
-  let roleHeading = $state<HTMLHeadingElement>();
+  let heading = $state<HTMLHeadingElement>();
+  const titles = {phone:'Σύνδεση με κινητό', otp:'Επιβεβαίωση κινητού', choose_role:'Επίλεξε ρόλο', fan_register:'Εγγραφή φιλάθλου'};
   const isBusy = $derived(busy || submitting);
   const returnLabel = $derived(returnMatch?.label ?? (returnChannel ? FAN_MEMBER_CHANNELS[returnChannel] : returnTab && returnTab !== 'home' ? TAB_NAMES[returnTab] : null));
 
@@ -54,12 +54,22 @@
     void tick().then(() => {
       if (current !== step || isBusy || focusedStep === current) return;
       const target = current === 'phone' ? phoneInput : current === 'otp' ? otpInput :
-        current === 'fan_register' ? registrationHeading : roleHeading;
+        heading;
       if (target) {
         target.focus({preventScroll:true});
+        const bounds=target.getBoundingClientRect();
+        if(bounds.top<0 || bounds.bottom>(window.visualViewport?.height??window.innerHeight))
+          target.scrollIntoView({block:'center'});
         focusedStep = current;
       }
     });
+  });
+
+  $effect(() => {
+    if (step === 'otp' && error && !isBusy) {
+      otpInput?.focus();
+      otpInput?.select();
+    }
   });
 
   async function run(action: () => UiAction) {
@@ -86,15 +96,15 @@
         onchange={event => { rememberDays = event.currentTarget.checked ? 30 : null; }} />
       Να θυμάσαι αυτή τη συσκευή
     </label>
-    {#if rememberDays !== null}
-      <div class="remember-duration">
+    <div class="remember-duration" hidden={rememberDays===null}>
+      {#if rememberDays !== null}
         <label for={`${id}-remember`}>Διάρκεια</label>
         <select id={`${id}-remember`} value={String(rememberDays)}
           onchange={(event) => selectRemember(event.currentTarget.value)} disabled={isBusy} data-testid="remember-days">
           <option value="30">30 ημέρες</option><option value="60">60 ημέρες</option><option value="90">90 ημέρες</option>
         </select>
-      </div>
-    {/if}
+      {/if}
+    </div>
     <p>{rememberDays === null ? 'Σύνδεση για 24 ώρες.' : `Σύνδεση για ${rememberDays} ημέρες. Μόνο σε προσωπική συσκευή.`}</p>
   </div>
 {/snippet}
@@ -111,21 +121,12 @@
   <main class="login-content">
     <aside class="login-welcome" aria-hidden="true"><SignInPitch /></aside>
     <div class="login-form-panel">
-      {#if step === 'fan_register'}
-        <h1 bind:this={registrationHeading} tabindex="-1">Εγγραφή φιλάθλου</h1>
-        <p class="intro">Θα επιβεβαιώσεις το κινητό σου με κωδικό SMS.</p>
-      {:else if step === 'otp'}
-        <h1>Επιβεβαίωση κινητού</h1>
-        <p class="intro">Στείλαμε κωδικό με SMS στο <strong>{phone}</strong>.</p>
-      {:else if step === 'choose_role'}
-        <h1 bind:this={roleHeading} tabindex="-1">Επίλεξε ρόλο</h1>
-      {:else}
-        <h1>Σύνδεση με κινητό</h1>
-      {/if}
+      <h1 bind:this={heading} tabindex="-1">{titles[step]}</h1>
       {#if matchUnavailable}<p class="return-intent" role="status">Η συμμετοχή σε αυτόν τον αγώνα δεν είναι διαθέσιμη. Μετά τη σύνδεση θα ανοίξει η αρχική του ρόλου σου.</p>{/if}
       {#if returnLabel && step !== 'choose_role'}
         <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{returnLabel}</strong>.</p>
-      {:else if step === 'phone'}
+      {/if}
+      {#if step === 'phone'}
         <p class="intro">Θα λάβεις έναν εξαψήφιο κωδικό με SMS.</p>
       {/if}
 
@@ -154,6 +155,7 @@
         </form>
       {:else if step === 'fan_register'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onRegisterFan({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim(), birthday })); }} data-testid="fan-register-step">
+          <p class="intro">Για νέα, αγώνες και προβλέψεις. Θα επιβεβαιώσεις το τηλέφωνό σου με SMS.</p>
           <fieldset disabled={isBusy}>
             <label for={`${id}-first-name`}>Όνομα <span aria-hidden="true">*</span></label>
             <input id={`${id}-first-name`} autocomplete="given-name" placeholder="π.χ. Γιώργος" bind:value={firstName} required maxlength="100" data-testid="fan-first-name-input" />
@@ -171,6 +173,7 @@
         </form>
       {:else if step === 'otp'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onVerifyOtp(code, rememberDays)); }} data-testid="otp-step">
+          <p class="intro">Στείλαμε τον κωδικό στο <strong>{phone}</strong>.</p>
           {#if detectedRole}<span class="role-pill">{ROLE_NAMES[detectedRole]}</span>{/if}
           <fieldset disabled={isBusy}>
             <label class="code-label" for={`${id}-code`}>Εξαψήφιος κωδικός SMS</label>
@@ -183,31 +186,42 @@
             </div>
             </div>
             {@render rememberChoice()}
-            <button class="primary verify-code" type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
+            <button class="primary verify-code" class:ready={code.length === 6} type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
           </fieldset>
           <div class="otp-actions">
             <button type="button" class="text-button" disabled={isBusy} onclick={() => changeStep('phone')} data-testid="back-to-phone">Αλλαγή αριθμού</button>
-            {#if resendSeconds > 0}<span aria-live="polite">Νέος κωδικός σε {resendSeconds}″</span>
+            {#if resendSeconds > 0}<span role="timer">Επανάληψη σε {resendSeconds} δευτ.</span>
             {:else}<button type="button" class="text-button accent" disabled={isBusy} onclick={() => { code = ''; void run(() => onRequestOtp(phone.trim())); }} data-testid="resend-otp">Αποστολή ξανά</button>{/if}
           </div>
         </form>
       {:else}
         <div data-testid="choose-role-step">
+          {#if !returnLabel}<p class="intro">Με ποιον ρόλο θέλεις να συνεχίσεις;</p>{/if}
           {#if returnLabel}
             <p class="return-intent" data-testid="role-return-intent">Για να ανοίξεις τη σελίδα <strong>{returnLabel}</strong>, επίλεξε έναν ρόλο με πρόσβαση.</p>
           {/if}
-          {@render rememberChoice()}
           <div class="identity-options">
             {#each identities as identity (identity.role)}
-              <button class="identity-option" type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
+              {@const resumes = returnMatch || returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)}
+              <button class="identity-option" class:preferred={!!returnLabel && resumes} type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
                 <span><strong>{ROLE_NAMES[identity.role]}</strong><small>{identity.name}</small>
-                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{(returnMatch || returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
+                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{resumes ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
                 </span><MobileIcon name="arrow" size={19} />
               </button>
             {/each}
           </div>
+          {@render rememberChoice()}
           <button type="button" class="text-button back" disabled={isBusy} onclick={() => changeStep('otp')} data-testid="choose-role-back"><MobileIcon name="back" size={17} />Πίσω</button>
         </div>
+      {/if}
+      {#if step==='phone' || step==='otp'}
+        {#key step}
+          <details class="access-help">
+            <summary>{step==='phone'?'Χρειάζεσαι βοήθεια;':'Δεν έλαβες κωδικό;'}</summary>
+            <p>{step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</p>
+            <a href={publicAppHref('contact')}>Επικοινωνία με τον σύλλογο <MobileIcon name="arrow" size={16}/></a>
+          </details>
+        {/key}
       {/if}
     </div>
   </main>
@@ -269,6 +283,7 @@
   .remember-toggle, .remember-duration { display:flex; align-items:center; gap:10px; min-height:44px; }
   .remember-choice label { margin:0; font-weight:500; cursor:pointer; }
   .remember-toggle input { flex:none; width:18px; min-height:0; height:18px; padding:0; margin:0; accent-color:var(--lf-accent); }
+  .remember-duration[hidden] {display:none}
   .remember-duration select { min-height:44px; padding-block:6px; }
   .remember-duration { margin-bottom:6px; }
   .primary, .identity-option {
@@ -297,6 +312,11 @@
   .back { margin-top:8px; width:100%; }
   .identity-options { display:grid; gap:8px; margin-top:14px; }
   .identity-option { background:var(--lf-bg); color:var(--lf-accent-bright); border-color:var(--lf-line); }
+  .access-help {margin-top:8px;border-top:1px solid var(--lf-line);font-size:14px}
+  .access-help summary,.access-help a{min-height:44px;align-content:center;cursor:pointer}
+  .access-help summary{font-weight:600}
+  .access-help p{margin:0}
+  .access-help a{display:inline-flex;gap:8px;align-items:center;color:var(--lf-accent-bright);text-underline-offset:3px}
   .identity-option:hover:not(:disabled) { border-color:var(--lf-accent); }
   .identity-option span { display:grid; min-width:0; gap:3px; }
   .identity-option strong { font-weight:600; }
@@ -309,6 +329,10 @@
     color:var(--lf-text); text-align:start; text-decoration:none;
   }
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
+  @media(forced-colors:active){
+    .otp-cells{display:none}
+    .otp-entry input{position:static;opacity:1;font-size:20px}
+  }
   @media(max-width:839px) {
     .login-content { grid-template-columns:minmax(0,1fr); width:min(100%,30rem); padding:22px max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px)); }
     .login-welcome { display:none; }

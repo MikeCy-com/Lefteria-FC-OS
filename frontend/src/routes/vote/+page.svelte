@@ -28,6 +28,7 @@
       <div class="links">
         <a class="public-button public-button-outline" href="/team?tab=roster">Ρόστερ ↗</a>
         <a class="public-button" href="/app?tab=potm">ΨΗΦΟΦΟΡΙΑ ΣΤΗΝ ΕΦΑΡΜΟΓΗ ↗</a>
+        <a class="all-polls" href="/polls">Δημοσκοπήσεις →</a>
       </div>
     </section>
 
@@ -88,6 +89,12 @@
   .potm-heading p,.snapshot,.state{line-height:1.55}
   .month{font-weight:700;text-transform:capitalize}
   .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+  .potm-page .potm-heading {
+    background:linear-gradient(110deg,var(--lf-color-surface) 56%,transparent),
+      repeating-linear-gradient(110deg,var(--lf-color-surface) 0 22px,var(--lf-color-bg) 22px 40px);
+    border-radius:0;border-top:3px solid var(--lf-color-accent)
+  }
+  .links .all-polls {display:inline-flex;align-items:center;min-height:44px;padding:8px;color:var(--lf-color-text);font-weight:700;text-underline-offset:4px}
   .potm-results{margin-top:24px}
   .vote-notice{border:1px solid var(--lf-color-accent,#f6bb38);padding:16px;border-radius:8px;margin-bottom:24px;background:var(--lf-color-surface,#151719)}
   .vote-notice strong{color:var(--lf-color-accent,#f6bb38)}

@@ -69,9 +69,21 @@
   let viewportMode = $state<'desktop'|'mobile'>('desktop');
   let libraryOpen = $state(false);
   let pageQuery = $state('');
+  let publicationFilter=$state<'all'|'draft'|'published'>('all');
+  let pageSearch=$state<HTMLInputElement>();
+  function resetPageFilters(){
+    pageQuery='';
+    publicationFilter='all';
+  }
+  $effect(()=>{
+    void organization;
+    resetPageFilters();
+  });
   const searchText = (value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('el');
   const normalizedQuery = $derived(searchText(pageQuery.trim()));
-  const filteredPages = $derived(records.filter(page=>searchText(page.draft.title+' '+page.slug).includes(normalizedQuery)));
+  const filteredPages = $derived(records.filter(page=>
+    (publicationFilter==='all'||(publicationFilter==='published'?!!page.published:!page.published))&&
+    searchText(page.draft.title+' '+page.slug).includes(normalizedQuery)));
   let draggingBlock = $state<number|null>(null);
   let dropTarget = $state<number|null>(null);
   let blockMessage = $state('');
@@ -176,7 +188,7 @@
   $effect(() => {
     const owner=organization, ticket=retry, actor=$auth.session?.user.id??null;
     void ticket;
-    if (actor!==editorActor) { editorActor=actor; clearDraft(); }
+    if (actor!==editorActor) { editorActor=actor; clearDraft(); resetPageFilters(); }
     records=[];loading=false;listProblem='';
     if (!browser || !owner || $auth.status!=='authenticated' ||
         !permitted.some(o=>o.id===owner)) return;
@@ -615,12 +627,48 @@
       </header>
       {#if permitted.length}
         <button type="button" class="cms-library-toggle admin-secondary" aria-controls="cms-page-library"
-          aria-expanded={libraryOpen} onclick={()=>libraryOpen=!libraryOpen}>Σελίδες &amp; εργαλεία</button>
+          aria-expanded={libraryOpen} onclick={()=>libraryOpen=!libraryOpen}>Σελίδες &amp; εργαλεία <span aria-hidden="true">{libraryOpen?'−':'+'}</span></button>
         <div class="cms-grid">
           <aside class="cms-library" id="cms-page-library" data-open={libraryOpen} aria-label="Σελίδες οργανισμού">
             <div class="cms-library-heading"><h2>Σελίδες</h2>
               {#if canWrite}<button type="button" class="admin-secondary" disabled={saving} onclick={newPage}>+ Νέα</button>{/if}
             </div>
+            <details class="cms-library-group" open>
+              <summary>Αποθηκευμένες σελίδες</summary>
+              <label class="cms-page-search">Αναζήτηση σελίδας
+                <input type="search" bind:value={pageQuery} bind:this={pageSearch} placeholder="Τίτλος ή διαδρομή" maxlength="100"/>
+              </label>
+              <label class="cms-page-search">Κατάσταση δημοσίευσης
+                <select bind:value={publicationFilter} data-testid="cms-page-status">
+                  <option value="all">Όλες οι σελίδες</option>
+                  <option value="draft">Μόνο πρόχειρα</option>
+                  <option value="published">Δημοσιευμένες</option>
+                </select>
+              </label>
+              {#if pageQuery||publicationFilter!=='all'}
+                <button type="button" class="admin-secondary cms-reload" onclick={()=>{resetPageFilters();pageSearch?.focus();}}>Καθαρισμός φίλτρων</button>
+              {/if}
+              {#if loading}
+                <p role="status">Φόρτωση…</p>
+              {:else if listProblem}
+                <p class="cms-error" role="alert">{listProblem}</p>
+              {:else if !records.length}
+                <p class="admin-muted">Δεν έχουν δημιουργηθεί σελίδες.</p>
+              {:else}
+                <p class="cms-page-count" role="status">{filteredPages.length} από {records.length} στη λίστα</p>
+                <nav aria-label="Επεξεργασία σελίδας" class="cms-page-list">
+                  {#each filteredPages as page (page.slug)}
+                    <button type="button" class:cms-selected={picked===page.slug} disabled={saving}
+                      onclick={()=>openPage(page)} aria-current={picked===page.slug?'page':undefined}>
+                      <strong>{page.draft.title || page.slug}</strong>
+                      <small>/{page.slug} · {page.published ? 'Δημοσιευμένη' : 'Πρόχειρο'}</small>
+                    </button>
+                  {/each}
+                </nav>
+                {#if !filteredPages.length}<p class="admin-muted">Δεν βρέθηκε σελίδα.</p>{/if}
+              {/if}
+              <button type="button" class="admin-secondary cms-reload" onclick={()=>retry++} disabled={loading || saving}>Ανανέωση λίστας</button>
+            </details>
             {#if canWrite}
               <details class="cms-library-group" open>
                 <summary>Σχεδιασμός ιστοσελίδας</summary>
@@ -696,24 +744,6 @@
             {/if}
               </div>
             </details>{/if}
-            <details class="cms-library-group" open>
-              <summary>Αποθηκευμένες σελίδες</summary>
-              <label class="cms-page-search">Αναζήτηση σελίδας <input type="search" bind:value={pageQuery} maxlength="100"/></label>
-            {#if loading}<p role="status">Φόρτωση…</p>{/if}
-            {#if listProblem}<p class="cms-error" role="alert">{listProblem}</p>{/if}
-            {#if !loading && !listProblem && records.length===0}<p class="admin-muted">Δεν έχουν δημιουργηθεί σελίδες.</p>{/if}
-            <nav aria-label="Επεξεργασία σελίδας" class="cms-page-list">
-              {#each filteredPages as page (page.slug)}
-                <button type="button" class:cms-selected={picked===page.slug} disabled={saving}
-                  onclick={()=>openPage(page)} aria-current={picked===page.slug?'page':undefined}>
-                  <strong>{page.draft.title || page.slug}</strong>
-                  <small>/{page.slug} · {page.published ? 'Δημοσιευμένη' : 'Πρόχειρο'}</small>
-                </button>
-              {/each}
-            </nav>
-            {#if !loading && records.length && !filteredPages.length}<p class="admin-muted">Δεν βρέθηκε σελίδα.</p>{/if}
-            <button type="button" class="admin-secondary cms-reload" onclick={()=>retry++} disabled={loading || saving}>Ανανέωση λίστας</button>
-            </details>
             <details class="cms-library-group" data-testid="cms-canonical-pages">
               <summary>Διαχείριση δεδομένων</summary>
               <div class="cms-canonical-routes">
@@ -986,7 +1016,13 @@
 .cms-canonical-link,.cms-page-list button { display:grid;gap:2px;text-decoration:none; }
 .cms-canonical-link small,.cms-page-list small { color:var(--admin-muted); }
 .cms-page-list button.cms-selected { box-shadow:inset 3px 0 var(--admin-gold);background:var(--admin-tint); }
-.cms-page-search { display:grid;margin-block:0 6px;gap:4px;font-size:.8rem; }
+.cms-page-search { display:grid;margin-block:0 9px;gap:5px;font-size:.875rem; }
+.cms-page-search :is(input,select) { min-height:44px;font-size:.9rem;font-weight:400; }
+.cms-library-group .cms-page-count { color:var(--admin-accent);margin:10px 0;font-size:.875rem; }
+.cms-library .cms-page-list { gap:5px; }
+.cms-page-list button:hover { border-color:var(--admin-accent-border); }
+.cms-page-list button strong { font-size:.95rem; }
+.cms-page-list button small { font-size:.8rem; }
 .cms-reload { width:100%;font-size:.8rem; }
 .cms-workspace { min-width:0; }
 .cms-publication-bar {
@@ -1104,7 +1140,8 @@
 }
 @container cms-workspace (width < 625px) {
   .cms-grid { grid-template-columns:minmax(0,1fr); }
-  .cms-library-toggle { display:inline-flex;align-items:center;margin-block-end:10px; }
+  .cms-library-toggle { display:flex;align-items:center;justify-content:space-between;margin-block-end:10px;width:100%; }
+  .cms-library-toggle span { color:var(--admin-gold);font-size:1.2rem; }
   .cms-library { position:static;max-height:min(65dvh,520px); }
   .cms-library[data-open='false'] { display:none; }
   .cms-publication-bar { position:static; }

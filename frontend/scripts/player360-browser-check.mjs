@@ -80,8 +80,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
             }
             return send(200,payload);
           }
-          case '/api/admin/academy/training':
-          case '/api/admin/academy/training/': {
+          case '/api/admin/academy/training': {
             assert.equal(request.method(),'GET');
             assert.equal(scope,owner);
             assert.equal(url.searchParams.get('group_id'),group);
@@ -382,7 +381,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       const reopenedHistory=page.waitForResponse(res=>res.request().method()==='GET'&&
         new URL(res.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
       const reopenedList=page.waitForResponse(res=>res.request().method()==='GET'&&
-        new URL(res.url()).pathname==='/api/admin/academy/training/');
+        new URL(res.url()).pathname==='/api/admin/academy/training');
       await visibility(false);
       await Promise.all([reopenedHistory,reopenedList]);
       await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
@@ -400,7 +399,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       const restoredHistory=page.waitForResponse(res=>res.request().method()==='GET'&&
         new URL(res.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
       const restoredList=page.waitForResponse(res=>res.request().method()==='GET'&&
-        new URL(res.url()).pathname==='/api/admin/academy/training/');
+        new URL(res.url()).pathname==='/api/admin/academy/training');
       await pageLifecycle('pageshow');
       await Promise.all([restoredHistory,restoredList]);
       await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();

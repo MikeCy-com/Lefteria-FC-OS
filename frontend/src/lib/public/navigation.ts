@@ -203,11 +203,15 @@ function belongsToSearchOrganization(path: string, organization: PublicOrganizat
   return true;
 }
 
+export function normalizeSearch(value: string) {
+  return value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('el-GR').replaceAll('ς', 'σ');
+}
+
 export function publicSearch(
   query: string, groups: PublicGroup[], news: PublicArticle[],
   context?: PublicSearchContext
 ) {
-  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('el-GR');
   const organization = context?.organization;
   const source = context?.navigation ?? publicNavigation;
   const links = source.flatMap(item => {
@@ -240,11 +244,24 @@ export function publicSearch(
       path:articleLink(article,organization ?? null)
     }));
   const seen = new Set<string>();
-  const normalized = normalize(query.trim());
-  return [...links,...groupResults,...articles].filter(item => {
-    if (seen.has(item.path)) return false;
+  const normalized = normalizeSearch(query);
+  const words = normalized.split(/\s+/);
+  // Rank before capping, so a precise match is never buried by a long menu.
+  const shortcuts = organization === 'lefteria_fc_academy'
+    ? ['/academy/registration','/academy/groups','/academy','/news','/contact']
+    : ['/team?tab=schedule','/team?tab=results','/team/standings','/team?tab=roster','/news','/shop'];
+  return [...links,...groupResults,...articles].flatMap(item => {
+    if (seen.has(item.path)) return [];
     seen.add(item.path);
-    const searchLabel = item.path === '/shop' ? item.label + ' Προϊόντα συλλόγου' : item.label;
-    return normalize(searchLabel).includes(normalized);
-  }).slice(0,16);
+    if (!normalized) {
+      const position = shortcuts.findIndex(path => path === item.path || item.path.startsWith(path+'?'));
+      return [{item, rank: position < 0 ? shortcuts.length : position}];
+    }
+    const label = normalizeSearch(item.label);
+    const searchable = item.path === '/shop' ? label + ' ' + normalizeSearch('Προϊόντα συλλόγου') : label;
+    if (!words.every(word => searchable.includes(word))) return [];
+    const rank = label === normalized ? 0 : label.startsWith(normalized) ? 1
+      : label.split(/\s+/).includes(normalized) ? 2 : 3;
+    return [{item, rank}];
+  }).sort((a,b) => a.rank-b.rank).slice(0,16).map(result => result.item);
 }

@@ -1,3 +1,37 @@
+/* Use one page title scale from sign-in through the standalone terminal. */
+.admin-app .admin-signin h1,
+.admin-app .admin-workspace .admin-content h1,
+.admin-app .terminal-header h1 {
+  font-size: clamp(1.5rem, 1.375rem + .5vw, 1.75rem);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.admin-app :where(.admin-content) h2 {
+  font-size: clamp(1.1875rem, 1.125rem + .25vw, 1.375rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Preserve the print layout and published typography inside editors.
+   Scope the scale to headings so labels, totals and controls stay independent. */
+@media screen {
+  .admin-app :is(.admin-workspace, .terminal-shell, .admin-signin)
+    :is(h2, h3):not(.cms-rendered-page *, .cms-preview-heading *, .sponsorship-preview *, [contenteditable] *) {
+    font: 700 var(--club-section-size)/var(--club-heading-line) var(--admin-display);
+    letter-spacing: normal;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    &:is(h3) { font-size: var(--club-subheading-size); }
+  }
+}
+
 .admin-app .admin-page-heading {
   display: flex;
   align-items: end;
@@ -39,11 +73,12 @@
   display:flex;
   align-items:center;
   flex-wrap:wrap;
-  gap:0 6px;
+  gap:4px;
   min-width:0;
   margin:9px 0 13px;
-  padding:0;
-  border-block-end:1px solid var(--admin-line);
+  padding:5px;
+  border:1px solid var(--admin-line);
+  background:var(--admin-surface);
 }
 
 .admin-app .admin-workspace-tabs :is(button,a) {
@@ -53,7 +88,7 @@
   min-height:44px;
   padding:8px 10px;
   border:0;
-  border-radius:var(--admin-radius) var(--admin-radius) 0 0;
+  border-radius:var(--admin-radius);
   background:transparent;
   color:var(--admin-muted);
   font:600 .9375rem/1.3 var(--admin-display);
@@ -67,9 +102,14 @@
 }
 
 .admin-app .admin-workspace-tabs :is([aria-pressed='true'],[aria-current='page']) {
-  background:var(--admin-tint);
-  color:var(--admin-gold);
-  box-shadow:inset 0 -2px var(--admin-accent);
+  background:var(--admin-gold);
+  color:var(--admin-ink);
+  font-weight:700;
+}
+
+.admin-app .admin-workspace-tabs :is(a,button):focus-visible {
+  outline:2px solid currentColor;
+  outline-offset:-4px;
 }
 
 .admin-app #admin-main > .admin-route-workspace {
@@ -87,5 +127,39 @@
 .admin-app .admin-page-help summary { cursor:pointer;color:var(--admin-accent);width:fit-content;min-height:44px;display:flex;align-items:center;gap:7px; }
 .admin-app .admin-page-help summary::before { content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%; }
 .admin-app .admin-page-help p { margin:0 0 8px;max-width:85ch; }
+
+/* Keep secondary forms mounted so a directory lookup never discards a draft. */
+.admin-app .admin-task-disclosure {
+  min-width:0;
+  background:var(--admin-surface);
+  border:1px solid var(--admin-line);
+  border-inline-start:3px solid var(--admin-gold);
+}
+.admin-app .admin-task-disclosure > summary {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  justify-content:space-between;
+  cursor:pointer;
+  min-height:52px;
+  padding:10px 15px;
+  scroll-margin-block:100px 16px;
+  font:700 1.125rem/1.2 var(--admin-display);
+}
+.admin-app .admin-task-disclosure > summary::-webkit-details-marker { display:none; }
+.admin-app .admin-task-disclosure > summary::after {
+  content:'';
+  width:.5rem;
+  height:.5rem;
+  margin-inline:5px;
+  flex:none;
+  border:solid var(--admin-gold);
+  border-width:0 2px 2px 0;
+  transform:rotate(45deg);
+}
+.admin-app .admin-task-disclosure[open] > summary::after { transform:rotate(225deg); }
+.admin-app .admin-task-disclosure > summary:hover,
+.admin-app .admin-task-disclosure[open] > summary { background:var(--admin-tint); }
+.admin-app .admin-task-disclosure > .admin-panel { margin:0;border:0;border-top:1px solid var(--admin-line); }
 
 .admin-app [data-workspace-panel][hidden] {display:none!important}

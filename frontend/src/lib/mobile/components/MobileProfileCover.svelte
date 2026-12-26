@@ -1,14 +1,20 @@
 <script lang="ts">
-  let { image = null, clubName, clubLogoUrl, player = false }: {
+  let { image = null, clubName, clubLogoUrl, player = false, onImageError }: {
     image?: string | null;
     clubName?: string;
     clubLogoUrl?: string | null;
     player?: boolean;
+    onImageError?: (source:string)=>void;
   } = $props();
 </script>
 
 <div class="profile-cover" class:player class:has-image={!!image}>
-  {#if image}<img class="cover-image" src={image} alt="Εξώφυλλο προφίλ"/>{/if}
+  {#if image}
+    {#key image}
+      <img class="cover-image" src={image} alt="Εξώφυλλο προφίλ"
+        onerror={event=>{if(event.currentTarget instanceof HTMLImageElement)onImageError?.(event.currentTarget.src);}}/>
+    {/key}
+  {/if}
   {#if clubName}
     <div class="club-lockup"><img src={clubLogoUrl || '/mobile/club-logo.png'} alt="" width="34" height="38"/><span>{clubName}</span></div>
   {/if}

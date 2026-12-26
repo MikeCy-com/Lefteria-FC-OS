@@ -8,6 +8,7 @@
   import type { Family, ParentCalendar } from '../parent-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
+  import MobilePitchGraphic from './MobilePitchGraphic.svelte';
   import MobileParentTeamLinks from './MobileParentTeamLinks.svelte';
   import type { MobileAuthController } from '../controller.ts';
   import { childProfileHref, followChildLink } from '../parent-child-progress.ts';
@@ -137,8 +138,9 @@
 
 <svelte:window onkeydown={closeQueueOnEscape}/>
 <section class="parent-home" aria-labelledby={id + '-home-heading'} data-testid="parent-dashboard-home">
-  <header class="parent-greeting" data-testid="parent-home-hero">
-    <div><p>Καλώς ήρθες,</p><h1 id={id + '-home-heading'}>{parentName || 'Γονέας'}</h1></div>
+  <header class="parent-greeting app-home-heading" data-testid="parent-home-hero">
+    <MobilePitchGraphic/>
+    <div><p class="welcome">Καλώς ήρθες,</p><h1 id={id + '-home-heading'}>{parentName || 'Γονέας'}</h1></div>
     <button class="parent-settings" type="button" onclick={() => void onFamilySettings()} disabled={busy}
       data-testid="parent-home-family-link"><MobileIcon name="settings" size={17} /><span>Οικογενειακές ρυθμίσεις</span></button>
   </header>
@@ -308,15 +310,6 @@
     {/if}
   </section>
 
-  <a class="parent-promo" href="/app?tab=hub" aria-disabled={busy}
-    onclick={event=>followChildLink(event,onNavigate,busy)} data-testid="parent-home-promo">
-    <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
-    <span class="promo-copy"><strong>Εκπαιδευτικό υλικό για γονείς</strong>
-      <small>Τα μαθήματα και οι ενημερώσεις της Ακαδημίας για εσένα.</small>
-      <span>Άνοιγμα υλικού</span>
-    </span>
-    <MobileIcon name="chevron" size={22}/>
-  </a>
   {#if activeChild && pendingResponses.length>0 && onRespond}
     {#key activeChild.id}
       <details class="parent-response-queue" data-testid="parent-home-response-queue" open={expandedQueueChild===activeChild.id}
@@ -361,30 +354,39 @@
     {/key}
   {/if}
 
+  <a class="parent-promo" href="/app?tab=hub" aria-disabled={busy}
+    onclick={event=>followChildLink(event,onNavigate,busy)} data-testid="parent-home-promo">
+    <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
+    <span class="promo-copy"><strong>Εκπαιδευτικό υλικό για γονείς</strong>
+      <small>Τα μαθήματα και οι ενημερώσεις της Ακαδημίας για εσένα.</small>
+      <span>Άνοιγμα υλικού</span>
+    </span>
+    <MobileIcon name="chevron" size={22}/>
+  </a>
 </section>
 
 <style>
   .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .parent-icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .parent-home { display:grid; min-width:0; gap:14px; }
-  .parent-greeting { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .parent-greeting h1 { margin:0; font:700 16px/1.04 var(--lf-heading); overflow-wrap:anywhere; }
-  .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 16px/1.25 var(--lf-body); }
-  .parent-settings { flex:none; display:flex; align-items:center; gap:10px; text-align:left; max-width:142px; min-height:44px; padding:6px 9px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); font:700 12px/1 var(--lf-heading); cursor:pointer; }
+  .parent-home .parent-greeting { position:relative; isolation:isolate; background:linear-gradient(108deg,var(--lf-elevated),var(--lf-surface) 60%,var(--lf-bg)); grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .parent-settings { flex:none; display:flex; align-items:center; gap:10px; text-align:left; max-width:142px; min-height:48px; padding:8px 10px; border:1px solid var(--lf-accent); border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); font:700 15px/1.2 var(--lf-heading); cursor:pointer; }
+  .parent-settings:hover:not(:disabled) { background:var(--lf-accent-bright); }
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
   .compact-schedule-heading { min-height:44px; }
   .schedule-month { color:var(--lf-muted); font-size:12px; text-align:end; }
-  .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 var(--lf-heading); }
-  .parent-section-heading h2 { margin:0; line-height:1.4; }
+  .parent-section h2 { margin:0 0 8px; font:700 var(--lf-workspace-section)/1.3 var(--lf-heading); }
+  .parent-section-heading h2 { display:flex; align-items:center; gap:9px; margin:0; line-height:1.4; }
+  .parent-section-heading h2::before { content:''; flex:none; width:4px; height:.86em; transform:skewX(-18deg); margin:0 6px 0 3px; background:var(--lf-accent); box-shadow:6px 0 var(--lf-brand-edge); }
   .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
   .parent-section:has(.parent-child-list) { margin-bottom:6px; }
   .parent-section-heading button, .parent-error button, .parent-select-schedule, .parent-home-rsvp-actions button, .parent-response-buttons button {
     min-height:44px;
     padding:8px 11px;
     border:1px solid var(--lf-line);
-    border-radius:8px;
+    border-radius:var(--lf-radius);
     background:var(--lf-bg);
     color:var(--lf-text);
     font-size:14px;
@@ -395,10 +397,13 @@
     color:var(--lf-accent-bright);
   }
   .parent-notice { margin:8px 0 0; color:var(--lf-muted); font-size:15px; line-height:1.55; }
-  .parent-error p { color:#ffc2bf; font-size:15px; }
+  .parent-error { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px; background:var(--lf-surface); border:1px solid var(--lf-line); border-inline-start:3px solid #c26660; }
+  .parent-error p { flex:1 1 12rem; margin:0; color:#ffc2bf; font-size:15px; }
+  .parent-error button { color:var(--lf-accent); }
+  .parent-section .parent-section-heading { padding-bottom:6px; border-bottom:1px solid var(--lf-line); }
   .parent-section-heading button { padding:3px 0; border:0; background:none; color:var(--lf-accent); font-size:12px; }
   .parent-child-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
-  .parent-child-card { display:grid; min-width:0; align-content:start; border:1px solid var(--lf-line); border-left:2px solid var(--lf-accent); border-radius:5px; background:linear-gradient(115deg,color-mix(in srgb,var(--lf-accent) 8%,transparent),#111 55%); }
+  .parent-child-card { display:grid; min-width:0; align-content:start; border:1px solid var(--lf-line); border-left:2px solid var(--lf-accent); border-radius:var(--lf-radius); background:linear-gradient(115deg,color-mix(in srgb,var(--lf-accent) 8%,transparent),#111 55%); }
   .child-identity { display:flex; align-items:center; gap:7px; min-width:0; padding:5px 7px; min-height:68px; }
   .child-profile { display:flex; align-items:center; gap:7px; min-width:0; min-height:44px; color:var(--lf-text); text-decoration:none; }
   .child-profile > :global(svg:last-child) { flex:none; margin-inline-start:auto; color:var(--lf-accent); transform:rotate(-90deg); }
@@ -413,23 +418,23 @@
   .children-heading-link :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
   .parent-section-heading .children-heading-link { position:relative; display:inline-flex; align-items:center; gap:5px; padding:0; min-height:0; color:inherit; font:inherit; }
   .children-heading-link::after { position:absolute; inset:50% 0 auto; height:44px; transform:translateY(-50%); content:''; }
-  .parent-schedule-list { border:1px solid var(--lf-line); border-radius:6px; overflow:hidden; }
-  .parent-section.parent-cancellations { padding:12px; border:1px solid #9c654f; border-radius:7px; background:#332820; }
+  .parent-schedule-list { border:1px solid var(--lf-line); border-radius:var(--lf-radius); overflow:hidden; }
+  .parent-section.parent-cancellations { padding:12px; border:1px solid #9c654f; border-radius:var(--lf-radius); background:#332820; }
   .parent-cancellations h2 { color:#ffcbab; }
   .cancelled-list, .parent-response-list { display:grid; gap:8px; list-style:none; margin:11px 0 0; padding:0; }
-  .cancelled-list li, .parent-response-list li { display:grid; gap:6px; padding:11px; border:1px solid var(--lf-line); border-radius:8px; overflow-wrap:anywhere; }
+  .cancelled-list li, .parent-response-list li { display:grid; gap:6px; padding:11px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); overflow-wrap:anywhere; }
   .cancelled-list li { border-color:#845a49; }
   .cancelled-list span { color:#ffcbab; font-size:13px; }
   .cancelled-list p { margin:0; font-size:14px; }
   .parent-cancel-note, .parent-response-note { margin:10px 0 0; color:var(--lf-muted); font-size:14px; }
-  .parent-response-queue { grid-column:1/-1; }
-  .parent-response-queue summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:2px 8px; color:var(--lf-text); font:600 13px/1.4 var(--lf-body); list-style:none; cursor:pointer; }
+  .parent-response-queue { grid-column:1/-1; border:1px solid var(--lf-brand-edge); border-inline-start:3px solid var(--lf-accent); background:var(--lf-surface); }
+  .parent-response-queue summary { display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 12px; color:var(--lf-text); font:600 17px/1.3 var(--lf-heading); list-style:none; cursor:pointer; }
   .parent-response-queue summary::-webkit-details-marker { display:none; }
   .parent-response-queue summary > :global(svg) { flex:none; color:var(--lf-accent); }
-  .parent-response-queue summary > strong { color:var(--lf-accent); }
+  .parent-response-queue summary > strong { display:grid; place-items:center; min-width:24px; min-height:24px; padding-inline:4px; background:var(--lf-accent); color:var(--lf-on-accent); }
   .parent-response-queue summary > :global(svg:last-child) { margin-left:auto; }
   .parent-response-queue[open] summary > :global(svg:last-child) { transform:rotate(180deg); }
-  .parent-response-queue[open] { padding:0 12px 12px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-surface); }
+  .parent-response-queue[open] { padding:0 12px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
   .parent-response-eyebrow { margin:0 0 6px; color:var(--lf-accent); font-size:12px; font-weight:700; letter-spacing:.06em; }
   .parent-response-list li>div:first-child { display:grid; gap:3px; }
   .parent-response-list span { color:var(--lf-muted); font-size:13px; }
@@ -460,23 +465,30 @@
   .parent-rsvp fieldset, p.parent-rsvp { padding:5px 9px 12px; }
   .parent-more-note { font-size:14px; }
 
-  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:6px; background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; text-decoration:none; }
+  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:var(--lf-radius); background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; text-decoration:none; }
   .parent-promo::after { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
   .parent-promo::after { content:''; background:linear-gradient(90deg,#000d,#0006 64%,#0003); }
+  .parent-promo:hover { border-color:var(--lf-accent); }
   .promo-crest { flex:none; object-fit:contain; }
   .promo-copy { flex:1; display:grid; min-width:0; gap:7px; overflow-wrap:anywhere; }
-  .parent-promo strong { max-width:210px; font:800 26px/.98 var(--lf-heading); text-transform:uppercase; }
-  .parent-promo small { color:var(--lf-text); font:400 13px/1.3 var(--lf-body); }
+  .parent-promo strong { max-width:235px; font:700 21px/1.12 var(--lf-heading); text-transform:uppercase; }
+  .parent-promo small { color:var(--lf-text); font:400 14px/1.4 var(--lf-body); }
   .promo-copy > span { color:var(--lf-accent); font:700 13px/1.25 var(--lf-body); }
   .parent-promo :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
+    .parent-settings { max-width:none; padding-inline:16px; }
     .parent-home { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:start; }
     .parent-section { grid-column:1/-1; }
-    .parent-section[data-testid='parent-upcoming-schedule'] { grid-column:1; }
+    .parent-home:not(:has(.parent-cancellations)) .parent-section { grid-column:auto; }
+    .parent-section.app-surface:not(.parent-cancellations) { min-width:0; border:1px solid var(--lf-line); padding:16px; background:var(--lf-surface); }
+    .parent-section .parent-child-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+    .parent-promo strong { max-width:none; font-size:24px; }
     .parent-child-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   @media(max-width:359px) {
-    .parent-child-copy strong { font-size:12px; }
+    .parent-home .parent-greeting { flex-wrap:wrap; }
+    .parent-settings { max-width:100%; width:100%; justify-content:center; }
+    .parent-child-list { grid-template-columns:minmax(0,1fr); }
   }
 
   button.binary-rsvp { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }

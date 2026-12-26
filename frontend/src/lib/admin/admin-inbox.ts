@@ -24,8 +24,7 @@ export type PosHistory = {organization_id:Owner;pos_location_id:string;limit:50;
 export type InboxSource = 'orders'|'contact';
 export type InboxScope = {owner:Owner;source:InboxSource};
 export type InboxEntry = {
-  id:string;date:string;title:string;description:string;href:string;
-  message?:{email:string;body:string};
+  id:string;date:string;href:string;title?:string;description?:string;
 };
 export type InboxGroup = InboxScope & {entries:InboxEntry[];limited:boolean;unavailable:boolean;unassigned?:boolean;denied?:boolean};
 export type InboxRequest = (url:string,options:RequestInit)=>Promise<Response>;
@@ -97,8 +96,37 @@ export function inboxDestination({owner,source}:InboxScope) {
   return source==='orders'?'/admin/pos?organization_id='+owner+'#pos-sites':
     '/admin/marketing/contact-inbox?organization_id='+owner;
 }
+export const contactInboxPath='/admin/marketing/contact-inbox';
+
+// Keep owner-specific data at the authorization boundary. The overview, bell
+// and assistant share one contact count and never need a sender or message.
+export function inboxSummaries(groups:readonly InboxGroup[]){
+  const contacts=groups.filter(group=>group.source==='contact');
+  const summaries=groups.filter(group=>group.source==='orders').map(group=>({
+    id:'orders-'+group.owner,source:group.source,owner:group.owner as Owner|null,
+    count:group.entries.length,limited:group.limited,partial:false,
+    unavailable:group.unavailable,denied:!!group.denied,unassigned:!!group.unassigned,
+    href:group.entries[0]?.href??inboxDestination(group)
+  }));
+  if(contacts.length){
+    const available=contacts.filter(group=>!group.unavailable);
+    const ids=available.flatMap(group=>group.entries.map(entry=>entry.id.toLowerCase()));
+    const invalid=!unique(ids)||!unique(contacts.map(group=>group.owner));
+    summaries.unshift({
+      id:'contact',source:'contact',owner:null,count:invalid?0:ids.length,
+      limited:available.some(group=>group.limited),partial:!!available.length&&available.length<contacts.length,
+      unavailable:invalid||!available.length,denied:contacts.every(group=>group.denied),
+      unassigned:false,href:contactInboxPath
+    });
+  }
+  return summaries;
+}
+export type InboxSummary=ReturnType<typeof inboxSummaries>[number];
+
 /** A malformed or ambiguous review link must never default to a different owner. */
-export function inboxReview(search:string,source:InboxSource){
+export function inboxReview(search:string,source:InboxSource):{
+  owner:Owner|null;site:string|null;sale:string|null;offset:number
+}|null{
   const query=new URLSearchParams(search);
   const keys=['organization_id','offset','pos_location_id','sale_id'];
   if(keys.some(key=>query.getAll(key).length>1))return null;
@@ -111,32 +139,75 @@ export function inboxReview(search:string,source:InboxSource){
   return {owner,site,sale,offset:Number(skip??0)};
 }
 
-/** Source APIs authorize each owner and site. No external checkout or internal Academy requisition is a POS sale. */
-export async function readInbox(user:User,signal:AbortSignal,request:InboxRequest=fetch,
-  revalidate?:()=>Promise<boolean>):Promise<InboxGroup[]> {
-  async function get(url:string):Promise<unknown>{
+function inboxReader(signal:AbortSignal,request:InboxRequest){
+  return async (url:string):Promise<unknown>=>{
     signal.throwIfAborted();
-    const response=await request(url,{method:'GET',credentials:'same-origin',cache:'no-store',signal});
+    const response=await request(url,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal});
     signal.throwIfAborted();
     if(response.status===401||response.status===403)throw new InboxAccessError(response.status);
     if(!response.ok)throw Error('Unavailable');
     const result:unknown=await response.json();
     signal.throwIfAborted();
     return result;
-  }
+  };
+}
+const contactUrl=(owner:Owner,offset:number,limit:number)=>
+  '/api/admin/website/contact-inbox?organization_id='+owner+'&offset='+offset+'&limit='+limit;
+
+export type ContactOffsets=Partial<Record<Owner,number>>;
+export const contactPageSize=25;
+export async function readContactTimeline(owners:readonly Owner[],offsets:ContactOffsets,signal:AbortSignal,
+  revalidate:()=>Promise<boolean>,request:InboxRequest=fetch){
+  const get=inboxReader(signal,request);
+  if(!owners.length||!unique([...owners]))throw Error('Invalid recipients');
+  const pages=await Promise.all(owners.map(async owner=>{
+    const start=offsets[owner]??0;
+    if(!Number.isSafeInteger(start)||start<0||start>20000+contactPageSize)throw Error('Invalid offset');
+    // At the API's final offset a mixed page can still contain unconsumed rows.
+    const skip=Math.min(start,20000);
+    try{
+      const page=await get(contactUrl(owner,skip,contactPageSize));
+      if(!validContactPage(page,owner,skip,contactPageSize))throw Error('Invalid inbox');
+      return {owner,denied:false,page};
+    }catch(error){
+      if(signal.aborted||error instanceof InboxAccessError&&error.status===401)throw error;
+      return {owner,denied:error instanceof InboxAccessError,page:null};
+    }
+  }));
+  signal.throwIfAborted();
+  if(pages.some(row=>row.denied)&&!await revalidate())throw new InboxAccessError(403);
+  signal.throwIfAborted();
+  const failed=pages.filter(row=>!row.page);
+  const rows=pages.flatMap(({page,owner})=>page?page.items.slice((offsets[owner]??0)-page.offset):[]);
+  if(!unique(rows.map(row=>row.id.toLowerCase())))throw Error('Duplicate contact');
+  // Preserve the server order for timestamp ties. Advance each owner only
+  // by the rows actually displayed, so a busy recipient cannot hide the other.
+  const items=rows.sort((a,b)=>Date.parse(b.received_at)-Date.parse(a.received_at)).slice(0,contactPageSize);
+  const next={...offsets};
+  for(const item of items)next[item.organization_id]=(next[item.organization_id]??0)+1;
+  const total=pages.reduce((n,row)=>n+(row.page?.total??0),0);
+  if(!Number.isSafeInteger(total))throw Error('Invalid total');
+  const more=pages.some(({page,owner})=>page&&(next[owner]??0)<Math.min(page.total,20000+contactPageSize));
+  const capped=pages.some(({page})=>page&&page.total>20000+contactPageSize);
+  return {items,total,next,more,capped,failed};
+}
+
+/** Source APIs authorize each owner and site. No external checkout or internal Academy requisition is a POS sale. */
+export async function readInbox(user:User,signal:AbortSignal,request:InboxRequest=fetch,
+  revalidate?:()=>Promise<boolean>):Promise<InboxGroup[]> {
+  const get=inboxReader(signal,request);
   const groups=await Promise.all(inboxScopes(user).map(async (scope):Promise<InboxGroup>=>{
     const {owner,source}=scope;
     const group:InboxGroup={...scope,entries:[],limited:false,unavailable:false};
     try {
       if(source==='contact'){
-        const page=await get('/api/admin/website/contact-inbox?organization_id='+owner+'&offset=0&limit=50');
+        const page=await get(contactUrl(owner,0,50));
         if(!validContactPage(page,owner,0,50))throw Error('Invalid inbox');
         group.limited=page.total>page.items.length;
         page.items.forEach((row,index)=>{
           if(!row.archived)group.entries.push({
-            id:row.id,date:row.received_at,title:contactSubjects[row.subject],description:row.sender_name,
-            href:inboxDestination(scope)+'&offset='+Math.floor(index/25)*25+'#message-'+row.id,
-            message:{email:row.sender_email,body:row.message}
+            id:row.id,date:row.received_at,
+            href:inboxDestination(scope)+'&offset='+Math.floor(index/contactPageSize)*contactPageSize+'#message-'+row.id
           });
         });
       }else{

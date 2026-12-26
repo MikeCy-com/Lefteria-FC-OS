@@ -346,7 +346,7 @@
   .fee-summary>div:first-child :is(dt,dd){color:var(--lf-on-accent)}
   .finance-ledger{display:grid;gap:16px;min-width:0}
   .fee-card{min-width:0}
-  .fee-card h2{margin:0 0 10px;font-family:var(--lf-heading);font-size:23px}
+  .fee-card h2{margin:0 0 14px;font-family:var(--lf-heading);font-size:var(--lf-workspace-section)}
   .fee-card-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}
   .fee-card-title>strong{font-variant-numeric:tabular-nums;color:var(--lf-accent-bright)}
   .fee-group{margin:18px 0 0}

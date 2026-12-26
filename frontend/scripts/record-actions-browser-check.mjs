@@ -270,6 +270,7 @@ export async function verifyRecordActions(browser,base,artifacts) {
           {sameTabSpa:'not applicable: existing Reel preview explicitly targets _blank'});
 
         await page.goto(origin+'/admin/announcements?organization_id='+club,{waitUntil:'domcontentloaded'});
+        await page.getByTestId('announcement-tabs').getByRole('button',{name:/^Πρόχειρα/}).click();
         const attachment=page.getByTestId('announcement-draft-list').locator('[data-row-action="delete"]');
         await attachment.waitFor();await fitPage('Announcement attachments');
         await verifyTooltip(attachment,'delete','announcement-attachment');

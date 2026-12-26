@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, tick } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
@@ -46,8 +46,17 @@
   const canPublish=$derived(canWrite&&['manager','super_admin'].includes($auth.session?.user.role??''));
   const dirty=$derived(!!draft&&!!selected&&(selected.version===0||
     JSON.stringify(draft)!==JSON.stringify(selected.draft)));
+  const normalize=(text:string)=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('el').replaceAll('ς','σ');
+  const term=$derived(normalize(query.trim()));
   const filtered=$derived(items.filter(item=>(tab==='all'||item.kind===tab)&&
-    (!query.trim()||item.draft.name.toLocaleLowerCase('el-GR').includes(query.trim().toLocaleLowerCase('el-GR')))));
+    (!term||normalize(item.draft.name).includes(term))));
+  let searchBox=$state<HTMLInputElement>();
+  let editorPanel=$state<HTMLElement>();
+  $effect(()=>{void organization;tab='all';query='';});
+  function focusDirectory(){
+    searchBox?.focus({preventScroll:true});
+    searchBox?.scrollIntoView({block:'center'});
+  }
   const title=$derived(organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα');
   function resetEditor(){selectedKey=null;draft=null;mediaOpen=false;notice='';error='';}
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
@@ -106,15 +115,20 @@
   }
   function setOrganization(value:PublicOrganization){
     if(saving||adBusy||value===organization||!allowed.some(o=>o.id===value))return;
-    if((dirty||adDirty)&&!window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Αλλαγή οργανισμού;'))return;
+    if((dirty||adDirty||createOpen&&newName.trim())&&!window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Αλλαγή οργανισμού;'))return;
     organization=value;resetEditor();items=[];createOpen=false;newName='';createError='';
   }
-  function selectItem(item:Item){
+  async function selectItem(item:Item){
     if(saving||item.organization_id!==organization)return;
-    if(dirty&&!window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    selectedKey=item.kind+':'+item.item_id;
-    draft=structuredClone(item.draft);
-    notice='';error='';mediaOpen=false;createOpen=false;createError='';
+    if(selectedKey!==item.kind+':'+item.item_id){
+      if((dirty||createOpen&&newName.trim())&&!window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
+      selectedKey=item.kind+':'+item.item_id;
+      draft=$state.snapshot(item.draft);
+      notice='';error='';mediaOpen=false;createOpen=false;createError='';
+      await tick();
+    }
+    editorPanel?.focus({preventScroll:true});
+    editorPanel?.scrollIntoView({block:'start'});
   }
   function validateDraft(value:Copy|null):boolean{
     if(!value)return false;
@@ -145,7 +159,7 @@
   function accept(item:Item){
     items=items.map(existing=>existing.kind===item.kind&&existing.item_id===item.item_id?item:existing);
     selectedKey=item.kind+':'+item.item_id;
-    draft=structuredClone(item.draft);
+    draft=$state.snapshot(item.draft);
     mediaOpen=false;
   }
   function toggleNew(){
@@ -249,23 +263,25 @@
       <header class="sponsorship-header admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΣΥΝΕΡΓΑΣΙΕΣ</p>
         <h1>Χορηγοί & συνεργάτες</h1>
-        <p class="admin-muted">Διαχείριση εγκεκριμένων συνεργασιών Πρώτης Ομάδας και Ακαδημίας με χωριστές άδειες, ιδιωτικά πρόχειρα και ελεγχόμενη δημοσίευση.</p>
-        <p class="sponsorship-safety">Νέοι χορηγοί και συνεργάτες δημιουργούνται ιδιωτικά και εμφανίζονται δημόσια μόνο μετά από έγκριση. Οι εικόνες των συνεργασιών επιλέγονται από δημοσιευμένο υλικό. Συμβάσεις, οικονομικά και διαγραφή δεν έχουν ενεργοποιηθεί.</p>
+        <p class="admin-muted">Οι νέες συνεργασίες παραμένουν ιδιωτικές μέχρι να εγκριθεί η δημοσίευσή τους.</p>
         {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>
       {#if allowed.length&&organization}
-        <section class="admin-panel sponsorship-target">
-          <label>Οργανισμός <select value={organization} disabled={saving||adBusy} onchange={e=>setOrganization(e.currentTarget.value as PublicOrganization)}
+        <section class="sponsorship-target">
+          <label>Οργανισμός <select value={organization} disabled={saving||adBusy} onchange={e=>{
+              setOrganization(e.currentTarget.value as PublicOrganization);
+              e.currentTarget.value=organization??'';
+            }}
             aria-label="Οργανισμός χορηγιών">
             {#each allowed as item (item.id)}
               <option value={item.id}>{item.id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
             {/each}
           </select></label>
-          <p class="admin-muted">Ανοιχτός οργανισμός: {title}. Το API επιβεβαιώνει τα δικαιώματα ξανά για κάθε μεταβολή.</p>
+          <span class="admin-organization-context-label">{canPublish?'Έγκριση & δημοσίευση':canWrite?'Επεξεργασία προχείρων':'Μόνο ανάγνωση'}</span>
         </section>
         <div class="sponsorship-grid">
           <aside class="admin-panel sponsorship-list" aria-label="Υφιστάμενοι χορηγοί και συνεργάτες">
-            <h2>Χορηγοί & συνεργάτες</h2>
+            <h2>Κατάλογος συνεργασιών</h2>
             {#if canWrite}
               <button type="button" class="admin-primary sponsorship-new" disabled={saving||loading}
                 aria-expanded={createOpen} onclick={toggleNew} data-testid="sponsorship-new">
@@ -292,14 +308,18 @@
                 </form>
               {/if}
             {/if}
-            <label>Αναζήτηση <input type="search" bind:value={query} placeholder="Όνομα χορηγού…"/></label>
+            <label>Αναζήτηση <input type="search" bind:value={query} bind:this={searchBox} placeholder="Επωνυμία…"/></label>
             <label>Είδος <select bind:value={tab}>
               <option value="all">Όλα</option>
               <option value="sponsor">Χορηγοί</option>
               <option value="partner">Συνεργάτες</option>
             </select></label>
-            <button type="button" class="admin-secondary" disabled={loading||saving||dirty}
-              onclick={()=>reload++}>Ανανέωση καταλόγου</button>
+            <div class="sponsorship-results">
+              {#if !loading&&(!error||selected)}<span role="status">{filtered.length} από {items.length} στη λίστα</span>{/if}
+              {#if query||tab!=='all'}
+                <button type="button" data-testid="sponsorship-reset" onclick={()=>{tab='all';query='';focusDirectory();}}>Καθαρισμός</button>
+              {/if}
+            </div>
             {#if loading}<p role="status">Ανάκτηση πραγματικών συνεργασιών…</p>{/if}
             {#if error&&!selected}<p role="alert" class="sponsorship-error">{error}</p>{/if}
             {#if !loading&&!error&&filtered.length===0}
@@ -309,7 +329,7 @@
               {#each filtered as item (item.kind+':'+item.item_id)}
                 <button type="button" class:selected={selectedKey===item.kind+':'+item.item_id}
                   aria-current={selectedKey===item.kind+':'+item.item_id?'true':undefined}
-                  onclick={()=>selectItem(item)}>
+                  onclick={()=>void selectItem(item)}>
                   <span>{item.kind==='sponsor'?'ΧΟΡΗΓΟΣ':'ΣΥΝΕΡΓΑΤΗΣ'}</span>
                   <strong>{item.draft.name}</strong>
                   <small>{item.published?(item.is_native?'Δημοσιευμένη νέα εγγραφή':'Δημοσιευμένη αλλαγή'):
@@ -317,11 +337,14 @@
                 </button>
               {/each}
             </nav>
+            <button type="button" class="admin-secondary" disabled={loading||saving||dirty}
+              onclick={()=>reload++}>Ανανέωση καταλόγου</button>
           </aside>
           <div class="sponsorship-workspace">
             {#if selected&&draft}
-              <section class="admin-panel sponsorship-editor">
+              <section class="admin-panel sponsorship-editor" tabindex="-1" bind:this={editorPanel}>
                 <div class="sponsorship-editor-head">
+                  <button type="button" class="admin-secondary" onclick={focusDirectory}>← Κατάλογος</button>
                   <div>
                     <p class="admin-eyebrow">{selected.kind==='sponsor'?'ΧΟΡΗΓΟΣ':'ΣΥΝΕΡΓΑΤΗΣ'} · {title}</p>
                     <h2>{draft.name}</h2>
@@ -393,9 +416,11 @@
               </section>
             {:else}
               <section class="admin-panel sponsorship-intro">
-                <h2>Διαχείριση συνεργασιών ανά οργανισμό</h2>
-                <p>Δημιουργήστε νέα ιδιωτική συνεργασία ή επιλέξτε υπάρχουσα εγγραφή για να ετοιμάσετε αλλαγές χωρίς να επηρεάσετε τον δημόσιο ιστότοπο.</p>
-                <p class="admin-muted">Η δημοσίευση γίνεται χωριστά, με αρμοδιότητα Manager ή Super Admin.</p>
+                <p class="admin-eyebrow">{title}</p>
+                <h2>Επιλέξτε συνεργασία</h2>
+                <p>Αναζητήστε μια επωνυμία για να δείτε τα στοιχεία και την προεπισκόπηση της εγγραφής.</p>
+                {#if canWrite}<p class="admin-muted">Η δημοσίευση γίνεται χωριστά, με αρμοδιότητα Manager ή Super Admin.</p>{/if}
+                <details class="admin-page-help"><summary>Περιορισμοί διαχείρισης</summary><p>Συμβάσεις, οικονομικά, μεταφορτώσεις και διαγραφή δεν έχουν ενεργοποιηθεί.</p></details>
               </section>
             {/if}
           </div>
@@ -415,12 +440,14 @@
     onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-.sponsorship-admin{display:grid;gap:18px;color:var(--admin-text);min-width:0}
-.sponsorship-header h1{font:italic 900 var(--admin-title-size)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
-.sponsorship-header .admin-muted{max-width:75ch}
-.sponsorship-safety{max-width:78ch;padding:12px 16px;border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);font-size:13px}
-.sponsorship-target{display:flex;flex-wrap:wrap;gap:18px;align-items:end;padding:17px}
-.sponsorship-target label{min-width:min(290px,100%)}
+.sponsorship-admin{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:var(--admin-text);min-width:0}
+.sponsorship-admin .sponsorship-header{margin:0}
+.sponsorship-header h1{margin:6px 0}
+.sponsorship-header .admin-muted{max-width:75ch;margin:0;font-size:.925rem}
+.sponsorship-target,.sponsorship-results{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sponsorship-target label{width:min(100%,22rem);grid-template-columns:max-content minmax(0,1fr);align-items:center}
+.sponsorship-results{color:var(--admin-gold);font-size:.875rem}
+.sponsorship-admin .sponsorship-editor{scroll-margin-block-start:calc(var(--admin-header-height) + 12px)}
 .sponsorship-grid{display:grid;grid-template-columns:minmax(230px,310px) minmax(0,1fr);align-items:start;gap:18px}
 .sponsorship-list{display:grid;gap:12px;padding:17px;min-width:0}
 .sponsorship-list h2{font-size:21px;margin:0}
@@ -428,12 +455,15 @@
 .sponsorship-create{display:grid;gap:12px;padding:15px;border:1px solid var(--admin-accent-border);border-radius:7px;background:var(--admin-soft)}
 .sponsorship-create h3{font-size:16px;margin:0;color:var(--admin-accent)}
 .sponsorship-create .admin-muted{font-size:12px;margin:0}
-.sponsorship-admin label{display:grid;gap:7px;font-size:12px;font-weight:750;color:var(--admin-text)}
+.sponsorship-admin label{display:grid;gap:7px;font-size:.875rem;font-weight:700;color:var(--admin-text);min-width:0}
 .sponsorship-admin :is(input,select,textarea){min-width:0;width:100%;background:var(--admin-surface);border:1px solid var(--admin-border);color:var(--admin-text);border-radius:5px;padding:11px 12px;font:400 14px/1.45 'Fira Sans',sans-serif}
 .sponsorship-admin :is(button,input,textarea,select,a):focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
 .sponsorship-records{display:grid;gap:8px;max-height:64vh;overflow-y:auto}
 .sponsorship-records button{text-align:left;display:grid;gap:5px;padding:12px;border:1px solid var(--admin-line);background:var(--admin-soft);border-radius:6px;color:var(--admin-text);cursor:pointer}
-.sponsorship-records button.selected{border-color:var(--admin-accent-border);background:var(--admin-soft)}
+.sponsorship-records button.selected{border-color:var(--admin-accent-border);background:var(--admin-tint);box-shadow:inset 3px 0 var(--admin-gold)}
+.sponsorship-records button:focus-visible{outline-offset:-4px}
+.sponsorship-records button:hover{border-color:var(--admin-gold)}
+.sponsorship-records button,.sponsorship-admin :is(input,textarea,select){border-radius:var(--admin-radius)}
 .sponsorship-records span{font-size:10px;letter-spacing:.05em;color:var(--admin-accent);font-weight:800}
 .sponsorship-records strong{font-size:15px;overflow-wrap:anywhere}
 .sponsorship-records small{font-size:12px;color:var(--admin-muted)}
@@ -455,5 +485,5 @@
 .sponsorship-preview h2{font:italic 900 clamp(25px,3vw,35px)/1.1 'Fira Sans Extra Condensed',sans-serif;margin:0}
 .sponsorship-preview p{color:var(--admin-text);white-space:pre-wrap;overflow-wrap:anywhere}
 .sponsorship-preview>a{color:var(--admin-accent)}
-@media(max-width:960px){.sponsorship-grid{grid-template-columns:1fr}.sponsorship-records{max-height:250px}}
+@media(max-width:960px){.sponsorship-grid{grid-template-columns:minmax(0,1fr)}.sponsorship-records{max-height:300px}}
 </style>

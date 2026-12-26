@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileIcon from './MobileIcon.svelte';
   import { onMount } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
   import { parentTeamHref, type ParentTeam } from '../parent-team.ts';
@@ -30,21 +31,24 @@
   });
 </script>
 {#if visible && status==='ready' && teams?.length}
-  <div class="team-links" aria-label="Ομάδες παίκτη">
+  <nav class="team-links" aria-label="Ομάδες παίκτη">
     {#each teams as team (team.kind+':'+team.id)}
       <a href={parentTeamHref(childId,team.kind,team.id)} data-testid="parent-home-child-team"
-        onclick={event=>followChildLink(event,onNavigate)}>{team.name}</a>
+        onclick={event=>followChildLink(event,onNavigate)}><span>{team.name}</span> <MobileIcon name="arrow" size={16}/></a>
     {/each}
-  </div>
+  </nav>
+{:else if visible && status==='denied'}
+  <small>Η ομάδα δεν είναι διαθέσιμη.</small>
 {:else if visible && status==='ready'}
   <small>Δεν έχει οριστεί ομάδα.</small>
 {:else if visible && status==='error'}
   <button type="button" class="retry" onclick={()=>attempt++}>Επαναφόρτωση ομάδων</button>
 {/if}
 <style>
-  .team-links { display:grid; min-width:0; }
+  .team-links { display:grid;gap:4px; min-width:0; }
   small { color:var(--lf-muted); font-size:12px; }
-  .team-links a,.retry { color:var(--lf-accent); font:500 12px/1.3 var(--lf-body); text-decoration:underline; text-underline-offset:2px; text-align:start; overflow-wrap:anywhere; }
-  .team-links a { display:flex; align-items:center; min-height:32px; }
-  .retry { padding:6px 0; background:none; border:0; cursor:pointer; }
+  .team-links a,.retry { color:var(--lf-accent); font:600 14px/1.3 var(--lf-body); text-decoration:none; text-align:start; overflow-wrap:anywhere; }
+  .team-links a { display:flex; align-items:center; gap:8px;min-height:44px;border-top:1px solid var(--lf-line); }
+  .team-links a:hover span{text-decoration:underline}
+  .retry { min-height:44px;padding:6px 0; background:none; border:0; cursor:pointer; }
 </style>

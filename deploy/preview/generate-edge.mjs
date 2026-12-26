@@ -214,7 +214,10 @@ export const reviewedAdminEntries = [
 // These private endpoints are intentionally excluded from the public OpenAPI
 // inventory. Each one has an explicit WebAdmin authorization guard in source,
 // and the preview routing review test pins that source policy. No wildcards.
+const drillImages='/api/admin/academy/drills/{drillId}/versions/{version}/images';
 export const reviewedHiddenAdminEntries = [
+  // Private, version-bound Academy media. Upload authority stays on the server.
+  ['get',drillImages],['post',drillImages],['get',drillImages+'/{imageId}'],
   // Private exact-child goals: GET is territory-scoped, mutations Super Admin only.
   ['get','/api/admin/club/players/{playerId}/development-goals'],
   ['post','/api/admin/club/players/{playerId}/development-goals'],
@@ -369,6 +372,8 @@ function entryPattern(path,operation) {
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
       const social = fanSocialParameter(path, parameter);
       if (social) return social;
+      if(path===drillImages || path===drillImages+'/{imageId}')
+        return parameter==='version'?'(?:[1-9][0-9]{0,3}|10000)':reelUuid;
       return pdf?'[0-9a-fA-F-]{36}[.]pdf':'[^/]+';
     }
     if(!/^[A-Za-z0-9_-]+(?:[.]pdf)?$/.test(segment))

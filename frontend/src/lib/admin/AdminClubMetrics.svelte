@@ -2,19 +2,15 @@
   import AdminStatTile from './AdminStatTile.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import { onMount } from 'svelte';
-  import { hasAdminPermission } from './permissions.ts';
-  import { adminOrganizationsFor, type AdminOrganizationId, type AdminOrganizationUser } from './admin-organization.ts';
-  import { verifiedAdminAudiences, verifiedAdminPublishedNews, verifiedAdminNewLeads } from './admin-overview-data.ts';
+  import { type AdminOrganizationId, type AdminOrganizationUser } from './admin-organization.ts';
+  import { overviewAccess, verifiedAdminAudiences, verifiedAdminPublishedNews, verifiedAdminNewLeads } from './admin-overview-data.ts';
   import type { AdminOverviewMetric, AdminPublishedNewsMetric } from './admin-overview-data.ts';
 
   let { user, organization, revision=0, groupsHref }: { groupsHref?: string; revision?: number; user: AdminOrganizationUser & { permissions: string[] }; organization: AdminOrganizationId } = $props();
-  const granted = $derived(adminOrganizationsFor(user).includes(organization));
-  const canSeeRoster = $derived(granted && ['super_admin','manager'].includes(user.role) && (organization === 'lefteria_fc'
-    ? hasAdminPermission(user.permissions, 'teams:read')
-    : hasAdminPermission(user.permissions, 'academy:read')));
-  const canSeeNews = $derived(granted && hasAdminPermission(user.permissions, 'news:read'));
-  const canSeeNewLeads = $derived(granted && organization === 'lefteria_fc_academy' &&
-    ['super_admin','manager'].includes(user.role) && hasAdminPermission(user.permissions,'marketing:read'));
+  const access = $derived(overviewAccess(user,organization));
+  const canSeeRoster = $derived(access.roster);
+  const canSeeNews = $derived(access.news);
+  const canSeeNewLeads = $derived(access.leads);
   let roster = $state<AdminOverviewMetric | null>(null);
   let news = $state<AdminPublishedNewsMetric | null>(null);
   let pendingLeads = $state<number | null>(null);
@@ -62,7 +58,7 @@
               { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: signal.signal })
           : Promise.resolve(null),
         leadsAllowed
-          ? fetch('/api/admin/crm/academy/leads/?organization_id=' + encodeURIComponent(owner) + '&offset=0&limit=1&status=new',
+          ? fetch('/api/admin/crm/academy/leads?organization_id=' + encodeURIComponent(owner) + '&offset=0&limit=25&status=new',
               { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: signal.signal })
           : Promise.resolve(null)
       ]);
@@ -87,7 +83,7 @@
         if (!news) error = true;
       }
       if (leadsAllowed) {
-        const current = verifiedAdminNewLeads(values[2], owner, 1);
+        const current = verifiedAdminNewLeads(values[2], owner, 25);
         pendingLeads = current;
         if (current === null) error = true;
         else {
@@ -102,7 +98,7 @@
   });
 </script>
 
-{#if granted && (canSeeRoster || canSeeNews || canSeeNewLeads)}
+{#if access.visible}
 <section class="admin-panel admin-club-metrics" aria-label={organization === 'lefteria_fc' ? 'Στατιστικά συλλόγου' : 'Στατιστικά Ακαδημίας'} data-testid="admin-club-metrics">
   <header class="admin-club-metrics-heading">
     <h2><PublicIcon name={organization==='lefteria_fc'?'shield':'academy'} size={21}/>
@@ -114,11 +110,13 @@
         <p>Κάθε παίκτης μετρά μία φορά ανά ενεργό τμήμα. Οι παίκτες χωρίς τμήμα δεν περιλαμβάνονται στις συμμετοχές.</p>
       </details>
     {/if}
+    <button type="button" class="admin-secondary metric-refresh" disabled={loading} onclick={() => refresh++}
+      aria-label={'Ανανέωση · ' + (organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία')}><span aria-hidden="true">↻</span></button>
   </header>
     <div class="admin-club-metrics-grid admin-stat-grid" aria-busy={loading}>
       {#if canSeeRoster}
         <AdminStatTile icon="academy" label={groupsHref ? (organization==='lefteria_fc'?'Ομάδες':'Τμήματα') : 'Ομάδες / τμήματα'}
-          value={roster?.groupCount ?? '—'} href={groupsHref || undefined}/>
+          value={roster?.groupCount ?? '—'} href={groupsHref || undefined} testId={'admin-overview-groups-'+organization}/>
         <AdminStatTile icon="users" label="Ενεργές συμμετοχές" value={roster?.activeAssignments ?? '—'}/>
         {#if user.role==='super_admin'}
           <AdminStatTile icon="user" label="Παίκτες χωρίς τμήμα" value={roster?.unassignedPlayers ?? '—'}/>
@@ -139,6 +137,10 @@
       </div>
     {/if}
     {#if loading}<p role="status" class="admin-metric-loading">Φόρτωση στοιχείων…</p>{/if}
-    {#if error}<p role="alert" class="admin-muted">Κάποια στατιστικά δεν είναι διαθέσιμα.</p>{/if}
+    {#if error && !loading}
+      <p role="alert" class="admin-metric-notice">Κάποια στοιχεία δεν φορτώθηκαν.
+        <button type="button" class="admin-secondary" onclick={() => refresh++}>Νέα προσπάθεια</button>
+      </p>
+    {/if}
 </section>
 {/if}

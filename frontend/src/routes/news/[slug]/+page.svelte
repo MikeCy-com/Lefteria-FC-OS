@@ -4,6 +4,7 @@
   import PublicNewsStructuredData from '../../../lib/public/PublicNewsStructuredData.svelte';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
+  import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
   import MarkdownContent from '../../../lib/public/MarkdownContent.svelte';
   import Unavailable from '../../../lib/public/Unavailable.svelte';
   import { articleLink, greekDate, newsLink } from '../../../lib/public/content';
@@ -43,7 +44,9 @@
       <header class="editorial-story-heading">
         <a class="public-back" href={newsLink(data.newsScope)}>← Πίσω στα νέα</a>
         <div class="story-meta">
-          <p class="public-eyebrow">{data.article.category}</p>
+          {#if data.article.category}
+            <a class="story-category" href={newsLink(data.newsScope,data.article.category)}>{data.article.category}</a>
+          {/if}
           {#if data.article.created_at}<time datetime={data.article.created_at}>{greekDate(data.article.created_at)}</time>{/if}
         </div>
         <h1>{data.article.title}</h1>
@@ -51,6 +54,7 @@
       </header>
       {#if data.article.image_url}<PublicImage class="article-cover" src={data.article.image_url} alt="" eager />{/if}
       <div class="article-body"><MarkdownContent content={data.article.content} /></div>
+      <PublicDetailActions back={newsLink(data.newsScope)} label="Όλα τα νέα" canonical={canonicalPath} />
     </article>
   {:else}
     <Unavailable />
@@ -65,11 +69,15 @@
   }
   .editorial-story-heading {
     padding-block:clamp(28px,6vw,78px) clamp(20px,4vw,48px);
-    max-width:860px;
+    max-width:780px;
     margin-inline:auto;
   }
   .editorial-story-heading .public-back {
     display:inline-flex;align-items:center;margin-bottom:16px;min-height:44px;
+  }
+  .story-category {
+    display:inline-flex;align-items:center;min-height:44px;
+    color:var(--lf-color-accent);font-weight:700;overflow-wrap:anywhere;text-underline-offset:5px;
   }
   .story-meta {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px;color:var(--lf-color-muted)}
   .editorial-story-heading h1 {
@@ -79,5 +87,11 @@
   }
   .story-deck {margin-top:16px;max-width:65ch;color:var(--lf-color-muted)}
   .club-editorial-story :global(.article-cover) {border-radius:var(--club-card-radius)}
-  .club-editorial-story .article-body {padding-inline:0;padding-block-start:clamp(24px,4vw,48px)}
+  .club-editorial-story .article-body {
+    max-width:780px;margin-inline:auto;padding:clamp(20px,3vw,34px) 0;
+    border-top:1px solid var(--lf-color-border);font-size:clamp(17px,1.3vw,20px);
+    line-height:1.75;overflow-wrap:anywhere
+  }
+  .club-editorial-story .article-body :global(h2) {margin:1.5em 0 .45em}
+  .club-editorial-story .article-body :global(h2:first-child) {margin-top:0}
 </style>

@@ -128,9 +128,37 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,117);
+  assert.equal(reviewedHiddenAdminEntries.length,120);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
+});
+test('only private drill image reads and collection uploads reach the reviewed Academy group',async()=>{
+  const source='backend/src/LefteriaFc.Api/Attendance/AdminAcademyDrillEndpoints';
+  const group=await repoFile(source+'.cs');
+  const endpoints=await repoFile(source+'.Images.cs');
+  assert.match(group,/var group=endpoints\.MapGroup\("\/api\/admin\/academy\/drills"\)[^;]*\.RequireAuthorization\(WebAdminServices\.Policy\);/);
+  assert.match(group,/MapDrillImages\(group\);/);
+  const template='/api/admin/academy/drills/{drillId}/versions/{version}/images';
+  const id='417e18ac-651c-4198-8d15-de20ef986652';
+  const collection=template.replace('{drillId}',id).replace('{version}','1');
+  assert.deepEqual([...endpoints.matchAll(/group\.Map(Get|Post)\("([^"]+)"/g)].map(m=>m.slice(1)),[
+    ['Post','/{drillId:guid}/versions/{version:int}/images'],
+    ['Get','/{drillId:guid}/versions/{version:int}/images'],
+    ['Get','/{drillId:guid}/versions/{version:int}/images/{imageId:guid}']
+  ]);
+  assert.equal(endpoints.match(/\.ExcludeFromDescription\(\)/g)?.length,3);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,collection),['GET','POST'].includes(method));
+    assert.equal(permitted(method,collection+'/'+id),method==='GET');
+    for(const invalid of [collection+'/',collection+'/extra',collection+'/'+id+'/extra',
+      collection.replace(id,'unknown'),collection.replace('admin','public'),collection.replace('images','videos'),
+      ...['0','-1','1.1','10001'].map(n=>collection.replace('/1/','/'+n+'/'))])
+      assert.equal(permitted(method,invalid),false,method+' '+invalid);
+  }
+  assert.equal(permitted('GET',collection.replace('/1/','/10000/')),true);
+  const changed=structuredClone(contract);
+  changed.paths[template]={get:{security:[{WebAdmin:[]}]}};
+  assert.throws(()=>entryRouteGroups(changed),/Unreviewed|Promote/);
 });
 test('new shift-stock GET is reviewed by exact path, verb and current WebAdmin session',()=>{
   const path='/api/admin/pos/cashier/registers/{registerId}/sellable-stock';

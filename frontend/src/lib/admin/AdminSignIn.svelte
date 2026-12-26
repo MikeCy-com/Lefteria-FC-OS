@@ -46,18 +46,26 @@
             {showPassword ? 'Απόκρυψη' : 'Εμφάνιση'}
           </button>
         </div>
-        <label for="admin-remember">Διάρκεια σύνδεσης</label>
-        <select id="admin-remember" bind:value={rememberDays} disabled={busy} aria-describedby={rememberDays ? 'admin-duration-hint' : undefined}>
+        <label for="admin-remember">Διάρκεια σύνδεσης σε αυτή τη συσκευή</label>
+        <select id="admin-remember" bind:value={rememberDays} disabled={busy} aria-describedby="admin-duration-help">
           <option value={null}>24 ώρες</option>
           <option value={30}>30 ημέρες</option>
           <option value={60}>60 ημέρες</option>
           <option value={90}>90 ημέρες</option>
         </select>
-        {#if rememberDays}<p class="admin-muted" id="admin-duration-hint">Μόνο σε προσωπική συσκευή.</p>{/if}
+        <p id="admin-duration-help" aria-live="polite">
+          {rememberDays===null?'Σε κοινόχρηστη συσκευή, αποσυνδεθείτε όταν τελειώσετε.':'Επιλέξτε παρατεταμένη σύνδεση μόνο σε προσωπική συσκευή.'}
+        </p>
         <button class="admin-primary" type="submit" disabled={busy} data-testid="admin-login-submit">
           {busy ? 'Σύνδεση…' : 'Σύνδεση'} <PublicIcon name="arrow" size={20} />
         </button>
       </form>
+      <details class="signin-help">
+        <summary>Χρειάζεστε βοήθεια με τη σύνδεση;</summary>
+        <p>Χρησιμοποιήστε το όνομα χρήστη που σας έδωσε ο σύλλογος. Το email επικοινωνίας δεν χρησιμοποιείται για σύνδεση ή ανάκτηση κωδικού.</p>
+        <p>Αν δεν έχετε πρόσβαση, επικοινωνήστε με τον σύλλογο χωρίς να στείλετε τον κωδικό σας.</p>
+        <a href="/contact">Επικοινωνία με τον σύλλογο <PublicIcon name="arrow" size={16}/></a>
+      </details>
       {@render children?.()}
     </section>
     <aside class="admin-signin-story" aria-hidden="true"><SignInPitch /></aside>
@@ -66,6 +74,15 @@
 </main>
 
 <style>
+  #admin-duration-help,.signin-help p{font-size:.875rem;line-height:1.45;color:var(--admin-muted);margin:0}
+  .signin-help{margin-top:16px;border-top:1px solid var(--admin-line)}
+  .signin-help summary,.signin-help a,.admin-signin-editorial .admin-access-footer a{min-height:44px}
+  .signin-help summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:.9375rem;font-weight:650;list-style:none}
+  .signin-help summary::after{content:'+';font-size:1.375rem;color:var(--admin-gold)}
+  .signin-help[open] summary::after{content:'−'}
+  .signin-help p+p{margin-top:8px}
+  .signin-help a{display:inline-flex;align-items:center;gap:6px}
+  .admin-signin-editorial .admin-signin-grid>.admin-panel{padding-block-end:16px}
   .admin-signin .admin-signin-grid {
     width:min(100%,65rem); gap:0;
     grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
@@ -79,7 +96,6 @@
   .admin-signin .admin-signin-grid > .admin-panel { gap:16px; }
   .admin-signin form :is(input,select) { min-width:0; min-height:46px; font-size:1rem; }
   .admin-signin .admin-access-footer a { min-height:44px; }
-  #admin-duration-hint { margin:0; font-size:.875rem; }
   @media(min-width:761px) {
     .admin-signin .admin-signin-grid > .admin-panel { border-radius:var(--admin-radius) 0 0 var(--admin-radius); }
     .admin-signin .admin-signin-story { border-radius:0 var(--admin-radius) var(--admin-radius) 0; border-left:0; }

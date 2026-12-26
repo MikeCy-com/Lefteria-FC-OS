@@ -15,6 +15,15 @@
   let month=$state((now.find(p=>p.type==='year')?.value??'2026')+'-'+
     (now.find(p=>p.type==='month')?.value??'11'));
   let reload=$state(0);
+  const validMonth=(value:string)=>/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/.test(value);
+  function adjacentMonth(value:string,offset:number){
+    if(!validMonth(value))return '';
+    const [year,number]=value.split('-').map(Number);
+    const next=new Date(Date.UTC(year,number-1+offset,1)).toISOString().slice(0,7);
+    return validMonth(next)?next:'';
+  }
+  const previousMonth=$derived(adjacentMonth(month,-1));
+  const nextMonth=$derived(adjacentMonth(month,1));
   let loading=$state(false);
   let error=$state('');
   let data=$state<Overview|null>(null);
@@ -40,7 +49,7 @@
     const selected=owner,period=month,actor=sessionId,refresh=reload;
     void actor;void refresh;
     data=null;error='';loading=false;
-    if(!selected||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period))return;
+    if(!selected||!validMonth(period))return;
     const ctrl=new AbortController();
     loading=true;
     untrack(()=>{void(async()=>{
@@ -69,8 +78,16 @@
     κατάσταση αποτελεσμάτων ή φορολογική αναφορά και δεν προστίθενται μεταξύ τους.
   </p>
   <label for="accounting-month">Περίοδος αναφοράς</label>
-  <input id="accounting-month" type="month" min="2020-01" max="2100-12" bind:value={month}/>
-  {#if loading}
+  <div class="accounting-period">
+    <button class="admin-secondary" type="button" disabled={!previousMonth} onclick={()=>month=previousMonth}
+      aria-label="Προηγούμενος μήνας">‹</button>
+    <input id="accounting-month" type="month" min="2020-01" max="2100-12" bind:value={month}/>
+    <button class="admin-secondary" type="button" disabled={!nextMonth} onclick={()=>month=nextMonth}
+      aria-label="Επόμενος μήνας">›</button>
+  </div>
+  {#if !validMonth(month)}
+    <p role="status">Επιλέξτε μήνα από 01/2020 έως 12/2100.</p>
+  {:else if loading}
     <p role="status">Ανάκτηση οικονομικών στοιχείων…</p>
   {:else if error}
     <p role="alert">{error}</p>
@@ -105,12 +122,16 @@
 </section>
 
 <style>
-  .accounting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem;margin:.8rem 0 1.6rem}
-  .accounting-cards>div{border:1px solid var(--border-color,var(--admin-border));border-radius:.7rem;
-    padding:1rem;display:flex;flex-direction:column;gap:.5rem}
-  .accounting-cards strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
-  .accounting-cards span{font-size:.85rem;opacity:.8}
-  input[type="month"]{display:block;max-width:16rem;width:100%;padding:.7rem;margin:.5rem 0 1rem;
-    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;color:inherit;
-    background:var(--surface,#fff)}
+  .accounting-period{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:5px;max-width:21rem;margin:6px 0 18px}
+  .accounting-period button{font:700 1.5rem/1 var(--admin-display);padding:0;color:var(--admin-gold)}
+  .accounting-period input{padding:5px;text-align:center;font-size:.9rem}
+  .accounting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:8px;margin:.8rem 0 1.6rem}
+  .accounting-cards>div{border:1px solid var(--admin-line);border-top:2px solid var(--admin-accent-border);
+    padding:14px;display:flex;flex-direction:column;gap:6px;background:var(--admin-ink);overflow-wrap:anywhere}
+  .accounting-cards strong{font:700 1.6rem/1.2 var(--admin-display);font-variant-numeric:tabular-nums}
+  .accounting-cards span{font-size:.875rem;color:var(--admin-muted)}
+  @media(min-width:380px) and (max-width:650px){
+    .accounting-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .accounting-cards>div:last-child:nth-child(odd){grid-column:1/-1}
+  }
 </style>

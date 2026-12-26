@@ -25,17 +25,16 @@
       <header class="media-head admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΠΟΛΥΜΕΣΑ</p>
         <h1>Βιβλιοθήκη εικόνων</h1>
-        <p class="admin-muted">Αναζητήστε ήδη δημοσιευμένες φωτογραφίες, εικόνες νέων, χορηγών, συνεργατών και εκδηλώσεων ανά οργανισμό. Αντιγράψτε διευθύνσεις για τον Visual Builder.</p>
-        <p class="media-safety">Πρώτη έκδοση μόνο ανάγνωσης. Η μεταφόρτωση, διαγραφή και διαχείριση αδειών χρήσης δεν έχουν ακόμη ενεργοποιηθεί.</p>
+        <p class="admin-muted">Αντιγράψτε τον σύνδεσμο δημοσιευμένης εικόνας για τον σχεδιαστή ιστοσελίδας.</p>
       </header>
       {#if permitted.length&&organization}
-        <section class="admin-panel media-owner">
+        <section class="media-owner">
           <label>Οργανισμός <select value={organization} aria-label="Οργανισμός βιβλιοθήκης"
             onchange={e=>chooseOwner(e.currentTarget.value as PublicOrganization)}>
               {#each permitted as o (o.id)}<option value={o.id}>{o.id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>{/each}
             </select>
           </label>
-          <span class="admin-muted">Χωριστή δημοσιευμένη συλλογή για κάθε οργανισμό.</span>
+          <span class="admin-organization-context-label">Μόνο ανάγνωση</span>
         </section>
         <section class="admin-panel media-library"><PublishedMediaBrowser {organization}/></section>
       {:else}
@@ -48,13 +47,11 @@
     onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-.media-admin{color:var(--admin-text);display:grid;gap:18px}
-.media-head h1{font:italic 900 var(--admin-title-size)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
-.media-head .admin-muted{max-width:75ch}
-.media-safety{border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);padding:12px 15px;max-width:80ch;font-size:13px}
-.media-owner{display:flex;align-items:end;gap:20px;flex-wrap:wrap;padding:17px}
-.media-owner label{display:grid;gap:7px;min-width:min(300px,100%);font-size:12px;font-weight:800}
-.media-owner select{background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:5px;padding:11px}
-.media-library{padding:clamp(14px,2vw,24px);min-width:0}
-.media-admin :is(select,a,button):focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
+.media-admin{color:var(--admin-text);min-width:0}
+.media-head h1{margin:6px 0}
+.media-head .admin-muted{margin:0;font-size:.925rem}
+.media-owner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.media-owner label{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px;flex:1;min-width:min(100%,14rem);max-width:24rem}
+.media-admin .media-library{padding:clamp(12px,2vw,20px);margin:0;min-width:0}
+.media-admin select:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
 </style>

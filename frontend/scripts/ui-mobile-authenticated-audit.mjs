@@ -624,6 +624,35 @@ try {
           await page.getByRole('link',{name:'Τμήμα υποδομής δοκιμής',exact:true}).waitFor();
           assert.equal(await page.getByTestId('organization-switcher').count(),0);
         }
+        const workspaceLabel=await page.getByTestId('mobile-club-brand-name').innerText();
+        assert.ok((await switcher.getAttribute('aria-label')).includes(workspaceLabel),
+          'Role switcher must include the visible workspace name: '+workspaceLabel);
+        if(role==='player'||role==='management'){
+          const heading=page.locator('main .app-workspace-heading h1').first();
+          await heading.waitFor();
+          const layout=await heading.evaluate(el=>{
+            const style=getComputedStyle(el);
+            return {size:parseFloat(style.fontSize),line:parseFloat(style.lineHeight),fits:el.scrollWidth<=el.clientWidth+1};
+          });
+          assert.ok(layout.size<=28 && layout.line>=layout.size*1.15 && layout.fits,JSON.stringify(layout));
+        }
+        if(role==='player'){
+          const action=page.getByTestId('hub-individual-learning').getByRole('button').first();
+          await action.waitFor();
+          for(const block of ['start','end']){
+            const visible=await action.evaluate((el,block)=>{
+              el.focus({preventScroll:true});
+              el.scrollIntoView({block,behavior:'instant'});
+              const rect=el.getBoundingClientRect();
+              const top=document.querySelector('.mobile-header').getBoundingClientRect().bottom;
+              const nav=document.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();
+              const bottom=nav.right<=rect.left ? innerHeight : nav.top;
+              return document.activeElement===el && rect.top>=top && rect.bottom<=bottom;
+            },block);
+            assert.ok(visible,'Training buttons must clear sticky navigation when aligned at '+block);
+          }
+          await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+        }
         const secondaryScreenshot='authenticated-app-'+role+'-'+viewport.name+'-'+secondary+'.png';
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});

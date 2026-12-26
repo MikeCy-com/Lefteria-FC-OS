@@ -54,12 +54,18 @@
       {/if}
     </div>
   {/if}
+  {#if descriptions && assigned.length}
+    <ul class="admin-workboard-scopes" aria-label="Αναθέσεις">
+      {#each assigned as org (org.id)}<li>{org.name}</li>{/each}
+    </ul>
+  {/if}
   <a class="assignments" href="/admin/profile#access" title={assigned.map(org=>org.name).join(' · ') || undefined} data-testid="admin-workboard-access">
     <PublicIcon name="user" size={16}/> Οι αναθέσεις μου <PublicIcon name="arrow" size={15}/>
   </a>
 </section>
 
 <style>
+  .admin-workboard-scopes {display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;padding:0;margin:0;color:var(--admin-muted);font-size:.875rem;}
   .admin-role-workboard { display:grid; min-width:0; gap:8px; }
   .admin-workboard-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; }
   .admin-workboard-header h2 { margin:0; font:650 1.125rem/1.35 var(--admin-type); }

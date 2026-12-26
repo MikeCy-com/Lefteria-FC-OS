@@ -47,6 +47,18 @@
   let register=$state<Register|null>(null);
   let progressPlayer=$state<string|null>(null);
   const summary=$derived(register?summarizeAcademyAttendance(register.players):null);
+  let athlete=$state('');
+  let actual=$state('all');
+  let athleteInput=$state<HTMLInputElement>();
+  const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLocaleUpperCase('el').trim();
+  const needle=$derived(normalize(athlete));
+  const visiblePlayers=$derived((register?.players??[]).filter(player=>
+    (!needle||normalize(player.name).includes(needle))&&
+    (actual==='all'||(player.attendance??'pending')===actual)));
+  $effect(()=>{
+    void selected;void groupId;void $auth.session?.user.id;
+    athlete='';actual='all';
+  });
   let start=$state('');
   let end=$state('');
   let loadingGroups=$state(false);
@@ -179,7 +191,7 @@
           organization_id:'lefteria_fc_academy',
           group_id:group,start:from,end:to
         });
-        const response=await fetch(base+'/?'+params,{
+        const response=await fetch(base+'?'+params,{
           credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}
         });
         if(!active)return;
@@ -291,7 +303,9 @@
         </section>
         {#if notice}<p class="attendance-notice" role="status">{notice}</p>{/if}
         {#if error}<p role="alert" class="attendance-error">{error}</p>{/if}
-        {#if loadingGroups||loadingSessions}
+        {#if start&&end&&start>end}
+          <p role="alert" class="attendance-error">Η ημερομηνία έναρξης πρέπει να προηγείται ή να συμπίπτει με την ημερομηνία λήξης.</p>
+        {:else if loadingGroups||loadingSessions}
           <section class="admin-panel" role="status">Φόρτωση προπονήσεων…</section>
         {:else if sessions}
           <section class="admin-panel">
@@ -303,6 +317,7 @@
                 {#each sessions.sessions as session (session.id)}
                   <button type="button"
                     class:selected={selected===session.id}
+                    aria-pressed={selected===session.id}
                     onclick={()=>selected=session.id}
                     data-testid="attendance-session">
                     <strong>{session.title}</strong>
@@ -349,8 +364,30 @@
                 ακυρωμένη ή αρχειοθετημένη. Η παρουσία δεν μπορεί
                 να τροποποιηθεί.</p>
             {/if}
+            {#if register.players.length}
+              <div class="athlete-filter">
+                <label>Αναζήτηση αθλητή
+                  <input type="search" bind:this={athleteInput} bind:value={athlete} placeholder="Όνομα ή επώνυμο" maxlength="160"/>
+                </label>
+                <label>Πραγματική παρουσία
+                  <select bind:value={actual}>
+                    <option value="all">Όλοι οι αθλητές</option>
+                    <option value="pending">Χωρίς καταχώριση</option>
+                    <option value="present">Παρόντες</option>
+                    <option value="absent">Απόντες</option>
+                  </select>
+                </label>
+                {#if athlete||actual!=='all'}
+                  <button type="button" class="admin-secondary"
+                    onclick={()=>{athlete='';actual='all';athleteInput?.focus();}}>Καθαρισμός</button>
+                {/if}
+              </div>
+              <p role="status" class="attendance-count">{visiblePlayers.length?visiblePlayers.length+' από '+register.players.length+' στη λίστα':'Δεν βρέθηκαν αθλητές με αυτά τα φίλτρα.'}</p>
+            {:else}
+              <p role="status">Δεν υπάρχουν διαθέσιμοι αθλητές στο παρουσιολόγιο.</p>
+            {/if}
             <ul class="attendance-players">
-              {#each register.players as player (player.player_id)}
+              {#each visiblePlayers as player (player.player_id)}
                 <li>
                   <div class="attendance-player">
                     <strong>{player.name}</strong>
@@ -375,10 +412,12 @@
                     <div class="attendance-actions">
                       <button type="button" disabled={saving!==null}
                         class:chosen={player.attendance==='present'}
+                        aria-pressed={player.attendance==='present'} aria-label={'Παρόν · '+player.name}
                         onclick={()=>void mark(player,'present')}
                         data-testid="attendance-present">Παρόν</button>
                       <button type="button" disabled={saving!==null}
                         class:chosen={player.attendance==='absent'}
+                        aria-pressed={player.attendance==='absent'} aria-label={'Απών · '+player.name}
                         onclick={()=>void mark(player,'absent')}
                         data-testid="attendance-absent">Απών</button>
                     </div>
@@ -404,22 +443,26 @@
 
 <style>
   .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0 0 12px}
-  .attendance-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
-  .attendance-filters label{display:grid;gap:7px;color:var(--admin-muted);font-size:12px}
-  .attendance-filters select{min-width:min(310px,100%)}
-  .attendance-filters input{max-width:180px}
+  .attendance-filters,.athlete-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+  .attendance-filters label,.athlete-filter label{display:grid;gap:7px;color:var(--admin-muted);font-size:12px;min-width:0;flex:1 1 152px}
+  .attendance-filters label:first-child,.athlete-filter label:first-child{flex-grow:2;flex-basis:218px}
+  .attendance-filters :is(input,select),.athlete-filter :is(input,select){min-width:0;width:100%;min-height:44px}
+  .athlete-filter{border-top:1px solid var(--admin-line);padding-top:16px;margin-top:18px}
+  .attendance-count{font-size:13px;font-weight:600;color:var(--admin-accent);margin-bottom:10px}
   .attendance-notice{color:var(--admin-success-ink)}.attendance-error{color:var(--admin-error-ink)}
   .attendance-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
   .attendance-events button{border:1px solid var(--admin-line);background:var(--admin-surface);color:inherit;
-    border-radius:12px;display:grid;text-align:left;gap:9px;padding:14px;cursor:pointer}
-  .attendance-events button.selected{border-color:var(--admin-accent-border);box-shadow:0 0 0 1px color-mix(in srgb, var(--admin-accent) 25%, transparent)}
+    border-radius:3px;display:grid;text-align:left;gap:5px;padding:12px 14px;cursor:pointer;overflow-wrap:anywhere}
+  .attendance-events button:hover{border-color:var(--admin-accent-border)}
+  .attendance-events button.selected{border-color:var(--admin-accent);background:var(--admin-tint);box-shadow:inset 3px 0 var(--admin-accent)}
+  .attendance-events button.selected strong{color:var(--admin-accent)}
   .attendance-events button span{font-size:12px;color:var(--admin-muted)}
   .attendance-register{margin-top:16px}
   .attendance-register-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   .attendance-register-head h2{margin:0}.attendance-register-head p{font-size:13px;color:var(--admin-muted)}
   .attendance-warning{color:var(--admin-warning-ink)}
   .attendance-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
-  .attendance-summary>div{padding:15px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:10px}
+  .attendance-summary>div{padding:15px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:3px}
   .attendance-summary h3{margin:0 0 12px;color:var(--admin-accent);font-size:15px}
   .attendance-summary p{font-size:12px;color:var(--admin-muted);margin:7px 0;display:flex;justify-content:space-between;gap:10px}
   .attendance-summary strong{color:var(--admin-text)}
@@ -432,8 +475,14 @@
   .attendance-player span,.attendance-player small{font-size:12px;color:var(--admin-muted)}
   .attendance-actions{display:flex;gap:8px;flex-wrap:wrap}
   .attendance-actions button{border:1px solid var(--admin-border);color:var(--admin-text);padding:9px 13px;
-    border-radius:9px;background:transparent;cursor:pointer}
+    min-height:44px;border-radius:3px;background:transparent;cursor:pointer}
   .attendance-actions button.chosen{background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-accent)}
   .attendance-actions button:disabled{opacity:.55;cursor:not-allowed}
-  @media(max-width:620px){.attendance-filters label{width:100%}.attendance-filters select{width:100%}}
+  @media(max-width:620px){
+    .attendance-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .attendance-filters label:first-child,.attendance-filters button{grid-column:1/-1}
+    .attendance-filters input{padding-inline:6px;font-size:13px}
+    .athlete-filter button{flex-grow:1}
+  }
+  @media(max-width:374px){.attendance-filters{grid-template-columns:minmax(0,1fr)}}
 </style>

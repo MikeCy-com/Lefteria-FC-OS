@@ -67,3 +67,31 @@ test('desktop browser uses a full-width grid with one navigation landmark and co
  assert.match(shell,/\.mobile-content\s*\{[^}]*width:100%;[^}]*min-width:0/);
  for(const role of ['fan','player','parent'])assert.ok(desktopSecondaryTabs(role).includes('more'));
 });
+
+test('compact app drawer and desktop rail share the same role-scoped destinations and brand',()=>{
+ const shell=readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
+ const drawer=shell.match(/<dialog class="app-drawer"[\s\S]*?<\/dialog>/)?.[0];
+ const rail=shell.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)?.[0];
+ assert.ok(drawer && rail);
+ assert.match(shell,/aria-haspopup="dialog" aria-expanded=\{menuOpen\}/);
+ assert.match(shell,/menuDialog\?\.showModal\(\)/);
+ assert.match(drawer,/event\.key === 'Escape'.*closeMenu\(\)/);
+ for(const [surface,compact] of [[drawer,true],[rail,false]]){
+  assert.ok(surface.includes('{@render railBrand()}'));
+  assert.ok(surface.indexOf('{@render railBrand()}') < surface.indexOf('{#each tabs as tab'));
+  assert.ok(surface.includes(`{@render primaryItem(tab, ${compact})}`));
+  assert.ok(surface.includes(`{@render sections(${compact})}`));
+ }
+ assert.match(shell,/\{#snippet sections\(compact: boolean\)\}[\s\S]+?\{#each desktopTabs as tab/);
+ assert.match(shell,/\.bottom-nav \{ position:sticky;[^}]*height:100dvh;[^}]*overflow:auto;/);
+});
+
+test('menu search uses visible role labels, clears on Escape, and never opens an ambiguous destination',()=>{
+ const shell=readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
+ assert.match(shell,/\[\.\.\.tabs, \.\.\.desktopTabs\]\.filter\(tab => normalizedLabel\(menuLabel\(tab\)\)/);
+ assert.match(shell,/\{@render filterMenu\(true\)\}/);
+ assert.match(shell,/\{@render filterMenu\(false\)\}/);
+ assert.match(shell,/event\.key === 'Escape' && menuQuery[\s\S]*?event\.stopPropagation\(\);\s*menuQuery = ''/);
+ assert.match(shell,/event\.key === 'Enter' && menuFilter && matches\.length === 1 && !busy/);
+ assert.doesNotMatch(shell,/\b(?:fetch|localStorage|sessionStorage)\b/);
+});

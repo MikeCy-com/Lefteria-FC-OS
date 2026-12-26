@@ -1,3 +1,17 @@
+import { adminOrganizationsFor, type AdminOrganizationId, type AdminOrganizationUser } from './admin-organization.ts';
+import { hasAdminPermission } from './permissions.ts';
+
+// Keep the panel list and its individual requests scoped to the same owner.
+export function overviewAccess(user: AdminOrganizationUser & { permissions: string[] }, owner: AdminOrganizationId) {
+  const granted = adminOrganizationsFor(user).includes(owner);
+  const roster = granted && ['super_admin','manager'].includes(user.role) &&
+    hasAdminPermission(user.permissions, owner === 'lefteria_fc' ? 'teams:read' : 'academy:read');
+  const news = granted && hasAdminPermission(user.permissions, 'news:read');
+  const leads = granted && owner === 'lefteria_fc_academy' &&
+    ['super_admin','manager'].includes(user.role) && hasAdminPermission(user.permissions, 'marketing:read');
+  return { roster, news, leads, visible: roster || news || leads };
+}
+
 /**
  * Verified, read-only club overview summaries from existing OS admin APIs.
  * No invented fixtures, attendance or notification counts.

@@ -5,7 +5,8 @@
   import AdminDashboardCalendar from './AdminDashboardCalendar.svelte';
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
-  import {hasAdminPermission,isAdminRole} from './permissions.ts';
+  import {overviewAccess} from './admin-overview-data.ts';
+  import {isAdminRole} from './permissions.ts';
   import AdminAssistant from './AdminAssistant.svelte';
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
@@ -38,13 +39,7 @@
   });
   const role=$derived(isAdminRole(user.role)?user.role:null);
   const football=$derived(workspaceDirectoryFor(user).find(area=>area.id==='football')?.links);
-  const organizations=$derived(adminOrganizationsFor(user).filter(owner=>
-    (['super_admin','manager'].includes(user.role) &&
-      hasAdminPermission(user.permissions,owner==='lefteria_fc'?'teams:read':'academy:read')) ||
-    hasAdminPermission(user.permissions,'news:read') ||
-    (owner==='lefteria_fc_academy'&&['manager','super_admin'].includes(user.role)&&
-      hasAdminPermission(user.permissions,'marketing:read'))
-  ));
+  const organizations=$derived(adminOrganizationsFor(user).filter(owner=>overviewAccess(user,owner).visible));
 </script>
 
 <AdminFrame {user} {busy} {onLogout}>

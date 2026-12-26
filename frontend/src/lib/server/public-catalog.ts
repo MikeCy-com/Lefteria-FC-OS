@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { archiveResults } from '../public/archive-results';
 import { loadPublicSite, publicApi } from './public-content';
 import type { components } from '../api/schema';
 import type { PublicOrganization, PublicPageData } from '../public/types';
@@ -9,7 +10,7 @@ type Event = components['schemas']['PublicSectionEvent'];
 type Partner = components['schemas']['PublicSectionPartner'];
 type Sponsor = components['schemas']['PublicSectionSponsor'];
 type Archive = components['schemas']['PublicSectionArchive'];
-export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; sponsorWebsite?: string | null; executiveName?: string | null; executiveRole?: string | null; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
+export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; sponsorWebsite?: string | null; executiveName?: string | null; executiveRole?: string | null; archive?: { fixtures: number; players: number }; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
 export type CatalogData = PublicPageData & {
   kind: CatalogKind; scope: CatalogScope; fixedScope: CatalogScope; cards: CatalogCard[]; when: 'upcoming' | 'past' | 'all'; eventType: string; eventTypes: string[];
 };
@@ -47,7 +48,7 @@ function rows(context: Sections[], kind: CatalogKind) {
     kind === 'events' ? section.events : kind === 'partners' ? section.partners : section.sponsors, section.organization_id));
   return [...new Map(source.map(row => [row.id, row])).values()];
 }
-function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): CatalogCard {
+function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive, clubName: string | null): CatalogCard {
   if (kind === 'events') {
     const value = row as Event;
     return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.title, summary: value.description, image: value.cover_image_url, label: value.event_type, meta: value.start_at, href: catalogHref(kind, value, value.title), event: { location: value.location, price_eur: value.price_eur, status: value.status, capacity: value.capacity, is_featured: value.is_featured } };
@@ -61,7 +62,8 @@ function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): Cata
     return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.description, image: value.logo_url, label: value.level, sponsorWebsite: value.website, meta: null, href: catalogHref(kind, value, value.name) };
   }
   const value = row as Archive;
-  return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.season_name, summary: null, image: null, label: value.team_type, meta: value.archived_at, href: catalogHref(kind, value, value.season_name) };
+  return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.season_name, summary: null, image: null, label: value.team_type, meta: value.archived_at,
+    archive: { fixtures: archiveResults(value, clubName).matches, players: value.player_stats.length }, href: catalogHref(kind, value, value.season_name) };
 }
 export async function loadPublicCatalog(url: URL, kind: CatalogKind, fixedScope?: CatalogScope): Promise<CatalogData> {
   const loaded = await context(url, fixedScope);
@@ -86,7 +88,8 @@ export async function loadPublicCatalog(url: URL, kind: CatalogKind, fixedScope?
     for (const row of rows([loaded.sections[1]], kind)) if (first.has(row.id)) shared.add(row.id);
   }
   return { ...loaded.site, kind, scope: loaded.scope, fixedScope: fixedScope ?? null, cards: records.map(row => {
-    const item = card(kind, row);
+    const branding = loaded.site.branding;
+    const item = card(kind, row, branding?.organization_id === row.organization_id ? branding.name : null);
     const detailUrl = new URL(item.href, url.origin);
     // Keep list context distinct from the record's organization scope.
     // Carry the record's organization into detail navigation. list_scope

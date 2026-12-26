@@ -179,7 +179,7 @@ internal sealed partial class IdentityHttpChecks
                     """).SingleAsync());
                 awardSessions[subject]=(session.RootElement.GetProperty("sid").GetGuid(),
                     session.RootElement.GetProperty("generation").GetInt64(),
-                    session.RootElement.GetProperty("expires").GetDateTimeOffset());
+                    session.RootElement.GetProperty("expires").GetDateTimeOffset().ToUniversalTime());
             }
             var (sid,generation,expires)=awardSessions[subject];
             try
@@ -561,7 +561,7 @@ internal sealed partial class IdentityHttpChecks
                       JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id AND c.unit_version_id=a.unit_version_id
                       WHERE a.id={originalAssignment} AND b.id={assignmentId} AND a.attempt=0 AND b.attempt=1
                         AND b.replacement_recorded_at>=b.released_at
-                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()})
+                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset().ToUniversalTime()})
                     AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments g WHERE g.assignment_id={originalAssignment}) AS "Value"
                     """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
                 await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
@@ -710,8 +710,8 @@ internal sealed partial class IdentityHttpChecks
                       JOIN hub.training_unit_lesson_completions c ON c.assignment_id=u.id AND c.unit_version_id=u.unit_version_id
                       JOIN hub.training_enrollments e ON e.learner_id=u.learner_id
                       WHERE u.id={assignmentId} AND u.unit_version_id={unitVersionId} AND u.released_at={historicalRelease}
-                        AND e.age_band='U10' AND g.score=1 AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset()}
-                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()}) AS "Value"
+                        AND e.age_band='U10' AND g.score=1 AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset().ToUniversalTime()}
+                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset().ToUniversalTime()}) AS "Value"
                     """).SingleAsync(),"Transition changed prior assessment, lesson completion, assignment clock, or enrollment.");
                 return originalAssignment;
             }
@@ -981,7 +981,7 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS(SELECT 1 FROM hub.training_unit_assessments g
                       WHERE g.assignment_id={assignmentId} AND g.unit_version_id={unitVersionId} AND g.score=1
-                        AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset()})
+                        AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset().ToUniversalTime()})
                     AND (SELECT count(*) FROM hub.training_learner_units WHERE learner_id={learner} AND unit_number=1)=2 AS "Value"
                     """).SingleAsync(),"Withdrawing assessed material changed the earned grade or created another attempt.");
                 var retry=await Deliver(new{operation="release",locale="el"});
@@ -1523,7 +1523,7 @@ internal sealed partial class IdentityHttpChecks
             {
                 fanSession=session.RootElement.GetProperty("sid").GetGuid();
                 fanGeneration=session.RootElement.GetProperty("generation").GetInt64();
-                fanExpires=session.RootElement.GetProperty("expires").GetDateTimeOffset();
+                fanExpires=session.RootElement.GetProperty("expires").GetDateTimeOffset().ToUniversalTime();
             }
             await Read(403);await Start(403); // uncaptured payment
             await EducationalAwards(playerIdentity,"player",false);

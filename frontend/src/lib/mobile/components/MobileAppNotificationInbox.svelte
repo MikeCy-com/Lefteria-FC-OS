@@ -12,6 +12,9 @@
     onUnreadChange?:(scope:string|null,count:number)=>void;
   }=$props();
   let items=$state<AppNotification[]>([]);
+  let unreadOnly=$state(false);
+  const unreadOnPage=$derived(items.filter(item=>!item.seen));
+  const visibleNotices=$derived(unreadOnly ? unreadOnPage : items);
   let nextOffset=$state<number|null>(null);
   let enabled=$state(true);
   let busy=$state(true);
@@ -122,9 +125,7 @@
     <button type="button" class="outline" disabled={busy}
       onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
-  <MobileWebPushControls {controller}/>
-  <p class="hint">Ανακοινώσεις για τα τμήματα στα οποία έχεις ενεργή πρόσβαση.
-    Η προβολή αυτής της λίστας δεν σημειώνει τις ανακοινώσεις ως διαβασμένες.</p>
+  <p class="hint">Η προβολή αυτής της λίστας δεν σημειώνει τις ανακοινώσεις των τμημάτων σου ως διαβασμένες.</p>
   {#if busy&&items.length===0}<p role="status">Φόρτωση ειδοποιήσεων…</p>{/if}
   {#if !enabled}
     <p class="notice" role="status">Οι ενημερώσεις συλλόγου είναι απενεργοποιημένες στις
@@ -134,11 +135,17 @@
     <p class="notice" role="status">Δεν υπάρχουν ανακοινώσεις σε αυτή τη σελίδα.</p>
   {/if}
   {#if items.length}
+    <div class="page-filter" role="group" aria-label="Ανακοινώσεις σε αυτή τη σελίδα">
+      <span>Σε αυτή τη σελίδα</span>
+      <button type="button" aria-pressed={!unreadOnly} onclick={()=>unreadOnly=false}>Όλες ({items.length})</button>
+      <button type="button" aria-pressed={unreadOnly} onclick={()=>unreadOnly=true}
+        data-testid="notifications-page-unread">Αδιάβαστες ({unreadOnPage.length})</button>
+    </div>
     <ol class="items">
-      {#each items as notice (notice.announcement_id)}
+      {#each visibleNotices as notice (notice.announcement_id)}
         <li class:unread={!notice.seen}>
           <button type="button" class="notification"
-            onclick={()=>void onOpen(notice)} aria-label={'Άνοιγμα ανακοίνωσης: '+notice.title}>
+            onclick={()=>void onOpen(notice)}>
             <span class="top">
               <span class="group">{notice.group_name}</span>
               {#if !notice.seen}<span class="unread-label">Μη αναγνωσμένη</span>
@@ -153,6 +160,8 @@
             <span class="open-link">Προβολή ανακοίνωσης</span>
           </button>
         </li>
+      {:else}
+        <li class="notice"><span role="status">Δεν υπάρχουν αδιάβαστες ανακοινώσεις σε αυτή τη σελίδα.</span></li>
       {/each}
     </ol>
   {/if}
@@ -170,27 +179,37 @@
       <button type="button" class="outline retry" onclick={()=>void refresh()}>Δοκίμασε ξανά</button>
     </div>
   {/if}
+  <MobileWebPushControls {controller}/>
 </section>
 <style>
   .notice-audience{font-size:11px;color:var(--lf-accent);line-height:1.5}
   .notification-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .header{display:flex;justify-content:space-between;align-items:start;gap:8px 12px;flex-wrap:wrap}
-  h2{font-size:25px;line-height:1.15;margin:0;font-family:var(--lf-heading)}
-  .hint,.notice{font-size:12px;color:var(--lf-muted);line-height:1.55;margin:12px 0 17px}
+  .header h2{font-size:var(--lf-workspace-section);line-height:1.2;margin:0;font-family:var(--lf-heading)}
+  .header{align-items:center}
+  .hint,.notice{font-size:14px;color:var(--lf-muted);line-height:1.55;margin:12px 0}
+  .page-filter{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .page-filter span{flex-basis:100%;font-size:13px;color:var(--lf-muted)}
+  .page-filter button{flex:1 0 auto;padding:6px 10px;min-height:44px;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);font:600 15px var(--lf-heading);cursor:pointer}
+  .page-filter button[aria-pressed=true]{color:var(--lf-on-accent);background:var(--lf-accent);border-color:var(--lf-accent)}
   .outline{min-height:44px;border:1px solid var(--lf-brand-edge);
     background:transparent;color:var(--lf-gold-light);padding:8px 12px;border-radius:9px}
   .items{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-  .items li{border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-surface)}
+  .items li{min-width:0;overflow-wrap:anywhere;border-inline-start:3px solid var(--lf-line);background:var(--lf-bg)}
   .items li.unread{border-color:var(--lf-gold);background:var(--lf-elevated)}
+  .items li.notice{padding:12px;margin:0}
   .notification{display:grid;text-align:left;gap:8px;width:100%;padding:14px;
     background:none;color:var(--lf-text);border:0;cursor:pointer;min-height:95px}
   .top{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
-  .group{color:var(--lf-gold-light);font-size:11px;font-weight:700}
-  .unread-label,.seen-label{font-size:10px;color:var(--lf-gold)}
+  .group{color:var(--lf-text);font-size:14px;font-weight:700}
+  .unread-label,.seen-label{font-size:13px;color:var(--lf-gold)}
   .seen-label{color:var(--lf-muted)}
   strong{font-family:var(--lf-heading);font-size:19px}
-  time{font-size:11px;color:var(--lf-muted)}
-  .open-link{font-size:12px;color:var(--lf-gold-light);text-decoration:underline}
+  time{font-size:13px;color:var(--lf-muted)}
+  .open-link{font-size:14px;color:var(--lf-gold-light);text-decoration:underline;text-underline-offset:3px}
+  .notification:hover .open-link{color:var(--lf-text)}
+  .notification-layout :global(.push-controls){margin-bottom:0;border-radius:var(--lf-radius);font-size:14px}
+  .notification-layout :global(.push-controls p){font-size:14px}
   .pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
   .pagination span{font-size:12px;color:var(--lf-muted)}
   .retry{display:block;margin-top:10px}

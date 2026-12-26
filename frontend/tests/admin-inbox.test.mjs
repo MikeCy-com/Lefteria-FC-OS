@@ -7,7 +7,7 @@ import {compile} from 'svelte/compiler';
 import {render} from 'svelte/server';
 import {get} from 'svelte/store';
 import {createAdminInbox} from '../src/lib/admin/admin-inbox.svelte.ts';
-import {inboxScopes,inboxReview,readInbox,validContactPage,validSites,validHistory} from '../src/lib/admin/admin-inbox.ts';
+import {inboxScopes,inboxReview,inboxSummaries,readInbox,validContactPage,validSites,validHistory} from '../src/lib/admin/admin-inbox.ts';
 import {adminSectionsFor} from '../src/lib/admin/module-catalog.ts';
 import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 
@@ -74,6 +74,7 @@ test('only active contacts and unsettled POS sales enter the inbox and each link
   });
   assert.equal(new Set(paths).size,3);
   const [contactsGroup,orders]=groups;
+  assert.doesNotMatch(JSON.stringify(contactsGroup),/Fixture|contact@example|Example/);
   assert.equal(contactsGroup.entries.length,1);
   assert.equal(contactsGroup.entries[0].href,'/admin/marketing/contact-inbox?organization_id='+club+'&offset=25#message-'+id(25));
   assert.deepEqual(orders.entries.map(e=>e.id),[id(0),id(1)]);
@@ -111,16 +112,28 @@ test('counts distinguish a capped recent page from a verified zero',async()=>{
   assert.ok(groups.every(g=>g.limited&&!g.unavailable&&g.entries.length===0));
 });
 
+test('a concurrent assistant read waits for the dashboard snapshot without extra requests',async()=>{
+  const wait=Promise.withResolvers();
+  let calls=0;
+  const store=createAdminInbox(()=>session('super_admin',[]),{},async()=>{calls++;return wait.promise;});
+  const dashboard=store.load();
+  const assistant=store.load().then(()=>get(store).status);
+  await Promise.resolve();
+  wait.resolve(Response.json(inbox([contact(1)])));
+  assert.equal(await assistant,'ready');
+  await dashboard;
+  assert.equal(calls,1);
+});
+
 test('shared bell and panel coalesce requests and clear stale results on change of identity',async()=>{
   const wait=Promise.withResolvers();
   let actor=session('super_admin',[]),calls=0;
   const store=createAdminInbox(()=>actor,{},async()=>{calls++;return wait.promise;});
-  const first=store.load();
-  await store.load();
+  const first=store.load(),second=store.load();
   assert.equal(calls,1);
   actor=session('editor');store.sync();
   wait.resolve(Response.json(inbox([contact(1)])));
-  await first;
+  await Promise.all([first,second]);
   assert.equal(get(store).status,'idle');assert.deepEqual(get(store).groups,[]);
   await store.load();assert.equal(calls,1);
 });
@@ -178,17 +191,32 @@ test('inbox components compile, bell keeps senders private and authorized review
   }
 });
 
-test('dashboard renders one private, scoped link per verified group and retry controls for unavailable sources',async()=>{
+test('one website summary counts only verified active messages, suppresses ambiguous counts and separates POS',async()=>{
+  const user=session('super_admin',[],[club,academy]);
+  const readBoth=async(academyResponse)=>read(user,async url=>url.endsWith('organization_id='+club+'&offset=0&limit=50')
+    ?Response.json(inbox([contact(1),contact(2,true)])):academyResponse);
+  const other=i=>Response.json({...inbox([{...contact(i),organization_id:academy}]),organization_id:academy});
+  const [unified]=inboxSummaries(await readBoth(other(3)));
+  assert.equal(unified.href,'/admin/marketing/contact-inbox');
+  assert.equal(unified.count,2);assert.equal(unified.partial,false);
+  const [partial]=inboxSummaries(await readBoth(new Response(null,{status:503})));
+  assert.equal(partial.count,1);assert.equal(partial.partial,true);assert.equal(partial.unavailable,false);
+  const [duplicate]=inboxSummaries(await readBoth(other(1)));
+  assert.equal(duplicate.unavailable,true);assert.equal(duplicate.count,0);
+});
+
+test('dashboard and bell share a single website link, separate scoped POS reviews and private retries',async()=>{
   const panel=new URL('../src/lib/admin/AdminInboxPanel.svelte',import.meta.url);
+  const bell=new URL('../src/lib/admin/AdminInboxBell.svelte',import.meta.url);
   const hooks=registerHooks({
     resolve(specifier,context,next){
-      if(context.parentURL===panel.href&&specifier==='./admin-inbox.svelte.ts')
+      if([panel.href,bell.href].includes(context.parentURL)&&specifier==='./admin-inbox.svelte.ts')
         return {url:new URL('./test-inbox-context.mjs',panel).href,shortCircuit:true};
       return next(specifier,context);
     },
     load(url,context,next){
-      if(url===panel.href)return {format:'module',shortCircuit:true,
-        source:compile(readFileSync(panel,'utf8'),{filename:fileURLToPath(panel),generate:'server'}).js.code};
+      if([panel.href,bell.href].includes(url))return {format:'module',shortCircuit:true,
+        source:compile(readFileSync(new URL(url),'utf8'),{filename:fileURLToPath(url),generate:'server'}).js.code};
       if(url.endsWith('/test-inbox-context.mjs'))return {format:'module',shortCircuit:true,
         source:"import {getContext} from 'svelte'; export const useAdminInbox=()=>getContext('inbox');"};
       return next(url,context);
@@ -196,15 +224,19 @@ test('dashboard renders one private, scoped link per verified group and retry co
   });
   try{
     const {default:Panel}=await import(panel.href);
-    const show=store=>render(Panel,{context:new Map([['inbox',store]])}).body.replaceAll('&amp;','&');
+    const {default:Bell}=await import(bell.href);
+    const show=(store,component=Panel)=>render(component,{context:new Map([['inbox',store]])}).body.replaceAll('&amp;','&');
     let responseMode='active';
     const actor=session('super_admin',['*:*'],[club,academy]);
     const store=createAdminInbox(()=>actor,{async bootstrap(){return true;}},async url=>{
       const owner=new URL(url,'https://fixture.test').searchParams.get('organization_id');
       if(responseMode==='failed')return new Response(null,{status:owner===academy?503:403});
       if(url.includes('/website/')){
+        if(responseMode==='partial'&&owner===academy)return new Response(null,{status:503});
         if(responseMode==='limited'&&owner===club)
           return Response.json({...inbox(Array.from({length:50},(_,i)=>contact(i,i!==0))),total:51});
+        if(responseMode==='active'&&owner===academy)
+          return Response.json({...inbox([{...contact(7),organization_id:academy}]),organization_id:academy});
         const page=owner===club?inbox([contact(2),contact(1)]):{...inbox([]),organization_id:academy};
         return Response.json(page);
       }
@@ -216,14 +248,17 @@ test('dashboard renders one private, scoped link per verified group and retry co
     assert.match(show(store),/Έλεγχος εκκρεμοτήτων/);
     await store.load();
     const html=show(store);
-    assert.equal(html.match(/<a /g)?.length,4);
-    assert.ok(html.includes('href="/admin/marketing/contact-inbox?organization_id='+club+'&offset=0#message-'+id(2)+'"'));
+    for(const markup of [html,show(store,Bell)]){
+      assert.equal(markup.match(/<a /g)?.length,3);
+      assert.equal(markup.match(/href="\/admin\/marketing\/contact-inbox"/g)?.length,1);
+      assert.doesNotMatch(markup,/Fixture|contact@example|Example|Register|#message-/);
+    }
+    assert.match(show(store,Bell),/Ειδοποιήσεις · 4 εκκρεμότητες/);
+    assert.match(html,/data-testid="admin-inbox-contact"/);
     assert.ok(html.includes('href="/admin/pos?organization_id='+club+'&pos_location_id=site-one&sale_id='+id(3)+'#pos-sites"'));
-    assert.ok(html.includes('href="/admin/marketing/contact-inbox?organization_id='+academy+'"'));
     assert.ok(html.includes('href="/admin/pos?organization_id='+academy+'#pos-sites"'));
     assert.match(html,/Χωρίς σημείο POS/);
-    assert.match(html,/<strong[^>]*>2<\/strong>/);
-    assert.match(html,/<strong[^>]*>0<\/strong>/);
+    assert.match(html,/<strong[^>]*>3<\/strong>/);
     assert.doesNotMatch(html,/Fixture|contact@example|Example|Register|<details|<button/);
     responseMode='limited';await store.load(true);
     const limited=show(store);
@@ -231,10 +266,14 @@ test('dashboard renders one private, scoped link per verified group and retry co
     assert.match(limited,/Στα τελευταία 50 μηνύματα/);
     assert.match(limited,/Στις τελευταίες 50 πωλήσεις ανά σημείο/);
     assert.doesNotMatch(limited,/sale_id=/);
+    responseMode='partial';await store.load(true);
+    assert.match(show(store),/<strong[^>]*>2\+<\/strong>/);
+    assert.match(show(store,Bell),/τουλάχιστον 3/);
+    assert.match(show(store),/Μερικά στοιχεία/);
     responseMode='failed';await store.load(true);
     const unavailable=show(store);
     assert.doesNotMatch(unavailable,/href=|<strong|<a /);
-    assert.equal(unavailable.match(/<button /g)?.length,4);
+    assert.equal(unavailable.match(/<button /g)?.length,3);
     assert.match(unavailable,/Χωρίς πρόσβαση/);
     assert.match(unavailable,/Μη διαθέσιμο/);
     assert.match(unavailable,/Δοκιμή ξανά/);

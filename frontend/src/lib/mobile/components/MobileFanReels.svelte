@@ -188,9 +188,10 @@
 <section class="reels" data-testid="fan-reels">
   <header><a href="/app?tab=home">‹ Κερκίδα</a><h1>Βίντεο συλλόγου</h1></header>
   {#if rows.length}
+    <div class="progress" aria-hidden="true"><span style:width={((active+1)/rows.length*100)+'%'}></span></div>
     <div class="slides" bind:this={slides} onscroll={syncPosition} role="region" aria-label="Βίντεο συλλόγου">
       {#each rows as row,i (row.id)}
-        <article aria-label={row.title}>
+        <article aria-current={i===active?'true':undefined} aria-label={row.title}>
           {#if row.provider==='direct'}
             <MobileReelVideo src={row.media_url} title={row.title} active={i===active&&!comments}/>
           {:else}
@@ -200,13 +201,16 @@
                 <iframe title={row.title+' · '+labels[row.provider]} src={playerUrl} allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                   referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"></iframe>
               {:else if playerUrl}
+                <div class="mark" aria-hidden="true"><img src="/club/logo512.png" alt=""/></div>
                 <button class="play" disabled={i!==active} onclick={()=>playingProvider=row.id}>Αναπαραγωγή εδώ · {labels[row.provider]}</button>
+                <small>Η αναπαραγωγή συνδέεται με το {labels[row.provider]}.</small>
               {:else}
                 <p role="status" data-testid="fan-reel-embed-unavailable">Η αναπαραγωγή αυτού του βίντεο δεν υποστηρίζεται μέσα στην εφαρμογή.</p>
               {/if}
             </div>
           {/if}
           <div class="caption"><small>{row.organization_id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</small>
+            <time datetime={row.published_at}>{new Date(row.published_at).toLocaleDateString('el-GR',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Nicosia'})}</time>
             <h2>{row.title}</h2>{#if row.caption}<p>{row.caption}</p>{/if}
             <div class="actions"><button aria-pressed={row.liked} disabled={liking!==null} onclick={()=>like(row)}>Μου αρέσει · {row.likes_count}</button>
               <button onclick={()=>{playingProvider=null;comments=row.id;}}>Σχόλια · {row.comments_count}</button></div>
@@ -215,6 +219,7 @@
       {/each}
     </div>
     <nav aria-label="Πλοήγηση βίντεο"><button disabled={active<=0} onclick={()=>move(active-1)}>Προηγούμενο</button>
+      <span class="position" aria-live="polite" aria-atomic="true">{active+1} / {rows.length}{next!==null?'+':''}</span>
       <button disabled={loading||(active>=rows.length-1&&next===null)} onclick={()=>move(active+1)}>Επόμενο</button></nav>
   {:else if unavailable}
     <p role="status">Το βίντεο δεν είναι πλέον διαθέσιμο.</p>
@@ -233,21 +238,42 @@
   {/key}
 {/if}
 <style>
-  .reels{width:min(100%,44rem);margin:0 auto;color:var(--lf-text)}
-  header,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  h1,h2{font-family:var(--lf-heading);margin:0} h2{font-size:clamp(24px,4vw,38px)}
-  header{margin-bottom:8px}
-  .slides{height:clamp(18rem,calc(100dvh - 225px),44rem);overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:thin;background:#111}
-  article{height:100%;scroll-snap-align:start;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
-  .provider{height:100%;width:100%;min-height:0;object-fit:contain}.provider{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;min-width:0;background:#161616}
-  iframe{width:100%;min-height:0;flex:1;border:0;background:#101010}
-  .play{color:var(--lf-text);font-weight:700}
-  .caption{padding:12px 16px;max-height:18rem;overflow:auto;overflow-wrap:anywhere;background:#151515}
-  .caption p{margin:5px 0;white-space:pre-line}
-  small {color:var(--lf-accent)} .actions{justify-content:start;margin-top:8px;flex-wrap:wrap}
-  a,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1px solid var(--lf-line);border-radius:6px;color:var(--lf-text);background:var(--lf-surface);text-decoration:none}
-  [aria-pressed=true]{color:var(--lf-accent)}
-  .provider p{max-width:28rem;padding:16px;color:var(--lf-muted);font-size:13px;text-align:center}
-  nav{margin-top:8px}
+  .reels { width:min(100%,65rem); margin:0 auto; color:var(--lf-text); }
+  header,nav,.actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  h1,h2 { font:700 clamp(22px,4vw,32px)/1.12 var(--lf-heading); margin:0; }
+  header { margin-bottom:10px; }
+  .progress { height:3px; background:var(--lf-line); }
+  .progress span { display:block; height:100%; background:var(--lf-accent); }
+  .slides { height:clamp(23rem,calc(100dvh - 298px),42rem); overflow-y:auto; scroll-snap-type:y mandatory; overscroll-behavior:contain; scrollbar-width:thin; background:#101010; }
+  article { height:100%; scroll-snap-align:start; display:grid; grid-template-rows:minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr); overflow:hidden; }
+  .provider { display:flex; flex-direction:column; justify-content:safe center; align-items:center; gap:8px; min-height:0; min-width:0; overflow:auto; background:linear-gradient(180deg,#05050599,#060606f2),url('/club/harbour.svg') center/cover; }
+  .provider small { color:#eee; text-align:center; font:400 14px/1.3 var(--lf-body); padding:0 10px; }
+  .mark { flex-shrink:1; min-height:0; height:clamp(48px,12dvh,106px); }
+  .mark img { display:block; height:100%; width:auto; }
+  iframe { width:100%; min-height:0; flex:1; border:0; background:#101010; }
+  .caption { padding:16px; max-height:clamp(11rem,28dvh,17rem); overflow:auto; overflow-wrap:anywhere; background:linear-gradient(110deg,#161616 78%,#1b1b1b 78% 80%,#161616 80% 82%,#1b1b1b 82% 84%,#161616 84%); }
+  .caption p { margin:6px 0; white-space:pre-line; font:400 16px/1.4 var(--lf-body); }
+  .caption small,.position { color:var(--lf-accent); font:700 16px var(--lf-heading); }
+  time { margin-inline-start:10px; color:var(--lf-muted); font:400 14px var(--lf-body); }
+  h2 { margin-top:5px; }
+  .actions { margin-top:14px; flex-wrap:wrap; }
+  .actions button { flex:auto; }
+  a,button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 10px; border:1px solid var(--lf-line); color:var(--lf-text); background:var(--lf-bg); font:700 16px/1.2 var(--lf-heading); text-decoration:none; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  [aria-pressed=true],.play { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .play { gap:10px; padding-inline:16px; }
+  .play::before { content:''; border:6px solid transparent; border-left:10px solid; }
+  nav { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; margin-top:10px; }
+  nav button { background:var(--lf-surface); }
+  :is(a,button:not(:disabled)):hover { border-color:var(--lf-accent); }
+  :focus-visible { outline:2px solid var(--lf-accent); outline-offset:-3px; }
+  .play:focus-visible,[aria-pressed=true]:focus-visible { outline-color:var(--lf-on-accent); }
+  @media(min-width:1024px){
+    .slides { height:clamp(20rem,calc(100dvh - 246px),40rem); }
+    article { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+    .caption { align-self:stretch; max-height:none; padding:clamp(20px,3vw,36px); display:flex; flex-wrap:wrap; align-content:safe center; align-items:center; }
+    .caption :is(h2,p,.actions) { width:100%; }
+    .actions { border-top:1px solid var(--lf-line); padding-top:18px; }
+  }
   @media(prefers-reduced-motion:reduce){.slides{scroll-snap-type:y proximity}}
 </style>

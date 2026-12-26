@@ -9,7 +9,7 @@ import {canReadClub,readProfile} from './club-controller.ts';
 import {verifiedAdminAudiences,verifiedAdminNewLeads,verifiedAdminPublishedNews} from './admin-overview-data.ts';
 import {workspaceDirectoryFor,type WorkspaceLink} from './workspace-directory.ts';
 import {normalizeWorkspaceSearch,searchWorkspaceDirectory} from './workspace-navigation.ts';
-import {inboxDestination,inboxOwner,inboxScopes,type InboxGroup} from './admin-inbox.ts';
+import {inboxDestination,inboxOwner,inboxScopes,inboxSummaries,type InboxGroup} from './admin-inbox.ts';
 import {assistantScheduleIntents,scheduleHints,type AssistantScheduleIntent} from './assistant-schedule.ts';
 import {assistantTokens} from './assistant-vocabulary.ts';
 
@@ -184,14 +184,19 @@ export async function answerAssistant(user:User,input:string,previous:AssistantC
     const groups=await inbox();
     if(!groups)return {text:unavailable};
     const links:WorkspaceLink[]=[];
-    const lines=scopes.map(scope=>{
-      const row=groups.find(g=>g.owner===scope.owner&&g.source===scope.source);
-      const name=(scope.source==='orders'?'Παραγγελίες POS':'Μηνύματα ιστοσελίδας')+' · '+inboxOwner(scope.owner);
-      if(!row||row.unavailable)return name+' — μη διαθέσιμα στοιχεία';
+    const visible=scopes.map(scope=>groups.find(g=>g.owner===scope.owner&&g.source===scope.source)??
+      {...scope,unavailable:true,limited:false,entries:[]});
+    const lines=inboxSummaries(visible).map(row=>{
+      const owner=row.owner??context.owner;
+      const name=(row.source==='orders'?'Παραγγελίες POS':'Μηνύματα ιστοσελίδας')+(owner?' · '+inboxOwner(owner):'');
+      if(row.unavailable)return name+' — μη διαθέσιμα στοιχεία';
       if(row.unassigned)return name+' — δεν έχει ανατεθεί σημείο πώλησης';
-      links.push({id:scope.source+scope.owner,name,href:row.entries[0]?.href??inboxDestination(scope)});
-      if(row.limited&&!row.entries.length)return name+' — καμία εκκρεμότητα στις πρόσφατες εγγραφές';
-      return name+' — '+(row.limited?'τουλάχιστον ':'')+row.entries.length;
+      const href=row.source==='contact'&&owner?inboxDestination({owner,source:'contact'}):row.href;
+      links.push({id:row.id,name,href});
+      if(row.partial&&!row.count)return name+' — δεν επαληθεύτηκαν όλοι οι παραλήπτες';
+      if(row.limited&&!row.count)return name+' — καμία εκκρεμότητα στις πρόσφατες εγγραφές';
+      return name+' — '+(row.limited||row.partial?'τουλάχιστον ':'')+row.count+
+        (row.partial?' (μερικά στοιχεία δεν είναι διαθέσιμα)':'');
     });
     return {text:lines.join('\n'),links,context};
   }
