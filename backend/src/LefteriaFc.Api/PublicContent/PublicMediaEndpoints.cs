@@ -1,3 +1,5 @@
+using LefteriaFc.Api.WebAdmin;
+using Microsoft.AspNetCore.Authentication;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Infrastructure.Persistence;
@@ -45,12 +47,12 @@ public static class PublicMediaEndpoints
         Guid assetId, string variant, HttpContext context, LefteriaDbContext database,
         WebAdminConnections adminConnections, IWebAdminSecrets secrets, CancellationToken ct)
     {
-        if (variant is not ("original" or "large" or "medium" or "small"))
-            return Results.NotFound();
-        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.CacheControl = "private, no-store";
         context.Response.Headers.Pragma = "no-cache";
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers.ContentSecurityPolicy = "sandbox";
+        if (variant is not ("original" or "large" or "medium" or "small"))
+            return Results.NotFound();
 
         MediaReadRow? asset = null;
         try
@@ -71,6 +73,10 @@ public static class PublicMediaEndpoints
         {
             var token = context.Request.Cookies[WebAdminServices.CookieName] ?? "";
             if (!secrets.IsToken(token)) return Results.NotFound();
+            // The public route is anonymous by design. Draft access must still
+            // pass the normal web-admin session and credential freshness check.
+            var authenticated = await context.AuthenticateAsync(WebAdminServices.Scheme);
+            if (!authenticated.Succeeded) return Results.NotFound();
             try
             {
                 await using var connection = await adminConnections.OpenAsync(ct);
