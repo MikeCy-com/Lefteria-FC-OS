@@ -16,7 +16,8 @@ The owner selected the replacement direction below. These are target decisions, 
 | Existing FFmpeg | Keep FFmpeg | Proven media-processing tool. | Preserve codecs, metadata, validation, storage lifecycle and CPU limits; verify each actual pipeline. |
 | Web Push/VAPID | Keep | Avoid replacing current approach and re-permissioning devices. | Preserve private key/subscription contract; test browsers, PWA/TWA and deep links. |
 | Twilio | Keep behind SMS adapter | Business logic no longer depends on one vendor. | Preserve OTP templates, rate limits and delivery result handling; no new paid provider. |
-| Stripe, Meta, Google Drive, object storage | Retain behind adapters during parity work | Reduce cutover risk and protect checkout, publishing, backup and media behavior. | Verify provider configs/accounts; sandbox, replay/idempotency, export and fallback plans. |
+| Stripe, Meta, Google Drive | Retain behind adapters during parity work | Reduce cutover risk and protect checkout, publishing and backup behavior. | Verify provider configs/accounts; sandbox, replay/idempotency, export and fallback plans. |
+| Legacy Emergent Object Storage | Do not carry into rewrite image uploads; use Hostinger VPS PostgreSQL for actual image bytes and metadata | One owner-controlled storage and backup boundary without an external image-store dependency. | Measure database capacity, TOAST growth, upload/body/decode limits, backup size and restore time before setting final quotas; preserve legacy URL compatibility only. |
 | Python AI/ML dependencies | Provider-independent AI interface; selective Python | Swap providers/local models without coupling core business rules; keep concrete library advantage. | Actual production call sites, data sensitivity, evaluation, cost and licensing are not fully inventoried. No new recurring model provider without approval. |
 | Existing logging | Structured logging + OpenTelemetry | Correlate HTTP and job failures and measure performance. | Redact personal data/secrets; define retention and collector operation; no paid telemetry service by default. |
 
@@ -34,7 +35,7 @@ The owner selected the replacement direction below. These are target decisions, 
 - EF Core/Npgsql is the proposed default persistence path, not a required answer for all queries. Verify provider/EF version compatibility and migration workflow before adoption. [Npgsql EF Core documentation](https://www.npgsql.org/efcore/)
 - Compose fits a single self-hosted system. Kubernetes, service meshes and infrastructure-as-code are deferred until infrastructure complexity justifies them.
 - Actions build/validate; they must not deploy every push to production. Secrets are environment-scoped and unavailable to untrusted PR jobs.
-- Existing Emergent Object Storage and a private Python package index are operational dependencies. Inventory data export, SDK contract, license, cost and fallback before changing either.
+- The original source used Emergent Object Storage and a private Python package index. Emergent is legacy-source evidence only and is not a rewrite dependency; the owner selected PostgreSQL-native storage for rewrite image bytes and metadata. Do not add Emergent credentials, SDKs or integration-proxy configuration to the rewrite. Inventory the Python package index separately if a retained legacy/worker component still needs it.
 
 ## Verified implementation baseline
 
@@ -55,5 +56,5 @@ lives in the Vite plugin and tsconfig extends $app/tsconfig, following the
 - No microservices before a capability has an independent scaling/release/security need.
 - No broad AI agent rewrite until provider use, data sensitivity, evaluation and cost are documented.
 - No CMS/page-builder redesign until editorial ownership is inventoried.
-- No provider replacement for Stripe, Twilio, VAPID, Meta, Google Drive, object storage or FFmpeg in parity phase.
+- No provider replacement for Stripe, Twilio, VAPID, Meta, Google Drive or FFmpeg in parity phase. Image storage is the explicit exception: new rewrite images use Hostinger PostgreSQL rather than legacy Emergent storage.
 - No final hosting-cost estimate until VPS capacity, media storage, backups, bandwidth and provider costs are known.

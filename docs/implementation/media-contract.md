@@ -2,10 +2,7 @@
 
 Audited through the GitHub connector on 2026-10-25. Original repository main
 resolved to `5111f06af5d8b17f855ceed9637caca02db117e2`; all source links below
-pin that commit. This describes source behavior and requirements for the next
-rewrite slice. It does not establish the deployed production revision, select
-a new storage provider, or claim media is implemented in Lefteria-FC-OS.
-No provider, production database or uploaded binary was accessed.
+pin that commit. This records legacy source behavior and the migration contract for media parity. It does not establish the deployed production revision or claim media is implemented in Lefteria-FC-OS. Owner-selected rewrite direction: store new image bytes and metadata in the existing Hostinger VPS PostgreSQL database. The legacy Emergent provider described below is source-only and must not be reintroduced into the rewrite. No production database or uploaded binary was accessed.
 
 ## Accepted composer flow and source frontend update
 
@@ -176,17 +173,25 @@ provider keys instead of regenerating them from a display name or filename.
 [Social principal](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/social_policy.py#L490),
 [registry metadata/IDs](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/storage_registry.py#L28).
 
-## Storage provider and required configuration
+## Legacy source storage behavior and rewrite target
 
-The source uses Emergent Object Storage through the integration proxy. Its
+The original source uses Emergent Object Storage through the integration proxy. Its
 adapter exposes put/get/delete, prefixes `lefteria-fc/uploads/{relative_path}`,
 initializes a storage key from server credentials, and persists the provider's
-returned canonical path. Upload success requires remote storage **and** durable
-registry metadata. Provider outages fail explicitly; reads do not convert an
-outage to a false 404. Transient network/500/502/503/504 failures get one bounded
-retry, a 404 can refresh the key, and quota/configuration failures map to safe
-503 responses. No key/provider response body goes to the client.
-[Storage adapter](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/storage.py#L28).
+returned canonical path. This is historical source evidence only, not the rewrite
+storage design.
+
+For rewrite image uploads, the owner selected the existing Hostinger VPS
+PostgreSQL database for the actual image bytes **and** metadata. New image writes
+must commit payload, variants, hashes, ownership, idempotency and quota atomically
+in PostgreSQL. No Emergent provider, integration proxy, external object-store
+dependency or ephemeral local-disk fallback is permitted. Existing legacy public
+URLs/objects may remain readable during migration under compatibility rules, but
+new image writes use PostgreSQL. Video/object payload handling beyond the current
+image scope requires a separately measured Hostinger-capacity decision; it must
+not silently inherit the legacy Emergent dependency.
+
+[Legacy source storage adapter](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/storage.py#L28).
 
 The registry records relative path, canonical storage path, MIME, bytes, folder,
 private flag, original filename, API URL, timestamps and deletion tombstone.
@@ -196,15 +201,15 @@ authorize falling back to publicly serving a private or deleted object.
 [Registry](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/storage_registry.py#L10),
 [legacy/local decision](https://github.com/MikeCy-com/Lefteria-FC/blob/5111f06af5d8b17f855ceed9637caca02db117e2/backend/routes/upload_delivery.py#L73).
 
-| Configuration/dependency | Verified source behavior; rewrite prerequisite |
+| Configuration/dependency | Legacy source behavior; rewrite target/requirement |
 |---|---|
-| `INTEGRATION_PROXY_URL`, `EMERGENT_LLM_KEY` | Required by source storage initialization. Keep server-only behind the storage adapter. An operator must confirm the existing account/namespace and export/restore access before any real provider integration. No credentials belong in fixtures, source or browser config. |
+| `INTEGRATION_PROXY_URL`, `EMERGENT_LLM_KEY` | Legacy source-only configuration. Do not copy these settings, SDKs or credentials into rewrite appsettings, deployment environments or CI. Rewrite image bytes/metadata use the existing PostgreSQL connection; no external provider credential is needed. |
 | `MONGO_URL`, `DB_NAME` | Source registry metadata dependencies. Replace metadata persistence with PostgreSQL as part of the media migration; these are not proposed rewrite runtime settings. |
 | FFmpeg/FFprobe, writable temporary workspace | Needed by the video worker. Preserve restricted subprocess protocols, time/resource/output bounds and safe temporary cleanup. Optional `clamscan` availability must be reported truthfully. |
 | Feature flags | Source defaults media/video/soundtrack/mentions off; profiles/posts on. Read persisted server switches through `/api/social/features`, not environment guesses. Preserve maintenance and per-role capability controls. |
-| Size/rate/storage limits | Defaults: image 5 MiB, video 25 MiB/60 s, 4 images/post, 8 media uploads/day, 500 MiB/member, 10 posts/hour, 2000 caption characters, 5 mentions. Settings are authoritative; client prechecks mirror server limits. |
-| Storage quota and jobs | Reserve quota atomically including sources, outputs, thumbnails, pending reservations and incomplete deletion. Durable video jobs need lease/retry/cancel/terminal state, recoverable source cleanup, and audit. No process-local fire-and-forget replacement. |
-| Retention/backups | Defaults include export retention 7 days, moderation evidence 180 days, appeal window 168 hours; terminal video jobs expire after 30 days. Snapshot PostgreSQL metadata, canonical keys, legacy files and remote objects as one recoverable system before cutover. |
+| Size/rate/storage limits | The listed image/video/member defaults are historical source settings, not rewrite endpoint limits. Set final rewrite upload and quota hints only after measuring Hostinger PostgreSQL capacity, API body/decode limits, backup size and restore time. |
+| Storage quota and jobs | Rewrite image quota is transaction-bound to PostgreSQL bytes and metadata, with idempotent retry and generated hashes. Video processing still needs durable lease/retry/cancel/terminal state, recoverable cleanup and audit. No process-local fire-and-forget replacement. |
+| Retention/backups | The listed retention periods are historical source defaults, not automatic rewrite policy. Back up PostgreSQL image bytes and metadata together; inventory any legacy files/objects still required for URL compatibility and restore them separately before cutover. |
 
 Source jobs claim a 10-minute lease, resume expired leases, and use bounded
 exponential retry delays. Processing becomes terminal after eight attempts,
@@ -245,7 +250,7 @@ Before enabling the next rewrite slice, prove bounded malformed/MIME-spoofed/
 oversized input rejection; metadata stripping; owner/stranger/minor/unknown-age/
 blocked/muted and cross-organization denials; private draft/thumbnail/range
 delivery; moderator-only publication; idempotent retries; concurrent quota
-reservation; cancel-versus-worker races; explicit provider failures; durable
+reservation; cancel-versus-worker races; explicit PostgreSQL transaction/quota/read/write failures; durable
 cleanup retry; and preserved legacy IDs/URLs. Use in-memory/fake storage and a
 disposable database first. Live provider, account import, backup/restore and
 production cutover remain separately verified deployment work.
