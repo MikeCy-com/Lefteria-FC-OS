@@ -36,7 +36,7 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
             };
             if (actualType is null ||
                 !string.Equals(actualType, declaredContentType, StringComparison.OrdinalIgnoreCase) ||
-                !CompleteContainer(input.Span, codec.EncodedFormat) || codec.FrameCount != 1)
+                !CompleteContainer(input.Span, codec.EncodedFormat) || codec.FrameCount > 1)
                 throw Invalid();
 
             var info = codec.Info;
