@@ -9,14 +9,14 @@ DECLARE
   outsider uuid:=gen_random_uuid();
   request_id uuid:=gen_random_uuid();
   asset uuid;
-  jpeg bytea:=decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDvqKKK/PD6Q//Z','base64');
-  png bytea:=decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP8//8/AwMDAwMAFP0C/9g9uscAAAAASUVORK5CYII=','base64');
+  jpeg bytea:=decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJCIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDx7xV/yOGt/wDX/P8A+jGooorOj/Dj6IqfxM//2Q==','base64');
+  png bytea:=decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4ttviPwMDAwMAEyEC6bsqyK4AAAAASUVORK5CYII=','base64');
   prior_bytes bigint;
   total_bytes bigint:=octet_length(jpeg)+octet_length(png);
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,invite_pending,otp2fa_enabled)
-    VALUES(actor,'ci_media_'||replace(actor::text,'-',''),'Synthetic media manager','manager',true,false,false),
-      (outsider,'ci_media_'||replace(outsider::text,'-',''),'Synthetic other manager','manager',true,false,false);
+    VALUES(actor,'ci_media_'||left(replace(actor::text,'-',''),16),'Synthetic media manager','manager',true,false,false),
+      (outsider,'ci_media_'||left(replace(outsider::text,'-',''),16),'Synthetic other manager','manager',true,false,false);
   INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id) VALUES(actor,org),(outsider,other_org);
 
   SELECT coalesce((SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org),0) INTO prior_bytes;
@@ -25,9 +25,9 @@ BEGIN
   IF (SELECT count(*) FROM media.asset_objects o WHERE o.asset_id=asset)<>2
     OR NOT EXISTS(SELECT 1 FROM media.assets a WHERE a.id=asset AND a.lifecycle='ready' AND a.visibility='draft')
     OR NOT EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset AND o.variant='original'
-        AND o.payload=jpeg AND o.byte_count=633 AND o.sha256='2807631fbb41c4bc919f42acd980666c33344e3834d998558f7f094fcbf92114')
+        AND o.payload=jpeg AND o.byte_count=octet_length(jpeg) AND o.sha256=encode(pg_catalog.sha256(jpeg),'hex'))
     OR NOT EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset AND o.variant='small'
-        AND o.payload=png AND o.byte_count=74 AND o.sha256='e3e3154de257f2817d8849bd8c32c58753fc478bbefe81c2b95b92613b0f7525')
+        AND o.payload=png AND o.byte_count=74 AND o.sha256='42d0b260bfe65e39c5d324b947248c2fcaafc26193f0df6e841ca19953461c8b')
     OR (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org)<>prior_bytes+total_bytes
   THEN RAISE EXCEPTION 'Actual image bytes, metadata or quota did not persist atomically'; END IF;
 

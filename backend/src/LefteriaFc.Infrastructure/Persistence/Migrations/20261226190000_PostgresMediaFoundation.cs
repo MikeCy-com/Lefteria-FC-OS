@@ -104,13 +104,14 @@ public sealed class PostgresMediaFoundation : Migration
           _alt text,_filename text,_variants text[],_types text[],_widths integer[],_heights integer[],_payloads bytea[]
         ) RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $fn$
         DECLARE
-          n integer; i integer; total bigint:=0; asset_id uuid; existing media.assets%ROWTYPE;
+          n integer; i integer; total bigint:=0; v_asset_id uuid; existing media.assets%ROWTYPE;
         BEGIN
           IF _org IS NULL OR _org NOT IN ('lefteria_fc','lefteria_fc_academy')
             OR _kind IS NULL OR _kind NOT IN ('club','news','sponsor','partner','team','academy_group','pos_product','event','gallery','website_page','training_editorial')
             OR _owner IS NULL OR length(_owner) NOT BETWEEN 1 AND 128 OR _owner<>btrim(_owner)
             OR _actor IS NULL OR _request IS NULL
-            OR _visibility IS DISTINCT FROM CASE WHEN _kind='training_editorial' THEN 'quarantined' ELSE 'draft' END
+            OR (_kind='training_editorial' AND _visibility IS DISTINCT FROM 'quarantined')
+            OR (_kind<>'training_editorial' AND _visibility IS DISTINCT FROM 'draft')
             OR (_alt IS NOT NULL AND (length(_alt)>500 OR _alt ~ '[[:cntrl:]]'))
             OR (_filename IS NOT NULL AND (length(_filename)>255 OR _filename ~ '[[:cntrl:]]'))
           THEN RAISE EXCEPTION 'media_invalid_metadata' USING ERRCODE='22023'; END IF;
@@ -173,16 +174,16 @@ public sealed class PostgresMediaFoundation : Migration
             WHERE u.organization_id=_org AND total<=u.max_bytes-u.stored_bytes;
           IF NOT FOUND THEN RAISE EXCEPTION 'media_quota_exceeded' USING ERRCODE='54000'; END IF;
 
-          asset_id:=gen_random_uuid();
+          v_asset_id:=gen_random_uuid();
           INSERT INTO media.assets(id,organization_id,owner_kind,owner_id,visibility,lifecycle,
             alt_text,original_filename,created_by_admin_id,idempotency_key)
-          VALUES(asset_id,_org,_kind,_owner,_visibility,'pending',_alt,_filename,_actor,_request);
+          VALUES(v_asset_id,_org,_kind,_owner,_visibility,'pending',_alt,_filename,_actor,_request);
           FOR i IN 1..n LOOP
             INSERT INTO media.asset_objects(id,asset_id,variant,content_type,width,height,payload)
-            VALUES(gen_random_uuid(),asset_id,_variants[i],_types[i],_widths[i],_heights[i],_payloads[i]);
+            VALUES(gen_random_uuid(),v_asset_id,_variants[i],_types[i],_widths[i],_heights[i],_payloads[i]);
           END LOOP;
-          UPDATE media.assets a SET lifecycle='ready' WHERE a.id=asset_id;
-          RETURN asset_id;
+          UPDATE media.assets a SET lifecycle='ready' WHERE a.id=v_asset_id;
+          RETURN v_asset_id;
         END $fn$;
 
         -- The first slice can delete only an exact unpublished asset owned by
