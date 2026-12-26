@@ -44,7 +44,7 @@ public sealed class WebsitePageMediaAccess : Migration
             'admin.website_page.media_upload','succeeded',_org,'website_page_media');
           RETURN v_asset;
         END $stage$;
-        REVOKE ALL ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,uuid,text,text[],text[],integer[],integer[],bytea[]) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]) FROM PUBLIC;
 
         CREATE FUNCTION media.read_admin_website_page_asset(_digest text,_asset uuid,_variant text)
         RETURNS TABLE(content_type text,payload bytea,width integer,height integer,sha256 text)
@@ -143,6 +143,6 @@ public sealed class WebsitePageMediaAccess : Migration
         DROP FUNCTION media.sync_website_page_assets();
         DROP FUNCTION media.read_public_asset(uuid,text);
         DROP FUNCTION media.read_admin_website_page_asset(text,uuid,text);
-        DROP FUNCTION media.stage_website_page_asset(text,text,text,uuid,uuid,text,text[],text[],integer[],integer[],bytea[]);
+        DROP FUNCTION media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]);
         """);
 }

@@ -15,6 +15,10 @@ public static class PublicMediaEndpoints
             endpoints.MapMethods("/api/uploads/{folder}/{fileName}", [method], Deliver).AllowAnonymous()
                 .WithTags("Public website").WithName(method == "GET" ? "GetPublicMedia" : "HeadPublicMedia")
                 .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status404NotFound);
+        foreach (var method in new[] { "GET", "HEAD" })
+            endpoints.MapMethods("/api/media/{assetId:guid}/{variant}", [method], DeliverAsset).AllowAnonymous()
+                .WithTags("Website media").WithName(method == "GET" ? "GetWebsiteMediaAsset" : "HeadWebsiteMediaAsset")
+                .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status404NotFound);
         return endpoints;
     }
 
