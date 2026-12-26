@@ -23,6 +23,7 @@ DECLARE
   v_cashier_shift uuid;
   v_recovery_request uuid:=gen_random_uuid();
   v_pending_sale uuid:=gen_random_uuid();
+  v_pending_visible boolean:=false;
   v_checkout_product text;
   v_checkout_category text;
   v_checkout_sale uuid;
@@ -839,11 +840,34 @@ BEGIN
       request_id,subtotal_cents,total_cents)
     VALUES(v_pending_sale,'lefteria_fc_academy',v_register_a1,
       v_cashier_shift,v_cashier,gen_random_uuid(),100,100);
+    -- Check the same directory and history used by the dashboard before the
+    -- recovery guard rolls back this unpaid sale. No receipt is implied.
+    v_result:=pos_cashier.read_admin_pos_sites(v_local_token,'lefteria_fc_academy');
+    IF v_result->'sites'->0->>'pos_location_id' IS DISTINCT FROM v_pos_a1
+      OR jsonb_array_length(v_result->'sites') IS DISTINCT FROM 1
+    THEN RAISE EXCEPTION 'pending_sale_site_scope_invalid'; END IF;
+    v_result:=pos_cashier.read_admin_pos_site_sales(
+      v_local_token,'lefteria_fc_academy',v_pos_a1);
+    IF (v_result->'sales' @> jsonb_build_array(jsonb_build_object(
+        'sale_id',v_pending_sale,'status','awaiting_payment','total_cents',100,
+        'paid_at',NULL,'receipt_id',NULL,'receipt_number',NULL))) IS NOT TRUE
+    THEN RAISE EXCEPTION 'pending_sale_missing_from_site_history'; END IF;
+    BEGIN
+      PERFORM pos_cashier.read_admin_pos_site_sales(
+        v_neighbor_token,'lefteria_fc_academy',v_pos_a1);
+      RAISE EXCEPTION 'neighbor_read_pending_sale';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM pos_cashier.read_admin_pos_site_sales(v_local_token,'lefteria_fc',v_pos_a1);
+      RAISE EXCEPTION 'wrong_organization_read_pending_sale';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_pending_visible:=true;
     PERFORM pos_cashier.recover_suspended_admin_cashier_shift(
       v_super_token,'lefteria_fc_academy',v_cashier_shift,
       1190,v_recovery_request,'account_suspended');
     RAISE EXCEPTION 'supervisor_recovered_shift_with_pending_sale';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  IF NOT v_pending_visible THEN RAISE EXCEPTION 'pending_sale_probe_did_not_finish'; END IF;
   IF EXISTS(SELECT 1 FROM pos_cashier.sales WHERE id=v_pending_sale)
   THEN RAISE EXCEPTION 'synthetic_pending_sale_subtransaction_not_rolled_back'; END IF;
 
@@ -1125,6 +1149,11 @@ BEGIN
   v_result:=pos_cashier.read_admin_pos_sites(v_local_token,'lefteria_fc_academy');
   IF jsonb_array_length(v_result->'sites')<>0
   THEN RAISE EXCEPTION 'revoked_manager_still_listed_pos_site'; END IF;
+  BEGIN
+    PERFORM pos_cashier.read_admin_pos_site_sales(
+      v_local_token,'lefteria_fc_academy',v_pos_a1);
+    RAISE EXCEPTION 'revoked_manager_still_read_pos_sales';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
     PERFORM pos_cashier.read_admin_pos_site_finances(
       v_local_token,'lefteria_fc_academy',v_pos_a1);

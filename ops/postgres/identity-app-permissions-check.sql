@@ -15,6 +15,16 @@ DECLARE
   training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
+  -- The dashboard uses the web-admin connection. The mobile connection
+  -- must have neither schema access nor even a dormant grant on its readers.
+  IF has_schema_privilege(current_user,'pos_cashier','USAGE,CREATE')
+    OR EXISTS (
+      SELECT 1 FROM pg_proc p WHERE p.pronamespace='pos_cashier'::regnamespace
+        AND p.proname IN ('read_admin_pos_sites','read_admin_pos_site_sales')
+        AND has_function_privilege(current_user,p.oid,'EXECUTE')
+    )
+  THEN RAISE EXCEPTION 'Mobile role can access the admin POS inbox'; END IF;
+
   IF NOT has_function_privilege(current_user,'club.read_mobile_chat_messages(uuid,text,text,timestamptz,text,text,integer,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.send_mobile_chat_message(uuid,text,text,timestamptz,text,text,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.mutate_mobile_chat_message(uuid,text,text,timestamptz,text,text,uuid,bigint,text,text,text)','EXECUTE')

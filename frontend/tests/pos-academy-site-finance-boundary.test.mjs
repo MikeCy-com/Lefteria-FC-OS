@@ -86,6 +86,24 @@ test('HTTP and UI require present admin session, exact organization and finance 
   assert.doesNotMatch(api,/payabl\.capture|refund\.execute|checkout\.settle/i);
 });
 
+test('default web admin provisioning exposes only the two dashboard POS site reads',()=>{
+  const provision=read('ops/postgres/web-admin-auth-grants.sql');
+  const probe=read('ops/postgres/web-admin-auth-permissions-check.sql');
+  const readers=['pos_cashier.read_admin_pos_sites(text,text)',
+    'pos_cashier.read_admin_pos_site_sales(text,text,text)'];
+  assert.match(provision,/GRANT USAGE ON SCHEMA pos_cashier TO :"admin_auth_role";/);
+  const granted=[...provision.matchAll(/GRANT EXECUTE ON FUNCTION (pos_cashier\.[^;]+?) TO :"admin_auth_role";/g)];
+  assert.deepEqual(granted.map(match=>match[1]).sort(),[...readers].sort());
+  for(const reader of readers){
+    assert.ok(provision.includes('REVOKE ALL ON FUNCTION '+reader+' FROM PUBLIC, :"app_role";'));
+    for(const sql of [provision,probe])assert.ok(sql.includes("'"+reader+"'::regprocedure"));
+  }
+  for(const sql of [provision,probe]){
+    assert.ok(sql.includes('\\ir pos-inbox-reader-boundary.sql'));
+    assert.doesNotMatch(sql,/\\ir pos-academy-site-admin-grants\.sql/);
+  }
+});
+
 test('operator-approved grant script keeps raw financial tables and private helpers inaccessible',()=>{
   assert.match(grants,/MANUAL STAGING REVIEW ONLY/);
   assert.match(grants,/pos_site_private_authorizer_exposed/);
