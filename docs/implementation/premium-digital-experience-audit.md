@@ -54,7 +54,7 @@ The existing system is already present and must be repaired rather than duplicat
 - frontend/src/routes/+page.svelte renders the birthday section only when the array has at least one entry.
 - frontend/src/routes/+page.server.ts applies private/no-store caching only when the returned array is non-empty.
 
-Result: a genuinely empty month and an unavailable birthday service are indistinguishable; a failed service silently hides the section. The upcoming-date predicate is also narrower than the intended current-month experience.
+Result: a genuinely empty month and an unavailable birthday service are indistinguishable; a failed service silently hides the section.
 
 Required repair:
 1. Preserve the existing consent table, function, organization and role checks.
@@ -189,7 +189,7 @@ Homepage; First Team; roster; player profile; fixtures; results; standings; Acad
 
 ## 9. Delivery sequence
 
-1. Stabilize the media storage/registry contract in PR #1037.
+1. Correct and stabilize the media storage/registry contract in PR #1037: store bounded image bytes and metadata atomically in the existing Hostinger VPS PostgreSQL database. No Emergent or other external storage dependency; preserve existing private-media authorization and verified backup/recovery.
 2. Implement the safe raster sanitizer, upload API and branded reusable uploader.
 3. Repair the existing consent-gated birthday data lifecycle and presentation.
 4. Unify Contact using the existing canonical backend.
