@@ -49,7 +49,7 @@ The existing system is already present and must be repaired rather than duplicat
 - Public data is sourced from /api/public/birthdays and the existing public_content.current_home_birthdays() database function.
 - Publication uses the separate club.home_birthday_permissions consent record. Private birthday-card preferences are a different feature and do not imply public publication consent.
 - The database projection requires explicit consent and active players, excludes archived/transferred records and limits Academy display names to first names.
-- The SQL currently filters birthday dates from 1900-01-01 through Cyprus-today while matching the current month. That excludes birthdays later in the current month even though the required experience includes upcoming birthdays and special emphasis for today.
+- The SQL filters valid birth dates and selects the current month. The date predicate does not exclude later birthday anniversaries within the month because it compares the full birth date (including its historical year), not this year's anniversary.
 - frontend/src/lib/server/public-content.ts converts a failed/non-OK birthday response into an empty array.
 - frontend/src/routes/+page.svelte renders the birthday section only when the array has at least one entry.
 - frontend/src/routes/+page.server.ts applies private/no-store caching only when the returned array is non-empty.
