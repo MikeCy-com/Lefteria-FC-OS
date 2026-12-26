@@ -181,17 +181,23 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
     const rows = result.data;
     if (!result.response.ok || !Array.isArray(rows)) return { birthdays: [], available: false };
 
-    const birthdays = rows.flatMap(row => {
+    const birthdays: PublicHomeData['birthdays'] = [];
+    // A verified empty array is the only empty state. A malformed record
+    // indicates an unavailable projection, not an absence of consent.
+    // February 29 is a valid historical birthday even in a non-leap year.
+    const monthDays = [31,29,31,30,31,30,31,31,30,31,30,31];
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') return { birthdays: [], available: false };
       const day = typeof row.day === 'number' ? row.day :
         typeof row.day === 'string' && /^[0-9]{1,2}$/.test(row.day) ? Number(row.day) : NaN;
       const month = typeof row.month === 'number' ? row.month :
         typeof row.month === 'string' && /^[0-9]{1,2}$/.test(row.month) ? Number(row.month) : NaN;
       if (typeof row.name !== 'string' || !row.name.trim() ||
-          !Number.isInteger(day) || day < 1 || day > 31 ||
           !Number.isInteger(month) || month < 1 || month > 12 ||
-          typeof row.today !== 'boolean') return [];
-      return [{ name: row.name.trim(), day, month, today: row.today }];
-    });
+          !Number.isInteger(day) || day < 1 || day > monthDays[month - 1] ||
+          typeof row.today !== 'boolean') return { birthdays: [], available: false };
+      birthdays.push({ name: row.name.trim(), day, month, today: row.today });
+    }
     return { birthdays, available: true };
   } catch {
     return { birthdays: [], available: false };

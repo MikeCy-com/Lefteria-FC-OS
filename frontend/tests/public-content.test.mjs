@@ -89,8 +89,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
   let navStatus = 200;
   let birthdayStatus = 200;
   let birthdayPayload = [
-    {name:'Ανδρέας',day:8,month:12,today:true,private_dob:'private-year-birthday'},
-    {name:'Invalid',day:99,month:12,today:false}
+    {name:'Ανδρέας',day:8,month:12,today:true,private_dob:'private-year-birthday'}
   ];
   let legacySite = academySite;
   let legacyRedirect = false;
@@ -233,9 +232,36 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.match(homeHtml,/Ανδρέας/);
     assert.match(homeHtml,/Γιορτάζει σήμερα/);
     assert.doesNotMatch(homeHtml,/private-year-birthday/);
+    const { load: homePageLoad } = await import('../src/routes/+page.server.ts');
+    async function readBirthdayPage(expectedAvailable) {
+      const headers = [];
+      const data = await homePageLoad({url:new URL('https://preview.test/'),setHeaders:value=>headers.push(value)});
+      assert.equal(data.birthdaysAvailable,expectedAvailable);
+      assert.ok(headers.some(value=>value['cache-control']==='private, no-store' && value.pragma==='no-cache'));
+      return data;
+    }
+    const publishedBirthday = birthdayPayload[0];
+    assert.deepEqual((await readBirthdayPage(true)).birthdays,[{name:'Ανδρέας',day:8,month:12,today:true}]);
+    for (const malformed of [
+      [{name:'Invalid',day:99,month:12,today:false}],
+      [publishedBirthday,{name:'Invalid',day:31,month:4,today:false}],
+      [publishedBirthday,null],
+      [{name:'Impossible',day:30,month:2,today:false}],
+      {birthdays:[]}
+    ]) {
+      birthdayPayload=malformed;
+      const invalid = await readBirthdayPage(false);
+      assert.deepEqual(invalid.birthdays,[]);
+      const html=render(Home,{props:{data:invalid}}).body;
+      assert.match(html,/data-testid="birthday-unavailable"/);
+      assert.doesNotMatch(html,/data-testid="birthday-empty"|Ανδρέας|private-year-birthday/);
+    }
+    birthdayPayload=[{name:'Leap',day:'29',month:'2',today:false}];
+    assert.deepEqual((await readBirthdayPage(true)).birthdays,[{name:'Leap',day:29,month:2,today:false}]);
+    // A subsequent empty projection models publication withdrawal/reload.
     birthdayPayload=[];
     birthdayStatus=200;
-    const emptyBirthday=await loadPublicHome(new URL('https://preview.test/'));
+    const emptyBirthday=await readBirthdayPage(true);
     assert.equal(emptyBirthday.birthdaysAvailable,true);
     assert.deepEqual(emptyBirthday.birthdays,[]);
     const emptyBirthdayHtml=render(Home,{props:{data:emptyBirthday}}).body;
@@ -249,11 +275,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const unavailableBirthdayHtml=render(Home,{props:{data:unavailableBirthday}}).body;
     assert.match(unavailableBirthdayHtml,/data-testid="birthday-section"/);
     assert.match(unavailableBirthdayHtml,/data-testid="birthday-unavailable"/);
-    const { load: homePageLoad } = await import('../src/routes/+page.server.ts');
-    const pageHeaders=[];
-    const homePage=await homePageLoad({url:new URL('https://preview.test/'),setHeaders:value=>pageHeaders.push(value)});
-    assert.equal(homePage.birthdaysAvailable,false);
-    assert.ok(pageHeaders.some(value=>value['cache-control']==='private, no-store' && value.pragma==='no-cache'));
+    assert.deepEqual((await readBirthdayPage(false)).birthdays,[]);
     const news = await loadPublicNews(new URL('https://preview.test/news?category=' + encodeURIComponent('Ακαδημία') + '&page=2'));
     assert.equal(news.newsScope, null);
     const newsRequest = requests.filter(row => row.url.pathname === '/api/public/news').at(-1).url;
