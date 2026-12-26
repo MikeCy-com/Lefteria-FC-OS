@@ -386,6 +386,10 @@ REVOKE ALL ON FUNCTION pos.read_admin_catalog(text,text) FROM PUBLIC, :"app_role
 GRANT EXECUTE ON FUNCTION pos.read_admin_catalog(text,text) TO :"admin_auth_role";
 -- The dashboard lists authorized sites, then reads bounded history per site.
 -- Keep terminal setup, shift management and settlement outside this role.
+-- Restored custom archives may omit ACLs. PostgreSQL defaults to PUBLIC
+-- EXECUTE on functions, so reconstruct the full deny-by-default boundary
+-- before granting only the two approved dashboard readers.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pos_cashier FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT USAGE ON SCHEMA pos_cashier TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) TO :"admin_auth_role";
