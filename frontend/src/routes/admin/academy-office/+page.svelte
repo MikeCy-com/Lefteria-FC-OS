@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
@@ -363,12 +365,13 @@
               <button class="admin-primary" disabled={busy}>Καταχώριση αίτησης</button>
             </form>
           </details>{/if}
-          <details class="registration-help">
-            <summary>Οδηγίες ένταξης</summary>
-            <p>Έλεγξε τα στοιχεία της αίτησης και τη συγκατάθεση του κηδεμόνα. Η έγκριση από μόνη της δεν προσθέτει τον παίκτη στο ρόστερ.</p>
-            <p>Με την ένταξη δημιουργείται η καρτέλα του αθλητή στο επιλεγμένο τμήμα. Ο λογαριασμός γονέα και οι χρεώσεις απαιτούν ξεχωριστή επαλήθευση.</p>
-            <a href="/admin/groups?organization_id=lefteria_fc_academy">Ομάδες & τμήματα Ακαδημίας</a>
-          </details>
+          <div class="registration-help">
+            <ContextHint label="Οδηγίες ένταξης" context={$auth.session?.user.id}>
+              <p>Έλεγξε τα στοιχεία της αίτησης και τη συγκατάθεση του κηδεμόνα. Η έγκριση από μόνη της δεν προσθέτει τον παίκτη στο ρόστερ.</p>
+              <p>Με την ένταξη δημιουργείται η καρτέλα του αθλητή στο επιλεγμένο τμήμα. Ο λογαριασμός γονέα και οι χρεώσεις απαιτούν ξεχωριστή επαλήθευση.</p>
+              <a href="/admin/groups?organization_id=lefteria_fc_academy">Ομάδες & τμήματα Ακαδημίας</a>
+            </ContextHint>
+          </div>
           </div>
           <div class="academy-registration-inbox-head">
             <div>
@@ -577,9 +580,14 @@
               <h3>{row.player_name} · {row.item}</h3>
               <p>{row.quantity}{row.size ? ' × ' + row.size : ''} · {labels[row.status] ?? row.status}</p>
               {#if row.status === 'pending'}
-                <button class="admin-secondary" disabled={busy} onclick={() => void save('orders/status', {id:row.id,status:'fulfilled',version:0})}>Παραδόθηκε</button>
-                <button class="admin-secondary" disabled={busy}
-                  onclick={() => { if (window.confirm('Να ακυρωθεί η παραγγελία;')) void save('orders/status', {id:row.id,status:'cancelled',version:0}); }}>Ακύρωση</button>
+                <RecordActions label={'Ενέργειες παραγγελίας: '+row.item} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc_academy',row.id,row.status].join(':')} disabled={busy}>
+                  {#snippet primary()}
+                    <button type="button" class="admin-secondary" disabled={busy} onclick={() => void save('orders/status', {id:row.id,status:'fulfilled',version:0})}>Παραδόθηκε</button>
+                  {/snippet}
+                  {#snippet more()}
+                    <button type="button" data-danger disabled={busy} onclick={() => { if (window.confirm('Να ακυρωθεί η παραγγελία;')) void save('orders/status', {id:row.id,status:'cancelled',version:0}); }}>Ακύρωση παραγγελίας</button>
+                  {/snippet}
+                </RecordActions>
               {/if}
             </article>
           {/each}

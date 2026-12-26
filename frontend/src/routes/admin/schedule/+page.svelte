@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -136,10 +137,6 @@
       {#if !permitted}
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}
-        <details class="admin-page-help"><summary>Πού θα βρω την προπόνησή μου;</summary>
-          <p>Το ημερολόγιο δείχνει τις δημοσιευμένες προπονήσεις. Για πρόχειρα και εγκρίσεις ανοίξτε τα πλάνα του ίδιου τμήματος και της ίδιας περιόδου.</p>
-          {#if coachMode}<p>Βλέπετε μόνο τα τμήματά σας για τις επόμενες 7 ημέρες.</p>{/if}
-        </details>
         <div class="filters">
           <label>Τμήμα
             <select value={groupId} onchange={event=>selectGroup(event.currentTarget.value)} disabled={loadingGroups||loadingSessions||planBusy||!groups.length}>
@@ -154,6 +151,10 @@
             <input type="month" bind:value={month} min="2024-01" max="2032-12" disabled={planBusy}/>
           </label>{/if}
           <button type="button" onclick={()=>refresh++} disabled={loadingGroups||loadingSessions||planBusy}>Ανανέωση</button>
+          <ContextHint label="Πού θα βρω την προπόνησή μου;" context={[$auth.session?.user.id,groupId,month,coachMode].join(":")}>
+            <p>Το ημερολόγιο δείχνει τις δημοσιευμένες προπονήσεις. Για πρόχειρα και εγκρίσεις ανοίξτε τα πλάνα του ίδιου τμήματος και της ίδιας περιόδου.</p>
+            {#if coachMode}<p>Βλέπετε μόνο τα τμήματά σας για τις επόμενες 7 ημέρες.</p>{/if}
+          </ContextHint>
         </div>
         {#if groupId&&window}
           <div class="admin-workspace-tabs" role="group" aria-label="Προπονήσεις τμήματος">
@@ -256,7 +257,8 @@
     .schedule-list strong{grid-row:2;grid-column:1/-1;font-size:1rem}
     .schedule-list span{font-size:.8125rem}
     .filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-    .filters label{min-width:0}.filters label:first-child{grid-column:1/-1}
+    .filters label{min-width:0}
+    .filters > :global([data-context-hint]){grid-column:2;grid-row:1;justify-self:end}
     .academy-schedule .admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
     .academy-schedule .admin-workspace-tabs :is(a,button){font-size:.875rem;text-align:center;padding:8px 4px}
     .session-tabs button:last-child{grid-column:1/-1}

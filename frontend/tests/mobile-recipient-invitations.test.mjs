@@ -473,6 +473,8 @@ test('fan inbox Svelte SSR shows only organization and expiry, never target/chil
   assert.match(rendered,/ΣΕ ΑΝΑΜΟΝΗ/);
   assert.match(rendered,/Δεν έχει αποσταλεί SMS/);
   assert.match(rendered,/Όρια οικογενειακής πρόσβασης/);
+  assert.match(rendered,/aria-label="Βοήθεια: Όρια οικογενειακής πρόσβασης"/);
+  assert.match(rendered,/popover="manual"[^>]*>[\s\S]*Δεν έχει αποσταλεί SMS/);
   assert.doesNotMatch(rendered,/secret-child-id|target_phone|parent_phone|recipient-accept-submit/);
   const empty=render(Inbox,{props:{...props,inbox:{items:[]}}}).body;
   assert.match(empty,/recipient-invites-empty/);

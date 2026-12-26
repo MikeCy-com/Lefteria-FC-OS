@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext, tick } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
@@ -348,7 +350,7 @@
                     <h2>{draft.name}</h2>
                     <p class="admin-muted">Έκδοση {selected.version} · {selected.is_native?'Τοπική καταχώριση':'Εισαγμένη εγγραφή'} · {selected.published_at?'Δημοσιευμένη ενημέρωση':'Χωρίς δημοσιευμένη ενημέρωση'}</p>
                   </div>
-                  {#if publicPreview}<a class="admin-secondary" href={publicPreview}
+                  {#if publicPreview&&!(canPublish&&selected.version>0&&selected.published)}<a class="admin-secondary" href={publicPreview}
                     target="_blank" rel="noopener noreferrer">Δημόσια προβολή</a>{/if}
                 </div>
                 <form onsubmit={e=>{e.preventDefault();void save();}}>
@@ -388,13 +390,19 @@
                       {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού πρόχειρου'}
                     </button>{/if}
                     {#if canPublish&&selected.version>0}
-                      <button type="button" class="admin-secondary" disabled={saving||dirty}
-                        onclick={()=>void publish(!selected.published)}>
-                        {selected.published?'Απόσυρση αλλαγών':'Έγκριση & δημοσίευση'}
-                      </button>
                       {#if selected.published}
                         <button type="button" class="admin-secondary" disabled={saving||dirty}
                           onclick={()=>void publish(true)}>Επαναδημοσίευση πρόχειρου</button>
+                        <RecordActions label={'Ενέργειες συνεργασίας: '+draft.name} disabled={saving}
+                          context={JSON.stringify([$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions,organization,selectedKey,selected.version,canPublish,dirty,publicPreview])}>
+                          {#snippet more()}
+                            {#if publicPreview}<a href={publicPreview} target="_blank" rel="noopener noreferrer">Δημόσια προβολή</a>{/if}
+                            <button type="button" data-danger disabled={saving||dirty} onclick={()=>void publish(false)}>Απόσυρση αλλαγών</button>
+                          {/snippet}
+                        </RecordActions>
+                      {:else}
+                        <button type="button" class="admin-secondary" disabled={saving||dirty}
+                          onclick={()=>void publish(true)}>Έγκριση & δημοσίευση</button>
                       {/if}
                     {/if}
                   </div>
@@ -415,10 +423,12 @@
             {:else}
               <section class="admin-panel sponsorship-intro">
                 <p class="admin-eyebrow">{title}</p>
-                <h2>Επιλέξτε συνεργασία</h2>
+                <div class="sponsorship-editor-head">
+                  <h2>Επιλέξτε συνεργασία</h2>
+                  <ContextHint label="Περιορισμοί διαχείρισης" context={$auth.session?.user.id} text="Συμβάσεις, οικονομικά, μεταφορτώσεις και διαγραφή δεν έχουν ενεργοποιηθεί."/>
+                </div>
                 <p>Αναζητήστε μια επωνυμία για να δείτε τα στοιχεία και την προεπισκόπηση της εγγραφής.</p>
                 {#if canWrite}<p class="admin-muted">Η δημοσίευση γίνεται χωριστά, με αρμοδιότητα Manager ή Super Admin.</p>{/if}
-                <details class="admin-page-help"><summary>Περιορισμοί διαχείρισης</summary><p>Συμβάσεις, οικονομικά, μεταφορτώσεις και διαγραφή δεν έχουν ενεργοποιηθεί.</p></details>
               </section>
             {/if}
           </div>
@@ -469,8 +479,9 @@
 .sponsorship-editor-head{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap;margin-bottom:17px}
 .sponsorship-editor-head h2,.sponsorship-intro h2{margin:0 0 5px}
 .sponsorship-editor form{display:grid;gap:15px}
-.sponsorship-actions{display:flex;gap:10px;flex-wrap:wrap}
-.sponsorship-actions :is(button),.sponsorship-editor .admin-secondary{min-height:44px}
+.sponsorship-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sponsorship-actions :global([data-record-actions]){margin-inline-start:auto}
+.sponsorship-actions > button,.sponsorship-editor .admin-secondary{min-height:44px}
 .sponsorship-error{color:var(--admin-error-ink);font-size:13px}
 .sponsorship-notice{color:var(--admin-success-ink);font-size:13px}
 .sponsorship-media{max-height:520px;overflow-y:auto;min-width:0}

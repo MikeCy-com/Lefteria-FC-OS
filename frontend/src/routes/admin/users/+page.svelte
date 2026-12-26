@@ -1,5 +1,6 @@
 <script lang="ts">
-  import {getContext,untrack} from 'svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
+  import {getContext,tick,untrack} from 'svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -39,7 +40,9 @@
   function closeReset(){if(resetBusy)return;resetTarget=null;resetCurrent='';resetNext='';resetConfirm='';resetError='';}
   function openReset(account:Entry){
     if(!permitted||loading||resetBusy||statusPending||rolePending||account.role==='super_admin'||account.invitation_pending||account.id===$auth.session?.user.id)return;
+    roleEditor='';roleDrafts={};
     closeReset();resetNotice='';resetTarget=account;
+    void tick().then(()=>document.querySelector<HTMLInputElement>('[data-testid="managed-password-reset"] input')?.focus());
   }
   async function resetPassword(){
     const account=resetTarget,actor=$auth.session?.user.id;
@@ -62,6 +65,28 @@
     finally{resetCurrent='';resetNext='';resetConfirm='';resetBusy=false;}
   }
   let roleDrafts=$state<Record<string,string>>({});
+  let roleEditor=$state('');
+  async function editRole(account:Entry){
+    if(!permitted||loading||resetBusy||statusPending||rolePending||account.role==='super_admin'||account.invitation_pending||account.id===$auth.session?.user.id)return;
+    closeReset();roleDrafts={};roleEditor=account.id;roleError='';
+    await tick();
+    document.getElementById('change-role-'+account.id)?.focus();
+  }
+  async function cancelRole(account:Entry){
+    if(rolePending)return;
+    roleEditor='';roleDrafts={};roleError='';
+    await focusActions(account);
+  }
+  async function cancelReset(){
+    if(resetBusy||!resetTarget)return;
+    const account=resetTarget;
+    closeReset();
+    await focusActions(account);
+  }
+  async function focusActions(account:Entry){
+    await tick();
+    document.getElementById('account-actions-'+account.id)?.querySelector<HTMLElement>('[data-record-actions-trigger]')?.focus();
+  }
   let provisionedAccountId=$state(''),provisionedOwner=$state(''),provisionedRole=$state('');
   const availableOwners=$derived($auth.session?.user.organizations.filter(o=>
     o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')??[]);
@@ -237,7 +262,7 @@
     const authorized=permitted,actor=$auth.session?.user.id,wantedOffset=offset,changed=revision;
     const term=appliedSearch,role=appliedRole,state=appliedState;
     void actor;void changed;
-    page=null;roleDrafts={};
+    page=null;roleDrafts={};roleEditor='';
     untrack(()=>closeReset());loading=false;error='';
     if(!browser||!authorized)return;
     const controller=new AbortController();
@@ -277,13 +302,6 @@
     <section class="access-directory admin-route-workspace" data-testid="admin-users-directory">
       <header class="admin-workspace-intro">
         <h1 class="admin-repeat-title">Χρήστες & δικαιώματα</h1>
-        <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Δημιουργία χρηστών με ισχυρό αρχικό κωδικό, ρόλο και οργανισμούς.
-        Μόνο Super Admin μπορεί να απενεργοποιεί ή επανενεργοποιεί υπάρχοντες λογαριασμούς.
-        Αλλαγή ρόλου επιτρέπεται αφού αφαιρεθούν οι παλιές αναθέσεις πόλης,
-        τοποθεσίας, ομάδας και προσωπικού και ανακληθούν οι ενεργοί χειριστές POS. Οι συνεδρίες ανακαλούνται αυτόματα.
-        Η πρόσκληση παραμένει εκτός λειτουργίας.
-        Ο κατάλογος και τα σύνολα περιλαμβάνουν μόνο λογαριασμούς των οποίων
-        όλοι οι οργανισμοί καλύπτονται από τις δικές σας εξουσιοδοτήσεις.</p></details>
       </header>
       {#if !permitted}
         <div class="admin-panel" role="alert" data-testid="admin-users-forbidden">
@@ -293,6 +311,11 @@
         <section class="admin-panel access-create-panel" data-testid="admin-managed-user-creation">
           <div class="access-create-head">
             <h2>{showCreate?'Νέος λογαριασμός διαχείρισης':'Κατάλογος λογαριασμών'}</h2>
+            <ContextHint label="Πληροφορίες & δικαιώματα" context={$auth.session?.user.id}>
+              <p>Ο κατάλογος και τα σύνολα αφορούν λογαριασμούς για τους οποίους έχετε πρόσβαση σε όλους τους οργανισμούς.</p>
+              <p>Ορίστε αρχικό κωδικό, ρόλο και οργανισμούς κατά τη δημιουργία. Οι προσκλήσεις δεν είναι διαθέσιμες.</p>
+              <p>Μόνο ο Super Admin ενεργοποιεί και απενεργοποιεί λογαριασμούς. Πριν αλλάξετε ρόλο, αφαιρέστε αναθέσεις πόλης, τοποθεσίας, ομάδας και προσωπικού και ανακαλέστε τους ενεργούς χειριστές POS. Η αλλαγή τερματίζει τις συνεδρίες.</p>
+            </ContextHint>
             <button type="button" class="admin-secondary" disabled={creating}
               onclick={()=>{showCreate=!showCreate;createError='';if(!showCreate){password='';confirmPassword='';}}}
               aria-expanded={showCreate} data-testid="admin-create-account-toggle">
@@ -382,7 +405,7 @@
               <label>Νέος κωδικός χρήστη<input type="password" autocomplete="new-password" bind:value={resetNext} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
               <label>Επιβεβαίωση νέου κωδικού<input type="password" autocomplete="new-password" bind:value={resetConfirm} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
               {#if resetError}<p role="alert">{resetError}</p>{/if}
-              <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||loading}>Επαναφορά & ανάκληση συνεδριών</button><button type="button" class="admin-secondary" disabled={resetBusy} onclick={closeReset}>Ακύρωση</button></div>
+              <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||loading}>Επαναφορά & ανάκληση συνεδριών</button><button type="button" class="admin-secondary" disabled={resetBusy} onclick={cancelReset}>Ακύρωση</button></div>
             </form>
           </section>
         {/if}
@@ -415,51 +438,6 @@
                     <div class="access-status">
                       <span>{account.active?'Ενεργός':'Ανενεργός'}</span>
                       {#if account.invitation_pending}<span>Εκκρεμεί πρόσκληση</span>{/if}
-                      <RecordActions label={'Ενέργειες λογαριασμού: '+(account.name||'Χωρίς εμφανιζόμενο όνομα')} context={JSON.stringify([$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id),account.id,account.role,account.active,account.invitation_pending])}>
-                        {#snippet more()}
-                          {#if permitted&&$auth.session}
-                          {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
-                            <button type="button" class="admin-secondary access-status-button"
-                              data-testid="admin-account-status-toggle"
-                              disabled={resetBusy||!!statusPending||!!rolePending||loading}
-                              onclick={()=>void setAccountActive(account)}>
-                              {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
-                            </button>
-                            <button type="button" class="admin-secondary access-status-button" data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
-                          {/if}
-                          {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
-                            {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
-                              <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
-                            {/each}
-                          {/if}
-                          {/if}
-                        {/snippet}
-                      </RecordActions>
-                      {#if account.role!=='super_admin' && !account.invitation_pending &&
-                        account.id!==$auth.session.user.id}
-                        <div class="access-role-controls">
-                          <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
-                          <select id={'change-role-'+account.id}
-                            data-testid="admin-account-role-select"
-                            value={roleDrafts[account.id]??account.role}
-                            disabled={resetBusy||!!rolePending||!!statusPending||loading}
-                            onchange={e=>{
-                              roleDrafts={...roleDrafts,[account.id]:e.currentTarget.value};
-                              roleError='';roleNotice='';
-                            }}>
-                            {#each roleChoices as [value,label] (value)}
-                              <option value={value}>{label}</option>
-                            {/each}
-                          </select>
-                          <button type="button" class="admin-secondary access-status-button"
-                            data-testid="admin-account-role-submit"
-                            disabled={resetBusy||!!rolePending||!!statusPending||loading||
-                              (roleDrafts[account.id]??account.role)===account.role}
-                            onclick={()=>void changeAccountRole(account)}>
-                            {rolePending===account.id?'Αποθήκευση…':'Αποθήκευση ρόλου'}
-                          </button>
-                        </div>
-                      {/if}
                     </div>
                     <div class="access-organizations">
                       {#each account.organizations as org (org)}
@@ -467,6 +445,58 @@
                       {/each}
                       {#if !account.organizations.length}<span>Χωρίς οργανισμό</span>{/if}
                     </div>
+                    <div class="account-menu" id={'account-actions-'+account.id}>
+                      <RecordActions disabled={!!roleEditor||!!resetTarget} label={'Ενέργειες λογαριασμού: '+(account.name||'Χωρίς εμφανιζόμενο όνομα')} context={JSON.stringify([$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id),account.id,account.role,account.active,account.invitation_pending])}>
+                        {#snippet more()}
+                          {#if permitted&&$auth.session}
+                            {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                              <button type="button" disabled={resetBusy||!!statusPending||!!rolePending||loading} data-testid="admin-role-open"
+                                onclick={()=>void editRole(account)}>Αλλαγή ρόλου</button>
+                            {/if}
+                            {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
+                              {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
+                                <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
+                              {/each}
+                            {/if}
+                            {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                              <button type="button" class="admin-secondary access-status-button"
+                                data-danger={account.active?true:undefined} data-testid="admin-account-status-toggle"
+                                disabled={resetBusy||!!statusPending||!!rolePending||loading}
+                                onclick={()=>void setAccountActive(account)}>
+                                {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
+                              </button>
+                              <button type="button" class="admin-secondary access-status-button" data-danger data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
+                            {/if}
+                          {/if}
+                        {/snippet}
+                      </RecordActions>
+                    </div>
+                    {#if roleEditor===account.id && account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                      <div class="access-role-controls">
+                        <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
+                        <select id={'change-role-'+account.id}
+                          data-testid="admin-account-role-select"
+                          value={roleDrafts[account.id]??account.role}
+                          disabled={resetBusy||!!rolePending||!!statusPending||loading}
+                          onchange={e=>{
+                            roleDrafts={...roleDrafts,[account.id]:e.currentTarget.value};
+                            roleError='';roleNotice='';
+                          }}>
+                          {#each roleChoices as [value,label] (value)}
+                            <option value={value}>{label}</option>
+                          {/each}
+                        </select>
+                        <button type="button" class="admin-secondary access-status-button"
+                          data-testid="admin-account-role-submit"
+                          disabled={resetBusy||!!rolePending||!!statusPending||loading||
+                            (roleDrafts[account.id]??account.role)===account.role}
+                          onclick={()=>void changeAccountRole(account)}>
+                          {rolePending===account.id?'Αποθήκευση…':'Αποθήκευση ρόλου'}
+                        </button>
+                        <button type="button" class="admin-secondary" disabled={!!rolePending}
+                          onclick={()=>void cancelRole(account)}>Άκυρο</button>
+                      </div>
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -495,19 +525,24 @@
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
   .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:var(--admin-soft);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
   .access-list{list-style:none;margin:0;padding:0}
-  .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid var(--admin-line);padding:17px 0}
+  .access-list li{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.5fr) 44px;gap:10px;align-items:center;border-bottom:1px solid var(--admin-line);padding:10px 0}
+  .access-list li>.account-menu{grid-column:4;grid-row:1}
   .access-list li>div{display:grid;gap:5px;min-width:0}
   .access-list strong{font-size:16px;overflow-wrap:anywhere}
   .access-list span{font-size:14px;color:var(--admin-muted)}
   .access-status span:first-child{color:var(--admin-accent)}
-  .access-status-button{justify-self:start;margin-top:5px;min-height:44px;font-size:13px}
-  .access-role-controls{display:grid;gap:6px;min-width:0;margin-top:9px}
+  .access-status-button{justify-self:start;min-height:44px;font-size:13px}
+  .access-list li>.access-role-controls{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .access-role-controls label{color:var(--admin-muted);font-size:13px;font-weight:700}
   .access-role-controls select{width:100%;max-width:250px;min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:6px;padding:7px}
   .access-assignment-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;overflow-wrap:anywhere;white-space:normal;justify-content:start;padding:8px 12px}
   .access-pages span{margin-right:auto}
-  @media(max-width:690px){.access-list li{grid-template-columns:1fr 1fr}.access-organizations{grid-column:1/-1}}
-  @media(max-width:390px){.access-list li{grid-template-columns:1fr}.access-organizations{grid-column:auto}}
+  @media(max-width:690px){
+    .access-list li{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) 44px;gap:4px 8px}
+    .access-list li>.account-menu{grid-column:3;grid-row:1/3}
+    .access-organizations{grid-column:1/3}
+    .access-status span{overflow-wrap:anywhere}
+  }
 
   .access-directory .access-create-panel{margin:0;padding:0 0 12px;background:none;border:0}
   .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}

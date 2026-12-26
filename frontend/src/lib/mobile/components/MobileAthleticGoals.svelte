@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {isKnownClubPlayer, type AthleticGoal} from '../athletic-goals.ts';
@@ -55,6 +56,11 @@
 </script>
 
 {#if canOpen}
+  <div class="goals-section">
+  <div class="goals-help">
+    <ContextHint label="Πρόοδος αθλητικών στόχων" context={identityId+':'+(childId??'self')}
+      text="Εδώ βλέπεις τους στόχους που έχει κοινοποιήσει η Ακαδημία. Το ποσοστό δείχνει την πρόοδο κάθε στόχου. Η ημερομηνία εμφανίζεται όταν έχει οριστεί."/>
+  </div>
   <details class="athletic-goals" bind:open={opened} data-testid="mobile-athletic-goals">
     <summary>Αθλητικοί στόχοι</summary>
     {#if opened && visible}
@@ -84,11 +90,14 @@
       </div>
     {/if}
   </details>
+  </div>
 {/if}
 
 <style>
   .athletic-goals{margin-block:12px;border:1px solid var(--lf-line,#353535);border-radius:2px;background:var(--lf-panel,#141414);color:var(--lf-text,#fff);min-width:0}
-  summary{padding:14px 16px;cursor:pointer;font-weight:650}
+  .goals-section{position:relative;min-width:0}
+  .goals-help{position:absolute;inset-block-start:3px;inset-inline-end:6px}
+  summary{padding:14px 56px 14px 16px;cursor:pointer;font-weight:650;overflow-wrap:anywhere}
   .goal-list{display:grid;gap:12px;padding:0 16px 16px}
   p,ul{margin:0}
   summary{min-height:48px;font:700 19px/1.2 var(--lf-heading);color:var(--lf-gold-light)}

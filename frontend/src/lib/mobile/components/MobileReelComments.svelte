@@ -74,8 +74,13 @@
         {#if row.parent_id}<small>Απάντηση{#if rows.find(item=>item.id===row.parent_id)} στον χρήστη {rows.find(item=>item.id===row.parent_id)?.author_name}{/if}</small>{/if}
         <p>{row.body}</p>
         <RecordActions label={'Σχόλιο: '+row.author_name} context={`${$controller.user?.id}:${$controller.user?.role}:${id}:${row.id}:${row.state}:${row.own}`}>
-          {#snippet primary()}{#if row.own&&remove!==row.id}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>remove=row.id}/>{/if}{/snippet}
-          {#snippet more()}{#if row.state==='approved'}<button type="button" disabled={busy} onclick={()=>setReply(row)}>Απάντηση</button>{/if}{/snippet}
+          {#snippet primary()}{#if row.own&&row.state!=='approved'&&remove!==row.id}<IconAction action="delete" label="Διαγραφή" aria-label={'Διαγραφή σχολίου: '+row.author_name} disabled={busy} onclick={()=>remove=row.id}/>{/if}{/snippet}
+          {#snippet more()}
+            {#if row.state==='approved'}
+              <button type="button" disabled={busy} onclick={()=>setReply(row)}>Απάντηση</button>
+              {#if row.own&&remove!==row.id}<button type="button" data-danger disabled={busy} onclick={()=>remove=row.id}>Διαγραφή σχολίου</button>{/if}
+            {/if}
+          {/snippet}
         </RecordActions>
         {#if row.own}
           {#if remove===row.id}<button disabled={busy} onclick={()=>erase(row.id)}>Επιβεβαίωση διαγραφής</button>

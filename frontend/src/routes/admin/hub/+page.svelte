@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {flushSync,getContext,onMount,tick,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -586,16 +587,13 @@
             <div class="fields">
               <label class="check"><input type="checkbox" bind:checked={humanParent} disabled={busy}/> Θεματολογία γονέων</label>
               <label class="check"><input type="checkbox" bind:checked={humanPlayer} disabled={busy}/> Θεματολογία αθλητών</label>
+              <ContextHint label="Πώς επηρεάζει το κοινό τη δημοσίευση;" context={[$auth.session?.user.id,organization,activeSection].join(":")} text="Χωρίς ηλικιακό περιορισμό το εγκεκριμένο άρθρο μπορεί να προταθεί και σε συνδρομητές. Η επιλογή κοινού δεν δίνει δικαιώματα πρόσβασης σε στοιχεία παιδιών."/>
               <label class="check"><input type="checkbox" bind:checked={humanAgeRestricted} disabled={busy}/> Ειδικό ηλικιακό εύρος</label>
               {#if humanAgeRestricted}
                 <label>Από <input type="number" min="4" max="99" bind:value={humanAgeMin} disabled={busy}/></label>
                 <label>Έως <input type="number" min="4" max="99" bind:value={humanAgeMax} disabled={busy}/></label>
               {/if}
             </div>
-            <details class="help">
-              <summary>Πώς επηρεάζει το κοινό τη δημοσίευση;</summary>
-              <p>Χωρίς ηλικιακό περιορισμό το εγκεκριμένο άρθρο μπορεί να προταθεί και σε συνδρομητές. Η επιλογή κοινού δεν δίνει δικαιώματα πρόσβασης σε στοιχεία παιδιών.</p>
-            </details>
             <button type="button" disabled={busy||!humanTitle.trim()||!humanBody.trim()||!(humanParent||humanPlayer)}
               onclick={()=>void createHumanDraft()}>Αποθήκευση ιδιωτικού προχείρου</button>
           </section>
@@ -765,17 +763,18 @@
           {/key}{/if}</div>
         {/if}
         <section id="hub-fans" data-workspace-panel hidden={activeSection!=='hub-fans'} class="panel fan-note" aria-labelledby="fan-title">
-          <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
+          <div class="toolbar">
+            <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
+            <ContextHint label="Τι περιλαμβάνει η συνδρομή;" context={[$auth.session?.user.id,organization,activeSection].join(":")}>
+            <p>Η επιλογή θεματολογίας γονέα ή αθλητή παρέχει πρόσβαση σε υλικό, <strong>όχι αλλαγή ρόλου ή εξουσιοδότηση κηδεμόνα.</strong></p>
+            <p>Η επισκόπηση συνδρομών είναι διαθέσιμη μόνο σε Super Admin, χωρίς στοιχεία συνδρομητών. Η σελίδα δεν πραγματοποιεί επαναλαμβανόμενες χρεώσεις.</p>
+          </ContextHint>
+          </div>
           {#if $auth.session.user.role==='super_admin'&&
             hasAdminPermission($auth.session.user.permissions,'finance:read')}
             <p><a href="/admin/hub/subscriptions">Συγκεντρωτική επισκόπηση συνδρομών & επαληθευμένων πληρωμών</a></p>
           {/if}
           <p>Λειτουργεί μόνο η δοκιμαστική ροή Payabl. Μόνο οι επιβεβαιωμένες πληρωμές ενεργοποιούν συνδρομές.</p>
-          <details class="help">
-            <summary>Τι περιλαμβάνει η συνδρομή;</summary>
-            <p>Η επιλογή θεματολογίας γονέα ή αθλητή παρέχει πρόσβαση σε υλικό, <strong>όχι αλλαγή ρόλου ή εξουσιοδότηση κηδεμόνα.</strong></p>
-            <p>Η επισκόπηση συνδρομών είναι διαθέσιμη μόνο σε Super Admin, χωρίς στοιχεία συνδρομητών. Η σελίδα δεν πραγματοποιεί επαναλαμβανόμενες χρεώσεις.</p>
-          </details>
         </section>
         {/if}
       {:else}
@@ -793,11 +792,10 @@
   [data-workspace-panel][hidden]{display:none!important}
   .toolbar,.fields{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:16px 0}
   .toolbar{justify-content:space-between;align-items:center}
-  .task-link,.help summary{align-content:center;min-height:44px;cursor:pointer;color:var(--admin-accent);font-weight:600}
+  .task-link{align-content:center;min-height:44px;cursor:pointer;color:var(--admin-accent);font-weight:600}
   .task-link{display:inline-flex;align-items:center;text-underline-offset:.2em}
   .create-lesson::before{content:'+';margin-inline-end:4px}
   .library .hint{font-size:.875rem;max-width:62ch}
-  .help{margin-block:10px;border-block-start:1px solid var(--admin-line)}
   label{display:grid;gap:7px;font-size:13px;min-width:0;max-width:100%}
   select,input:not([type="checkbox"]),textarea{box-sizing:border-box;min-height:44px;min-width:0;max-width:100%;padding:9px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:8px}
   textarea{width:100%;max-width:100%;resize:vertical;font:inherit;line-height:1.55}
@@ -808,7 +806,7 @@
   .revision{border:1px solid var(--admin-line);padding:14px;border-radius:10px;margin:15px 0;display:grid;gap:10px}
   button{min-height:44px;padding:10px 14px;border:1px solid var(--admin-accent-border);border-radius:8px;background:var(--admin-tint);color:var(--admin-accent);font-weight:600;cursor:pointer;margin:3px}
   button:disabled{opacity:.45;cursor:default}
-  :is(button,a,summary):focus-visible{outline:2px solid var(--admin-accent);outline-offset:3px}
+  :is(button,a):focus-visible{outline:2px solid var(--admin-accent);outline-offset:3px}
   .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:18px}
   .layout.reading{grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr)}
   .panel{min-width:0;overflow-wrap:anywhere;padding:18px;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}

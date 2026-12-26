@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,onMount,untrack} from 'svelte';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -196,7 +197,7 @@
     // Exact-group rows redact all other group memberships. Editing from
     // that minimized view could silently remove a child's other groups.
     // Open explicit organization-wide assignment mode before any PUT.
-    if (requestedPlayerId!==null || !allowAssignments || saving || loading || !groups.length || currentGroup) return;
+    if (editing!==null || requestedPlayerId!==null || !allowAssignments || saving || loading || !groups.length || currentGroup) return;
     closePlayer360();
     editing=player.id;
     selectedGroups=currentGroups(player);
@@ -427,12 +428,11 @@
     <div class="roster-search-actions">
       <button type="submit" class="admin-primary" disabled={saving||editing!==null}>Αναζήτηση</button>
       {#if searchActive}<button type="button" class="admin-secondary" disabled={saving||editing!==null} onclick={clearSearch}>Καθαρισμός</button>{/if}
-    </div>
-    <details class="admin-page-help">
-      <summary>Πώς λειτουργεί η αναζήτηση;</summary>
-      <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
+      <ContextHint label="Πώς λειτουργεί η αναζήτηση;" context={JSON.stringify([actorId,owner,currentGroup,allowAssignments])}>
+        <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
       {#if allowAssignments}<p class="admin-muted">Επιλέξτε παίκτη για ανάθεση σε τμήμα. Κάθε αλλαγή ελέγχεται και καταγράφεται.</p>{/if}
-    </details>
+      </ContextHint>
+    </div>
   </form>
   {/if}
   {#if loading}
@@ -458,10 +458,12 @@
       </div>{/if}
       <ul class="admin-player-list" data-testid="admin-players-list">
         {#each (focusedPlayer360?[focusedPlayer360]:visiblePlayers) as player (player.id)}
+          {@const canOpenProfile=allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+          {@const canEditAssignment=editing===null && !currentGroup && allowAssignments}
           <li class:admin-player-focused={focusedPlayer360!==null}>
             {#if !focusedPlayer360}<div class="admin-player-identity">
               <span class="admin-player-avatar" aria-hidden="true">{player.name.slice(0,1).toLocaleUpperCase('el-GR')}</span>
-              <div>{#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+              <div>{#if canOpenProfile}
                 <button type="button" class="admin-player-name-link" disabled={saving||loading||editing!==null}
                   onclick={()=>{closePlayer360();selectedPlayer360=player.id;}}>{player.name}</button>
               {:else}<strong>{player.name}</strong>{/if}</div>
@@ -470,13 +472,18 @@
               <span class="admin-player-team-label">{groupLabels(player)}</span>
               <RecordActions label={'Ενέργειες αθλητή: '+player.name} context={JSON.stringify([actorId,owner,player.id,allowPrivate,allowGoalRead,allowFinance,allowAssignments,currentGroup])}>
                 {#snippet primary()}
-                  {#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+                  {#if canOpenProfile}
                     <IconAction action="view" label={selectedPlayer360===player.id?'Κλείσιμο φακέλου':'Player 360 · Προφίλ'} type="button" class="admin-primary admin-player360-open" disabled={saving||loading||editing!==null}
                       data-testid="admin-open-player-360" aria-expanded={selectedPlayer360===player.id}
                       onclick={()=>{if(selectedPlayer360===player.id)closePlayer360();else{closePlayer360();selectedPlayer360=player.id;}}}/>
                   {/if}
-                  {#if editing!==player.id && !currentGroup && allowAssignments}
+                  {#if canEditAssignment && !canOpenProfile}
                     <IconAction action="edit" label="Αλλαγή ανάθεσης" type="button" class="admin-secondary" disabled={saving || loading || groups.length===0} onclick={()=>startEditing(player)}/>
+                  {/if}
+                {/snippet}
+                {#snippet more()}
+                  {#if canEditAssignment && canOpenProfile}
+                    <button type="button" disabled={saving || loading || groups.length===0} onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης</button>
                   {/if}
                 {/snippet}
               </RecordActions>
@@ -710,7 +717,6 @@
     border-radius:9px;background:var(--admin-surface);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .admin-player-filters label{display:grid;gap:7px;margin:0;color:var(--admin-muted);font-size:12px}
   .admin-player-filters input{min-height:42px;border-radius:6px}
-  .admin-player-filters details{grid-column:1/-1;margin:0}
   .admin-player-filters p{font-size:.875rem;margin:0;line-height:1.5}
   @media(max-width:670px){.admin-player-filters{grid-template-columns:1fr}}
   .admin-player-filter-count{margin-left:auto}

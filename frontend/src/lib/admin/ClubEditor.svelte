@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RecordActions from '../public/RecordActions.svelte';
   import { tick } from 'svelte';
   import { page } from '$app/state';
   import { CLUB_SOCIAL_FIELDS, CLUB_TEXT_FIELDS, type ClubDraft, type ClubEditorController } from './club-controller.ts';
@@ -84,10 +85,14 @@
             <button class="admin-primary" type="button" disabled={$controller.conflict} onclick={controller.edit} data-testid="club-edit">Επεξεργασία</button>
           {/if}
           {#if !$controller.canWrite}<span class="admin-muted">Μόνο προβολή</span>{/if}
-          {#if !$controller.editing && !$controller.conflict}
-            <button class="admin-secondary" type="button" onclick={() => void controller.load()}>Ανανέωση</button>
-          {/if}
-          <a href={`/about?organization_id=${$controller.organizationId}`} target="_blank" rel="noreferrer">Δημόσια σελίδα ↗</a>
+          <RecordActions label="Ενέργειες προφίλ συλλόγου" context={JSON.stringify([$controller.organizationId,$controller.canWrite,$controller.editing,$controller.conflict])}>
+            {#snippet more()}
+              {#if !$controller.editing && !$controller.conflict}
+                <button type="button" onclick={() => void controller.load()}>Ανανέωση</button>
+              {/if}
+              <a href={`/about?organization_id=${$controller.organizationId}`} target="_blank" rel="noreferrer">Δημόσια σελίδα ↗</a>
+            {/snippet}
+          </RecordActions>
         </div>
       {/if}
     </div>
@@ -176,8 +181,8 @@
   .club-content{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;container-type:inline-size}
   .club-heading,.club-owner,.club-toolbar,.club-save-actions,.section-heading,.club-field label{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
   .club-heading h1,.section-heading h2,.club-field label,.club-feedback p{margin:0}
-  .club-heading a,.club-toolbar a,.section-heading a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
-  .club-heading a:hover,.club-toolbar a:hover{text-decoration:underline}
+  .club-heading a,.section-heading a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+  .club-heading a:hover{text-decoration:underline}
   .club-owner{padding:14px 18px;border:1px solid var(--admin-line);border-inline-start:3px solid var(--admin-gold);background:linear-gradient(112deg,transparent 80%,var(--admin-tint) 80% 82%,transparent 82% 83%,var(--admin-tint) 83% 85%,transparent 85%),var(--admin-surface)}
   .club-selector{flex:1 1 270px;max-width:380px;min-width:0}
   .club-selector label{display:grid;gap:4px;font-size:14px;color:var(--admin-muted)}

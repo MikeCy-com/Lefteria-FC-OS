@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
  import {getContext} from 'svelte';
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
  import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
@@ -22,7 +23,14 @@
     <header class="admin-workspace-intro">
      <h1 class="admin-repeat-title" id="methodology-title">Προπονητική μεθοδολογία</h1>
     </header>
-    {#if canDrills||canPlans}<div class="method-nav">{#if canDrills}<a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>{/if}{#if canPlans}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}</div>{/if}
+    <div class="method-nav">{#if canDrills}<a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>{/if}{#if canPlans}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}
+      <ContextHint label="Πηγές και προέλευση της μεθοδολογίας" context={$auth.session?.user.id}>
+        <small>{methodologyVersion} · Οδηγός εφαρμογής και σχεδιασμού προπόνησης</small>
+        <p>Δημιουργούμε συνθήκες για να κατανοούν οι παίκτες τι κάνουν, πότε, πού και γιατί. Ενιαία κατεύθυνση, διαφορετικές ανάγκες ανά ηλικία.</p>
+        <p>Οι τρεις βασικές μέθοδοι προέρχονται από το FIFA Training Centre. Οι επιμέρους χρόνοι, οι προσαρμογές και οι επεκτάσεις U16/U18 αποτελούν προπονητική κατεύθυνση ΛΕΥΤΕΡΙΑ.</p>
+        <ul>{#each methodologySources as source}<li><a href={source.href}>{source.title}</a></li>{/each}</ul>
+      </ContextHint>
+    </div>
     <section class="panel" aria-labelledby="age-title"><h2 id="age-title">Επιλέξτε ηλικιακή ομάδα</h2>
      <div class="ages" role="group" aria-label="Ηλικιακή ομάδα">{#each methodologyAges as item}<button type="button" aria-pressed={age===item} onclick={()=>age=item} data-testid={'methodology-age-'+item}>{item}</button>{/each}</div>
      <div class="method-heading"><div><p class="eyebrow">{selected.age} · {selected.source}</p><h3 data-testid="methodology-method">{selected.method}</h3><p>{selected.purpose}</p></div>
@@ -50,12 +58,6 @@
      <li><strong>Μετά:</strong> κρατήστε πραγματικές, συγκεκριμένες παρατηρήσεις στον υπάρχοντα εξουσιοδοτημένο χώρο αξιολόγησης. Όχι δημόσιες συγκρίσεις ή αυτόματα συμπεράσματα για παιδιά.</li></ol>
      <p class="note">Οδηγός για τη φυσική προπόνηση της Ακαδημίας. Η ψηφιακή Σχολή Ποδοσφαίρου έχει ανεξάρτητο εκπαιδευτικό πρόγραμμα και αξιολόγηση.</p>
     </section>
-    <details class="admin-page-help"><summary>Πηγές και προέλευση της μεθοδολογίας</summary>
-     <small>{methodologyVersion} · Οδηγός εφαρμογής και σχεδιασμού προπόνησης</small>
-     <p>Δημιουργούμε συνθήκες για να κατανοούν οι παίκτες τι κάνουν, πότε, πού και γιατί. Ενιαία κατεύθυνση, διαφορετικές ανάγκες ανά ηλικία.</p>
-     <p>Οι τρεις βασικές μέθοδοι προέρχονται από το FIFA Training Centre. Οι επιμέρους χρόνοι, οι προσαρμογές και οι επεκτάσεις U16/U18 αποτελούν προπονητική κατεύθυνση ΛΕΥΤΕΡΙΑ.</p>
-     <ul>{#each methodologySources as source}<li><a href={source.href}>{source.title}</a></li>{/each}</ul>
-    </details>
    </section>
   {:else}
    <p role="alert" data-testid="academy-methodology-denied">Η προπονητική μεθοδολογία είναι διαθέσιμη μόνο στο εξουσιοδοτημένο τεχνικό προσωπικό και τη διοίκηση της Ακαδημίας.</p>

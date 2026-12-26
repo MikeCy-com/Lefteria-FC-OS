@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,onDestroy} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
@@ -127,8 +128,7 @@
 
 {#if permitted}
 <section class="admin-panel training-series" data-testid="admin-training-series">
-  <header class="series-header"><h3>Πρόγραμμα σεζόν</h3><button type="button" class="admin-secondary" disabled={busy} onclick={onClose}>‹ Προπονήσεις</button></header>
-  <details class="admin-page-help"><summary>Πληροφορίες</summary><p class="admin-muted">Δημιουργούνται ιδιωτικά πρόχειρα προς έγκριση και δημοσίευση.</p></details>
+  <header class="series-header"><div class="admin-with-hint"><h3>Πρόγραμμα σεζόν</h3><ContextHint label="Δημιουργία προγράμματος σεζόν" text="Δημιουργούνται ιδιωτικά πρόχειρα προς έγκριση και δημοσίευση."/></div><button type="button" class="admin-secondary" disabled={busy} onclick={onClose}>‹ Προπονήσεις</button></header>
   <fieldset disabled={busy}>
     <div class="series-grid">
       <label>Έναρξη σεζόν <input type="date" min={today} bind:value={start}/></label>

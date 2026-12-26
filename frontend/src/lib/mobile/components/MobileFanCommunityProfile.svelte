@@ -169,7 +169,7 @@
                 <button type="button" disabled={busy} onclick={()=>{file=null;if(picker)picker.value='';picker?.focus();}}>Ακύρωση επιλογής</button>
               </div>
             {:else if profile.has_cover}
-              <button type="button" disabled={busy} onclick={()=>changeCover(null)}>Αφαίρεση εξωφύλλου</button>
+              <button type="button" disabled={busy} onclick={()=>{if(window.confirm('Να αφαιρεθεί το εξώφυλλο από το προφίλ σου;'))changeCover(null);}}>Αφαίρεση εξωφύλλου</button>
             {/if}
           </div>
         {/if}

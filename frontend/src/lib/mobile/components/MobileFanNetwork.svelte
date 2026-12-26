@@ -2,6 +2,7 @@
   import RecordActions from '../../public/RecordActions.svelte';
   import {onMount} from 'svelte';
   import {goto} from '$app/navigation';
+  import {confirmFollowChange} from '../fan-action-guards.ts';
   import type {MobileAuthController} from '../controller.ts';
   import {networkViews,networkId,type NetworkView,type NetworkMember,type NetworkOwner,type NetworkAction,type NetworkMessage} from '../fan-community-network.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -60,6 +61,11 @@
       if(alive){applyOwner(result);withdraw=false;status='Οι αλλαγές αποθηκεύτηκαν.';}});
   }
   function relationship(row:NetworkMember,action:NetworkAction){
+    if(action==='unfollow'&&!confirmFollowChange(row.relationship))return;
+    if(action==='decline'&&!window.confirm('Να απορριφθεί το αίτημα από @'+row.handle+';'))return;
+    if(busy||loading)return;
+    if(action==='block'&&!window.confirm('Να αποκλειστεί ο λογαριασμός @'+row.handle+';'))return;
+    if(action==='remove_follower'&&!window.confirm('Να αφαιρεθεί ο λογαριασμός @'+row.handle+' από τους ακολούθους σου;'))return;
     void act(async()=>{await controller.changeFanRelationship(row.member_id,action);
       if(alive){await load();if(alive)status='Η αλλαγή αποθηκεύτηκε.';}});
   }
@@ -129,15 +135,27 @@
           <h2><a href={href('member',row.member_id)}>{row.display_name}</a> <small>@{row.handle}</small></h2>
           {#if row.bio}<p>{row.bio}</p>{/if}
           <RecordActions label={'Σύνδεση: '+row.display_name} context={`${$controller.user?.id}:${$controller.user?.role}:${view}:${row.member_id}:${row.relationship}:${row.inbound}:${row.can_message}:${row.allows_follows}`}>
+            {#snippet primary()}
+              {#if row.inbound==='pending'}
+                <button type="button" disabled={busy||loading} class="primary" onclick={()=>relationship(row,'accept')}>Αποδοχή</button>
+              {/if}
+              {#if row.can_message}<a class="primary" href={href('thread',row.member_id)}>Μήνυμα</a>{/if}
+              {#if row.relationship!=='active'&&row.relationship!=='pending'&&row.allows_follows}
+                <button type="button" disabled={busy||loading} onclick={()=>relationship(row,'follow')}>Αίτημα ακολούθησης</button>
+              {/if}
+            {/snippet}
             {#snippet more()}
-            {#if row.inbound==='pending'}<button disabled={busy} class="primary" onclick={()=>relationship(row,'accept')}>Αποδοχή</button><button disabled={busy} onclick={()=>relationship(row,'decline')}>Απόρριψη</button>{/if}
-            {#if row.relationship==='active'||row.relationship==='pending'}<button disabled={busy} onclick={()=>relationship(row,'unfollow')}>{row.relationship==='pending'?'Ακύρωση αιτήματος':'Διακοπή ακολούθησης'}</button>
-            {:else if row.allows_follows}<button disabled={busy} onclick={()=>relationship(row,'follow')}>Αίτημα ακολούθησης</button>{/if}
-            {#if row.can_message}<a class="primary" href={href('thread',row.member_id)}>Μήνυμα</a>{/if}
-            {#if view==='member'}
-              {#if row.inbound==='active'}<button disabled={busy} onclick={()=>relationship(row,'remove_follower')}>Αφαίρεση ακολούθου</button>{/if}
-              <button disabled={busy} onclick={()=>relationship(row,'mute')}>Σίγαση</button><button disabled={busy} onclick={()=>relationship(row,'block')}>Αποκλεισμός</button>
-            {/if}
+              {#if row.inbound==='pending'}
+                <button type="button" data-danger disabled={busy||loading} onclick={()=>relationship(row,'decline')}>Απόρριψη</button>
+              {/if}
+              {#if row.relationship==='active'||row.relationship==='pending'}
+                <button type="button" data-danger disabled={busy||loading} onclick={()=>relationship(row,'unfollow')}>{row.relationship==='pending'?'Ακύρωση αιτήματος':'Διακοπή ακολούθησης'}</button>
+              {/if}
+              {#if view==='member'}
+                <button type="button" disabled={busy||loading} onclick={()=>relationship(row,'mute')}>Σίγαση</button>
+                {#if row.inbound==='active'}<button type="button" data-danger disabled={busy||loading} onclick={()=>relationship(row,'remove_follower')}>Αφαίρεση ακολούθου</button>{/if}
+                <button type="button" data-danger disabled={busy||loading} onclick={()=>relationship(row,'block')}>Αποκλεισμός</button>
+              {/if}
             {/snippet}
           </RecordActions>
         {/if}

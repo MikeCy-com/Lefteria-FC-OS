@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import AdminStatTile from './AdminStatTile.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import { onMount } from 'svelte';
@@ -105,10 +106,7 @@
       {organization === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία'}
     </h2>
     {#if canSeeRoster}
-      <details>
-        <summary>Πώς υπολογίζονται;</summary>
-        <p>Κάθε παίκτης μετρά μία φορά ανά ενεργό τμήμα. Οι παίκτες χωρίς τμήμα δεν περιλαμβάνονται στις συμμετοχές.</p>
-      </details>
+      <ContextHint label="Πώς υπολογίζονται οι συμμετοχές;" text="Κάθε παίκτης μετρά μία φορά ανά ενεργό τμήμα. Οι παίκτες χωρίς τμήμα δεν περιλαμβάνονται στις συμμετοχές."/>
     {/if}
     <button type="button" class="admin-secondary metric-refresh" disabled={loading} onclick={() => refresh++}
       aria-label={'Ανανέωση · ' + (organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία')}><span aria-hidden="true">↻</span></button>

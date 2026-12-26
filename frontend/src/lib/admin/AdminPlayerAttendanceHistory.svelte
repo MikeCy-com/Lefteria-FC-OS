@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import {flushSync,onMount} from 'svelte';
   import {parsePlayerAttendanceHistory,summarizeRecordedAttendance,validAttendanceRange,type PlayerAttendanceHistory} from './player-attendance-history.ts';
@@ -96,12 +97,8 @@
       <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες</dt><dd data-testid="player360-history-present">{totals.present}</dd></div>
       <div class="admin-stat-tile"><dt class="admin-stat-label">Απουσίες</dt><dd data-testid="player360-history-absent">{totals.absent}</dd></div>
       <div class="admin-stat-tile"><dt class="admin-stat-label">Δηλώσεις χωρίς επιβεβαίωση</dt><dd data-testid="player360-history-unrecorded">{totals.unrecorded}</dd></div>
-      <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες στις καταχωρίσεις</dt><dd>{totals.recordedPresencePercent===null?'—':totals.recordedPresencePercent+'%'}</dd></div>
+      <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες στις καταχωρίσεις <ContextHint label="Πώς υπολογίζεται το ποσοστό παρουσιών;" text="Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου."/></dt><dd>{totals.recordedPresencePercent===null?'—':totals.recordedPresencePercent+'%'}</dd></div>
     </dl>
-    <details class="admin-page-help">
-      <summary>Πώς υπολογίζεται το ποσοστό;</summary>
-      <p class="admin-muted">Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου.</p>
-    </details>
     {#if report.rows.length===0}
       <p role="status">Δεν βρέθηκαν καταγεγραμμένα στοιχεία για αυτό το διάστημα.</p>
     {:else}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,untrack} from 'svelte';
   import AdminTrainingDrillBuilder from './AdminTrainingDrillBuilder.svelte';
   import AdminTrainingSeriesPanel from './AdminTrainingSeriesPanel.svelte';
@@ -374,7 +375,9 @@
 
 <section class="plan-drafts" aria-labelledby="training-plan-heading" data-testid="academy-private-training-plans">
   <header class="plan-header">
-    <h2 id="training-plan-heading">Πλάνα προπόνησης</h2>
+    <div class="admin-with-hint"><h2 id="training-plan-heading">Πλάνα προπόνησης</h2>
+      {#if !taskOpen}<ContextHint label="Έγκριση προπονήσεων" text="Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση."/>{/if}
+    </div>
     {#if allowed}<a class="admin-secondary" href={methodologyHref}>Προπονητική μεθοδολογία</a>{/if}
     {#if !taskOpen&&!loadFailed}
     <div class="plan-toolbar">
@@ -387,7 +390,6 @@
     </div>
     {/if}
   </header>
-  {#if !taskOpen}<details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>{/if}
   {#if error}<p class="plan-error" role="alert">{error}</p>{/if}
   {#if loadFailed&&!taskOpen}<button type="button" disabled={loading||saving} onclick={()=>refreshNonce++}>Δοκιμή ξανά</button>{/if}
   {#if notice}<p class="plan-notice" role="status">{notice}</p>{/if}
@@ -417,6 +419,9 @@
     <ul class="plan-list">
       {#each workflow.rows as entry (entry.plan.id)}
         {@const plan=entry.plan}
+        {@const hasDrills=allowed&&typeof plan.delivery_drill_count==='number'}
+        {@const canEditDraft=canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan)}
+        {@const canCancelPlan=canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
         <li class:archived={plan.status==='archived'} data-status={entry.status}>
           <div class="plan-overview">
             <time class="plan-date" datetime={plan.day+'T'+plan.start_time}>
@@ -431,7 +436,7 @@
                 {#if plan.location}<div><dt>Γήπεδο</dt><dd>{plan.location}</dd></div>{/if}
                 {#if plan.arrival_time}<div><dt>Προσέλευση</dt><dd>{plan.arrival_time}</dd></div>{/if}
                 {#if plan.intensity}<div><dt>Ένταση</dt><dd>{plan.intensity==='low'?'Χαμηλή':plan.intensity==='medium'?'Μέτρια':'Υψηλή'}</dd></div>{/if}
-                {#if allowed&&typeof plan.delivery_drill_count==='number'}<div><dt>Ασκήσεις</dt><dd>{plan.delivery_drill_count}</dd></div>{/if}
+                {#if hasDrills}<div><dt>Ασκήσεις</dt><dd>{plan.delivery_drill_count}</dd></div>{/if}
               </dl>
               {#if plan.themes?.length}<ul class="plan-themes" aria-label="Θέματα προπόνησης">{#each plan.themes as theme}<li>{theme}</li>{/each}</ul>{/if}
               <small>Έκδοση {plan.version}</small>
@@ -442,29 +447,30 @@
           </div>
           {#if typeof plan.delivery_complete==='boolean'}<small class="delivery-status" class:complete={plan.delivery_complete}><strong>{plan.delivery_complete?'Πλήρες πλάνο':'Ελλιπές πλάνο'}</strong><span>Παιχνίδι {plan.delivery_game_minutes??0}/20′</span></small>{/if}
           <div class="plan-actions">
-          {#if (allowed&&typeof plan.delivery_drill_count==='number')||
-            (canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled)||
-            (canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan))}
+          {#if hasDrills||canCancelPlan||canEditDraft}
             <RecordActions label={'Ενέργειες προπόνησης: '+plan.title} context={[actor,$auth.session?.user.role,$auth.session?.user.permissions.join(','),org,groupId,plan.id,plan.version,entry.status,allowed,canWrite,coachMode].join(':')} disabled={saving}>
               {#snippet primary()}
-                {#if allowed&&typeof plan.delivery_drill_count==='number'}
+                {#if hasDrills}
                   <IconAction action={deliveryEditable(plan)?'edit':'view'} label={(deliveryEditable(plan)?'Σχεδιασμός ασκήσεων':'Προβολή ασκήσεων')+' · '+plan.delivery_drill_count} aria-label={(deliveryEditable(plan)?'Σχεδιασμός ασκήσεων: ':'Προβολή ασκήσεων: ')+plan.title} type="button" disabled={saving||loading||previewing||!!drillTarget}
                     onclick={()=>{drillTarget=plan;drillReviewMode=false;editing=null;preview=null;submitTarget=null;reviewConfirmed=null;publishConfirmed=false;}}/>
                 {/if}
-                {#if canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan)}
+                {#if !hasDrills&&canEditDraft}
                   <IconAction action="edit" label="Επεξεργασία προπόνησης" aria-label={'Επεξεργασία προπόνησης '+plan.title} type="button" disabled={saving||!!drillTarget} onclick={()=>edit(plan)}/>
                 {/if}
               {/snippet}
               {#snippet more()}
-                {#if canManage&&publishedIds.includes(plan.id)&&!publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
+                {#if hasDrills&&canEditDraft}
+                  <button type="button" aria-label={'Επεξεργασία προπόνησης '+plan.title} disabled={saving||!!drillTarget} onclick={()=>edit(plan)}>Επεξεργασία προπόνησης</button>
+                {/if}
+                {#if canCancelPlan}
                   <button type="button" disabled={saving||loading}
                     onclick={()=>{cancellationTarget=plan;cancellationReason='';cancellationConfirmed=false;preview=null;}}
-                    data-testid="academy-native-cancel-open">Ακύρωση δημοσιευμένης</button>
+                    data-danger data-testid="academy-native-cancel-open">Ακύρωση δημοσιευμένης</button>
                 {/if}
               {/snippet}
             </RecordActions>
           {/if}
-          {#if canWrite&&plan.status==='draft'&&!publishedIds.includes(plan.id)&&coachEditable(plan)}
+          {#if canEditDraft}
             {#if coachMode}
               {#if plan.delivery_complete!==true}<small>Συμπληρώστε όλη τη διάρκεια και τουλάχιστον 20′ παιχνιδιού.</small>{/if}
               {#if plan.submitted_version!==plan.version}
@@ -562,7 +568,7 @@
         <button type="button" onclick={reset} disabled={saving}>Ακύρωση</button>
       </div>
       <fieldset class="methodology-preset" data-testid="training-methodology-preset" disabled={saving}>
-        <legend>Πρότυπο προπόνησης ΛΕΥΤΕΡΙΑ</legend>
+        <legend>Πρότυπο προπόνησης ΛΕΥΤΕΡΙΑ <ContextHint label="Πώς ορίζεται η διάρκεια;" text="Η ηλικία του τμήματος προτείνει την αρχική διάρκεια. Η επεξεργασία διατηρεί την αποθηκευμένη διάρκεια μέχρι να εφαρμόσετε πρότυπο."/></legend>
         <label>Ηλικιακή ομάδα <select bind:value={methodAge} data-testid="training-methodology-age">
           <option value="">Επιλέξτε ηλικία</option>
           {#each methodologyAges as age}<option value={age}>{age}</option>{/each}
@@ -573,9 +579,6 @@
           <button type="button" class="admin-secondary" onclick={applyMethod}>Εφαρμογή προτύπου</button>
           {#if methodApplied}<p role="status">Το πρότυπο {methodTheme(method.age)} περιλαμβάνεται στα θέματα του πρόχειρου.</p>{/if}
         {/if}
-        <details class="admin-page-help"><summary>Πώς ορίζεται η διάρκεια;</summary>
-          <p>Η ηλικία του τμήματος προτείνει την αρχική διάρκεια. Η επεξεργασία διατηρεί την αποθηκευμένη διάρκεια μέχρι να εφαρμόσετε πρότυπο.</p>
-        </details>
         {#if method}<small>Η εφαρμογή προσθέτει το πρότυπο στα θέματα και αλλάζει τη διάρκεια όπου ορίζεται. Δεν δημοσιεύει προπόνηση.</small>{/if}
       </fieldset>
       <div class="plan-fields">

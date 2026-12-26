@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import AdminStatTile from './AdminStatTile.svelte';
   import { untrack } from 'svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -389,7 +390,14 @@
 
 {#if owner==='lefteria_fc_academy'}
   <section class="admin-panel academy-fees" data-testid="academy-issued-training-fees">
-    <h2>{embedded?'Χρεώσεις & πληρωμές':'Μηνιαίες χρεώσεις Ακαδημίας · ανά παιδί'}</h2>
+    <div class="admin-with-hint"><h2>{embedded?'Χρεώσεις & πληρωμές':'Μηνιαίες χρεώσεις Ακαδημίας · ανά παιδί'}</h2>
+      <ContextHint label="Πληροφορίες χρεώσεων" context={JSON.stringify([sessionId,owner,focus])}>
+        <p>Οι ακυρωμένες μελλοντικές χρεώσεις παραμένουν στο ιστορικό, δεν
+          υπολογίζονται ως ενεργές οφειλές και δεν επηρεάζουν τις εισπράξεις.</p>
+        <p>Εκδίδετε μόνο τους μήνες που επιλέγετε. Δεν δημιουργούνται αυτόματα 12 χρεώσεις.
+          Κάθε μήνας αντιστοιχίζεται στον επαληθευμένο γονέα και στο συγκεκριμένο παιδί.</p>
+      </ContextHint>
+    </div>
     {#if focus}
       <div class="fee-player-context" data-testid="admin-fee-player-context">
         <strong>Χρεώσεις: {focusName}</strong>
@@ -450,12 +458,6 @@
       </section>
       </details>
     {/if}
-    <details class="fee-help"><summary>Πληροφορίες χρεώσεων</summary>
-      <p>Οι ακυρωμένες μελλοντικές χρεώσεις παραμένουν στο ιστορικό, δεν
-        υπολογίζονται ως ενεργές οφειλές και δεν επηρεάζουν τις εισπράξεις.</p>
-      <p>Εκδίδετε μόνο τους μήνες που επιλέγετε. Δεν δημιουργούνται αυτόματα 12 χρεώσεις.
-        Κάθε μήνας αντιστοιχίζεται στον επαληθευμένο γονέα και στο συγκεκριμένο παιδί.</p>
-    </details>
     {#if canWrite&&!invalidFocus&&(!focus||(status==='ready'&&verifiedPlayer?.id===focus&&verifiedPlayer.active))}
       <form class="fee-form" class:fee-form-embedded={embedded} onsubmit={issue}>
         <label for="academy-fee-player">ID παιδιού από το Ρόστερ Ακαδημίας</label>
@@ -528,7 +530,7 @@
                 data-testid="admin-download-invoice">Λήψη PDF παραστατικού</button>
               {#if canCancelFuture(fee)&&cancellationDraft!==fee.id}
                   <button type="button" class="admin-secondary"
-                    data-testid="admin-cancel-future-fee" disabled={cancelling!==null||pending}
+                    data-danger data-testid="admin-cancel-future-fee" disabled={cancelling!==null||pending}
                     onclick={()=>{cancellationDraft=fee.id;cancellationReason='';}}>
                     Ακύρωση μελλοντικής χρέωσης
                   </button>
@@ -609,9 +611,9 @@
   .fee-form-embedded{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:10px 14px}
   .fee-form-embedded>button,.fee-form-embedded>small{grid-column:1/-1}
   .fee-form-embedded>button{justify-self:start}
-  .departure-disclosure,.fee-help{margin:12px 0}
-  .departure-disclosure>summary,.fee-help>summary{cursor:pointer;color:var(--admin-accent);min-height:44px;padding:12px 0;box-sizing:border-box;font-weight:650}
-  .departure-disclosure>summary:focus-visible,.fee-help>summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
+  .departure-disclosure{margin:12px 0}
+  .departure-disclosure>summary{cursor:pointer;color:var(--admin-accent);min-height:44px;padding:12px 0;box-sizing:border-box;font-weight:650}
+  .departure-disclosure>summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
   @media(max-width:600px){.fee-form-embedded{grid-template-columns:minmax(0,1fr)}}
   .fee-form input{padding:11px 13px;background:var(--surface,#fff);color:inherit;
     border:1px solid var(--border-color,var(--admin-border));border-radius:8px}

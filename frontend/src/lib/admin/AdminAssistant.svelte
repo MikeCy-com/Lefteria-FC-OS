@@ -10,6 +10,7 @@
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
   import {AccessChanged,answerAssistant,type AssistantReply,type AssistantContext} from './assistant-knowledge.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
+  import ContextHint from '../ui/ContextHint.svelte';
 
   let {user,onChange,onDenied,onSaving}:{
     user:WebAdminSession['user'];onChange:()=>void;onDenied:()=>void;onSaving:(value:boolean)=>void
@@ -25,7 +26,7 @@
     ...(tools.includes('cancel')?[['Ακύρωση','Ακύρωσε την προπόνηση σήμερα']]:[]),
     ...(!calendar?[['Βοήθεια','Τι μπορείς να κάνεις;']]:[])
   ]);
-  let input=$state(''),waiting=$state(false),saving=$state(false),info=$state(false);
+  let input=$state(''),waiting=$state(false),saving=$state(false);
   let entries=$state.raw<{question:string;answer:AssistantReply}[]>([]);
   let pending=$state.raw<{intent:AssistantScheduleIntent;prompt:string}>();
   let context=$state.raw<AssistantContext>({});
@@ -38,7 +39,7 @@
     if(saving||pending)return;
     active?.abort();
     active=undefined;
-    input='';waiting=false;entries=[];context={};info=false;
+    input='';waiting=false;entries=[];context={};
     field?.focus({preventScroll:true});
   }
   async function scroll(){
@@ -66,7 +67,7 @@
     if(!question||waiting||pending||saving)return;
     const controller=new AbortController();
     active=controller;
-    waiting=true;input='';info=false;
+    waiting=true;input='';
     const timer=setTimeout(()=>controller.abort(),15000);
     try{
       const answer=await answerAssistant(user,question,context,controller.signal,readInbox);
@@ -107,13 +108,9 @@
     {#if (entries.length||waiting) && !pending}
       <button type="button" class="quiet" onclick={clear} data-testid="assistant-clear">Καθαρισμός</button>
     {/if}
-    <button class="info" type="button" aria-label="Πώς λειτουργεί ο βοηθός" aria-expanded={info} onclick={()=>info=!info}>
-      <PublicIcon name="info" size={16}/>
-    </button>
+    <ContextHint label="Πώς λειτουργεί ο βοηθός" context={JSON.stringify([user.role,waiting,entries.length])}
+      text="Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση."/>
   </header>
-  {#if info}
-    <p class="hint">Χρησιμοποιώ τα στοιχεία που επιτρέπει ο ρόλος σου. Η συνομιλία μένει σε αυτή τη σελίδα. Για δυσνόητα αιτήματα, η προαιρετική υπηρεσία AI λαμβάνει μόνο λέξεις από προκαθορισμένο λεξιλόγιο. Μη γράφεις προσωπικά στοιχεία. Οι αλλαγές απαιτούν επιβεβαίωση.</p>
-  {/if}
   {#if entries.length}
     <div bind:this={transcript} class="transcript" role="log" aria-label="Συνομιλία" data-testid="assistant-log">
       {#each entries as entry}
@@ -156,7 +153,6 @@
   h2 svg { color:var(--admin-gold); flex:none; }
   .assistant button { display:inline-grid; place-items:center; background:none; padding:0 6px; border:0; color:var(--admin-muted); font:550 .8125rem/1.2 var(--admin-type); }
   .assistant button:hover:not(:disabled) { color:var(--admin-gold); }
-  .info { width:44px; margin-right:-10px; }
   form { background:var(--admin-ink); border:1px solid var(--admin-border); border-radius:var(--admin-radius); gap:0; padding:2px; margin-block-start:5px; }
   form:focus-within { border-color:var(--admin-gold); }
   .assistant form input { flex:1; min-width:0; font-size:1rem; border:0; background:none; outline:0; padding:8px; }

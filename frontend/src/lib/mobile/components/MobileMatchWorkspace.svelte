@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {onMount} from 'svelte';
   import {normalizeSearch} from '../../public/navigation.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -229,11 +230,12 @@
       <div class="totals"><span>Αποστολή <strong>{squad.length}</strong></span><span>{grassroots?'Αρχική ομάδα':'Βασικοί'} <strong>{starters}</strong></span><span>{grassroots?'Εναλλαγή':'Αναπληρωματικοί'} <strong>{reserves}</strong></span></div>
       {#if grassroots}
         <div class="rotation">
-          <details>
-            <summary>Πώς επιλέγεται η αρχική ομάδα</summary>
-            <p>Στην Ακαδημία δεν υπάρχουν μόνιμες θέσεις. Προηγούνται τα παιδιά που ξεκίνησαν στην εναλλαγή στους προηγούμενους αγώνες. Όπου υπάρχουν παρουσίες, μετρούν οι παρόντες και η τότε αρχική ομάδα.</p>
-            {#if configuredFormat!==null}<p>Με την τωρινή επιλογή ξεκινούν {targetStarters} παίκτες.</p>{/if}
-          </details>
+          <div class="selection-help"><strong>Αρχική ομάδα</strong>
+            <ContextHint label="Πώς επιλέγεται η αρχική ομάδα" context={item.organization_id+':'+item.id+':'+role+':'+targetStarters}>
+              <span>Στην Ακαδημία δεν υπάρχουν μόνιμες θέσεις. Προηγούνται τα παιδιά που ξεκίνησαν στην εναλλαγή στους προηγούμενους αγώνες. Όπου υπάρχουν παρουσίες, μετρούν οι παρόντες και η τότε αρχική ομάδα.</span>
+              {#if configuredFormat!==null}<br/>Με την τωρινή επιλογή ξεκινούν {targetStarters} παίκτες.{/if}
+            </ContextHint>
+          </div>
           {#if configuredFormat===null}
             <label>Παιδιά στην αρχική ομάδα (χωρίς ρυθμίσεις τμήματος)
               <input type="number" min="1" max="11" step="1" value={startingCount||''} disabled={busy}
@@ -430,6 +432,7 @@
   .stats-scroll{overflow-x:auto}
   table{width:100%;border-collapse:collapse;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
   td,th{padding:8px 4px;border-bottom:1px solid var(--lf-line)}
+  .selection-help{display:flex;align-items:center;gap:6px}
   summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
   summary::marker{color:var(--lf-accent)}
   .saved{padding:4px 10px;background:var(--lf-bg)}

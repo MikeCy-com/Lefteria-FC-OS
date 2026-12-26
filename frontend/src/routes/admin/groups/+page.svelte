@@ -889,7 +889,7 @@
                           <label>Όνομα τοποθεσίας *
                             <input bind:value={locationName} maxlength="120" disabled={locationSaving || saving}/>
                           </label>
-                          <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                          <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                             <label>URL slug
                               <input bind:value={locationSlug} maxlength="120" placeholder={territorySlug(locationName)||'pafos-centre'}
                                 disabled={locationSaving || saving}/>

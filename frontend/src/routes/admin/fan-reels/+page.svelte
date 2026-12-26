@@ -119,7 +119,9 @@
     }
   }
   function publication(reel:Reel,publish:boolean){
-    if(canPublish)void save('/'+reel.id+'/publication','POST',{expected_version:reel.revision,publish},publish?'Το Reel δημοσιεύτηκε.':'Το Reel αποσύρθηκε από την εφαρμογή.');
+    if(!canPublish||busy)return;
+    if(!publish&&!window.confirm('Να αποσυρθεί το Reel «'+reel.title+'» από την εφαρμογή;'))return;
+    void save('/'+reel.id+'/publication','POST',{expected_version:reel.revision,publish},publish?'Το Reel δημοσιεύτηκε.':'Το Reel αποσύρθηκε από την εφαρμογή.');
   }
 </script>
 
@@ -173,28 +175,32 @@
             <p class="stage" class:changed={stageOf(row)==='changed'}>{stages[stageOf(row)]}</p>
             <h2>{row.title}</h2>
             {#if row.caption}<p>{row.caption}</p>{/if}
-            {#snippet reelMore()}
-              {#if canPublish}
-                {#if !row.published_matches_draft}<button class="admin-primary" disabled={busy} onclick={()=>publication(row,true)}>Δημοσίευση</button>{/if}
-                {#if row.published_at}<button disabled={busy} onclick={()=>publication(row,false)}>Απόσυρση</button>{/if}
-                <button disabled={busy} aria-expanded={reviewing?.id===row.id} onclick={()=>review(row)}>Έλεγχος σχολίων</button>
-              {/if}
-            {/snippet}
-            <RecordActions label={'Ενέργειες: '+row.title} context={[user?.id,user?.role,user?.permissions.join(','),owner,row.id,row.revision,canEdit,canPublish].join(':')} disabled={busy} more={canPublish?reelMore:undefined}>
+            <RecordActions label={'Ενέργειες: '+row.title} context={[user?.id,user?.role,user?.permissions.join(','),owner,row.id,row.revision,canEdit,canPublish,reviewing?.id].join(':')} disabled={busy}>
               {#snippet primary()}
+                {#if canPublish&&!row.published_matches_draft}<button type="button" class="admin-primary" disabled={busy} onclick={()=>publication(row,true)}>Δημοσίευση</button>{/if}
                 <IconAction action="view" label="Προεπισκόπηση βίντεο" aria-label={'Προεπισκόπηση βίντεο '+row.title} href={row.media_url} target="_blank" rel="noopener noreferrer"/>
-                {#if canEdit}<IconAction action="edit" label={editing?.id===row.id?'Επιστροφή στο πρόχειρο':'Επεξεργασία'} aria-label={'Επεξεργασία Reel '+row.title} disabled={busy} onclick={()=>edit(row)}/>{/if}
+              {/snippet}
+              {#snippet more()}
+                {#if canEdit}
+                  <button type="button" disabled={busy} onclick={()=>edit(row)}>{editing?.id===row.id?'Επιστροφή στο πρόχειρο':'Επεξεργασία'}</button>
+                {/if}
+                {#if canPublish}
+                  <button type="button" disabled={busy} aria-expanded={reviewing?.id===row.id} onclick={()=>review(row)}>Έλεγχος σχολίων</button>
+                  {#if row.published_at}<button type="button" data-danger disabled={busy} onclick={()=>publication(row,false)}>Απόσυρση</button>{/if}
+                {/if}
               {/snippet}
             </RecordActions>
-            {#if reviewing?.id===row.id}
+            {#if canPublish&&reviewing?.id===row.id}
               <section aria-label="Έλεγχος σχολίων"><h3 tabindex="-1" id="review-comments">Σχόλια · {row.title}</h3>
                 {#if commentsLoading}<p role="status">Φόρτωση…</p>{:else if !comments.length&&!error}<p>Δεν υπάρχουν σχόλια.</p>
                 {:else}{#each comments as comment (comment.id)}<div class="comment">
                   <small>{comment.state==='pending'?'Υπό έλεγχο':'Εγκεκριμένο'}{comment.parent_id?' · Απάντηση':''}</small><p>{comment.body}</p>
                   <RecordActions label={'Ενέργειες σχολίου: '+comment.body.slice(0,60)} context={[user?.id,user?.role,user?.permissions.join(','),owner,row.id,comment.id,comment.state,canPublish].join(':')} disabled={busy}>
+                    {#snippet primary()}
+                      {#if comment.state==='pending'}<button type="button" class="admin-primary" disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:true},'Το σχόλιο εγκρίθηκε.')}>Έγκριση</button>{/if}
+                    {/snippet}
                     {#snippet more()}
-                      {#if comment.state==='pending'}<button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:true},'Το σχόλιο εγκρίθηκε.')}>Έγκριση</button>{/if}
-                      <button disabled={busy} onclick={()=>void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:false},'Το σχόλιο αφαιρέθηκε.')}>Αφαίρεση</button>
+                      <button type="button" data-danger disabled={busy} onclick={()=>{if(canPublish&&window.confirm('Να αφαιρεθεί το σχόλιο από το Reel «'+row.title+'»;'))void save('/'+row.id+'/comments/'+comment.id,'POST',{approve:false},'Το σχόλιο αφαιρέθηκε.');}}>Αφαίρεση</button>
                     {/snippet}
                   </RecordActions>
                 </div>{/each}{/if}

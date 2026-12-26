@@ -501,7 +501,7 @@
                 {/each}
               </div>
               <RecordActions label={'Ενέργειες ανακοίνωσης: '+draft.title} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),organization,draft.id,draft.version].join(':')} disabled={busy||loading}>
-                {#snippet more()}
+                {#snippet primary()}
                   <button type="button" class="admin-primary" disabled={busy||loading||
                     !groups.some(g=>g.id===draft.group_id)} onclick={()=>void publishDraft(draft)}
                     data-testid="announcement-publish">Δημοσίευση στην εφαρμογή</button>
@@ -535,7 +535,7 @@
                     Διαβάστηκε από
                   </button>
                   <button type="button" class="admin-secondary" disabled={busy||loading}
-                    onclick={()=>void removeAnnouncement(item)}
+                    data-danger onclick={()=>void removeAnnouncement(item)}
                     data-testid="announcement-remove">Απόσυρση ανακοίνωσης</button>
                 {/snippet}
               </RecordActions>

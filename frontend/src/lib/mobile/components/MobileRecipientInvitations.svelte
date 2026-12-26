@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import { tick, untrack } from 'svelte';
   import type { components } from '../../api/schema';
   import type { AvailabilityStatus, MobileCalendar, CalendarLoadStatus, MobileCalendarItem } from '../calendar.ts';
@@ -150,6 +151,10 @@
     <div><p class="eyebrow">ΛΟΓΑΡΙΑΣΜΟΣ ΦΙΛΑΘΛΟΥ</p>
       <h2 id={id+'-heading'}>Οικογενειακή σύνδεση</h2>
     </div>
+    <div class="invitation-help" data-testid="recipient-acceptance-unavailable">
+      <ContextHint label="Όρια οικογενειακής πρόσβασης" context={status+':'+(invitation?.organization_id??'')}
+        text="Η πρόσβαση ισχύει όσο παραμένει ενεργή η σύνδεση. Δεν δίνει πρόσβαση σε άλλους αθλητές ή αλλαγή ρόλου. Δεν έχει αποσταλεί SMS από αυτές τις καταχωρίσεις."/>
+    </div>
     <button type="button" class="refresh" disabled={locked||status==='loading'} onclick={refresh}
       aria-label="Ανανέωση προσκλήσεων" data-testid="recipient-invites-refresh"><MobileIcon name="refresh" size={18}/></button>
   </header>
@@ -248,11 +253,6 @@
       onRespond={onRespondCalendar} respondingKey={calendarRespondingKey}
       respondError={calendarRespondError} respondSuccess={calendarRespondSuccess} />
   {/if}
-
-  <details data-testid="recipient-acceptance-unavailable">
-    <summary>Όρια οικογενειακής πρόσβασης</summary>
-    <p>Η πρόσβαση ισχύει όσο παραμένει ενεργή η σύνδεση. Δεν δίνει πρόσβαση σε άλλους αθλητές ή αλλαγή ρόλου. Δεν έχει αποσταλεί SMS από αυτές τις καταχωρίσεις.</p>
-  </details>
 </section>
 
 <style>
@@ -277,9 +277,8 @@
   time{font-weight:600;color:var(--lf-text)}
   .connection>div{flex:1 1 190px}
   .connection strong{display:flex;align-items:center;gap:6px;color:var(--lf-accent);font:700 18px/1.3 var(--lf-heading);margin-bottom:4px}
-  summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
-  summary::marker{color:var(--lf-accent)}
-  :is(button,summary,.notice):focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  header>.invitation-help{flex:none}
+  :is(button,.notice):focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
   button:disabled{opacity:.6;cursor:default}
   @media(max-width:480px){.actions button{flex-basis:100%}.recipient-invites{gap:10px}}
 </style>

@@ -109,6 +109,7 @@
   }
   async function respond(item:PrivateConversation,accept:boolean){
     if(busy||item.status!=='pending'||item.is_initiator)return;
+    if(!accept&&!window.confirm('Να απορριφθεί η πρόσκληση για συνομιλία;'))return;
     busy=true;error=null;
     try{
       await controller.respondPrivateInvitation(item.id,accept);
@@ -292,9 +293,11 @@
                 </div>
                 {#if !conv.is_initiator}
                   <RecordActions label={'Συνομιλία: '+conv.partner_name} context={`${actorId}:${role}:${conv.id}:${conv.status}:${conv.is_initiator}`}>
-                    {#snippet more()}
+                    {#snippet primary()}
                     <button type="button" class="gold" disabled={busy} onclick={()=>void respond(conv,true)}>Αποδοχή</button>
-                    <button type="button" class="outline" disabled={busy} onclick={()=>void respond(conv,false)}>Απόρριψη</button>
+                    {/snippet}
+                    {#snippet more()}
+                    <button type="button" data-danger disabled={busy} onclick={()=>void respond(conv,false)}>Απόρριψη</button>
                     {/snippet}
                   </RecordActions>
                 {/if}

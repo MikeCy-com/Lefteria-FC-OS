@@ -272,21 +272,23 @@
               {:else if !active && onCreatePermission}
                 <p>Προσθέστε το δικό του κινητό για πρόσβαση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
               {/if}
-              <RecordActions label={'Πρόσβαση παιδιού: '+child.name} context={`${id}:${child.id}:${!!active}:${!!pending}:${!!onCreatePermission}:${!!onRevokeDelegation}`}>
+              <RecordActions label={'Πρόσβαση παιδιού: '+child.name} context={`${id}:${child.organization_id}:${child.id}:${!!active}:${!!pending}:${!!onCreatePermission}:${!!onRevokeDelegation}`}>
+                {#snippet primary()}
+                  {#if onCreatePermission}
+                    {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
+                    <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
+                      aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
+                      <MobileIcon name="phone" size={15}/>{actionLabel}
+                    </button>
+                  {/if}
+                {/snippet}
                 {#snippet more()}
-              {#if onCreatePermission}
-                {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
-                <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
-                  aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
-                  <MobileIcon name="phone" size={15}/>{actionLabel}
-                </button>
-              {/if}
-                {#if onRevokeDelegation&&active&&confirmingRevokeId!==child.id}
-                  <button type="button" class="family-cancel-start"
-                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
-                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
-                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
-                {/if}
+                  {#if onRevokeDelegation&&active&&confirmingRevokeId!==child.id}
+                    <button type="button" class="family-cancel-start" data-danger
+                      disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
+                      aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
+                      onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
+                  {/if}
                 {/snippet}
               </RecordActions>
               {#if onRevokeDelegation && active}
@@ -421,7 +423,7 @@
                     </div>
                   {:else}
                     <RecordActions label={'Άδεια κηδεμόνα: '+(child?.name??'Παιδί')} context={`${id}:${permission.organization_id}:${permission.id}`}>
-                      {#snippet more()}                    <button type="button" class="family-cancel-start"
+                      {#snippet more()}                    <button type="button" class="family-cancel-start" data-danger
                       onclick={()=>confirmingGuardianId=permission.id}>
                       Διαγραφή άδειας
                     </button>{/snippet}
@@ -485,7 +487,7 @@
                       </div>
                     {:else}
                       <RecordActions label={'Πρόσκληση: '+(child?.name??'Παιδί')} context={`${id}:${item.id}:${item.player_id}`}>
-                        {#snippet more()}                      <button type="button" class="family-cancel-start"
+                        {#snippet more()}                      <button type="button" class="family-cancel-start" data-danger
                         disabled={busy || !!outgoingCancellingId}
                         onclick={() => { confirmingId = item.id; }}
                         aria-label={'Ακύρωση εκκρεμούς πρόσκλησης για ' + (child?.name ?? 'παιδί')}
@@ -587,14 +589,13 @@
   .family-outgoing-error { border: 1px solid #934840; border-radius: 6px; padding: 12px; }
   .family-outgoing-error button { min-height: 44px; border: 1px solid var(--lf-brand-edge); background: var(--lf-elevated); color: var(--lf-accent-bright); border-radius: 5px; cursor: pointer; padding: 9px 14px; }
   .family-invitations-pending { margin-top: 15px; border-top: 1px solid #303333; padding-top: 16px; }
-  .family-cancel-start { display: block; margin-top: 14px; min-height: 44px; border: 1px solid #82513c; border-radius: 6px; background: #302018; padding: 10px 14px; color: #f7b9a3; cursor: pointer; font-size: 12px; }
   .family-cancel-confirm { margin-top: 14px; padding: 12px; border: 1px solid #925844; border-radius: 6px; }
   .family-cancel-confirm p { margin: 0 0 10px; color: #f0d0c5; font-size: 12px; }
   .family-cancel-actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .family-cancel-actions button { min-height: 44px; padding: 9px 14px; border: 1px solid #775c3f; border-radius: 6px; color: #f7e1ba; background: #201c16; cursor: pointer; }
   .family-cancel-actions button:last-child { border-color: #ae5f49; background: #3c1c17; color: #ffd0c5; }
-  .family-cancel-actions button:disabled,.family-cancel-start:disabled { opacity: .6; cursor: wait; }
-  .family-cancel-start:focus-visible,.family-cancel-actions button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
+  .family-cancel-actions button:disabled { opacity: .6; cursor: wait; }
+  .family-cancel-actions button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
 
   .family-invitations p { margin: 0 0 8px; font-size: 13px; color: var(--lf-accent-bright); font-weight: 700; }
   .family-invitations span { font-size: 13px; color: #a6abac; line-height: 1.65; }

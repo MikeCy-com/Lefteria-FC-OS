@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {onMount,tick} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileCalendar,MobileCalendarItem} from '../calendar.ts';
@@ -129,11 +130,11 @@
 <section class="actions-panel" aria-label="Ενέργειες και ενημερώσεις" data-testid="mobile-member-actions">
   <header>
     <h2>Ενέργειες & ενημερώσεις</h2>
+    <ContextHint label="Πώς μετρούν οι εκκρεμότητες" context={role} text="Οι εκκρεμότητες δεν προσμετρώνται στις μη αναγνωσμένες ανακοινώσεις."/>
     <button type="button" class="refresh" aria-label="Ανανέωση" title="Ανανέωση" disabled={busy} onclick={refresh}>
       <MobileIcon name="refresh" size={19} />
     </button>
   </header>
-  <p class="hint">Οι εκκρεμότητες δεν προσμετρώνται στις μη αναγνωσμένες ανακοινώσεις.</p>
 
   <section class="action-card" aria-label="Πρόγραμμα" bind:this={schedulePanel}>
     <div class="section-head">
@@ -213,7 +214,7 @@
   header,.section-head,.options { display:flex; justify-content:space-between; align-items:center; gap:4px 10px; }
   .section-head,.options { flex-wrap:wrap; }
   h2,h3,h4,p,dl,dd,ul { margin:0; }
-  h2 { font-size:var(--lf-workspace-title); }
+  h2 { min-width:0; flex:1; overflow-wrap:anywhere; font-size:var(--lf-workspace-title); }
   h3 { font-size:var(--lf-workspace-section); }
   h4 { margin:16px 0 6px; font:700 16px/1.2 var(--lf-heading); }
   .hint,.range { color:var(--lf-muted); font-size:13px; }

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import {getContext,onMount} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
   import AdminPosCashierShiftsPanel from '../../../../lib/admin/AdminPosCashierShiftsPanel.svelte';
   import {appInstall,type InstallState} from '../../../../lib/mobile/app-install.ts';
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
-  let username=$state(''),password=$state(''),showHelp=$state(false),showPassword=$state(false);
+  let username=$state(''),password=$state(''),showPassword=$state(false);
+  let installationHelp: { show: () => void } | undefined = $state();
   let installState=$state<InstallState>({installed:false,available:false,busy:false,ios:false,android:false});
   onMount(()=>appInstall.subscribe(state=>installState=state));
   const owner=$derived($auth.status==='authenticated'&&$auth.session?.user.role==='cashier'
@@ -15,8 +17,10 @@
     try{await auth.login(username,password,null);}finally{password='';showPassword=false;}
   }
   async function install(){
+    const current=installationHelp;
     const result=await appInstall.install();
-    if(result==='help')showHelp=true;
+    if(current!==installationHelp)return;
+    if(result==='help')installationHelp?.show();
   }
 </script>
 <svelte:head><title>Lefteria POS · Ταμείο</title></svelte:head>
@@ -30,12 +34,11 @@
   {#if !installState.installed}
     <section class="admin-panel terminal-install" data-testid="pos-install-controls">
       <button type="button" class="admin-primary" disabled={installState.busy} onclick={()=>void install()}>Εγκατάσταση POS</button>
-      <button type="button" class="admin-secondary" aria-expanded={showHelp} onclick={()=>showHelp=!showHelp}>Οδηγίες εγκατάστασης</button>
-      {#if showHelp}<div role="status">
+      <ContextHint bind:this={installationHelp} label="Οδηγίες εγκατάστασης POS" context={$auth.session?.user.id??$auth.status}>
         <p>Σε Android ή υπολογιστή, ανοίξτε το POS σε Chrome ή Edge και επιλέξτε Εγκατάσταση εφαρμογής από το μενού, εφόσον υποστηρίζεται.</p>
         <p>Σε iPhone ή iPad, ανοίξτε το Safari και επιλέξτε Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας.</p>
         <p>Η εγκατάσταση δεν αποθηκεύει πωλήσεις εκτός σύνδεσης. Απαιτείται σύνδεση στο διαδίκτυο.</p>
-      </div>{/if}
+      </ContextHint>
     </section>
   {/if}
   {/snippet}
@@ -76,7 +79,6 @@
 .terminal-header p{margin:0;color:var(--admin-gold)}
 .terminal-header button{margin-inline-start:auto}
 .terminal-install{display:flex;gap:8px;align-items:start;flex-wrap:wrap;margin-bottom:16px}
-.terminal-install div{flex-basis:100%}
 .terminal-shell.signing-in{width:min(100%,36rem);padding:clamp(14px,4vw,36px);display:grid;align-content:center}
 .terminal-login{margin-bottom:16px;border-top:3px solid var(--admin-accent)}
 .terminal-login .admin-muted{font-size:.875rem;line-height:1.55}
@@ -86,7 +88,6 @@
 .terminal-login .password button{font-size:.8125rem}
 .signing-in .terminal-install{justify-content:center;align-items:center;padding:0;border:0;background:transparent}
 .signing-in .terminal-install button{font-size:.875rem;color:var(--admin-accent);background:transparent;border-color:var(--admin-line)}
-.signing-in .terminal-install div{color:var(--admin-muted);font-size:.875rem;line-height:1.55}
 .terminal-login form,.terminal-login label{display:grid;gap:8px}
 .terminal-login form{gap:16px}
 @media(max-width:440px){.signing-in .terminal-install button{width:100%}}

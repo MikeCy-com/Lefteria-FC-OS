@@ -78,6 +78,8 @@
     finally{if(actor===current)busy=false;}
   }
   function decide(row:Review,action:'approve'|'decline'|'suspend'|'release'){
+    if(action==='suspend'&&!window.confirm('Να ανασταλεί η προβολή του προφίλ «'+row.display_name+'»;'))return;
+    if(action==='decline'&&!window.confirm('Να απορριφθεί το αίτημα του μέλους «'+row.display_name+'»;'))return;
     void change(endpoint,'POST',{member_id:row.member_id,action,expected_version:row.revision,verified_adult:action==='approve'&&verified.includes(row.member_id)});
   }
 </script>
@@ -124,12 +126,12 @@
                 <label><input type="checkbox" bind:group={verified} value={row.member_id} disabled={busy||!row.current_version||!row.age_eligible}/>
                   Επιβεβαίωσα την ενηλικίωση του συγκεκριμένου μέλους.</label>
                 <div class="actions"><button class="admin-primary" disabled={busy||!row.current_version||!row.age_eligible||!verified.includes(row.member_id)} onclick={()=>decide(row,'approve')}>Έγκριση</button>
-                <button disabled={busy} onclick={()=>decide(row,'decline')}>Απόρριψη</button></div>
+                <button disabled={busy} data-danger onclick={()=>decide(row,'decline')}>Απόρριψη</button></div>
               {:else if filter==='suspended'||filter==='listed'}
                 <RecordActions label={'Ενέργειες προφίλ: '+row.display_name} context={[actor,user?.role,user?.permissions.join(','),'lefteria_fc',row.member_id,row.revision,filter,permitted].join(':')} disabled={busy}>
                   {#snippet more()}
                     {#if filter==='suspended'}<button disabled={busy} onclick={()=>decide(row,'release')}>Άρση αναστολής</button>
-                    {:else if filter==='listed'}<button disabled={busy} onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
+                    {:else if filter==='listed'}<button disabled={busy} data-danger onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
                   {/snippet}
                 </RecordActions>
               {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import type { Snippet } from 'svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import SignInPitch from '../public/SignInPitch.svelte';
@@ -60,12 +61,14 @@
           {busy ? 'Σύνδεση…' : 'Σύνδεση'} <PublicIcon name="arrow" size={20} />
         </button>
       </form>
-      <details class="signin-help">
-        <summary>Χρειάζεστε βοήθεια με τη σύνδεση;</summary>
-        <p>Χρησιμοποιήστε το όνομα χρήστη που σας έδωσε ο σύλλογος. Το email επικοινωνίας δεν χρησιμοποιείται για σύνδεση ή ανάκτηση κωδικού.</p>
-        <p>Αν δεν έχετε πρόσβαση, επικοινωνήστε με τον σύλλογο χωρίς να στείλετε τον κωδικό σας.</p>
-        <a href="/contact">Επικοινωνία με τον σύλλογο <PublicIcon name="arrow" size={16}/></a>
-      </details>
+      <div class="signin-help">
+        <span>Χρειάζεστε βοήθεια με τη σύνδεση;</span>
+        <ContextHint label="Σύνδεση προσωπικού">
+          <p>Χρησιμοποιήστε το όνομα χρήστη που σας έδωσε ο σύλλογος. Το email επικοινωνίας δεν χρησιμοποιείται για σύνδεση ή ανάκτηση κωδικού.</p>
+          <p>Αν δεν έχετε πρόσβαση, επικοινωνήστε με τον σύλλογο χωρίς να στείλετε τον κωδικό σας.</p>
+          <a href="/contact">Επικοινωνία με τον σύλλογο <PublicIcon name="arrow" size={16}/></a>
+        </ContextHint>
+      </div>
       {@render children?.()}
     </section>
     <aside class="admin-signin-story" aria-hidden="true"><SignInPitch /></aside>
@@ -75,11 +78,8 @@
 
 <style>
   #admin-duration-help,.signin-help p{font-size:.875rem;line-height:1.45;color:var(--admin-muted);margin:0}
-  .signin-help{margin-top:16px;border-top:1px solid var(--admin-line)}
-  .signin-help summary,.signin-help a,.admin-signin-editorial .admin-access-footer a{min-height:44px}
-  .signin-help summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:.9375rem;font-weight:650;list-style:none}
-  .signin-help summary::after{content:'+';font-size:1.375rem;color:var(--admin-gold)}
-  .signin-help[open] summary::after{content:'−'}
+  .signin-help{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;border-top:1px solid var(--admin-line);font-size:.9375rem;font-weight:650}
+  .signin-help a,.admin-signin-editorial .admin-access-footer a{min-height:44px}
   .signin-help p+p{margin-top:8px}
   .signin-help a{display:inline-flex;align-items:center;gap:6px}
   .admin-signin-editorial .admin-signin-grid>.admin-panel{padding-block-end:16px}

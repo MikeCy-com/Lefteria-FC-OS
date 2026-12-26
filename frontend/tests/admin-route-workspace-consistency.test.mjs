@@ -9,7 +9,7 @@ test('users, staff, drills and territories share the same content boundary and p
    assert.doesNotThrow(()=>compile(source,{filename:route+'.svelte',generate:'server'}));
    assert.match(source,/admin-route-workspace/);
    assert.match(source,/<header class="(?:[^"]*\s)?admin-workspace-intro(?:\s[^"]*)?"(?: class:editing=\{editorOpen\})?>/);
-   assert.match(source,/admin-page-help/);
+   assert.match(source,/<ContextHint\b/);
  }
  const css=read('src/lib/admin/admin-workspaces.css');
  assert.match(css,/#admin-main > \.admin-route-workspace/);

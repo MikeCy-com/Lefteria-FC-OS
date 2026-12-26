@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -93,7 +94,7 @@
               <a class="admin-settings-link" href="/admin/users">Χρήστες & δικαιώματα <span aria-hidden="true">↗</span></a>
               <a class="admin-settings-link" href="/admin/users?new=1"
                 data-testid="admin-settings-new-user">Νέος χρήστης & ρόλος <span aria-hidden="true">＋</span></a>
-              <details><summary>Ασφάλεια αλλαγής ρόλου</summary><p class="admin-settings-note">Ο Super Admin μπορεί να αλλάζει ρόλο αφού αφαιρεθούν οι αναθέσεις πόλης, τοποθεσίας, ομάδας, προσωπικού και οι ενεργές βάρδιες POS. Η αλλαγή ανακαλεί τις ενεργές συνεδρίες.</p></details>
+              <ContextHint label="Ασφάλεια αλλαγής ρόλου" context={$auth.session?.user.id} text="Ο Super Admin μπορεί να αλλάζει ρόλο αφού αφαιρεθούν οι αναθέσεις πόλης, τοποθεσίας, ομάδας, προσωπικού και οι ενεργές βάρδιες POS. Η αλλαγή ανακαλεί τις ενεργές συνεδρίες."/>
             {/if}
           </section>
         {/if}
@@ -139,8 +140,6 @@
   .admin-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .admin-settings-home .admin-settings-grid .admin-panel{margin:0;display:grid;gap:9px;align-content:start;scroll-margin-block-start:calc(var(--admin-header-height) + 18px);border-block-start:2px solid var(--admin-accent-border)}
   .admin-settings-grid .admin-panel:focus{outline:2px solid var(--admin-gold);outline-offset:3px}
-  .admin-settings-grid summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--admin-muted)}
-  .admin-settings-grid summary::marker{color:var(--admin-gold)}
 
   .admin-settings-grid h2{margin:0}
   .admin-settings-grid p{margin:0;line-height:1.55;color:var(--admin-muted)}
@@ -150,7 +149,6 @@
   .admin-settings-link span{color:var(--admin-accent)}
   .admin-settings-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .admin-settings-link:hover{border-color:var(--admin-accent-border);background:var(--admin-tint)}
-  .admin-settings-note{font-size:12px!important;color:var(--admin-muted)!important}
   .admin-organization-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
   .admin-organization-list li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
     padding:10px;border:1px solid var(--admin-line);background:var(--admin-ink);overflow-wrap:anywhere}

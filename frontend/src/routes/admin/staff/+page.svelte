@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
@@ -93,12 +94,6 @@
     <section class="staff-workspace admin-route-workspace" data-testid="admin-staff-workspace">
       <header class="admin-workspace-intro">
         <h1 class="admin-repeat-title">Προσωπικό & προπονητές</h1>
-        <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Επαληθευμένος κατάλογος προπονητών και αναθέσεων.
-        Οι διαχειριστές βλέπουν μόνο τις δικές τους ομάδες και εγκαταστάσεις· ο Super Admin βλέπει τις συνολικές αναθέσεις του εξουσιοδοτημένου οργανισμού.
-        Οι αλλαγές τμημάτων αποθηκεύονται μόνο μέσω των προστατευμένων API με έλεγχο σύγκρουσης.
-        Η δημιουργία νέας εγγραφής προπονητή είναι διαθέσιμη μόνο για Super Admin και απαιτεί επαληθευμένο τμήμα.
-        Η δημιουργία άλλων ειδικοτήτων προσωπικού, οι συμβάσεις και τα στοιχεία επικοινωνίας δεν υποστηρίζονται ακόμη.
-        Η δημιουργία λογαριασμού χρήστη Coach δεν δημιουργεί αυτόματα εγγραφή προπονητή.</p></details>
       </header>
       <div class="staff-tools">
         {#if permitted && authorizedOwners.length > 1}
@@ -114,6 +109,11 @@
         {#if $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'users:read')}
           <a class="admin-secondary" href="/admin/users" data-testid="admin-staff-account-creation">Λογαριασμοί πρόσβασης <span aria-hidden="true">→</span></a>
         {/if}
+        <ContextHint label="Πληροφορίες & δικαιώματα" context={[$auth.session?.user.id,owner].join(':')}>
+          <p>Οι διαχειριστές βλέπουν τις δικές τους ομάδες και εγκαταστάσεις. Ο Super Admin βλέπει όλες τις αναθέσεις του εξουσιοδοτημένου οργανισμού.</p>
+          <p>Ο λογαριασμός Coach δεν δημιουργεί εγγραφή προπονητή. Την εγγραφή δημιουργεί ο Super Admin με επαληθευμένο τμήμα.</p>
+          <p>Οι αλλαγές αναθέσεων ελέγχονται για συγκρούσεις. Η δημιουργία άλλων ειδικοτήτων, οι συμβάσεις και τα στοιχεία επικοινωνίας δεν υποστηρίζονται ακόμη.</p>
+        </ContextHint>
       </div>
       {#if !permitted}
         <div class="admin-panel" role="alert" data-testid="admin-staff-denied">

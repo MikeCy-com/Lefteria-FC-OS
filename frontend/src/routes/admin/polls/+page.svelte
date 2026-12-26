@@ -6,9 +6,8 @@
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import { isPollList, type ClubPoll } from '../../../lib/engagement/polls.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
-  import AdminFieldHint from '../../../lib/admin/AdminFieldHint.svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
-  import RecordActions from '../../../lib/public/RecordActions.svelte';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owners = $derived(($auth.session?.user.organizations ?? [])
@@ -167,18 +166,18 @@
           <form class="poll-form" onsubmit={createPoll} data-testid="admin-polls-form">
             <p class="poll-wide admin-muted">Άμεση δημοσίευση · {owner==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}. Η αλλαγή επιλογών διαγράφει τις ψήφους. Το κλείσιμο τις διατηρεί.</p>
             <div class="poll-field poll-wide">
-              <div class="poll-field-label"><label for="poll-question">Ερώτηση</label><AdminFieldHint label="Ερώτηση" text="Έως 280 χαρακτήρες. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά."/></div>
+              <div class="poll-field-label"><label for="poll-question">Ερώτηση</label><ContextHint label="Ερώτηση" text="Έως 280 χαρακτήρες. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά."/></div>
               <input id="poll-question" bind:value={question} disabled={saving} required minlength="1" maxlength="280" />
             </div>
             <div class="poll-field">
-              <div class="poll-field-label"><label for="poll-first">Επιλογή 1</label><AdminFieldHint label="Επιλογή 1" text="Πρώτη απάντηση, έως 120 χαρακτήρες."/></div>
+              <div class="poll-field-label"><label for="poll-first">Επιλογή 1</label><ContextHint label="Επιλογή 1" text="Πρώτη απάντηση, έως 120 χαρακτήρες."/></div>
               <input id="poll-first" bind:value={first} disabled={saving} required maxlength="120" />
             </div>
             <div class="poll-field">
-              <div class="poll-field-label"><label for="poll-second">Επιλογή 2</label><AdminFieldHint label="Επιλογή 2" text="Δεύτερη απάντηση, έως 120 χαρακτήρες."/></div>
+              <div class="poll-field-label"><label for="poll-second">Επιλογή 2</label><ContextHint label="Επιλογή 2" text="Δεύτερη απάντηση, έως 120 χαρακτήρες."/></div>
               <input id="poll-second" bind:value={second} disabled={saving} required maxlength="120" />
             </div>
-            <div class="poll-field poll-wide"><div class="poll-field-label"><label class="poll-check" for="poll-multi"><input id="poll-multi" type="checkbox" bind:checked={multi} disabled={saving} /> Πολλαπλή επιλογή</label><AdminFieldHint label="Πολλαπλή επιλογή" text="Επιτρέπει την επιλογή περισσότερων από μία απαντήσεων στην ίδια ψήφο."/></div></div>
+            <div class="poll-field poll-wide"><div class="poll-field-label"><label class="poll-check" for="poll-multi"><input id="poll-multi" type="checkbox" bind:checked={multi} disabled={saving} /> Πολλαπλή επιλογή</label><ContextHint label="Πολλαπλή επιλογή" text="Επιτρέπει την επιλογή περισσότερων από μία απαντήσεων στην ίδια ψήφο."/></div></div>
             <button type="submit" class="admin-primary poll-submit" disabled={saving}>Δημοσίευση</button>
           </form>
           </details>
@@ -208,13 +207,9 @@
                     <h2>{poll.question}</h2>
                   </div>
                 {#if canWrite}
-                  <RecordActions disabled={saving} label={'Ενέργειες δημοσκόπησης: '+poll.question} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,poll.id,poll.is_active,canWrite].join(':')}>
-                    {#snippet more()}
-                      <button type="button" class="admin-secondary" disabled={saving} aria-label={(poll.is_active?'Κλείσιμο':'Άνοιγμα')+' · '+poll.question} onclick={() => void setActive(poll, !poll.is_active)}>
-                        {poll.is_active ? 'Κλείσιμο' : 'Άνοιγμα'}
-                      </button>
-                    {/snippet}
-                  </RecordActions>
+                  <button type="button" class="admin-secondary" disabled={saving} aria-label={(poll.is_active?'Κλείσιμο':'Άνοιγμα')+' · '+poll.question} onclick={() => void setActive(poll, !poll.is_active)}>
+                    {poll.is_active ? 'Κλείσιμο' : 'Άνοιγμα'}
+                  </button>
                 {/if}
                 </div>
                 <details class="poll-results">

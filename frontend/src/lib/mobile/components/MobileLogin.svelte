@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import { tick, type Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, publicAppHref } from '../navigation.ts';
   import { FAN_MEMBER_CHANNELS, roleCanResumeTab, type FanMemberChannel, type GuestMatchReturn } from '../guest-navigation.ts';
@@ -216,11 +217,13 @@
       {/if}
       {#if step==='phone' || step==='otp'}
         {#key step}
-          <details class="access-help">
-            <summary>{step==='phone'?'Χρειάζεσαι βοήθεια;':'Δεν έλαβες κωδικό;'}</summary>
-            <p>{step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</p>
-            <a href={publicAppHref('contact')}>Επικοινωνία με τον σύλλογο <MobileIcon name="arrow" size={16}/></a>
-          </details>
+          {@const help = step==='phone'?'Χρειάζεσαι βοήθεια;':'Δεν έλαβες κωδικό;'}
+          <div class="access-help"><strong>{help}</strong>
+            <ContextHint label={help} context={step}>
+              <span>{step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</span>
+              <a href={publicAppHref('contact')}>Επικοινωνία με τον σύλλογο <MobileIcon name="arrow" size={16}/></a>
+            </ContextHint>
+          </div>
         {/key}
       {/if}
     </div>
@@ -312,11 +315,8 @@
   .back { margin-top:8px; width:100%; }
   .identity-options { display:grid; gap:8px; margin-top:14px; }
   .identity-option { background:var(--lf-bg); color:var(--lf-accent-bright); border-color:var(--lf-line); }
-  .access-help {margin-top:8px;border-top:1px solid var(--lf-line);font-size:14px}
-  .access-help summary,.access-help a{min-height:44px;align-content:center;cursor:pointer}
-  .access-help summary{font-weight:600}
-  .access-help p{margin:0}
-  .access-help a{display:inline-flex;gap:8px;align-items:center;color:var(--lf-accent-bright);text-underline-offset:3px}
+  .access-help {display:flex;align-items:center;gap:6px;margin-top:8px;border-top:1px solid var(--lf-line);font-size:14px}
+  .access-help a{display:inline-flex;min-height:44px;gap:8px;align-items:center;color:var(--lf-accent-bright);text-underline-offset:3px}
   .identity-option:hover:not(:disabled) { border-color:var(--lf-accent); }
   .identity-option span { display:grid; min-width:0; gap:3px; }
   .identity-option strong { font-weight:600; }

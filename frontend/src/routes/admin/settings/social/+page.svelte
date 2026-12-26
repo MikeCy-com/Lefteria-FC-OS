@@ -143,7 +143,7 @@
             {#if account.authorized}
               <RecordActions label={'Ενέργειες σύνδεσης: '+account.display_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),org.id,account.id,account.revision,account.authorized].join(':')} disabled={!!busy}>
                 {#snippet more()}
-                  <button type="button" class="admin-secondary" aria-label={'Αποσύνδεση · '+account.display_name+' · '+name(org.id)} disabled={!!busy} onclick={()=>disconnect(org.id,account)}>Αποσύνδεση</button>
+                  <button type="button" class="admin-secondary" aria-label={'Αποσύνδεση · '+account.display_name+' · '+name(org.id)} disabled={!!busy} data-danger onclick={()=>disconnect(org.id,account)}>Αποσύνδεση</button>
                 {/snippet}
               </RecordActions>
             {/if}

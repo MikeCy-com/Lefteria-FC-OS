@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -384,9 +385,6 @@
     <div class="territory-page admin-route-workspace" data-testid="admin-football-territories">
       <header class="admin-workspace-intro">
         <h1 class:admin-repeat-title={organization==='lefteria_fc_academy'&&page.url.searchParams.get('tab')!=='finance'}>Πόλεις, τοποθεσίες & γήπεδα</h1>
-        <details class="admin-page-help"><summary>Οργάνωση καταλόγων</summary><p class="admin-muted">Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη.
-          Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία.
-          Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους.</p></details>
       </header>
       {#if requestedGroup && organization==='lefteria_fc_academy'}
         <section class="admin-panel territory-setup-callout" data-testid="territory-complete-group-setup">
@@ -414,6 +412,7 @@
           </label>{:else}<span class="admin-muted">{owners.length===0?'Δεν υπάρχει εξουσιοδοτημένος οργανισμός':organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</span>{/if}
           <button type="button" class="admin-secondary" disabled={loading||saving}
             onclick={()=>revision++}>Ανανέωση καταλόγου</button>
+            <ContextHint label="Οργάνωση καταλόγων" context={[$auth.session?.user.id,organization].join(":")} text="Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη. Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία. Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους."/>
         </div>
       </section>
 
@@ -453,7 +452,7 @@
               }}>
                 <h3>Νέα πόλη</h3>
                 <label>Όνομα πόλης <input bind:value={cityName} required maxlength="120" /></label>
-                <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                   <label>Σύντομο όνομα URL <input bind:value={citySlug} maxlength="120"
                     pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(cityName)||'nicosia'}/></label>
                 </details>
@@ -541,7 +540,7 @@
                 <form class="territory-form" id="create-location" data-testid="admin-create-location" onsubmit={e=>{e.preventDefault();submitLocation();}}>
                   <h3>Νέα τοποθεσία</h3>
                   <label>Όνομα <input bind:value={locationName} required maxlength="120" /></label>
-                  <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                  <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                     <label>Σύντομο όνομα URL <input bind:value={locationSlug} maxlength="120"
                       pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(locationName)||'location'}/></label>
                   </details>

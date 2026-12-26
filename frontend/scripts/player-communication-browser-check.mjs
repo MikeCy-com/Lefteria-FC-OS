@@ -244,24 +244,37 @@ export async function verifyPlayerCommunication(browser,base,artifacts){
           report.unhandled.push(req.method()+' '+endpoint);return send(503,{code:'isolated_fixture_unavailable'});
         });
         await page.goto(origin+'/admin/announcements?organization_id='+owner+'&group_id='+group,{waitUntil:'domcontentloaded'});
-        const form=page.getByTestId('announcement-draft-form');
+        const form=page.getByTestId('announcement-draft-form'),tabs=page.getByTestId('announcement-tabs');
         await form.getByRole('radio',{name:'Παίκτες και γονείς',exact:true}).waitFor();
         assert.equal(await form.getByRole('radio',{name:'Παίκτες και γονείς',exact:true}).isChecked(),true);
+        const title=form.getByRole('textbox',{name:/^Τίτλος \d+ \/ 140$/});
+        const message=form.getByRole('textbox',{name:/^Κείμενο \d+ \/ 4\.000$/});
+        assert.equal(await title.getAttribute('maxlength'),'140');
+        assert.equal(await message.getAttribute('maxlength'),'4000');
         for(const [audience,label] of [['players','Παίκτες'],['parents','Γονείς'],['both','Παίκτες και γονείς']]){
+          assert.equal(await form.getByRole('combobox',{name:'Ομάδα ή τμήμα',exact:true}).inputValue(),group);
           await form.getByRole('radio',{name:label,exact:true}).check();
-          await form.getByLabel('Τίτλος (έως 140 χαρακτήρες)').fill('Ενημέρωση '+label);
-          await form.getByLabel('Κείμενο (έως 4.000 χαρακτήρες)').fill('Μήνυμα για '+label+'.');
-          await form.getByRole('button',{name:'Αποθήκευση ως πρόχειρο',exact:true}).click();
-          const draft=page.getByTestId('announcement-draft-list').locator('li').filter({has:page.getByText('Ενημέρωση '+label,{exact:true})});
-          await draft.getByText(label,{exact:true}).waitFor();assert.equal(writes.at(-1).audience,audience);
+          const headline='Ενημέρωση '+label,body='Μήνυμα για '+label+'.';
+          await title.fill(headline);
+          await message.fill(body);
           if(audience==='players'){
             await fit(page,view.name+' announcement audiences');
             await page.getByTestId('announcement-audience-choice').evaluate(element=>window.scrollTo({top:Math.max(0,element.getBoundingClientRect().top+scrollY-140),behavior:'instant'}));
             await capture(page,'announcement-audience-'+view.name);
           }
+          await form.getByRole('button',{name:'Αποθήκευση ως πρόχειρο',exact:true}).click();
+          await tabs.getByRole('button',{name:'Πρόχειρα · 1',exact:true}).click();
+          const draft=page.getByTestId('announcement-draft-list').locator('li').filter({has:page.getByText(headline,{exact:true})});
+          await draft.getByText(label,{exact:true}).waitFor();
+          assert.deepEqual(writes.at(-1),{group_id:group,audience,title:headline,body});
           await clickRecordAction(draft.getByTestId('announcement-publish'));
-          await page.getByTestId('app-announcement-published-list').getByText('Ενημέρωση '+label,{exact:true}).waitFor();
+          await tabs.getByRole('button',{name:'Δημοσιευμένες · '+writes.length,exact:true}).click();
+          const live=page.getByTestId('app-announcement-published-list').locator('li').filter({has:page.getByText(headline,{exact:true})});
+          await live.getByText(label,{exact:true}).waitFor();
+          await live.getByText(body,{exact:true}).waitFor();
+          assert.equal(confirmations.length,writes.length);
           assert.ok(confirmations.at(-1).includes(label));assert.ok(confirmations.at(-1).includes('U12 · Η ομάδα μας'));
+          await tabs.getByRole('button',{name:'Σύνταξη',exact:true}).click();
         }
         assert.deepEqual(writes.map(item=>item.audience),['players','parents','both']);
         report.checks.push(view.name+': all three audiences persist through canonical-group draft, confirmation and published summary');

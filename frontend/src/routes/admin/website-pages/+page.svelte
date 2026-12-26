@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
+  import { getContext, tick } from 'svelte';
   import { browser } from '$app/env';
   import { beforeNavigate, goto } from '$app/navigation';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
@@ -397,15 +399,25 @@
   function addBlock(type: WebsiteBlock['type']) {
     insertBlock(draft.blocks.length,type);
   }
+  let blockList = $state<HTMLDivElement>();
+  async function focusSelectedBlock() {
+    const list=blockList;
+    await tick();
+    if(!list?.isConnected||list!==blockList)return;
+    const current=list.querySelector<HTMLElement>('.cms-block-selected .cms-block-select');
+    (current??list).focus();
+  }
   function removeBlock(index:number) {
+    const minBlocks=nativeSectionDefinitions.length?0:1;
+    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=minBlocks || index<0 || index>=draft.blocks.length)return;
+    if(!window.confirm('Να αφαιρεθεί η ενότητα '+(index+1)+' από το πρόχειρο;'))return;
     if(nativeSectionDefinitions.length&&!draft.native_sections)
       draft.native_sections=defaultNativeSectionLayout(slug as NativeEditorialRegion);
-    const minBlocks=nativeSectionDefinitions.length&&draft.native_sections?0:1;
-    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=minBlocks || index<0 || index>=draft.blocks.length)return;
     draft.blocks=draft.blocks.filter((_,i)=>i!==index);
     selectedCanvasBlock=Math.min(index,draft.blocks.length-1);
     mediaPickerIndex=null;
     blockMessage='Αφαιρέθηκε το block '+(index+1)+'.';
+    void focusSelectedBlock();
   }
   function moveBlock(index:number,direction:-1|1) {
     if(!canWrite || saving || isLockedRegion || index+direction<0 || index+direction>=draft.blocks.length)return;
@@ -413,6 +425,7 @@
     selectedCanvasBlock=index+direction;
     mediaPickerIndex=null;
     blockMessage='Το block '+(index+1)+' μετακινήθηκε στη θέση '+(index+direction+1)+'.';
+    void focusSelectedBlock();
   }
   function duplicateBlock(index:number) {
     if(!canWrite || saving || isLockedRegion || draft.blocks.length>=maxBlocks || index<0 || index>=draft.blocks.length)return;
@@ -420,6 +433,7 @@
     selectedCanvasBlock=index+1;
     mediaPickerIndex=null;
     blockMessage='Αντιγράφηκε το block '+(index+1)+' στη θέση '+(index+2)+'.';
+    void focusSelectedBlock();
   }
   function selectCanvasBlock(index:number){
     selectedCanvasBlock=index;
@@ -764,16 +778,22 @@
                 </div>
                   <div class="cms-action-row">
                     {#if canWrite}<button type="submit" form="cms-editor-form" class="admin-primary" disabled={saving || !dirty}>{saving?'Αποθήκευση…':'Αποθήκευση πρόχειρου'}</button>{/if}
-                    {#if selected && canPublish}
-                      <button type="button" class="admin-secondary" disabled={dirty || saving}
-                        onclick={()=>void publication(!selected?.published)}>
-                        {selected.published?'Απόσυρση':'Έγκριση & δημοσίευση'}
-                      </button>
-                      {#if selected.published && !dirty}<button type="button" class="admin-secondary" disabled={saving}
+                    {#if selected?.published && canPublish}
+                      {#if !dirty}<button type="button" class="admin-secondary" disabled={saving}
                         onclick={()=>void publication(true)}>Επαναδημοσίευση πρόχειρου</button>{/if}
-                    {/if}
-                    {#if publicPreviewHref}
-                      <a class="admin-secondary" href={publicPreviewHref} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>
+                      <RecordActions label={'Ενέργειες σελίδας: '+draft.title} disabled={saving}
+                        context={JSON.stringify([$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions,organization,selected.slug,selected.version,dirty,canPublish,publicPreviewHref])}>
+                        {#snippet more()}
+                          {#if publicPreviewHref}<a href={publicPreviewHref} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>{/if}
+                          <button type="button" data-danger disabled={dirty || saving} onclick={()=>void publication(false)}>Απόσυρση</button>
+                        {/snippet}
+                      </RecordActions>
+                    {:else}
+                      {#if selected && canPublish}
+                        <button type="button" class="admin-secondary" disabled={dirty || saving}
+                          onclick={()=>void publication(true)}>Έγκριση & δημοσίευση</button>
+                      {/if}
+                      {#if publicPreviewHref}<a class="admin-secondary" href={publicPreviewHref} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>{/if}
                     {/if}
                   </div>
                 {#if selected?.published && dirty}<p class="admin-muted cms-action-hint">Αποθηκεύστε και εγκρίνετε τις νέες αλλαγές χωριστά.</p>{/if}
@@ -884,10 +904,16 @@
                     <NativeSectionCanvas sections={nativeSectionRows} writable={canWrite&&!saving}
                       onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
                   {/if}
-                  <div class="cms-block-heading"><h3>Ενότητες</h3><span>{draft.blocks.length} / {maxBlocks}</span></div>
-                  {#if !isLockedRegion}<p class="admin-muted cms-drag-hint">Σύρετε ένα block από τη λαβή ⠿ για να αλλάξετε τη σειρά του ή χρησιμοποιήστε τα βέλη ↑ ↓ με πληκτρολόγιο ή κινητό. Η αντιγραφή διατηρεί το περιεχόμενο του block.</p>{/if}
+                  <div class="cms-block-heading">
+                    <h3>Ενότητες</h3>
+                    {#if !isLockedRegion&&canWrite}
+                      <ContextHint label="Οργάνωση ενοτήτων" context={[$auth.session?.user.id,organization,slug].join(':')}
+                        text="Σύρετε τη λαβή ⠿ για να αλλάξετε τη σειρά. Από το μενού κάθε ενότητας μπορείτε να τη μετακινήσετε, να την αντιγράψετε ή να την αφαιρέσετε."/>
+                    {/if}
+                    <span>{draft.blocks.length} / {maxBlocks}</span>
+                  </div>
                   <p class="cms-block-status" role="status" aria-live="polite" aria-atomic="true">{blockMessage}</p>
-                  <div class="cms-block-list">
+                  <div class="cms-block-list" bind:this={blockList} tabindex="-1">
                     {#each draft.blocks as block, index (block)}
                       <div class="cms-block" data-testid="website-page-block"
                         role="group" aria-label={'Ιδιότητες ενότητας '+(index+1)}
@@ -900,15 +926,22 @@
                           <button type="button" class="cms-block-select" aria-pressed={selectedCanvasBlock===index} onclick={()=>selectCanvasBlock(index)}>
                             {index+1} · {block.type==='heading'?'Τίτλος':block.type==='paragraph'?'Κείμενο':block.type==='image'?'Εικόνα':'Κουμπί'}
                           </button>
-                          <div>
-                            {#if !isLockedRegion}<button type="button" class="cms-drag-handle" draggable={canWrite && !saving}
-                              aria-label="Σύρετε το block για αναδιάταξη" title="Σύρετε για μετακίνηση"
-                              disabled={!canWrite || saving} ondragstart={e=>blockDragStart(e,index)} ondragend={clearBlockDrag}>⠿</button>{/if}
-                            <button type="button" aria-label="Μετακίνηση πάνω" title="Πάνω" disabled={isLockedRegion || index===0 || !canWrite || saving} onclick={()=>moveBlock(index,-1)}>↑</button>
-                            <button type="button" aria-label="Μετακίνηση κάτω" title="Κάτω" disabled={isLockedRegion || index===draft.blocks.length-1 || !canWrite || saving} onclick={()=>moveBlock(index,1)}>↓</button>
-                            {#if !isLockedRegion}<button type="button" aria-label="Αντιγραφή block" title="Αντιγραφή" disabled={draft.blocks.length>=maxBlocks || !canWrite || saving} onclick={()=>duplicateBlock(index)}>⧉</button>{/if}
-                            <button type="button" aria-label="Αφαίρεση block" title="Αφαίρεση" disabled={isLockedRegion || draft.blocks.length<=(nativeSectionDefinitions.length?0:1) || !canWrite || saving} onclick={()=>removeBlock(index)}>×</button>
-                          </div>
+                          {#if !isLockedRegion&&canWrite}
+                            <RecordActions label={'Ενέργειες ενότητας '+(index+1)} disabled={saving}
+                              context={JSON.stringify([$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions,organization,slug,selected?.version,index,block.type,draft.blocks.length,canWrite])}>
+                              {#snippet primary()}
+                                <button type="button" class="cms-drag-handle" draggable={canWrite && !saving}
+                                  aria-label="Σύρετε το block για αναδιάταξη" disabled={!canWrite || saving}
+                                  ondragstart={e=>blockDragStart(e,index)} ondragend={clearBlockDrag}>⠿</button>
+                              {/snippet}
+                              {#snippet more()}
+                                <button type="button" disabled={index===0 || !canWrite || saving} onclick={()=>moveBlock(index,-1)}>Μετακίνηση πάνω</button>
+                                <button type="button" disabled={index===draft.blocks.length-1 || !canWrite || saving} onclick={()=>moveBlock(index,1)}>Μετακίνηση κάτω</button>
+                                <button type="button" disabled={draft.blocks.length>=maxBlocks || !canWrite || saving} onclick={()=>duplicateBlock(index)}>Αντιγραφή block</button>
+                                <button type="button" data-danger disabled={draft.blocks.length<=(nativeSectionDefinitions.length?0:1) || !canWrite || saving} onclick={()=>removeBlock(index)}>Αφαίρεση block</button>
+                              {/snippet}
+                            </RecordActions>
+                          {/if}
                         </div>
                         {#if isLockedRegion || selectedCanvasBlock===index}
                         <label>{block.type==='image'?'Εναλλακτικό κείμενο εικόνας':block.type==='button'?'Ετικέτα κουμπιού':'Κείμενο'}
@@ -1034,7 +1067,7 @@
 .cms-draft-meta span { color:var(--admin-gold);font-size:.76rem; }
 .cms-draft-meta strong { font-size:1rem; }
 .cms-action-row,.cms-add-block { display:flex;align-items:center;flex-wrap:wrap;gap:6px; }
-.cms-action-row :is(a,button) { font-size:.82rem; }
+.cms-action-row > :is(a,button) { font-size:.82rem; }
 .cms-action-hint { flex-basis:100%;margin:0;font-size:.78rem; }
 .cms-success,.cms-error { flex-basis:100%;margin:0;padding:7px 10px;border-radius:5px;font-size:.88rem; }
 .cms-success { background:var(--admin-success-fill);color:var(--admin-success-ink); }
@@ -1104,8 +1137,9 @@
 .cms-editor :is(textarea,input:not([type=checkbox]),select) { background:var(--admin-rail); }
 .cms-editor :is(fieldset,details) p { font-size:.81rem;margin:0; }
 .cms-seo label { margin-block-end:6px; }
-.cms-block-heading span,.cms-drag-hint,.cms-block-status { font-size:.79rem; }
-.cms-drag-hint,.cms-block-status { margin:0; }
+.cms-block-heading > span,.cms-block-status { font-size:.79rem; }
+.cms-block-heading > span { margin-inline-start:auto; }
+.cms-block-status { margin:0; }
 .cms-block-status { color:var(--admin-accent); }
 .cms-block-status:empty { display:none; }
 .cms-block-list { display:grid;gap:7px; }
@@ -1114,13 +1148,13 @@
 .cms-block.cms-dragging { opacity:.58; }
 .cms-block.cms-drop-target { border-style:dashed;border-color:var(--admin-gold);background:var(--admin-tint); }
 .cms-block-tools { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px; }
-.cms-block-tools > div { display:flex;align-items:center;gap:3px;flex-wrap:wrap; }
-.cms-block-tools button,.cms-add-block button {
+.cms-block-tools :global([data-record-actions]) { margin-inline-start:auto; }
+.cms-block-tools .cms-block-select,.cms-drag-handle,.cms-add-block button {
   min-height:44px;min-width:30px;padding:5px 8px;font-size:.79rem;
   background:var(--admin-rail);border-color:var(--admin-line);color:var(--admin-text);
 }
 .cms-block-tools .cms-block-select[aria-pressed='true'] { background:var(--admin-tint);color:var(--admin-gold);border-color:var(--admin-accent-border); }
-.cms-drag-handle { cursor:grab; }
+.cms-drag-handle { cursor:grab;min-width:44px; }
 .cms-drag-handle:active { cursor:grabbing; }
 .cms-media-chooser { display:grid;gap:8px;padding:8px;border:1px solid var(--admin-line);border-radius:6px; }
 .cms-media-chooser h3,.cms-media-chooser p { margin:0; }

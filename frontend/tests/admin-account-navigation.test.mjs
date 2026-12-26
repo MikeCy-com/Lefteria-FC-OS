@@ -11,7 +11,7 @@ test('admin login explains duration and contact help without a separate authenti
   assert.match(login,/aria-describedby="admin-duration-help"/);
   assert.match(login,/rememberDays = \$state<AdminRememberDays>\(null\)/);
   assert.match(login,/finally \{ password = ''; showPassword = false; \}/);
-  assert.match(login,/<details class="signin-help">[\s\S]*?href="\/contact"/);
+  assert.match(login,/<div class="signin-help">[\s\S]*?<ContextHint label="Σύνδεση προσωπικού">[\s\S]*?href="\/contact"[\s\S]*?<\/ContextHint>/);
   assert.doesNotMatch(login,/\bfetch\(|localStorage|sessionStorage/);
 });
 

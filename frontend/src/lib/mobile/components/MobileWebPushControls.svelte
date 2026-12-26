@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {onMount} from 'svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -82,9 +83,9 @@
   <header>
     <MobileIcon name="bell" size={22}/>
     <h2 id="device-push-heading">Ειδοποιήσεις συσκευής</h2>
+    <ContextHint label="Τι εμφανίζεται στην ειδοποίηση" text="Ακόμη και με κλειστή εφαρμογή, λαμβάνεις μια γενική ειδοποίηση χωρίς ονόματα ή κείμενο. Με ένα πάτημα ανοίγεις τις ανακοινώσεις."/>
   </header>
   <div class="content">
-    <p>Ακόμη και με κλειστή εφαρμογή, λαμβάνεις μια γενική ειδοποίηση χωρίς ονόματα ή κείμενο. Με ένα πάτημα ανοίγεις τις ανακοινώσεις.</p>
     {#if !supported&&!busy}
       <p class="note" role="status">Αυτό το πρόγραμμα περιήγησης δεν υποστηρίζει ειδοποιήσεις συσκευής.
         Σε iPhone/iPad μπορεί να χρειάζεται προσθήκη της εφαρμογής στην αρχική οθόνη.</p>
@@ -129,9 +130,9 @@
 <style>
   .push-controls { min-width:0; margin-top:18px; border:1px solid var(--lf-line); background:var(--lf-bg); color:var(--lf-text); container-type:inline-size; overflow-wrap:anywhere; }
   header,.actions,button { display:flex; align-items:center; gap:10px; }
-  header { padding:14px; border-left:3px solid var(--lf-accent); background:linear-gradient(112deg,transparent 77%,var(--lf-accent-wash) 77% 80%,transparent 80% 83%,var(--lf-accent-wash) 83% 86%,transparent 86%),var(--lf-surface); }
+  header { gap:6px; padding:10px 14px; border-left:var(--lf-title-mark) solid var(--lf-accent); background:var(--lf-surface); }
   header :global(svg),.registered { color:var(--lf-accent); }
-  h2 { margin:0; font:700 21px/1.2 var(--lf-heading); }
+  h2 { margin:0; min-width:0; font:700 var(--lf-workspace-section)/1.2 var(--lf-heading); }
   .content { display:grid; gap:14px; padding:14px; }
   p,dl,dd { margin:0; }
   p { color:var(--lf-muted); font:400 15px/1.45 var(--lf-body); }

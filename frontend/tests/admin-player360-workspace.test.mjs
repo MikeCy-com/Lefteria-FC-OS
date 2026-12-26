@@ -10,11 +10,23 @@ test('Player 360 and assignment edit share the compact staff controls without re
   assert.ok(strip);
   assert.match(strip,/<IconAction action="view"[\s\S]*?data-testid="admin-open-player-360"/);
   assert.match(strip,/<IconAction action="edit" label="Αλλαγή ανάθεσης"/);
+  assert.match(roster,/\{@const canEditAssignment=editing===null && !currentGroup && allowAssignments\}/);
+  assert.match(roster,/function startEditing\(player:Player\)[\s\S]*?if \(editing!==null \|\| requestedPlayerId!==null/);
+  assert.match(strip,/\{#if canEditAssignment && !canOpenProfile\}\s*<IconAction action="edit"/);
+  assert.match(strip,/\{#snippet more\(\)\}\s*\{#if canEditAssignment && canOpenProfile\}\s*<button[^\n]*startEditing\(player\)\}>Αλλαγή ανάθεσης<\/button>/);
   const css=name=>compile(read('../public/'+name+'.svelte'),{filename:name+'.svelte',generate:'client'}).css.code;
   const icon=css('IconAction');
   assert.match(icon,/\.lf-icon-action[^{]*\{[^}]*width:44px;min-width:44px;min-height:44px;height:44px/);
   assert.match(icon,/\.admin-app \.lf-icon-action[^{]*::before\{[^}]*width:32px;height:32px/);
   assert.match(css('RecordActions'),/\.admin-app \.lf-record-actions[^{]*\{gap:0\}/);
+});
+test('private portrait upload stays primary and removal requires a confirmed existing portrait',()=>{
+  const profile=read('AdminPlayerPrivateProfilePanel.svelte');
+  const actions=profile.match(/<RecordActions label=\{'Ενέργειες φωτογραφίας:[\s\S]*?<\/RecordActions>/)?.[0];
+  assert.ok(actions);
+  assert.match(actions,/\{#snippet primary\(\)\}[\s\S]*?admin-player-upload-private-photo[\s\S]*?\{\/snippet\}/);
+  assert.match(actions,/\{#snippet more\(\)\}\s*\{#if profile\?\.has_portrait&&allowWrite\}\s*<button type="button" data-danger [^\n]*changePortrait\(true\)/);
+  assert.match(profile,/if\(remove&&!window\.confirm\([^\n]*\)\)return/);
 });
 test('Player 360 preserves one selected identity and the existing protected workflows',()=>{
   for(const [name,source] of [['roster',roster],['records',records]])

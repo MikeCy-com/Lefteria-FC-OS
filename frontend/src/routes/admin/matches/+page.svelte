@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {fixturePublicLink} from '../../../lib/public/public-urls';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -195,6 +196,7 @@
                 </select>
               </label>
               <button type="button" disabled={loading} onclick={() => reload++}>Ανανέωση</button>
+              <ContextHint label="Τι περιλαμβάνει η λίστα;" context={[$auth.session?.user.id,organization].join(":")} text="Οι αριθμοί αφορούν μόνο την τρέχουσα προβολή. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API."/>
               {#if team!=='all'||season!=='all'||tab!=='all'}
                 <button type="button" data-testid="match-filter-clear" onclick={resetFilters}>Καθαρισμός</button>
               {/if}
@@ -258,10 +260,6 @@
               {/each}
             </div>
           {/if}
-          <details class="admin-page-help admin-matches-footnote">
-            <summary>Τι περιλαμβάνει η λίστα;</summary>
-            <p>Οι αριθμοί αφορούν μόνο την τρέχουσα προβολή. Η βαθμολογία και η επεξεργασία απαιτούν ξεχωριστά επαληθευμένα API.</p>
-          </details>
         </section>
       {/if}
     </section>
@@ -303,7 +301,6 @@
   .admin-match-meta small{font-size:11px;color:var(--admin-muted)}
   .admin-match-status{font:800 14px/1.2 'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent)}
   .admin-match-actions{justify-self:end}
-  .admin-matches-footnote{margin:0;padding:10px 12px;border-top:1px solid var(--admin-line);font-size:12px;color:var(--admin-muted)}
   @media(max-width:1100px){.admin-match-card{grid-template-columns:125px minmax(0,1fr);}.admin-match-meta{grid-column:1}.admin-match-actions{grid-column:2;justify-self:end}}
   @media(max-width:700px){
     .admin-matches .admin-matches-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}

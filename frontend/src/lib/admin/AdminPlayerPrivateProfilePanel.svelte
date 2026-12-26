@@ -8,7 +8,7 @@
   import {profileEditState,mayLeaveProfile,profileRequestCurrent,confirmedProfileWrite,type ProfileEditState,type ProfileRequestScope} from './player360-edit-guard.ts';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
   import AdminSportingPublicationReview from './AdminSportingPublicationReview.svelte';
-  import AdminFieldHint from './AdminFieldHint.svelte';
+  import ContextHint from '../ui/ContextHint.svelte';
   import {validVerifiedMatchStatistics,type VerifiedMatchStatistics} from '../mobile/matchday.ts';
 
   type RegistrationSource={
@@ -310,7 +310,7 @@
     <div>
       <p class="admin-eyebrow">ΑΚΑΔΗΜΙΑ · ΙΔΙΩΤΙΚΟ ΠΡΟΦΙΛ ΑΘΛΗΤΗ</p>
       <h3>{section==='guardians'?'Γονείς & κηδεμόνες':section==='registration'?'Αρχική εγγραφή':playerName}</h3>
-      <p class="admin-muted">Ιδιωτικός φάκελος <AdminFieldHint label="Ορατότητα" text="Ορατός μόνο σε εξουσιοδοτημένο προσωπικό. Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό."/></p>
+      <p class="admin-muted">Ιδιωτικός φάκελος <ContextHint label="Ορατότητα" text="Ορατός μόνο σε εξουσιοδοτημένο προσωπικό. Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό."/></p>
     </div>
     <button type="button" class="admin-secondary" disabled={loading||saving||uploading||savingName||savingContact||savingOfficialSporting}
       onclick={()=>{if((sportingDirty||editingName||editingContact||editingOfficialSporting)&&!window.confirm("Να απορριφθούν οι μη αποθηκευμένες αλλαγές;"))return;revision++;}}>Ανανέωση προφίλ</button>
@@ -324,7 +324,7 @@
     {#if profile.verified_match_statistics}
       {@const totals=profile.verified_match_statistics}
       <section class="registration-source-card" data-testid="admin-player-verified-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">
-        <h3>Επιβεβαιωμένα στατιστικά αγώνων <AdminFieldHint label="Πηγή στατιστικών" text="Επαληθευμένες καταχωρίσεις της Λευτεριάς FC. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα."/></h3>
+        <div class="admin-with-hint"><h3>Επιβεβαιωμένα στατιστικά αγώνων</h3><ContextHint label="Πηγή στατιστικών" text="Επαληθευμένες καταχωρίσεις της Λευτεριάς FC. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα."/></div>
         {#if totals.verified_matches>0}
           <div class="verified-match-totals admin-stat-grid">
             <AdminStatTile icon="calendar" label="Συμμετοχές" value={totals.appearances}/>
@@ -354,18 +354,20 @@
               disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact}
               onchange={event=>selectedFile=event.currentTarget.files?.[0]??null}/>
           </label>
-          <div class="admin-muted">JPEG · έως 5 MB <AdminFieldHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
-          <button type="button" class="admin-secondary" disabled={officialEditBusy||!canUpload||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
-            data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
-            {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
-          </button>
-          {#if profile.has_portrait}
-            <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
-              {#snippet primary()}
-                <IconAction action="delete" label="Αφαίρεση φωτογραφίας" type="button" class="admin-secondary" disabled={officialEditBusy||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact} onclick={()=>void changePortrait(true)}/>
-              {/snippet}
-            </RecordActions>
-          {/if}
+          <div class="admin-muted">JPEG · έως 5 MB <ContextHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
+          <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
+            {#snippet primary()}
+              <button type="button" class="admin-secondary" disabled={officialEditBusy||!canUpload||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
+                data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
+                {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
+              </button>
+            {/snippet}
+            {#snippet more()}
+              {#if profile?.has_portrait&&allowWrite}
+                <button type="button" data-danger disabled={officialEditBusy||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact} onclick={()=>void changePortrait(true)}>Αφαίρεση φωτογραφίας</button>
+              {/if}
+            {/snippet}
+          </RecordActions>
         {/if}
       </div>
       <div class="admin-player-private-fields">
@@ -421,7 +423,7 @@
           <legend>Στοιχεία αθλητή</legend>
           <label>Αριθμός μητρώου<input bind:value={registrationNumber} maxlength="80"/></label>
           <label>Εθνικότητα<input bind:value={nationality} maxlength="80"/></label>
-          <div class="player-detail-field"><div class="player-detail-label"><label for="player-birth-date">Ημ. γέννησης</label><AdminFieldHint label="Ημερομηνία γέννησης" text="Προέρχεται από την εγκεκριμένη εγγραφή όταν υπάρχει. Η διόρθωση δεν τροποποιεί το αρχικό υπογεγραμμένο έντυπο."/></div>
+          <div class="player-detail-field"><div class="player-detail-label"><label for="player-birth-date">Ημ. γέννησης</label><ContextHint label="Ημερομηνία γέννησης" text="Προέρχεται από την εγκεκριμένη εγγραφή όταν υπάρχει. Η διόρθωση δεν τροποποιεί το αρχικό υπογεγραμμένο έντυπο."/></div>
             <input id="player-birth-date" type="date" min="1900-01-01" max={today} bind:value={birthDate}/>
             {#if age!==null}<small>Ηλικία: {age} ετών</small>{/if}
           </div>

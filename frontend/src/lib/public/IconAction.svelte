@@ -83,6 +83,16 @@
   onDestroy(()=>clearTimeout(leaveTimer));
 </script>
 
+{#snippet glyph()}
+  {#if action==='more'}
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="4" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="10" cy="16" r="1.7"/>
+    </svg>
+  {:else}
+    <PublicIcon name={icons[action]} size={20}/>
+  {/if}
+{/snippet}
+
 {#if href!==undefined}
   <a {...attributes} bind:this={control} href={disabled?undefined:href}
     class={`lf-icon-action ${className}`} data-row-action={action}
@@ -90,14 +100,14 @@
     role={disabled?'link':undefined} tabindex={disabled?0:attributes.tabindex}
     onpointerenter={enter} onpointerleave={leave}
     onfocus={()=>{focused=true;dismissed=false;}} onblur={()=>{focused=false;dismissed=false;}}
-    onclick={activate}><PublicIcon name={icons[action]} size={20}/></a>
+    onclick={activate}>{@render glyph()}</a>
 {:else}
   <button {...attributes} bind:this={control} {type} class={`lf-icon-action ${className}`}
     data-row-action={action} aria-label={accessibleLabel??label} aria-describedby={description}
     aria-disabled={disabled||undefined}
     onpointerenter={enter} onpointerleave={leave}
     onfocus={()=>{focused=true;dismissed=false;}} onblur={()=>{focused=false;dismissed=false;}}
-    onclick={activate}><PublicIcon name={icons[action]} size={20}/></button>
+    onclick={activate}>{@render glyph()}</button>
 {/if}
 <span bind:this={tooltip} id={`${id}-tooltip`} role="tooltip" popover="manual"
   class="lf-action-tooltip" data-visible={visible} aria-hidden={!visible}

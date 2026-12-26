@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import RecordActions from '../public/RecordActions.svelte';
   import AdminPosRecoveryReviewPanel from './AdminPosRecoveryReviewPanel.svelte';
@@ -320,6 +321,7 @@
       path+='terminals';body={locationId:siteId,label:terminalName};
     }else{
       if(!selectedTerminal||!uuid(accountId))return;
+      if(!enabled&&(!selectedAccount?.active||!window.confirm('Να ανακληθεί η πρόσβαση του χειριστή «'+selectedAccount.name+'» στο ταμείο «'+selectedTerminal.label+'»;')))return;
       path+='terminals/'+encodeURIComponent(terminalId)+'/operators';
       method='PUT';body={adminAccountId:accountId,enabled};
     }
@@ -446,11 +448,7 @@
     {#if setup}
       {#if owner==='lefteria_fc_academy'}
         <div class="pos-config-block">
-          <h3>1. Σύνδεση με υπάρχουσα τοποθεσία Ακαδημίας</h3>
-          <details class="admin-page-help">
-            <summary>Δεν βρίσκω την τοποθεσία μου</summary>
-            <p>Δημιουργήστε πρώτα την πόλη και την τοποθεσία στην Ακαδημία. Έπειτα συνδέστε εδώ το POS με την ίδια τοποθεσία.</p>
-          </details>
+          <div class="admin-with-hint"><h3>1. Σύνδεση με υπάρχουσα τοποθεσία Ακαδημίας</h3><ContextHint label="Δεν βρίσκω την τοποθεσία μου" text="Δημιουργήστε πρώτα την πόλη και την τοποθεσία στην Ακαδημία. Έπειτα συνδέστε εδώ το POS με την ίδια τοποθεσία."/></div>
           {#if setup.academy_locations.some(l=>!l.pos_location_id)}
             <label>Τοποθεσία
               <select bind:value={academyLocationId}>
@@ -507,11 +505,17 @@
           <p class="admin-muted">Απαιτείται επιπλέον ενεργό δικαίωμα στην ίδια πόλη/τοποθεσία από τη διαχείριση προσωπικού.</p>
           <div class="pos-config-buttons">
             <RecordActions label={'Ενέργειες χειριστή ταμείου: '+(setup.operator_accounts.find(account=>account.id===accountId)?.name??'Επιλογή προσωπικού')} context={JSON.stringify([actorId,owner,terminalId,accountId,canProvision,selectedAccount?.active])}>
+              {#snippet primary()}
+                {#if !selectedAccount?.active}
+                  <button type="button" class="admin-primary" disabled={writing||!accountId}
+                    onclick={()=>void write('operator',true)}>Εξουσιοδότηση</button>
+                {/if}
+              {/snippet}
               {#snippet more()}
-            <button type="button" class="admin-secondary" disabled={writing||selectedAccount?.active}
-              onclick={()=>void write('operator',true)}>Εξουσιοδότηση</button>
-            <button type="button" class="admin-secondary" disabled={writing||!selectedAccount?.active}
-              onclick={()=>void write('operator',false)}>Ανάκληση</button>
+                {#if selectedAccount?.active}
+                  <button type="button" data-danger disabled={writing}
+                    onclick={()=>void write('operator',false)}>Ανάκληση</button>
+                {/if}
               {/snippet}
             </RecordActions>
           </div>

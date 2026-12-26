@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {CoachFeedbackTarget} from '../coach-feedback-composer.ts';
@@ -144,7 +145,11 @@
             </button>
             {#if goalKey===key(target)}
               <div id={summaryId} class="goal-summary" data-testid="coach-player-goal-summary">
-                <p class="privacy-note">Στόχοι ανάπτυξης · {target.name}</p>
+                <div class="goal-heading">
+                  <p class="privacy-note">Στόχοι ανάπτυξης · {target.name}</p>
+                  <ContextHint label="Πρόοδος στόχων ανάπτυξης" context={key(target)}
+                    text="Το ποσοστό δείχνει την πρόοδο του παίκτη σε κάθε στόχο. Η κατάσταση ξεχωρίζει τους ολοκληρωμένους στόχους από όσους βρίσκονται σε εξέλιξη."/>
+                </div>
                 {#if goalsBusy}
                   <p class="state" role="status">Επαλήθευση στόχων…</p>
                 {:else if goalsError}
@@ -170,7 +175,7 @@
                   </ul>
                 {/if}
                 <RecordActions label={'Παίκτης: '+target.name} context={`${$controller.user?.id}:${$controller.user?.role}:${target.organization_id}:${target.id}:${goalKey}`}>
-                {#snippet more()}<button type="button" class="goal-action" data-testid="coach-player-feedback"
+                {#snippet primary()}<button type="button" class="goal-action" data-testid="coach-player-feedback"
                   aria-label={'Ιδιωτική ανατροφοδότηση · '+target.name}
                   onclick={()=>void onOpenFeedback(target)}>Ιδιωτική ανατροφοδότηση <MobileIcon name="arrow" size={16}/></button>{/snippet}
                 </RecordActions>
@@ -183,6 +188,7 @@
   {/if}
 </section>
 <style>
+  .goal-heading { display:flex; align-items:center; gap:6px; justify-content:space-between; }
   .targets {
     margin: 0 0 22px;
     color: var(--lf-text);

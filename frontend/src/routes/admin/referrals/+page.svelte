@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
  import {getContext,untrack} from 'svelte';
  import {browser} from '$app/env';
@@ -45,7 +46,9 @@
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="referrals" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="admin-route-workspace referral-workspace" data-testid="admin-referral-workspace">
-   <header class="admin-workspace-intro"><h1 class="admin-repeat-title">Συστάσεις συνεργατών</h1>{#if permitted}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>refresh++}>Ανανέωση</button>{/if}</header>
+   <header class="admin-workspace-intro"><h1 class="admin-repeat-title">Συστάσεις συνεργατών</h1>{#if permitted}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>refresh++}>Ανανέωση</button>
+      {#if report&&summary&&!loading&&!error}<ContextHint label="Πώς υπολογίζεται η αναφορά" context={$auth.session?.user.id} text="Περιλαμβάνει μόνο αιτήματα Ακαδημίας με πηγή παραπομπή συνεργάτη. Το ποσοστό εγγραφής αφορά την καταχωρισμένη κατάσταση των αιτημάτων, όχι οικονομικές εισπράξεις. Δεν εκδίδονται ανταμοιβές από αυτή την αναφορά."/>{/if}
+     {/if}</header>
    {#if !permitted}<p role="alert">Δεν έχετε πρόσβαση στις συστάσεις της Ακαδημίας.</p>
    {:else}
     <AdminCrmWorkspaceNav user={$auth.session.user} active="referrals"/>
@@ -91,7 +94,6 @@
       {/if}
      </section>
      </div>
-     <details class="admin-page-help"><summary>Πώς υπολογίζεται η αναφορά</summary><p>Περιλαμβάνει μόνο αιτήματα Ακαδημίας με πηγή παραπομπή συνεργάτη. Το ποσοστό εγγραφής αφορά την καταχωρισμένη κατάσταση των αιτημάτων, όχι οικονομικές εισπράξεις. Δεν εκδίδονται ανταμοιβές από αυτή την αναφορά.</p></details>
     {/if}
    {/if}
   </section>

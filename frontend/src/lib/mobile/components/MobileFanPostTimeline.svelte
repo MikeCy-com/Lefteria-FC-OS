@@ -4,7 +4,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {FanPost} from '../fan-community-post.ts';
   import MobileIcon from './MobileIcon.svelte';
-  import IconAction from '../../public/IconAction.svelte';
+  import RecordActions from '../../public/RecordActions.svelte';
   import MobileFanPostEditor from './MobileFanPostEditor.svelte';
   import MobilePrivatePostImage from './MobilePrivatePostImage.svelte';
 
@@ -130,7 +130,22 @@
     </MobileFanPostEditor>
   {:else if postId&&detail}
     <article>
-      <p class="meta"><span>Μόνο εγώ</span><time datetime={detail.created_at}>{format.format(new Date(detail.created_at))}</time></p>
+      <div class="post-heading">
+        <p class="meta"><span>Μόνο εγώ</span><time datetime={detail.created_at}>{format.format(new Date(detail.created_at))}</time></p>
+        <RecordActions label="Ιδιωτική ανάρτηση" context={$controller.user?.id+':'+$controller.user?.role+':'+detail.id+':'+detail.revision} disabled={busy||loading||!!file||confirming}>
+          {#snippet more()}
+            <button type="button" disabled={busy||loading||!!file||confirming} onclick={()=>{body=detail?.body??'';editing=true;}}>Επεξεργασία</button>
+            <button type="button" data-danger disabled={busy||loading||!!file||confirming} onclick={()=>removalRevision=detail?.revision??null}>Διαγραφή</button>
+          {/snippet}
+        </RecordActions>
+      </div>
+      {#if confirming}
+        <div class="confirm" role="alert">
+          <p>Να διαγραφεί η ανάρτηση μαζί με τις φωτογραφίες της;</p>
+          <button type="button" disabled={busy} onclick={()=>removalRevision=null}>Ακύρωση</button>
+          <button type="button" disabled={busy||loading||detail.revision!==removalRevision} onclick={remove}>Οριστική διαγραφή</button>
+        </div>
+      {/if}
       <p class="post-body">{detail.body}</p>
       {#if detail.tags.length}<nav aria-label="Ετικέτες">{#each detail.tags as item (item)}<a href={target(undefined,item)}>#{item}</a>{/each}</nav>{/if}
       {#if mediaFailed}
@@ -145,7 +160,7 @@
           {#each detail.images as slot (slot)}
             <div class="photo">
               {#if allowImages}{#key detail.id+':'+slot+':'+detail.revision}<MobilePrivatePostImage {controller} postId={detail.id} {slot}/>{/key}{/if}
-              <button type="button" disabled={busy||loading||!!file||confirming} onclick={()=>changeImage(slot,null)}>Αφαίρεση φωτογραφίας {slot}</button>
+              <button type="button" disabled={busy||loading||!!file||confirming} onclick={()=>{if(window.confirm('Να αφαιρεθεί η φωτογραφία '+slot+' από την ανάρτηση;'))changeImage(slot,null);}}>Αφαίρεση φωτογραφίας {slot}</button>
             </div>
           {/each}
         </div>
@@ -162,10 +177,6 @@
           </div>
         {/if}
       {/if}
-      <div class="actions"><IconAction action="edit" label="Επεξεργασία" disabled={busy||loading||!!file||confirming} onclick={()=>{body=detail?.body??'';editing=true;}}/>
-      <IconAction action="delete" label="Διαγραφή" disabled={busy||loading||!!file||confirming} onclick={()=>removalRevision=detail?.revision??null}/></div>
-      {#if confirming}<div class="confirm"><p>Να διαγραφεί η ανάρτηση μαζί με τις φωτογραφίες της;</p>
-        <button disabled={busy||loading||detail.revision!==removalRevision} onclick={remove}>Οριστική διαγραφή</button><button disabled={busy} onclick={()=>removalRevision=null}>Ακύρωση</button></div>{/if}
     </article>
   {:else if postId}
     <button onclick={()=>void load()}>Ανανέωση</button>
@@ -213,6 +224,8 @@
   button,input { background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-brand-edge);padding:8px 12px; }
   button,.primary { border-radius:var(--lf-radius);cursor:pointer; }
   .primary { display:inline-flex;align-items:center;padding:8px 16px;background:var(--lf-accent);color:var(--lf-on-accent);font-weight:750; }
+  .post-heading { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+  .post-heading .meta { min-width:0; }
   .meta,small { color:var(--lf-muted);font-size:14px; }
   .meta,.post-info { display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0; }
   .meta span { padding:4px 8px;color:var(--lf-accent);font-weight:700;background:var(--lf-accent-wash); }

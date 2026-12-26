@@ -129,7 +129,10 @@
             <RecordActions label={'Ενέργειες μηνύματος: '+subjects[row.subject]+' · '+row.sender_name}
               context={[identity,row.organization_id,row.id,row.archived].join(':')} disabled={busy}>
               {#snippet more()}
-                <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void archive(row)}>{row.archived?'Επαναφορά':'Αρχειοθέτηση'}</button>
+                <button type="button" class="admin-secondary" data-danger={!row.archived||undefined} disabled={busy}
+                  onclick={()=>{if(row.archived||window.confirm('Να μεταφερθεί το μήνυμα στο αρχείο; Μπορείτε να το επαναφέρετε αργότερα.'))void archive(row);}}>
+                  {row.archived?'Επαναφορά':'Αρχειοθέτηση'}
+                </button>
               {/snippet}
             </RecordActions>
           </article>

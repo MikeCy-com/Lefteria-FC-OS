@@ -66,5 +66,6 @@ test('the directory and its empty-page total are confined to every subject owner
   assert.match(getOnly,/\.Distinct\(StringComparer\.Ordinal\)/);
   assert.match(getOnly,/count\.Parameters\.Add\("owners"/);
   assert.match(getOnly,/command\.Parameters\.Add\("owners"/);
-  assert.match(ui,/Ο κατάλογος και τα σύνολα περιλαμβάνουν μόνο λογαριασμούς/);
+  const guidance=ui.match(/<ContextHint label="Πληροφορίες & δικαιώματα"[\s\S]*?<\/ContextHint>/)?.[0]??'';
+  assert.match(guidance,/Ο κατάλογος και τα σύνολα αφορούν λογαριασμούς για τους οποίους έχετε πρόσβαση σε όλους τους οργανισμούς\./);
 });

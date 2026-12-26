@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import RecordActions from '../../public/RecordActions.svelte';
   import { flushSync, onMount, untrack } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
@@ -292,8 +293,13 @@
             {/if}
           </section>
           <section class="fee-card app-surface" data-testid="parent-finance-history">
-            <div class="fee-card-title"><h2>Ιστορικό πληρωμών{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</h2><strong>{displayedMoney(view.paidCents)}</strong></div>
-            <p class="fee-caption">Επιβεβαιωμένα εξοφλημένα δίδακτρα κατά περίοδο χρέωσης. Η πραγματική ημερομηνία εξόφλησης και τα στοιχεία συναλλαγής αναγράφονται στο παραστατικό.</p>
+            <div class="fee-card-title">
+              <div class="history-heading">
+                <h2>Ιστορικό πληρωμών{#if displayedSubset} · εμφανιζόμενες χρεώσεις{/if}</h2>
+                <ContextHint label="Πώς ταξινομούνται οι πληρωμές" context={childId??'all'} text="Επιβεβαιωμένα εξοφλημένα δίδακτρα κατά περίοδο χρέωσης. Η πραγματική ημερομηνία εξόφλησης και τα στοιχεία συναλλαγής αναγράφονται στο παραστατικό."/>
+              </div>
+              <strong>{displayedMoney(view.paidCents)}</strong>
+            </div>
             {#if view.groups.paid.length===0}<p class="fee-notice">Δεν υπάρχουν εξοφλημένες χρεώσεις στις διαθέσιμες εγγραφές.</p>
             {:else}<ul class="fee-list">{#each view.groups.paid as fee (fee.id)}{@render feeRow(fee,'paid')}{/each}</ul>{/if}
             <p class="fee-caption">Για πληρωμές με κάρτα: Η οφειλή θεωρείται εξοφλημένη μόνον όταν επιβεβαιωθεί από την payabl. Οι πληρωμές με μετρητά απαιτούν επιβεβαιωμένη καταχώριση από την Ακαδημία.</p>
@@ -346,6 +352,7 @@
   .finance-ledger{display:grid;gap:16px;min-width:0}
   .fee-card{min-width:0}
   .fee-card h2{margin:0 0 14px;font-family:var(--lf-heading);font-size:var(--lf-workspace-section)}
+  .history-heading{display:flex;align-items:center;gap:4px;min-width:0}
   .fee-card-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}
   .fee-card-title>strong{font-variant-numeric:tabular-nums;color:var(--lf-accent-bright)}
   .fee-group{margin:18px 0 0}

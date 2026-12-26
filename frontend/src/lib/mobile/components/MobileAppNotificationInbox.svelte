@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../ui/ContextHint.svelte';
   import {flushSync,onMount} from 'svelte';
   import MobileWebPushControls from './MobileWebPushControls.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -121,11 +122,13 @@
 <section class="notification-layout app-surface" aria-labelledby="app-notifications-title"
   data-testid="mobile-app-notification-inbox">
   <header class="header">
-    <h2 id="app-notifications-title">Ομαδικές ανακοινώσεις</h2>
+    <div class="inbox-title">
+      <h2 id="app-notifications-title">Ομαδικές ανακοινώσεις</h2>
+      {#if items.length}<ContextHint label="Πότε διαβάζεται μια ανακοίνωση" text="Οι ανακοινώσεις μένουν αδιάβαστες όσο βλέπεις τη λίστα."/>{/if}
+    </div>
     <button type="button" class="outline" disabled={busy}
       onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
-  {#if items.length}<p class="hint">Οι ανακοινώσεις μένουν αδιάβαστες όσο βλέπεις τη λίστα.</p>{/if}
   {#if busy&&items.length===0}<p role="status">Φόρτωση ειδοποιήσεων…</p>{/if}
   {#if !enabled}
     <p class="notice" role="status">Οι ενημερώσεις συλλόγου είναι απενεργοποιημένες στις
@@ -187,7 +190,8 @@
   .header{display:flex;justify-content:space-between;align-items:start;gap:8px 12px;flex-wrap:wrap}
   .header h2{font-size:var(--lf-workspace-section);line-height:1.2;margin:0;font-family:var(--lf-heading)}
   .header{align-items:center}
-  .hint,.notice{font-size:14px;color:var(--lf-muted);line-height:1.55;margin:12px 0}
+  .inbox-title{display:flex;align-items:center;gap:4px;min-width:0}
+  .notice{font-size:14px;color:var(--lf-muted);line-height:1.55;margin:12px 0}
   .page-filter{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
   .page-filter span{flex-basis:100%;font-size:13px;color:var(--lf-muted)}
   .page-filter button{flex:1 0 auto;padding:6px 10px;min-height:44px;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);font:600 15px var(--lf-heading);cursor:pointer}

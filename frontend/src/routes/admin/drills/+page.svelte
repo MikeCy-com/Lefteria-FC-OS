@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -212,6 +213,13 @@
       <header class="admin-workspace-intro library-header" class:editing={editorOpen}>
         <div class="library-heading">
           <h1 id="library-title" class:admin-repeat-title={!editorOpen}>{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
+          {#if allowed&&!editorOpen}
+            <ContextHint label="Ποιες ασκήσεις εμφανίζονται;" context={[scope,canWrite,canPropose,view].join(":")}>
+              <p>Μόνο οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι ασκήσεις από αρχεία σχεδιασμού χρειάζονται καταχώριση και έγκριση.</p>
+              {#if canWrite}<p>Από την «Κατάσταση» επιλέξτε πρόχειρες ή αρχειοθετημένες ασκήσεις. Ελέγξτε τις προτάσεις προπονητών χωριστά.</p>
+              {:else if canPropose}<p>Οι υποβολές σας εμφανίζονται στις «Προτάσεις μου» μέχρι την έγκρισή τους.</p>{/if}
+            </ContextHint>
+          {/if}
         </div>
         <div class="actions library-primary-actions">
           {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule?view=plans" aria-label="Πλάνα προπόνησης">Πλάνα</a><a class="admin-secondary" href="/admin/academy/methodology" aria-label="Προπονητική μεθοδολογία">Μεθοδολογία</a>{/if}
@@ -336,7 +344,7 @@
                         {#if row.status!=='archived'}
                           {#if row.status==='draft'&&row.proposal_kind==='revision'}<button type="button" disabled={saving} onclick={()=>void applyRevision(row)}>Έγκριση αλλαγής αρχικής άσκησης</button>
                           {:else if row.status==='draft'}<button type="button" disabled={saving} onclick={()=>void write('approve',row)}>Έγκριση έκδοσης</button>{/if}
-                          <button type="button" disabled={saving} onclick={()=>void write('archive',row)}>Αρχειοθέτηση</button>
+                          <button type="button" disabled={saving} data-danger onclick={()=>void write('archive',row)}>Αρχειοθέτηση</button>
                         {:else if !row.applied_version}<button type="button" disabled={saving} onclick={()=>void write('restore',row)}>Επαναφορά ως πρόχειρο</button>{/if}
                       {/if}
                     {/snippet}
@@ -352,11 +360,6 @@
           </nav>
         {/if}
         {/if}
-        <details class="admin-page-help"><summary>Ποιες ασκήσεις εμφανίζονται;</summary>
-          <p class="admin-muted">Μόνο οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι ασκήσεις από αρχεία σχεδιασμού χρειάζονται καταχώριση και έγκριση.</p>
-          {#if canWrite}<p>Από την «Κατάσταση» επιλέξτε πρόχειρες ή αρχειοθετημένες ασκήσεις. Ελέγξτε τις προτάσεις προπονητών χωριστά.</p>
-          {:else if canPropose}<p>Οι υποβολές σας εμφανίζονται στις «Προτάσεις μου» μέχρι την έγκρισή τους.</p>{/if}
-        </details>
         {#if editorOpen&&(canWrite||canPropose)}
           <section class="editor" aria-labelledby="editor-title">
             <h2 id="editor-title">{editing?'Επεξεργασία · έκδοση '+editing.version:canPropose?(source?(proposalKind==='revision'?'Πρόταση αλλαγής':'Νέα παραλλαγή'):'Πρόταση νέας άσκησης'):'Νέα άσκηση'}</h2>
@@ -407,7 +410,11 @@
 <style>
   .library>*+*{margin-top:12px}
   .library-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-  .library-heading{min-width:0}
+  .library-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+  @media screen and (min-width:1024px){
+    :global(.admin-workspace[data-admin-location]) .library-header:not(.editing) .library-heading{margin-inline-start:auto}
+    :global(.admin-workspace[data-admin-location]) .library-header:not(.editing) .library-primary-actions{flex:0 1 auto}
+  }
   .library .library-header:not(.editing){margin-bottom:0;padding-bottom:0;border-bottom:0}
   .library-primary-actions{flex:1 0 auto;justify-content:flex-end}
   .library-primary-actions .admin-primary{background:var(--admin-gold);color:var(--admin-ink);font-weight:700}

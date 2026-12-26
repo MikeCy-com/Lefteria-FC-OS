@@ -44,5 +44,7 @@ test('original hero dynamic carousel and match components are preserved',()=>{
   assert.match(hero,/teamDescription/);
   assert.doesNotMatch(hero,/\{@html\}|innerHTML/);
   assert.match(admin,/openHomepageHero/);
-  assert.match(admin,/isLockedRegion \|\| index===0/);
+  const tools=admin.slice(admin.indexOf('<div class="cms-block-tools">'),admin.indexOf('{#if isLockedRegion || selectedCanvasBlock===index}'));
+  assert.match(tools,/\{#if !isLockedRegion&&canWrite\}\s*<RecordActions\b[\s\S]*?\{#snippet more\(\)\}/);
+  assert.match(tools,/disabled=\{index===0 \|\| !canWrite \|\| saving\} onclick=\{\(\)=>moveBlock\(index,-1\)\}/);
 });

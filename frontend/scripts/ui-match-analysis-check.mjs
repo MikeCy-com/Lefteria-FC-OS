@@ -237,7 +237,16 @@ try{
       assert.equal(await list.getByRole('button').count(),0);
       await studio.getByLabel('Φάση',{exact:true}).selectOption('all');
       await list.getByRole('button',{name:/Πάσα/}).click();
-      await studio.getByRole('button',{name:'Διαγραφή',exact:true}).click();
+      const deleteTag=studio.getByRole('button',{name:'Διαγραφή',exact:true});
+      const prompts=[];
+      page.once('dialog',async dialog=>{prompts.push(dialog.message());await dialog.dismiss();});
+      await deleteTag.click();
+      assert.equal(prompts.length,1,'Deleting a tagged event needs confirmation');
+      assert.match(prompts[0],/Η διαγραφή δεν αναιρείται/);
+      assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),1,'Cancel keeps the presentation reference');
+      page.once('dialog',async dialog=>{prompts.push(dialog.message());await dialog.accept();});
+      await deleteTag.click();
+      assert.equal(prompts.length,2,'A second delete requires a fresh confirmation');
       assert.equal(await playlist.getByTestId('analysis-playlist-row').count(),0,'deleting a tag removes its presentation reference');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'analysis fits viewport');
       const oldUrl=await video.getAttribute('src');assert.ok(oldUrl?.startsWith('blob:'));

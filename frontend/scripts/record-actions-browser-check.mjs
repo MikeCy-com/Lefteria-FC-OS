@@ -280,8 +280,33 @@ export async function verifyRecordActions(browser,base,artifacts) {
 
         await page.goto(origin+'/admin/drills',{waitUntil:'domcontentloaded'});
         const drillRow=page.getByTestId('drill-library-card');await drillRow.waitFor();await fitPage('Drill records');
+        const info=page.getByTestId('central-academy-drills').locator('header.library-header [data-context-hint]');
+        const hint=info.getByRole('button'),guidance=info.locator('[popover]');
+        assert.equal(await hint.getAttribute('aria-controls'),await guidance.getAttribute('id'));
+        assert.match(await hint.getAttribute('aria-label'),/ασκήσεις/);
+        assert.equal(await page.getByTestId('admin-new-drill').isVisible(),true,'Create stays directly available');
+        await hint.focus();await page.keyboard.press('Enter');
+        await guidance.waitFor({state:'visible'});await fitSurface(guidance,'Library guidance');
+        assert.match(await guidance.innerText(),/εγκεκριμένες ασκήσεις/);
+        await capture('library-guidance');
+        await page.keyboard.press('Escape');
+        await guidance.waitFor({state:'hidden'});
+        assert.ok(await hint.evaluate(element=>element===document.activeElement));
+        if(viewport.width<1024)await hint.tap();else await hint.click();
+        await guidance.waitFor({state:'visible'});
+        await drillRow.getByRole('heading',{name:drill.title,exact:true}).click();
+        await guidance.waitFor({state:'hidden'});
+        record('Guidance opens by keyboard or touch, fits, dismisses on Escape or outside click and preserves Create');
         const more=drillRow.locator('[data-record-actions-trigger]'),surface=drillRow.locator('[data-record-actions-more]');
         await verifyTooltip(more,'more','drill');
+        await more.focus();await page.keyboard.press('ArrowUp');
+        await surface.waitFor({state:'visible'});
+        assert.equal(await surface.locator('button:enabled').last().evaluate(node=>node===document.activeElement),true);
+        await page.keyboard.press('Home');
+        assert.equal(await surface.locator('button:enabled').first().evaluate(node=>node===document.activeElement),true);
+        assert.equal(await surface.locator('[data-danger]').count(),1,'Archive must be visually distinct');
+        await page.keyboard.press('Escape');await surface.waitFor({state:'hidden'});
+        record('ArrowUp opens on the last option and Home returns to the first option');
         if(viewport.width<1024)await more.tap();else await more.click();
         await surface.waitFor({state:'visible'});await fitSurface(surface,'Open drill overflow');
         assert.equal(await more.getAttribute('aria-expanded'),'true');
@@ -299,6 +324,10 @@ export async function verifyRecordActions(browser,base,artifacts) {
         await more.click();await surface.waitFor({state:'visible'});
         await cancelConfirmation(surface.getByRole('button',{name:'Αρχειοθέτηση',exact:true}),/Έλεγχος ενεργειών.*έκδοση 4/);
         await surface.waitFor({state:'hidden'});assert.equal(await drillRow.count(),1);
+        // A single compact card can fit the whole desktop viewport. Exercise
+        // scrolling in a shorter window without adding fake height to the page.
+        const shorten=await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+64);
+        if(shorten)await page.setViewportSize({width:viewport.width,height:Math.min(600,viewport.height-160)});
         await more.click();await surface.waitFor({state:'visible'});
         const movement=await more.evaluate(element=>{
           const before=element.getBoundingClientRect().top;
@@ -307,6 +336,7 @@ export async function verifyRecordActions(browser,base,artifacts) {
         });
         assert.ok(Math.abs(movement.after-movement.before)>1,'The page-scroll check must actually move the overflow trigger');
         await surface.waitFor({state:'hidden'});
+        if(shorten)await page.setViewportSize({width:viewport.width,height:viewport.height});
         record('overflow supports touch/click, first-control focus, Escape, outside click/focus, real page movement and cancelled action without writes');
 
         let cdp;

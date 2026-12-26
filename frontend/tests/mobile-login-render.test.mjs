@@ -65,6 +65,15 @@ test('each member access step has one visible task heading and keeps guest acces
       assert.ok(body.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0].includes(title), step);
       assert.ok(body.includes('data-testid="' + screen + '"'));
       assert.match(body, /data-testid="continue-as-guest"/);
+      if (step === 'phone' || step === 'otp') {
+        const prompt = step === 'phone' ? 'Χρειάζεσαι βοήθεια;' : 'Δεν έλαβες κωδικό;';
+        const trigger = body.match(/<button\b[^>]*aria-label="Βοήθεια: [^>]+>/)?.[0];
+        assert.ok(trigger?.includes(prompt), 'Access help matches the active sign-in step');
+        assert.match(trigger, /aria-expanded="false"/);
+        const panelId = trigger.match(/aria-controls="([^"]+)"/)?.[1];
+        assert.ok(panelId && body.includes('id="' + panelId + '"'));
+        assert.match(body, /popover="manual"[\s\S]*?Επικοινωνία με τον σύλλογο/);
+      }
       if (step === 'fan_register') {
         for (const token of ['given-name','family-name','tel','bday']) assert.ok(body.includes('autocomplete="' + token + '"'));
         assert.match(body, /data-testid="fan-back-btn"/);
