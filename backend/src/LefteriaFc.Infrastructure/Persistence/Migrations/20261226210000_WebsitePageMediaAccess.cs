@@ -90,7 +90,7 @@ public sealed class WebsitePageMediaAccess : Migration
               SELECT 1 FROM jsonb_array_elements(
                 CASE WHEN jsonb_typeof(p.published_json->'blocks')='array'
                   THEN p.published_json->'blocks' ELSE '[]'::jsonb END
-              ) AS block WHERE block->>'url'='/api/media/'||a.id::text||'/'||_variant
+              ) AS block WHERE block->>'type'='image' AND block->>'url'='/api/media/'||a.id::text||'/'||_variant
             );
         $public_read$;
         REVOKE ALL ON FUNCTION media.read_public_asset(uuid,text) FROM PUBLIC;
@@ -107,7 +107,7 @@ public sealed class WebsitePageMediaAccess : Migration
                SELECT 1 FROM jsonb_array_elements(
                  CASE WHEN jsonb_typeof(NEW.published_json->'blocks')='array'
                    THEN NEW.published_json->'blocks' ELSE '[]'::jsonb END
-               ) AS block WHERE block->>'url' IN (
+               ) AS block WHERE block->>'type'='image' AND block->>'url' IN (
                  '/api/media/'||a.id::text||'/original','/api/media/'||a.id::text||'/large',
                  '/api/media/'||a.id::text||'/medium','/api/media/'||a.id::text||'/small')));
           IF NEW.published_json IS NOT NULL THEN
@@ -121,7 +121,7 @@ public sealed class WebsitePageMediaAccess : Migration
                  SELECT 1 FROM jsonb_array_elements(
                    CASE WHEN jsonb_typeof(NEW.published_json->'blocks')='array'
                      THEN NEW.published_json->'blocks' ELSE '[]'::jsonb END
-                 ) AS block WHERE block->>'url' IN (
+                 ) AS block WHERE block->>'type'='image' AND block->>'url' IN (
                    '/api/media/'||a.id::text||'/original','/api/media/'||a.id::text||'/large',
                    '/api/media/'||a.id::text||'/medium','/api/media/'||a.id::text||'/small'));
           END IF;
