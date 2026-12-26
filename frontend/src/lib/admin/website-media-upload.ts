@@ -2,6 +2,10 @@
 // by an upload response; the server remains the source of ownership and visibility.
 const assetId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const variants=['original','large','medium','small'];
+export function managedWebsiteMediaUrl(value:unknown):string|null {
+  if(typeof value!=='string'||value.trim()!==value)return null;
+  return /^\/api\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(original|large|medium|small)$/.test(value)?value:null;
+}
 export function validWebsiteMediaAlt(value:unknown):value is string {
   return typeof value==='string'&&value.length<=500&&!!value.trim()&&!/[\u0000-\u001f\u007f-\u009f]/.test(value);
 }
