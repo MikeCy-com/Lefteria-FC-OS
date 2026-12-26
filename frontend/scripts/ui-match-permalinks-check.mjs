@@ -202,7 +202,10 @@ try{
      return r.continue();
    });
    await page.goto(origin+'/admin/matches',{waitUntil:'domcontentloaded'});
-   await page.getByRole('button',{name:'ΑΠΟΤΕΛΕΣΜΑΤΑ',exact:true}).click();
+   const results=page.getByRole('group',{name:'Κατηγορία αγώνων',exact:true})
+     .getByRole('button',{name:/^Αποτελέσματα\s*\d+$/iu});
+   await results.click();
+   assert.equal(await results.getAttribute('aria-pressed'),'true');
    await page.locator('a[href="/match/club-confirmed-2"]').click();
    await page.waitForURL('**/match/club-confirmed-2');
    await page.getByText(visible.venue,{exact:true}).first().waitFor();
