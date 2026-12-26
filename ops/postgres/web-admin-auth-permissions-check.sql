@@ -535,6 +535,8 @@ BEGIN
                 AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE')
                 AND p.oid NOT IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,

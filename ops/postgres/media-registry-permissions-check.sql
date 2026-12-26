@@ -53,7 +53,9 @@ BEGIN
              (p.oid='media.read_public_asset(uuid,text)'::regprocedure)
         OR has_function_privilege(admin_name,p.oid,'EXECUTE') <>
              (p.oid IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
-                        'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure)))
+                        'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
+                        'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                        'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure)))
   ) THEN
     RAISE EXCEPTION 'media_registry_unreviewed_function_grant';
   END IF;

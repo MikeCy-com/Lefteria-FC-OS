@@ -26,11 +26,28 @@ public static class AdminWebsiteMediaEndpoints
             .DisableAntiforgery()
             .WithTags("Website administration")
             .WithName("UploadAdminWebsitePageMedia");
+        endpoints.MapPost("/api/admin/website/news-drafts/{id}/media", UploadNewsDraft)
+            .RequireAuthorization(WebAdminServices.Policy)
+            .DisableAntiforgery()
+            .WithTags("Website administration")
+            .WithName("UploadAdminWebsiteNewsDraftMedia");
         return endpoints;
     }
 
-    private static async Task<IResult> Upload(
+    private static Task<IResult> Upload(
         string slug, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(slug, organization_id, false, context, sanitizer, secrets, ct);
+
+    private static Task<IResult> UploadNewsDraft(
+        string id, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(id, organization_id, true, context, sanitizer, secrets, ct);
+
+    // Share the bounded sanitizer and storage response; select only one of
+    // two fixed owner-specific SQL wrappers, never a caller-supplied routine.
+    private static async Task<IResult> UploadOwned(
+        string slug, string? organization_id, bool newsDraft, HttpContext context,
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct)
     {
         NoStore(context);
@@ -40,7 +57,14 @@ public static class AdminWebsiteMediaEndpoints
             "lefteria_fc_academy" => "lefteria_fc_academy",
             _ => throw new WebAdminException(400,"website_organization_invalid","Choose a valid website.")
         };
-        if (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug))
+        if (newsDraft)
+        {
+            if (context.Request.Query["organization_id"].Count != 1)
+                throw new WebAdminException(400,"invalid_organization","Choose one organization.");
+            if (!Regex.IsMatch(slug, @"\Adraft_[0-9a-f]{32}\z", RegexOptions.CultureInvariant))
+                throw new WebAdminException(422,"invalid_news_draft","Invalid news draft.");
+        }
+        else if (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug))
             throw new WebAdminException(422,"website_slug_invalid","Invalid page slug.");
         if (!string.Equals(context.Request.Headers["X-Lefteria-Admin"],"1",StringComparison.Ordinal))
             throw new WebAdminException(403,"admin_request_guard","Reload the admin workspace and try again.");
@@ -53,7 +77,18 @@ public static class AdminWebsiteMediaEndpoints
         // Reject out-of-scope actors before bounded multipart parsing/decoding.
         // The staging transaction independently rechecks authorization.
         await WebsitePageEndpoints.Authorized(context,owner,"news:write",
-            (_,_,_,_)=>Task.FromResult(true),ct);
+            async (db,tx,_,_) =>
+            {
+                if (!newsDraft) return true;
+                await using var target = new NpgsqlCommand(
+                    "SELECT EXISTS(SELECT 1 FROM public_content.news_drafts WHERE organization_id=@org AND id=@id)",
+                    db,tx);
+                target.Parameters.AddWithValue("org",owner);
+                target.Parameters.AddWithValue("id",slug);
+                if (await target.ExecuteScalarAsync(ct) is not true)
+                    throw new WebAdminException(404,"news_draft_not_found","This draft is not available.");
+                return true;
+            },ct);
         var file=await ReadSingleImageAsync(context.Request,ct);
         SanitizedMediaImage? image=null;
         try
@@ -63,7 +98,10 @@ public static class AdminWebsiteMediaEndpoints
             var assetId=await WebsitePageEndpoints.Authorized(context,owner,"news:write",
                 async (db,tx,actor,session) =>
                 {
-                    await using var command=new NpgsqlCommand("""
+                    await using var command=new NpgsqlCommand(newsDraft ? """
+                        SELECT media.stage_news_draft_asset(
+                          @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                        """ : """
                         SELECT media.stage_website_page_asset(
                           @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
                         """,db,tx);
@@ -83,7 +121,7 @@ public static class AdminWebsiteMediaEndpoints
                             ? id
                             : throw new WebAdminException(503,"media_storage_unavailable","Image storage is unavailable.");
                     }
-                    catch(PostgresException error) { throw SqlError(error); }
+                    catch(PostgresException error) { throw SqlError(error,newsDraft); }
                 },ct);
 
             var preferred=sanitized.Variants.FirstOrDefault(v=>v.Name=="large") ?? sanitized.Variants[0];
@@ -108,7 +146,7 @@ public static class AdminWebsiteMediaEndpoints
                 _ => new WebAdminException(503,"media_processing_unavailable","Image processing is temporarily unavailable.")
             };
         }
-        catch(PostgresException error) { throw SqlError(error); }
+        catch(PostgresException error) { throw SqlError(error,newsDraft); }
         finally
         {
             CryptographicOperations.ZeroMemory(file.Bytes);
@@ -210,9 +248,10 @@ public static class AdminWebsiteMediaEndpoints
     private static WebAdminException InvalidForm() =>
         new(422,"media_upload_form_invalid","Select exactly one image file.");
 
-    private static WebAdminException SqlError(PostgresException error) => error.SqlState switch
+    private static WebAdminException SqlError(PostgresException error,bool newsDraft) => error.SqlState switch
     {
         "42501" => new(403,"media_access_denied","Your website access changed. Reload and try again."),
+        "23503" when newsDraft => new(404,"news_draft_not_found","This draft is not available."),
         "23503" => new(404,"website_page_not_found","The website page was not found."),
         "22023" => new(422,"media_image_invalid","The image or its metadata is invalid."),
         "23505" => new(409,"media_upload_conflict","This upload request conflicts with an earlier attempt."),

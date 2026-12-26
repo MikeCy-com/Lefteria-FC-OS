@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using LefteriaFc.Application.Roster;
 using LefteriaFc.Application.WebAdmin;
 
@@ -27,7 +28,11 @@ public sealed record AdminNewsDraftEditable(
         text is not null && text.Length <= max && text.All(ch =>
             ch >= ' ' && ch != '\u007f' || multiline && ch is '\n' or '\r' or '\t');
 
+    // Managed references are accepted ONLY here, not by the public-news or
+    // general roster URL validator. The database trigger checks exact ownership.
     private static bool Image(string? value) => string.IsNullOrEmpty(value) ||
+        Regex.IsMatch(value, @"\A/api/media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(original|large|medium|small)\z",
+            RegexOptions.CultureInvariant) ||
         value.Length <= 2048 && RosterImportValidator.PublicImageUrl(value) &&
         (value.StartsWith("/", StringComparison.Ordinal) ||
             value.StartsWith("https://", StringComparison.OrdinalIgnoreCase));

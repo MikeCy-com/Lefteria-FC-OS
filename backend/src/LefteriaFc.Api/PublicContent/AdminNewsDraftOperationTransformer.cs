@@ -12,7 +12,8 @@ public sealed class AdminNewsDraftOperationTransformer : IOpenApiOperationTransf
     {
         var route = context.Description.RelativePath?.Split('?')[0].Trim('/') ?? "";
         if (route is not ("api/admin/website/news-drafts" or
-            "api/admin/website/news-drafts/{id}") || operation.Parameters is null)
+            "api/admin/website/news-drafts/{id}" or
+            "api/admin/website/news-drafts/{id}/media") || operation.Parameters is null)
             return Task.CompletedTask;
         foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>()
             .Where(parameter => parameter.Name == "organization_id"))

@@ -193,6 +193,9 @@ public sealed class PostgresAdminNewsDraftRepository(
         catch (PostgresException error) when (error.SqlState == "P0001" &&
             error.MessageText == "admin_club_grant_lock_missing")
         { throw new WebAdminException(403, "organization_denied", "Organization access denied."); }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation &&
+            error.ConstraintName == "ck_news_draft_media_reference")
+        { throw new WebAdminException(422, "news_draft_media_reference_invalid", "Η εικόνα δεν ανήκει σε αυτό το πρόχειρο ή δεν είναι διαθέσιμη."); }
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.DeadlockDetected or
             PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.SerializationFailure or
             PostgresErrorCodes.QueryCanceled)

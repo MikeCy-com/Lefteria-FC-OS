@@ -22,18 +22,20 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,168);
+  assert.equal(guarded.length,169);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,151);
+  assert.equal(reviewed.size,152);
+  assert.ok(reviewed.has('post|/api/admin/website/news-drafts/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/website/pages/{slug}/media'));
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
+      (path==='/api/admin/website/news-drafts/{id}/media' ? path.replace('{id}','draft_'+'a'.repeat(32)) :
       path.replaceAll('{slot}','1').replaceAll('{kind}','content')
-        .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
+        .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,168);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,169);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -548,4 +550,15 @@ test('school group calendar history allows only its exact private read',async()=
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
   assert.match(source,/WithName\("ReadAdminTrainingSchoolGroupCalendarHistory"\)/);
+});
+
+test('private news media upload is exact, owner-authenticated and not a publish route',()=>{
+  const path='/api/admin/website/news-drafts/draft_'+'a'.repeat(32)+'/media';
+  assert.equal(permitted('POST',path),true);
+  for(const method of ['GET','HEAD','PUT','PATCH','DELETE','OPTIONS'])assert.equal(permitted(method,path),false);
+  assert.equal(permitted('POST',path+'/extra'),false);
+  assert.equal(permitted('POST','/api/admin/website/news-drafts/other/media'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths['/api/admin/website/news-drafts/{id}/media'].post.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });
