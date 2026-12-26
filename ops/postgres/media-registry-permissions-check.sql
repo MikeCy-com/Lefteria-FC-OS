@@ -1,0 +1,54 @@
+-- Included by web-admin-auth-permissions-check.sql after the role names are pinned.
+-- Neither runtime role may read/write the registry directly; future access must
+-- be through explicitly reviewed owner-scoped SECURITY DEFINER functions.
+DO $media_registry$
+DECLARE
+  mobile_name text := current_setting('lefteria.mobile_runtime_role');
+  admin_name text := current_setting('lefteria.admin_auth_role');
+  media_schema oid;
+  assets_table oid;
+  objects_table oid;
+  usage_table oid;
+BEGIN
+  SELECT n.oid INTO media_schema FROM pg_namespace n WHERE n.nspname='media';
+  IF media_schema IS NOT NULL THEN
+    SELECT c.oid INTO assets_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='assets';
+    SELECT c.oid INTO objects_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='asset_objects';
+    SELECT c.oid INTO usage_table FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='organization_usage';
+  END IF;
+  IF media_schema IS NULL OR assets_table IS NULL OR objects_table IS NULL OR usage_table IS NULL THEN
+    RAISE EXCEPTION 'media_registry_schema_missing';
+  END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=assets_table)
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=objects_table)
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=usage_table) THEN
+    RAISE EXCEPTION 'media_registry_row_security_missing';
+  END IF;
+  IF has_schema_privilege(mobile_name,media_schema,'USAGE,CREATE')
+    OR has_schema_privilege(admin_name,media_schema,'USAGE,CREATE')
+    OR has_table_privilege(mobile_name,assets_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(admin_name,assets_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(mobile_name,objects_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(admin_name,objects_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(mobile_name,assets_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(admin_name,assets_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(mobile_name,objects_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(admin_name,objects_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(mobile_name,usage_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(admin_name,usage_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(mobile_name,usage_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(admin_name,usage_table,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'media_registry_runtime_direct_access';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.pronamespace=media_schema
+      AND (has_function_privilege(mobile_name,p.oid,'EXECUTE')
+        OR has_function_privilege(admin_name,p.oid,'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'media_registry_unreviewed_function_grant';
+  END IF;
+END $media_registry$;

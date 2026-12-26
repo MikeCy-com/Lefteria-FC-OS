@@ -21,6 +21,10 @@ BEGIN;
 SELECT set_config('lefteria.admin_auth_role', :'admin_auth_role', true) AS admin_auth_role_setting,
        set_config('lefteria.mobile_runtime_role', :'app_role', true) AS mobile_runtime_role_setting
 \gset
+REVOKE ALL ON SCHEMA media FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON ALL TABLES IN SCHEMA media FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA media FROM PUBLIC, :"app_role", :"admin_auth_role";
+\ir media-registry-permissions-check.sql
 
 DO $guard$
 DECLARE
@@ -382,6 +386,10 @@ REVOKE ALL ON FUNCTION pos.read_admin_catalog(text,text) FROM PUBLIC, :"app_role
 GRANT EXECUTE ON FUNCTION pos.read_admin_catalog(text,text) TO :"admin_auth_role";
 -- The dashboard lists authorized sites, then reads bounded history per site.
 -- Keep terminal setup, shift management and settlement outside this role.
+-- Restored custom archives may omit ACLs. PostgreSQL defaults to PUBLIC
+-- EXECUTE on functions, so reconstruct the full deny-by-default boundary
+-- before granting only the two approved dashboard readers.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA pos_cashier FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT USAGE ON SCHEMA pos_cashier TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION pos_cashier.read_admin_pos_sites(text,text) TO :"admin_auth_role";

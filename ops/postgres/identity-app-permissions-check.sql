@@ -9,12 +9,40 @@ DECLARE
   denied boolean;
   private_table text;
   private_table_id oid;
+  media_schema oid;
+  media_assets oid;
+  media_objects oid;
+  media_usage oid;
   probe_id uuid := gen_random_uuid();
   training_probe_challenge uuid := gen_random_uuid();
   training_probe_sid uuid := gen_random_uuid();
   training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
+  SELECT n.oid INTO media_schema FROM pg_namespace n WHERE n.nspname='media';
+  IF media_schema IS NOT NULL THEN
+    SELECT c.oid INTO media_assets FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='assets';
+    SELECT c.oid INTO media_objects FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='asset_objects';
+    SELECT c.oid INTO media_usage FROM pg_class c
+      WHERE c.relnamespace=media_schema AND c.relname='organization_usage';
+  END IF;
+  IF media_schema IS NULL OR media_assets IS NULL OR media_objects IS NULL OR media_usage IS NULL
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_assets)
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_objects)
+    OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_usage)
+    OR has_schema_privilege(current_user,media_schema,'USAGE,CREATE')
+    OR has_table_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(current_user,media_objects,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,media_objects,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace=media_schema
+      AND has_function_privilege(current_user,p.oid,'EXECUTE'))
+  THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
+
   -- The dashboard uses the web-admin connection. The mobile connection
   -- must have neither schema access nor even a dormant grant on its readers.
   IF has_schema_privilege(current_user,'pos_cashier','USAGE,CREATE')
