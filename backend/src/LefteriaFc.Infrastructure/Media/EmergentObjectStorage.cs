@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LefteriaFc.Application.Media;
-using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 
 namespace LefteriaFc.Infrastructure.Media;
@@ -16,7 +15,7 @@ namespace LefteriaFc.Infrastructure.Media;
 /// Server-only Emergent Object Storage transport. It never falls back to local
 /// disk, never returns provider credentials, and performs no network work at startup.
 /// </summary>
-public sealed class EmergentObjectStorage : IObjectStorage
+public sealed class EmergentObjectStorage : IObjectStorage, IDisposable
 {
     public const string HttpClientName = "emergent-object-storage";
     public const string ApplicationNamespace = "lefteria-fc-os";
@@ -34,10 +33,16 @@ public sealed class EmergentObjectStorage : IObjectStorage
     private string? storageKey;
     private string? lastError;
 
-    public EmergentObjectStorage(IHttpClientFactory clients, IOptions<EmergentObjectStorageOptions> options)
+    public EmergentObjectStorage(HttpClient client, IOptions<EmergentObjectStorageOptions> options)
     {
-        client = clients.CreateClient(HttpClientName);
+        this.client = client;
         settings = options.Value;
+    }
+
+    public void Dispose()
+    {
+        initializationGate.Dispose();
+        client.Dispose();
     }
 
     public ObjectStorageStatus Status => new(IsConfigured, Volatile.Read(ref storageKey) is not null,
