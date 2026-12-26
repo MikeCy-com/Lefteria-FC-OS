@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -383,11 +384,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="territory-page admin-route-workspace" data-testid="admin-football-territories">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΟΜΑΔΕΣ & ΑΚΑΔΗΜΙΑ · ΥΠΟΔΟΜΕΣ</p>
-        <h1>Πόλεις · Τοποθεσίες · Γήπεδα</h1>
-        <details class="admin-page-help"><summary>Οργάνωση καταλόγων</summary><p class="admin-muted">Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη.
-          Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία.
-          Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους.</p></details>
+        <h1 class:admin-repeat-title={organization==='lefteria_fc_academy'&&page.url.searchParams.get('tab')!=='finance'}>Πόλεις, τοποθεσίες & γήπεδα</h1>
       </header>
       {#if requestedGroup && organization==='lefteria_fc_academy'}
         <section class="admin-panel territory-setup-callout" data-testid="territory-complete-group-setup">
@@ -415,6 +412,7 @@
           </label>{:else}<span class="admin-muted">{owners.length===0?'Δεν υπάρχει εξουσιοδοτημένος οργανισμός':organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</span>{/if}
           <button type="button" class="admin-secondary" disabled={loading||saving}
             onclick={()=>revision++}>Ανανέωση καταλόγου</button>
+            <ContextHint label="Οργάνωση καταλόγων" context={[$auth.session?.user.id,organization].join(":")} text="Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη. Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία. Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους."/>
         </div>
       </section>
 
@@ -454,7 +452,7 @@
               }}>
                 <h3>Νέα πόλη</h3>
                 <label>Όνομα πόλης <input bind:value={cityName} required maxlength="120" /></label>
-                <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                   <label>Σύντομο όνομα URL <input bind:value={citySlug} maxlength="120"
                     pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(cityName)||'nicosia'}/></label>
                 </details>
@@ -542,7 +540,7 @@
                 <form class="territory-form" id="create-location" data-testid="admin-create-location" onsubmit={e=>{e.preventDefault();submitLocation();}}>
                   <h3>Νέα τοποθεσία</h3>
                   <label>Όνομα <input bind:value={locationName} required maxlength="120" /></label>
-                  <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                  <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                     <label>Σύντομο όνομα URL <input bind:value={locationSlug} maxlength="120"
                       pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(locationName)||'location'}/></label>
                   </details>
@@ -780,7 +778,7 @@
 
 <style>
   .territory-setup-callout{border-inline-start:3px solid var(--admin-accent-border)}
-  .territory-setup-callout h2{margin:0 0 9px;font-size:25px}
+  .territory-setup-callout h2{margin:0 0 8px}
   .territory-setup-callout p{line-height:1.5;max-width:85ch}
   .territory-setup-return{display:inline-flex;align-items:center;min-height:44px;
     color:var(--admin-accent);background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);padding:10px 16px;
@@ -793,15 +791,15 @@
   .academy-city-catalog .territory-list li{min-height:42px;align-items:center}
   .academy-city-catalog .territory-form{min-width:0}
   .academy-city-catalog .territory-form input{max-width:100%}
-  .territory-page h2{margin:0 0 1rem}
+  .territory-page h2{margin:0 0 8px}
   .territory-page h3{margin:.7rem 0}
   .opponent-entry{align-items:center;justify-content:flex-start!important}
   .opponent-entry img,.crest-preview{object-fit:contain;flex:none}
   .territory-page .admin-panel>button{margin-top:12px}
-  .territory-row{display:flex;flex-wrap:wrap;align-items:end;gap:1.2rem}
+  .territory-row{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
   .territory-row>*{flex:1 1 250px;min-width:0}
   .territory-row>button{flex:0 1 auto}
-  .territory-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1.4rem}
+  .territory-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
   .territory-page label{display:grid;gap:.45rem;font-weight:650;font-size:.91rem}
   .territory-page input,.territory-page select{width:100%;max-width:none;min-width:0;min-height:44px;
     border:1px solid var(--admin-ui-line);border-radius:6px;background:var(--admin-ui-surface);color:inherit;padding:.7rem}
@@ -811,7 +809,7 @@
   .territory-page button{min-height:44px;cursor:pointer}
   .territory-page button:disabled{opacity:.55;cursor:not-allowed}
   #create-city,#create-location,#delegated-access{scroll-margin-top:100px}
-  .territory-form{display:grid;gap:1rem;padding:1.2rem 0;margin-top:1rem;
+  .territory-form{display:grid;gap:12px;padding:12px 0;margin-top:12px;
     border-top:1px solid var(--admin-ui-line)}
   .territory-form button{justify-self:start}
   .territory-list{display:grid;gap:.55rem;list-style:none;margin:0;padding:0}

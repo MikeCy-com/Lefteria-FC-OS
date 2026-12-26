@@ -78,25 +78,35 @@
   {:else if summary?.percentage === null}
     <p>Δεν έχουν καταχωριστεί παρουσίες για τις προπονήσεις του μήνα.</p>
   {:else if summary}
+    <div class="rate">
+      <span>Συμμετοχή</span>
+      <strong>{summary.percentage}%</strong>
+      <meter min="0" max="100" value={summary.percentage} aria-label="Συμμετοχή στις καταγεγραμμένες προπονήσεις"></meter>
+    </div>
     <dl data-testid="coach-training-attendance-summary">
       <div><dt>Προπονήσεις με καταγραφή</dt><dd>{summary.sessions}</dd></div>
       <div><dt>Παρουσίες</dt><dd>{summary.present}</dd></div>
-      <div><dt>Συμμετοχή</dt><dd>{summary.percentage}%</dd></div>
+      <div><dt>Απουσίες</dt><dd>{summary.absent}</dd></div>
     </dl>
-    <p>Απουσίες: <strong>{summary.absent}</strong></p>
   {/if}
 </section>
 
 <style>
-  .training-attendance { display:grid; min-width:0; gap:10px; }
-  h2,p,dl,dd { margin:0; }
-  h2 { font:700 18px/1.2 var(--lf-heading); }
-  p,dt { color:var(--lf-muted); }
-  dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  dl div { display:flex; flex-direction:column-reverse; justify-content:flex-end; gap:4px; padding:10px;
-    border:1px solid var(--lf-line); border-radius:8px; background:#111; }
-  dt { font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
-  dd { font:700 22px/1.1 var(--lf-heading); font-variant-numeric:tabular-nums; }
-  button { justify-self:start; min-height:44px; padding:5px 12px; border:1px solid var(--lf-line);
-    border-radius:8px; background:#111; color:var(--lf-text); cursor:pointer; }
+  .training-attendance {display:grid;min-width:0;gap:14px;font-variant-numeric:tabular-nums}
+  h2,p,dl,dd {margin:0}
+  h2 {font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
+  p,dt,.rate span {color:var(--lf-muted)}
+  .rate {display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+  .rate strong {font:800 36px/1 var(--lf-heading);color:var(--lf-accent)}
+  meter {grid-column:1/-1;width:100%;height:8px;appearance:none;border:0;background:var(--lf-line)}
+  meter::-webkit-meter-bar {height:8px;border:0;border-radius:0;background:var(--lf-line)}
+  meter::-webkit-meter-optimum-value {background:var(--lf-accent)}
+  meter::-moz-meter-bar {background:var(--lf-accent)}
+  dl {display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:1px;background:var(--lf-line);border:1px solid var(--lf-line)}
+  dl div {display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:5px;padding:10px;min-width:0;background:var(--lf-bg)}
+  dt {font-size:14px;line-height:1.3}
+  dd {font:700 24px/1.1 var(--lf-heading)}
+  button {justify-self:start;min-height:44px;padding:6px 12px;border:1px solid var(--lf-line);background:var(--lf-bg);color:var(--lf-text);cursor:pointer}
+  button:focus-visible {outline:2px solid var(--lf-accent);outline-offset:3px}
+  @media(max-width:360px){dl {grid-template-columns:1.2fr 1fr 1fr}dl div{padding:8px 5px}dt{font-size:13px}}
 </style>

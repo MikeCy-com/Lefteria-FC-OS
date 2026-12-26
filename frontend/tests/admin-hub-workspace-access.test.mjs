@@ -116,6 +116,32 @@ test('School-only page never mounts editorial panels or quiz navigation',()=>{
   assert.match(page,/resolveWorkspaceSection\(sectionHash,sections,canReadEditorial\?'hub-library':'hub-settings'\)/);
 });
 
+test('Review and curriculum defer their requests until visited, independently of the library',()=>{
+  const nodes=elements(page);
+  for(const [name,id] of [['AdminTrainingReview','hub-review'],['AdminClassroomCurriculum','hub-curriculum']]){
+    const component=nodes.find(item=>item.node.name===name);
+    assert.ok(component.guards.includes('canReadEditorial'));
+    assert.ok(component.guards.includes("opened['"+id+"']"),name);
+    assert.ok(component.guards.some(guard=>guard.includes('super_admin')));
+  }
+  assert.match(page,/void workspaceUser;void organization;\s*opened=\{\}/);
+  assert.match(page,/opened\[activeSection\]=true/);
+});
+
+test('The Hub distinguishes inaccessible or failed lists from empty and filtered results',()=>{
+  const nodes=elements(page);
+  const state=id=>nodes.find(item=>attribute(item.node,'data-testid')===id);
+  for(const id of ['hub-library-denied','hub-library-error','hub-library-empty','hub-library-filtered']){
+    assert.ok(state(id)?.guards.includes('canReadEditorial'),id);
+  }
+  assert.match(page,/response\.status===403\)\{listIssue='denied';void auth\.bootstrap/);
+  assert.match(page,/if\(!abort\.signal\.aborted\)listIssue='failed'/);
+  assert.match(page,/onclick=\{\(\)=>statusFilter='all'\}/);
+  assert.match(page,/const selected=invalidOwner\?null:hintedOrganization/);
+  assert.match(page,/\{#if permitted\.length&&invalidOwner\}/);
+  assert.match(page,/if\(!owner\|\|!canReadEditorial\|\|item\.organization_id!==owner\|\|busy\)return/);
+});
+
 test('School child retains write guards while editorial navigation defaults to hidden',()=>{
   assert.ok(compile(school,{filename:'AdminTrainingSchoolSettings.svelte',generate:'client'}).js.code.length>0);
   assert.match(school,/canReadContent=false/);
@@ -128,12 +154,46 @@ test('School child retains write guards while editorial navigation defaults to h
   assert.match(school,/<AdminTrainingSchoolAssessment \{actorId\} \{canEdit\}/);
 });
 
+test('editorial changes guard links, history, tab close and explicit logout only while authenticated',()=>{
+  assert.match(page,/const revisionDirty=\$derived\(textDirty\|\|imageDirty\)/);
+  assert.match(page,/const imageDirty=\$derived\(imageFile!==null\|\|!!imageAlt\)/);
+  assert.match(page,/const humanDirty=\$derived\(!!humanTitle\|\|!!humanBody\|\|humanKind!=='article'\|\|\s*!humanParent\|\|humanPlayer\|\|humanAgeRestricted\)/);
+  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\)\)/);
+  assert.match(page,/const mayLeaveHub=\(\)=>!hasUnsavedWork\|\|window\.confirm/);
+  const guard=page.slice(page.indexOf('beforeNavigate(navigation=>'),page.indexOf('function resetHumanDraft()'));
+  assert.match(guard,/if\(!browser\|\|!hasUnsavedWork\)return/);
+  assert.match(guard,/if\(navigation.type==='leave'\)\{navigation.cancel\(\);return;\}/);
+  assert.match(guard,/if\(!mayLeaveHub\(\)\)navigation.cancel\(\)/);
+  assert.match(page,/onLogout=\{\(\)=>\{if\(mayLeaveHub\(\)\)void auth.logout\(\);\}\}/);
+  assert.match(page,/\$auth.status==='anonymous'\)void goto\('\/admin\/login'/);
+});
+
+test('same-owner Hub links preserve work and selector approval applies to one exact destination',()=>{
+  assert.match(page,/!navigation.willUnload&&target\?\.pathname===page.url.pathname/);
+  assert.match(page,/target.searchParams.has\('organization_id'\)\s*\?hubOrganizationHint\(target.searchParams,permitted\)\s*:scopedAdminOrganization\(workspaceUser,permitted\)/);
+  assert.match(page,/if\(owner===organization\)return/);
+  assert.match(page,/!permitted.includes\(next\)\|\|!mayLeaveHub\(\)/);
+  assert.match(page,/navigation.type==='goto'&&target.href===confirmedDestination/);
+  assert.match(page,/confirmedDestination=destination.href;[\s\S]*?await goto\(destination,[\s\S]*?finally\{confirmedDestination=null;\}/);
+});
+
+test('in-flight editorial saves lock mutable inputs and only confirmed creation clears a new draft',()=>{
+  const inputs=elements(page).filter(({node})=>['select','input','textarea'].includes(node.name)&&
+    (attribute(node,'type')==='file'||node.attributes.some(a=>a.type==='BindDirective'&&/^(human|revision|image)/.test(a.expression.name))));
+  assert.equal(inputs.length,12);
+  for(const {node} of inputs)assert.match(page.slice(node.start,node.end),/disabled=\{busy\}/);
+  const save=page.slice(page.indexOf('async function createHumanDraft()'),page.indexOf('function reviewInputValid('));
+  assert.equal(save.match(/resetHumanDraft\(\)/g)?.length,1);
+  assert.match(save,/response.status!==201[\s\S]*?request!==detailRequest[\s\S]*?resetHumanDraft\(\);success=/);
+});
+
 test('losing editorial access clears private state and invalidates late editorial responses',()=>{
   const before=user('manager',['academy:read','news:read','news:write']);
   const after=user('manager',['academy:read']);
   assert.deepEqual(trainingHubOrganizations(before),trainingHubOrganizations(after));
   assert.deepEqual(hubEditorialOrganizations(after),[]);
-  assert.match(page,/void workspaceUser;void organization;[\s\S]*?humanTitle='';humanBody=''/);
+  assert.match(page,/void workspaceUser;void organization;[\s\S]*?resetHumanDraft\(\);statusFilter='all'/);
+  assert.match(page,/function resetHumanDraft\(\)\{\s*humanTitle='';humanBody='';humanKind='article'/);
   assert.match(page,/items=\[\];detail=null;detailRequest\+\+;inspected=\[\];showPreview=null;error=null;loading=false/);
   assert.match(page,/return\(\)=>abort\.abort\(\)/);
   for(const name of ['runAction','requestAiBrief','createHumanDraft','reviseDraft','quarantineImage','returnRejectedForRevision','rejectImage']){

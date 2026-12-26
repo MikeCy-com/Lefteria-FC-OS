@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -200,7 +201,11 @@
   data-access-mode={readOnly?'read-only':'manage'}
   aria-label={'Ατομικοί στόχοι '+playerName}>
   <div class="goals-heading">
-    <h4>Ατομικοί στόχοι ανάπτυξης ({goals.length})</h4>
+    <div class="admin-with-hint">
+      <h4>Ατομικοί στόχοι ανάπτυξης ({goals.length})</h4>
+      <ContextHint label="Πού διατηρούνται οι στόχοι;" context={JSON.stringify([actorId,owner,playerId,readOnly])}
+        text="Οι στόχοι συνδέονται με τον μόνιμο φάκελο του αθλητή και διατηρούνται από σεζόν σε σεζόν. Οι ολοκληρωμένοι στόχοι παραμένουν στο ιστορικό."/>
+    </div>
     {#if !readOnly}
       <button type="button" class="admin-secondary" disabled={loading||saving}
         onclick={()=>showCreate=!showCreate}>
@@ -208,8 +213,6 @@
       </button>
     {/if}
   </div>
-  <p class="admin-muted">Συνδέονται με τον μόνιμο φάκελο του αθλητή, όχι με μία μόνο σεζόν.
-    Οι ολοκληρωμένοι στόχοι παραμένουν στο ιστορικό.</p>
   {#if readOnly}
     <p class="admin-muted">Προβολή μόνο: εμφανίζονται αποκλειστικά στόχοι που επαληθεύτηκαν
       για την τρέχουσα τοποθεσία και την τοποθεσία καταχώρισής τους. Η επεξεργασία

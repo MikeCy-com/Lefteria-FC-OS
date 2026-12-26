@@ -1,5 +1,6 @@
 import type { WebAdminSession } from './controller.ts';
 import { hasAdminPermission } from './permissions.ts';
+import { canReadPosSiteSales } from './admin-inbox.ts';
 import { canReadClub } from './club-controller.ts';
 import { canViewFirstTeamTrials } from './trials-access.ts';
 import { trainingHubOrganizations } from './hub-workspace-access.ts';
@@ -59,15 +60,15 @@ const catalog: readonly Section[] = [
     { id: 'charges', name: 'Χρεώσεις & εισπράξεις', description: 'Οφειλές και πληρωμές.', status: 'planned', scope: 'any', anyPermission: ['finance:read'] },
     { id: 'reports', name: 'Αναφορές & έξοδα', description: 'Οικονομικά ανά οργανισμό.', status: 'planned', scope: 'any', anyPermission: ['finance:read'] }
   ] },
-  // Operational training, attendance, evaluations, documents and match results
-  // are child workflows of a verified group or athlete. Their legacy private
-  // routes remain guarded for bookmarked URLs but are not admin modules.
+  // Keep private operations in the group workspace. Only the Academy
+  // calendar and match-day staff's published fixture list have direct entries.
   { id: 'football', name: 'Αγωνιστικό & Ακαδημία', description: 'Ομάδες, προπονήσεις, αγώνες και δοκιμαστικά.', modules: [
+    { id: 'published_fixtures', name: 'Δημοσιευμένοι αγώνες', description: 'Πρόγραμμα και αποτελέσματα πρώτης ομάδας για προβολή.', status: 'live', href: '/admin/matches', scope: 'first-team', anyPermission: ['fixtures:read'] },
     { id: 'trials', name: 'Δοκιμαστικά πρώτης ομάδας', description: 'Επαληθευμένη κατάσταση κλειστών εγγραφών.', status: 'live', href: '/admin/trials', scope: 'first-team', anyPermission: ['settings:read'] },
     { id: 'groups', name: 'Ομάδες & τμήματα', description: 'Πραγματικές ομάδες, μέλη και ελεγχόμενη δημιουργία τμημάτων ανά οργανισμό.', status: 'live', href: '/admin/groups', scope: 'any', anyPermission: ['teams:read', 'academy:read'] },
     { id: 'drills', name: 'Βιβλιοθήκη ασκήσεων', description: 'Κεντρική βιβλιοθήκη της Ακαδημίας για όλες τις πόλεις και τοποθεσίες.', status: 'live', href: '/admin/drills', scope: 'academy', anyPermission: ['training:read','training:read_assigned'] },
     { id: 'assigned_groups', name: 'Τα τμήματά μου', description: 'Ανατεθειμένα τμήματα, σχεδιασμός προπονήσεων, υποβολή για έγκριση και παρουσίες.', status: 'live', href: '/admin/schedule', scope: 'academy', anyPermission: ['training:read_assigned'] },
-    { id: 'schedule', name: 'Πρόγραμμα & παρουσίες', description: 'Προπονήσεις και ημερολόγιο.', status: 'planned', scope: 'any', anyPermission: ['training:read', 'training:read_assigned', 'attendance:read'] },
+    { id: 'schedule', name: 'Πρόγραμμα προπονήσεων', description: 'Ημερολόγιο και πλάνα προπόνησης ανά τμήμα.', status: 'live', href: '/admin/schedule', scope: 'academy', anyPermission: ['training:read'] },
     { id: 'territories', name: 'Πόλεις, γήπεδα & αγωνιστικοί κατάλογοι', description: 'Ασφαλείς κατάλογοι Ακαδημίας ανά πόλη/τοποθεσία και ανεξάρτητοι κατάλογοι πρώτης ομάδας, με πρόχειρους αγώνες.', status: 'live', href: '/admin/territories', scope: 'any', anyPermission: ['teams:read','academy:read'] },
   ] },
   { id: 'operations', name: 'Οργάνωση & ρυθμίσεις', description: 'Προσωπικό, υποδομές και ασφαλής πρόσβαση.', modules: [
@@ -92,6 +93,9 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
       if (!assigned) return false;
       if (item.scope === 'academy' && !organizations.includes('lefteria_fc_academy')) return false;
       if (item.scope === 'first-team' && !organizations.includes('lefteria_fc')) return false;
+      if (item.id === 'published_fixtures') return user.role==='matchday_editor' &&
+        hasAdminPermission(user.permissions,'teams:read') && hasAdminPermission(user.permissions,'fixtures:read');
+      if (item.id === 'schedule') return ['super_admin','manager'].includes(user.role) && hasAdminPermission(user.permissions,'training:read');
       if (item.id === 'assigned_groups') return user.role==='coach' && hasAdminPermission(user.permissions,'training:read_assigned');
       if (item.id === 'drills') return ['super_admin','manager','coach'].includes(user.role) && item.anyPermission.some(permission=>hasAdminPermission(user.permissions,permission));
       if (item.id === 'club') return canReadClub(user);
@@ -99,9 +103,8 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
       if (item.id === 'registrations') return ['manager','super_admin'].includes(user.role) &&
         organizations.includes('lefteria_fc_academy');
       if (item.id === 'registers' && user.role==='cashier') return hasAdminPermission(user.permissions,'shop:operate');
-      if (item.id === 'orders') return ['manager','super_admin'].includes(user.role) &&
-        hasAdminPermission(user.permissions,'shop:read') &&
-        hasAdminPermission(user.permissions,'finance:read');
+      if (item.id === 'orders') return canReadPosSiteSales(user,'lefteria_fc') ||
+        canReadPosSiteSales(user,'lefteria_fc_academy');
       // Legacy organization-wide provider finance is not accessible to managers.
       // Server-side provider/fee operations are independently Super Admin-only.
       if (['payabl','charges','reports'].includes(item.id)) return ['super_admin','accountant'].includes(user.role) &&

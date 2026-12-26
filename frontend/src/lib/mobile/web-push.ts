@@ -32,48 +32,66 @@ function encodeKey(key:ArrayBuffer|null):string {
   for(const byte of bytes)text+=String.fromCharCode(byte);
   return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-export async function browserPushSubscription():Promise<PushSubscription|null> {
-  if(!hasDevicePushSupport())return null;
+export async function browserPushSubscription(isCurrent:()=>boolean=()=>true):Promise<PushSubscription|null> {
+  if(!hasDevicePushSupport()||!isCurrent())return null;
   const reg=await navigator.serviceWorker.getRegistration('/mobile/');
-  return reg?reg.pushManager.getSubscription():null;
+  return reg&&isCurrent()?reg.pushManager.getSubscription():null;
 }
 export async function enableBrowserPush(publicKey:string,
-  persist:(endpoint:string,p256dh:string,auth:string)=>Promise<boolean>):Promise<boolean> {
+  persist:(endpoint:string,p256dh:string,auth:string)=>Promise<boolean>,
+  isCurrent:()=>boolean=()=>true):Promise<boolean> {
+  if(!isCurrent())return false;
   if(!hasDevicePushSupport())throw new Error('Η συσκευή δεν υποστηρίζει ειδοποιήσεις.');
   const key=decodeBase64Url(publicKey);
   if(key.length!==65||key[0]!==4)throw new Error('Μη έγκυρο δημόσιο κλειδί ειδοποιήσεων.');
   // Must be called directly from an explicit user click (no automatic
   // permission prompts or silent subscription on app startup).
   const permission=await Notification.requestPermission();
+  if(!isCurrent())return false;
   if(permission!=='granted')throw new Error('Δεν επιτράπηκαν οι ειδοποιήσεις συσκευής.');
   const reg=await navigator.serviceWorker.register(
     '/mobile/push-service-worker.js',{scope:'/mobile/',updateViaCache:'none'});
+  if(!isCurrent())return false;
   const existing=await reg.pushManager.getSubscription();
+  if(!isCurrent())return false;
   // A browser profile may have changed from one mobile identity to another.
   // Rotate its endpoint on explicit opt-in rather than assuming that the
   // previous subscription belongs to this role/identity.
   if(existing)await existing.unsubscribe();
+  if(!isCurrent())return false;
   const current=await reg.pushManager.subscribe({
     userVisibleOnly:true,applicationServerKey:key
   });
+  if(!isCurrent())return false;
   try{
     const auth=encodeKey(current.getKey('auth'));
     const p256dh=encodeKey(current.getKey('p256dh'));
-    if(!current.endpoint||!await persist(current.endpoint,p256dh,auth))
+    const saved=current.endpoint&&await persist(current.endpoint,p256dh,auth);
+    if(!isCurrent())return false;
+    if(!saved)
       throw new Error('Η συσκευή δεν επιβεβαιώθηκε από τον εξυπηρετητή.');
     return true;
   }catch(error){
+    // A replacement session may now be using the same browser endpoint.
+    // Only the still-active caller can roll back a failed registration.
+    if(!isCurrent())return false;
     await current.unsubscribe().catch(()=>false);
     throw error;
   }
 }
 export async function disableBrowserPush(
-  remove:(endpoint:string)=>Promise<boolean>):Promise<boolean> {
-  const subscription=await browserPushSubscription();
+  remove:(endpoint:string)=>Promise<boolean>,
+  isCurrent:()=>boolean=()=>true):Promise<boolean> {
+  if(!isCurrent())return false;
+  const subscription=await browserPushSubscription(isCurrent);
+  if(!isCurrent())return false;
   if(!subscription)return true;
-  if(!await remove(subscription.endpoint))
+  const removed=await remove(subscription.endpoint);
+  if(!isCurrent())return false;
+  if(!removed)
     throw new Error('Δεν επιβεβαιώθηκε η διαγραφή της συσκευής.');
-  return subscription.unsubscribe();
+  const disabled=await subscription.unsubscribe();
+  return isCurrent()&&disabled;
 }
 
 /** Educational-only registration, never falls back to the announcement scope. */

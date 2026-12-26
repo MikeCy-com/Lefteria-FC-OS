@@ -40,6 +40,19 @@ test('contextual search shows only its organization hubs and scope-specific spon
     'The shop cannot claim to be a ticket-booking route');
 });
 
+test('menu shortcuts respect scope and multi-word Greek input ranks direct hits before articles',()=>{
+  assert.equal(publicSearch('',[],[],{organization:team})[0].path,'/team?tab=schedule');
+  assert.equal(publicSearch('',[],[],{organization:academy})[0].path,'/academy/registration');
+  assert.equal(publicSearch('  ΑΓΩΝΩΝ  προγραμμα ',[],[],{organization:team})[0].path,'/team?tab=schedule');
+  assert.equal(publicSearch('εγγραφεσ',[],[],{organization:academy})[0].path,'/academy/registration');
+  assert.equal(publicSearch('ομαδα',[],[],{organization:team})[0].path,'/team');
+  const news=Array.from({length:20},(_,i)=>({id:'story-'+i,public_slug:'story-'+i,
+    title:i===19?'Κύπελλο':'Αγώνας για το Κύπελλο '+i,organization_id:team}));
+  const results=publicSearch('κυπελλο',[],news,{organization:team});
+  assert.equal(results.length,16);
+  assert.equal(results[0].id,'story-19');
+});
+
 test('search includes only published CMS pages from the current organization',()=>{
   const academyNav=withWebsitePages(publicNavigation,[teamCms,academyCms],academy);
   const firstNav=withWebsitePages(publicNavigation,[academyCms,teamCms],team);
@@ -99,7 +112,9 @@ test('search UI compiles, scopes backend news and announces keyboard-accessible 
   // Navigation and current search matches remain countable while the news
   // request is pending. The loading message must not replace the live count.
   assert.match(search,/\{results\.length\} \{results\.length === 1/);
-  assert.match(search,/\{loading \? ' · Ενημερώνονται τα δημοσιευμένα νέα…' : ''\}/);
+  assert.match(search,/data-testid="public-search-count">[^<]*\{#if loading\}<span data-testid="public-search-loading">/);
+  assert.equal(search.match(/role="status"/g)?.length,1,'announce results and loading together');
+  assert.match(search,/data-testid="public-search-error">[\s\S]*?onclick=\{\(\) => void open\(\)\}>Δοκιμή ξανά/);
   assert.doesNotMatch(search,/loading \? 'Αναζήτηση δημοσιευμένων νέων…'/);
   assert.match(search,/data-testid="public-search-loading"/);
   assert.match(search,/aria-live="polite"/);

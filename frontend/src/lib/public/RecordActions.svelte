@@ -42,17 +42,25 @@
     placeActionSurface(anchor,surface);
     placedGeometry=geometry();
   }
-  function toggle(){
+  function toggle(last=false){
     if(opened){close(true);return;}
     if(disabled||!hasMore||!surface)return;
     // The snippet is already mounted. Open synchronously so a queued native
     // closed event cannot cancel a subsequent open while awaiting a render.
     surface.showPopover();
     opened=true;
-    position();controls()[0]?.focus({preventScroll:true});
+    position();
+    const options=controls();
+    options[last?options.length-1:0]?.focus();
+  }
+  function triggerKey(event:KeyboardEvent){
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
+    if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+    event.preventDefault();
+    if(!opened)toggle(event.key==='ArrowUp');
   }
   function key(event:KeyboardEvent){
-    if(!opened)return;
+    if(!opened||event.isComposing)return;
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);return;}
     // Ordinary labelled controls retain native Tab. Arrow keys are an optional convenience.
     if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -127,7 +135,9 @@
   $effect(()=>{if(disabled)untrack(()=>close(false));});
   $effect(()=>{
     if(!opened)return;
-    const outside=(event:Event)=>{if(event.target instanceof Node&&!container?.contains(event.target))close(false);};
+    const outside=(event:Event)=>{
+      if(event.target instanceof Node&&!surface?.contains(event.target)&&!trigger?.element()?.contains(event.target))close(false);
+    };
     const reposition=(event:Event)=>{
       if(event.target instanceof Node&&surface?.contains(event.target))return;
       // Focusing/clicking a scrolled-into-view trigger can queue its scroll event
@@ -153,7 +163,7 @@
     {#if hasMore}
       <IconAction bind:this={trigger} action="more" label="Περισσότερες ενέργειες"
         aria-label={`Περισσότερες ενέργειες: ${label}`} aria-expanded={opened} aria-controls={`${id}-more`}
-        {disabled} tooltipHidden={opened} onclick={()=>void toggle()} data-record-actions-trigger/>
+        {disabled} tooltipHidden={opened} onclick={()=>void toggle()} onkeydown={triggerKey} data-record-actions-trigger/>
     {/if}
     <div bind:this={surface} id={`${id}-more`} class="lf-record-actions-more" role="group" aria-label={label}
       popover="auto" data-open={opened} data-record-actions-more
@@ -165,18 +175,27 @@
 
 <style>
   .lf-record-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+  :global(.admin-app) .lf-record-actions{gap:0}
   .lf-record-actions-more{display:none;position:fixed;inset:auto;margin:0;box-sizing:border-box;
-    width:max-content;min-width:min(13rem,var(--action-available-width,calc(100vw - 16px)));max-width:min(24rem,var(--action-available-width,calc(100vw - 16px)));
-    padding:6px;border:1px solid var(--lf-color-border,var(--admin-border));
-    border-radius:var(--lf-radius,var(--admin-radius,4px));
-    background:var(--lf-color-surface,var(--admin-surface));color:var(--lf-color-text,var(--admin-text));
-    box-shadow:0 8px 24px color-mix(in srgb,var(--club-ink) 45%,transparent);overflow:auto;overscroll-behavior:contain;z-index:999}
-  .lf-record-actions-more:popover-open{display:grid;gap:4px}
+    width:max-content;min-width:min(12rem,var(--action-available-width,calc(100vw - 16px)));max-width:min(21rem,var(--action-available-width,calc(100vw - 16px)));
+    padding:4px;border:1px solid var(--admin-line,var(--lf-line,#414141));
+    border-radius:var(--admin-radius,var(--lf-radius,4px));
+    background:var(--admin-elevated,var(--lf-elevated,#1c1c1c));color:var(--admin-text,var(--lf-text,#fff));
+    box-shadow:0 8px 24px #0005;overflow:auto;overscroll-behavior:contain;z-index:999}
+  .lf-record-actions-more:popover-open{display:grid;gap:2px}
   .lf-record-actions-more :global(button),.lf-record-actions-more :global(a){display:flex;align-items:center;
-    box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;text-align:start;white-space:normal;
-    overflow-wrap:anywhere;font:600 .875rem/1.35 var(--club-font-body);text-decoration:none;
+    justify-content:flex-start;gap:8px;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 12px;text-align:start;white-space:normal;
+    overflow-wrap:anywhere;font:500 .875rem/1.35 var(--club-font-body);text-decoration:none;
     border:1px solid transparent;border-radius:var(--lf-radius,var(--admin-radius,4px));
     background:transparent;color:inherit;cursor:pointer}
   .lf-record-actions-more :global(:is(button,a):not(:disabled):hover){border-color:var(--lf-color-border,var(--admin-border));background:var(--lf-accent-wash,var(--admin-tint))}
   .lf-record-actions-more :global(:focus-visible){outline:2px solid var(--lf-color-accent,var(--admin-accent));outline-offset:-2px}
+  .lf-record-actions-more :global(:is(button,a)[data-danger]:not([data-danger=false])){
+    color:var(--admin-error-ink,#ffb7b2);background:var(--admin-error-fill,#331e1e)}
+  .lf-record-actions-more :global(:is(button,a):is(:disabled,[aria-disabled=true])){opacity:.55;cursor:default}
+  .lf-record-actions-more :global(:is(button,a):not(:disabled):active){background:var(--admin-tint,var(--lf-accent-wash))}
+  @media (prefers-reduced-motion:no-preference){
+    .lf-record-actions-more:popover-open{animation:show-options .12s ease-out}
+    @keyframes show-options{from{opacity:0;transform:translateY(3px)}}
+  }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {previewTable} from './team-tables';
   import {onMount} from 'svelte';
   import type {PublicFixture, PublicSite, PublicTeam} from './types';
   import {withPublishedTeam} from './team-scope';
@@ -10,8 +11,9 @@
   import TeamCrest from './TeamCrest.svelte';
   import {snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
 
-  let {fixtures=[],standings=[],site=null,team,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
+  let {fixtures=[],currentSeason,standings=[],site=null,team,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
     fixtures:PublicFixture[];
+    currentSeason?:string;
     standings?:PublicSections['standings'];
     site?:Pick<PublicSite,'generated_at'|'time_zone'|'fixture_clock'>|null;
     team?:PublicTeam;
@@ -29,10 +31,10 @@
   const competition=$derived(next?.competition??null);
   // Standings projection is supplied only for the actual First Team. The
   // parent component deliberately passes none for Women/Selected teams.
-  const table=$derived(competition
-    ? standings.filter(row=>row.competition===competition).slice(0,6)
-    : standings.slice(0,6));
-  const moreHref=$derived(withPublishedTeam('/team?tab=schedule',team));
+  const league=$derived(previewTable(standings,competition,currentSeason));
+  const table=$derived(league?.rows.slice(0,6) ?? []);
+  const scheduleHref=$derived(withPublishedTeam('/team?tab=schedule',team));
+  const moreHref=$derived((scheduleHref ?? '') + '#team-fixture-list');
   const standingsHref=$derived(withPublishedTeam('/team/standings',team));
 
   onMount(()=>{
@@ -48,7 +50,7 @@
   data-testid="team-matches-overview">
   <header class="match-overview-heading">
     <div><p class="eyebrow" data-section-eyebrow>{team?.name || clubName}</p><h2 id="match-overview-title" data-section-title>ΑΓΩΝΕΣ & ΠΡΟΓΡΑΜΜΑ</h2></div>
-    <a class="view-all" href={moreHref}>ΟΛΟ ΤΟ ΠΡΟΓΡΑΜΜΑ <Icon name="arrow" size={17}/></a>
+    <a class="view-all" href={moreHref}>ΛΙΣΤΑ ΑΓΩΝΩΝ <Icon name="arrow" size={17}/></a>
   </header>
   <div class="match-overview-grid">
     <article class="match-panel next-match" data-testid="team-featured-next-match">
@@ -68,8 +70,8 @@
           {#if next.match_time}<p><Icon name="clock" size={17}/>{next.match_time}</p>{/if}
           {#if next.venue}<p><Icon name="pin" size={17}/>{next.venue}</p>{/if}
         </div>
-        <a href={fixturePublicLink(next)} class="match-detail">
-          ΛΕΠΤΟΜΕΡΕΙΕΣ ΑΓΩΝΑ <Icon name="arrow" size={18}/>
+        <a href={fixturePublicLink(next) ?? moreHref} class="match-detail">
+          {fixturePublicLink(next) ? 'ΛΕΠΤΟΜΕΡΕΙΕΣ ΑΓΩΝΑ' : 'ΔΕΣ ΤΟ ΠΡΟΓΡΑΜΜΑ'} <Icon name="arrow" size={18}/>
         </a>
       {:else}
         <p class="empty">Δεν υπάρχει επόμενος επιβεβαιωμένος αγώνας για αυτή την ομάδα.</p>
@@ -85,7 +87,7 @@
                 {#if match.match_time}<small>{match.match_time}</small>{/if}</span>
               <span class="match-name"><strong>{match.home_team} – {match.away_team}</strong>
                 <small>{match.competition||fixtureStatus(match)}</small></span>
-              <Icon name="arrow" size={17}/>
+              {#if fixturePublicLink(match)}<Icon name="arrow" size={17}/>{/if}
             </a></li>
           {/each}
         </ol>
@@ -95,7 +97,7 @@
     </article>
     <article class="match-panel league-table" data-testid="team-first-team-standings">
         <h3><Icon name="trophy" size={20}/> ΒΑΘΜΟΛΟΓΙΑ</h3>
-        {#if competition}<p class="competition">{competition}</p>{/if}
+        {#if competition || league}<p class="competition">{[competition || league?.competition, league?.season].filter(Boolean).join(' · ')}</p>{/if}
         {#if table.length}
           <div class="standings-scroll">
             <table>

@@ -1,11 +1,16 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {normalizeSearch} from '../../public/navigation.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {MatchBallot} from '../fan-match-ballot.ts';
   let {controller,fixtureId}:{controller:MobileAuthController;fixtureId:string}=$props();
   let ballot=$state<MatchBallot|null>(null),loading=$state(true),saving=$state(false);
   let error=$state(''),notice=$state(''),alive=false;
   const title=$props.id();
+  let search=$state('');
+  const term=$derived(normalizeSearch(search));
+  const visible=$derived(ballot?.players.filter(player=>normalizeSearch(player.name).includes(term))??[]);
+  const saved=$derived(ballot?.players.find(player=>player.id===ballot?.my_vote_player_id));
   const format=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +51,7 @@
     const current = ++revision;
     clearTimer();
     ballot = null;
+    search = '';
     loading = true;
     error = '';
     notice = '';
@@ -127,17 +133,30 @@
 </script>
 
 <section class="ballot" aria-labelledby={title} data-testid="fan-match-mvp">
-  <header><small>ΨΗΦΟΣ ΦΙΛΑΘΛΩΝ</small><h2 id={title}>Παίκτης του αγώνα</h2></header>
+  <header>
+    <h2 id={title}>Παίκτης του αγώνα</h2>
+    {#if ballot}<small>Σύνολο ψήφων · {ballot.total_votes}</small>{/if}
+  </header>
   {#if loading}<p role="status">Φόρτωση ψηφοφορίας…</p>
   {:else if ballot}
     {#if ballot.voting_open}
-      {#if ballot.closes_at}<p>Η ψηφοφορία κλείνει στις <time datetime={ballot.closes_at}>{format.format(new Date(ballot.closes_at))}</time>.</p>{/if}
+      {#if ballot.closes_at}<p class="deadline">Λήξη · <time datetime={ballot.closes_at}>{format.format(new Date(ballot.closes_at))}</time> (Κύπρος)</p>{/if}
+      {#if saved}<p>Η ψήφος σου · <strong>{saved.name}</strong></p>{/if}
+      {#if ballot.players.length}
+        <p>Πάτησε όνομα για άμεση καταχώριση ψήφου.</p>
+      {/if}
+      {#if ballot.players.length>6||search}
+        <div class="search">
+          <input type="search" aria-label="Αναζήτηση παίκτη αγώνα" placeholder="Αναζήτηση παίκτη" bind:value={search} disabled={saving}/>
+          {#if search}<button type="button" disabled={saving} onclick={()=>search=''}>Καθαρισμός</button>{/if}
+        </div>
+      {/if}
       <div class="choices">
-        {#each ballot.players as player (player.id)}
+        {#each visible as player (player.id)}
           <button type="button" disabled={saving} aria-pressed={ballot.my_vote_player_id===player.id} onclick={()=>void cast(player.id)}>
-            {player.name}{#if ballot.my_vote_player_id===player.id}<span aria-hidden="true">✓</span>{/if}
+            {player.name}<span aria-hidden="true">{ballot.my_vote_player_id===player.id?'✓':'○'}</span>
           </button>
-        {:else}<p>Δεν υπάρχουν διαθέσιμοι υποψήφιοι για αυτόν τον αγώνα.</p>{/each}
+        {:else}<p>{term?'Δεν βρέθηκε παίκτης. Δοκίμασε άλλη αναζήτηση.':'Δεν υπάρχουν διαθέσιμοι υποψήφιοι για αυτόν τον αγώνα.'}</p>{/each}
       </div>
     {:else if ballot.winner}
       <p>Επιλογή των φιλάθλων · <strong>{ballot.winner.name}</strong>
@@ -145,17 +164,22 @@
       </p>
     {:else if ballot.total_votes>0}<p>Η ψηφοφορία ολοκληρώθηκε με ισοψηφία.</p>
     {:else}<p>Δεν υπάρχει ανοιχτή ψηφοφορία για αυτόν τον αγώνα.</p>{/if}
-    <small>Σύνολο ψήφων · {ballot.total_votes}</small>
   {/if}
   {#if error}<p role="alert">{error}</p>{#if !ballot}<button onclick={()=>void load()}>Δοκίμασε ξανά</button>{/if}{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
 </section>
 <style>
-  .ballot {display:grid;gap:10px;align-content:start;min-width:0;padding:16px;border:1px solid var(--lf-line);border-top:2px solid var(--lf-accent);border-radius:12px;background:var(--lf-surface)}
+  .ballot {display:grid;gap:10px;align-content:start;min-width:0;padding:14px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:var(--lf-surface);overflow-wrap:anywhere}
+  header,.search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .search input{flex:1 1 152px;min-width:0;min-height:44px;background:var(--lf-bg);border:1px solid var(--lf-line);padding:10px;font:inherit;color:var(--lf-text);border-radius:var(--lf-radius)}
+  strong,.deadline{color:var(--lf-accent-bright)}
+  .search input::placeholder{color:var(--lf-muted);opacity:1}
+  h2{font:700 22px/1.2 var(--lf-heading)}
   h2,p {margin:0}
-  .choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:8px}
-  button {display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;border:1px solid var(--lf-line);border-radius:6px;background:var(--lf-bg);color:var(--lf-text);text-align:start;padding:8px 12px}
-  button[aria-pressed=true] {border-color:var(--lf-accent);color:var(--lf-accent)}
+  .choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px}
+  button {display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:44px;min-width:0;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-bg);color:var(--lf-text);text-align:start;padding:9px;font:600 16px/1.25 var(--lf-heading)}
+  button[aria-pressed=true] {border-color:var(--lf-accent);color:var(--lf-accent-bright);background:var(--lf-accent-wash)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:2px}
   .winner-votes {white-space:nowrap}
   small {color:var(--lf-muted)}
 </style>

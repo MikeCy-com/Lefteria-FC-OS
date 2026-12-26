@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileIcon from './MobileIcon.svelte';
   import {flushSync,onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {ActivityFilter,NotificationActivity} from '../notification-activity.ts';
@@ -90,26 +91,27 @@
 </script>
 <section class="activity app-surface" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
   <header><h2 id="activity-title">Μη αναγνωσμένες ενημερώσεις</h2>
-    <button type="button" disabled={busy||!available} onclick={()=>void load(filter,0)}>Ανανέωση</button>
+    <button class="refresh" type="button" disabled={busy||!available} onclick={()=>void load(filter,0)} aria-label="Ανανέωση ενημερώσεων"><MobileIcon name="refresh" size={18}/></button>
   </header>
-  <div class="filters" role="group" aria-label="Φίλτρο ενημερώσεων">
+  <div class="filters" class:limited={!privateAllowed} role="group" aria-label="Φίλτρο ενημερώσεων">
     {#each filters.filter(f=>privateAllowed||f.id!=='private_message') as f (f.id)}
       <button type="button" class:active={filter===f.id} aria-pressed={filter===f.id}
         disabled={!available} onclick={()=>void load(f.id,0)}>{f.label}</button>
     {/each}
   </div>
-  <p class="hint">Οι ενημερώσεις ανοίγουν την αντίστοιχη ανακοίνωση ή συνομιλία. Η λίστα δεν καταγράφει ανάγνωση.</p>
+  {#if items.length}<p class="hint">Η λίστα δεν καταγράφει ανάγνωση. Επίλεξε ενημέρωση για να την ανοίξεις.</p>{/if}
   {#if busy}<p role="status">Έλεγχος ενημερώσεων…</p>
   {:else if error}<p role="alert">{error}</p>
   {:else if !items.length}<p role="status">Δεν υπάρχουν μη αναγνωσμένες ενημερώσεις σε αυτή τη σελίδα.</p>
   {:else}
+    <p class="page-status" role="status">Σελίδα {Math.floor(offset/30)+1} · {items.length} {items.length===1?'ενημέρωση':'ενημερώσεις'}</p>
     <ol>{#each items as item (item.kind+':'+item.entity_id)}
       <li><button type="button" class="entry" onclick={()=>open(item)}>
-        <span class="category">{label(item)}</span>
+        <span class="category">{label(item)} · {item.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</span>
         <strong>{item.title??(item.kind==='private_message'?'Νέο ιδιωτικό μήνυμα':'Νέο μήνυμα ομάδας')}</strong>
         {#if item.group_name}<span>{item.group_name}</span>{/if}
-        <time datetime={item.occurred_at}>{new Date(item.occurred_at).toLocaleString('el-CY',{dateStyle:'medium',timeStyle:'short'})}</time>
-        <span class="category">Άνοιγμα ›</span>
+        <span class="open"><time datetime={item.occurred_at}>{new Date(item.occurred_at).toLocaleString('el-CY',{dateStyle:'medium',timeStyle:'short'})}</time>
+        <span class="category">Άνοιγμα <MobileIcon name="arrow" size={16}/></span></span>
       </button></li>
     {/each}</ol>
   {/if}
@@ -124,12 +126,26 @@
 <style>
   .activity{color:var(--lf-text);font-family:var(--lf-body)}
   header,nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  h2{font-family:var(--lf-heading);font-size:25px;margin:0}p{font-size:14px;line-height:1.5}
-  .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-  button{min-height:44px;padding:8px 10px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:var(--lf-gold-light);border-radius:9px;cursor:pointer}
-  button.active{background:var(--lf-gold);color:var(--lf-surface)}button:disabled{opacity:.5;cursor:default}
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  h2{font:700 clamp(20px,2vw,24px)/1.15 var(--lf-heading);margin:0;text-wrap:balance}
+  p{font-size:14px;line-height:1.45}
+  .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:12px}
+  .filters.limited{grid-template-columns:1fr 1.65fr 1fr}
+  @media(min-width:420px){.filters:not(.limited){grid-template-columns:1fr 1.65fr 1fr 1fr}}
+  button{min-height:44px;padding:8px 10px;border:1px solid var(--lf-line);background:var(--lf-elevated);color:var(--lf-text);border-radius:2px;cursor:pointer;overflow-wrap:anywhere}
+  button:hover{border-color:var(--lf-accent)}
   button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}
-  ol{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
-  .entry{display:grid;gap:5px;width:100%;text-align:left;border-color:var(--lf-line);color:var(--lf-text)}
-  .category{color:var(--lf-gold-light);font-size:12px}time,.hint{color:var(--lf-muted);font-size:12px}
+  .filters button{padding-inline:3px;font-size:14px}
+  .refresh{display:grid;place-items:center;width:44px}
+  button.active{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
+  button:disabled{opacity:.5;cursor:default}
+  .page-status{font-weight:700;margin:0}
+  ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+  .entry{display:grid;gap:5px;width:100%;text-align:left;padding:14px;background:var(--lf-bg);font-size:14px}
+  .entry strong{font:700 19px/1.2 var(--lf-heading)}
+  .open,.open span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .open{margin-top:5px}
+  .category{color:var(--lf-gold-light);font-size:13px;font-weight:700}
+  time,.hint{color:var(--lf-muted);font-size:13px}
+  nav{margin-top:14px}
 </style>

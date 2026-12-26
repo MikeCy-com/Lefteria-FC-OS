@@ -1,7 +1,8 @@
 <script lang="ts">
-  import {flushSync,getContext,onMount,untrack} from 'svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
+  import {flushSync,getContext,onMount,tick,untrack} from 'svelte';
   import {browser} from '$app/env';
-  import {goto} from '$app/navigation';
+  import {beforeNavigate,goto} from '$app/navigation';
   import {page} from '$app/state';
   import {resolveWorkspaceSection} from '../../../lib/admin/workspace-sections.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
@@ -28,6 +29,7 @@
   const schoolOrganizations=$derived(schoolManagementOrganizations(workspaceUser));
   const permitted=$derived(trainingHubOrganizations(workspaceUser));
   const hintedOrganization=$derived(hubOrganizationHint(page.url.searchParams,permitted));
+  const invalidOwner=$derived(page.url.searchParams.has('organization_id')&&hintedOrganization===null);
   let organization=$state<HubOrganization|null>(null);
   const canReadEditorial=$derived(organization!==null&&editorialOrganizations.includes(organization));
   const manager=$derived(canReadEditorial&&$auth.status==='authenticated'&&
@@ -42,10 +44,17 @@
   const canSchoolSettings=$derived(organization!==null&&schoolOrganizations.includes(organization));
   let documentVisible=$state(false), adultSuspended=$state(false);
   let adultInitialInspect=$state(true), adultEntry=$state(0);
-  const sections=$derived<Section[]>([...(canSchoolSettings?['hub-settings' as const]:[]),
+  const sectionLabels:Record<Section,string>={
+    'hub-library':'Βιβλιοθήκη','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI',
+    'hub-curriculum':'Μαθήματα','hub-settings':'Ρυθμίσεις σχολής',
+    'hub-review':'Έλεγχος πρόσβασης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές'
+  };
+  const sections=$derived<Section[]>([
     ...(canReadEditorial?['hub-library' as const,...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),
-      ...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),
-      ...(canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),'hub-fans' as const]:[])]);
+      ...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[])]:[]),
+    ...(canSchoolSettings?['hub-settings' as const]:[]),
+    ...(canReadEditorial&&canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),
+    ...(canReadEditorial?['hub-fans' as const]:[])]);
   let sectionHash=$state(browser?window.location.hash:'');
   onMount(()=>{
     const sync=()=>{sectionHash=window.location.hash;};sync();
@@ -77,6 +86,16 @@
   });
   $effect(()=>{void page.url.href;if(browser)sectionHash=window.location.hash;});
   const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,canReadEditorial?'hub-library':'hub-settings'));
+  // Defer panels that issue requests on mount. Keep their work when switching
+  // tabs, but never carry it across a changed identity, grant or organization.
+  let opened=$state<Partial<Record<Section,boolean>>>({});
+  $effect(()=>{
+    void workspaceUser;void organization;
+    opened={};
+  });
+  $effect(()=>{
+    if(sections.includes(activeSection))opened[activeSection]=true;
+  });
   function selectSection(event:MouseEvent,section:Section){
     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();if(!sections.includes(section))return;
@@ -88,6 +107,10 @@
   let items=$state<HubEditorialItem[]>([]);
   let detail=$state<HubEditorialDetail|null>(null);
   let loading=$state(false),busy=$state(false);
+  let listIssue=$state<'denied'|'failed'|null>(null);
+  let inspecting=$state(false);
+  let reviewHeading=$state<HTMLHeadingElement>();
+  let lastSelection:HTMLButtonElement|undefined;
   let error=$state<string|null>(null),success=$state<string|null>(null);
   let reload=$state(0),detailRequest=0;
   let audience=$state<'parent'|'player'>('parent');
@@ -106,6 +129,60 @@
     ai_draft:'Πρόχειρο',review_required:'Για έλεγχο',approved:'Εγκεκριμένο',
     published:'Δημοσιευμένο',rejected:'Απορρίφθηκε'
   };
+  const kindLabels:Record<string,string>={article:'Άρθρο',drill:'Άσκηση',course:'Μάθημα',video:'Βίντεο',visual:'Εικαστικό'};
+  const reviewLabels={pending:'Σε αναμονή',passed:'Εγκρίθηκε',rejected:'Απορρίφθηκε'};
+  const topicLabels:Record<string,string>={
+    support:'Υποστήριξη',communication:'Επικοινωνία',development:'Ανάπτυξη',wellbeing:'Ευεξία',
+    confidence:'Αυτοπεποίθηση',teamwork:'Συνεργασία',resilience:'Ανθεκτικότητα',
+    learning:'Μάθηση',passing_decisions:'Επιλογές πάσας',passing_execution:'Εκτέλεση πάσας'
+  };
+  const textDirty=$derived(detail!==null&&detail.status==='ai_draft'&&
+    (revisionTitle!==detail.title||revisionBody!==detail.body));
+  const imageDirty=$derived(imageFile!==null||!!imageAlt);
+  const revisionDirty=$derived(textDirty||imageDirty);
+  const humanDirty=$derived(!!humanTitle||!!humanBody||humanKind!=='article'||
+    !humanParent||humanPlayer||humanAgeRestricted);
+  const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty));
+  const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από το Hub; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
+  let confirmedDestination:string|null=null;
+  beforeNavigate(navigation=>{
+    if(!browser||!hasUnsavedWork)return;
+    // Let the browser display its native prompt for reload and tab close.
+    if(navigation.type==='leave'){navigation.cancel();return;}
+    const target=navigation.to?.url;
+    if(!navigation.willUnload&&target?.pathname===page.url.pathname){
+      // The selector has already asked. History and direct links must still
+      // check the effective owner, including a link without an explicit hint.
+      if(navigation.type==='goto'&&target.href===confirmedDestination)return;
+      const owner=target.searchParams.has('organization_id')
+        ?hubOrganizationHint(target.searchParams,permitted)
+        :scopedAdminOrganization(workspaceUser,permitted);
+      if(owner===organization)return;
+    }
+    if(!mayLeaveHub())navigation.cancel();
+  });
+  function resetHumanDraft(){
+    humanTitle='';humanBody='';humanKind='article';
+    humanParent=true;humanPlayer=false;humanAgeRestricted=false;
+    humanAgeMin=6;humanAgeMax=18;
+  }
+  function mayCloseDetail(){
+    return !revisionDirty||window.confirm('Να κλείσει η επεξεργασία; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
+  }
+  function closeDetail(){
+    if(busy||!mayCloseDetail())return;
+    detailRequest++;detail=null;inspecting=false;inspected=[];showPreview=null;
+    revisionTitle='';revisionBody='';imageFile=null;imageAlt='';imageInputKey++;
+    void tick().then(()=>lastSelection?.focus());
+  }
+  function refreshLibrary(){
+    if(!busy&&mayCloseDetail())reload++;
+  }
+  function accessDenied(request:number){
+    if(request!==detailRequest)return;
+    error='Δεν έχετε πρόσβαση σε αυτή την ενέργεια. Ελέγξτε τον οργανισμό και τον ρόλο σας.';
+    void auth.bootstrap();
+  }
   // Inspection proofs are bound to a single revision, not a reusable media ID.
   let inspected=$state<string[]>([]);
   const inspectionKey=(source:HubEditorialDetail,mediaId:string)=>
@@ -119,51 +196,48 @@
     // while the same organization remains accessible through School settings.
     void workspaceUser;void organization;
     success=null;error=null;
-    humanTitle='';humanBody='';humanKind='article';
-    humanParent=true;humanPlayer=false;humanAgeRestricted=false;
-    humanAgeMin=6;humanAgeMax=18;statusFilter='all';
+    resetHumanDraft();statusFilter='all';
     audience='parent';topic='support';language='el';ageMin=6;ageMax=12;
   });
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
-    const selected=hintedOrganization??scopedAdminOrganization($auth.session?.user??null,permitted);
-    if(organization!==selected){
-      organization=selected;
-      // Never carry unsaved First Team text or audience settings into Academy,
-      // or vice versa, even if both organizations are accessible to this admin.
-      humanTitle='';humanBody='';humanKind='article';
-      humanParent=true;humanPlayer=false;humanAgeRestricted=false;
-      humanAgeMin=6;humanAgeMax=18;statusFilter='all';
-    }
+    const selected=invalidOwner?null:hintedOrganization??scopedAdminOrganization($auth.session?.user??null,permitted);
+    if(organization!==selected)organization=selected;
   });
   async function changeOrganization(event:Event){
     const input=event.currentTarget as HTMLSelectElement;
     const next=input.value as HubOrganization;
     if(next===organization)return;
-    if(busy||!permitted.includes(next)||!window.confirm('Αλλαγή οργανισμού; Οι μη αποθηκευμένες αλλαγές θα χαθούν.')){
+    if(busy||!permitted.includes(next)||!mayLeaveHub()){
       input.value=organization??'';return;
     }
-    humanTitle='';humanBody='';humanKind='article';humanParent=true;humanPlayer=false;
-    humanAgeRestricted=false;humanAgeMin=6;humanAgeMax=18;statusFilter='all';
-    success=null;error=null;detail=null;
+    // Reset inputs only after navigation succeeds and the owner actually changes.
     const destination=new URL(page.url.href);
     destination.searchParams.set('organization_id',next);
     destination.hash=sectionHash;
+    confirmedDestination=destination.href;
     try{
       await goto(destination,{reset:false});
     }catch{
       input.value=organization??'';
       error='Δεν ήταν δυνατή η αλλαγή οργανισμού. Δοκιμάστε ξανά.';
-    }
+    }finally{confirmedDestination=null;}
   }
   $effect(()=>{
-    const owner=organization,actor=$auth.session?.user.id,generation=reload;
-    void actor;void generation;
+    void workspaceUser;void organization;void reload;
     items=[];detail=null;detailRequest++;inspected=[];showPreview=null;error=null;loading=false;
+    listIssue=null;inspecting=false;lastSelection=undefined;
     revisionTitle='';revisionBody='';imageFile=null;imageAlt='';
     // The file-input remount counter is an output, never a load dependency.
     untrack(()=>{imageInputKey++;});
+  });
+  $effect(()=>{
+    // Visiting the library for the first time must not invalidate an in-flight
+    // save initiated from the direct draft or AI link.
+    const owner=organization;
+    void reload;
     if(!browser||!owner||!editorialOrganizations.includes(owner))return;
+    if(!opened['hub-library'])return;
     const abort=new AbortController();
     loading=true;
     void(async()=>{
@@ -173,41 +247,46 @@
         });
         if(abort.signal.aborted)return;
         if(response.status===401){auth.invalidateSession();return;}
-        if(response.status===403){void auth.bootstrap();return;}
+        if(response.status===403){listIssue='denied';void auth.bootstrap();return;}
         if(!response.ok)throw new Error();
         const data:unknown=await response.json();
         if(!validHubList(data,owner))throw new Error();
         if(!abort.signal.aborted)items=data.items;
       }catch{
-        if(!abort.signal.aborted)error='Δεν ήταν δυνατή η ασφαλής φόρτωση των προχείρων.';
+        if(!abort.signal.aborted)listIssue='failed';
       }finally{if(!abort.signal.aborted)loading=false;}
     })();
     return()=>abort.abort();
   });
-  async function selectItem(item:HubEditorialItem){
+  async function selectItem(item:HubEditorialItem,button:HTMLButtonElement){
     const owner=organization,actor=$auth.session?.user.id;
     if(!owner||!canReadEditorial||item.organization_id!==owner||busy)return;
+    if(!mayCloseDetail())return;
     const request=++detailRequest;detail=null;inspected=[];showPreview=null;
+    inspecting=true;lastSelection=button;
+    void tick().then(()=>{if(activeSection==='hub-library')reviewHeading?.focus();});
     revisionTitle='';revisionBody='';imageFile=null;imageAlt='';imageInputKey++;
     error=null;success=null;
     try{
       const reply=await fetch('/api/admin/hub/editorial/'+encodeURIComponent(item.id)+
         '?organization_id='+owner,{credentials:'same-origin',cache:'no-store'});
+      if(request!==detailRequest||organization!==owner||$auth.session?.user.id!==actor)return;
       if(reply.status===401){auth.invalidateSession();return;}
-      if(reply.status===403){void auth.bootstrap();return;}
+      if(reply.status===403){error='Δεν έχετε πρόσβαση σε αυτή την εγγραφή.';void auth.bootstrap();return;}
       if(!reply.ok)throw new Error();
       const data:unknown=await reply.json();
       if(!validHubDetail(data,owner)||data.id!==item.id)throw new Error();
       if(request!==detailRequest||organization!==owner||$auth.session?.user.id!==actor)return;
       detail=data;revisionTitle=data.title;revisionBody=data.body;
     }catch{
-      if(request===detailRequest)error='Δεν επαληθεύτηκαν τα στοιχεία αυτού του άρθρου.';
-    }
+      if(request===detailRequest)error='Η εγγραφή δεν φόρτωσε. Επιλέξτε την ξανά.';
+    }finally{if(request===detailRequest)inspecting=false;}
   }
   async function runAction(action:'submit-review'|'text-review'|'visual-approve'|'final-approve'|'publish',
       resulting:HubState,decision?:'passed'|'rejected'){
     const source=detail,owner=organization,actor=$auth.session?.user.id;
     if(!source||!owner||source.organization_id!==owner||!manager||busy)return;
+    if(revisionDirty){error='Αποθηκεύστε τις αλλαγές πριν από την υποβολή για έλεγχο.';return;}
     const request=detailRequest;
     if(action==='visual-approve'&&source.visuals.some(v=>!inspected.includes(inspectionKey(source,v.id)))){
       error='Ελέγξτε πρώτα κάθε πραγματική εικόνα.';return;
@@ -222,7 +301,7 @@
           body:JSON.stringify(decision?{version:source.version,decision}:{version:source.version})
         });
       if(reply.status===401){auth.invalidateSession();return;}
-      if(reply.status===403){void auth.bootstrap();return;}
+      if(reply.status===403){accessDenied(request);return;}
       if(!reply.ok)throw new Error();
       const result:unknown=await reply.json();
       if(!validHubTransition(result,owner,source.id,source.version,resulting))throw new Error();
@@ -247,7 +326,7 @@
         body:JSON.stringify({audience,age_min:ageMin,age_max:ageMax,topic,language})
       });
       if(reply.status===401){auth.invalidateSession();return;}
-      if(reply.status===403){void auth.bootstrap();return;}
+      if(reply.status===403){accessDenied(request);return;}
       if(!reply.ok)throw new Error();
       const result:unknown=await reply.json();
       if(!result||typeof result!=='object'||Array.isArray(result)||
@@ -272,6 +351,7 @@
       error='Συμπληρώστε τίτλο και κείμενο χωρίς χαρακτήρες ελέγχου ή αλλαγές γραμμής, επιλέξτε κοινό και ελέγξτε τυχόν όρια ηλικίας.';
       return;
     }
+    if(!mayCloseDetail())return;
     busy=true;error=null;success=null;
     try{
       const response=await fetch('/api/admin/hub/editorial?organization_id='+owner,{
@@ -283,7 +363,7 @@
         })
       });
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===403){accessDenied(request);return;}
       if(response.status!==201)throw new Error();
       const result:unknown=await response.json();
       if(!result||typeof result!=='object'||Array.isArray(result)||
@@ -291,7 +371,7 @@
          (result as Record<string,unknown>).status!=='ai_draft'||
          (result as Record<string,unknown>).kind!==humanKind)throw new Error();
       if(request!==detailRequest||organization!==owner||$auth.session?.user.id!==actor)return;
-      humanTitle='';humanBody='';success='Το ανθρώπινο πρόχειρο αποθηκεύτηκε ιδιωτικά. Απαιτείται ξεχωριστός έλεγχος και δημοσίευση.';
+      resetHumanDraft();success='Το ανθρώπινο πρόχειρο αποθηκεύτηκε ιδιωτικά. Απαιτείται ξεχωριστός έλεγχος και δημοσίευση.';
       statusFilter='ai_draft';reload++;
     }catch{if(request===detailRequest)error='Η αποθήκευση του προχείρου δεν επιβεβαιώθηκε. Ελέγξτε τα στοιχεία και ανανεώστε.';}
     finally{busy=false;}
@@ -310,6 +390,7 @@
       error='Ο τίτλος ή το κείμενο είναι άκυρο. Το υπάρχον API δεν υποστηρίζει αλλαγές γραμμής.';return;
     }
     if(title===source.title&&body===source.body){error='Δεν υπάρχουν αλλαγές προς αποθήκευση.';return;}
+    if(imageDirty&&!confirm('Να αποθηκευτεί μόνο το κείμενο; Η επιλογή εικόνας θα διαγραφεί.'))return;
     busy=true;error=null;success=null;
     try{
       const response=await fetch('/api/admin/hub/editorial/'+encodeURIComponent(source.id)+
@@ -319,7 +400,7 @@
         body:JSON.stringify({version:source.version,title,body})
       });
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===403){accessDenied(request);return;}
       if(!response.ok)throw new Error();
       const result:unknown=await response.json();
       if(!validHubTransition(result,owner,source.id,source.version,'ai_draft'))throw new Error();
@@ -338,6 +419,7 @@
        !alt||alt.length>500||Array.from(alt).some(char=>/\p{Cc}/u.test(char))){
       error='Απαιτείται εικόνα JPEG έως 1 MB και περιγραφή χωρίς χαρακτήρες ελέγχου.';return;
     }
+    if(textDirty&&!confirm('Να σταλεί μόνο η εικόνα; Οι αλλαγές στο κείμενο θα χαθούν.'))return;
     busy=true;error=null;success=null;
     try{
       const bytes=new Uint8Array(await file.arrayBuffer());
@@ -354,7 +436,7 @@
         body:JSON.stringify({version:source.version,base64:btoa(chunks.join('')),alt_text:alt})
       });
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===403){accessDenied(request);return;}
       if(response.status!==201)throw new Error();
       const result:unknown=await response.json();
       if(!result||typeof result!=='object'||Array.isArray(result)||
@@ -384,7 +466,7 @@
         body:JSON.stringify({version:source.version})
       });
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===403){accessDenied(request);return;}
       if(!response.ok)throw new Error();
       const result:unknown=await response.json();
       if(!validHubTransition(result,owner,source.id,source.version,'ai_draft')||
@@ -411,7 +493,7 @@
         body:JSON.stringify({version:source.version})
       });
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();return;}
+      if(response.status===403){accessDenied(request);return;}
       if(!response.ok)throw new Error();
       const result:unknown=await response.json();
       if(!validHubTransition(result,owner,source.id,source.version,'review_required')||
@@ -427,31 +509,34 @@
 <svelte:head><title>Σχολή Ποδοσφαίρου · Training Hub | Lefteria FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub" user={$auth.session.user} busy={$auth.busy||busy}
-    onLogout={()=>void auth.logout()}>
+    onLogout={()=>{if(mayLeaveHub())void auth.logout();}}>
     <div class="hub-editor" data-testid="hub-editorial-workspace">
       <header class="admin-workspace-intro">
-        <h1>{canSchoolSettings?'Σχολή Ποδοσφαίρου · Training Hub':'Training Hub · Έλεγχος & δημοσίευση'}</h1>
-        {#if canSchoolSettings}<p>Ρυθμίσεις παράδοσης, ρυθμού μαθημάτων και αξιολόγησης της Σχολής Ποδοσφαίρου.</p>{/if}
-        {#if canReadEditorial}
-        <p>Το AI δημιουργεί μόνο πρόχειρα. Τα επίσημα άρθρα απαιτούν ανθρώπινο έλεγχο κειμένου και εικαστικών, τελική έγκριση και ξεχωριστή δημοσίευση.</p>
-        <p><a href="/admin/hub/player-quizzes">Εβδομαδιαία κουίζ ποδοσφαίρου · Δημιουργία, έλεγχος και έγκριση</a></p>
-        {/if}
+        <h1 class:admin-repeat-title={!canSchoolSettings}>{canSchoolSettings?'Σχολή Ποδοσφαίρου · Training Hub':'Training Hub'}</h1>
       </header>
-      {#if permitted.length}
+      {#if permitted.length&&invalidOwner}
+        <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
+        <a class="task-link" href="/admin/hub">Άνοιγμα διαθέσιμου οργανισμού</a>
+      {:else if permitted.length}
         <div class="toolbar">
           {#if permitted.length>1}
             <label>Οργανισμός<select data-testid="admin-hub-organization-select" value={organization??''} onchange={changeOrganization} disabled={busy}>
               {#each permitted as org}<option value={org}>{org==='lefteria_fc'?'Λευτεριά FC · Πρώτη ομάδα':'Λευτεριά FC Academy'}</option>{/each}
             </select></label>
           {:else}<span class="admin-organization-context-label" data-testid="admin-hub-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>{/if}
-          {#if canReadEditorial}<button type="button" disabled={busy||loading} onclick={()=>reload++}>Ανανέωση</button>{/if}
+
         </div>
 
         <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
-            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-settings':'Ρυθμίσεις σχολής','hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Πολιτικές & εγκρίσεις','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές' })[section]}</a>
+            <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
           {/each}
+          {#if canReadEditorial}
+            <a href="/admin/hub/player-quizzes" aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ ↗</a>
+          {/if}
         </nav>
+        {#if success}<p class="success" role="status">{success}</p>{/if}
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if canSchoolSettings&&activeSection==='hub-settings'&&documentVisible&&!adultSuspended}
           <div id="hub-settings" data-workspace-panel>
             {#key JSON.stringify([$auth.session.user.id,$auth.session.user.role,organization])}
@@ -463,7 +548,9 @@
         {/if}
         {#if canReadEditorial}
         {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')}
-          <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>{#key $auth.session.user.id}<AdminTrainingReview/>{/key}</div>
+          <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>
+            {#if opened['hub-review']}{#key $auth.session.user.id}<AdminTrainingReview/>{/key}{/if}
+          </div>
         {/if}
         {#if canReviewAcademy&&activeSection==='hub-adult'&&documentVisible&&!adultSuspended}
           <div id="hub-adult" data-workspace-panel>
@@ -477,11 +564,11 @@
         {/if}
         {#if canWrite}
           <section id="hub-create" data-workspace-panel hidden={activeSection!=='hub-create'} class="panel" aria-labelledby="human-draft-title">
-            <h2 id="human-draft-title">Νέο ανθρώπινο πρόχειρο</h2>
-            <p>Δημιουργία κειμένου στο επιλεγμένο τμήμα. Αποθηκεύεται ιδιωτικά και δεν φτάνει σε μέλη χωρίς έλεγχο, έγκριση και δημοσίευση.</p>
+            <h2 id="human-draft-title">Νέο πρόχειρο</h2>
+            <p class="hint">Το υλικό σας παραμένει ιδιωτικό μέχρι να εγκριθεί και να δημοσιευτεί.</p>
             <div class="fields">
               <label>Τύπος περιεχομένου
-                <select bind:value={humanKind}>
+                <select bind:value={humanKind} disabled={busy}>
                   <option value="article">Άρθρο</option>
                   <option value="drill">Άσκηση</option>
                   <option value="course">Μάθημα</option>
@@ -490,31 +577,31 @@
                 </select>
               </label>
               <label><span>Τίτλος (μέχρι 180 χαρακτήρες)</span>
-                <input bind:value={humanTitle} maxlength="180" placeholder="Τίτλος μαθήματος"/>
+                <input bind:value={humanTitle} disabled={busy} maxlength="180" placeholder="Τίτλος μαθήματος"/>
               </label>
             </div>
             <label>Περιεχόμενο (μέχρι 20.000 χαρακτήρες)
-              <textarea bind:value={humanBody} maxlength="20000" rows="5" placeholder="Κείμενο προς ανθρώπινο έλεγχο"></textarea>
+              <textarea bind:value={humanBody} disabled={busy} maxlength="20000" rows="5" placeholder="Κείμενο προς ανθρώπινο έλεγχο"></textarea>
             </label>
-            <p class="hint">Προς το παρόν το API δέχεται μόνο απλό κείμενο χωρίς αλλαγές γραμμής. Η μορφοποίηση και τα πολυμέσα ελέγχονται ξεχωριστά.</p>
+            <p class="hint">Γράψτε το κείμενο σε μία παράγραφο, χωρίς αλλαγές γραμμής.</p>
             <div class="fields">
-              <label class="check"><input type="checkbox" bind:checked={humanParent}/> Θεματολογία γονέων</label>
-              <label class="check"><input type="checkbox" bind:checked={humanPlayer}/> Θεματολογία αθλητών</label>
-              <label class="check"><input type="checkbox" bind:checked={humanAgeRestricted}/> Ειδικό ηλικιακό εύρος</label>
+              <label class="check"><input type="checkbox" bind:checked={humanParent} disabled={busy}/> Θεματολογία γονέων</label>
+              <label class="check"><input type="checkbox" bind:checked={humanPlayer} disabled={busy}/> Θεματολογία αθλητών</label>
+              <ContextHint label="Πώς επηρεάζει το κοινό τη δημοσίευση;" context={[$auth.session?.user.id,organization,activeSection].join(":")} text="Χωρίς ηλικιακό περιορισμό το εγκεκριμένο άρθρο μπορεί να προταθεί και σε συνδρομητές. Η επιλογή κοινού δεν δίνει δικαιώματα πρόσβασης σε στοιχεία παιδιών."/>
+              <label class="check"><input type="checkbox" bind:checked={humanAgeRestricted} disabled={busy}/> Ειδικό ηλικιακό εύρος</label>
               {#if humanAgeRestricted}
-                <label>Από <input type="number" min="4" max="99" bind:value={humanAgeMin}/></label>
-                <label>Έως <input type="number" min="4" max="99" bind:value={humanAgeMax}/></label>
+                <label>Από <input type="number" min="4" max="99" bind:value={humanAgeMin} disabled={busy}/></label>
+                <label>Έως <input type="number" min="4" max="99" bind:value={humanAgeMax} disabled={busy}/></label>
               {/if}
             </div>
-            <p class="hint">Χωρίς ηλικιακό περιορισμό το εγκεκριμένο άρθρο μπορεί να εξεταστεί για το αντίστοιχο HUB συνδρομητών. Η επιλογή κοινού δεν παρέχει κανέναν ρόλο ή πρόσβαση σε παιδιά.</p>
-            <button type="button" disabled={busy||loading||!humanTitle.trim()||!humanBody.trim()||!(humanParent||humanPlayer)}
+            <button type="button" disabled={busy||!humanTitle.trim()||!humanBody.trim()||!(humanParent||humanPlayer)}
               onclick={()=>void createHumanDraft()}>Αποθήκευση ιδιωτικού προχείρου</button>
           </section>
         {/if}
         {#if canWrite}
           <section id="hub-ai" data-workspace-panel hidden={activeSection!=='hub-ai'} class="panel">
-            <h2>Δημιουργία εκπαιδευτικής εντολής AI</h2>
-            <p>Η εντολή δεν δημοσιεύει άρθρο και δεν περιέχει στοιχεία παιδιών ή προπονητών.</p>
+            <h2>Νέα εντολή AI</h2>
+            <p class="hint">Η εντολή καταχωρίζεται για επεξεργασία. Δεν δημοσιεύει υλικό ούτε περιλαμβάνει στοιχεία παιδιών ή προπονητών.</p>
             <div class="fields">
               <label>Για ποιον
                 <select bind:value={audience} onchange={()=>topic=audience==='parent'?'support':'confidence'}>
@@ -522,7 +609,7 @@
                 </select>
               </label>
               <label>Θέμα
-                <select bind:value={topic}>{#each topics as item}<option value={item}>{item==='passing_decisions'?'Επιλογές πάσας':item==='passing_execution'?'Αποφυγή ανακοπών':item}</option>{/each}</select>
+                <select bind:value={topic}>{#each topics as item}<option value={item}>{topicLabels[item]}</option>{/each}</select>
               </label>
               <label>Γλώσσα
                 <select bind:value={language}><option value="el">Ελληνικά</option><option value="en">English</option></select>
@@ -530,47 +617,72 @@
               <label>Ηλικία από<input type="number" min="6" max="18" bind:value={ageMin}/></label>
               <label>Ηλικία έως<input type="number" min="6" max="18" bind:value={ageMax}/></label>
             </div>
-            <button type="button" disabled={busy||loading} onclick={()=>void requestAiBrief()}>Καταχώριση πρόχειρης εντολής</button>
+            <button type="button" disabled={busy} onclick={()=>void requestAiBrief()}>Καταχώριση πρόχειρης εντολής</button>
           </section>
         {/if}
-        <div id="hub-library" data-workspace-panel hidden={activeSection!=='hub-library'} class="layout">
-          <section class="panel" aria-labelledby="editor-list-title">
+        <div id="hub-library" data-workspace-panel hidden={activeSection!=='hub-library'} class="layout" class:reading={!!detail||inspecting}>
+          <section class="panel library" aria-labelledby="editor-list-title">
             <h2 id="editor-list-title">Πρόχειρα & δημοσιεύσεις</h2>
-            <p class="hint">Τελευταίες έως 100 εγγραφές του επιλεγμένου οργανισμού · ο έλεγχος εκτελείται στον εξυπηρετητή.</p>
-            <label>Φίλτρο κατάστασης
-              <select bind:value={statusFilter}>
-                <option value="all">Όλες ({items.length})</option>
-                {#each Object.entries(statusLabels) as [key,value]}
-                  <option value={key}>{value} ({items.filter(item=>item.status===key).length})</option>
-                {/each}
-              </select>
-            </label>
-            {#if loading}<p role="status">Ανάκτηση εγγραφών…</p>
-            {:else if items.length===0}<p>Δεν υπάρχουν καταχωρίσεις.</p>
-            {:else if filteredItems.length===0}<p>Δεν υπάρχουν εγγραφές με αυτή την κατάσταση.</p>{/if}
+            {#if loading||!opened['hub-library']}
+              <p role="status">Φόρτωση υλικού…</p>
+            {:else if listIssue==='denied'}
+              <p class="error" role="alert" data-testid="hub-library-denied">Δεν έχετε πρόσβαση στο υλικό αυτού του οργανισμού.</p>
+              <button type="button" disabled={busy} onclick={refreshLibrary}>Επανέλεγχος πρόσβασης</button>
+            {:else if listIssue==='failed'}
+              <p class="error" role="alert" data-testid="hub-library-error">Η βιβλιοθήκη δεν φόρτωσε. Δοκιμάστε ξανά.</p>
+              <button type="button" disabled={busy} onclick={refreshLibrary}>Νέα προσπάθεια</button>
+            {:else}
+              <div class="fields">
+                {#if items.length}
+                  <label>Κατάσταση
+                    <select bind:value={statusFilter} disabled={busy}>
+                      <option value="all">Όλες ({items.length})</option>
+                      {#each Object.entries(statusLabels) as [key,value]}
+                        <option value={key}>{value} ({items.filter(item=>item.status===key).length})</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+                <button type="button" disabled={busy} onclick={refreshLibrary}>Ανανέωση</button>
+              </div>
+              {#if items.length===0}
+                <p role="status" data-testid="hub-library-empty">Δεν υπάρχουν καταχωρίσεις.</p>
+                <p class="hint">Τα αρχεία προετοιμασίας χρειάζονται καταχώριση και έλεγχο.</p>
+              {:else}
+                <p class="hint" role="status">{filteredItems.length} από {items.length} εγγραφές · έως 100 πιο πρόσφατες</p>
+                {#if statusFilter!=='all'}
+                  {#if filteredItems.length===0}
+                    <p data-testid="hub-library-filtered">Δεν υπάρχουν εγγραφές με αυτή την κατάσταση.</p>
+                  {/if}
+                  <button type="button" disabled={busy} onclick={()=>statusFilter='all'}>Εμφάνιση όλων</button>
+                {/if}
+              {/if}
             <ul class="drafts">
               {#each filteredItems as item (item.id)}
                 <li>
-                  <button type="button" disabled={busy} onclick={()=>void selectItem(item)}>
+                  <button type="button" disabled={busy} aria-current={detail?.id===item.id?'true':undefined} onclick={event=>void selectItem(item,event.currentTarget)}>
                     <strong>{item.title}</strong>
-                    <span>{statusLabels[item.status]} · v{item.version} · {item.audience_parent?'Γονείς ':''}{item.audience_player?'Αθλητές':''}</span>
+                    <span>{kindLabels[item.kind]} · {statusLabels[item.status]} · {item.audience_parent?'Γονείς ':''}{item.audience_player?'Αθλητές':''}</span>
                   </button>
                 </li>
               {/each}
             </ul>
+            {/if}
           </section>
+          {#if inspecting||detail}
           <section class="panel" aria-labelledby="editor-review-title">
-            <h2 id="editor-review-title">Ανθρώπινος έλεγχος</h2>
+            <button type="button" disabled={busy} onclick={closeDetail}>Επιστροφή στη λίστα</button>
+            <h2 id="editor-review-title" tabindex="-1" bind:this={reviewHeading}>Έλεγχος υλικού</h2>
             {#if detail}
-              <p class="meta">{detail.kind} · {detail.status} · v{detail.version} · {detail.provenance}</p>
+              <p class="meta">{kindLabels[detail.kind]} · {statusLabels[detail.status]} · Έκδοση {detail.version} · {detail.provenance==='ai'?'AI':'Συντάκτης'}</p>
               <h3>{detail.title}</h3>
               <p class="article-body">{detail.body}</p>
-              <p>Κείμενο: <strong>{detail.text_review}</strong> · Εικόνες: <strong>{detail.visual_review}</strong></p>
+              <p>Κείμενο · <strong>{reviewLabels[detail.text_review]}</strong> · Εικόνες · <strong>{reviewLabels[detail.visual_review]}</strong></p>
               {#if canWrite&&detail.status==='ai_draft'}
                 <section class="revision" aria-labelledby="hub-revision-title">
                   <h3 id="hub-revision-title">Διόρθωση ιδιωτικού προχείρου</h3>
-                  <label>Τίτλος <input maxlength="180" bind:value={revisionTitle}/></label>
-                  <label>Κείμενο <textarea maxlength="20000" rows="6" bind:value={revisionBody}></textarea></label>
+                  <label>Τίτλος <input maxlength="180" bind:value={revisionTitle} disabled={busy}/></label>
+                  <label>Κείμενο <textarea maxlength="20000" rows="6" bind:value={revisionBody} disabled={busy}></textarea></label>
                   <p class="hint">Κάθε αλλαγή δημιουργεί νέα έκδοση. Οι προηγούμενες εγκρίσεις δεν μεταφέρονται.</p>
                   <button type="button" disabled={busy||!revisionTitle.trim()||!revisionBody.trim()}
                     onclick={()=>void reviseDraft()}>Αποθήκευση νέας έκδοσης</button>
@@ -580,11 +692,11 @@
                   <p class="hint">JPEG έως 1 MB. Ο διακομιστής αφαιρεί μη ασφαλή μεταδεδομένα και κρατά την εικόνα σε καραντίνα μέχρι ανθρώπινη έγκριση.</p>
                   {#key imageInputKey}
                     <label>Εικόνα JPEG
-                      <input type="file" accept="image/jpeg" onchange={event=>imageFile=event.currentTarget.files?.[0]??null}/>
+                      <input type="file" accept="image/jpeg" disabled={busy} onchange={event=>imageFile=event.currentTarget.files?.[0]??null}/>
                     </label>
                   {/key}
                   <label>Εναλλακτικό κείμενο
-                    <input maxlength="500" bind:value={imageAlt} placeholder="Περιγράψτε τι απεικονίζεται"/>
+                    <input maxlength="500" bind:value={imageAlt} disabled={busy} placeholder="Περιγράψτε τι απεικονίζεται"/>
                   </label>
                   <button type="button" disabled={busy||!imageFile||!imageAlt.trim()}
                     onclick={()=>void quarantineImage()}>Αποστολή για έλεγχο εικόνας</button>
@@ -595,7 +707,7 @@
                 {#each detail.visuals as media (media.id)}
                   {@const proof=inspectionKey(detail,media.id)}
                   <div class="image-review">
-                    <p>{media.alt_text??'Χωρίς εναλλακτικό κείμενο'} · {media.moderation}</p>
+                    <p>{media.alt_text??'Χωρίς εναλλακτικό κείμενο'} · {media.moderation==='quarantined'?'Σε αναμονή ελέγχου':media.moderation==='reviewed'?'Ελέγχθηκε':'Απορρίφθηκε'}</p>
                     {#if media.moderation==='quarantined'}
                       <button type="button" onclick={()=>{showPreview=proof;inspected=inspected.filter(id=>id!==proof);}}>Άνοιγμα πραγματικής εικόνας για έλεγχο</button>
                       {#if manager&&detail.status==='review_required'}
@@ -638,30 +750,33 @@
                 <button type="button" disabled={busy} onclick={()=>void runAction('publish','published')}>Δημοσίευση στην εφαρμογή</button>
               {/if}
             {:else}
-              <p>Επιλέξτε άρθρο για να δείτε το πλήρες κείμενο, τις εικόνες και τις επόμενες επιτρεπόμενες ενέργειες.</p>
+              <p role="status">Φόρτωση εγγραφής…</p>
             {/if}
           </section>
+          {/if}
         </div>
         {#if $auth.session.user.role==='super_admin' && organization}
-          <div id="hub-curriculum" data-workspace-panel hidden={activeSection!=='hub-curriculum'}>{#key $auth.session.user.id+':'+organization}
+          <div id="hub-curriculum" data-workspace-panel hidden={activeSection!=='hub-curriculum'}>{#if opened['hub-curriculum']}{#key $auth.session.user.id+':'+organization}
             <AdminClassroomCurriculum {organization} actorId={$auth.session.user.id}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()}/>
-          {/key}</div>
+          {/key}{/if}</div>
         {/if}
         <section id="hub-fans" data-workspace-panel hidden={activeSection!=='hub-fans'} class="panel fan-note" aria-labelledby="fan-title">
-          <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
+          <div class="toolbar">
+            <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
+            <ContextHint label="Τι περιλαμβάνει η συνδρομή;" context={[$auth.session?.user.id,organization,activeSection].join(":")}>
+            <p>Η επιλογή θεματολογίας γονέα ή αθλητή παρέχει πρόσβαση σε υλικό, <strong>όχι αλλαγή ρόλου ή εξουσιοδότηση κηδεμόνα.</strong></p>
+            <p>Η επισκόπηση συνδρομών είναι διαθέσιμη μόνο σε Super Admin, χωρίς στοιχεία συνδρομητών. Η σελίδα δεν πραγματοποιεί επαναλαμβανόμενες χρεώσεις.</p>
+          </ContextHint>
+          </div>
           {#if $auth.session.user.role==='super_admin'&&
             hasAdminPermission($auth.session.user.permissions,'finance:read')}
             <p><a href="/admin/hub/subscriptions">Συγκεντρωτική επισκόπηση συνδρομών & επαληθευμένων πληρωμών</a></p>
           {/if}
-          <p>Η επιλογή θεματολογίας γονέα / αθλητή είναι συνδρομή περιεχομένου, <strong>όχι αλλαγή ρόλου ή εξουσιοδότηση κηδεμόνα.</strong>
-            Υπάρχει μόνο δοκιμαστική ροή Payabl με επιβεβαίωση πληρωμής από τον πάροχο και ξεχωριστή πρόοδο μαθημάτων για κάθε νέο συνδρομητή.</p>
-          <p class="hint">Η επισκόπηση συνδρομών είναι διαθέσιμη μόνο σε Super Admin, χωρίς στοιχεία συνδρομητών. Δεν υποστηρίζονται πραγματικές επαναλαμβανόμενες χρεώσεις από αυτή τη σελίδα. Μην θεωρείτε εκκρεμείς ή μη επαληθευμένες συναλλαγές ενεργές.</p>
+          <p>Λειτουργεί μόνο η δοκιμαστική ροή Payabl. Μόνο οι επιβεβαιωμένες πληρωμές ενεργοποιούν συνδρομές.</p>
         </section>
         {/if}
-        {#if success}<p class="success" role="status">{success}</p>{/if}
-        {#if error}<p class="error" role="alert">{error}</p>{/if}
       {:else}
         <p>Δεν έχετε δικαιώματα διαχείρισης Σχολής Ποδοσφαίρου ή εκπαιδευτικού υλικού σε κάποιον οργανισμό.</p>
       {/if}
@@ -672,27 +787,33 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,var(--admin-text))}
-  .hub-editor h1{font-size:clamp(27px,4vw,42px)}
+  .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text)}
   .hub-editor p{line-height:1.6}
   [data-workspace-panel][hidden]{display:none!important}
-  .eyebrow{font-size:11px;letter-spacing:.12em;color:var(--admin-accent);font-weight:700}
   .toolbar,.fields{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:16px 0}
-  label{display:grid;gap:7px;font-size:13px}
-  select,input:not([type="checkbox"]),textarea{min-height:44px;min-width:145px;padding:9px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:8px}
+  .toolbar{justify-content:space-between;align-items:center}
+  .task-link{align-content:center;min-height:44px;cursor:pointer;color:var(--admin-accent);font-weight:600}
+  .task-link{display:inline-flex;align-items:center;text-underline-offset:.2em}
+  .create-lesson::before{content:'+';margin-inline-end:4px}
+  .library .hint{font-size:.875rem;max-width:62ch}
+  label{display:grid;gap:7px;font-size:13px;min-width:0;max-width:100%}
+  select,input:not([type="checkbox"]),textarea{box-sizing:border-box;min-height:44px;min-width:0;max-width:100%;padding:9px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:8px}
   textarea{width:100%;max-width:100%;resize:vertical;font:inherit;line-height:1.55}
-  .check{display:flex;align-items:center;gap:9px}
+  .check{display:flex;align-items:center;gap:9px;min-height:44px}
   .check input{width:18px;height:18px;accent-color:var(--admin-accent)}
   .hint{font-size:12px;color:var(--admin-muted)}
   .fan-note{margin-top:18px}
   .revision{border:1px solid var(--admin-line);padding:14px;border-radius:10px;margin:15px 0;display:grid;gap:10px}
   button{min-height:44px;padding:10px 14px;border:1px solid var(--admin-accent-border);border-radius:8px;background:var(--admin-tint);color:var(--admin-accent);font-weight:600;cursor:pointer;margin:3px}
   button:disabled{opacity:.45;cursor:default}
-  button:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .layout{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr);gap:18px;margin-top:18px}
-  .panel{padding:18px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:13px}
-  .panel h2{margin-top:0;font-size:23px}
-  .drafts{list-style:none;padding:0;display:grid;gap:10px;max-height:600px;overflow:auto}
+  :is(button,a):focus-visible{outline:2px solid var(--admin-accent);outline-offset:3px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:18px}
+  .layout.reading{grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr)}
+  .panel{min-width:0;overflow-wrap:anywhere;padding:18px;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+  .panel h2{margin-top:0}
+  .drafts{list-style:none;padding:0;display:grid;gap:10px;max-height:600px;overflow:auto;grid-template-columns:minmax(0,1fr)}
+  .drafts button[aria-current]{background:var(--admin-tint);border-color:var(--admin-accent)}
+  .drafts button:focus-visible{outline-offset:-3px}
   .drafts button{width:100%;text-align:left;display:grid;gap:7px;background:var(--admin-elevated);margin:0}
   .drafts span,.meta{font-size:12px;color:var(--admin-muted)}
   .article-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
@@ -700,5 +821,15 @@
   .image-review img{display:block;max-width:100%;max-height:450px;object-fit:contain;margin-top:12px}
   .error,.success{padding:14px;border-radius:10px;border:1px solid var(--admin-line)}
   .error{color:var(--admin-error-ink)}.success{color:var(--admin-success-ink)}
-  @media(max-width:780px){.layout{grid-template-columns:1fr}.hub-editor{padding:16px}}
+  @media(max-width:780px){
+    .layout.reading{grid-template-columns:minmax(0,1fr)}
+    .reading .library{display:none}
+    .panel{padding:14px}
+    .toolbar,.fields{gap:10px}
+    .fields label:not(.check),.toolbar label{flex:1 1 100%}
+    .hub-editor .admin-workspace-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+    .hub-editor .admin-workspace-tabs a{padding:7px 3px;font-size:.875rem;line-height:1.25;text-align:center;border-radius:var(--admin-radius)}
+    .hub-editor .admin-workspace-tabs a:not([aria-current]):not(:hover){background:var(--admin-surface)}
+    .toolbar{margin:8px 0}
+  }
 </style>

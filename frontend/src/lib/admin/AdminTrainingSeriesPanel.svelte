@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,onDestroy} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
@@ -10,7 +11,7 @@
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owner='lefteria_fc_academy';
-  const base='/api/admin/academy/training/plans/';
+  const base='/api/admin/academy/training/plans';
   const days=[{id:1,label:'Δευτέρα'},{id:2,label:'Τρίτη'},{id:3,label:'Τετάρτη'},{id:4,label:'Πέμπτη'},{id:5,label:'Παρασκευή'},{id:6,label:'Σάββατο'},{id:0,label:'Κυριακή'}];
   let today=$state(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');
@@ -127,8 +128,7 @@
 
 {#if permitted}
 <section class="admin-panel training-series" data-testid="admin-training-series">
-  <header class="series-header"><h3>Πρόγραμμα σεζόν</h3><button type="button" class="admin-secondary" disabled={busy} onclick={onClose}>‹ Προπονήσεις</button></header>
-  <details class="admin-page-help"><summary>Πληροφορίες</summary><p class="admin-muted">Δημιουργούνται ιδιωτικά πρόχειρα προς έγκριση και δημοσίευση.</p></details>
+  <header class="series-header"><div class="admin-with-hint"><h3>Πρόγραμμα σεζόν</h3><ContextHint label="Δημιουργία προγράμματος σεζόν" text="Δημιουργούνται ιδιωτικά πρόχειρα προς έγκριση και δημοσίευση."/></div><button type="button" class="admin-secondary" disabled={busy} onclick={onClose}>‹ Προπονήσεις</button></header>
   <fieldset disabled={busy}>
     <div class="series-grid">
       <label>Έναρξη σεζόν <input type="date" min={today} bind:value={start}/></label>

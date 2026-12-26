@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { ADMIN_ROLE_NAMES } from '../src/lib/admin/permissions.ts';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
@@ -160,7 +161,7 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
     assert.equal(computed.h2Size,'33px','Published H2 role applies to the fixture card');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
-    assert.equal(computed.sectionSize,'32px','Section titles share the desktop voting hierarchy');
+    assert.equal(computed.sectionSize,'19px','Section titles share the desktop voting hierarchy');
     assert.match(computed.sectionFamily,/Fira Sans Extra Condensed/);
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
@@ -262,8 +263,14 @@ async function verifyPublicNavigation(browser, base) {
           navBox.x + navBox.width <= mainBox.x + 2, 'Desktop navigation must be beside the page content');
       }
       assert.equal(await masthead.getByTestId('public-account-link').getAttribute('href'), '/app');
-      assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/cart');
-      assert.equal(await page.getByTestId('footer-app-download').count(), 0, 'Public website has no installation promotion');
+      assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/shop?tab=merchandise');
+      for (const [id,href] of Object.entries({
+        'account-profile':'/app/login','account-access':'/login','account-tickets':'/shop',
+        'account-cart':'/shop?tab=merchandise','customer-register':'/academy/registration'
+      })) assert.equal(await page.getByTestId('footer-'+id).getAttribute('href'),href);
+      assert.equal(await page.getByTestId('footer-app-download').count(), 0, 'Installation stays inside the app');
+      assert.equal(await page.getByTestId('footer-app-link').getAttribute('href'), '/app');
+      assert.equal(await masthead.getByTestId('public-header-logo').locator('img').isVisible(), !desktop);
       const favicon = new URL(await page.locator('link[rel=icon]').getAttribute('href'), page.url());
       assert.equal(favicon.origin, new URL(base).origin);
       assert.equal(favicon.pathname, '/club/logo512.png');
@@ -273,8 +280,11 @@ async function verifyPublicNavigation(browser, base) {
         const team = navigation.getByTestId('public-rail-team');
         await team.click();
         assert.equal(await team.getAttribute('aria-expanded'), 'true');
-        const schedule = navigation.locator('a[href="/team?tab=schedule"]:visible');
+        const schedule = navigation.locator('#rail-links-team a[href="/team?tab=schedule"]:visible');
         await schedule.waitFor();
+        await team.focus();
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/team');
         const rail = await navigation.boundingBox();
         const panel = await navigation.locator('#rail-links-team').boundingBox();
         assert.ok(rail && panel && Math.abs(panel.x - rail.x - rail.width) <= 2, 'Submenu opens beside the rail');
@@ -282,14 +292,27 @@ async function verifyPublicNavigation(browser, base) {
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-rail-team');
         assert.equal(await team.getAttribute('aria-expanded'), 'false');
-        for (const landmark of [masthead, page.getByTestId('footer')]) {
+        const tools = await masthead.boundingBox();
+        assert.ok(tools && tools.x >= 0 && tools.x + tools.width <= rail.width + 2, 'Desktop controls belong in the side menu');
+        for (const landmark of [page.getByTestId('public-main'), page.getByTestId('footer')]) {
           const box = await landmark.boundingBox();
           assert.ok(box && Math.abs(box.x - rail.width) <= 2 && Math.abs(box.x + box.width - viewport.width) <= 2,
-            'Desktop header and footer start at the rail edge and fill the content width');
+            'Desktop main and footer start at the rail edge and fill the content width');
         }
-        const crest = await masthead.getByTestId('public-header-logo').locator('img').boundingBox();
-        const wordmark = await masthead.getByTestId('public-header-logo').locator('strong').boundingBox();
-        assert.ok(crest && wordmark && crest.x < wordmark.x && crest.x - rail.width <= 24, 'Crest leads the club name at the content edge');
+        const crest = await navigation.getByTestId('public-rail-logo').locator('img').boundingBox();
+        const firstRow = await navigation.locator('.public-menu-row').first().boundingBox();
+        const wordmark = await navigation.getByTestId('public-rail-logo').locator('strong').boundingBox();
+        assert.ok(crest && firstRow && wordmark && wordmark.x < rail.width && crest.y + crest.height <= wordmark.y && wordmark.y < firstRow.y &&
+          Math.abs(crest.x + crest.width / 2 - rail.width / 2) <= 2, 'Crest is centered above the desktop menu');
+        await page.keyboard.press('Control+k');
+        await page.getByTestId('public-search-input').waitFor();
+        await page.getByTestId('public-search-input').fill('αγωνων προγραμμα');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/team?tab=schedule');
+        await page.keyboard.press('ArrowUp');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'public-search');
+        await page.keyboard.press('Escape');
+        await page.getByTestId('public-search-dialog').waitFor({state:'hidden'});
         await page.getByTestId('footer').scrollIntoViewIfNeeded();
         assert.ok(await navigation.getByTestId('public-rail-team').isVisible(), 'Rail remains visible at footer');
       } else {
@@ -420,8 +443,8 @@ async function verifyAppInstall(browser, base, artifacts) {
     const manifest = await manifestResponse.json();
     assert.equal(manifest.start_url, '/app'); assert.equal(manifest.scope, '/');
     assert.equal(manifest.id,'/lefteria-fc-os');
-    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && icon.src==='/os/crest-192.png'));
-    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && icon.src==='/os/crest-512.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && new URL(icon.src,base).pathname==='/os/crest-192.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && new URL(icon.src,base).pathname==='/os/crest-512.png'));
     const worker = await context.request.get(base + '/app-service-worker.js');
     assert.equal(worker.status(), 200);
     assert.match(worker.headers()['content-type'] ?? '', /(?:text|application)\/javascript/);
@@ -532,7 +555,9 @@ async function verifyAppInstall(browser, base, artifacts) {
     }
     const svg=await installed.request.get(base+'/os/app-icon.svg');
     assert.equal(svg.status(),200);
-    assert.match(await svg.text(),/aria-label="ΛΕΥΤΕΡΙΑ FC OS"/);
+    const official=await installed.request.get(base+'/club/app-icon.svg');
+    assert.equal(official.status(),200);
+    assert.equal(await svg.text(),await official.text(),'the old launcher URL must serve the official crest');
     checks.push('Unchanged public/app and synthetic cashier POS manifest identity with Greek installed display names');
   } finally { await installed.close(); }
 
@@ -1424,6 +1449,125 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
 // Vite server. A synthetic authorized /auth/me response exercises the actual
 // authenticated rendering path, without credentials or production API access.
 // This does not substitute for a real staging auth/session penetration test.
+async function checkAdminTitle(title) {
+  await title.waitFor({state:'visible'});
+  const metrics = await title.evaluate(async el => {
+    await document.fonts.ready;
+    // Let the responsive header and sidebar settle after the viewport changes.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const style = getComputedStyle(el);
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    // At desktop widths a matching authorized location can carry the visible title.
+    // Check that label's text and fit as well as the semantic heading's size.
+    const repeated = el.matches('.admin-workspace[data-admin-location] h1.admin-repeat-title') &&
+      matchMedia('(min-width:1024px)').matches;
+    const displayed = repeated ? document.querySelector('[data-testid="admin-current-location"]') : el;
+    const rect = displayed?.getBoundingClientRect();
+    return {
+      label:el.textContent, size:parseFloat(style.fontSize), line:parseFloat(style.lineHeight),
+      expected:Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      matches:!repeated || (el.offsetWidth===1 && displayed?.textContent.trim()===el.textContent.trim()),
+      fits:rect && rect.width>1 && rect.height>1 && rect.left >= -1 && rect.right <= innerWidth+1 &&
+        displayed.scrollWidth <= displayed.clientWidth+1 && displayed.scrollHeight <= displayed.clientHeight+1
+    };
+  });
+  assert.ok(metrics.matches && Math.abs(metrics.size - metrics.expected)<.1 &&
+    metrics.line >= metrics.size*1.15 && metrics.fits, JSON.stringify(metrics));
+  return metrics.size;
+}
+
+async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
+  const page = await browser.newPage({locale:'el-GR', reducedMotion:'reduce'});
+  try {
+    let actor = session;
+    let officeReads = 0;
+    await page.route('**/api/admin/**',route => {
+      const {pathname} = new URL(route.request().url());
+      if (pathname === '/api/admin/auth/me') return route.fulfill({json:actor});
+      if (pathname.startsWith('/api/admin/academy/office/')) {
+        officeReads++;
+        return route.fulfill({json:[]});
+      }
+      if (pathname === '/api/admin/football/territories') return route.fulfill({
+        json:{organization_id:'lefteria_fc_academy',cities:[],locations:[],groups:[]}
+      });
+      return route.fulfill({status:503,json:{code:'isolated_backend_unavailable'}});
+    });
+    for (const role of Object.keys(ADMIN_ROLE_NAMES)) {
+      const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read'] : [];
+      actor = {...session,user:{...session.user,role,permissions}};
+      await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
+      const dashboard = page.getByTestId('admin-dashboard-heading').locator('h1');
+      for (const width of [390,1440]) {
+        await page.setViewportSize({width,height:900});
+        await checkAdminTitle(dashboard);
+      }
+      const before = officeReads;
+      await page.goto(base+'/admin/academy-office',{waitUntil:'domcontentloaded'});
+      if (!permissions.length) {
+        await page.locator('#admin-main [role="alert"]').waitFor();
+        assert.equal(officeReads,before,role+' requested restricted registrations');
+        assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
+        continue;
+      }
+      const inbox = page.getByTestId('academy-registration-unified-inbox');
+      await inbox.waitFor();
+      const title = page.getByRole('heading',{name:'Εγγραφές Ακαδημίας',exact:true});
+      if (role === 'super_admin')
+        assert.equal(await page.getByTestId('admin-unified-crm-tabs').locator('[aria-current="page"]').getAttribute('href'),'/admin/academy-office');
+      for (const width of [320,390,767,768,1440,3840]) {
+        await page.setViewportSize({width,height:900});
+        const size = await checkAdminTitle(title);
+        assert.ok(await inbox.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)) < size);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
+        assert.ok(await page.locator('#admin-main .admin-workspace-tabs :is(a,button)').evaluateAll(
+          controls => controls.length >= 2 && controls.every(el=>el.offsetHeight >= 44)));
+        if (role === 'super_admin' && [390,1440].includes(width))
+          await page.screenshot({path:path.join(artifacts,'admin-registrations-'+width+'.png')});
+        if (role === 'super_admin' && width === 390) {
+          const toggle = page.getByTestId('admin-crm-switcher');
+          const links = page.getByTestId('admin-unified-crm-tabs').getByRole('link');
+          assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+          assert.equal(await links.count(),1);
+          await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+          assert.ok(await links.count() > 1);
+          await toggle.click();
+          const search = page.getByTestId('academy-inbox-search');
+          const status = page.getByTestId('academy-inbox-status');
+          await search.fill('δοκιμη');
+          for (const key of ['action','needs_information','linked','all']) {
+            const filter = page.getByTestId('academy-queue-'+key);
+            await filter.click();
+            assert.equal(await filter.getAttribute('aria-pressed'),'true');
+            assert.equal(await status.inputValue(),key);
+            assert.equal(await search.inputValue(),'δοκιμη');
+          }
+          await page.getByTestId('academy-inbox-clear').click();
+          assert.equal(await search.inputValue(),'');
+          assert.equal(await page.locator('.registration-help a').getAttribute('href'),'/admin/groups?organization_id=lefteria_fc_academy');
+          await page.evaluate(()=>window.scrollTo(0,0));
+        }
+      }
+      await page.setViewportSize({width:390,height:844});
+      const orders = page.getByRole('button',{name:'Εσωτερικές παραγγελίες',exact:true});
+      const registrations = page.getByRole('button',{name:'Εγγραφές παικτών',exact:true});
+      await registrations.focus();
+      await page.keyboard.press('Tab');
+      assert.ok(await orders.evaluate(el=>document.activeElement===el && parseFloat(getComputedStyle(el).outlineWidth)>=2));
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading',{name:'Παραγγελίες',exact:true}).waitFor();
+      assert.equal(await orders.getAttribute('aria-pressed'),'true');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await registrations.evaluate(el=>document.activeElement===el && el.getBoundingClientRect().top >=
+        parseFloat(getComputedStyle(el).getPropertyValue('--admin-header-height'))));
+      await page.keyboard.press('Space');
+      await inbox.waitFor();
+      assert.ok(officeReads > before);
+    }
+  } finally { await page.close(); }
+}
+
 async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
   const measurements = [];
   const historyKinds=['calendar','cadence','assessment'];
@@ -1489,6 +1633,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
     },
     expires_at:'2090-01-01T00:00:00Z'
   };
+  await verifyAdminRoleHeadings(browser,base,session,artifacts);
   for (const viewport of [
     {name:'phone',width:390,height:844},
     {name:'tablet',width:768,height:1024},
@@ -1583,7 +1728,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           }
           return route.fulfill({json:payload});
         }
-        if (pathname.replace(/\/$/,'') === '/api/admin/academy/drills') {
+        if (pathname === '/api/admin/crm/academy/leads') {
+          return route.fulfill({json:{organization_id:'lefteria_fc_academy',offset:0,limit:25,total:0,leads:[]}});
+        }
+        if (pathname === '/api/admin/academy/drills') {
           if(route.request().method()==='POST'){
             const body=route.request().postDataJSON();
             const coaching_content=JSON.parse(body.coaching_content_json);
@@ -1656,6 +1804,31 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             (editorialReads.hub++,{organization_id:owner,items:[]});
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         }
+        if(pathname==='/api/admin/health'){
+          assert.equal(route.request().method(),'GET');
+          return route.fulfill({json:{status:'ready'}});
+        }
+        if(['/api/admin/website/contact-inbox','/api/admin/pos/sites','/api/admin/football/calendar'].includes(pathname)){
+          assert.equal(route.request().method(),'GET');
+          const query=new URL(route.request().url()).searchParams;
+          const organization_id=query.get('organization_id');
+          assert.ok(session.user.organizations.some(org=>org.id===organization_id));
+          if(pathname.endsWith('/sites'))return route.fulfill({json:{organization_id,sites:[]}});
+          if(pathname.endsWith('/contact-inbox')){
+            const items=organization_id==='lefteria_fc'?[{
+              organization_id,id:'11111111-2222-4333-8444-555555555555',sender_name:'Synthetic Contact',
+              sender_email:'inquiry@example.invalid',subject:'general',message:'Synthetic inquiry',
+              received_at:'2026-12-01T10:00:00Z',archived:false
+            }]:[];
+            return route.fulfill({json:{organization_id,offset:0,limit:50,total:items.length,items}});
+          }
+          const month=query.get('month'),day=month+'-12',academy=organization_id==='lefteria_fc_academy';
+          return route.fulfill({json:{organization_id,month,events:[{
+            id:'synthetic-'+organization_id,kind:academy?'training':'match',day,end_day:day,
+            time:academy?'15:00':'18:00',title:academy?'Προπόνηση Κ12':'Αγώνας πρώτης ομάδας',
+            location:null,is_cancelled:false,groups:[{id:'one',name:academy?'Κ12':'Ανδρών'}]
+          }]}});
+        }
         if(pathname==='/api/admin/football/audiences'){
           const owner=new URL(route.request().url()).searchParams.get('organization_id');
           if(owner==='lefteria_fc_academy'&&schoolGroupDirectory!=='original'){
@@ -1683,6 +1856,20 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.equal(response?.status(),200);
       const actions = page.getByTestId('admin-role-action-list');
       await actions.waitFor({state:'visible',timeout:20000});
+      const calendar=page.getByTestId('admin-dashboard-calendar');
+      await calendar.getByText('Προπόνηση Κ12',{exact:true}).waitFor();
+      await calendar.getByRole('button',{name:'Πρώτη ομάδα',exact:true}).click();
+      assert.equal(await calendar.locator('article').count(),1);
+      assert.equal(await calendar.getByText('Αγώνας πρώτης ομάδας',{exact:true}).count(),1);
+      await calendar.getByRole('button',{name:'Όλα',exact:true}).click();
+      await page.getByTestId('admin-inbox-badge').filter({hasText:/^1$/}).waitFor();
+      await page.getByTestId('admin-inbox-bell').click();
+      await page.getByTestId('admin-inbox-popup').waitFor();
+      await page.keyboard.press('Escape');
+      await page.getByTestId('admin-health-trigger').click();
+      await page.getByTestId('admin-health-center').getByText('Οι έλεγχοι ολοκληρώθηκαν επιτυχώς.').waitFor();
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>window.scrollTo(0,0));
       const clubMetrics = page.getByRole('region',{name:'Στατιστικά συλλόγου',exact:true});
       await clubMetrics.locator('.admin-club-metrics-grid[aria-busy="false"]').waitFor({state:'visible'});
       const metricValues = clubMetrics.locator('.admin-club-metrics-grid strong');
@@ -1751,6 +1938,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.equal(await page.getByTestId('admin-news-link').isVisible(),false,
         'Collapsed Marketing category must hide its child links');
       await marketingCategory.click();
+      await page.getByTestId('admin-news-link').waitFor({state:'visible'});
+      const filter = page.getByRole('searchbox',{name:'Αναζήτηση στο μενού'});
+      await filter.fill('νεα');
+      await page.getByTestId('admin-news-link').waitFor({state:'visible'});
+      await page.getByTestId('admin-settings-link').waitFor({state:'hidden'});
+      await filter.press('Escape');
+      assert.equal(await filter.inputValue(),'');
+      assert.ok(await sidebar.isVisible(), 'Clearing a menu search keeps the sidebar open');
       await page.getByTestId('admin-news-link').waitFor({state:'visible'});
       assert.equal(await page.getByTestId('admin-hub-link').isVisible(),false,
         'Unselected sections should remain collapsed by default');
@@ -1868,6 +2063,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         });
         assert.ok(Math.abs(metrics.left)<=2&&Math.abs(metrics.right)<=2,viewport.name+' '+route+' mismatched inner workspace gutters: '+JSON.stringify(metrics));
         assert.ok(metrics.headingFont.includes('Fira Sans'),route+' heading typography');
+        await checkAdminTitle(workspace.locator('h1'));
         assert.ok(metrics.bodyFont.includes('Fira Sans')&&!metrics.bodyFont.includes('Fira Sans Extra Condensed'),route+' body typography');
         assert.ok(metrics.documentWidth<=metrics.viewportWidth+2,viewport.name+' '+route+' document overflow');
         const image='admin-'+testid+'-'+viewport.name+'.png';
@@ -1876,7 +2072,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       }
       if(viewport.name==='phone'||viewport.name==='desktop'){
         await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});
-        await page.getByText('Δεν βρέθηκαν ασκήσεις.',{exact:true}).waitFor({state:'visible',timeout:20000});
+        await page.getByTestId('central-academy-drills').getByRole('status')
+          .getByRole('heading',{name:'Δεν υπάρχουν εγκεκριμένες ασκήσεις.',exact:true}).waitFor({state:'visible',timeout:20000});
         await page.getByTestId('admin-new-drill').click();
         await page.getByLabel('Τίτλος',{exact:true}).fill('Synthetic passing diagram');
         await page.getByLabel('Στόχος',{exact:true}).fill('Pass and move');
@@ -1946,12 +2143,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           // editorial work before switching the organization.
           let accepted=false;
           page.once('dialog',async dialog=>{
-            accepted=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
+            accepted=dialog.type()==='confirm'&&dialog.message().includes('Οι μη αποθηκευμένες αλλαγές θα χαθούν');
             if(accepted)await dialog.accept();else await dialog.dismiss();
           });
           await hubOrganization.selectOption('lefteria_fc_academy');
-          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
           assert.ok(accepted,'Organization switch must confirm discarding the unsaved draft.');
+          await page.waitForURL(url=>url.searchParams.get('organization_id')==='lefteria_fc_academy');
+          assert.equal(await hubOrganization.inputValue(),'lefteria_fc_academy');
         }
         await hubNav.locator('a[href="#hub-settings"]').click();
         const school=page.getByTestId('training-school-settings');
@@ -2179,17 +2377,12 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         }
         async function returnToAcademySettings(){
           await page.goto(base+'/admin/hub#hub-settings',{waitUntil:'domcontentloaded'});
-          // A fresh multi-owner Hub defaults to the first granted owner. Use
-          // its real confirmed control; the query string does not select it.
+          // A fresh Hub has no draft to discard. Verify the granted owner in
+          // both the URL and the selector after switching back to the Academy.
           await hubOrganization.waitFor();assert.equal(await hubOrganization.inputValue(),'lefteria_fc');
-          let returnedToAcademy=false;
-          page.once('dialog',async dialog=>{
-            returnedToAcademy=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
-            if(returnedToAcademy)await dialog.accept();else await dialog.dismiss();
-          });
           await hubOrganization.selectOption('lefteria_fc_academy');
-          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
-          assert.ok(returnedToAcademy,'Returning after expiry must confirm the authorized Academy workspace');
+          await page.waitForURL(url=>url.searchParams.get('organization_id')==='lefteria_fc_academy');
+          assert.equal(await hubOrganization.inputValue(),'lefteria_fc_academy');
           await hubNav.locator('a[href="#hub-settings"]').click();await openGroup.waitFor();
         }
         assert.equal(schoolGroupReads,0,'A collapsed group panel requested private rules');
@@ -2455,14 +2648,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         if(request.method()!=='GET'){
           const attribution={role:activeRole,method:request.method(),path:pathname};
           if(request.method()==='POST'&&pathname==='/api/admin/hub/training-reviews'){
-            // The existing Super Admin review panel performs this read on
-            // mount even while its workspace tab is hidden. Attribute its
-            // exact operation without exempting any manager or settings write.
+            // Opening the Super Admin review tab performs a read via POST.
+            // Track its exact operation separately from any settings writes.
             assert.deepEqual(request.postDataJSON(),{operation:'availability'});
             attribution.operation='availability';
           }
           nonGetRequests.push(attribution);
           if(activeRole!=='super_admin')writes++;
+          if(canViewReasons&&attribution.operation==='availability')return route.fulfill({json:{status:'disabled'}});
         }
         if(pathname==='/api/admin/auth/me')return route.fulfill(expired?{status:401,json:{code:'not_authenticated'}}:
           {json:revoked?{...manager,user:{...manager.user,permissions:['news:read']}}:
@@ -2531,6 +2724,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       // Super Admin reasons when a fresh session becomes a manager session.
       activeRole='super_admin';await page.reload({waitUntil:'domcontentloaded'});
       const privateGroup=page.getByTestId('school-group-calendar');
+      await privateGroup.waitFor();
+      assert.deepEqual(nonGetRequests,[],'An unopened review tab must not request availability');
+      const workspaceNav=page.getByTestId('admin-hub-workspace-navigation');
+      const availability=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/hub/training-reviews');
+      await workspaceNav.locator('a[href="#hub-review"]').click();
+      assert.equal((await availability).status(),200);
+      await workspaceNav.locator('a[href="#hub-settings"]').click();
       await privateGroup.getByRole('button',{name:'Ρύθμιση τμήματος',exact:true}).click();
       await privateGroup.getByLabel('Τμήμα ψηφιακών μαθημάτων',{exact:true}).selectOption(schoolGroupIds[0]);
       await privateGroup.getByTestId('school-group-calendar-reason').waitFor();
@@ -2719,17 +2919,16 @@ try {
         };
       });
       if (!typography.italicLoaded) failures.push(route.path + ' ' + viewport.name + ': real Greek italic font did not load');
-      // Lefteria-FC source public skin uses Fira Sans body and condensed Fira
-      // display: keep 16px reading baseline and 38px/58px catalog headings.
-      // A former live-screenshot snapshot used Manrope; the source-repository
-      // CSS is now the explicit migration reference.
+      // Measure native page headings independently of published CMS settings.
+      // The public reading baseline remains 16px.
       const publicFont = await page.evaluate(() => {
         const root = document.querySelector('.public-site');
-        const headline = document.querySelector('[data-testid="academy-groups-hero"] h1, .catalog-heading h1');
+        const headline = root?.matches('[data-global-design="true"]') ? null : root?.querySelector('.public-main h1');
         return root ? {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
-          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null
+          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
+          poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
         } : null;
       });
       if(publicFont) {
@@ -2738,8 +2937,11 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          if(publicFont.headlineSize < 32 || publicFont.headlineSize > 76)
-            failures.push(route.path+' '+viewport.name+': catalog heading outside the display type range '+publicFont.headlineSize+'px');
+          const expected = publicFont.poster
+            ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
+            : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
+          if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
+            failures.push(route.path+' '+viewport.name+': native page heading '+publicFont.headlineSize+'px, expected '+expected+'px');
         }
       }
       // Public footer navigation is contextual: Academy pages cannot inherit
@@ -2772,7 +2974,7 @@ try {
       }));
       // Typography audit: source screenshots exposed oversized display type.
       // Check actual computed CSS, not just tokens, at every viewport including
-      // phone and 4K. Body text and the fixed Academy groups baseline stay intact.
+      // phone and 4K. Preserve the route-specific selector checks.
       const displayType = await page.evaluate(kind => {
         const selectors = {
           home:'.club-hero-copy h1',
@@ -2797,7 +2999,7 @@ try {
           'team-schedule':viewport.width<=767?40:68,
           'app-login':viewport.width<=720?35:57
         };
-        const cap=caps[route.name];
+        const cap=publicFont?.headlineSize!=null ? 40 : caps[route.name];
         if(displayType.px===null || !Number.isFinite(displayType.px) || displayType.px>cap)
           failures.push(route.path+' '+viewport.name+': display typography '+JSON.stringify(displayType)+' exceeds '+cap+'px');
       }
@@ -2857,11 +3059,11 @@ try {
             if(top.right>viewport.width+2||navigation.width<=0||navigation.height<=navigation.width||
                navigation.right>hero.x+2)
               failures.push('home: desktop sidebar must fit beside the page content');
-            if(hero.y<top.bottom-2||Math.abs(image.x-hero.x)>2||Math.abs(image.right-hero.right)>2||
-               Math.abs(image.y-hero.y)>2||Math.abs(image.bottom-hero.bottom)>2||image.height<300||image.right>viewport.width+2)
+            if(top.right>navigation.right+2||Math.abs(hero.y)>2||Math.abs(image.x-hero.x)>2||Math.abs(image.right-hero.right)>2||
+               Math.abs(image.y-hero.y)>2||image.height<300||image.right>viewport.width+2)
               failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
-            if(fixture.x<copy.right-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
-              failures.push('home: the next match must sit beside the headline inside the hero '+JSON.stringify({fixture,hero,copy,image}));
+            if(fixture.x<image.x-2||fixture.right>image.right+2||fixture.y<image.bottom-2||fixture.bottom>hero.bottom+2||fixture.width<hero.width*.7)
+              failures.push('home: next match strip must span the page below the photograph '+JSON.stringify({fixture,hero,copy,image}));
           if(tiles.y<hero.bottom-2||supporter.y<tiles.bottom-2||news.y<supporter.bottom-2)
             failures.push('home: destination cards, supporter artwork and news must follow the hero in sequence');
           if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||supporter.height<120)
@@ -2942,7 +3144,8 @@ try {
         const aboutHeadings=sectionDesign.sections
           .filter(item=>item.selector==='.section-heading' && item.heading)
           .map(item=>parseFloat(item.heading.fontSize));
-        if(aboutHeadings.length!==2 || aboutHeadings.some(size=>size<20||size>34))
+        const sectionSize=Math.min(19,Math.max(17,15.5 + .003 * viewport.width));
+        if(aboutHeadings.length!==2 || aboutHeadings.some(size=>!Number.isFinite(size) || Math.abs(size-sectionSize)>.1))
           failures.push('About '+viewport.name+': section headings differ from the shared Academy hierarchy: '+JSON.stringify(aboutHeadings));
       }
       const screenshot = `${route.name}-${viewport.name}.png`;

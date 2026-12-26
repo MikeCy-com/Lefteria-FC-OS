@@ -1,18 +1,37 @@
 <script lang="ts">
+  import PublicDetailActions from './PublicDetailActions.svelte';
   import PublicShell from './PublicShell.svelte';
   import PublicSectionHeading from './PublicSectionHeading.svelte';
   import PublicImage from './PublicImage.svelte';
+  import { eventCalendar } from './event-calendar';
+  import PublicSectionLinks from './PublicSectionLinks.svelte';
+  import type { PublicIconName } from './icon-types';
   import Icon from './PublicIcon.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import ArchiveSeasonSummary from './ArchiveSeasonSummary.svelte';
   import { greekDate, safePublicHref } from './content';
-  import { catalogTitles, catalogScopeLabel, catalogListHref, catalogCanonicalDetailLink, partnerTypeLabel, eventTypeLabel } from './PublicCatalog';
+  import { catalogTitles, catalogScopeLabel, catalogListHref, catalogCanonicalDetailLink, partnerTypeLabel, eventTypeLabel, eventDateTime, eventPrice } from './PublicCatalog';
   import type { CatalogDetailData } from '../server/public-catalog';
   import { publicCanonicalHref, publicSocialImage } from './public-urls';
   let { data }: { data: CatalogDetailData } = $props();
   const safe = (value: string | null) => value ? safePublicHref(value) : null;
-  const dateTime = (value: string) => new Intl.DateTimeFormat('el-GR', { timeZone: 'Asia/Nicosia', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
-  const price = (value: number | string) => new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR' }).format(Number(value));
+  const calendar = $derived(eventCalendar(data.event, data.site));
+  const links = $derived.by(() => {
+    const links: { href: string; label: string; icon: PublicIconName }[] = [];
+    if (data.partner?.benefits.length) links.push({ href: '#benefits', label: 'Η συνεργασία', icon: 'star' });
+    if (data.partner?.staff_members.length) links.push({ href: '#people', label: 'Οι άνθρωποι', icon: 'users' });
+    data.sponsor?.content_blocks.forEach((block, i) => {
+      if (block.title?.trim()) links.push({ href: '#sponsor-' + i, label: block.title, icon: 'file' });
+    });
+    data.archives.forEach((archive, i) => {
+      const prefix = data.archives.length > 1 ? catalogScopeLabel(archive.organization_id) + ' · ' : '';
+      if (archive.fixtures.length || archive.player_stats.length || archive.top_scorer_name)
+        links.push({ href: '#season-' + i, label: prefix + 'Ανασκόπηση', icon: 'calendar' });
+      if (archive.standings.length) links.push({ href: '#standings-' + i, label: prefix + 'Βαθμολογία', icon: 'trophy' });
+      if (archive.player_stats.length) links.push({ href: '#players-' + i, label: prefix + 'Παίκτες', icon: 'users' });
+    });
+    return links;
+  });
   const back = $derived(data.backHref ?? catalogListHref(data.kind, data.scope));
   const canonicalPath = $derived(data.event
     ? catalogCanonicalDetailLink('events',data.event,data.event.title)
@@ -57,34 +76,91 @@
       </header>
       {#if image}<div class="catalog-detail-image" class:partner-cover={!!data.partner?.hero_image_url}><PublicImage src={image} alt="" eager /></div>{/if}
     </div>
-    {#if data.event}{@const event = data.event}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow" data-section-eyebrow>{eventTypeLabel(event.event_type)} · {catalogScopeLabel(event.organization_id)}</p><h2 data-section-title>Η ΕΚΔΗΛΩΣΗ</h2>{#if event.description}<MarkdownContent content={event.description} />{/if}</section><aside class="catalog-facts"><p data-section-eyebrow>{eventTypeLabel(event.event_type)}</p><h2 data-section-title>ΜΕ ΜΙΑ ΜΑΤΙΑ</h2><dl><dt>Έναρξη</dt><dd><time datetime={event.start_at}>{dateTime(event.start_at)}</time></dd>{#if event.end_at}<dt>Λήξη</dt><dd><time datetime={event.end_at}>{dateTime(event.end_at)}</time></dd>{/if}<dt>Ζώνη ώρας</dt><dd>Κύπρος · Asia/Nicosia</dd>{#if event.location}<dt>Τοποθεσία</dt><dd>{event.location}</dd>{/if}{#if event.price_eur !== null}<dt>Τιμή</dt><dd>{Number(event.price_eur) === 0 ? 'Δωρεάν' : price(event.price_eur)}</dd>{/if}{#if event.capacity !== null}<dt>Χωρητικότητα</dt><dd>{event.capacity}</dd>{/if}<dt>Κατάσταση</dt><dd>{event.status === 'cancelled' ? 'Ακυρώθηκε' : event.status === 'completed' ? 'Ολοκληρώθηκε' : 'Δημοσιευμένη'}</dd></dl>{#if event.status === 'live'}
-    {#if safe(event.registration_url)}
-      {@render link(event.registration_url, 'ΠΛΗΡΟΦΟΡΙΕΣ & ΕΓΓΡΑΦΗ')}
-    {:else}
-      <p class="event-registration-status" data-testid="event-no-rsvp-backend">Δεν έχει ενεργοποιηθεί η ηλεκτρονική δήλωση συμμετοχής για αυτή την εκδήλωση. Για πληροφορίες, επικοινώνησε με τον σύλλογο.</p>
-      <a class="public-button public-button-outline" href={event.organization_id === 'lefteria_fc_academy' ? '/contact?organization_id=lefteria_fc_academy' : '/contact?organization_id=lefteria_fc'} data-testid="event-contact-inquiry">ΕΠΙΚΟΙΝΩΝΙΑ ΓΙΑ ΤΗΝ ΕΚΔΗΛΩΣΗ ↗</a>
+    {#if links.length > 1}
+      <PublicSectionLinks label="Ενότητες σελίδας" {links}/>
     {/if}
-  {/if}</aside></div>{/if}
+    {#if data.event}
+      {@const event = data.event}
+      <div class="catalog-detail-columns">
+        {#if event.description}
+          <section class="catalog-prose">
+            <p class="public-eyebrow" data-section-eyebrow>{catalogScopeLabel(event.organization_id)}</p>
+            <h2 data-section-title>Η ΕΚΔΗΛΩΣΗ</h2>
+            <MarkdownContent content={event.description} />
+          </section>
+        {/if}
+        <aside class="catalog-facts">
+          <p data-section-eyebrow>{eventTypeLabel(event.event_type)}</p>
+          <h2 data-section-title>ΜΕ ΜΙΑ ΜΑΤΙΑ</h2>
+          <dl>
+            <dt>Έναρξη</dt><dd><time datetime={event.start_at}>{eventDateTime(event.start_at)}</time></dd>
+            {#if event.end_at}<dt>Λήξη</dt><dd><time datetime={event.end_at}>{eventDateTime(event.end_at)}</time></dd>{/if}
+            <dt>Ζώνη ώρας</dt><dd>Κύπρος · Asia/Nicosia</dd>
+            {#if event.location}<dt>Τοποθεσία</dt><dd>{event.location}</dd>{/if}
+            {#if event.price_eur != null}<dt>Τιμή</dt><dd>{eventPrice(event.price_eur)}</dd>{/if}
+            {#if event.capacity != null}<dt>Χωρητικότητα</dt><dd>{event.capacity}</dd>{/if}
+            <dt>Κατάσταση</dt><dd>{event.status === 'cancelled' ? 'Ακυρώθηκε' : event.status === 'completed' ? 'Ολοκληρώθηκε' : 'Δημοσιευμένη'}</dd>
+          </dl>
+          {#if event.status === 'live'}
+            {#if safe(event.registration_url)}
+              {@render link(event.registration_url, 'ΠΛΗΡΟΦΟΡΙΕΣ & ΕΓΓΡΑΦΗ')}
+            {:else}
+              <p class="event-registration-status" data-testid="event-no-rsvp-backend">Δεν έχει ενεργοποιηθεί η ηλεκτρονική δήλωση συμμετοχής για αυτή την εκδήλωση. Για πληροφορίες, επικοινώνησε με τον σύλλογο.</p>
+              <a class="public-button public-button-outline" href={event.organization_id === 'lefteria_fc_academy' ? '/contact?organization_id=lefteria_fc_academy' : '/contact?organization_id=lefteria_fc'} data-testid="event-contact-inquiry">ΕΠΙΚΟΙΝΩΝΙΑ ΓΙΑ ΤΗΝ ΕΚΔΗΛΩΣΗ ↗</a>
+            {/if}
+            {#if calendar}
+              <a class="save-event" download="lefteria-event.ics" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar)} data-testid="save-event">
+                <Icon name="download" size={18}/>Προσθήκη στο ημερολόγιο
+              </a>
+            {/if}
+          {/if}
+        </aside>
+      </div>
+    {/if}
     {#if data.partner}{@const partner = data.partner}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{partnerTypeLabel(partner.partner_type)} · {catalogScopeLabel(partner.organization_id)}</p>{#if partner.bio}<MarkdownContent content={partner.bio} />{/if}{#if partner.bio_bullets.length}<ul>{#each partner.bio_bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}</section><aside class="catalog-facts">{#if partner.headshot_url}<PublicImage src={partner.headshot_url} alt={partner.executive_name || partner.name} />{/if}{#if partner.executive_name}<p data-section-eyebrow>{partner.executive_role || partner.name}</p><h2 data-section-title>{partner.executive_name}</h2>{/if}{@render link(partner.website_url, 'ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ')}<div class="catalog-socials">{#each partner.socials as social}{@render link(social.url, social.platform)}{/each}</div></aside></div>
-      {#if partner.benefits.length}<section class="catalog-block"><p data-section-eyebrow>{partner.name}</p><h2 data-section-title>Η ΣΥΝΕΡΓΑΣΙΑ ΜΑΣ</h2><div class="catalog-feature-grid">{#each partner.benefits as benefit}<article><h3>{benefit.title}</h3>{#if benefit.description}<MarkdownContent content={benefit.description} />{/if}</article>{/each}</div></section>{/if}
-      {#if partner.staff_members.length}<section class="catalog-block"><p data-section-eyebrow>{partner.name}</p><h2 data-section-title>ΟΙ ΑΝΘΡΩΠΟΙ</h2><div class="catalog-feature-grid">{#each partner.staff_members as member}<article>{#if member.photo_url}<PublicImage src={member.photo_url} alt={member.name} />{/if}<h3>{member.name}</h3>{#if member.role}<p class="public-eyebrow">{member.role}</p>{/if}{#if member.bio}<MarkdownContent content={member.bio} />{/if}</article>{/each}</div></section>{/if}
+      {#if partner.benefits.length}<section id="benefits" class="catalog-block"><p data-section-eyebrow>{partner.name}</p><h2 data-section-title>Η ΣΥΝΕΡΓΑΣΙΑ ΜΑΣ</h2><div class="catalog-feature-grid">{#each partner.benefits as benefit}<article><h3>{benefit.title}</h3>{#if benefit.description}<MarkdownContent content={benefit.description} />{/if}</article>{/each}</div></section>{/if}
+      {#if partner.staff_members.length}<section id="people" class="catalog-block"><p data-section-eyebrow>{partner.name}</p><h2 data-section-title>ΟΙ ΑΝΘΡΩΠΟΙ</h2><div class="catalog-feature-grid">{#each partner.staff_members as member}<article>{#if member.photo_url}<PublicImage src={member.photo_url} alt={member.name} />{/if}<h3>{member.name}</h3>{#if member.role}<p class="public-eyebrow">{member.role}</p>{/if}{#if member.bio}<MarkdownContent content={member.bio} />{/if}</article>{/each}</div></section>{/if}
       {#if partner.cta_title || partner.cta_text || safe(partner.cta_button1_url) || safe(partner.cta_button2_url)}<section class="catalog-cta">{#if partner.cta_title}<p data-section-eyebrow>{partner.name}</p><h2 data-section-title>{partner.cta_title}</h2>{/if}{#if partner.cta_text}<MarkdownContent content={partner.cta_text} />{/if}<div>{@render link(partner.cta_button1_url, partner.cta_button1_label)}{@render link(partner.cta_button2_url, partner.cta_button2_label)}</div></section>{/if}
     {/if}
     {#if data.sponsor}{@const sponsor = data.sponsor}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{sponsor.level} · {catalogScopeLabel(sponsor.organization_id)}</p>{#if sponsor.description}<MarkdownContent content={sponsor.description} />{/if}</section><aside class="catalog-facts">{#if sponsor.logo_url}<PublicImage src={sponsor.logo_url} alt={sponsor.name} />{/if}{@render link(sponsor.website, 'ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ')}<div class="catalog-socials">{@render link(sponsor.facebook, 'Facebook')}{@render link(sponsor.instagram, 'Instagram')}{@render link(sponsor.twitter, 'X / Twitter')}{@render link(sponsor.youtube, 'YouTube')}{@render link(sponsor.linkedin, 'LinkedIn')}</div></aside></div>
-      {#each sponsor.content_blocks as block}<section class="catalog-block">{#if block.title}<h2 data-section-title>{block.title}</h2>{/if}{#if block.content}<MarkdownContent content={block.content} />{/if}{#if block.image_url}<PublicImage src={block.image_url} alt={block.title || ''} />{/if}{#if block.images.length}<div class="catalog-image-grid">{#each block.images as imageUrl}<PublicImage src={imageUrl} alt="" />{/each}</div>{/if}{#if block.items.length}<dl class="catalog-highlights">{#each block.items as item}<div>{#if item.label}<dt>{item.label}</dt>{/if}{#if item.value}<dd>{item.value}</dd>{/if}</div>{/each}</dl>{/if}{@render link(block.link_url, block.link_text)}</section>{/each}
+      {#each sponsor.content_blocks as block, i}<section id={'sponsor-' + i} class="catalog-block">{#if block.title}<h2 data-section-title>{block.title}</h2>{/if}{#if block.content}<MarkdownContent content={block.content} />{/if}{#if block.image_url}<PublicImage src={block.image_url} alt={block.title || ''} />{/if}{#if block.images.length}<div class="catalog-image-grid">{#each block.images as imageUrl}<PublicImage src={imageUrl} alt="" />{/each}</div>{/if}{#if block.items.length}<dl class="catalog-highlights">{#each block.items as item}<div>{#if item.label}<dt>{item.label}</dt>{/if}{#if item.value}<dd>{item.value}</dd>{/if}</div>{/each}</dl>{/if}{@render link(block.link_url, block.link_text)}</section>{/each}
     {/if}
-    {#each data.archives as archive (`${archive.organization_id}:${archive.id}`)}<section class="catalog-archive"><div class="catalog-results-heading"><PublicSectionHeading eyebrow={archive.season_name} title={catalogScopeLabel(archive.organization_id)} />{#if archive.archived_at}<p>Αρχειοθετήθηκε {greekDate(archive.archived_at)}</p>{/if}</div>
+    {#each data.archives as archive, i (`${archive.organization_id}:${archive.id}`)}<section id={'season-' + i} class="catalog-archive"><div class="catalog-results-heading"><PublicSectionHeading eyebrow={archive.season_name} title={catalogScopeLabel(archive.organization_id)} />{#if archive.archived_at}<p>Αρχειοθετήθηκε {greekDate(archive.archived_at)}</p>{/if}</div>
       {#if archive.fixtures.length || archive.player_stats.length || archive.top_scorer_name}
         <ArchiveSeasonSummary {archive} clubName={data.branding?.organization_id===archive.organization_id ? data.branding.name : null}/>
       {/if}
-      {#if archive.standings.length}<section class="catalog-block"><p data-section-eyebrow>{archive.season_name} · {catalogScopeLabel(archive.organization_id)}</p><h2 data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Βαθμολογία σεζόν"><table><thead><tr><th scope="col">Ομάδα</th><th scope="col">Αγ.</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">Γκολ</th><th scope="col">Βαθμοί</th></tr></thead><tbody>{#each archive.standings as standing}<tr><th scope="row">{standing.team_name}<small>{standing.competition}</small></th><td>{standing.played}</td><td>{standing.won}</td><td>{standing.drawn}</td><td>{standing.lost}</td><td>{standing.goals_for} : {standing.goals_against}</td><td>{standing.points}</td></tr>{/each}</tbody></table></div></section>{/if}
-      {#if archive.player_stats.length}<section class="catalog-block"><p data-section-eyebrow>{archive.season_name} · {catalogScopeLabel(archive.organization_id)}</p><h2 data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Στατιστικά παικτών σεζόν"><table><thead><tr><th scope="col">Παίκτης</th><th scope="col">Συμμετοχές</th><th scope="col">Γκολ</th><th scope="col">Ασίστ</th><th scope="col">Λεπτά</th></tr></thead><tbody>{#each archive.player_stats as player}<tr><th scope="row">{player.name}</th><td>{player.statistics.appearances ?? '—'}</td><td>{player.statistics.goals ?? '—'}</td><td>{player.statistics.assists ?? '—'}</td><td>{player.statistics.minutes_played ?? '—'}</td></tr>{/each}</tbody></table></div></section>{/if}
+      {#if archive.standings.length}<section id={'standings-' + i} class="catalog-block"><p data-section-eyebrow>{archive.season_name} · {catalogScopeLabel(archive.organization_id)}</p><h2 data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Βαθμολογία σεζόν"><table><thead><tr><th scope="col">Ομάδα</th><th scope="col">Αγ.</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">Γκολ</th><th scope="col">Βαθμοί</th></tr></thead><tbody>{#each archive.standings as standing}<tr><th scope="row">{standing.team_name}<small>{standing.competition}</small></th><td>{standing.played}</td><td>{standing.won}</td><td>{standing.drawn}</td><td>{standing.lost}</td><td>{standing.goals_for} : {standing.goals_against}</td><td>{standing.points}</td></tr>{/each}</tbody></table></div></section>{/if}
+      {#if archive.player_stats.length}<section id={'players-' + i} class="catalog-block"><p data-section-eyebrow>{archive.season_name} · {catalogScopeLabel(archive.organization_id)}</p><h2 data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Στατιστικά παικτών σεζόν"><table><thead><tr><th scope="col">Παίκτης</th><th scope="col">Συμμετοχές</th><th scope="col">Γκολ</th><th scope="col">Ασίστ</th><th scope="col">Λεπτά</th></tr></thead><tbody>{#each archive.player_stats as player}<tr><th scope="row">{player.name}</th><td>{player.statistics.appearances ?? '—'}</td><td>{player.statistics.goals ?? '—'}</td><td>{player.statistics.assists ?? '—'}</td><td>{player.statistics.minutes_played ?? '—'}</td></tr>{/each}</tbody></table></div></section>{/if}
       {#if !archive.fixtures.length && !archive.standings.length && !archive.player_stats.length}<p class="catalog-empty">Δεν έχουν δημοσιευτεί αναλυτικά στοιχεία για αυτή τη σεζόν.</p>{/if}
     </section>{/each}
+    <PublicDetailActions {back} label={catalogTitles[data.kind]} canonical={canonicalPath} />
   </article>
 </PublicShell>
 
 <style>
+  .club-directory-profile section[id] {scroll-margin-top:clamp(90px,14vh,155px)}
+  .club-directory-profile :global(.section-links) {margin-block:0 24px}
+  .club-directory-profile .catalog-facts:only-child {grid-column:1/-1}
+  .club-directory-profile[data-kind="events"] .catalog-facts {padding:clamp(16px,2vw,28px)}
+  .catalog-facts dl {display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);margin:18px 0;align-items:baseline}
+  .catalog-facts :is(dt,dd) {margin:0;padding:9px 0;border-top:1px solid var(--lf-color-border);align-self:stretch}
+  .catalog-facts dt {padding-right:10px;font:600 14px/1.45 var(--club-display);text-transform:none;letter-spacing:normal}
+  .catalog-facts dd {line-height:1.45;font-variant-numeric:tabular-nums}
+  .catalog-facts :global(a.public-button) {display:flex;justify-content:center;text-align:center;width:100%;min-height:44px}
+  .catalog-table-scroll :is(th,td) {font-variant-numeric:tabular-nums}
+  .catalog-table-scroll small {color:var(--lf-color-muted);font-size:13px}
+  @media(max-width:760px) {
+    .catalog-archive .catalog-table-scroll table {min-width:100%}
+    .catalog-archive .catalog-table-scroll :is(th,td) {padding:12px 10px}
+    .catalog-table-scroll th:first-child {
+      position:sticky;left:0;min-width:34vw;max-width:38vw;white-space:normal;
+      overflow-wrap:anywhere;background:var(--lf-color-surface);box-shadow:1px 0 var(--lf-color-border);
+    }
+    .catalog-table-scroll tbody th:first-child {background:var(--lf-color-bg)}
+  }
+  .save-event {display:flex;align-items:center;justify-content:center;text-align:center;gap:8px;min-height:48px;margin-top:12px;padding:10px 14px;background:var(--lf-color-accent);color:var(--lf-color-on-accent);font-weight:700;text-decoration:none}
+  .save-event:is(:hover,:focus-visible) {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+
   .directory-masthead {
     display:grid;border-block-start:3px solid var(--lf-color-accent);
     border-block-end:1px solid var(--lf-color-border);margin-block-end:clamp(20px,4vw,48px);
@@ -115,7 +191,7 @@
   .club-directory-profile .catalog-detail-columns {
     gap:var(--lf-layout-section-gap,32px);
   }
-  .club-directory-profile :is(.catalog-facts,.catalog-feature-grid article,.catalog-archive-highlight) {
+  .club-directory-profile :is(.catalog-facts,.catalog-feature-grid article) {
     border:0;border-block-start:1px solid var(--lf-color-border);
     border-radius:var(--lf-layout-card-radius,0);background:var(--lf-color-surface);
   }
@@ -125,9 +201,6 @@
   }
   .club-directory-profile[data-kind="sponsors"] .catalog-facts :global(img) {
     object-fit:contain;max-height:150px;width:100%;
-  }
-  .club-directory-profile[data-kind="seasons"] .catalog-archive-fixtures article {
-    border-block-end:1px solid var(--lf-color-border);
   }
   .club-directory-profile :is(.catalog-prose,.catalog-facts,.catalog-archive) {
     min-width:0;

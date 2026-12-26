@@ -8,6 +8,7 @@
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { territorySlug } from '../../../lib/admin/territory-slug.ts';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
   import {academyArchiveRequested,canOpenAcademyArchive} from '../../../lib/admin/crm-archive-navigation.ts';
@@ -203,6 +204,10 @@
   const player360Focused=$derived(Boolean(playerRosterMounted && player360Focus?.playerId &&
     player360Focus.owner===organization && player360Focus.actorId===$auth.session?.user.id &&
     (requestedPlayerId===null || player360Focus.playerId===requestedPlayerId)));
+  // Academy groups and player CRM have their own navigation and URLs. The
+  // combined directory still needs its local switch to preserve roster state.
+  const showDirectorySwitch=$derived(canCreate&&!focusedGroup&&!player360Focused&&
+    (organization==='lefteria_fc'||(routeOwner===null&&assignments.length>1)));
   function receivePlayer360Focus(focus:Player360Focus){
     if(focus.owner!==organization || focus.actorId!==$auth.session?.user.id)return;
     if(focus.playerId===null){
@@ -666,9 +671,9 @@
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !player360Focused && (!focusedGroup||directoryView==='players'||archiveRequested)}
         <header class="admin-directory-header admin-page-heading">
-          <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
+          <h1 class:admin-repeat-title={archiveRequested?archiveAllowed:directoryView==='groups'&&organization==='lefteria_fc_academy'}>{archiveRequested?'Αρχείο αθλητών':directoryView==='players'?'Παίκτες & προφίλ':organization==='lefteria_fc_academy'?'Τμήματα Ακαδημίας':'Ομάδες & τμήματα'}</h1>
           {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
-            <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
+            <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>{organization==='lefteria_fc_academy'?'+ Νέο τμήμα':'+ Νέα ομάδα / τμήμα'}</button>
           {/if}
         </header>
         {#if (directoryView==='players'||archiveRequested) && organization}<AdminCrmWorkspaceNav user={signedInUser} active={archiveRequested?'archive':organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
@@ -676,7 +681,6 @@
         {#if assignments.length>1&&!organization}
           <section class="admin-panel" aria-labelledby="combined-football-heading" data-testid="admin-combined-football">
             <h2 id="combined-football-heading">Πρώτη ομάδα & Ακαδημία</h2>
-            <p class="admin-muted">Όλες οι εξουσιοδοτημένες ομάδες σε μία οθόνη. Επιλέξτε τμήμα για τη διαχείρισή του.</p>
             <div class="admin-combined-grid">
               {#each combinedDirectories as item (item.owner)}
                 <section class="admin-combined-owner" aria-label={item.name}>
@@ -736,17 +740,20 @@
           </section>
         {:else}
           {#if !focusedGroup&&directoryView==='groups'}
-          <div class="admin-audiences-stats admin-directory-metrics" aria-label="Σύνοψη εξουσιοδοτημένων ομάδων">
-            <div><span>Τμήματα</span><strong>{directory.groups.length}</strong></div>
-            <div><span>Παίκτες</span><strong>{directory.groups.reduce((n,g) => n+g.active_players,0)}</strong></div>
+          <div class="admin-audiences-stats admin-directory-metrics admin-stat-grid" role="group" aria-label="Σύνοψη εξουσιοδοτημένων ομάδων">
+            <AdminStatTile icon="academy" label="Τμήματα" value={directory.groups.length}/>
+            <AdminStatTile icon="users" label="Παίκτες" value={directory.groups.reduce((n,g) => n+g.active_players,0)}
+              hint="Κάθε παίκτης μετρά μία φορά ανά τμήμα."/>
             {#if $auth.session?.user.role==='super_admin'}
-              <div data-testid="admin-audiences-unassigned"><span>Χωρίς τμήμα (οργανισμός)</span><strong>{directory.unassigned_players}</strong></div>
+              <AdminStatTile icon="user" label="Χωρίς τμήμα (οργανισμός)" value={directory.unassigned_players}
+                testId="admin-audiences-unassigned"/>
             {:else}
-              <div data-testid="admin-audiences-scoped"><span>Πεδίο πρόσβασης</span><strong class="admin-audiences-scope-text">Μόνο ανατεθειμένα τμήματα</strong></div>
+              <AdminStatTile icon="info" label="Πεδίο πρόσβασης" value="Μόνο ανατεθειμένα τμήματα"
+                testId="admin-audiences-scoped"/>
             {/if}
           </div>
           {/if}
-          {#if canCreate&&!focusedGroup&&!player360Focused}
+          {#if showDirectorySwitch}
             <div class="admin-directory-switch admin-workspace-tabs" role="group" aria-label="Ενότητες διαχείρισης">
               <button type="button" aria-pressed={directoryView==='groups'}
                 data-testid="admin-directory-teams"
@@ -882,7 +889,7 @@
                           <label>Όνομα τοποθεσίας *
                             <input bind:value={locationName} maxlength="120" disabled={locationSaving || saving}/>
                           </label>
-                          <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                          <details class="admin-task-disclosure"><summary>Προχωρημένες ρυθμίσεις URL</summary>
                             <label>URL slug
                               <input bind:value={locationSlug} maxlength="120" placeholder={territorySlug(locationName)||'pafos-centre'}
                                 disabled={locationSaving || saving}/>
@@ -963,11 +970,10 @@
             </section>
           {/if}
           {#if !focusedGroup}
-          <section class="admin-panel" aria-labelledby="admin-audiences-title">
-            <div class="admin-audiences-heading">
-              <h2 id="admin-audiences-title">{organization === 'lefteria_fc' ? 'Ομάδες πρώτης ομάδας' : 'Τμήματα Ακαδημίας'}</h2>
-
-            </div>
+          <section class="admin-panel" aria-label={organization==='lefteria_fc'?'Ομάδες πρώτης ομάδας':'Τμήματα Ακαδημίας'}>
+            {#if organization==='lefteria_fc'}
+              <div class="admin-audiences-heading"><h2>Ομάδες πρώτης ομάδας</h2></div>
+            {/if}
             {#if directory.groups.length>0}
               <label class="admin-audience-search" for="admin-group-search">
                 Αναζήτηση ομάδας / τμήματος
@@ -979,7 +985,7 @@
                 <div class="admin-group-hierarchy-filters" data-testid="academy-city-location-hierarchy">
                   <label>Πόλη
                     <select value={cityFilter} onchange={event=>{cityFilter=event.currentTarget.value;siteFilter='';}}>
-                      <option value="">Όλες οι εξουσιοδοτημένες πόλεις</option>
+                      <option value="">Όλες</option>
                       {#each placementCities as [id,label] (id)}
                         <option value={id}>{label}</option>
                       {/each}
@@ -987,14 +993,14 @@
                   </label>
                   <label>Τοποθεσία
                     <select value={siteFilter} onchange={event=>siteFilter=event.currentTarget.value}>
-                      <option value="">Όλες οι τοποθεσίες</option>
+                      <option value="">Όλες</option>
                       {#each placementSites as [id,label] (id)}
                         <option value={id}>{label}</option>
                       {/each}
                     </select>
                   </label>
                   <a href="/admin/territories?organization_id=lefteria_fc_academy"
-                    data-testid="academy-shared-city-directory">Πόλεις, εγκαταστάσεις & κοινά γήπεδα/αντίπαλοι</a>
+                    data-testid="academy-shared-city-directory">Πόλεις, εγκαταστάσεις, γήπεδα & αντίπαλοι</a>
                 </div>
               {/if}
             {/if}
@@ -1072,7 +1078,7 @@
                       </div>
                     {/if}
                     <div class="admin-audiences-count">
-                      <strong>{group.active_players}</strong><span>ενεργοί παίκτες</span>
+                      <strong>{group.active_players}</strong><span>{group.active_players===1?'ενεργός παίκτης':'ενεργοί παίκτες'}</span>
                     </div>
                     <RecordActions label={'Ενέργειες ομάδας: '+group.name} context={JSON.stringify([$auth.session?.user.id,organization??directory.organization_id,group.id,$auth.session?.user.role,$auth.session?.user.permissions])}>
                       {#snippet primary()}
@@ -1096,7 +1102,7 @@
                   <header class="admin-focused-group-header">
                     <div>
                       <h1 id="admin-focused-group-heading">{focusedGroup.name}</h1>
-                      <p class="admin-muted">{focusedGroup.active_players} ενεργοί παίκτες{groupPlacements[focusedGroup.id]?' · '+groupPlacements[focusedGroup.id].cityName+' / '+groupPlacements[focusedGroup.id].locationName:''}</p>
+                      <p class="admin-muted">{focusedGroup.active_players} {focusedGroup.active_players===1?'ενεργός παίκτης':'ενεργοί παίκτες'}{groupPlacements[focusedGroup.id]?' · '+groupPlacements[focusedGroup.id].cityName+' / '+groupPlacements[focusedGroup.id].locationName:''}</p>
                     </div>
                     <a class="admin-secondary" href={'/admin/groups?organization_id='+encodeURIComponent(organization??directory.organization_id)}>‹ Όλες οι ομάδες</a>
                   </header>
@@ -1131,8 +1137,6 @@
 <style>
   .admin-directory-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
   .admin-directory-header h1,.admin-focused-group-header h1{margin:0}
-  .admin-directory-metrics{margin:8px 0}
-  .admin-directory-metrics>div{padding:10px 12px}
   .admin-group-name-link{text-decoration:none}
   .admin-focused-group-header>a{text-decoration:none}
   .admin-audiences{width:100%;max-width:none;min-width:0}
@@ -1150,22 +1154,28 @@
     background:var(--admin-surface);color:var(--admin-muted);border-radius:7px;font:700 13px/1.3 'Fira Sans',sans-serif}
   .admin-directory-switch button[aria-pressed='true']{color:var(--admin-accent);background:var(--admin-tint);border-color:var(--admin-accent-border)}
 
-  .admin-audiences h1{font-size:clamp(23px,2.1vw,30px);line-height:1.2}
-  .admin-audience-search{display:grid;gap:7px;max-width:440px;margin:17px 0 8px;
+  .admin-directory-metrics{margin-block:12px 16px}
+  .admin-audience-search{display:grid;gap:7px;max-width:440px;margin:0 0 8px;
     font-size:12px;color:var(--admin-muted)}
-  .admin-audience-search input{min-height:42px;border-radius:7px}
+  .admin-audience-search input{min-height:44px;border-radius:7px}
   .admin-audiences-list{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));
     gap:13px;margin:14px 0 4px!important}
   .admin-audiences-list li{display:grid!important;grid-template-columns:1fr auto;gap:14px;
-    align-content:space-between;min-height:174px;padding:17px!important;border:1px solid var(--admin-line)!important;
-    border-radius:11px;background:var(--admin-surface);transition:border-color .15s,background .15s}
+    align-content:space-between;min-height:148px;padding:14px!important;border:1px solid var(--admin-line)!important;
+    border-radius:var(--admin-radius);background:var(--admin-surface);transition:border-color .15s,background .15s}
   .admin-audiences-list li:hover{border-color:var(--admin-accent-border)!important;background:var(--admin-soft)}
   .admin-group-hierarchy-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0 18px}
   .admin-group-hierarchy-filters label{display:grid;gap:5px;min-width:min(100%,215px);
     flex:1;font-size:12px;color:var(--admin-muted,var(--admin-muted))}
-  .admin-group-hierarchy-filters select{min-height:43px;width:100%}
+  .admin-group-hierarchy-filters select{min-height:44px;min-width:0;width:100%}
+  @media(max-width:640px){
+    .admin-group-hierarchy-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin:8px 0}
+    .admin-group-hierarchy-filters label{min-width:0;grid-template-columns:minmax(0,1fr);font-size:.875rem}
+    .admin-group-hierarchy-filters a{grid-column:1/-1}
+    .admin-group-hierarchy-filters:has(option:checked:not([value=""])) {grid-template-columns:minmax(0,1fr)}
+  }
   .admin-group-hierarchy-filters a{font-size:12px;color:var(--admin-accent,var(--admin-accent));
-    min-height:43px;display:flex;align-items:center;text-decoration:underline}
+    min-height:44px;display:flex;align-items:center;text-decoration:underline}
   .admin-audiences-list li.admin-group-location-heading{grid-column:1/-1;display:flex!important;
     flex-wrap:wrap;align-items:center;min-height:0;border:0!important;
     border-bottom:1px solid var(--admin-accent,var(--admin-accent-border))!important;
@@ -1185,7 +1195,7 @@
   .admin-audiences-list .admin-audiences-count{align-items:center;align-self:end}
   .admin-audiences-list .admin-audiences-count strong{font-size:21px}
   .admin-focused-group-header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
-  .admin-focused-group-header .admin-secondary{min-height:40px}
+  .admin-focused-group-header .admin-secondary{min-height:44px}
   @media(max-width:1020px){.admin-audiences-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:700px){.admin-audiences-list{grid-template-columns:1fr}}
 
@@ -1206,7 +1216,7 @@
     padding:14px;border:1px solid var(--admin-line);border-radius:10px;background:var(--admin-surface)}
   .admin-academy-placement label,.admin-inline-location label{display:grid;gap:6px;font-size:12px;color:var(--admin-muted)}
   .admin-academy-placement select,.admin-inline-location input{width:100%;min-width:0}
-  .admin-add-city-link{align-self:end;min-height:41px;color:var(--admin-accent,var(--admin-accent));
+  .admin-add-city-link{align-self:end;min-height:44px;color:var(--admin-accent,var(--admin-accent));
     font-size:12px;display:inline-flex;align-items:center;text-decoration:underline}
   .admin-location-toggle{grid-column:1/-1;justify-self:start}
   .admin-location-note{grid-column:1/-1;margin:0}
@@ -1216,15 +1226,10 @@
   .admin-inline-location button{justify-self:start}
   @media(max-width:620px){.admin-academy-placement,.admin-inline-location{grid-template-columns:1fr}}
   .admin-group-error{color:var(--admin-error-ink);margin-top:12px}
-  .admin-audiences-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 14px;border:1px solid var(--admin-line);background:var(--admin-surface)}
   .admin-scoped-empty{display:grid;gap:12px;justify-items:start;margin:12px 0 18px}
   .admin-scoped-empty h3,.admin-scoped-empty p{margin:0}
   .admin-scoped-empty a.admin-secondary{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
-  .admin-audiences-stats>div{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
-  .admin-audiences-stats>div+div{border-inline-start:1px solid var(--admin-line)}
-  .admin-audiences-stats span,.admin-audiences-caption,.admin-audiences-count span{font-size:12px;color:var(--admin-muted)}
-  .admin-audiences-stats strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:29px;color:var(--admin-accent)}
-  .admin-audiences-stats .admin-audiences-scope-text{font-family:inherit;font-size:14px;line-height:1.35;color:var(--admin-accent);overflow-wrap:anywhere}
+  .admin-audiences-caption,.admin-audiences-count span{font-size:12px;color:var(--admin-muted)}
   .admin-audiences-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
   .admin-audiences-heading h2{margin:0}
   .admin-audiences-list{margin:12px 0 0;padding:0;list-style:none}
@@ -1240,8 +1245,7 @@
   .admin-audience-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;color:var(--admin-accent);border:1px solid var(--admin-line);border-radius:7px;font-size:14px}
   .admin-audience-actions a:hover{background:color-mix(in srgb, var(--admin-accent) 13%, transparent);border-color:var(--admin-accent-border)}
   .admin-audience-actions a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .admin-group-workspace{margin-top:22px;padding:18px;border:1px solid var(--admin-accent-border);background:linear-gradient(130deg,var(--admin-soft),var(--admin-surface));scroll-margin-top:100px}
-  .admin-group-workspace header h3{font:italic 900 clamp(26px,2.4vw,39px)/1 'Fira Sans Extra Condensed',sans-serif;margin:0 0 9px;color:var(--admin-text)}
+  .admin-group-workspace{margin-top:12px;padding:12px;border:1px solid var(--admin-accent-border);background:linear-gradient(130deg,var(--admin-soft),var(--admin-surface));scroll-margin-top:100px}
   .admin-group-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:19px 0}
   .admin-group-tools>a{display:flex;align-items:center;min-height:48px;padding:12px 15px;
     color:var(--admin-accent);background:var(--admin-soft);border:1px solid var(--admin-accent-border);text-decoration:none;
@@ -1249,13 +1253,18 @@
   .admin-group-tools>a:hover{border-color:var(--admin-accent-border);background:var(--admin-tint)}
   .admin-group-tools>a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   @media(max-width:700px){.admin-group-tools{grid-template-columns:1fr}}
-  .admin-group-create-next{padding:20px;border:1px solid var(--admin-accent-border)}
-  .admin-group-create-next h2{font-size:25px;margin:4px 0 10px}
+  .admin-group-create-next{padding:12px;border:1px solid var(--admin-accent-border)}
+  .admin-group-create-next h2{margin:4px 0 8px}
   .admin-group-create-next p{max-width:75ch;line-height:1.6}
   .admin-group-next-link{display:inline-flex;margin-top:12px;align-items:center;min-height:44px;
     padding:11px 16px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);
     font-weight:800;text-decoration:none}
   .admin-group-next-link:hover{background:var(--admin-tint)}
-  .admin-audiences-note{max-width:80ch;color:var(--admin-muted);font-size:12px;margin-top:18px}
-  @media(max-width:650px){.admin-audiences-stats{grid-template-columns:1fr}.admin-audiences-stats>div{flex-direction:row;align-items:center;justify-content:space-between}.admin-audiences-stats>div+div{border-inline-start:0;border-block-start:1px solid var(--admin-line)}.admin-audiences-list li{align-items:start}.admin-audiences-count{flex-direction:column;align-items:flex-end;gap:2px}}
+  @media(max-width:650px){
+    .admin-audiences-list{gap:8px;margin-block-start:8px!important}
+    .admin-audiences-list li:not(.admin-group-location-heading){min-height:0;gap:6px 10px;padding:10px!important}
+    .admin-audiences-list li .admin-audience-card-title{gap:1px}
+    .admin-audiences-list .admin-audiences-count{align-self:center;gap:6px;flex-wrap:wrap;white-space:normal}
+    .admin-audience-card-title .admin-group-name-link{display:flex;align-items:center;font-size:1.0625rem}
+  }
 </style>

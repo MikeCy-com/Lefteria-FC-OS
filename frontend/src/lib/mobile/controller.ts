@@ -262,6 +262,9 @@ export function createMobileAuthController(options: {
   let cohortSignalRevision=-1,cohortSignalAfter=0;
   let playerOptionsRevision = 0;
   let familyRevision = 0;
+  // Reopening a child profile creates a new family session. Only share the
+  // in-flight signal between sessions, never the consent or its receipt.
+  const sportingDecisions = new Map<string,Promise<void>>();
   let activeFamilyRevision = 0;
   let outgoingRevision = 0;
   let guardianRevision = 0;
@@ -292,6 +295,12 @@ export function createMobileAuthController(options: {
     update({delegatedCalendar:null,delegatedCalendarStatus:'idle',
       delegatedCalendarError:null,delegatedCalendarLoadingMore:false,
       delegatedRespondingKey:null,delegatedRespondError:null,delegatedRespondSuccess:null});
+  }
+
+  function invalidateDelegation() {
+    clearDelegatedCalendar();
+    update({delegationAvailability:null,delegationStatus:'error',
+      delegationError:'Η οικογενειακή πρόσβαση άλλαξε. Έλεγξε ξανά τη σύνδεση.'});
   }
 
   function clearRecipientInvitations() {
@@ -1098,8 +1107,7 @@ export function createMobileAuthController(options: {
     }
   }
 
-  // Only the already-accepted, dynamically revalidated grant can populate
-  // this separate READ-ONLY member calendar. It is not a player role.
+  // The fan can read and respond only for the athlete in the current grant.
   async function loadDelegatedCalendar(month: string, append = false) {
     const identity=state.user;
     const grant=state.delegationAvailability;
@@ -1120,27 +1128,41 @@ export function createMobileAuthController(options: {
       state.user.current_role_available && state.delegationAvailability===grant &&
       state.delegationStatus==='ready';
     update(append?{delegatedCalendarLoadingMore:true,delegatedCalendarError:null}:
-      {delegatedCalendar:null,delegatedCalendarStatus:'loading',delegatedCalendarError:null});
+      {delegatedCalendar:null,delegatedCalendarStatus:'loading',delegatedCalendarError:null,
+        ...(previous?.month===month?{}:{delegatedRespondError:null,delegatedRespondSuccess:null})});
+    let receivedPage=false;
     try {
       const data=responseData(await api.GET('/api/mobile/family/calendar',{
         headers:authorization(),params:{query:{month,offset:String(offset)}}
       }));
       if (!isCurrent()) return false;
+      receivedPage=true;
       const child=data?.players?.[0];
-      if (!data || data.role!=='fan' || data.month!==month ||
+      // An active grant can be replaced while paging or reloading after an RSVP.
+      // Never associate the previous events with a different athlete or club.
+      if (!data || data.identity_id!==identity.id || data.role!=='fan' || data.month!==month ||
+          (previous && (previous.selected_player_id!==data.selected_player_id ||
+            previous.organization_id!==data.organization_id)) ||
+          typeof data.time_zone!=='string' || !data.time_zone.trim() ||
           !Array.isArray(data.players) || data.players.length!==1 ||
-          !child || !child.id || !data.organization_id ||
+          !child || typeof child.id!=='string' || !child.id.trim() || typeof child.name!=='string' ||
+          (data.organization_id!=='lefteria_fc' && data.organization_id!=='lefteria_fc_academy') ||
           child.organization_id!==data.organization_id ||
           data.selected_player_id!==child.id || !Array.isArray(data.items) ||
           data.items.length>200 ||
           (data.next_offset!==null && (typeof data.next_offset!=='number' ||
             !Number.isSafeInteger(data.next_offset) || data.next_offset<=offset || data.next_offset>100000)) ||
-          !data.items.every(item=>item && isCalendarKind(item.kind) &&
+          !data.items.every(item=>item && typeof item.id==='string' && !!item.id.trim() &&
+            isCalendarKind(item.kind) && typeof item.is_cancelled==='boolean' &&
+            [item.start_time,item.location,item.location_url,item.member_summary,item.preparation]
+              .every(value=>value==null||typeof value==='string') &&
             isCalendarDate(item.date) && isCalendarDate(item.end_date) &&
-            item.end_date>=item.date && typeof item.title==='string' &&
+            item.end_date>=item.date && item.date<=month+'-31' && item.end_date>=month+'-01' &&
+            typeof item.title==='string' &&
             item.title.length>0 && item.title.length<=2048 &&
             item.organization_id===data.organization_id && Array.isArray(item.responses) &&
-            item.responses.every(response=>response.player_id===child.id)))
+            item.responses.length<=1 && item.responses.every(response=>response &&
+              response.player_id===child.id && isAvailabilityStatus(response.status))))
         throw new Error('Invalid delegated calendar response');
       const prior=append ? previous!.items : [];
       const keys=new Set(prior.map(calendarItemKey));
@@ -1153,9 +1175,11 @@ export function createMobileAuthController(options: {
       if (!isCurrent()) return false;
       if(error instanceof ApiFailure && error.status===401) endSession(error.message);
       else if(error instanceof ApiFailure && error.status===403){
+        invalidateDelegation();
+      } else if(receivedPage){
         clearDelegatedCalendar();
-        update({delegationAvailability:null,delegationStatus:'error',
-          delegationError:'Η οικογενειακή πρόσβαση άλλαξε. Έλεγξε ξανά τη σύνδεση.'});
+        update({delegatedCalendarStatus:'error',
+          delegatedCalendarError:'Το πρόγραμμα δεν επαληθεύτηκε. Έλεγξε ξανά την οικογενειακή σύνδεση.'});
       } else update({delegatedCalendar:append?previous:null,
         delegatedCalendarStatus:append?'ready':'error',delegatedCalendarLoadingMore:false,
         delegatedCalendarError:message(error)});
@@ -1169,7 +1193,7 @@ export function createMobileAuthController(options: {
     const grant=state.delegationAvailability;
     const key=calendarItemKey(item);
     const original=calendar?.items.find(candidate=>calendarItemKey(candidate)===key);
-    if(state.busy || state.delegatedRespondingKey || !isAvailabilityStatus(status) ||
+    if(state.busy || state.delegatedCalendarLoadingMore || state.delegatedRespondingKey || !isAvailabilityStatus(status) ||
         state.status!=='authenticated' || !identity?.current_role_available ||
         identity.role!=='fan' || !token || state.delegationStatus!=='ready' ||
         !grant?.has_active_delegation || state.delegatedCalendarStatus!=='ready' ||
@@ -1191,8 +1215,10 @@ export function createMobileAuthController(options: {
       if(!isCurrent())return false;
       if(!result || result.player_id!==calendar.selected_player_id ||
           result.event_id!==original.id || result.event_type!==original.kind ||
-          result.status!==status)
-        throw new Error('Invalid delegated RSVP confirmation');
+          result.status!==status) {
+        invalidateDelegation();
+        return false;
+      }
       update({delegatedRespondingKey:null,delegatedRespondError:null,
         delegatedRespondSuccess:'Η δήλωση συμμετοχής αποθηκεύτηκε.'});
       // Never infer the server's child data or replay previous attendance;
@@ -1202,9 +1228,7 @@ export function createMobileAuthController(options: {
       if(!isCurrent())return false;
       if(error instanceof ApiFailure && error.status===401)endSession(error.message);
       else if(error instanceof ApiFailure && error.status===403){
-        clearDelegatedCalendar();
-        update({delegationAvailability:null,delegationStatus:'error',
-          delegationError:'Η οικογενειακή πρόσβαση άλλαξε. Έλεγξε ξανά τη σύνδεση.'});
+        invalidateDelegation();
       }else update({delegatedRespondingKey:null,delegatedRespondError:message(error),
         delegatedRespondSuccess:null});
       return false;
@@ -1222,7 +1246,8 @@ export function createMobileAuthController(options: {
       state.status === 'authenticated' && state.user?.id === identity.id &&
       state.user?.phone === identity.phone && state.user?.role === 'fan' &&
       state.user.current_role_available;
-    update({ recipientInvitations: null, recipientStatus: 'loading', recipientError: null });
+    update({ recipientInvitations: null, recipientStatus: 'loading', recipientError: null,
+      recipientAcceptSuccess:null,recipientAcceptError:null,recipientDeclineError:null });
     try {
       const data = responseData(await api.GET('/api/mobile/family/invitations',
         { headers: authorization() }));
@@ -1279,7 +1304,7 @@ export function createMobileAuthController(options: {
       state.status === 'authenticated' && state.user?.id === identity.id &&
       state.user?.phone === identity.phone && state.user?.role === 'fan' &&
       state.user.current_role_available;
-    update({recipientAcceptingId: invitationId, recipientAcceptError: null,
+    update({recipientAcceptingId: invitationId, recipientAcceptError: null, recipientDeclineError:null,
       recipientAcceptSuccess: null});
     try {
       const result = responseData(await api.POST(
@@ -1323,7 +1348,8 @@ export function createMobileAuthController(options: {
       state.status === 'authenticated' && state.user?.id === identity.id &&
       state.user?.phone === identity.phone && state.user?.role === 'fan' &&
       state.user.current_role_available;
-    update({ recipientDecliningId: invitationId, recipientDeclineError: null });
+    update({ recipientDecliningId: invitationId, recipientDeclineError: null,
+      recipientAcceptError:null, recipientAcceptSuccess:null });
     try {
       const result = responseData(await api.POST(
         '/api/mobile/family/invitations/{invitationId}/decline',
@@ -2565,20 +2591,32 @@ export function createMobileAuthController(options: {
         familyRevision===verifiedFamilyRevision&&state.familyStatus==='ready'&&state.familyRevokingPlayerId===null&&
         !!state.family?.children.some(ch=>ch.id===playerId&&ch.organization_id==='lefteria_fc_academy'&&ch.team_type==='Academy');
       if(!isCurrent())return null;
+      const key=JSON.stringify([identityId,playerId]);
+      const visible=()=>isCurrent()&&(typeof document==='undefined'||document.visibilityState==='visible');
       return Object.freeze({isCurrent,async consent(decision?:SportingConsentDecision):Promise<SportingConsent|null>{
-        if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible'))return null;
-        if(decision!==undefined&&!validSportingDecision(decision))return null;
+        if(!visible()||(decision!==undefined&&!validSportingDecision(decision)))return null;
+        const pending=sportingDecisions.get(key);
+        if(pending){
+          if(decision)return null;
+          await pending;
+          if(!visible()||sportingDecisions.has(key))return null;
+        }
+        let release:(()=>void)|undefined;
+        const saving=decision?new Promise<void>(resolve=>{release=resolve;}):null;
+        if(saving)sportingDecisions.set(key,saving);
         try{
           const body=decision?{player_id:playerId,operation:decision.operation,policy_version:decision.policy_version,
             revision:decision.revision,request_id:decision.request_id}:{player_id:playerId,operation:'read'};
           const data=await chatRequest('/api/mobile/family/sporting-publication/consent','POST',body);
-          if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible')||
-            !validSportingConsent(data,playerId))return null;
+          if(!visible()||!validSportingConsent(data,playerId))return null;
           if(decision&&data.revision<=decision.revision)return null;
           return data;
         }catch(error){
           if(!isCurrent()||error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===404||error.status===503))return null;
           throw error;
+        }finally{
+          if(saving&&sportingDecisions.get(key)===saving)sportingDecisions.delete(key);
+          release?.();
         }
       }});
     },

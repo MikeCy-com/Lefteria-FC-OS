@@ -49,6 +49,12 @@
   let loading=$state(false);
   let error=$state('');
   let requestKey=$state(0);
+  let notesOnly=$state(false);
+  let order=$state('recent');
+  const dateLabel=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'long',year:'numeric'});
+  const rows=$derived((timeline?.evaluations??[])
+    .filter(row=>!notesOnly||row.notes?.trim())
+    .sort((a,b)=>(order==='recent'?-1:1)*(Date.parse(a.created_at)-Date.parse(b.created_at))));
   const validId=(x:unknown):x is string =>
     typeof x==='string' && x.length>=1 && x.length<=128 &&
     !/[\x00-\x1f\x7f]/.test(x);
@@ -85,7 +91,7 @@
     const player=selected;const owner=organization;
     void requestKey;void user;
     let active=true;
-    timeline=null;
+    timeline=null;notesOnly=false;order='recent';loading=false;error='';
     if(!browser||!activePermission||!validId(player))return;
     loading=true;error='';
     untrack(()=>{void(async()=>{
@@ -111,13 +117,13 @@
   });
 </script>
 
-<svelte:head><title>Αξιολογήσεις αθλητών | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Αξιολογήσεις αθλητών | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
 <AdminFrame user={$auth.session.user} active="evaluations" busy={$auth.busy} onLogout={() => void auth.logout()}>
   <section class="admin-record-workspace">
     <header class="admin-workspace-intro">
       <h1>{$auth.session.user.role==='coach'?'Αναφορές αθλητών':'Αξιολογήσεις αθλητών'}</h1>
-      {#if $auth.session.user.role!=='coach'}<p class="admin-muted">Προβολή καταχωρισμένων αξιολογήσεων. Μόνο ανάγνωση.</p>{/if}
+      {#if $auth.session.user.role!=='coach'}<p class="admin-muted">Μόνο ανάγνωση.</p>{/if}
     </header>
     {#if $auth.session.user.role==='coach' && hasAdminPermission($auth.session.user.permissions,'messages:write_assigned')}
       {#key $auth.session.user.id}<CoachFamilyReports user={$auth.session.user}/>{/key}
@@ -126,23 +132,41 @@
       <form class="admin-panel admin-record-filter" onsubmit={(event)=>{event.preventDefault();selectPlayer();}}>
         <label>
           Αναγνωριστικό αθλητή
-          <input maxlength="128" required bind:value={playerId}
+          <input maxlength="128" required autocomplete="off" spellcheck="false" bind:value={playerId}
             placeholder="Αναγνωριστικό από τον κατάλογο αθλητών" />
         </label>
-        <button class="admin-primary" type="submit">
+        <button class="admin-primary" type="submit" disabled={loading&&selected===playerId}>
           Προβολή
         </button>
       </form>
-      {#if loading}<p role="status">Φόρτωση αξιολογήσεων…</p>{/if}
+      {#if loading&&selected===playerId}<p role="status">Φόρτωση αξιολογήσεων…</p>{/if}
       {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
-      {#if timeline}
-        <p class="admin-muted">Καταχωρήσεις: {timeline.total}</p>
-        {#each timeline.evaluations as evaluation (evaluation.id)}
+      {#if timeline&&timeline.player_id!==playerId}
+        <div class="admin-panel history-tools">
+          <p role="status">Επιλέξτε «Προβολή» για να δείτε τον νέο αθλητή.</p>
+          <button type="button" class="admin-secondary" onclick={()=>playerId=selected}>Επιστροφή στον προηγούμενο αθλητή</button>
+        </div>
+      {:else if timeline}
+        <div class="history-tools">
+          <div>
+            <h2>Ιστορικό αξιολογήσεων</h2>
+            <p class="admin-muted" role="status">{rows.length} από {timeline.evaluations.length} στη λίστα{#if timeline.total>timeline.evaluations.length} · Σύνολο {timeline.total}{/if}</p>
+          </div>
+          {#if timeline.evaluations.length>1}
+            <button type="button" class="admin-secondary" aria-pressed={notesOnly} onclick={()=>notesOnly=!notesOnly}>Μόνο με σημειώσεις</button>
+            <select aria-label="Σειρά αξιολογήσεων" bind:value={order}>
+              <option value="recent">Νεότερες πρώτα</option>
+              <option value="oldest">Παλαιότερες πρώτα</option>
+            </select>
+          {/if}
+        </div>
+        {#if !rows.length&&notesOnly}<p>Καμία από τις αξιολογήσεις της λίστας δεν έχει σημειώσεις.</p>{/if}
+        {#each rows as evaluation (evaluation.id)}
           <article class="admin-panel admin-record-panel">
             <div class="admin-record-header">
               <h2>{evaluation.summary||'Αξιολόγηση χωρίς τίτλο'}</h2>
               <span class="admin-muted">
-                {new Date(evaluation.created_at).toLocaleDateString('el-CY')} · Έκδοση {evaluation.revision}
+                <time datetime={evaluation.created_at}>{dateLabel.format(new Date(evaluation.created_at))}</time> · Έκδοση {evaluation.revision}
               </span>
             </div>
             {#if evaluation.notes}<p class="whitespace-pre-wrap text-sm">{evaluation.notes}</p>{/if}
@@ -160,3 +184,17 @@
   <AdminSessionStatus unavailable={isUnavailable} busy={$auth.busy} error={$auth.error}
     onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
 {/if}
+
+<style>
+  .history-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block:8px}
+  .history-tools>div{margin-right:auto}
+  .history-tools h2{margin:0 0 4px}
+  .history-tools :is(button,select){min-height:44px;width:auto}
+  .history-tools button[aria-pressed=true]{color:var(--admin-accent);background:var(--admin-tint);border-color:var(--admin-accent)}
+  article.admin-record-panel{border-left:3px solid var(--admin-accent-border);overflow-wrap:anywhere}
+  .admin-record-header time{color:var(--admin-accent);font-weight:600}
+  @media(max-width:640px){
+    .history-tools>div{width:100%}
+    .history-tools :is(button,select){flex:1 1 auto}
+  }
+</style>

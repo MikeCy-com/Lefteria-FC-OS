@@ -143,24 +143,20 @@
 </section>
 <style>
   .group-operating-space{min-width:0;max-width:100%}
-  .group-context-summary{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:8px}
-  .group-context-summary>div{display:grid;gap:4px;min-width:110px}
-  .group-context-summary>div strong{font-size:18px}
-  .group-context-summary>div small{font-size:12px}
-  .group-context-summary>button{margin-left:auto}
-  .group-operation-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0;padding-bottom:10px;
-    border-bottom:1px solid var(--admin-line);overflow-x:auto}
-  .group-operation-tabs button,.group-operation-tabs a{display:inline-flex;align-items:center;justify-content:center;
-    min-height:40px;padding:9px 12px;color:var(--admin-muted);background:var(--admin-surface);border:1px solid var(--admin-line);
-    border-radius:6px;cursor:pointer;font:700 13px/1.25 'Fira Sans',sans-serif}
-  .group-operation-tabs a[aria-current='page']{background:var(--admin-tint);color:var(--admin-accent);border-color:var(--admin-accent-border)}
-  .group-operation-tabs button:focus-visible,.group-operation-tabs a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
-  .group-operation-tabs a{text-decoration:none;gap:8px}
-  .group-operation-tabs .group-notice-link{border-style:dashed}
-  .group-operation-tabs a:hover{border-color:var(--admin-accent-border);background:var(--admin-soft)}
+  .group-operation-tabs{margin:12px 0}
+  .group-operation-tabs a{gap:4px;justify-content:center;text-align:center}
+  .group-operation-tabs .group-notice-link{border:1px dashed var(--admin-border)}
   .group-operation-content{display:grid;gap:15px;min-width:0}
   .group-operation-content>.admin-muted{margin:0}
   .group-month{display:grid;gap:6px;justify-self:start;font-size:12px;color:var(--admin-accent)}
   .group-month input{min-width:180px;min-height:43px}
-  @media(max-width:650px){.group-operation-tabs button,.group-operation-tabs a{flex:1;font-size:13px}}
+  @media(max-width:650px){
+    .group-operating-space .group-operation-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .group-operation-tabs a:last-child:nth-child(odd){grid-column:1/-1}
+  }
+  @media(min-width:390px) and (max-width:650px){
+    .group-operating-space .group-operation-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .group-operation-tabs a:last-child:nth-child(odd){grid-column:auto}
+    .group-operation-tabs a:last-child:nth-child(3n+1){grid-column:1/-1}
+  }
 </style>

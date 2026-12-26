@@ -16,7 +16,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
+import {primaryTabs,allowedTabs,canComposePost,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -620,9 +620,64 @@ try {
         assert.equal(await page.locator('[data-testid^="switch-role-"]').count(),0,
           'A role-choice dialog must not remain open on deep links');
         if(role==='management'){
-          await page.getByRole('link',{name:'Πρώτη ομάδα δοκιμής',exact:true}).waitFor();
-          await page.getByRole('link',{name:'Τμήμα υποδομής δοκιμής',exact:true}).waitFor();
+          for(const [name,owner,group] of [
+            ['Πρώτη ομάδα δοκιμής','lefteria_fc','club-team'],
+            ['Τμήμα υποδομής δοκιμής','lefteria_fc_academy','academy-group']
+          ]){
+            const link=page.getByRole('link',{name:name+' Άνοιγμα συζήτησης',exact:true});
+            await link.waitFor({state:'visible'});
+            const target=new URL(await link.getAttribute('href'),origin);
+            assert.equal(target.origin,origin);
+            assert.equal(target.pathname,'/app');
+            assert.deepEqual([...target.searchParams],[['tab','chat'],['organization_id',owner],['group',group]]);
+          }
           assert.equal(await page.getByTestId('organization-switcher').count(),0);
+        }
+        // The switcher's name identifies the role action. Its description
+        // follows the visible workspace as the user navigates.
+        const workspace=switcher.getByTestId('mobile-club-brand-name');
+        await workspace.waitFor({state:'visible'});
+        const workspaceLabel=(await workspace.innerText()).trim();
+        // A squad deep link opens feedback. The desktop sidebar explicitly selects the roster.
+        const roster=new URL(page.url()).searchParams.get('view')==='roster';
+        assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(secondary,role));
+        const locationId=await workspace.getAttribute('id');
+        assert.ok(locationId && (await switcher.getAttribute('aria-describedby'))?.split(/\s+/).includes(locationId),
+          'Role switcher must describe the active workspace: '+workspaceLabel);
+        assert.equal(await switcher.and(page.getByRole('button',{name:'Ο ρόλος μου · '+ROLE_NAMES[role],exact:true})).count(),1);
+        if(role==='player'||role==='management'){
+          const heading=page.getByRole('main').getByRole('heading',{level:1,
+            name:role==='player'?workspaceLabel:'Ομάδες & Τμήματα',exact:true});
+          await heading.waitFor({state:'attached'});
+          // The player workspace keeps a heading for screen readers and
+          // displays its title once in the sticky app header.
+          const title=role==='player'?workspace:heading;
+          await title.waitFor({state:'visible'});
+          const layout=await title.evaluate(el=>{
+            const style=getComputedStyle(el);
+            return {size:parseFloat(style.fontSize),line:parseFloat(style.lineHeight),
+              fits:el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1};
+          });
+          // Computed CSS rounds fractional line heights to hundredths of a pixel.
+          const minimumLine=Math.round(layout.size*(role==='player'?1.1:1.15)*100)/100;
+          assert.ok(layout.size>=16 && layout.size<=24 && layout.line>=minimumLine && layout.fits,JSON.stringify(layout));
+        }
+        if(role==='player'){
+          const action=page.getByTestId('hub-individual-learning').getByRole('button').first();
+          await action.waitFor();
+          for(const block of ['start','end']){
+            const visible=await action.evaluate((el,block)=>{
+              el.focus({preventScroll:true});
+              el.scrollIntoView({block,behavior:'instant'});
+              const rect=el.getBoundingClientRect();
+              const top=document.querySelector('.mobile-header').getBoundingClientRect().bottom;
+              const nav=document.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();
+              const bottom=nav.right<=rect.left ? innerHeight : nav.top;
+              return document.activeElement===el && rect.top>=top && rect.bottom<=bottom;
+            },block);
+            assert.ok(visible,'Training buttons must clear sticky navigation when aligned at '+block);
+          }
+          await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
         }
         const secondaryScreenshot='authenticated-app-'+role+'-'+viewport.name+'-'+secondary+'.png';
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
@@ -699,7 +754,7 @@ try {
           try{
             await page.goto(origin+'/app?tab=financials');
             const finance=page.getByTestId('parent-training-fees');
-            await finance.getByRole('heading',{name:'Οικονομικά',exact:true}).waitFor();
+            await finance.getByRole('heading',{name:'Δίδακτρα Ακαδημίας',exact:true}).waitFor();
             assert.equal(await page.getByTestId('bottom-tab-financials').locator('.nav-label').innerText(),'Οικονομικά');
             const filter=finance.getByTestId('parent-finance-child-filter');
             await filter.locator('option[value="'+childC.id+'"]').waitFor({state:'attached'});

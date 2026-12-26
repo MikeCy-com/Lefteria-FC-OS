@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from '../../../../lib/admin/AdminStatTile.svelte';
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -20,6 +21,8 @@
           org.id==='lefteria_fc'||org.id==='lefteria_fc_academy')
           .map(org=>org.id as FanHubOwner) : []);
   let owner=$state<FanHubOwner|null>(null);
+  let actorId=$state<string|undefined>();
+  let view=$state<'status'|'plans'|'privacy'>('status');
   let overview=$state<FanHubOverview|null>(null);
   let loading=$state(false),error=$state<string|null>(null),reload=$state(0);
   const names:Record<FanTrack,string>={
@@ -31,8 +34,12 @@
 
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
-    const selected=scopedAdminOrganization($auth.session?.user??null,permitted);
-    if(owner!==selected)owner=selected;
+    const user=$auth.session?.user??null;
+    if(actorId!==user?.id||!owner||!permitted.includes(owner)){
+      actorId=user?.id;
+      owner=scopedAdminOrganization(user,permitted);
+      view='status';
+    }
   });
   $effect(()=>{
     const selected=owner,actor=$auth.session?.user.id,generation=reload;
@@ -71,11 +78,9 @@
     onLogout={()=>void auth.logout()}>
     <div class="fan-admin" data-testid="hub-fan-overview-workspace">
       <header class="admin-workspace-intro">
-        <p class="eyebrow">ΔΙΑΧΕΙΡΙΣΗ · HUB</p>
         <h1>Συνδρομές φιλάθλων</h1>
-        <p class="intro">Επαληθευμένη, συγκεντρωτική εικόνα ανά οργανισμό.
-          Δεν εμφανίζονται προσωπικά στοιχεία συνδρομητών, στοιχεία καρτών ή αριθμοί πληρωμών.</p>
-        <a href="/admin/hub">Επιστροφή στον έλεγχο περιεχομένου</a>
+        <p>Σύνολα ανά οργανισμό, χωρίς προσωπικά στοιχεία ή κάρτες.</p>
+        <a href="/admin/hub">← Περιεχόμενο HUB</a>
       </header>
       {#if permitted.length}
         <div class="toolbar">
@@ -90,70 +95,60 @@
             </select>
           </label>
           <button type="button" disabled={loading} onclick={()=>reload++}>Ανανέωση</button>
+          {#if overview&&overview.organization_id===owner}
+            <p class="timestamp">Ενημέρωση · {new Intl.DateTimeFormat('el-CY',{
+              dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'
+            }).format(new Date(overview.as_of))} (ώρα Κύπρου)</p>
+          {/if}
         </div>
         {#if loading}<p role="status">Φόρτωση επαληθευμένων στοιχείων…</p>{/if}
         {#if error}<p role="alert" class="error">{error}</p>{/if}
-        {#if overview}
-          <p class="timestamp">Εικόνα κατά την {new Intl.DateTimeFormat('el-CY',{
-            dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'
-          }).format(new Date(overview.as_of))} (ώρα Κύπρου)</p>
+        {#if overview&&overview.organization_id===owner}
+          <div class="admin-workspace-tabs" role="group" aria-label="Συνδρομές HUB">
+            <button type="button" aria-pressed={view==='status'} onclick={()=>view='status'}>Σύνοψη</button>
+            <button type="button" aria-pressed={view==='plans'} onclick={()=>view='plans'}>Προγράμματα</button>
+            <button type="button" aria-pressed={view==='privacy'} onclick={()=>view='privacy'}>Πρόσβαση</button>
+          </div>
+          {#if view==='status'}
           <section aria-labelledby="status-title">
-            <h2 id="status-title">Καταστάσεις συνδρομών</h2>
-            <div class="metrics">
-              <article class="metric primary">
-                <p>Ενεργές με επιβεβαιωμένη πληρωμή</p>
-                <strong>{overview.counts.verified_active}</strong>
-              </article>
-              <article class="metric">
-                <p>Καταχωρισμένες ως ενεργές</p>
-                <strong>{overview.counts.recorded_active}</strong>
-              </article>
-              <article class="metric">
-                <p>Σε αναμονή πληρωμής</p>
-                <strong>{overview.counts.pending}</strong>
-              </article>
-              <article class="metric">
-                <p>Με ληξιπρόθεσμη κατάσταση</p>
-                <strong>{overview.counts.past_due}</strong>
-              </article>
-              <article class="metric">
-                <p>Ακυρωμένες</p>
-                <strong>{overview.counts.cancelled}</strong>
-              </article>
-              <article class="metric">
-                <p>Ληγμένες</p>
-                <strong>{overview.counts.expired}</strong>
-              </article>
+            <div class="heading">
+              <h2 id="status-title">Ενεργές συνδρομές</h2>
+              <span>Συνολικές εγγραφές · {overview.counts.total_records}</span>
             </div>
-            <p class="note">Συνολικές εγγραφές: <strong>{overview.counts.total_records}</strong>.
-              Η κατάσταση «ενεργή» στη βάση δεν αποτελεί από μόνη της απόδειξη πληρωμής.
-              Η επιβεβαίωση ελέγχει την πραγματική συναλλαγή Payabl, τη λήξη, τον λογαριασμό φιλάθλου
-              και τυχόν επιστροφή ή αναστροφή.</p>
+            <div class="metrics admin-stat-grid">
+              <AdminStatTile icon="shield" label="Ενεργές με επιβεβαιωμένη πληρωμή" value={overview.counts.verified_active}/>
+              <AdminStatTile icon="users" label="Καταχωρισμένες ως ενεργές" value={overview.counts.recorded_active}/>
+            </div>
             {#if overview.counts.recorded_active>overview.counts.verified_active}
               <p class="warning" role="status">
-                Υπάρχουν {overview.counts.recorded_active-overview.counts.verified_active}
-                καταχωρίσεις «ενεργές» χωρίς τρέχουσα πλήρη επιβεβαίωση. Δεν παρουσιάζονται ως έγκυρη πρόσβαση.
+                Χωρίς πλήρη επιβεβαίωση · <strong>{overview.counts.recorded_active-overview.counts.verified_active}</strong>
+                από τις {overview.counts.recorded_active} ενεργές εγγραφές. Δεν προσμετρώνται στην έγκυρη πρόσβαση.
               </p>
             {/if}
+            <h2>Άλλες καταστάσεις</h2>
+            <div class="metrics admin-stat-grid">
+              <AdminStatTile icon="clock" label="Σε αναμονή πληρωμής" value={overview.counts.pending}/>
+              <AdminStatTile icon="bell" label="Με ληξιπρόθεσμη κατάσταση" value={overview.counts.past_due}/>
+              <AdminStatTile icon="ban" label="Ακυρωμένες" value={overview.counts.cancelled}/>
+              <AdminStatTile icon="calendar" label="Ληγμένες" value={overview.counts.expired}/>
+            </div>
+            <p class="note">Οι επιβεβαιωμένες συνδρομές περιλαμβάνονται στις καταχωρισμένες ως ενεργές.
+              Η επιβεβαίωση ελέγχει τη συναλλαγή Payabl, τη λήξη, τον λογαριασμό φιλάθλου
+              και τυχόν επιστροφή ή αναστροφή.</p>
           </section>
+          {:else if view==='plans'}
           <section class="plans" aria-labelledby="plans-title">
             <h2 id="plans-title">Προγράμματα δοκιμαστικού Payabl</h2>
             {#if overview.plans.length}
-              <div class="table-scroll">
-                <table>
-                  <thead><tr><th>Πρόγραμμα</th><th>Τιμή EUR</th><th>Περίοδος</th><th>Διαθεσιμότητα</th></tr></thead>
-                  <tbody>
-                    {#each overview.plans as plan (plan.track)}
-                      <tr>
-                        <th scope="row">{names[plan.track]}</th>
-                        <td>{euro(plan.monthly_price_cents)}</td>
-                        <td>{plan.duration_days} ημέρες</td>
-                        <td>{plan.is_enabled?'Ενεργό μόνο στο sandbox':'Ανενεργό'}</td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
+              <ul>
+                {#each overview.plans as plan (plan.track)}
+                  <li>
+                    <h3>{names[plan.track]}</h3>
+                    <p><strong>{euro(plan.monthly_price_cents)}</strong> / {plan.duration_days} ημέρες</p>
+                    <span class:enabled={plan.is_enabled}>{plan.is_enabled?'Ενεργό μόνο στο sandbox':'Ανενεργό'}</span>
+                  </li>
+                {/each}
+              </ul>
             {:else}
               <p>Δεν έχουν καταχωριστεί τιμές συνδρομής για αυτόν τον οργανισμό.</p>
             {/if}
@@ -161,6 +156,7 @@
               Οι τιμές ορίζονται μόνο από εξουσιοδοτημένο διαχειριστή υποδομής σε απομονωμένο sandbox.
               Οι ανανεώσεις παραμένουν χειροκίνητες· δεν υπάρχει αποθήκευση κάρτας.</p>
           </section>
+          {:else}
           <section class="privacy">
             <h2>Διαχωρισμός περιεχομένου και ρόλων</h2>
             <p>Ο φίλαθλος μπορεί να επιλέξει θεματολογία γονέα, αθλητή ή και τα δύο.
@@ -169,6 +165,7 @@
             <p class="note">Η σελίδα είναι μόνο για ανάγνωση. Καμία αλλαγή χρέωσης, ακύρωση,
               επανενεργοποίηση ή αποστολή μηνύματος δεν μπορεί να γίνει εδώ.</p>
           </section>
+          {/if}
         {:else if !loading&&!error}
           <p>Δεν υπάρχουν ακόμη επαληθευμένα συγκεντρωτικά στοιχεία.</p>
         {/if}
@@ -182,32 +179,32 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .fan-admin{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,var(--admin-text))}
-  .fan-admin h1{font-size:clamp(28px,4vw,42px)}
-  .fan-admin h2{font-size:23px;margin:0 0 15px}
-  .intro{max-width:790px;line-height:1.65;color:var(--admin-muted)}
-  .fan-admin a{color:var(--admin-accent)}
-  .eyebrow{color:var(--admin-accent);letter-spacing:.13em;font-size:11px;font-weight:800}
-  .toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:15px;margin:24px 0}
-  label{display:grid;gap:7px;font-size:13px;font-weight:700}
+  .fan-admin{min-width:0;overflow-wrap:anywhere}
+  h2{margin:0}
+  h3{margin:0;font:700 19px/1.3 var(--admin-display)}
+  a,.enabled{color:var(--admin-accent)}
+  .toolbar,.heading{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:16px 0}
+  .heading{align-items:center;justify-content:space-between;font-size:14px;color:var(--admin-muted)}
+  label{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}
   select,button{min-height:44px;padding:9px 14px;background:var(--admin-soft);color:var(--admin-accent);
-    border:1px solid var(--admin-line);border-radius:9px}
-  button:disabled,select:disabled{opacity:.5;cursor:default}
-  select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
-  section{padding:21px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:13px;margin:20px 0}
-  .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-  .metric{min-width:0;padding:17px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:10px}
-  .metric p{font-size:13px;color:var(--admin-text);line-height:1.45;margin:0 0 13px}
-  .metric strong{display:block;font-size:34px;color:var(--admin-accent);font-variant-numeric:tabular-nums}
-  .metric.primary{border-color:var(--admin-accent-border)}
-  .note,.timestamp{color:var(--admin-muted);font-size:13px;line-height:1.65}
-  .table-scroll{overflow-x:auto}
-  table{border-collapse:collapse;width:100%;min-width:570px;text-align:left}
-  th,td{padding:13px;border-bottom:1px solid var(--admin-line)}
-  th{font-size:13px}td{font-size:14px}
-  .warning,.error{border:1px solid var(--admin-border);border-radius:9px;padding:13px}
-  .warning{background:var(--admin-warning-fill);color:var(--admin-warning-ink)}
+    border:1px solid var(--admin-line);border-radius:var(--admin-radius);font:inherit}
+  button:enabled:hover{border-color:var(--admin-accent)}
+  button:disabled,select:disabled{opacity:.55;cursor:default}
+  section{margin:12px 0}
+  .metrics{margin:8px 0 12px}
+  ul{display:grid;gap:10px;padding:0;list-style:none;margin:8px 0 12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  li,.privacy{min-width:0;padding:12px;background:var(--admin-soft);border:1px solid var(--admin-line)}
+  li strong{font:700 28px/1 var(--admin-display);font-variant-numeric:tabular-nums}
+  .note,.timestamp,li span{color:var(--admin-muted);font-size:14px;line-height:1.55}
+  .timestamp{margin:0}
+  .warning,.error{border-inline-start:3px solid currentColor;padding:12px;font-size:15px;line-height:1.45;margin:0 0 18px}
+  .warning{background:var(--admin-tint);color:var(--admin-accent)}
   .error{background:var(--admin-error-fill);color:var(--admin-error-ink)}
-  @media(max-width:760px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fan-admin{padding:14px}}
-  @media(max-width:440px){.metrics{grid-template-columns:1fr}}
+  @media(max-width:720px){
+    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    ul{grid-template-columns:1fr}
+    .admin-workspace-tabs button,label{flex:auto}
+    .heading{gap:4px}
+    .toolbar select,.toolbar button{padding-inline:10px}
+  }
 </style>

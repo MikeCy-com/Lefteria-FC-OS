@@ -7,12 +7,26 @@
 
   let { data }: { data: PublicPageData & {editorialLead:string|null} } = $props();
   const steps = [
-    { label: 'Παίκτης', icon: 'user' }, { label: 'Γονέας', icon: 'users' },
-    { label: 'Ιατρικά', icon: 'heart' }, { label: 'Όροι', icon: 'file' },
-    { label: 'Πληρωμή', icon: 'bag' }
+    { label: 'Παίκτης', detail: 'Στοιχεία και έγγραφα' },
+    { label: 'Γονέας', detail: 'Στοιχεία επικοινωνίας' },
+    { label: 'Ιατρικά', detail: 'Ιστορικό κάθε παίκτη' },
+    { label: 'Όροι', detail: 'Δηλώσεις και συγκαταθέσεις' },
+    { label: 'Πληρωμή', detail: 'Προτίμηση και υπογραφή' }
   ] as const;
   let currentStep = $state(1);
   let stepHeading = $state<HTMLHeadingElement>();
+  let formElement = $state<HTMLFormElement>();
+  function focusSection(section: HTMLElement) {
+    section.focus({preventScroll:true});
+    // Align the whole card with the sidebar, even on steps shorter than the sidebar.
+    let target: Element | null = section;
+    if (section === stepHeading) {
+      target = window.matchMedia('(min-width:1200px)').matches
+        ? section.closest('.registration-card')
+        : document.getElementById('registration-progress');
+    }
+    (target ?? section).scrollIntoView({block:'start'});
+  }
   let emergencyChoice=$state(''),emergencyOther=$state('');
   let signatureDateChosen=$state(false);
   const numberHint='Ο αριθμός αποτελεί προτίμηση, όχι κράτηση. Εάν χρησιμοποιείται ήδη, ο υπεύθυνος τοποθεσίας θα επικοινωνήσει μαζί σας για τυχόν αλλαγή.';
@@ -93,7 +107,7 @@
   const registrationFees = $derived(playerCount*20);
   const kitAndPrintingFees = $derived(playerCount*150);
   const initialTotal = $derived(monthlyFee+registrationFees+kitAndPrintingFees);
-  function addPlayer(){
+  async function addPlayer(){
     if(pending||additionalPlayers.length>=4)return;
     childDocuments=[...childDocuments,emptyDocuments()];
     additionalPlayers=[...additionalPlayers,{
@@ -104,12 +118,17 @@
       has_conditions:false,conditions_details:'',has_medication:false,medication_details:''
     }];
     errors={};
+    await tick();
+    formElement?.querySelector<HTMLInputElement>(`[data-field="child_${additionalPlayers.length-1}_player_first_name"]`)?.focus();
   }
-  function removePlayer(index:number){
+  async function removePlayer(index:number){
     if(pending)return;
     additionalPlayers=additionalPlayers.filter((_,i)=>i!==index);
     childDocuments=childDocuments.filter((_,i)=>i!==index+1);
     errors={};
+    await tick();
+    const nextName = formElement?.querySelector<HTMLInputElement>(`[data-field="child_${index}_player_first_name"]`);
+    (nextName ?? formElement?.querySelector<HTMLButtonElement>('.registration-add-child'))?.focus();
   }
   let drawing = false;
   let signaturePointer:number|null=null,signatureMoved=false;
@@ -204,11 +223,11 @@
     currentStep=step;
     if(step===5&&!signatureDateChosen)form.signature_date=cyprusRegistrationDate();
     await tick();
-    if(currentStep===step)stepHeading?.focus();
+    if(currentStep===step && stepHeading)focusSection(stepHeading);
   }
-  let formElement: HTMLFormElement;
   async function focusFirstIssue() {
     await tick();
+    if(!formElement)return;
     const key = Object.keys(errors)[0];
     const target = formElement.querySelector<HTMLElement>(`[data-field="${key}"]`) ??
       formElement.querySelector<HTMLElement>('input:invalid, select:invalid, textarea:invalid, .registration-errors');
@@ -320,13 +339,13 @@
     <div class="registration-wrap">
       {#if submitted}
         <div class="registration-card registration-success" data-testid="registration-success" role="status">
-          <h1>Η Αίτηση Υποβλήθηκε</h1>
+          <h1 use:focusSection tabindex="-1">Η Αίτηση Υποβλήθηκε</h1>
           <p>Η αίτηση καταχωρίστηκε προς έλεγχο από την Ακαδημία. Δεν αποτελεί αυτόματη εγγραφή αθλητή ή πληρωμή.</p>
-          <p>Κωδικός παραλαβής: <strong>{receipt}</strong></p>
+          <p class="registration-receipt">Κωδικός παραλαβής <strong>{receipt}</strong></p>
           {#if documentUploadStatus==='complete'}
             <p class="registration-doc-success" data-testid="documents-uploaded">Τα αρχεία ταυτοποίησης καταχωρίστηκαν κρυπτογραφημένα σε καραντίνα ανά παίκτη. Με την έγκριση θα μεταφερθούν στα προστατευμένα Έγγραφα του αντίστοιχου αθλητή.</p>
           {:else if documentUploadStatus==='uploading'}
-            <p role="status">Αποθηκεύονται με ασφάλεια τα έγγραφα κάθε παίκτη…</p>
+            <p role="status">Αποθηκεύονται τα έγγραφα κάθε παίκτη. Μείνετε στη σελίδα μέχρι να ολοκληρωθεί η μεταφόρτωση.</p>
           {:else if documentUploadStatus==='incomplete'}
             <p role="alert" class="registration-doc-error">{documentUploadError}</p>
             <button type="button" onclick={()=>void uploadDocuments()} disabled={pending||!uploadTokens.length}
@@ -340,20 +359,30 @@
             <h1>Εγγραφή <span>αθλητή</span></h1>
           <p>{data.editorialLead ?? 'Συμπληρώστε τη φόρμα για να αιτηθείτε την εγγραφή του αθλητή στην ακαδημία.'}</p>
         </header>
-        <ol class="registration-steps" aria-label="Βήματα εγγραφής" data-testid="step-indicator">
-          {#each steps as step,index (step.label)}
-            <li aria-current={currentStep===index+1?'step':undefined} class:completed={currentStep>index+1}>
-              <button type="button" class="registration-step-icon" disabled={pending||index+1>=currentStep}
-                onclick={()=>void goToStep(index+1)} aria-label={step.label} data-testid={`step-btn-${index+1}`}>
-                  {#if currentStep > index+1}<Icon name={step.icon} size={16}/>{:else}{index+1}{/if}
-              </button><span>{step.label}</span>
-            </li>
-          {/each}
-        </ol>
+        <div class="registration-progress">
+          <p id="registration-progress" data-testid="registration-progress">Βήμα {currentStep} από {steps.length}</p>
+          <ol class="registration-steps" aria-label="Βήματα εγγραφής" data-testid="step-indicator">
+            {#each steps as step,index (step.label)}
+              <li aria-current={currentStep===index+1?'step':undefined} class:completed={currentStep>index+1}>
+                <button type="button" class="registration-step" disabled={pending||index+1>=currentStep}
+                  onclick={()=>void goToStep(index+1)} data-testid={`step-btn-${index+1}`}>
+                  <span class="registration-step-icon" aria-hidden="true">{currentStep>index+1?'✓':index+1}</span>
+                  <span>{step.label}<small>{step.detail}</small></span>
+                </button>
+              </li>
+            {/each}
+          </ol>
+        </div>
         <section class="registration-card" data-testid="form-card">
           <form bind:this={formElement} onsubmit={submit} novalidate={false} aria-busy={pending}>
             {#if currentStep===1}
-              <div data-testid="step-1"><h2 bind:this={stepHeading} tabindex="-1">Στοιχεία Παίκτη</h2><p>Συμπληρώστε τα βασικά στοιχεία του αθλητή.</p>
+              <div data-testid="step-1"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Στοιχεία Παίκτη</h2>
+                <div class="registration-preparation" data-testid="registration-preparation">
+                  <Icon name="file" size={20}/>
+                  <p>Για κάθε παίκτη θα χρειαστείτε <strong>πιστοποιητικό γέννησης</strong> ή <strong>τις δύο όψεις της ταυτότητας</strong> και την ημερομηνία λήξης της.
+                    <small>PDF, JPG, PNG ή WebP · έως 10 MB ανά αρχείο</small>
+                  </p>
+                </div>
                 <h3 class="registration-player-heading">Παίκτης 1</h3>
                 <fieldset class="registration-fields" disabled={pending}>
                   <legend class="sr-only">Στοιχεία Παίκτη</legend>
@@ -481,7 +510,7 @@
                 <p class="registration-family-note">Μία αίτηση, μία επικοινωνία γονέα και μία υπογραφή για {playerCount} {playerCount===1?'παίκτη':'παίκτες'}. Κάθε παίκτης διατηρεί τη δική του ιατρική δήλωση.</p>
               </div>
             {:else if currentStep===2}
-              <div data-testid="step-2"><h2 bind:this={stepHeading} tabindex="-1">Στοιχεία Γονέα / Κηδεμόνα</h2><p>Κύρια στοιχεία επικοινωνίας και υπεύθυνος έκτακτης ανάγκης.</p>
+              <div data-testid="step-2"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Στοιχεία Γονέα / Κηδεμόνα</h2><p>Κύρια στοιχεία επικοινωνίας και υπεύθυνος έκτακτης ανάγκης.</p>
                 <fieldset class="registration-fields" disabled={pending}>
                   <legend class="sr-only">Γονέας και επαφή έκτακτης ανάγκης</legend>
                   <label>Ονοματεπώνυμο <span>*</span><input data-field="parent_name" bind:value={form.parent_name} maxlength="200" required data-testid="parent-name"/></label>
@@ -507,7 +536,7 @@
                 </fieldset>
               </div>
             {:else if currentStep===3}
-              <div data-testid="step-3"><h2 bind:this={stepHeading} tabindex="-1">Ιατρικές Πληροφορίες ανά Παίκτη</h2><p>Δηλώστε ξεχωριστά τις πληροφορίες υγείας κάθε παίκτη. Φυλάσσονται μόνο σε κρυπτογραφημένη μορφή.</p>
+              <div data-testid="step-3"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Ιατρικές Πληροφορίες ανά Παίκτη</h2><p>Δηλώστε ξεχωριστά τις πληροφορίες υγείας κάθε παίκτη. Φυλάσσονται μόνο σε κρυπτογραφημένη μορφή.</p>
                 <section class="registration-medical-player">
                 <h3 class="registration-medical-child">Παίκτης 1 · {form.player_first_name} {form.player_last_name}</h3>
                 {#each [{key:'allergies',title:'Αλλεργίες'},{key:'conditions',title:'Ιατρικές Παθήσεις'},{key:'medication',title:'Φαρμακευτική Αγωγή'}] as item (item.key)}
@@ -554,7 +583,7 @@
                 {/each}
               </div>
             {:else if currentStep===4}
-              <div data-testid="step-4"><h2 bind:this={stepHeading} tabindex="-1">Όροι & Συγκαταθέσεις</h2><p>Διαβάστε τις <a href="/terms" target="_blank" rel="noreferrer">προϋποθέσεις</a> και την <a href="/privacy" target="_blank" rel="noreferrer">πολιτική απορρήτου</a>.</p>
+              <div data-testid="step-4"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Όροι & Συγκαταθέσεις</h2><p>Διαβάστε τις <a href="/terms" target="_blank" rel="noreferrer">προϋποθέσεις</a> και την <a href="/privacy" target="_blank" rel="noreferrer">πολιτική απορρήτου</a>.</p>
                 <fieldset class="registration-consents" disabled={pending}><legend class="sr-only">Συγκαταθέσεις</legend>
                   <section class="registration-consent-section">
                     <div class="registration-consent-heading"><h3>Υποχρεωτικές δηλώσεις</h3><span>Απαιτούνται</span></div>
@@ -585,7 +614,7 @@
                 </fieldset>
               </div>
             {:else}
-              <div data-testid="step-5"><h2 bind:this={stepHeading} tabindex="-1">Πληρωμή & Υπογραφή</h2><p>Η επιλογή πληρωμής αποτελεί προτίμηση· δεν γίνεται αυτόματη χρέωση με την υποβολή.</p>
+              <div data-testid="step-5"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Πληρωμή & Υπογραφή</h2><p>Η επιλογή πληρωμής αποτελεί προτίμηση· δεν γίνεται αυτόματη χρέωση με την υποβολή.</p>
                 <section class="registration-costs" data-testid="registration-fee-summary" aria-label="Ανάλυση εκτιμώμενων χρεώσεων">
                   <h3>Ανάλυση χρεώσεων · {playerCount} {playerCount===1?'παίκτης':'παίκτες'}</h3>
                   <div><span>Μηνιαία συνδρομή οικογένειας</span><strong>€{monthlyFee}</strong></div>
@@ -612,7 +641,7 @@
               </div>
             {/if}
             {#if Object.keys(errors).length}<p class="registration-errors" tabindex="-1" role="alert">Ελέγξτε τα στοιχεία του βήματος. Πεδία που χρειάζονται συμπλήρωση ή διόρθωση · {Object.keys(errors).length}.</p>{/if}
-            {#if submissionError}<p class="registration-errors" role="alert" data-testid="registration-submit-error">{submissionError}</p>{/if}
+            {#if submissionError}<p class="registration-errors" role="alert" use:focusSection tabindex="-1" data-testid="registration-submit-error">{submissionError}</p>{/if}
             <nav class="registration-actions" aria-label="Μετακίνηση στη φόρμα">
               {#if currentStep===1}<a href="/academy">← Ακαδημία</a>{:else}<button type="button" disabled={pending} onclick={previous} data-testid="prev-step-btn">← Πίσω</button>{/if}
               {#if currentStep<5}<button type="button" class="public-button" disabled={pending} onclick={next} data-testid="next-step-btn">Επόμενο <Icon name="arrow" size={16}/></button>
@@ -625,29 +654,109 @@
   </div>
 </PublicShell>
 <style>
-  .academy-registration .registration-wrap{width:min(100%,1120px);container:registration / inline-size}
-  .registration-card h2[tabindex]{scroll-margin-block-start:96px}
+  .academy-registration .registration-wrap{width:min(100%,1120px)}
+  .academy-registration :is([tabindex],input,select,textarea,button,summary){scroll-margin-block-start:92px}
   .registration-back {display:inline-flex;align-items:center;min-height:44px;color:var(--lf-color-link);font-weight:700}
-  .registration-steps {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
-  .registration-steps li {min-width:0}
-  .registration-steps li[aria-current="step"] {color:var(--lf-color-accent)}
-  .registration-step-icon {font-variant-numeric:tabular-nums}
-  .registration-card {border-radius:var(--club-card-radius)}
+  .academy-registration .registration-heading {
+    text-align:start;
+    margin-bottom:18px;
+    padding-block:8px 16px;
+    border-bottom:1px solid var(--lf-color-border);
+  }
+  .academy-registration .registration-heading h1 {
+    font:italic 800 clamp(38px,4vw,60px)/1.1 var(--club-display);
+  }
+  .registration-progress {min-width:0;margin-bottom:18px}
+  #registration-progress {scroll-margin-block-start:calc(var(--public-header,64px) + 16px)}
+  .registration-progress p {
+    display:flex;align-items:center;gap:12px;margin:0 0 10px;
+    color:var(--public-gold);font:700 15px/1.3 var(--club-display);
+  }
+  .academy-registration .registration-steps {margin:0;padding:0;gap:4px}
+  .academy-registration .registration-steps li {display:block;min-width:0}
+  .academy-registration .registration-steps li::after {display:none}
+  .registration-step {
+    display:grid;place-items:center;gap:4px;
+    width:100%;height:100%;min-height:44px;
+    padding:6px 0 8px;border-block-start:2px solid var(--lf-color-border);
+    font:600 clamp(13px,3.6vw,16px)/1.25 var(--club-display);
+    color:inherit;background:var(--lf-color-surface);overflow-wrap:anywhere;
+  }
+  .registration-step:disabled {opacity:1;cursor:default}
+  .registration-step small {display:none}
+  .registration-step .registration-step-icon {
+    width:26px;height:26px;border:none;background:transparent;
+    font-size:17px;font-variant-numeric:tabular-nums;
+  }
+  .registration-progress [aria-current] .registration-step {
+    background:var(--public-gold);color:var(--lf-color-bg);border-color:var(--public-gold);
+  }
+  .registration-progress .completed .registration-step {
+    color:var(--public-gold);border-color:currentColor;cursor:pointer;
+  }
+  .registration-step:enabled:is(:hover,:focus-visible) {
+    outline:2px solid var(--public-gold);outline-offset:-2px;
+  }
+  .registration-preparation {
+    display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;
+    margin:14px 0 22px;padding:12px;
+    border-inline-start:3px solid var(--public-gold);
+    background:color-mix(in srgb,var(--public-gold) 6%,transparent);
+    color:var(--public-gold);
+  }
+  .registration-preparation p {margin:0;font-size:16px;line-height:1.45;color:var(--lf-color-text)}
+  .registration-preparation small {display:block;margin-top:4px;font-size:14px;color:var(--lf-color-muted)}
+  @media(min-width:1024px) {
+    .academy-registration :is([tabindex],input,select,textarea,button,summary){scroll-margin-block-start:32px}
+  }
+  @media(min-width:1200px) {
+    .academy-registration .registration-wrap:has(.registration-steps) {
+      display:grid;
+      grid-template-columns: minmax(168px,19%) minmax(0,1fr);
+      column-gap:clamp(16px,2vw,32px);
+      align-items:start;
+    }
+    .registration-heading {grid-column:1/-1}
+    .registration-card {scroll-margin-block-start:20px}
+    .registration-progress {
+      position:sticky;top:20px;max-height:calc(100dvh - 40px);
+      overflow:auto;overscroll-behavior:contain;
+    }
+    .academy-registration .registration-steps {grid-template-columns:minmax(0,1fr)}
+    .registration-step {
+      grid-template-columns:32px minmax(0,1fr);
+      justify-items:start;text-align:start;gap:10px;
+      padding:14px 10px;border-block-start:0;border-inline-start:3px solid var(--lf-color-border);
+      font-size:18px;
+    }
+    .registration-step .registration-step-icon {
+      width:32px;height:32px;border:1px solid currentColor;border-radius:var(--club-card-radius);
+    }
+    .registration-step small {display:block;margin-top:3px;font-size:14px;font-weight:400}
+    .registration-wrap .registration-card {min-width:0}
+  }
+  .registration-card {border-radius:var(--club-card-radius);container:registration / inline-size}
   .registration-card h2{font-size:clamp(23px,2vw,30px);margin:0 0 5px}
   .registration-card h3{font-size:22px;margin:8px 0}
-  .registration-card>form>div>p{font-size:14px;color:var(--lf-color-muted,#a1a1aa);margin:4px 0 22px}
+  .registration-card>form>div>p{font-size:16px;line-height:1.55;color:var(--lf-color-muted,#a1a1aa);margin:4px 0 22px}
+  .academy-registration .registration-card label {font-size:16px;line-height:1.4}
+  .academy-registration .registration-card :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px}
+  .registration-card :is(input,textarea,select)[aria-invalid=true]{outline:2px solid var(--lf-feedback-error,#ffb7b7)}
+  .registration-card small[role=alert],.registration-card input[aria-invalid=true]+small {
+    display:block;margin-block-start:5px;font-size:14px;color:var(--lf-feedback-error,#ffb7b7);
+  }
   .registration-card :is(input[type=checkbox],input[type=radio]){width:18px;min-width:18px;height:18px;min-height:18px;margin:0;padding:0;flex-shrink:0;accent-color:var(--public-gold)}
   .registration-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .registration-full{grid-column:1/-1}
   .registration-fields label{display:block;min-width:0}
   .registration-fields :is(input,select){display:block}
-  .registration-choice-card{margin:18px 0;padding:18px;border:1px solid var(--lf-color-border,#333333);background:var(--lf-color-bg,#0d0d0d);border-radius:7px;display:flex;flex-wrap:wrap;gap:16px}
+  .registration-choice-card{margin:12px 0;padding:12px;border:1px solid var(--lf-color-border,#333333);background:var(--lf-color-bg,#0d0d0d);border-radius:7px;display:flex;flex-wrap:wrap;gap:10px}
   .registration-choice-card legend{font-weight:700;color:var(--lf-color-text,#ffffff);padding:0 8px}
   .registration-choice-card label,.registration-consents label,.registration-payment label{display:inline-flex;align-items:center;gap:10px;line-height:1.5;color:var(--lf-color-text,#ececec)}
   .registration-choice-card textarea{width:100%;min-height:88px;padding:12px;border:1px solid var(--lf-color-border,#555555);background:var(--lf-color-bg,#101010);color:var(--lf-color-text,white)}
   .registration-player-heading,.registration-subheading{font-size:17px!important;color:var(--public-gold);margin:12px 0!important}
   .registration-hint{min-width:0;font-size:13px;color:var(--lf-color-muted,#b1b1b1);margin:0}
-  .registration-hint summary{cursor:pointer;width:fit-content;max-width:100%;color:var(--public-gold);padding:8px 0;line-height:1.5}
+  .registration-hint summary{cursor:pointer;width:fit-content;max-width:100%;min-height:44px;color:var(--public-gold);padding:8px 0;line-height:1.5}
   .registration-hint p{margin:6px 0 0;padding:12px;border-left:2px solid var(--public-gold);line-height:1.65;overflow-wrap:anywhere}
   .registration-medical-player{display:grid;gap:16px;min-width:0;margin:20px 0}
   .registration-medical-player .registration-medical-child{margin:0;font-size:18px}
@@ -679,16 +788,22 @@
   .registration-signature{display:block;width:100%;height:150px;max-width:100%;background:var(--lf-color-bg,#0d0d0d);border:1px solid var(--lf-color-border,#535353);touch-action:none;cursor:crosshair;border-radius:7px}
   .registration-clear{color:var(--public-gold);font-size:13px;margin-top:8px}
   .registration-errors{border-left:3px solid var(--lf-color-accent,#eaaa38);padding:12px;margin:18px 0;background:var(--lf-color-surface,#291e0d);color:var(--lf-color-accent,#ffe5b9)}
-  .registration-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:28px;padding-top:20px;border-top:1px solid var(--lf-color-border,#313131)}
+  .registration-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:28px;padding-top:20px;border-top:1px solid var(--lf-color-border,#313131)}
+  .registration-actions a,.registration-clear,.registration-hint summary,.registration-consent-channels label {min-height:44px;align-content:center}
+  .registration-actions .public-button {margin-inline-start:auto}
   .registration-actions button:not(.public-button){color:var(--lf-color-text,#eeeeee);min-height:44px}
-  .registration-step-icon{cursor:pointer;color:inherit}
-  .registration-step-icon:disabled{cursor:default}
-  .registration-steps .completed .registration-step-icon{border-color:var(--public-gold);color:var(--public-gold)}
+  .registration-card :is(.registration-payment,.registration-koa){min-width:0;gap:10px}
+  .registration-card :is(.registration-payment,.registration-koa) label {
+    min-height:44px;padding:8px 12px;border:1px solid var(--lf-color-border);cursor:pointer;
+  }
+  .registration-card :is(.registration-payment,.registration-koa) label:has(input:checked) {
+    border-color:var(--public-gold);background:color-mix(in srgb,var(--public-gold) 8%,transparent);
+  }
   .registration-child-documents{display:flex;flex-direction:column;align-items:flex-start;
     gap:12px;padding:clamp(15px,2vw,22px);margin:16px 0;border:1px solid var(--lf-color-border,#695127);
     border-radius:10px;background:linear-gradient(135deg,var(--lf-color-surface,#211a0c),var(--lf-color-bg,#101010))}
   .registration-child-documents h3{margin:0;font-size:20px;color:var(--public-gold)}
-  .registration-child-documents>p{margin:0;color:var(--lf-color-muted,#d5d5d5);font-size:13px;line-height:1.65}
+  .registration-child-documents>p{margin:0;color:var(--lf-color-muted,#d5d5d5);font-size:15px;line-height:1.55}
   .registration-child-documents>label{display:flex;align-items:center;gap:10px;min-height:44px}
   .registration-child-documents .registration-document-file{width:100%;align-items:stretch;flex-direction:column}
   .registration-child-documents input[type=file]{width:100%;min-height:48px;padding:11px;
@@ -696,7 +811,7 @@
   .registration-doc-error{color:var(--lf-feedback-error,#ffb7b7)}
   .registration-doc-success{color:var(--lf-feedback-success,#b9ebc8)}
   .registration-child{margin:22px 0;border:1px solid var(--lf-color-border,#49402a);border-radius:12px;padding:clamp(16px,3vw,26px);background:linear-gradient(145deg,var(--lf-color-surface,#171510),var(--lf-color-bg,#0e0e0e))}
-  .registration-child-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .registration-child-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
   .registration-child-head h3{margin:0}
   .registration-child-head button{color:var(--public-gold);padding:10px 12px;min-height:44px;border:1px solid var(--lf-color-border,#77602f);border-radius:6px}
   .registration-add-child{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;width:100%;margin:18px 0;padding:12px 18px;border:1px dashed var(--public-gold);border-radius:9px;background:var(--lf-color-surface,#241d0d);color:var(--public-gold);font-weight:800;cursor:pointer}
@@ -716,10 +831,19 @@
   .registration-costs>p{margin:15px 0 0;color:var(--lf-color-muted,#bfbfbf);font-size:13px;line-height:1.6}
   .registration-card input:focus-visible,.registration-card select:focus-visible,
   .registration-card textarea:focus-visible{outline:2px solid var(--public-gold);outline-offset:2px}
-  .registration-success{text-align:center;margin-top:40px}
-  .registration-success h1{font-size:36px}
-  .registration-success p{margin:16px auto;max-width:45ch}
-  @container registration (min-width:880px){
+  .academy-registration .registration-success {
+    max-width:680px;margin:clamp(20px,5vw,76px) auto;text-align:start;
+    border-block-start:4px solid var(--public-gold);
+  }
+  .registration-success h1{font:italic 800 clamp(32px,4vw,48px)/1.1 var(--club-display)}
+  .academy-registration .registration-success p {margin:16px 0;font-size:17px;line-height:1.5}
+  .registration-success .registration-receipt {
+    padding:14px 18px;background:var(--lf-color-bg);border:1px dashed var(--lf-color-border);
+  }
+  .registration-receipt strong {display:block;color:var(--public-gold);overflow-wrap:anywhere;user-select:all;font-size:15px;line-height:1.55}
+  .academy-registration .registration-success .registration-doc-error {color:var(--lf-feedback-error,#ffb7b7)}
+  .academy-registration .registration-success .registration-doc-success {color:var(--lf-feedback-success,#b9ebc8)}
+  @container registration (min-width:780px){
     .registration-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
     .registration-fields>.registration-wide-field{grid-column:span 2}
     .registration-fields>.registration-compact-field{grid-column:auto}
@@ -730,5 +854,11 @@
     .registration-consents{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
     .registration-consent-section:last-child{grid-column:1/-1}
   }
-  @media(max-width:600px){.registration-fields{grid-template-columns:1fr}.registration-actions .public-button{font-size:15px}}
+  @media(max-width:600px){
+    .registration-fields{grid-template-columns:1fr}
+    .registration-actions .public-button{font-size:15px;padding-inline:14px}
+    .academy-registration .registration-card {padding:16px}
+    .registration-child,.registration-child-documents,.registration-koa,.registration-consent-section {padding:12px}
+    .registration-preparation p {font-size:15px}
+  }
 </style>

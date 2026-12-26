@@ -8,6 +8,23 @@ export async function verifyPostmatchReport(browser, origin, viewports, results,
       const match = 'postmatch-draw', owner = 'lefteria_fc_academy', host = 'group-fixture';
       const url = '/api/mobile/calendar/match/' + match;
       const player = {id:'linked-player', name:'Δοκιμαστικός Παίκτης', number:7};
+      // Name and status are separate elements in the same report. Scope every
+      // assertion and the coach action to that player, including after refresh.
+      const reportForPlayer = section => section.locator('.report').filter({
+        has: section.page().getByText(player.name, {exact:true})
+      });
+      const finalScore = section => section.locator('p').filter({
+        has: section.page().getByText('Εγκεκριμένο τελικό σκορ', {exact:true})
+      });
+      async function verifyApproved(section) {
+        const row = reportForPlayer(section);
+        await row.getByText('Εγκρίθηκε', {exact:true}).waitFor();
+        assert.equal(await row.getByRole('button', {name:'Έγκριση',exact:true}).count(), 0);
+        const score = finalScore(section);
+        await score.waitFor();
+        assert.equal((await score.innerText()).replace(/\s+/g,' ').trim(),
+          'Εγκεκριμένο τελικό σκορ 0 – 0 Γηπεδούχος – Φιλοξενούμενος');
+      }
       const finished = new Date(Date.now() - 1800_000), closes = new Date(finished.getTime() + 48 * 3600_000);
       const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Nicosia', year:'numeric',month:'2-digit',day:'2-digit'}).format(finished);
       let report, approvedScore = null;
@@ -77,8 +94,9 @@ export async function verifyPostmatchReport(browser, origin, viewports, results,
         await member.getByLabel('Φιλοξενούμενος',{exact:true}).fill('0');
         await submit.click();
         await member.getByText('Η αναφορά υποβλήθηκε προς έγκριση.').waitFor();
-        await member.getByText('Προς έγκριση',{exact:true}).waitFor();
-        assert.equal(await member.getByText('Εγκεκριμένο τελικό σκορ:').count(),0);
+        await reportForPlayer(member).getByText('Προς έγκριση',{exact:true}).waitFor();
+        await reportForPlayer(member).getByText('Προτεινόμενο σκορ · 0 – 0',{exact:true}).waitFor();
+        assert.equal(await finalScore(member).count(),0);
         assert.equal(await member.getByRole('button',{name:'Έγκριση',exact:true}).count(),0);
         assert.equal(writes.length,1);
         assert.match(writes[0].command.request_id,/^[0-9a-f-]{36}$/i);
@@ -86,15 +104,16 @@ export async function verifyPostmatchReport(browser, origin, viewports, results,
           minutes_played:25,goals:0,assists:0,home_score:0,away_score:0}});
 
         const staff=await open('coach');
-        await staff.getByText(player.name+' · Προς έγκριση').waitFor();
-        await staff.getByText(/Προτεινόμενο σκορ: 0 – 0/).waitFor();
-        await staff.getByRole('button',{name:'Έγκριση',exact:true}).click();
+        const pending = reportForPlayer(staff);
+        await pending.getByText('Προς έγκριση',{exact:true}).waitFor();
+        await pending.getByText('25′ · 0 γκολ · 0 ασίστ',{exact:true}).waitFor();
+        await pending.getByText('Πρόταση · 0 – 0 (γηπεδούχος – φιλοξενούμενος)',{exact:true}).waitFor();
+        assert.equal(await finalScore(staff).count(),0);
+        await pending.getByRole('button',{name:'Έγκριση',exact:true}).click();
         await staff.getByText('Η αναφορά εγκρίθηκε.').waitFor();
-        await staff.getByText(player.name+' · Εγκρίθηκε').waitFor();
-        await staff.getByText(/Εγκεκριμένο τελικό σκορ: 0 – 0/).waitFor();
+        await verifyApproved(staff);
         await member.getByRole('button',{name:'Ανανέωση',exact:true}).click();
-        await member.getByText('Εγκρίθηκε',{exact:true}).waitFor();
-        await member.getByText(/Εγκεκριμένο τελικό σκορ: 0 – 0/).waitFor();
+        await verifyApproved(member);
         assert.deepEqual(writes.slice(1),[{role:'coach',command:{report_id:report.id,action:'approve',reason:''}}]);
         assert.deepEqual(unexpectedWrites,[]);assert.deepEqual(errors,[]);
         results.push({kind:'synthetic-postmatch-score-review',role:memberRole,viewport:viewport.name,score:[0,0],reviewer:'coach',approvedVisibleToMember:true});

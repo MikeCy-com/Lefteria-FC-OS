@@ -1,5 +1,7 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
+  import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
+  import { matchCalendar } from '../../../lib/public/match-calendar';
   import TeamCrest from '../../../lib/public/TeamCrest.svelte';
   import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
@@ -24,6 +26,7 @@
   const clockTime = $derived(kickoff === null ? null : new Intl.DateTimeFormat('el-GR', { timeZone: CLUB_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(kickoff));
   const hasScore = $derived(fixture.home_score !== null && fixture.away_score !== null);
   const fanEntry = $derived(fanMatchEntryKind(fixture, data.site?.teams ?? []));
+  const calendar = $derived(matchCalendar(fixture, data.kickoffAt, data.site));
   const matchSlug = $derived(fixtureSegment(fixture));
 </script>
 
@@ -46,7 +49,7 @@
     </header>
     <article class="match-scoreboard" aria-label={`${fixture.home_team} εναντίον ${fixture.away_team}`}>
       <header>
-        <span>{fixture.competition || 'Αγώνας'}</span>
+        <span class="competition"><PublicIcon name="trophy" size={18}/>{fixture.competition || 'Αγώνας'}</span>
         <p class="match-status" class:match-live={fixture.status === 'Live' || fixture.status === 'Half Time'}>{fixtureStatus(fixture)}</p>
       </header>
       <div class="match-teams">
@@ -61,6 +64,10 @@
         <p><PublicIcon name="calendar" size={17} /><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time></p>
         <p><PublicIcon name="clock" size={17} />{#if clockTime || fixture.match_time}<span>{clockTime || fixture.match_time} <small>ΩΡΑ ΚΥΠΡΟΥ</small></span>{:else}<span class="match-time-pending">Η ώρα θα ανακοινωθεί</span>{/if}</p>
         {#if fixture.venue}<p><PublicIcon name="pin" size={17} /><span>{fixture.venue}</span></p>{/if}
+        {#if calendar}
+          <a class="save-match" download="lefteria-fc.ics" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar)}
+            data-testid="save-match"><PublicIcon name="download" size={18}/>Προσθήκη στο ημερολόγιο</a>
+        {/if}
       </footer>
     </article>
     {#if fanEntry && matchSlug}
@@ -82,6 +89,9 @@
       </section>
     {/if}
     <MatchHistory {fixture} fixtures={data.site?.fixtures ?? []} />
+    {#if back}
+      <PublicDetailActions {back} label={academy ? 'Αγώνες Ακαδημίας' : fixture.status === 'Completed' ? 'Όλα τα αποτελέσματα' : 'Πρόγραμμα αγώνων'} canonical={matchPath} />
+    {/if}
   </section>
 </PublicShell>
 
@@ -93,7 +103,47 @@
   .match-scoreboard > header {align-items:center;flex-flow:row wrap;padding:14px clamp(14px,3vw,28px)}
   .match-status {color:var(--lf-color-text);border:1px solid var(--lf-color-border);border-radius:var(--club-button-radius);padding:4px 8px;font-size:.85rem}
   .match-status.match-live {color:var(--lf-color-accent);border-color:var(--lf-color-accent)}
-  .match-teams {background:linear-gradient(115deg,var(--lf-color-bg),transparent 82%)}
+  .match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .competition {display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;font:700 17px/1.2 var(--club-display)}
+  .competition :global(svg) {flex:none}
+  .match-detail .match-teams {
+    position:relative;isolation:isolate;gap:clamp(8px,2vw,24px);
+    padding:clamp(24px,4vw,48px) clamp(10px,2vw,24px);
+    background:linear-gradient(105deg,var(--lf-color-bg),transparent 55%,var(--lf-color-bg)),
+      repeating-linear-gradient(105deg,transparent 0 34px,color-mix(in srgb,var(--lf-color-text) 3%,transparent) 34px 68px);
+  }
+  .match-teams::before,.match-teams::after {
+    content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+    color:color-mix(in srgb,var(--lf-color-text) 12%,transparent)
+  }
+  .match-teams::before {width:50%;border-inline-end:1px solid currentColor}
+  .match-teams::after {
+    width:clamp(86px,16vw,196px);aspect-ratio:1;margin:auto;max-height:90%;
+    border:1px solid currentColor;border-radius:50%;background:var(--lf-color-surface)
+  }
+  .match-detail .match-team {min-width:0}
+  .match-detail .match-team :global(.public-team-crest) {
+    display:grid;place-items:center;margin:auto;width:min(100%,clamp(58px,9vw,100px));height:auto;
+    aspect-ratio:1;border:1px solid var(--lf-color-border);border-radius:50%;background:var(--lf-color-bg)
+  }
+  .match-detail .match-team :global(.public-team-crest img) {width:88%;height:88%;object-fit:contain}
+  .match-detail .match-team :global(.public-team-initials) {font:800 clamp(16px,2.4vw,28px)/1 var(--club-display);color:var(--lf-color-text)}
+  .match-detail .match-score {min-width:0;font-variant-numeric:tabular-nums}
+  .match-detail .match-score strong {color:var(--lf-color-accent);white-space:nowrap}
+  .match-detail .match-score .match-versus {color:var(--lf-color-accent);font-style:italic}
+  .match-scoreboard .save-match {
+    display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+    gap:10px;padding:8px 14px;background:var(--lf-color-accent);color:var(--lf-color-on-accent);
+    font-weight:700;text-decoration:none;text-align:center
+  }
+  .match-scoreboard .save-match:hover {text-decoration:underline;text-underline-offset:4px}
+  @media(max-width:680px){
+    .match-detail .match-scoreboard > .match-facts {display:grid;grid-template-columns:1fr;gap:12px;justify-items:start}
+    .match-scoreboard .save-match {width:100%}
+    .match-scoreboard .match-facts p {margin:0;font-size:15px}
+    .match-detail .match-team h2 {font-size:clamp(15px,4.2vw,20px)}
+    .match-detail .match-team > span {font-size:12px;overflow-wrap:anywhere}
+  }
   .match-score strong, .match-score .match-versus {font:800 clamp(28px,6vw,76px)/1 var(--club-display);color:var(--lf-color-text);font-variant-numeric:tabular-nums}
   .match-team h2 {overflow-wrap:anywhere}
   .match-scoreboard > .match-facts {display:flex;flex-flow:row wrap;gap:12px 24px;padding:14px clamp(14px,3vw,28px)}

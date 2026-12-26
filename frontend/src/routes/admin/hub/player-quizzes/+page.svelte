@@ -1,14 +1,15 @@
 <script lang="ts">
-  import {getContext} from 'svelte';
+  import {getContext,tick} from 'svelte';
   import {browser} from '$app/env';
-  import {goto} from '$app/navigation';
+  import {beforeNavigate,goto} from '$app/navigation';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../../lib/admin/permissions.ts';
   import {validAdminQuizList,validAdminQuizDetail,validAdminQuizTransition,
-    validAdminQuizDraft,newQuizQuestion,QUIZ_TOPICS,QUIZ_POSITIONS,
+    validAdminQuizDraft,validAdminQuizQuestion,newQuizQuestion,QUIZ_TOPICS,QUIZ_POSITIONS,
     type QuizOrg,type AdminQuizSummary,type AdminQuizDetail,
     type AdminQuizQuestionDraft,type AdminQuizDraft} from '../../../../lib/admin/player-quiz-editorial.ts';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
+  import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
   import AdminVerifiedLearningPosition from '../../../../lib/admin/AdminVerifiedLearningPosition.svelte';
   import { scopedAdminOrganization } from '../../../../lib/admin/admin-organization.ts';
 
@@ -29,6 +30,28 @@
   let loading=$state(false),busy=$state(false),reload=$state(0);
   let error=$state<string|null>(null),success=$state<string|null>(null);
   let activeDetailRequest=0;
+  let listError=$state(false);
+  let selectedId=$state<string|null>(null);
+  let view=$state<'list'|'create'|'positions'>('list');
+  let positionsOpened=$state(false);
+  let query=$state(''),status=$state('');
+  let currentQuestion=$state(0);
+  const states:Record<AdminQuizSummary['status'],string>={
+    review_required:'Για έλεγχο',approved:'Εγκεκριμένο',published:'Δημοσιευμένο',
+    draft:'Πρόχειρο',withdrawn:'Αποσυρμένο'
+  };
+  const topics:Record<string,string>={
+    general:'Γενικά',positioning:'Τοποθέτηση',defending:'Άμυνα',attacking:'Επίθεση',
+    transition:'Μετάβαση',passing:'Πάσα',movement:'Κίνηση',teamwork:'Συνεργασία',
+    rules:'Κανονισμοί',decision_making:'Λήψη αποφάσεων',goalkeeping:'Τερματοφύλακες'
+  };
+  const positions:Record<string,string>={
+    all:'Όλες οι θέσεις',goalkeeper:'Τερματοφύλακας',defender:'Αμυντικός',
+    fullback:'Πλάγιος αμυντικός',winger:'Εξτρέμ',midfielder:'Μέσος',striker:'Επιθετικός'
+  };
+  const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
+  const results=$derived(items.filter(item=>(!status||item.status===status)&&
+    normalize([item.title,topics[item.topic],positions[item.position],item.week_number].join(' ')).includes(normalize(query))));
 
   let weekNumber=$state(1);
   let topic=$state<string>('general');
@@ -42,16 +65,47 @@
       [string,string,string,string],correct_index:q.correct_index,explanation:q.explanation}))
   });
   const draftValid=$derived(validAdminQuizDraft(draft));
+  const complete=$derived(questions.map(validAdminQuizQuestion));
+  function started(q:AdminQuizQuestionDraft){
+    return !!(q.prompt||q.choices.some(Boolean)||q.correct_index||q.explanation);
+  }
+  const dirty=$derived(!!title||weekNumber!==1||topic!=='general'||position!=='all'||
+    questions.length!==3||questions.some(started));
+  beforeNavigate(navigation=>{
+    if(!browser||!canWrite||!dirty||navigation.to?.url.pathname===navigation.from?.url.pathname)return;
+    if(busy||!confirm('Να φύγεις και να απορρίψεις το μη αποθηκευμένο κουίζ;'))navigation.cancel();
+  });
+  function show(next:typeof view){
+    if(busy)return;
+    view=next;
+    if(next==='positions')positionsOpened=true;
+    activeDetailRequest++;selectedId=null;detail=null;error=null;success=null;
+  }
+  async function backToList(){
+    const id=selectedId;
+    show('list');
+    await tick();
+    document.getElementById('quiz-'+id)?.focus();
+  }
+  function resetDraft(){
+    title='';weekNumber=1;position='all';topic='general';currentQuestion=0;
+    questions=[newQuizQuestion(),newQuizQuestion(),newQuizQuestion()];
+  }
 
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
-    const context=scopedAdminOrganization($auth.session?.user??null,permitted);
-    if(organization!==context)organization=context;
+    organization=scopedAdminOrganization($auth.session?.user??null,permitted);
+  });
+  const scope=$derived([$auth.session?.user.id,$auth.session?.user.role,organization,canWrite].join(':'));
+  $effect(()=>{
+    void scope;
+    view='list';positionsOpened=false;query='';status='';success=null;
+    resetDraft();
   });
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id,generation=reload;
     void actor;void generation;
-    items=[];detail=null;error=null;activeDetailRequest++;
+    items=[];detail=null;selectedId=null;error=null;listError=false;activeDetailRequest++;
     if(!browser||!owner||!permitted.includes(owner))return;
     const abort=new AbortController();
     loading=true;
@@ -67,7 +121,7 @@
         if(!validAdminQuizList(value,owner))throw new Error();
         if(!abort.signal.aborted)items=value.items;
       }catch{
-        if(!abort.signal.aborted)error='Δεν φορτώθηκαν με ασφάλεια τα κουίζ.';
+        if(!abort.signal.aborted)listError=true;
       }finally{if(!abort.signal.aborted)loading=false;}
     })();
     return()=>abort.abort();
@@ -94,15 +148,18 @@
         (v as Record<string,unknown>).question_count!==questions.length)throw new Error();
       if(organization!==owner||$auth.session?.user.id!==actor)return;
       success='Το κουίζ καταχωρίστηκε για ανεξάρτητο ανθρώπινο έλεγχο. Δεν έχει δημοσιευθεί.';
-      title='';questions=[newQuizQuestion(),newQuizQuestion(),newQuizQuestion()];
+      resetDraft();view='list';query='';status='';
       reload++;
     }catch{error='Το πρόχειρο κουίζ δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';}
     finally{busy=false;}
   }
   async function selectQuiz(item:AdminQuizSummary){
     const owner=organization,actor=$auth.session?.user.id;
-    if(!owner||!manager||busy)return;
+    if(!owner||!permitted.includes(owner)||!manager||busy)return;
+    selectedId=item.id;
     const current=++activeDetailRequest;detail=null;error=null;success=null;
+    await tick();
+    document.getElementById('quiz-review')?.focus();
     try{
       const response=await fetch('/api/admin/hub/player-quizzes/'+
         encodeURIComponent(item.id)+'?organization_id='+owner,{
@@ -115,7 +172,7 @@
       if(current===activeDetailRequest&&organization===owner&&
         $auth.session?.user.id===actor)detail=v;
     }catch{
-      if(current===activeDetailRequest)error='Δεν επαληθεύτηκαν τα στοιχεία του κουίζ.';
+      if(current===activeDetailRequest){selectedId=null;error='Δεν επαληθεύτηκαν τα στοιχεία του κουίζ.';}
     }
   }
   async function transition(action:'approve'|'publish'|'withdraw'){
@@ -147,7 +204,15 @@
     }catch{error='Η ενέργεια δεν επιβεβαιώθηκε. Ίσως απαιτείται διαφορετικός υπεύθυνος ή νέα ανάκτηση.';}
     finally{busy=false;}
   }
-  function resetQuestions(){questions=[newQuizQuestion(),newQuizQuestion(),newQuizQuestion()];}
+  function removeQuestion(index:number){
+    if(busy||questions.length<=3||(started(questions[index])&&!confirm('Να αφαιρεθεί η ερώτηση;')))return;
+    questions=questions.filter((_,i)=>i!==index);
+    currentQuestion=Math.min(index,questions.length-1);
+  }
+  function resetQuestions(){
+    if(busy||(questions.some(started)&&!confirm('Να διαγραφούν όλες οι ερωτήσεις;')))return;
+    questions=[newQuizQuestion(),newQuizQuestion(),newQuizQuestion()];currentQuestion=0;
+  }
 </script>
 
 <svelte:head><title>Εβδομαδιαία κουίζ · HUB Admin | Lefteria FC</title></svelte:head>
@@ -156,42 +221,65 @@
     <div class="editor" data-testid="weekly-quiz-admin">
       <header class="admin-workspace-intro">
         <h1>Εβδομαδιαία ποδοσφαιρικά κουίζ</h1>
-        <p>Κάθε αθλητής προχωρά με δική του σειρά. Οι ερωτήσεις απαιτούν ανθρώπινη έγκριση
-          από διαφορετικό υπεύθυνο και ξεχωριστή δημοσίευση.</p>
-        <a href="/admin/hub">Επιστροφή στο HUB editorial</a>
+        <p>Άλλος υπεύθυνος εγκρίνει το κουίζ πριν από τη δημοσίευση.</p>
+        <a href="/admin/hub">← Περιεχόμενο HUB</a>
       </header>
       {#if permitted.length}
         <div class="toolbar">
           <span class="admin-organization-context-label" data-testid="quiz-admin-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
-          <button type="button" disabled={loading||busy} onclick={()=>reload++}>Ανανέωση</button>
+          {#if view==='list'&&!selectedId}
+            <button type="button" disabled={loading||busy} onclick={()=>reload++}>Ανανέωση</button>
+          {/if}
         </div>
-        {#if canWrite}
+        <div class="admin-workspace-tabs" role="group" aria-label="Εργασίες κουίζ">
+          <button type="button" disabled={busy} aria-pressed={view==='list'} onclick={()=>show('list')}>Κουίζ</button>
+          {#if canWrite}
+            <button type="button" disabled={busy} aria-pressed={view==='create'} onclick={()=>show('create')}>
+              {dirty?'Συνέχεια πρόχειρου':'Νέο κουίζ'}
+            </button>
+          {/if}
+          {#if $auth.session.user.role==='super_admin'&&organization}
+            <button type="button" disabled={busy} aria-pressed={view==='positions'} onclick={()=>show('positions')}>Θέσεις αθλητών</button>
+          {/if}
+        </div>
+        {#if error}<p role="alert" class="error">{error}</p>{/if}
+        {#if success}<p role="status" class="success">{success}</p>{/if}
+        {#if view==='create'&&canWrite}
           <section class="panel" aria-labelledby="quiz-create">
-            <h2 id="quiz-create">Νέο πρόχειρο κουίζ για έλεγχο</h2>
-            <p>Δημιουργείται ως «Απαιτείται έγκριση». Δεν στέλνεται ποτέ αυτόματα στους αθλητές.</p>
+            <h2 id="quiz-create">Νέο κουίζ για έλεγχο</h2>
+            <p>Το πρόχειρο παραμένει σε αυτή τη σελίδα μέχρι να το υποβάλεις. Η υποβολή δεν το δημοσιεύει.</p>
+            <label>Τίτλος κουίζ · 5–180 χαρακτήρες
+              <input type="text" disabled={busy} maxlength="180" bind:value={title}
+                placeholder="Εβδομάδα 1 · Θέσεις και ρόλοι"/>
+            </label>
             <div class="fields">
-              <label>Εβδομάδα
-                <input type="number" min="1" max="520" bind:value={weekNumber}/>
+              <label>Εβδομάδα · 1–520
+                <input type="number" disabled={busy} min="1" max="520" bind:value={weekNumber}/>
               </label>
               <label>Θέμα
-                <select bind:value={topic}>
-                  {#each QUIZ_TOPICS as t}<option value={t}>{t}</option>{/each}
+                <select disabled={busy} bind:value={topic}>
+                  {#each QUIZ_TOPICS as t}<option value={t}>{topics[t]}</option>{/each}
                 </select>
               </label>
               <label>Θέση
-                <select bind:value={position}>
-                  {#each QUIZ_POSITIONS as p}<option value={p}>{p}</option>{/each}
+                <select disabled={busy} bind:value={position}>
+                  {#each QUIZ_POSITIONS as p}<option value={p}>{positions[p]}</option>{/each}
                 </select>
               </label>
             </div>
-            <label>Τίτλος κουίζ
-              <input type="text" maxlength="180" bind:value={title}
-                placeholder="Εβδομάδα 1 · Θέσεις και βασικοί ρόλοι"/>
-            </label>
+            <p role="status">Ολοκληρωμένες ερωτήσεις · {complete.filter(Boolean).length} από {questions.length}</p>
+            <div class="actions steps" role="group" aria-label="Επιλογή ερώτησης">
+              {#each complete as done,index}
+                <button type="button" disabled={busy} aria-pressed={currentQuestion===index}
+                  aria-label={'Ερώτηση '+(index+1)+(done?' ολοκληρωμένη':' ημιτελής')}
+                  onclick={()=>currentQuestion=index}>{index+1}{done?' ✓':''}</button>
+              {/each}
+            </div>
             {#each questions as question,index (index)}
-              <fieldset>
-                <legend>Ερώτηση {index+1}</legend>
-                <label>Ερώτηση
+              <fieldset hidden={index!==currentQuestion} disabled={busy}>
+                <legend>Ερώτηση {index+1} από {questions.length}</legend>
+                <p>Γράψε τέσσερις διαφορετικές απαντήσεις. Χρησιμοποίησε μία γραμμή ανά πεδίο, χωρίς κενά στην αρχή ή στο τέλος.</p>
+                <label>Ερώτηση · 10–500 χαρακτήρες
                   <textarea rows="3" maxlength="500" bind:value={question.prompt}></textarea>
                 </label>
                 <div class="answers">
@@ -213,44 +301,68 @@
                 </label>
                 {#if questions.length>3}
                   <button type="button" disabled={busy}
-                    onclick={()=>questions=questions.filter((_,i)=>i!==index)}>Αφαίρεση ερώτησης</button>
+                    onclick={()=>removeQuestion(index)}>Αφαίρεση ερώτησης</button>
                 {/if}
               </fieldset>
             {/each}
             <div class="actions">
               <button type="button" disabled={busy||questions.length>=20}
-                onclick={()=>questions=[...questions,newQuizQuestion()]}>Προσθήκη ερώτησης</button>
+                onclick={()=>{questions=[...questions,newQuizQuestion()];currentQuestion=questions.length-1}}>
+                Προσθήκη ερώτησης ({questions.length}/20)</button>
               <button type="button" disabled={busy} onclick={resetQuestions}>Καθαρισμός ερωτήσεων</button>
               <button type="button" class="primary" disabled={busy||!draftValid}
-                onclick={()=>void createDraft()}>Υποβολή για ανθρώπινο έλεγχο</button>
+                onclick={()=>void createDraft()}>{busy?'Υποβολή…':'Υποβολή για ανθρώπινο έλεγχο'}</button>
             </div>
           </section>
-        {/if}
-        <div class="layout">
-          <section class="panel">
-            <h2>Καταχωρισμένα κουίζ</h2>
+        {:else if view==='list'&&!selectedId}
+          <section aria-label="Καταχωρισμένα κουίζ">
             {#if loading}<p role="status">Φόρτωση…</p>
-            {:else if !items.length}<p>Δεν έχουν υποβληθεί κουίζ.</p>{/if}
-            <ul class="list">
-              {#each items as item (item.id)}
-                <li>
-                  <button type="button" disabled={busy||!manager}
-                    onclick={()=>void selectQuiz(item)}>
-                    <strong>{item.title}</strong>
-                    <span>Εβδομάδα {item.week_number} · {item.position} ·
-                      {item.status} · {item.question_count} ερωτήσεις</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            {:else if listError}<p role="alert" class="error">Δεν φορτώθηκαν με ασφάλεια τα κουίζ. Πάτησε «Ανανέωση».</p>
+            {:else if !items.length}<p>Δεν έχουν υποβληθεί κουίζ.</p>
+            {:else}
+              <div class="filters">
+                <label>Αναζήτηση
+                  <input type="search" bind:value={query} placeholder="Τίτλος, θέμα, θέση ή εβδομάδα"/>
+                </label>
+                <label>Κατάσταση
+                  <select bind:value={status}>
+                    <option value="">Όλες</option>
+                    {#each Object.entries(states) as [value,name]}<option {value}>{name}</option>{/each}
+                  </select>
+                </label>
+              </div>
+              <div class="toolbar">
+                <span role="status">{results.length} από {items.length} κουίζ στη λίστα</span>
+                {#if query||status}<button type="button" onclick={()=>{query='';status=''}}>Καθαρισμός</button>{/if}
+              </div>
+              {#snippet summary(item:AdminQuizSummary)}
+                <span class="tag" class:review={item.status==='review_required'}>{states[item.status]}</span>
+                <strong>{item.title}</strong>
+                <span>Εβδομάδα {item.week_number} · {topics[item.topic]} · {positions[item.position]}</span>
+                <span>{item.question_count} ερωτήσεις</span>
+              {/snippet}
+              <ul class="list">
+                {#each results as item (item.id)}
+                  <li>
+                    {#if manager}
+                      <button id={'quiz-'+item.id} class="row" type="button" disabled={busy} onclick={()=>void selectQuiz(item)}>
+                        {@render summary(item)}<span aria-hidden="true" class="arrow">→</span>
+                      </button>
+                    {:else}<div class="row">{@render summary(item)}</div>{/if}
+                  </li>
+                {:else}
+                  <li>Δεν βρέθηκε κουίζ με αυτά τα φίλτρα.</li>
+                {/each}
+              </ul>
+            {/if}
           </section>
-          {#if manager}
+        {:else if view==='list'&&manager}
+            <button type="button" disabled={busy} onclick={backToList}>← Πίσω στη λίστα</button>
             <section class="panel">
-              <h2>Ανεξάρτητος έλεγχος και δημοσίευση</h2>
+              <h2 id="quiz-review" tabindex="-1">{detail?.title??'Έλεγχος κουίζ'}</h2>
               {#if detail}
-                <p>Εβδομάδα {detail.week_number} · {detail.topic} · {detail.position}</p>
-                <h3>{detail.title}</h3>
-                <p>Κατάσταση: <strong>{detail.status}</strong></p>
+                <p>Εβδομάδα {detail.week_number} · {topics[detail.topic]} · {positions[detail.position]}</p>
+                <strong class="tag">{states[detail.status]}</strong>
                 {#each detail.questions as question (question.id)}
                   <div class="review-question">
                     <strong>{question.sequence}. {question.prompt}</strong>
@@ -276,48 +388,61 @@
                     onclick={()=>void transition('withdraw')}>Απόσυρση κουίζ</button>
                 {/if}
               {:else}
-                <p>Επίλεξε κουίζ από τη λίστα για να δεις και να ελέγξεις όλες τις απαντήσεις.</p>
+                <p role="status">Φόρτωση ερωτήσεων…</p>
               {/if}
             </section>
-          {/if}
-        </div>
-        {#if $auth.session.user.role==='super_admin' && organization}
+        {/if}
+        {#if $auth.session.user.role==='super_admin' && organization && positionsOpened}
+          <div hidden={view!=='positions'}>
           {#key $auth.session.user.id+':'+organization}
             <AdminVerifiedLearningPosition {organization} actorId={$auth.session.user.id}/>
           {/key}
+          </div>
         {/if}
       {:else}
         <p role="alert">Δεν υπάρχει επαληθευμένη άδεια διαχείρισης HUB.</p>
       {/if}
-      {#if error}<p role="alert" class="error">{error}</p>{/if}
-      {#if success}<p role="status" class="success">{success}</p>{/if}
     </div>
   </AdminFrame>
+{:else}
+  <AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}
+    error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 
 <style>
-  .editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--lf-text,var(--admin-text))}
-  header{padding:25px;border:1px solid var(--admin-line);border-radius:14px;background:var(--admin-soft)}
-  .eyebrow{font-size:11px;letter-spacing:.13em;color:var(--admin-accent);font-weight:700}
-  h1{font-size:clamp(28px,5vw,42px);margin:7px 0}h2{font-size:22px;margin:0 0 15px}
-  header p,.panel p{font-size:14px;line-height:1.7;color:var(--admin-muted)}
+  .editor{min-width:0;overflow-wrap:anywhere}
+  h2{margin:0 0 8px;scroll-margin-top:100px}
+  .panel p,.toolbar,.row{color:var(--admin-muted);font-size:14px;line-height:1.55}
   a{color:var(--admin-accent)}
-  .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:18px 0}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:17px}
-  .panel{padding:22px;border:1px solid var(--admin-line);border-radius:14px;background:var(--admin-soft);margin:16px 0}
-  label{display:grid;gap:7px;font-size:13px;font-weight:700;min-width:0;margin:10px 0}
-  .fields,.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  input,select,textarea{width:100%;min-height:44px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:9px;padding:10px;font:inherit}
-  fieldset{border:1px solid var(--admin-line);border-radius:10px;padding:15px;margin:15px 0}
-  legend{font-weight:700;font-size:14px;padding:0 6px}
-  button{min-height:44px;border:1px solid var(--admin-accent-border);border-radius:9px;background:var(--admin-tint);color:var(--admin-accent);padding:10px 15px;cursor:pointer}
+  .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+  .toolbar{justify-content:space-between}
+  .panel,.row,fieldset{min-width:0;border:1px solid var(--admin-line);padding:12px;background:var(--admin-soft)}
+  .panel,fieldset{margin:14px 0}
+  .filters,.fields,.answers,.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .filters{grid-template-columns:2fr minmax(165px,1fr)}
+  label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0;margin:8px 0}
+  input,select,textarea,button{box-sizing:border-box;min-width:0;min-height:44px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:10px;font:inherit}
+  input,select,textarea{width:100%}
+  legend{font-weight:700;font-size:16px;padding:0 6px;color:var(--admin-accent)}
+  button{font-weight:600;color:var(--admin-accent);cursor:pointer}
   button:disabled{opacity:.55;cursor:default}
-  .primary{background:var(--admin-warning-fill);color:#151512;font-weight:700}
-  button:focus-visible,a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .list{list-style:none;padding:0}.list li{margin:9px 0}
-  .list button{width:100%;display:grid;gap:7px;text-align:left}.list span{font-size:12px}
-  .review-question{padding:13px 0;border-top:1px solid var(--admin-line);font-size:14px;line-height:1.7}
-  .review-question li.correct{color:var(--admin-success-ink);font-weight:700}
-  .error{color:var(--admin-error-ink)}.success{color:var(--admin-success-ink)}
-  @media(max-width:800px){.layout,.fields,.answers{grid-template-columns:1fr}.editor{padding:12px}}
+  button:enabled:hover{border-color:var(--admin-accent)}
+  .steps button{min-width:44px}
+  .primary,.steps [aria-pressed=true]{background:var(--admin-gold);color:var(--admin-ink);font-weight:700}
+  .list{list-style:none;padding:0}
+  .row{position:relative;width:100%;height:100%;display:grid;align-content:start;justify-items:start;gap:4px;text-align:left;font-weight:400}
+  .row strong{font:700 20px/1.3 var(--admin-display);color:var(--admin-text);margin:6px 0}
+  .tag{font-size:13px;font-weight:700;color:var(--admin-text);padding:4px 8px;background:var(--admin-surface)}
+  .tag.review{color:var(--admin-accent);background:var(--admin-tint);border-inline-start:3px solid currentColor}
+  .arrow{position:absolute;right:16px;top:10px;color:var(--admin-accent);font-size:21px}
+  .review-question{padding:13px 0;margin-top:12px;border-top:1px solid var(--admin-line);font-size:15px;line-height:1.7}
+  .review-question li.correct,.success{color:var(--admin-success-ink);font-weight:700}
+  .error{color:var(--admin-error-ink)}
+  @media(max-width:680px){
+    .filters,.fields,.answers,.list{grid-template-columns:minmax(0,1fr);gap:6px}
+    .admin-workspace-tabs button{flex:auto}
+    .panel{padding:12px}
+    label{margin:4px 0}
+  }
 </style>

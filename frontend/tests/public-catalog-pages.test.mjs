@@ -145,13 +145,36 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const undisclosedCapacity={...events,cards:events.cards.map(card=>({...card,event:{...card.event,capacity:null}}))};
     assert.doesNotMatch(render(List,{props:{data:undisclosedCapacity}}).body,/Θέσεις συνολικά/);
     const pastHtml=render(List,{props:{data:pastList}}).body;
+    assert.match(html,/Κοινότητα/);
+    assert.match(html,/date-strip/);
+    assert.doesNotMatch(html,/data-testid="directory-reset"/);
+    assert.match(pastHtml,/data-testid="directory-reset"/);
+    const archiveListHtml=render(List,{props:{data:seasonList}}).body;
+    assert.equal(seasonList.cards[0].archive.players, 1);
+    assert.match(archiveListHtml,/data-testid="catalog-finder"/);
+    assert.match(archiveListHtml,/Αρχειοθέτηση/);
+    assert.match(archiveListHtml,/href="\/seasons\?scope=first_team"/);
+    assert.match(archiveListHtml,/href="\/seasons\?scope=academy"/);
+    assert.doesNotMatch(archiveListHtml,/name="when"/);
     assert.match(pastHtml,/Κοινωνική/);
     const returnedHtml=render(Detail,{props:{data:pastDetail}}).body;
+    assert.match(returnedHtml,/Αντιγραφή συνδέσμου/);
+    assert.equal(returnedHtml.split('href="/events?scope=first_team&amp;when=past&amp;type=social"').length-1,2,
+      'Both return links keep the same event scope, date range and category');
     assert.match(returnedHtml,/href="\/events\?scope=first_team&amp;when=past&amp;type=social"/);
     const unknownPrice={...events,cards:events.cards.map(item=>({...item,event:{...item.event,price_eur:null}}))};
     assert.doesNotMatch(render(List,{props:{data:unknownPrice}}).body,/Δωρεάν/);
     const eventHtml=render(Detail,{props:{data:await detail(url('/events/detail'),'events',event.id)}}).body;
     const recordedEventData=await detail(url('/events/detail'),'events',event.id);
+    const scheduled = { ...recordedEventData,
+      site: { ...recordedEventData.site, organization_id: recordedEventData.event.organization_id, generated_at: '2026-11-02T12:00:00Z', time_zone: 'Asia/Nicosia' },
+      event: { ...recordedEventData.event, public_slug: 'community-day', status: 'live' }
+    };
+    const downloadHtml = render(Detail,{props:{data:scheduled}}).body;
+    assert.match(downloadHtml,/download="lefteria-event\.ics"/);
+    assert.match(downloadHtml,/data:text\/calendar/);
+    const closed = { ...scheduled, event: { ...scheduled.event, status: 'cancelled' } };
+    assert.doesNotMatch(render(Detail,{props:{data:closed}}).body,/data-testid="save-event"/);
     // A real published poster uses the event-specific detail image, while no
     // cover must not create an empty masthead image slot.
     assert.doesNotMatch(eventHtml,/class="catalog-detail-image\b/);
@@ -180,6 +203,8 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const sponsorHtml=render(Detail,{props:{data:await detail(url('/sponsors/detail?scope=first_team'),'sponsors',sponsor.id)}}).body;
     assert.match(sponsorHtml,/Recorded block/);assert.match(sponsorHtml,/&lt;img/);assert.doesNotMatch(sponsorHtml,/<img src=x|href="javascript:/);
     const archiveHtml=render(Detail,{props:{data:season}}).body;assert.match(archiveHtml,/0 : 0/);assert.match(archiveHtml,/Ανδρέας Πα\./);assert.match(archiveHtml,/>—<\/td>/);assert.doesNotMatch(archiveHtml,/null|Παπαδόπουλος|medical|parent_phone/);
+    assert.match(archiveHtml,/href="#players-0"/);
+    assert.match(archiveHtml,/id="players-0"/);
     assert.ok(requests.every(row=>(row.path==='/api/public/academy/navigation'?row.organization===null:['/api/public/site','/api/public/sections'].includes(row.path)&&[club,academy].includes(row.organization))&&row.cookie===undefined&&row.authorization===undefined));
     // Real /vote server loader + SSR, not a component-only synthetic count.
     sections[club].players=[

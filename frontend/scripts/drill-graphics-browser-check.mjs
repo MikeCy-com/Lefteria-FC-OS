@@ -250,7 +250,17 @@ export async function verifyDrillGraphics(browser,base,artifacts){
 
       try{
       await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});
-      await page.getByText('Δεν βρέθηκαν ασκήσεις.',{exact:true}).waitFor();
+      const library=page.getByTestId('central-academy-drills');
+      const emptyCatalogue=library.getByRole('status').getByRole('heading',{name:'Δεν υπάρχουν εγκεκριμένες ασκήσεις.',exact:true});
+      await emptyCatalogue.waitFor();
+      // A filtered search has a distinct empty state and a route back to the catalogue.
+      const search=library.getByRole('searchbox',{name:'Αναζήτηση',exact:true});
+      await search.fill('Πάσα');
+      await library.getByRole('button',{name:'Αναζήτηση',exact:true}).click();
+      await library.getByRole('status').getByRole('heading',{name:'Δεν βρέθηκαν ασκήσεις.',exact:true}).waitFor();
+      await library.getByRole('button',{name:'Προβολή όλων των εγκεκριμένων',exact:true}).click();
+      await emptyCatalogue.waitFor();
+      assert.equal(await search.inputValue(),'');
       assert.equal(await page.getByTestId('drill-3d-canvas').count(),0,'catalogue must not initialize a graphics scene');
       await page.getByTestId('admin-new-drill').click();
       await page.getByLabel('Τίτλος',{exact:true}).fill('Πάσα και κίνηση στον χώρο');

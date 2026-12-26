@@ -69,7 +69,7 @@ export async function verifyParentFinanceCap(browser,origin,artifacts){
       await page.screenshot({path:path.join(artifacts,name+'-'+viewport.name+'.png')});
     };
     await page.goto(origin+'/app?tab=financials');
-    await finance.getByRole('heading',{name:'Οικονομικά',exact:true}).waitFor();
+    await finance.getByRole('heading',{name:'Δίδακτρα Ακαδημίας',exact:true}).waitFor();
     await assertIncomplete('all-unmatched-nonempty-roster');
     children=[];await finance.getByTestId('parent-finance-incomplete-retry').click();
     await assertIncomplete('all-unmatched-empty-roster');

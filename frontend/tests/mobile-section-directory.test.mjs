@@ -85,6 +85,24 @@ test('search never adds another role capability or mutates the source catalogue'
   assert.deepEqual(filterSectionGroups(mobileSectionGroups('player'), 'χρεωσεις', 'player'), []);
 });
 
+test('role-specific tasks can be found by the words used in their workspaces', () => {
+  const search = (role, query) => tabsOf(filterSectionGroups(mobileSectionGroups(role), query, role));
+  assert.deepEqual(search('coach', 'ΡΟΣΤΕΡ'), ['squad']);
+  assert.deepEqual(search('coach', 'ανατροφοδοτηση'), ['squad']);
+  assert.deepEqual(search('parent', 'Αποδείξεις'), ['financials']);
+  assert.deepEqual(search('parent', 'τιμολόγια'), ['financials']);
+  assert.deepEqual(search('parent', 'ρυθμίσεις παιδιών'), ['children']);
+  assert.deepEqual(search('management', 'τμήματα'), ['teams']);
+  assert.deepEqual(search('fan', 'Football IQ'), ['traininghub']);
+  assert.deepEqual(search('player', 'κουίζ'), ['traininghub']);
+  assert.deepEqual(search('fan', 'ενδιαφέρον συνδρομής'), ['hub']);
+  for (const role of roles) {
+    if (role !== 'parent') assert.deepEqual(search(role, 'αποδείξεις'), []);
+    if (role !== 'coach') assert.deepEqual(search(role, 'ανατροφοδότηση'), []);
+    if (!['fan','player'].includes(role)) assert.deepEqual(search(role, 'κουίζ'), []);
+  }
+});
+
 test('family invitations and the existing community inbox remain fan-only directory actions', () => {
   const fan = mobileSectionGroups('fan');
   assert.deepEqual(fan.find(group => group.id === 'family')?.tabs, ['notifications']);

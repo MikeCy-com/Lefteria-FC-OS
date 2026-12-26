@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {getContext,onMount,untrack} from 'svelte';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -196,7 +197,7 @@
     // Exact-group rows redact all other group memberships. Editing from
     // that minimized view could silently remove a child's other groups.
     // Open explicit organization-wide assignment mode before any PUT.
-    if (requestedPlayerId!==null || !allowAssignments || saving || loading || !groups.length || currentGroup) return;
+    if (editing!==null || requestedPlayerId!==null || !allowAssignments || saving || loading || !groups.length || currentGroup) return;
     closePlayer360();
     editing=player.id;
     selectedGroups=currentGroups(player);
@@ -389,9 +390,7 @@
   {#if !focusedPlayer360 && requestedPlayerId===null}
   <div class="admin-player-heading">
     <div>
-      <p class="admin-eyebrow">ΕΞΟΥΣΙΟΔΟΤΗΜΕΝΟ ΡΟΣΤΕΡ · ΜΟΝΟ ΔΙΑΧΕΙΡΙΣΤΕΣ</p>
       <h2 id="admin-private-player-heading">Παίκτες & αναθέσεις τμημάτων</h2>
-      <p class="admin-muted">Προβολή ενεργών παικτών για επαλήθευση ανάθεσης. Επιλέξτε παίκτη και αναθέστε τον σε επαληθευμένη ομάδα. Κάθε αλλαγή ελέγχεται και καταγράφεται.</p>
     </div>
     <button type="button" class="admin-secondary" onclick={()=>refresh++} disabled={loading}>
       Ανανέωση παικτών
@@ -407,8 +406,7 @@
         Εύρεση αθλητή για ανάθεση</button>
     </div>
     {#if rosterMode==='assign'}
-      <p class="admin-muted">Η εύρεση χρησιμοποιεί τον εξουσιοδοτημένο κατάλογο του οργανισμού
-        για να προσθέσετε αθλητή στο τμήμα. Η ανάθεση ελέγχεται από το API.</p>
+      <p class="admin-muted">Επιλέξτε αθλητή από τον κατάλογο του οργανισμού για προσθήκη στο τμήμα.</p>
     {/if}
   {/if}
   <form class="admin-player-filters" role="search" aria-label="Αναζήτηση αθλητών" onsubmit={event=>{event.preventDefault();applySearch();}}>
@@ -430,8 +428,11 @@
     <div class="roster-search-actions">
       <button type="submit" class="admin-primary" disabled={saving||editing!==null}>Αναζήτηση</button>
       {#if searchActive}<button type="button" class="admin-secondary" disabled={saving||editing!==null} onclick={clearSearch}>Καθαρισμός</button>{/if}
+      <ContextHint label="Πώς λειτουργεί η αναζήτηση;" context={JSON.stringify([actorId,owner,currentGroup,allowAssignments])}>
+        <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
+      {#if allowAssignments}<p class="admin-muted">Επιλέξτε παίκτη για ανάθεση σε τμήμα. Κάθε αλλαγή ελέγχεται και καταγράφεται.</p>{/if}
+      </ContextHint>
     </div>
-    <p class="admin-muted">Η αναζήτηση και το φίλτρο εφαρμόζονται σε όλες τις εξουσιοδοτημένες εγγραφές πριν από τη σελιδοποίηση.</p>
   </form>
   {/if}
   {#if loading}
@@ -457,10 +458,12 @@
       </div>{/if}
       <ul class="admin-player-list" data-testid="admin-players-list">
         {#each (focusedPlayer360?[focusedPlayer360]:visiblePlayers) as player (player.id)}
+          {@const canOpenProfile=allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+          {@const canEditAssignment=editing===null && !currentGroup && allowAssignments}
           <li class:admin-player-focused={focusedPlayer360!==null}>
             {#if !focusedPlayer360}<div class="admin-player-identity">
               <span class="admin-player-avatar" aria-hidden="true">{player.name.slice(0,1).toLocaleUpperCase('el-GR')}</span>
-              <div>{#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+              <div>{#if canOpenProfile}
                 <button type="button" class="admin-player-name-link" disabled={saving||loading||editing!==null}
                   onclick={()=>{closePlayer360();selectedPlayer360=player.id;}}>{player.name}</button>
               {:else}<strong>{player.name}</strong>{/if}</div>
@@ -469,13 +472,18 @@
               <span class="admin-player-team-label">{groupLabels(player)}</span>
               <RecordActions label={'Ενέργειες αθλητή: '+player.name} context={JSON.stringify([actorId,owner,player.id,allowPrivate,allowGoalRead,allowFinance,allowAssignments,currentGroup])}>
                 {#snippet primary()}
-                  {#if allowPrivate || allowGoalRead || allowFinance || !allowAssignments}
+                  {#if canOpenProfile}
                     <IconAction action="view" label={selectedPlayer360===player.id?'Κλείσιμο φακέλου':'Player 360 · Προφίλ'} type="button" class="admin-primary admin-player360-open" disabled={saving||loading||editing!==null}
                       data-testid="admin-open-player-360" aria-expanded={selectedPlayer360===player.id}
                       onclick={()=>{if(selectedPlayer360===player.id)closePlayer360();else{closePlayer360();selectedPlayer360=player.id;}}}/>
                   {/if}
-                  {#if editing!==player.id && !currentGroup && allowAssignments}
+                  {#if canEditAssignment && !canOpenProfile}
                     <IconAction action="edit" label="Αλλαγή ανάθεσης" type="button" class="admin-secondary" disabled={saving || loading || groups.length===0} onclick={()=>startEditing(player)}/>
+                  {/if}
+                {/snippet}
+                {#snippet more()}
+                  {#if canEditAssignment && canOpenProfile}
+                    <button type="button" disabled={saving || loading || groups.length===0} onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης</button>
                   {/if}
                 {/snippet}
               </RecordActions>
@@ -574,14 +582,14 @@
                   <div class="admin-player360-content" data-testid="admin-player360-section-content">
                     <svelte:element this={focusGroupId?'h4':'h2'} class="admin-player360-section-heading">{player360SectionLabels[player360Tab]}</svelte:element>
                 {#if player360Tab==='overview'}
-                  <div class="admin-player360-summary" data-testid="admin-player-360-overview">
-                    <div><span>Οργανισμός</span><strong>{owner==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
-                    <div><span>Ομάδα / τμήμα</span><strong>{groupLabels(player)}</strong>
+                  <div class="admin-player360-summary admin-stat-grid" data-testid="admin-player-360-overview">
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Οργανισμός</span><strong>{owner==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Ομάδα / τμήμα</span><strong>{groupLabels(player)}</strong>
                       {#each groups.filter(group=>currentGroups(player).includes(group.id)) as membership (membership.id)}
                         <a data-sveltekit-reload href={'/admin/groups?'+new URLSearchParams({organization_id:owner,group_id:membership.id}).toString()}>{membership.name} ›</a>
                       {/each}
                     </div>
-                    <div><span>Εγγραφή ρόστερ</span><strong>Ενεργός παίκτης</strong></div>
+                    <div class="admin-stat-tile"><span class="admin-stat-hint">Εγγραφή ρόστερ</span><strong>Ενεργός παίκτης</strong></div>
                   </div>
                   {#if owner==='lefteria_fc_academy'&&allowAssignments&&!currentGroup&&requestedPlayerId===null&&groups.length}
                     <div class="admin-player-departure-link">
@@ -705,11 +713,11 @@
   .admin-player-directory{margin:16px 0;border-radius:11px}
   .admin-player-directory.admin-player-directory-focused{padding:0;border:0;border-radius:0;background:transparent}
   .admin-player-directory h2{font-size:clamp(18px,1.7vw,23px)}
-  .admin-player-filters{margin-top:16px;padding:13px;border:1px solid var(--admin-line);
+  .admin-player-filters{margin-top:10px;padding:12px;border:1px solid var(--admin-line);
     border-radius:9px;background:var(--admin-surface);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .admin-player-filters label{display:grid;gap:7px;margin:0;color:var(--admin-muted);font-size:12px}
   .admin-player-filters input{min-height:42px;border-radius:6px}
-  .admin-player-filters p{grid-column:1/-1;font-size:11px;margin:0;line-height:1.5}
+  .admin-player-filters p{font-size:.875rem;margin:0;line-height:1.5}
   @media(max-width:670px){.admin-player-filters{grid-template-columns:1fr}}
   .admin-player-filter-count{margin-left:auto}
   .admin-player-columns{display:grid;grid-template-columns:1fr 1.5fr;gap:15px;
@@ -739,9 +747,7 @@
   .admin-player360-layout .admin-player360-tabs button:focus-visible{outline-offset:-3px}
   .admin-player360-content{display:grid;gap:16px;align-content:start;min-width:0}
   .admin-player360 .admin-player360-section-heading{font:700 22px/1.15 var(--admin-display);margin:0;padding-bottom:12px;border-bottom:1px solid var(--admin-line)}
-  .admin-player360-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
-  .admin-player360-summary>div{display:grid;align-content:start;gap:8px;padding:8px 0 16px;border-bottom:1px solid var(--admin-line);min-width:0;overflow-wrap:anywhere}
-  .admin-player360-summary span,.admin-player360-save-note{font-size:12px}
+  .admin-player360-save-note{font-size:12px}
   .admin-player360-save-note{margin:0}
   @media(max-width:767px){
     .admin-player360-head{gap:12px;padding:12px 0 16px}
@@ -764,7 +770,6 @@
   .admin-player-finance-link:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
   .admin-player-heading{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .admin-player-heading h2{margin:0 0 7px}
-  .admin-player-heading .admin-muted{margin:0;max-width:80ch}
   .admin-player-total{display:flex;align-items:baseline;gap:10px;padding:14px 0}
   .admin-player-total strong{font-family:'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent);font-size:29px}
   .admin-player-total span{color:var(--admin-muted);font-size:12px}

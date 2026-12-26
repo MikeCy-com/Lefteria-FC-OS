@@ -31,6 +31,21 @@
   scroll-margin-top: 100px;
 }
 
+/* Preserve the focus ring when the browser scrolls to a control or skip target. */
+.public-site .public-main,
+.public-site .public-main :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-block-start: calc(var(--public-header, 72px) + 10px);
+}
+.mobile-shell .mobile-content,
+.mobile-shell .mobile-content :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-block-start: calc(var(--app-bar) + env(safe-area-inset-top, 0px) + 10px);
+}
+@media (max-width: 1023px) {
+  .mobile-shell .mobile-content :is(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-block-end: calc(var(--app-bottom-bar) + env(safe-area-inset-bottom, 0px) + 10px);
+  }
+}
+
 @media (prefers-contrast: more) {
   .public-site, .public-dialog { --public-muted: currentColor; --public-line: currentColor; }
   .lf-mobile-theme { --lf-muted: var(--lf-text); --lf-line: #8d8d8d; }

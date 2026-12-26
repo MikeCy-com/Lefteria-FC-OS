@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {browser} from '$app/env';
   import {flushSync,onMount} from 'svelte';
   import {parsePlayerAttendanceHistory,summarizeRecordedAttendance,validAttendanceRange,type PlayerAttendanceHistory} from './player-attendance-history.ts';
@@ -81,7 +82,7 @@
 
 <section class="recorded-history" data-testid="player360-recorded-attendance" aria-label="Ιστορικό παρουσιών παίκτη">
   <h4>Ιστορικό παρουσιών</h4>
-  <p class="admin-muted">Καταγεγραμμένα στοιχεία από τις επαληθευμένες προπονήσεις, ανεξάρτητα από το σημερινό τμήμα.</p>
+  <p class="admin-muted">Επαληθευμένες προπονήσεις από όλα τα τμήματα του παίκτη.</p>
   <div class="history-filters">
     <label>Ιστορικό από <input type="date" bind:value={start}/></label>
     <label>Ιστορικό έως <input type="date" bind:value={end}/></label>
@@ -92,13 +93,12 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if report&&totals}
     <p class="admin-muted">{formatDay(report.from)} – {formatDay(report.to)}</p>
-    <dl class="history-summary" data-testid="player360-recorded-attendance-summary">
-      <div><dt>Παρουσίες</dt><dd data-testid="player360-history-present">{totals.present}</dd></div>
-      <div><dt>Απουσίες</dt><dd data-testid="player360-history-absent">{totals.absent}</dd></div>
-      <div><dt>Δηλώσεις χωρίς επιβεβαίωση</dt><dd data-testid="player360-history-unrecorded">{totals.unrecorded}</dd></div>
-      <div><dt>Παρουσίες στις καταχωρίσεις</dt><dd>{totals.recordedPresencePercent===null?'—':totals.recordedPresencePercent+'%'}</dd></div>
+    <dl class="history-summary admin-stat-grid" data-testid="player360-recorded-attendance-summary">
+      <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες</dt><dd data-testid="player360-history-present">{totals.present}</dd></div>
+      <div class="admin-stat-tile"><dt class="admin-stat-label">Απουσίες</dt><dd data-testid="player360-history-absent">{totals.absent}</dd></div>
+      <div class="admin-stat-tile"><dt class="admin-stat-label">Δηλώσεις χωρίς επιβεβαίωση</dt><dd data-testid="player360-history-unrecorded">{totals.unrecorded}</dd></div>
+      <div class="admin-stat-tile"><dt class="admin-stat-label">Παρουσίες στις καταχωρίσεις <ContextHint label="Πώς υπολογίζεται το ποσοστό παρουσιών;" text="Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου."/></dt><dd>{totals.recordedPresencePercent===null?'—':totals.recordedPresencePercent+'%'}</dd></div>
     </dl>
-    <p class="admin-muted">Το ποσοστό αφορά μόνο επιβεβαιωμένες παρουσίες και απουσίες. Οι δηλώσεις και οι άγνωστες προπονήσεις δεν υπολογίζονται. Δεν αποτελεί πλήρες ποσοστό συμμετοχής της περιόδου.</p>
     {#if report.rows.length===0}
       <p role="status">Δεν βρέθηκαν καταγεγραμμένα στοιχεία για αυτό το διάστημα.</p>
     {:else}
@@ -121,10 +121,15 @@
   .history-filters label{display:grid;gap:5px;font-size:12px;min-width:0}
   .history-filters input{min-height:44px;max-width:100%}
   .history-filters button{min-height:44px}
-  .history-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:0}
-  .history-summary div,.history-rows li{border:1px solid var(--admin-accent-border);padding:10px;min-width:0}
-  .history-summary dt,.history-rows small{font-size:12px;color:var(--admin-muted)}
-  .history-summary dd{margin:5px 0 0;font-weight:800;font-size:22px}
+  @media(max-width:600px){
+    .history-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px}
+    .history-filters input{width:100%;min-width:0}
+    .history-filters button{grid-column:1/-1}
+  }
+  .history-summary{margin:0}
+  .history-rows li{border:1px solid var(--admin-accent-border);padding:10px;min-width:0}
+  .history-rows small{font-size:12px;color:var(--admin-muted)}
+  .history-summary dd{order:-1;margin:0 0 6px;font:700 1.55rem/1.05 var(--admin-display);color:var(--admin-gold);font-variant-numeric:tabular-nums}
   .history-rows{display:grid;gap:6px;list-style:none;padding:0;margin:0}
   .history-rows li{display:flex;justify-content:space-between;gap:12px;overflow-wrap:anywhere;flex-wrap:wrap}
   .history-rows li>div{display:grid;gap:4px;min-width:0}

@@ -14,6 +14,7 @@
   let settings = $state<Settings | null>(null);
   let loading = $state(true);
   let unavailable = $state(false);
+  let reload=$state(0);
 
   $effect(() => {
     if (browser && $auth.status === 'anonymous') void goto('/admin/login', { replace: true });
@@ -25,6 +26,7 @@
     if (!browser || $auth.status !== 'authenticated' || !$auth.session ||
         !canViewFirstTeamTrials($auth.session.user) || !selectedClub) return;
 
+    void reload;
     settings = null;
     loading = true;
     unavailable = false;
@@ -64,10 +66,16 @@
   <AdminFrame user={$auth.session.user} active="trials" busy={$auth.busy}
     onLogout={() => void auth.logout()}>
     {#if canViewFirstTeamTrials($auth.session.user) && selectedClub}
-      <section class="admin-panel trials-admin" data-testid="admin-trials-readonly">
-        <p class="admin-eyebrow">ΠΡΩΤΗ ΟΜΑΔΑ · ΔΟΚΙΜΑΣΤΙΚΑ</p>
-        <h1>Κατάσταση εγγραφών</h1>
-        <p class="admin-muted">Προβολή κλειστών εγγραφών μέσω της προστατευμένης υπηρεσίας διαχείρισης. Η επεξεργασία ρυθμίσεων και οι αιτήσεις αθλητών δεν έχουν ενεργοποιηθεί.</p>
+      <section class="trials-admin" data-testid="admin-trials-readonly">
+        <header class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">ΠΡΩΤΗ ΟΜΑΔΑ · ΔΟΚΙΜΑΣΤΙΚΑ</p>
+            <h1>Κατάσταση εγγραφών</h1>
+          </div>
+          <button type="button" class="admin-secondary" disabled={loading} onclick={()=>reload++}>
+            {unavailable?'Δοκιμή ξανά':'Ανανέωση κατάστασης'}
+          </button>
+        </header>
         {#if loading}
           <p role="status" data-testid="admin-trials-loading">Έλεγχος κατάστασης…</p>
         {:else if unavailable || !settings}
@@ -77,13 +85,20 @@
             <strong>ΚΛΕΙΣΤΕΣ ΕΓΓΡΑΦΕΣ</strong>
             <span>Δεν επιτρέπεται η υποβολή νέων αιτήσεων.</span>
           </div>
-          <dl class="admin-details trials-fields">
-            <div><dt>Τίτλος σελίδας</dt><dd>{settings.headline}</dd></div>
-            <div><dt>Υπότιτλος</dt><dd>{settings.subtitle}</dd></div>
-            <div><dt>Μήνυμα κλειστών εγγραφών</dt><dd>{settings.closed_message}</dd></div>
-          </dl>
+          <section class="admin-panel trial-copy">
+            <p class="admin-eyebrow">ΚΕΙΜΕΝΑ ΔΗΜΟΣΙΑΣ ΣΕΛΙΔΑΣ</p>
+            <h2>{settings.headline}</h2>
+            <p class="admin-muted">{settings.subtitle}</p>
+            <div class="trial-message">
+              <strong>Μήνυμα κλειστών εγγραφών</strong>
+              <p>{settings.closed_message}</p>
+            </div>
+          </section>
         {/if}
-        <a href="/trials" class="admin-module-link">Προβολή δημόσιας σελίδας <span aria-hidden="true">↗</span></a>
+        <footer>
+          <a href="/trials" class="admin-primary">Προβολή δημόσιας σελίδας <span aria-hidden="true">→</span></a>
+          <p class="admin-muted">Μόνο ανάγνωση. Η επεξεργασία ρυθμίσεων και οι αιτήσεις αθλητών δεν έχουν ενεργοποιηθεί.</p>
+        </footer>
       </section>
     {:else}
       <section class="admin-panel" data-testid="admin-trials-denied">
@@ -99,9 +114,14 @@
 
 <style>
   .trials-admin { width:100%; max-width:none; min-width:0; }
-  .trials-admin h1 { margin: .4rem 0 1rem; font-size: clamp(1.75rem, 3vw, 2.8rem); }
-  .trials-state { display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:2rem 0;padding:20px;border-left:4px solid var(--admin-accent-border);background:color-mix(in srgb, var(--admin-accent) 8%, transparent);color:var(--admin-text); }
-  .trials-state strong { color:var(--admin-accent);letter-spacing:.06em; }
-  .trials-fields { margin:1.25rem 0 2rem;overflow-wrap:anywhere; }
+  .trials-state{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin:14px 0;padding:16px;border-inline-start:3px solid var(--admin-warning-ink);background:var(--admin-warning-fill);font-size:.925rem}
+  .trials-state strong{color:var(--admin-warning-ink);letter-spacing:.04em}
+  .trial-copy{overflow-wrap:anywhere}
+  .trial-copy h2{margin:6px 0;font-weight:700;font-family:var(--admin-display)}
+  .trial-copy p:not(.admin-eyebrow){margin:0;max-width:70ch;line-height:1.55}
+  .trial-message{margin-top:16px;padding:14px;background:var(--admin-ink)}
+  .trial-message strong{display:block;color:var(--admin-muted);margin-bottom:6px;font-size:.875rem}
+  .trials-admin footer{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:16px}
+  .trials-admin footer p{margin:0;font-size:.875rem;flex:1 1 16rem}
   .trials-alert { color:var(--admin-accent);border:1px solid color-mix(in srgb, var(--admin-accent-border) 40%, transparent);padding:16px;margin:1rem 0; }
 </style>

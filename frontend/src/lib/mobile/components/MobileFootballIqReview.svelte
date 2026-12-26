@@ -17,7 +17,8 @@
   const focus=$derived(passingReviewFocus(scenario,replay,tick));
   const moment=$derived(selected>=0?moments[selected]:undefined);
   const showLanes=$derived(!!moment&&tick===moment.start);
-  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
+  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.034));
+  let reviewHeading:HTMLHeadingElement|undefined=$state();
   function pause(){playing=false;if(timer!==undefined){clearInterval(timer);timer=undefined;}}
   function seek(value:number){pause();tick=Math.max(0,Math.min(last,Math.trunc(value)));}
   function choose(index:number){const m=moments[index];if(!m)return;selected=index;seek(m.start);}
@@ -35,13 +36,14 @@
   }
   function full(){selected=-1;seek(0);}
   onMount(()=>{
+    if(document.visibilityState!=='hidden')reviewHeading?.focus();
     const visibility=()=>{if(document.visibilityState==='hidden')pause();};
     document.addEventListener('visibilitychange',visibility);
     return()=>{pause();document.removeEventListener('visibilitychange',visibility);};
   });
 </script>
 <section class="review" data-testid="football-iq-review" aria-label="Ανάλυση προσπάθειας">
-  <h3>Δες τις αποφάσεις σου</h3>
+  <h3 tabindex="-1" bind:this={reviewHeading}>Δες τις αποφάσεις σου</h3>
   <p>Επανάληψη της άσκησης που μόλις ολοκλήρωσες. Οι γραμμές δείχνουν τις επιλογές τη στιγμή της πάσας, όχι εγγυημένα αποτελέσματα.</p>
   {#if summary}
     <dl class="review-stats" aria-label="Στοιχεία εικονικής προσπάθειας" data-testid="football-iq-review-summary">
@@ -51,6 +53,8 @@
     </dl>
     <p class="note">Μόνο ολοκληρωμένες φάσεις της εικονικής προσπάθειας. Δεν είναι βαθμολογία ή μέτρηση πραγματικής τεχνικής.</p>
   {/if}
+  <div class="analysis">
+  <div class="playback">
   <div class="transport" role="group" aria-label="Προβολή επανάληψης">
     <button type="button" aria-pressed={view==='diagram'} onclick={()=>switchView('diagram')}>Τακτικό διάγραμμα</button>
     <button type="button" aria-pressed={view==='scene'} data-testid="football-iq-review-scene-open" onclick={()=>switchView('scene')}>3D θέσεις</button>
@@ -60,7 +64,7 @@
     <MobileFootballIqScene {scenario} {frame} interactive={false} reviewMode={true} reviewFocus={focus}/>
   {:else}
   <div class="pitch">
-    <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">
+    <svg class="replay-field" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">
       <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
       {#each [0,2,4,6] as stripe}
         <rect x={stripe*scenario.width/8} width={scenario.width/8} height={scenario.height} fill="#ffffff" opacity=".045"/>
@@ -86,8 +90,8 @@
           <text text-anchor="middle" dominant-baseline="central" fill={actor?.attacker?'#101c16':'#fff'} font-size={radius*1.05} font-weight="800">{player.id}</text>
         </g>
       {/each}
-      <circle class="dot" r={radius*.43} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
-        style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>
+      {#if frame.carrier===null}<circle class="dot" r={radius*.43} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
+        style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>{/if}
     </svg>
   </div>
   {/if}
@@ -100,7 +104,10 @@
   </div>
   <label for="football-iq-timeline">Χρόνος επανάληψης</label>
   <input id="football-iq-timeline" type="range" min="0" max={last} step="1" value={tick} aria-valuetext={reviewTimeText(tick,last)} oninput={event=>seek(Number(event.currentTarget.value))}/>
-  <div class="moments">
+  </div>
+  <div class="decisions">
+  <h4>Επιλογή φάσης</h4>
+  <div class="moments" role="group" aria-label="Επιλογή φάσης">
     <button type="button" aria-pressed={selected===-1} onclick={full}>Όλη η προσπάθεια</button>
     {#each moments as m,index (index)}
       <button type="button" aria-pressed={selected===index} data-testid={'football-iq-review-moment-'+index} onclick={()=>choose(index)}>
@@ -132,17 +139,41 @@
   {:else if !moments.length}
     <p>Δεν καταγράφηκε ολοκληρωμένη πάσα σε αυτή την προσπάθεια. Δοκίμασε να δημιουργήσεις γωνία και να επιλέξεις συμπαίκτη την επόμενη φορά.</p>
   {/if}
+  </div>
+  </div>
   <p class="note">Η επανάληψη είναι τοπική και προσωρινή. Δεν αποτελεί αξιολόγηση της πραγματικής ποδοσφαιρικής ικανότητας.</p>
   <button type="button" onclick={()=>{pause();onBack();}}>Πίσω στο αποτέλεσμα</button>
 </section>
 <style>
-  .review{min-width:0;max-width:100%}.review-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.review-stats div{padding:10px;border:1px solid var(--lf-brand-edge);border-radius:8px;min-width:0}.review-stats dt{font-size:12px;color:var(--lf-muted)}.review-stats dd{margin:5px 0 0;font-size:20px;font-weight:700}select{font:inherit;min-height:44px;background:var(--lf-elevated);color:inherit;border:1px solid #768078;border-radius:8px;padding:6px}h3,h4{margin:12px 0 6px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
-  .dot{transition:transform 150ms linear}.transport,.moments{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
-  button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:var(--lf-elevated);color:inherit;padding:8px;cursor:pointer}
-  button[aria-pressed=true]{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}button:disabled{opacity:.42}
-  input{display:block;width:100%;max-width:100%;min-height:44px;accent-color:var(--lf-accent)}label{font-size:13px}
-  .directions{margin:8px 0}.directions summary{display:list-item;cursor:pointer;min-height:44px;line-height:44px}
-  .advice{border:1px solid var(--lf-brand-edge);border-radius:10px;padding:12px}.legend{display:flex;flex-wrap:wrap;gap:12px}.legend span:first-child{color:var(--lf-accent-bright)}.legend span:last-child{color:#b8f5d0}.note{font-size:12px;color:var(--lf-muted)}
+  .review{min-width:0;max-width:100%}
+  .review-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.review-stats div{padding:10px;border:1px solid var(--lf-brand-edge);border-radius:8px;min-width:0}.review-stats dt{font-size:12px;color:var(--lf-muted)}.review-stats dd{margin:5px 0 0;font-size:20px;font-weight:700}select{font:inherit;min-height:44px;background:var(--lf-elevated);color:inherit;border:1px solid #768078;border-radius:8px;padding:6px}
+  .review{min-width:0;padding:12px;overflow-wrap:anywhere;container-type:inline-size}
+  h3,h4{margin:0;font:700 20px/1.2 var(--lf-heading)}
+  p{font-size:15px;line-height:1.4;margin:8px 0}
+  .analysis{display:grid;align-items:start;gap:12px}
+  .playback,.decisions{min-width:0}
+  .pitch{overflow:hidden;border:1px solid var(--lf-line);background:#155c3d}
+  .replay-field{display:block;width:100%;height:auto;max-height:52vh}
+  .dot{transition:transform 150ms linear}
+  .transport,.moments{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+  .transport button:first-child,.moments button{flex:auto}
+  .transport span{font:700 16px/1.25 var(--lf-heading);font-variant-numeric:tabular-nums}
+  button{font:700 16px/1.2 var(--lf-heading);min-height:44px;min-width:44px;max-width:100%;padding:8px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  button:hover{border-color:var(--lf-accent)}
+  button:disabled{opacity:.55;cursor:default}
+  button[aria-pressed=true],.transport button:first-child{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
+  input{display:block;width:100%;max-width:100%;min-height:44px;accent-color:var(--lf-accent);cursor:pointer;margin:0}
+  label,.note{font-size:14px;color:var(--lf-muted)}
+  .directions{margin:8px 0;border-block:1px solid var(--lf-line)}
+  .directions summary{display:list-item;cursor:pointer;min-height:44px;padding-block:12px;font:700 16px/1.25 var(--lf-heading);color:var(--lf-accent)}
+  .directions ul{padding-inline-start:18px;font-size:15px;line-height:1.45}
+  .advice{border-left:3px solid var(--lf-accent);background:var(--lf-surface);padding:12px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;font-size:14px}
+  .legend span:first-child{color:var(--lf-accent)}.legend span:last-child{color:#b8f5d0}
+  .review>button,.advice button{width:100%}
+  h3,button,input,summary{scroll-margin-block:96px}
+  :is(h3,input,summary):focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  @container(min-width:640px){.analysis{grid-template-columns:1.4fr 1fr;gap:16px}}
   @media(prefers-reduced-motion:reduce){.dot{transition:none}}
 </style>

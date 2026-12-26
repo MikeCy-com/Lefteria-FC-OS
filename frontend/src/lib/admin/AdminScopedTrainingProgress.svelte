@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import {onMount} from 'svelte';
   import {validScopedTrainingProgress,type ScopedTrainingProgress,type StaffProgressScope} from './scoped-training-progress.ts';
   let {playerId,groupId,actorId,scope,onExpired}:{playerId:string;groupId:string;actorId:string;scope:StaffProgressScope;onExpired:()=>void}=$props();
@@ -38,9 +39,9 @@
   {#if loading}<p role="status">Επαλήθευση πρόσβασης…</p>
   {:else if error}<p role="status">{error}</p>
   {:else if data}
-    <div class="metrics">
+    <div class="metrics admin-stat-grid">
       {#each [{label:'Διαθέσιμες ενότητες',value:data.released_units},{label:'Ολοκληρωμένα μαθήματα',value:data.completed_lessons},{label:'Αξιολογημένες ενότητες',value:data.assessed_units},{label:'Ενότητες Football IQ',value:data.practice_units}] as item (item.label)}
-        <div><strong>{item.value}</strong><span>{item.label}</span></div>
+        <AdminStatTile icon="academy" label={item.label} value={item.value}/>
       {/each}
     </div>
     {#if data.released_units===0}<p>Δεν υπάρχουν ενότητες με επαληθευμένη προέλευση σε αυτό το πεδίο πρόσβασης.</p>{/if}
@@ -51,7 +52,6 @@
   .scoped-progress{min-width:0;margin:12px 0;padding:14px;border:1px solid var(--admin-line);border-radius:10px}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
   .kicker{color:var(--admin-accent);font-weight:700;font-size:11px;letter-spacing:.06em;margin:0}
-  h4{margin:4px 0;font-size:18px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:12px 0}
-  .metrics div{display:grid;gap:4px;border:1px solid var(--admin-border);padding:10px;border-radius:6px;min-width:0}
-  .metrics strong{font-size:25px;font-variant-numeric:tabular-nums;color:var(--admin-accent)}.metrics span,.note{font-size:12px;overflow-wrap:anywhere;line-height:1.5}
+  h4{margin:4px 0;font-size:18px}.metrics{margin:12px 0}
+  .note{font-size:12px;overflow-wrap:anywhere;line-height:1.5}
 </style>

@@ -134,13 +134,23 @@ try{
       await page.evaluate(()=>document.fonts.ready);
       assert.equal(await image.getAttribute('src'),hasPhoto?group.banner_url:referenceHero);
       assert.equal(await image.getAttribute('loading'),'eager');
-      assert.equal(await hero.getByText('Ακαδημία ΛΕΥΤΕΡΙΑ FC',{exact:true}).isVisible(),true);
+      assert.equal(await heading.isVisible(),true);
+      assert.equal(await hero.getByText('Ακαδημία ΛΕΥΤΕΡΙΑ FC',{exact:true}).count(),0);
       assert.match(await heading.textContent(),/^ΛΕΥΤΕΡΙΑ FC\s+Ακαδημία$/);
       const lead=hero.locator('.academy-description');
       if(editorial)assert.equal(await lead.textContent(),editorialText);
       else assert.match(await lead.innerText(),/^Η Ακαδημία της ομάδας ΛΕΥΤΕΡΙΑ FC /);
       assert.equal(await hero.getByTestId('academy-hero-register').getAttribute('href'),'/academy/registration');
       assert.equal(await hero.getByTestId('academy-hero-groups').getAttribute('href'),'/academy/groups');
+      const links=page.locator('main nav[aria-label="Ακαδημία"] a');
+      assert.deepEqual(await links.evaluateAll(items=>items.map(a=>a.getAttribute('href'))),[
+        '#explore','/academy/groups','#academy-fixtures','/news?organization_id=lefteria_fc_academy',
+        '/partners?scope=academy','/contact?organization_id=lefteria_fc_academy'
+      ]);
+      assert.ok(await links.evaluateAll(items=>items.every(a=>{
+        const box=a.getBoundingClientRect();
+        return box.left>=0 && box.right<=innerWidth+1 && box.height>=44;
+      })));
       const main=page.getByTestId('public-main');
       const reviewStrip=main.getByTestId('academy-public-reviews');
       if(state==='absent'){
@@ -178,7 +188,8 @@ try{
       const cards=main.getByRole('region',{name:'ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ'}).getByRole('link');
       assert.deepEqual(await cards.evaluateAll(links=>links.map(a=>a.getAttribute('href'))),
         ['/academy/philosophy','/academy/groups','/academy/registration','/team']);
-      assert.equal(await main.getByRole('link',{name:'ΣΥΝΕΡΓΑΤΕΣ ΑΚΑΔΗΜΙΑΣ',exact:true}).getAttribute('href'),'/partners?scope=academy');
+      const academyMenu=main.getByRole('navigation',{name:'Ακαδημία',exact:true});
+      assert.equal(await academyMenu.getByRole('link',{name:'Συνεργάτες',exact:true}).getAttribute('href'),'/partners?scope=academy');
       assert.equal(await main.getByText('Wrong Owner Group',{exact:true}).count(),0);
       assert.equal(await main.getByTestId('academy-age-groups').getByRole('link',{name:/^Fixture Academy Group/}).count(),hasPhoto?1:0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);

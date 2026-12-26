@@ -36,7 +36,14 @@
   });
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
-  const complete=$derived(questions.length>=3&&questions.every(q=>Object.hasOwn(answers,q.id)));
+  const answered=$derived(questions.filter(q=>Object.hasOwn(answers,q.id)).length);
+  const complete=$derived(questions.length>=3&&answered===questions.length);
+  function focusUnanswered(){
+    const index=questions.findIndex(q=>!Object.hasOwn(answers,q.id));
+    if(index<0||busy||pageIsHidden())return;
+    const groups=journey?.querySelectorAll<HTMLFieldSetElement>('fieldset.question');
+    groups?.[index]?.querySelector<HTMLInputElement>('input[data-training-choice]')?.focus();
+  }
   const holds:Record<TrainingHold,string>={
     not_released:'Η πρώτη ενότητα είναι έτοιμη για έλεγχο διαθεσιμότητας.',
     no_approved_unit:'Δεν υπάρχει ακόμη εγκεκριμένη πρώτη ενότητα για την κατηγορία και γλώσσα σου.',
@@ -351,7 +358,7 @@
 <section bind:this={journey} class="journey" class:game-active={gameOpen&&!!unit} data-testid="training-weekly-learning" aria-busy={busy}>
   {#if !gameOpen}
     <header class="journey-heading">
-      <h2>Η εβδομαδιαία μου διαδρομή</h2>
+      <h2><MobileIcon name="book" size={21}/> Η εβδομαδιαία μου διαδρομή</h2>
       {#if unit}<span class="duration"><MobileIcon name="clock" size={15}/>{unit.estimated_minutes} λεπτά</span>{/if}
     </header>
   {/if}
@@ -387,7 +394,7 @@
       </div>
     {/if}
     {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit'||status==='unit_review_required')}
-      <fieldset>
+      <fieldset class="recovery">
         <legend>Συνέχεια στη γλώσσα του προηγούμενου μαθήματος</legend>
         <p>Διάλεξε την αρχική γλώσσα για να ελέγξεις αν υπάρχει εγκεκριμένο υλικό.</p>
         <button type="button" onclick={()=>void perform({operation:'release',locale:'el'})}>Ελληνικά</button>
@@ -400,8 +407,7 @@
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <header class="unit-heading">
         <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
-        {#if youthLesson}<h3 bind:this={lessonHeading} tabindex="-1" lang={unit.locale}>{unit.lesson.title}</h3>
-        {:else}<h3 lang={unit.locale}>{unit.lesson.title}</h3>{/if}
+        <h3 bind:this={lessonHeading} tabindex="-1" lang={unit.locale}>{unit.lesson.title}</h3>
         <p class="objective"><MobileIcon name="target" size={19}/><span><strong>Στόχος:</strong> <span lang={unit.locale}>{unit.objective}</span></span></p>
       </header>
       {#if !questions.length}
@@ -489,7 +495,8 @@
         {/if}
         {#if questions.length}
           <header class="assessment-heading"><div><p class="kicker">ΔΕΙΞΕ ΤΙ ΕΜΑΘΕΣ</p><h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3></div>
-            <span class="question-progress">{questions.filter(q=>Object.hasOwn(answers,q.id)).length} / {questions.length} απαντήσεις</span></header>
+            <span class="question-progress" role="status">{answered} / {questions.length} απαντήσεις</span></header>
+          <progress value={answered} max={questions.length} aria-label="Απαντημένες ερωτήσεις"></progress>
           {#each questions as question (question.id)}
             <fieldset lang={unit.locale} class="question">
               <legend>{question.sequence}. {question.prompt}</legend>
@@ -498,6 +505,9 @@
               {/each}
             </fieldset>
           {/each}
+          {#if !complete}
+            <button type="button" onclick={focusUnanswered}>Επόμενη αναπάντητη ερώτηση</button>
+          {/if}
           <button class="primary submit-assessment" type="button" disabled={!complete} onclick={submit}>Υποβολή αξιολόγησης <MobileIcon name="check" size={19}/></button>
           <p class="note">Μία αξιολογημένη υποβολή ανά ενότητα.</p>
         {/if}
@@ -529,6 +539,7 @@
   {/if}
   {#if !gameOpen&&!offline}<button type="button" class="refresh-journey" disabled={busy} onclick={()=>void perform({operation:'read'})}><MobileIcon name="refresh" size={16}/> Ανανέωση διαδρομής</button>{/if}
 </section>
+
 <style>
   .journey{min-width:0;margin:0;padding:0}.game-active{border:0}
   .journey-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.journey-heading h2{font-size:22px;margin:0;line-height:1.15;overflow-wrap:anywhere}.duration{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:12px;color:var(--lf-muted)}
@@ -552,4 +563,7 @@
   .journey-state{padding:24px;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius)}.journey-state>:global(svg){color:var(--lf-accent)}.journey-state p{color:var(--lf-muted)}.journey-state .kicker{color:var(--lf-accent)}.journey-state .state-icon{display:inline-flex;width:56px;height:56px;justify-content:center;align-items:center;background:var(--lf-accent-wash);border-radius:12px;color:var(--lf-accent);margin-bottom:18px}.ready-to-start{border-color:var(--lf-brand-edge)}.first-unit label{display:block;margin:16px 0}.first-unit select{margin-inline-start:8px}.loading-lines{display:grid;gap:12px;margin-top:20px}.loading-lines span{height:12px;background:var(--lf-elevated);width:92%;border-radius:4px}.loading-lines span:nth-child(2){width:75%}.loading-lines span:nth-child(3){width:55%}
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.learning-layout{grid-template-columns:minmax(0,1.3fr) minmax(270px,.8fr)}.learning-layout:has(>.lesson-panel:only-child){grid-template-columns:minmax(0,1fr)}}
   @media(max-width:767px){.journey-heading h2{font-size:18px}.duration{font-size:11px;gap:4px}.journey-heading{gap:10px;margin-bottom:12px}.unit-heading{padding:18px 18px 16px}.unit-heading h3{font-size:29px;max-width:24ch}.objective{font-size:12px}.learning-path{margin-bottom:14px}.learning-path li{flex-direction:column;align-items:flex-start;gap:8px;padding:12px 10px}.learning-path strong{font-size:12px}.learning-path .play-shortcut{flex-direction:column;align-items:flex-start;gap:8px;padding:12px 10px}.learning-path small{font-size:10px}.step-icon{width:30px;height:30px}.lesson-panel,.assessment-panel{padding:18px}.lesson-body{font-size:14px;line-height:1.75}.game-entry{min-height:264px;padding:20px}.arena-art{height:78px;margin-bottom:4px}.arena-art>span{font-size:48px;top:12px}.game-entry h3{font-size:29px}.assessment-panel h3{font-size:24px}.assessment-heading{align-items:flex-start;gap:10px}.assessment-heading h3{font-size:28px}.question-progress{font-size:11px;max-width:82px}.assessment-result{gap:12px}.assessment-result h3{font-size:27px}.result-icon{width:50px;height:50px}.steps{grid-template-columns:1fr;gap:12px}.steps>div{padding-bottom:10px;border-bottom:1px solid var(--lf-line)}.steps>div:last-child{border-bottom:0}.refresh-journey{margin-top:12px}}
+  h3,button,input,select{scroll-margin-block:96px}
+  h3:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  progress{display:block;width:100%;margin-bottom:12px;accent-color:var(--lf-accent)}
 </style>

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
-const route=read('frontend/src/routes/app/[...path]/+page.svelte');
+const route=read('frontend/src/routes/app/[...path]/+page.svelte').replaceAll('\r\n','\n');
 const controller=read('frontend/src/lib/mobile/controller.ts');
 const component=read('frontend/src/lib/mobile/components/MobilePlayerCoachFeedback.svelte');
 const validation=read('frontend/src/lib/mobile/coach-feedback.ts');

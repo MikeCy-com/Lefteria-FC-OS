@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,164);
+  assert.equal(guarded.length,167);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,147);
+  assert.equal(reviewed.size,150);
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
@@ -32,7 +32,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,164);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,167);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -49,6 +49,9 @@ test('family report publication uses only the reviewed coach backend routes',()=
 test('club administration operations are reached but never wrong verbs, trailing paths or unknown APIs',()=>{
   for(const [method,path] of [
     ['GET','/api/admin/football/audiences'],
+    ['GET','/api/admin/football/calendar'],
+    ['GET','/api/admin/health'],
+    ['POST','/api/admin/assistant/intent'],
     ['GET','/api/admin/pos/sites/ci-allowed/stock-reconciliation'],
     ['GET','/api/admin/pos/cashier/registers/ci-restricted/sellable-stock'],
     ['POST','/api/admin/football/groups'],
@@ -125,9 +128,37 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,117);
+  assert.equal(reviewedHiddenAdminEntries.length,120);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
+});
+test('only private drill image reads and collection uploads reach the reviewed Academy group',async()=>{
+  const source='backend/src/LefteriaFc.Api/Attendance/AdminAcademyDrillEndpoints';
+  const group=await repoFile(source+'.cs');
+  const endpoints=await repoFile(source+'.Images.cs');
+  assert.match(group,/var group=endpoints\.MapGroup\("\/api\/admin\/academy\/drills"\)[^;]*\.RequireAuthorization\(WebAdminServices\.Policy\);/);
+  assert.match(group,/MapDrillImages\(group\);/);
+  const template='/api/admin/academy/drills/{drillId}/versions/{version}/images';
+  const id='417e18ac-651c-4198-8d15-de20ef986652';
+  const collection=template.replace('{drillId}',id).replace('{version}','1');
+  assert.deepEqual([...endpoints.matchAll(/group\.Map(Get|Post)\("([^"]+)"/g)].map(m=>m.slice(1)),[
+    ['Post','/{drillId:guid}/versions/{version:int}/images'],
+    ['Get','/{drillId:guid}/versions/{version:int}/images'],
+    ['Get','/{drillId:guid}/versions/{version:int}/images/{imageId:guid}']
+  ]);
+  assert.equal(endpoints.match(/\.ExcludeFromDescription\(\)/g)?.length,3);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,collection),['GET','POST'].includes(method));
+    assert.equal(permitted(method,collection+'/'+id),method==='GET');
+    for(const invalid of [collection+'/',collection+'/extra',collection+'/'+id+'/extra',
+      collection.replace(id,'unknown'),collection.replace('admin','public'),collection.replace('images','videos'),
+      ...['0','-1','1.1','10001'].map(n=>collection.replace('/1/','/'+n+'/'))])
+      assert.equal(permitted(method,invalid),false,method+' '+invalid);
+  }
+  assert.equal(permitted('GET',collection.replace('/1/','/10000/')),true);
+  const changed=structuredClone(contract);
+  changed.paths[template]={get:{security:[{WebAdmin:[]}]}};
+  assert.throws(()=>entryRouteGroups(changed),/Unreviewed|Promote/);
 });
 test('new shift-stock GET is reviewed by exact path, verb and current WebAdmin session',()=>{
   const path='/api/admin/pos/cashier/registers/{registerId}/sellable-stock';

@@ -1,91 +1,145 @@
 <script lang="ts">
+  import type {PublicIconName} from '../public/icon-types.ts';
   import type {WebAdminSession} from './controller.ts';
-  import {adminRoleActions, type AdminRoleAction} from './admin-role-workflows.ts';
+  import {adminRoleActions,dashboardTasks} from './admin-role-workflows.ts';
+  import {workspaceLinkReload} from './workspace-navigation.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
   let {user}:{user:WebAdminSession['user']}=$props();
-  const actions=$derived(adminRoleActions(user));
+  const actions=$derived(dashboardTasks(user,adminRoleActions(user)));
+  let descriptions=$state(false);
   const assigned=$derived(user.organizations.filter(org=>
     org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'));
-  const areas: Record<AdminRoleAction['area'], string> = {
-    academy: 'Ακαδημία', finance: 'Οικονομικά', marketing: 'Marketing',
-    education: 'Σχολή Ποδοσφαίρου', app: 'Εφαρμογή & Επικοινωνία',
-    team: 'Αγωνιστικό', operations: 'Λειτουργίες'
+  const icons: Record<string, PublicIconName> = {
+    attendance:'users','family-reports':'mail','academy-methodology':'academy','site-finance':'scale',
+    'supplier-bills':'file','supplier-payments':'clock',vat:'scale','pos-install':'download',
+    campaigns:'zap',media:'eye','fan-reels':'play',published_fixtures:'trophy',registrations:'file',groups:'users',schedule:'calendar',drills:'target',
+    assigned_groups:'calendar',territories:'pin',staff:'user',payabl:'scale',registers:'bag',
+    communications:'mail',announcements:'bell',leads:'phone',pages:'pencil',news:'news',
+    hub_editorial:'academy',sponsors:'heart',users:'lock',onboarding:'info',club:'shield'
   };
 </script>
 
 <section class="admin-role-workboard" data-testid="admin-role-workboard"
   aria-label="Επιτρεπόμενες εργασίες" data-role={user.role}>
   <header class="admin-workboard-header">
-    <div>
-      <h2>Γρήγορες ενέργειες</h2>
-      {#if assigned.length>0}
-        <p class="admin-workboard-scopes"><strong>Ενεργοί οργανισμοί</strong> · {assigned.map(org=>org.name).join(' · ')}</p>
-      {/if}
-    </div>
-    <a href="/admin/profile#access" data-testid="admin-workboard-access">
-      Οι αναθέσεις μου <PublicIcon name="arrow" size={17}/>
-    </a>
+    <h2>Γρήγορες ενέργειες</h2>
+    {#if actions.length>0}
+      <button type="button" class="task-help" aria-pressed={descriptions} aria-controls="admin-actions"
+        onclick={()=>descriptions=!descriptions} data-testid="admin-action-hints">
+        <PublicIcon name="info" size={17}/> Περιγραφές
+      </button>
+    {/if}
   </header>
-  {#if assigned.length===0}
-    <p role="status" class="admin-workboard-notice">
-      Δεν έχει αποδοθεί ενεργός οργανισμός. Ζήτησε εξουσιοδότηση από τον Super Admin.
-    </p>
-  {/if}
   {#if actions.length>0}
-    <ul class="admin-workboard-actions" data-testid="admin-role-action-list">
+    <ul class="admin-workboard-actions" id="admin-actions" class:expanded={descriptions} data-testid="admin-role-action-list">
       {#each actions as action (action.id)}
         <li>
-          <a class="admin-workboard-action" href={action.href} data-testid={'admin-role-action-'+action.id}>
-            <span class="admin-workboard-area">{areas[action.area]}</span>
+          <a class="admin-workboard-action" href={action.href} data-sveltekit-reload={workspaceLinkReload(action.href)||undefined}
+            title={action.description} data-testid={'admin-role-action-'+action.id}>
+            <span class="action-glyph"><PublicIcon name={icons[action.id]??'arrow'} size={21}/></span>
             <strong>{action.title}</strong>
-            <span class="admin-workboard-open" aria-hidden="true">Άνοιγμα <PublicIcon name="chevron" size={14}/></span>
+            <span class="action-arrow"><PublicIcon name="arrow" size={16}/></span>
+            {#if descriptions}<span class="task-hint">{action.description}</span>{/if}
           </a>
         </li>
       {/each}
     </ul>
   {:else}
     <div class="admin-workboard-notice" role="status" data-testid="admin-role-no-assigned-actions">
-      Δεν υπάρχουν ακόμη ενεργές λειτουργίες για αυτόν τον συνδυασμό ρόλου και δικαιωμάτων.
-      Έλεγξε τις αναθέσεις ή επικοινώνησε με τον Super Admin.
+      {#if assigned.length===0}
+        Δεν έχει οριστεί οργανισμός. Ζήτησε πρόσβαση από τον Super Admin.
+      {:else}
+        Δεν υπάρχουν διαθέσιμες ενέργειες. Έλεγξε τις αναθέσεις σου.
+      {/if}
     </div>
   {/if}
+  {#if descriptions && assigned.length}
+    <ul class="admin-workboard-scopes" aria-label="Αναθέσεις">
+      {#each assigned as org (org.id)}<li>{org.name}</li>{/each}
+    </ul>
+  {/if}
+  <a class="assignments" href="/admin/profile#access" title={assigned.map(org=>org.name).join(' · ') || undefined} data-testid="admin-workboard-access">
+    <PublicIcon name="user" size={16}/> Οι αναθέσεις μου <PublicIcon name="arrow" size={15}/>
+  </a>
 </section>
 
 <style>
-  .admin-role-workboard { display: grid; min-width: 0; gap: 14px; }
-  .admin-workboard-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; }
-  .admin-workboard-header h2 { margin: 0; }
-  .admin-workboard-header > a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: .875rem; font-weight: 650; }
-  .admin-workboard-scopes { margin: 6px 0 0; font-size: .8125rem; color: var(--admin-muted); }
+  .admin-workboard-scopes {display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;padding:0;margin:0;color:var(--admin-muted);font-size:.875rem;}
+  .admin-role-workboard { display:grid; min-width:0; gap:8px; }
+  .admin-workboard-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; }
+  .admin-workboard-header h2 { margin:0; font:650 1.125rem/1.35 var(--admin-type); }
+  .task-help,.assignments { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:.875rem; font-weight:550; }
+  .task-help { padding:6px 9px; border:1px solid transparent; background:transparent; color:var(--admin-muted); }
+  .task-help[aria-pressed=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
+  .assignments { justify-self:start; color:var(--admin-muted); text-decoration:none; }
+  .assignments:hover,.task-help:hover { color:var(--admin-gold); }
   .admin-workboard-actions {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-    gap: 12px; padding: 0; margin: 0; list-style: none;
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));
+    gap:10px; padding:0; margin:0; list-style:none;
   }
-  .admin-workboard-actions li { display: grid; min-width: 0; }
+  .admin-workboard-actions li { display:grid; min-width:0; }
   .admin-workboard-action {
-    display: flex; flex-direction: column; gap: 6px; min-height: 96px; padding: 12px;
-    background: var(--admin-surface); border: 1px solid var(--admin-line); border-radius: 12px;
-    color: var(--admin-text); text-decoration: none; overflow-wrap: anywhere;
+    display:grid; grid-template-columns:1fr auto; gap:8px 4px; padding:12px;
+    background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius);
+    text-decoration:none; overflow-wrap:anywhere; align-content:start;
   }
-  .admin-workboard-action:is(:hover, :focus-visible) { border-color: var(--admin-gold); background: var(--admin-tint); }
-  .admin-workboard-area { color: var(--admin-gold); font-size: .625rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
-  .admin-workboard-action strong { color: var(--admin-text); font: 700 1.0625rem/1.25 var(--admin-display); }
-  .admin-workboard-open {
-    display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-start: auto;
-    font-size: .75rem; font-weight: 650; color: var(--admin-gold);
-  }
+  .action-glyph { display:grid; place-items:center; width:32px; height:32px; border-radius:var(--admin-radius); background:var(--admin-tint); }
+  .action-arrow { grid-area:1/2; align-self:center; color:var(--admin-muted); }
+  .admin-workboard-action strong { grid-column:1/-1; color:var(--admin-text); font:600 .9375rem/1.35 var(--admin-type); }
+  .task-hint { grid-column:1/-1; color:var(--admin-muted); font:400 .875rem/1.45 var(--admin-type); }
+  .admin-workboard-actions li:first-child a { background:var(--admin-tint); border-color:var(--admin-accent-border); }
+  .admin-workboard-actions li:first-child .action-glyph { background:var(--admin-gold); color:var(--admin-ink); }
+  .admin-workboard-actions li:first-child .action-arrow { color:var(--admin-gold); }
+  .admin-workboard-action:is(:hover, :focus-visible) { border-color:var(--admin-accent-border); background:var(--admin-soft); }
+  .admin-workboard-action:is(:hover, :focus-visible) .action-arrow { color:var(--admin-gold); transform:translateX(2px); }
   .admin-workboard-notice {
-    margin: 0; padding: 16px; border: 1px dashed var(--admin-border);
-    color: var(--admin-muted); border-radius: var(--admin-radius); font-size: .875rem;
+    margin:0; padding:16px; border:1px dashed var(--admin-border);
+    color:var(--admin-muted); border-radius:var(--admin-radius); font-size:.875rem;
   }
-  @media (max-width: 600px) {
-    .admin-workboard-actions {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr));
-      gap: 8px;
+  .admin-workboard-actions:not(:has(li:nth-child(3))) .admin-workboard-action {
+    grid-template-columns:auto 1fr auto; align-items:center; gap:10px; min-height:68px; align-content:center;
+  }
+  .admin-workboard-actions:not(:has(li:nth-child(3))) strong { grid-column:2; font-size:1rem; }
+  .admin-workboard-actions:not(:has(li:nth-child(3))) .action-arrow { grid-column:3; }
+  .admin-workboard-actions.expanded { grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); }
+  .admin-workboard-actions.expanded .admin-workboard-action { align-content:start; }
+  @media (min-width:601px) and (max-width:1250px) {
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(5)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  }
+  @media (max-width:600px) {
+    .admin-workboard-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .admin-workboard-actions.expanded,.admin-workboard-actions:not(:has(li:nth-child(3))) { grid-template-columns:1fr; }
+    .admin-workboard-actions:not(:has(li:nth-child(3))) .admin-workboard-action { min-height:58px; }
+    .admin-workboard-actions li:last-child:nth-child(odd) { grid-column:1/-1; }
+    .admin-workboard-action { gap:6px; padding:9px; }
+    .admin-workboard-action strong { font-size:.875rem; }
+    .action-glyph { width:28px; height:28px; }
+    .admin-workboard-header h2 { font-size:1rem; }
+    .task-help,.assignments { font-size:.8125rem; }
+  }
+  /* Shortcuts stay compact. Descriptions keep the existing full-width rows. */
+  @media (min-width:376px) and (max-width:600px) {
+    .admin-workboard-actions:not(.expanded):is(:has(li:nth-child(6)),:has(li:nth-child(3):last-child)) {
+      grid-template-columns:repeat(3,minmax(0,1fr));
     }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3):last-child) li:last-child { grid-column:auto; }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) .admin-workboard-action {
+      grid-template-columns:minmax(0,1fr);
+      place-items:center;
+      align-content:center;
+      gap:6px;
+      min-height:82px;
+      text-align:center;
+      padding:8px 6px;
+    }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) strong {
+      font:600 .875rem/1.2 var(--admin-display);
+      text-wrap:balance;
+    }
+    .admin-workboard-actions:not(.expanded):has(li:nth-child(3)) .action-arrow {display:none}
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .admin-workboard-action { transition: background-color .16s ease, border-color .16s ease; }
+  @media (prefers-reduced-motion:no-preference) {
+    .admin-workboard-action, .action-arrow { transition:background-color .16s ease, border-color .16s ease, transform .16s ease; }
   }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {flushSync,onMount} from 'svelte';
+  import {flushSync,onMount,tick} from 'svelte';
   import {readAcademyAdultLesson,type AcademyAdultLesson,type AcademyAdultPathwayAccess} from '../academy-adult-pathway.ts';
 
   let {access}:{access:AcademyAdultPathwayAccess|null}=$props();
@@ -29,7 +29,10 @@
     return unsubscribe;
   });
 
-  async function read(){
+  let heading=$state<HTMLHeadingElement>();
+  async function read(event:MouseEvent){
+    const trigger=event.currentTarget;
+    const focusReading=document.activeElement===trigger;
     const exact=access;
     if(!alive||suspended||busy||!exact||!exact.isCurrent()||
       document.visibilityState!=='visible'||!navigator.onLine) return;
@@ -45,6 +48,13 @@
       const data=await readAcademyAdultLesson(exact,pending.signal,liveView);
       if(!current())return;
       lesson=data;unavailable=data===null;
+      if(data&&focusReading){
+        await tick();
+        if(current()&&(document.activeElement===document.body||document.activeElement===trigger)){
+          heading?.focus({preventScroll:true});
+          heading?.scrollIntoView({block:'start'});
+        }
+      }
     } catch { if(current()) unavailable=true; }
     finally{
       if(controller===pending){
@@ -76,7 +86,7 @@
 <section class="adult-pathway" aria-label="Εκπαίδευση ενηλίκων" lang="el" aria-busy={busy} data-testid="academy-adult-pathway">
   <header>
     <p class="eyebrow">TRAINING HUB · 18+</p>
-    <h2>Εκπαίδευση ενηλίκων</h2>
+    <h2 tabindex="-1">Εκπαίδευση ενηλίκων</h2>
     <p>Football IQ και αθλητική ψυχολογία.</p>
   </header>
   {#if offline}
@@ -88,25 +98,36 @@
   {/if}
   {#if lesson}
     <article aria-label="Εγκεκριμένο μάθημα" lang={lesson.locale}>
-      <h3>{lesson.title}</h3>
+      <h3 tabindex="-1" bind:this={heading}>{lesson.title}</h3>
       <p class="text">{lesson.body}</p>
       <h4>Ισότιμη γραπτή περιγραφή</h4>
       <p class="text">{lesson.accessible_text}</p>
     </article>
   {/if}
   {#if !offline}
-    <button type="button" disabled={busy||!access} onclick={read}>
+    <button type="button" class:secondary={!!lesson} disabled={busy||!access} onclick={read}>
       {lesson?'Έλεγχος διαθεσιμότητας':'Άνοιγμα εγκεκριμένου μαθήματος'}
     </button>
   {/if}
 </section>
 
 <style>
-  .adult-pathway,header,article{display:grid;min-width:0;gap:.7rem}
-  .adult-pathway{padding:1rem}
-  .eyebrow{font-size:.75rem;letter-spacing:.08em;font-weight:700}
-  h2,h3,h4,p{margin:0;overflow-wrap:anywhere}
-  .text{white-space:pre-wrap;line-height:1.55}
-  article{border-inline-start:2px solid currentColor;padding-inline-start:.85rem}
-  button{font:inherit;min-height:44px;max-width:100%;justify-self:start;text-align:start;padding:.55rem .8rem}
+  section,header,article{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+  section{height:100%;box-sizing:border-box;align-content:start;padding:clamp(14px,3cqi,22px);background:#121212;color:var(--lf-text);border:1px solid #373737;border-top:3px solid var(--lf-accent);overflow-wrap:anywhere}
+  header{gap:6px}
+  .eyebrow{color:var(--lf-accent);font-size:13px;font-weight:700;letter-spacing:.07em}
+  h2,h3,p{margin:0}
+  h2,h3{line-height:1.16;scroll-margin-block:96px}
+  h2{font-size:clamp(21px,4cqi,24px)}
+  h3{font-size:20px}
+  p{line-height:1.48}
+  header p:not(.eyebrow){color:var(--lf-muted)}
+  article{background:#090909;border-inline-start:2px solid var(--lf-accent);padding:14px}
+  article p{white-space:pre-wrap;line-height:1.55;max-width:65ch}
+  [role=status]{border-inline-start:2px solid var(--lf-accent);padding-inline-start:12px}
+  button{font:inherit;font-weight:700;cursor:pointer;min-height:44px;min-width:0;padding:10px 12px;color:#0c0c0c;background:var(--lf-accent);border:1px solid var(--lf-accent);border-radius:4px;overflow-wrap:anywhere}
+  button:disabled{opacity:.6;cursor:default}
+  :is(button,h2,h3):focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  h4{border-top:1px solid #3c3c3c;padding-top:12px;margin:2px 0 0;color:var(--lf-accent);font-size:16px}
+  button.secondary{background:transparent;color:var(--lf-accent)}
 </style>

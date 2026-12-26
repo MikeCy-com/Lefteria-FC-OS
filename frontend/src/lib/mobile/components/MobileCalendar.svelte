@@ -235,7 +235,7 @@
 {/snippet}
 
 <section bind:this={calendarSection} class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
+  <header class="app-workspace-heading" class:shell-title={matchList && !initialEvent}><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1></div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">
@@ -261,7 +261,6 @@
   {:else}
   <nav class="category-tabs" aria-label="Κατηγορίες προγράμματος">
     {#each filters as category (category.value)}<button type="button" aria-pressed={filter === category.value} onclick={() => { filter = category.value; }} data-testid={`calendar-filter-${category.value}`}>{category.label}</button>{/each}
-    {#if calendar}<span class="calendar-zone">Ώρες συλλόγου<small>{timeZone}</small></span>{/if}
   </nav>
   {/if}
   {#if matchList}<div class="match-month-top">{@render monthNavigation()}</div>{:else}{@render monthNavigation()}{/if}
@@ -274,6 +273,11 @@
       </button>
     {/each}
   </nav>
+  <div class="calendar-tools">
+    {#if calendar}<span class="calendar-zone">Ώρες συλλόγου · {timeZone}</span>{/if}
+    <button type="button" class="today" data-testid="calendar-today"
+      disabled={busy || selectedDate===today} onclick={()=>void selectDate(clubToday(timeZone))}>Σήμερα</button>
+  </div>
   {#if showMonth}
     <div class="month-grid" id={`${id}-month`} aria-label="Ημερολόγιο μήνα" data-testid="calendar-month-grid">
       {#each WEEKDAY_LABELS as day}<span class="weekday">{day}</span>{/each}
@@ -305,7 +309,12 @@
             :matchGroup==='completed'?'Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.':'Δεν υπάρχουν άλλοι αγώνες αυτόν τον μήνα.'}</p>
         </div>
       {:else}
-      <p class="notice" data-testid="calendar-empty">{initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν γεγονότα για αυτή την ημέρα.'}</p>
+      <div class="notice" role="status" data-testid="calendar-empty">
+        {initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : filter!=='all' ? 'Δεν υπάρχουν γεγονότα με αυτό το φίλτρο για αυτή την ημέρα.' : 'Δεν υπάρχουν γεγονότα για αυτή την ημέρα.'}
+        {#if !initialEvent && filter!=='all'}
+          <button type="button" class="reset-filter" onclick={()=>filter='all'}>Όλες οι κατηγορίες</button>
+        {/if}
+      </div>
       {/if}
     {:else}
       <div class="event-list">
@@ -493,8 +502,8 @@
   select { width:100%; min-height:44px; padding:10px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:var(--lf-gold-light); }
   button { min-height:44px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:#d6d8da; cursor:pointer; }
   button[aria-pressed='true'] { border-color:var(--lf-gold); background:var(--lf-accent-wash); color:var(--lf-gold-light); }
-  .category-tabs { display:flex; gap:6px; margin:0 0 10px; padding:0 0 5px; overflow-x:auto; scrollbar-width:none; }
-  .category-tabs button { flex:none; min-height:34px; padding:0 10px; border-radius:4px; background:#111; color:#ddd; font:600 13px/1.1 var(--lf-heading); white-space:nowrap; }
+  .category-tabs { display:grid; grid-template-columns:.7fr 1.25fr 1fr 1.15fr; gap:4px; margin:0 0 12px; }
+  .category-tabs button { min-width:0; min-height:44px; padding:4px 2px; border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); font:600 clamp(14px,3.8vw,16px)/1.2 var(--lf-heading); overflow-wrap:anywhere; }
   .category-tabs button[aria-pressed='true'] { background:var(--lf-gold); color:#080808; }
   .month-heading { display:flex; align-items:center; gap:5px; margin:0 0 8px; }
   .month-heading h2 { flex:1; min-width:0; margin:0; color:#fff; font:700 16px/1.2 var(--lf-heading); text-align:center; text-transform:capitalize; }
@@ -507,7 +516,7 @@
   .week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
   .week-strip button { position:relative; display:grid; align-content:center; justify-items:center; gap:2px; min-height:67px; padding:5px 1px; border-radius:5px; background:#111; color:#ccc; }
   .week-strip small { font-size:11px; line-height:1.1; text-transform:uppercase; }
-  .week-strip strong { font:700 14px/1.3 var(--lf-heading); }
+  .week-strip strong { font:700 18px/1.25 var(--lf-heading); }
   .week-strip i { position:absolute; bottom:3px; }
   .week-strip button[aria-pressed='true'],.month-grid button[aria-pressed='true'] { background:var(--lf-gold); color:#080808; }
   i { display:block; width:4px; height:4px; margin:3px auto 0; border-radius:50%; background:transparent; }
@@ -516,9 +525,12 @@
   .month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin-top:12px; padding:12px 5px; border:1px solid var(--lf-line); border-radius:8px; }
   .month-grid .weekday { padding:5px 0; color:var(--lf-muted); font-size:10px; text-align:center; }
   .month-grid button { padding:5px 1px; font-size:12px; }
-  .calendar-zone { display:grid; flex:none; align-content:center; margin-inline-start:auto; padding-inline:5px; color:var(--lf-muted); font-size:11px; line-height:1.25; text-align:end; }
-  .calendar-zone small { font-size:10px; }
-  .date-heading { margin:0 0 8px; font-size:16px; text-transform:capitalize; }
+  .calendar-tools {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .calendar-zone {color:var(--lf-muted);font-size:13px;overflow-wrap:anywhere}
+  .today,.reset-filter {color:var(--lf-accent);padding:6px 12px;border-radius:var(--lf-radius);font-weight:600}
+  .today:disabled {color:var(--lf-muted);cursor:default}
+  .reset-filter {display:block;margin:12px auto 0}
+  .date-heading { margin:0 0 12px; font-size:var(--lf-workspace-section); text-transform:capitalize; }
   .notice { margin:0 0 15px; padding:24px 16px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); color:var(--lf-muted); font-size:12px; text-align:center; }
   .notice p { margin:0 0 12px; }
   .notice button,.more-events button,.replies button { padding:9px 14px; color:var(--lf-gold-light); }
@@ -598,7 +610,7 @@
     .upcoming a > span:first-child { gap:0; min-height:40px; align-content:center; }
     .upcoming strong { font-weight:400; line-height:1.45; }
     .upcoming small { position:relative; top:1px; line-height:19.5px; }
-    .date-heading { font:700 16px/1.2 var(--lf-heading); }
+    .date-heading { font:700 var(--lf-workspace-section)/1.2 var(--lf-heading); }
     .upcoming-detail { display:inline; color:var(--lf-accent); font-size:12px; font-weight:400; }
     .calendar-page.match-list { position:relative; gap:20px; padding-top:16px; }
     .match-title-wide,.match-month-top { display:none; }
@@ -659,22 +671,20 @@
     .calendar-page > header h1,.month-heading h2,.date-heading,.upcoming h2 { letter-spacing:-.015em; }
     .calendar-page:not(.match-list) { gap:13px; }
     .calendar-page:not(.match-list) .calendar-controls { margin-top:1px; }
-    .category-tabs { margin:6px -14px 10px; padding-inline:14px; }
-    .category-tabs button { min-width:3.875rem; padding-inline:3px; font-weight:400; }
-    .category-tabs button:first-child { min-width:2.125rem; }
-    .calendar-zone { min-width:7rem; margin-inline-start:0; padding-inline:6px; border:1px solid #202020; border-radius:4px; background:#0e0e0e; font:400 13px/1.1 var(--lf-heading); text-align:center; }
-    .calendar-zone small { font:400 10px/1.25 var(--lf-body); }
     .week-strip small { font-size:11px; line-height:1.14; }
-    /* The reference's 32px month row sits inside a 44px touch target. */
-    .calendar-page:not(.match-list) .month-heading button { margin-block:-6px; }
-    .calendar-page:not(.match-list) .month-arrow { margin-inline:-7px; }
     .month-toggle { position:relative; padding-inline-end:7px; border-color:transparent; }
     .month-toggle::after { content:''; position:absolute; inset:5px -1px; border:1px solid var(--lf-line); border-radius:4px; pointer-events:none; }
   }
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }
   }
-  .calendar-page > header p { margin:2px 0 0; color:var(--lf-muted); font-size:12px; line-height:1.45; }
+  .calendar-page:not(.match-list) .month-heading h2{font-size:var(--lf-workspace-section)}
+  .calendar-page:not(.match-list) .month-heading button{padding-inline:4px}
+  .calendar-page:not(.match-list) .month-arrow{color:var(--lf-accent)}
+  .calendar-page:not(.match-list) .month-toggle{font-size:14px}
+  @media(min-width:1200px){
+    .calendar-page:not(.match-list) .calendar-controls {padding:16px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);background:var(--lf-surface)}
+  }
   .calendar-page.detail-only { grid-template-columns:minmax(0,1fr); }
 
   button.binary-rsvp { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }

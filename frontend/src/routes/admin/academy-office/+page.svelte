@@ -1,4 +1,7 @@
 <script lang="ts">
+  import RecordActions from '../../../lib/public/RecordActions.svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
+  import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
   import { browser } from '$app/env';
@@ -66,12 +69,19 @@
   const registrationPageItems = $derived(entries.slice(0,25));
   const visibleEntries = $derived(filterRegistrations(registrationPageItems,applicationFilter,applicationQuery));
   const pageTotals = $derived(registrationPageSummary(registrationPageItems));
+  const queues = $derived([
+    {filter:'all',icon:'file',label:'Όλες οι αιτήσεις',count:pageTotals.loaded},
+    {filter:'action',icon:'bell',label:'Χρειάζονται ενέργεια',count:pageTotals.needsAttention},
+    {filter:'needs_information',icon:'clock',label:'Αναμονή στοιχείων',count:pageTotals.awaitingGuardianInfo},
+    {filter:'linked',icon:'users',label:'Με καταγεγραμμένη ένταξη',count:pageTotals.linked}
+  ] as const);
   let orders = $state<Order[]>([]);
   let players = $state<Player[]>([]);
   let search = $state('');
   let playerId = $state('');
   let lookedUp = $state(false);
   let loading = $state(false);
+  let listUnavailable = $state(false);
   let busy = $state(false);
   let message = $state('');
   let error = $state('');
@@ -116,6 +126,7 @@
     if (!access) return;
     const request = new AbortController();
     loading = true;
+    listUnavailable = false;
     void fetch(api + collection + '?offset=' + page, { signal: request.signal, cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error();
@@ -125,7 +136,7 @@
         if (collection === 'registrations') entries = rows;
         else orders = rows;
       })
-      .catch(() => { if (!request.signal.aborted) error = 'Η λίστα δεν είναι διαθέσιμη.'; })
+      .catch(() => { if (!request.signal.aborted) listUnavailable = true; })
       .finally(() => { if (!request.signal.aborted) loading = false; });
     return () => request.abort();
   });
@@ -310,19 +321,23 @@
 {#if $auth.status === 'authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="academy-office" busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if access}
-      <h1>CRM · Εγγραφές Ακαδημίας</h1>
+      <header class="registration-heading"><h1 class="admin-repeat-title">Εγγραφές Ακαδημίας</h1></header>
       <AdminCrmWorkspaceNav user={$auth.session.user} active="registrations"/>
-      <p class="admin-muted registration-intro">Οι ηλεκτρονικές αιτήσεις από τη δημόσια ιστοσελίδα και οι χειροκίνητες καταχωρίσεις εμφανίζονται στην ίδια λίστα. Η έγκριση & ένταξη ηλεκτρονικής αίτησης δημιουργεί τον αθλητή στο επιλεγμένο τμήμα. Ο λογαριασμός γονέα και η ενεργοποίηση χρεώσεων απαιτούν ξεχωριστή επαλήθευση.</p>
       {#if $auth.session.user.role !== 'super_admin'}
-        <p class="admin-muted">Οι διαχειριστές βλέπουν μόνο τις αιτήσεις που καταχώρισαν οι ίδιοι. Οι νέες δημόσιες αιτήσεις διατίθενται μόνο στον Super Admin μέχρι να ενεργοποιηθεί η ασφαλής ανάθεση ανά πόλη και τοποθεσία.</p>
+        <p class="admin-muted registration-scope">Βλέπεις μόνο τις αιτήσεις που καταχώρισες. Οι νέες δημόσιες αιτήσεις είναι διαθέσιμες μόνο στον Super Admin.</p>
       {/if}
-      <nav aria-label="Εγγραφές Ακαδημίας">
+      <nav class="admin-workspace-tabs" aria-label="Εγγραφές Ακαδημίας">
         <button class="admin-secondary" aria-pressed={tab === 'registrations'} disabled={busy}
           onclick={() => { tab = 'registrations'; offset = 0; }}>Εγγραφές παικτών</button>
         <button class="admin-secondary" aria-pressed={tab === 'orders'} disabled={busy}
           onclick={() => { tab = 'orders'; offset = 0; }}>Εσωτερικές παραγγελίες</button>
       </nav>
       {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
+      {#if listUnavailable}
+        <div class="admin-error list-error" role="alert">Η λίστα δεν είναι διαθέσιμη.
+          <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>revision++}>Νέα προσπάθεια</button>
+        </div>
+      {/if}
       {#if message}<p role="status">{message}</p>{/if}
       {#if justEnrolled && canEnroll && justEnrolled.actorId===$auth.session.user.id}
          <div class="admin-enrollment-links" data-testid="newly-enrolled-next-actions">
@@ -332,7 +347,8 @@
        {/if}
       {#key $auth.session.user.id}
         {#if tab === 'registrations'}
-          {#if canEnroll}<details class="admin-panel manual-registration">
+          <div class="registration-tools">
+          {#if canEnroll}<details class="manual-registration">
             <summary>Χειροκίνητη καταχώριση αίτησης</summary>
             <p class="admin-muted">Για αιτήσεις που παραλήφθηκαν εκτός της δημόσιας φόρμας. Δεν προστίθεται παίκτης στο ρόστερ.</p>
             <form onsubmit={create}>
@@ -349,24 +365,30 @@
               <button class="admin-primary" disabled={busy}>Καταχώριση αίτησης</button>
             </form>
           </details>{/if}
+          <div class="registration-help">
+            <ContextHint label="Οδηγίες ένταξης" context={$auth.session?.user.id}>
+              <p>Έλεγξε τα στοιχεία της αίτησης και τη συγκατάθεση του κηδεμόνα. Η έγκριση από μόνη της δεν προσθέτει τον παίκτη στο ρόστερ.</p>
+              <p>Με την ένταξη δημιουργείται η καρτέλα του αθλητή στο επιλεγμένο τμήμα. Ο λογαριασμός γονέα και οι χρεώσεις απαιτούν ξεχωριστή επαλήθευση.</p>
+              <a href="/admin/groups?organization_id=lefteria_fc_academy">Ομάδες & τμήματα Ακαδημίας</a>
+            </ContextHint>
+          </div>
+          </div>
           <div class="academy-registration-inbox-head">
             <div>
-              <p class="admin-eyebrow">ΑΙΤΗΣΕΙΣ · ΕΛΕΓΧΟΣ · ΕΝΤΑΞΗ</p>
               <h2 data-testid="academy-registration-unified-inbox">Αιτήσεις εγγραφής</h2>
+              <p class="admin-muted academy-inbox-limits">Σελίδα {offset/25+1} · Μετρήσεις μόνο για αυτή τη σελίδα</p>
             </div>
             <button type="button" class="admin-secondary" disabled={busy||loading}
               onclick={()=>revision++} data-testid="academy-inbox-refresh">Ανανέωση λίστας</button>
           </div>
-          <div class="academy-registration-summary" data-testid="academy-registration-page-summary">
-            <div><strong>{pageTotals.loaded}</strong><span>Φορτωμένες αιτήσεις</span></div>
-            <div><strong>{pageTotals.needsAttention}</strong><span>Χρειάζονται ενέργεια</span></div>
-            <div><strong>{pageTotals.linked}</strong><span>Με καταγεγραμμένη ένταξη</span></div>
-            <div><strong>{pageTotals.awaitingGuardianInfo}</strong><span>Αναμονή στοιχείων</span></div>
+          <div class="academy-registration-summary admin-stat-grid" data-testid="academy-registration-page-summary"
+            role="group" aria-label="Φίλτρα αιτήσεων τρέχουσας σελίδας" aria-busy={loading}>
+            {#each queues as queue (queue.filter)}
+              <AdminStatTile icon={queue.icon} label={queue.label} value={loading||listUnavailable?'—':queue.count}
+                disabled={busy||loading||listUnavailable} pressed={applicationFilter===queue.filter}
+                testId={'academy-queue-'+queue.filter} onclick={()=>applicationFilter=queue.filter}/>
+            {/each}
           </div>
-          <p class="admin-muted academy-inbox-limits">
-            Οι αριθμοί αφορούν μόνο τις αιτήσεις της τρέχουσας εξουσιοδοτημένης σελίδας
-            και δεν αποτελούν συνολικά στατιστικά πόλης ή Ακαδημίας.
-          </p>
           <div class="academy-registration-filters" data-testid="academy-registration-triage">
             <label for="academy-inbox-status">Κατάσταση εργασίας
               <select id="academy-inbox-status" bind:value={applicationFilter}
@@ -377,6 +399,7 @@
                 <option value="under_review">Υπό έλεγχο</option>
                 <option value="needs_information">Χρειάζονται στοιχεία</option>
                 <option value="approved">Εγκεκριμένες</option>
+                <option value="linked">Με καταγεγραμμένη ένταξη</option>
                 <option value="closed">Απορρίφθηκαν / αποσύρθηκαν</option>
               </select>
             </label>
@@ -392,7 +415,9 @@
           </div>
           {#if territoryLoading}<p class="admin-muted" role="status">Φόρτωση επιτρεπόμενων τοποθεσιών…</p>
           {:else if territoryError}<p role="alert" class="admin-error">{territoryError}</p>{/if}
-          <p>Ελέγξτε τα στοιχεία και την κατάσταση κάθε αίτησης. Η ένταξη σε συγκεκριμένο τμήμα απαιτεί ξεχωριστή επαληθευμένη διαδικασία στα <a href="/admin/groups">Ομάδες & τμήματα</a>· η απλή έγκριση δεν είναι προσθήκη στο ρόστερ.</p>
+          {#if !loading && entries.length>0 && visibleEntries.length>0}
+            <p role="status" class="admin-muted filtered-count">Εμφανίζονται {visibleEntries.length} από {pageTotals.loaded} αιτήσεις της σελίδας</p>
+          {/if}
           {#if !loading && entries.length>0 && visibleEntries.length===0}
             <p class="admin-muted academy-inbox-empty" role="status"
               data-testid="academy-inbox-no-filter-results">
@@ -555,16 +580,25 @@
               <h3>{row.player_name} · {row.item}</h3>
               <p>{row.quantity}{row.size ? ' × ' + row.size : ''} · {labels[row.status] ?? row.status}</p>
               {#if row.status === 'pending'}
-                <button class="admin-secondary" disabled={busy} onclick={() => void save('orders/status', {id:row.id,status:'fulfilled',version:0})}>Παραδόθηκε</button>
-                <button class="admin-secondary" disabled={busy}
-                  onclick={() => { if (window.confirm('Να ακυρωθεί η παραγγελία;')) void save('orders/status', {id:row.id,status:'cancelled',version:0}); }}>Ακύρωση</button>
+                <RecordActions label={'Ενέργειες παραγγελίας: '+row.item} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),'lefteria_fc_academy',row.id,row.status].join(':')} disabled={busy}>
+                  {#snippet primary()}
+                    <button type="button" class="admin-secondary" disabled={busy} onclick={() => void save('orders/status', {id:row.id,status:'fulfilled',version:0})}>Παραδόθηκε</button>
+                  {/snippet}
+                  {#snippet more()}
+                    <button type="button" data-danger disabled={busy} onclick={() => { if (window.confirm('Να ακυρωθεί η παραγγελία;')) void save('orders/status', {id:row.id,status:'cancelled',version:0}); }}>Ακύρωση παραγγελίας</button>
+                  {/snippet}
+                </RecordActions>
               {/if}
             </article>
           {/each}
         {/if}
       {/key}
       {#if loading}<p role="status">Φόρτωση…</p>
-      {:else if (tab === 'orders' ? orders : entries).length === 0 && !error}<p>Δεν υπάρχουν καταχωρίσεις.</p>{/if}
+      {:else if (tab === 'orders' ? orders : entries).length === 0 && !error && !listUnavailable}
+        <p role="status" class="academy-inbox-empty">
+          {tab==='orders'?'Δεν υπάρχουν παραγγελίες σε αυτή τη σελίδα.':'Δεν υπάρχουν αιτήσεις σε αυτή τη σελίδα.'}
+        </p>
+      {/if}
       {#if offset > 0}<button class="admin-secondary" disabled={loading || busy} onclick={() => offset -= 25}>Προηγούμενη</button>{/if}
       {#if (tab === 'orders' ? orders : entries).length > 25}
         <button class="admin-secondary" disabled={loading || busy || offset >= 20000} onclick={() => offset += 25}>Επόμενη</button>
@@ -577,47 +611,66 @@
 {/if}
 
 <style>
-  nav, form, fieldset { display: flex; flex-wrap: wrap; gap: 1rem; }
+  form, fieldset { display: flex; flex-wrap: wrap; gap: 1rem; }
   form { flex-direction: column; align-items: flex-start; margin-block: 1rem; }
   fieldset { width: 100%; border: 0; padding: 0; margin: 0; min-width: 0; }
   label { display: grid; gap: .3rem; min-width: min(100%, 15rem); }
   article p { overflow-wrap: anywhere; }
-  .registration-intro{max-width:75ch;margin:0 0 18px}
-  .manual-registration{margin:18px 0}
-  .manual-registration summary{cursor:pointer;font-weight:700;font-size:16px}
-  .manual-registration[open] summary{margin-bottom:12px}
+  .registration-heading h1{margin:0}
+  .registration-scope{font-size:.875rem;max-width:80ch}
+  nav.admin-workspace-tabs{
+    width:fit-content;max-width:100%;margin-block:14px 0;
+  }
+  .registration-tools,.list-error{
+    display:flex;align-items:start;gap:4px 18px;flex-wrap:wrap;margin-top:8px;
+  }
+  .list-error{align-items:center;justify-content:space-between}
+  .registration-tools summary{
+    width:fit-content;cursor:pointer;min-height:44px;display:flex;align-items:center;
+    gap:8px;font:600 1rem/1.2 var(--admin-display);color:var(--admin-muted);
+  }
+  .registration-tools summary::-webkit-details-marker{display:none}
+  .registration-tools summary::before{
+    content:'+';color:var(--admin-gold);font:500 1.25rem/1 var(--admin-type);
+  }
+  .registration-tools [open] summary::before{content:'−'}
+  .registration-tools summary:hover,.manual-registration summary{color:var(--admin-gold)}
+  .registration-tools details[open]{
+    flex-basis:100%;min-width:0;background:var(--admin-surface);
+    border:1px solid var(--admin-line);padding:4px 16px 12px;
+  }
+  .registration-tools p{max-width:78ch;margin:4px 0 10px;font-size:.875rem}
+  .registration-help a{display:inline-flex;align-items:center;min-height:44px}
+  .manual-registration fieldset{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));
+  }
+  .manual-registration legend{padding:0 0 10px}
   .registration-source{font-size:12px;color:var(--admin-muted);overflow-wrap:anywhere}
   .enrollment-form{border-top:1px solid var(--admin-line);padding-top:18px;display:grid;gap:14px;max-width:660px}
   .enrollment-form label{min-width:min(100%,20rem)}
   .enrollment-form select,.enrollment-form input{max-width:100%}
   .academy-registration-inbox-head{display:flex;justify-content:space-between;
-    align-items:center;flex-wrap:wrap;gap:12px;margin-top:24px}
+    align-items:center;gap:10px;margin-top:12px}
+  .academy-registration-inbox-head>div{min-width:0}
   .academy-registration-inbox-head h2{margin:0}
-  .academy-registration-inbox-head .admin-eyebrow{margin:0 0 4px}
-  .academy-registration-inbox-head button{min-height:44px}
-  .academy-registration-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-    gap:10px;margin:16px 0 6px}
-  .academy-registration-summary>div{display:grid;gap:6px;padding:15px;
-    background:var(--admin-surface,var(--admin-surface));
-    border:1px solid var(--admin-border,var(--admin-line));border-radius:10px}
-  .academy-registration-summary strong{font-size:24px;font-variant-numeric:tabular-nums;
-    line-height:1.15;color:var(--admin-accent)}
-  .academy-registration-summary span{font-size:12px;color:var(--admin-muted,var(--admin-muted))}
-  .academy-inbox-limits{font-size:12px;max-width:80ch;line-height:1.5}
+  .academy-registration-inbox-head button{min-height:44px;flex:none;padding-inline:12px}
+  .academy-registration-summary{margin:14px 0 6px}
+  .academy-inbox-limits,.filtered-count{font-size:.8125rem;line-height:1.4;margin:4px 0 0}
+  .filtered-count{margin-bottom:10px}
   .academy-registration-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;
     margin:16px 0}
-  .academy-registration-filters label{flex:1;min-width:min(100%,210px);font-size:13px}
-  .academy-registration-filters input,.academy-registration-filters select{min-height:44px}
+  .academy-registration-filters label{flex:1;min-width:min(100%,210px);font-size:.875rem}
+  .academy-registration-filters input,.academy-registration-filters select{min-height:44px;font-size:1rem;font-weight:500}
   .academy-registration-filters button{min-height:44px}
-  .academy-inbox-empty{padding:18px;border:1px dashed var(--admin-border,var(--admin-line));
-    border-radius:9px;font-size:13px}
+  .academy-inbox-empty{padding:14px;border:1px dashed var(--admin-border);
+    text-align:center;color:var(--admin-muted);font-size:.9375rem}
   .academy-registration-card{display:grid;gap:14px}
   .academy-registration-card-heading{display:flex;justify-content:space-between;
     gap:10px;align-items:start;flex-wrap:wrap}
-  .academy-registration-card-heading h3{font-size:22px;margin:0 0 4px}
+  .academy-registration-card-heading h3{margin:0 0 4px}
   .academy-registration-card-heading .admin-eyebrow{margin:0 0 4px}
   .academy-registration-status{font-size:12px;padding:6px 10px;
-    border-radius:6px;border:1px solid var(--admin-accent-border);
+    border-radius:var(--admin-radius);border:1px solid var(--admin-accent-border);
     color:var(--admin-accent)}
   .academy-registration-status[data-status="rejected"],
   .academy-registration-status[data-status="withdrawn"]{
@@ -625,16 +678,19 @@
   .academy-registration-card-details{display:grid;
     grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
   .academy-registration-card-details>div{display:grid;gap:5px;padding:12px;
-    border:1px solid var(--admin-border,var(--admin-line));border-radius:8px;
-    background:var(--admin-surface,var(--admin-surface))}
+    border:1px solid var(--admin-line);border-radius:var(--admin-radius);
+    background:var(--admin-rail)}
   .academy-registration-card-details span,.academy-registration-card-details small{
     color:var(--admin-muted,var(--admin-muted));font-size:12px}
   .academy-registration-card-details strong{font-size:13px;overflow-wrap:anywhere}
   .academy-registration-next{padding:12px 15px;
     border-inline-start:3px solid var(--admin-accent-border);
     background:var(--admin-surface,var(--admin-surface));font-size:13px;margin:0}
-  @media(max-width:640px){.academy-registration-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .academy-registration-filters{display:grid;grid-template-columns:1fr}
+  @media(max-width:640px){
+    nav.admin-workspace-tabs{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+    nav.admin-workspace-tabs button{padding:6px}
+    .academy-registration-inbox-head button{font:600 .9375rem/1.15 var(--admin-display)}
+    .academy-registration-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
     .academy-registration-card-details{grid-template-columns:1fr}}
 
   .registration-name-link{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:44px}

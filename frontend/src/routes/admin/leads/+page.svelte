@@ -88,7 +88,7 @@
           organization_id:'lefteria_fc_academy',offset:String(pageOffset),limit:String(limit)
         });
         if(filter!=='all')query.set('status',filter);
-        const response=await fetch('/api/admin/crm/academy/leads/?'+query,{
+        const response=await fetch('/api/admin/crm/academy/leads?'+query,{
           credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}
         });
         if(!active)return;
@@ -153,11 +153,9 @@
     {#if manager}
       <div class="academy-crm" data-testid="admin-academy-crm">
         
-        <h1>CRM · Ενδιαφερόμενοι Ακαδημίας</h1>
+        <h1 class="admin-repeat-title">Ενδιαφερόμενοι Ακαδημίας</h1>
         <AdminCrmWorkspaceNav user={$auth.session.user} active="leads"/>
-        <p class="admin-muted">Ιδιωτικά αιτήματα από τη φόρμα της Ακαδημίας.
-          Η αλλαγή κατάστασης δεν δημιουργεί αυτόματα παίκτη, κράτηση
-          δοκιμαστικής προπόνησης ή μήνυμα SMS.</p>
+        <p class="admin-muted">Η αλλαγή κατάστασης δεν εγγράφει παίκτη, δεν κλείνει δοκιμαστικό και δεν στέλνει SMS.</p>
         <section class="admin-panel crm-controls" aria-label="Φίλτρα αιτημάτων">
           <label for="crm-filter">Κατάσταση</label>
           <select id="crm-filter" value={statusFilter} onchange={e=>{
@@ -222,7 +220,7 @@
           <nav class="crm-pager" aria-label="Σελίδες CRM">
             <button type="button" class="admin-secondary" disabled={offset===0}
               onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενη</button>
-            <span>{offset+1}–{Math.min(offset+page.leads.length,page.total)} / {page.total}</span>
+            <span>{#if page.leads.length}{offset+1}–{Math.min(offset+page.leads.length,page.total)}{:else}0{/if} / {page.total}</span>
             <button type="button" class="admin-secondary"
               disabled={offset+limit>=page.total||offset+limit>20000}
               onclick={()=>offset+=limit}>Επόμενη</button>
@@ -244,7 +242,7 @@
 
 <style>
   .academy-crm{width:100%;max-width:none;min-width:0}.academy-crm h1{margin:0 0 10px}
-  .academy-crm>.admin-muted{max-width:83ch;margin:0 0 20px}
+  .academy-crm>.admin-muted{max-width:83ch;margin:0 0 10px}
   .crm-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
   .crm-controls label{font-size:13px}.crm-controls select{min-width:min(310px,100%);max-width:100%}
   .crm-summary{margin:14px 0;color:var(--admin-muted)}.crm-summary strong{color:var(--admin-accent);font-size:22px}

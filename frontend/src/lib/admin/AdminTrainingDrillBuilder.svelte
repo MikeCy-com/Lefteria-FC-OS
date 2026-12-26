@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../ui/ContextHint.svelte';
   import {onMount,getContext} from 'svelte';
   import {emptyMemberBrief,buildMemberBrief} from './training-member-brief.ts';
   import AdminDrillAnimation from './AdminDrillAnimation.svelte';
@@ -158,11 +159,13 @@
   {:else if ready}
     {#if method&&methodCheck}
       <section class="methodology-check" data-testid="training-methodology-check" aria-label="Έλεγχος προπονητικής μεθοδολογίας">
-        <header><div><h4>{method.age} · {method.method}</h4><small>{savedMethodAge?'Αποθηκευμένο πρότυπο':'Ενδεικτική πρόταση βάσει ονόματος τμήματος'}</small></div><a href={methodologyHref}>Οδηγός εφαρμογής</a></header>
+        <header><div><div class="admin-with-hint"><h4>{method.age} · {method.method}</h4>
+          <ContextHint label="Ερώτηση και παρατήρηση για τον προπονητή" context={method.age}>
+          <p>Ερώτηση: {method.question}</p><p>Παρατήρηση: {method.observe}</p>
+        </ContextHint></div><small>{savedMethodAge?'Αποθηκευμένο πρότυπο':'Ενδεικτική πρόταση βάσει ονόματος τμήματος'}</small></div><a href={methodologyHref}>Οδηγός εφαρμογής</a></header>
         {#if method.duration}<p>Προτεινόμενη ροή: {method.duration[0]}′ αρχικό παιχνίδι · {method.duration[1]}′ εξάσκηση · {method.duration[2]}′ τελικό παιχνίδι.</p>{:else}<p>Προοδευτική εξάσκηση και αγωνιστική εφαρμογή· η διάρκεια ορίζεται βάσει του στόχου.</p>{/if}
         {#if methodCheck.matches}<p class="method-success" role="status">Η χρονική δομή και οι ηλικιακές ζώνες συμφωνούν με τον οδηγό.</p>
         {:else}<ul>{#each methodCheck.issues as issue}<li>{issue}</li>{/each}</ul>{/if}
-        <p>Ερώτηση: {method.question}</p><p>Παρατήρηση: {method.observe}</p>
         <small>Συμβουλευτικός έλεγχος, όχι πιστοποίηση ποιότητας ή αλλαγή των υφιστάμενων κανόνων έγκρισης. Επιβεβαιώστε τις ασκήσεις και την ασφάλεια με τον προπονητή.</small>
       </section>
     {:else}

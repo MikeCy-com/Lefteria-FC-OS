@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminStatTile from './AdminStatTile.svelte';
   import { untrack } from 'svelte';
 
   type Bucket={issued_count:number;issued_cents:number;paid_cents:number;
@@ -15,6 +16,15 @@
   let month=$state((now.find(p=>p.type==='year')?.value??'2026')+'-'+
     (now.find(p=>p.type==='month')?.value??'11'));
   let reload=$state(0);
+  const validMonth=(value:string)=>/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/.test(value);
+  function adjacentMonth(value:string,offset:number){
+    if(!validMonth(value))return '';
+    const [year,number]=value.split('-').map(Number);
+    const next=new Date(Date.UTC(year,number-1+offset,1)).toISOString().slice(0,7);
+    return validMonth(next)?next:'';
+  }
+  const previousMonth=$derived(adjacentMonth(month,-1));
+  const nextMonth=$derived(adjacentMonth(month,1));
   let loading=$state(false);
   let error=$state('');
   let data=$state<Overview|null>(null);
@@ -40,7 +50,7 @@
     const selected=owner,period=month,actor=sessionId,refresh=reload;
     void actor;void refresh;
     data=null;error='';loading=false;
-    if(!selected||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period))return;
+    if(!selected||!validMonth(period))return;
     const ctrl=new AbortController();
     loading=true;
     untrack(()=>{void(async()=>{
@@ -63,14 +73,19 @@
 </script>
 
 <section class="admin-panel" data-testid="accounting-overview">
-  <h2>Οικονομική εικόνα · ανά οργανισμό</h2>
-  <p class="admin-muted">
-    Επαληθευμένα σύνολα από ξεχωριστά μητρώα. Δεν αποτελούν ενοποιημένο ισοζύγιο,
-    κατάσταση αποτελεσμάτων ή φορολογική αναφορά και δεν προστίθενται μεταξύ τους.
-  </p>
+  <h2>Οικονομική εικόνα</h2>
+  <p class="admin-muted accounting-note">Ξεχωριστά μητρώα ανά οργανισμό. Τα ποσά δεν αθροίζονται και δεν αποτελούν ισοζύγιο, κατάσταση αποτελεσμάτων ή φορολογική αναφορά.</p>
   <label for="accounting-month">Περίοδος αναφοράς</label>
-  <input id="accounting-month" type="month" min="2020-01" max="2100-12" bind:value={month}/>
-  {#if loading}
+  <div class="accounting-period">
+    <button class="admin-secondary" type="button" disabled={!previousMonth} onclick={()=>month=previousMonth}
+      aria-label="Προηγούμενος μήνας">‹</button>
+    <input id="accounting-month" type="month" min="2020-01" max="2100-12" bind:value={month}/>
+    <button class="admin-secondary" type="button" disabled={!nextMonth} onclick={()=>month=nextMonth}
+      aria-label="Επόμενος μήνας">›</button>
+  </div>
+  {#if !validMonth(month)}
+    <p role="status">Επιλέξτε μήνα από 01/2020 έως 12/2100.</p>
+  {:else if loading}
     <p role="status">Ανάκτηση οικονομικών στοιχείων…</p>
   {:else if error}
     <p role="alert">{error}</p>
@@ -78,20 +93,20 @@
   {:else if data}
     {#if owner==='lefteria_fc_academy'}
       <h3>Ακαδημία · μηνιαία δίδακτρα</h3>
-      <div class="accounting-cards">
-        <div><strong>{euro(data.academy_training_fees.issued_cents)}</strong><span>Εκδοθέντα · {data.academy_training_fees.issued_count}</span></div>
-        <div><strong>{euro(data.academy_training_fees.paid_cents)}</strong><span>Επαληθευμένα εξοφλημένα</span></div>
-        <div><strong>{euro(data.academy_training_fees.open_cents)}</strong><span>Ανοικτές χρεώσεις</span></div>
-        <div><strong>{euro(data.academy_training_fees.review_cents)}</strong><span>Προς συμφωνία</span></div>
-        <div data-testid="academy-fees-cancelled-stat"><strong>{euro(data.academy_training_fees.cancelled_cents)}</strong><span>Ακυρωμένες χρεώσεις · {data.academy_training_fees.cancelled_count} (δεν υπολογίζονται ως έσοδα ή οφειλές)</span></div>
+      <div class="accounting-cards admin-stat-grid">
+        <AdminStatTile icon="file" value={euro(data.academy_training_fees.issued_cents)} label={'Εκδοθέντα · '+data.academy_training_fees.issued_count} />
+        <AdminStatTile icon="shield" value={euro(data.academy_training_fees.paid_cents)} label="Επαληθευμένα εξοφλημένα" />
+        <AdminStatTile icon="clock" value={euro(data.academy_training_fees.open_cents)} label="Ανοικτές χρεώσεις" />
+        <AdminStatTile icon="scale" value={euro(data.academy_training_fees.review_cents)} label="Προς συμφωνία" />
+        <AdminStatTile icon="ban" value={euro(data.academy_training_fees.cancelled_cents)} label={'Ακυρωμένες χρεώσεις · '+data.academy_training_fees.cancelled_count} testId="academy-fees-cancelled-stat" hint="Δεν υπολογίζονται ως έσοδα ή οφειλές." />
       </div>
     {/if}
     <h3>Λοιπές χρεώσεις · εκδοθείσες στην περίοδο</h3>
-    <div class="accounting-cards">
-      <div><strong>{euro(data.general_charges.issued_cents)}</strong><span>Εκδοθείσες · {data.general_charges.issued_count}</span></div>
-      <div><strong>{euro(data.general_charges.collected_cents)}</strong><span>Καταγεγραμμένες εισπράξεις</span></div>
-      <div><strong>{euro(data.general_charges.outstanding_cents)}</strong><span>Υπόλοιπο</span></div>
-      <div><strong>{data.general_charges.overdue_count}</strong><span>Ληξιπρόθεσμες χρεώσεις</span></div>
+    <div class="accounting-cards admin-stat-grid">
+      <AdminStatTile icon="file" value={euro(data.general_charges.issued_cents)} label={'Εκδοθείσες · '+data.general_charges.issued_count} />
+      <AdminStatTile icon="bag" value={euro(data.general_charges.collected_cents)} label="Καταγεγραμμένες εισπράξεις" />
+      <AdminStatTile icon="scale" value={euro(data.general_charges.outstanding_cents)} label="Υπόλοιπο" />
+      <AdminStatTile icon="clock" value={data.general_charges.overdue_count} label="Ληξιπρόθεσμες χρεώσεις" />
     </div>
     <h3>Payabl · δοκιμαστικές συναλλαγές</h3>
     <p>Αιτήματα: <strong>{data.payabl_sandbox.request_count}</strong> ·
@@ -105,12 +120,13 @@
 </section>
 
 <style>
-  .accounting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem;margin:.8rem 0 1.6rem}
-  .accounting-cards>div{border:1px solid var(--border-color,var(--admin-border));border-radius:.7rem;
-    padding:1rem;display:flex;flex-direction:column;gap:.5rem}
-  .accounting-cards strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
-  .accounting-cards span{font-size:.85rem;opacity:.8}
-  input[type="month"]{display:block;max-width:16rem;width:100%;padding:.7rem;margin:.5rem 0 1rem;
-    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;color:inherit;
-    background:var(--surface,#fff)}
+  .accounting-period{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:5px;max-width:21rem;margin:6px 0 18px}
+  .accounting-period button{font:700 1.5rem/1 var(--admin-display);padding:0;color:var(--admin-gold)}
+  .accounting-period input{padding:5px;text-align:center;font-size:.9rem}
+  .accounting-note{margin:0 0 12px;font-size:.875rem}
+  .accounting-cards{margin:8px 0 16px}
+  .accounting-cards :global(.admin-stat-tile){background:var(--admin-canvas)}
+  @media(max-width:640px){
+    .accounting-cards :global(.admin-stat-value){flex-wrap:wrap}
+  }
 </style>

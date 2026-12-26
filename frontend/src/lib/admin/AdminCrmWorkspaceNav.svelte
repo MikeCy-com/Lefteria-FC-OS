@@ -8,6 +8,9 @@
   const live=$derived(new Set(adminSectionsFor(user).flatMap(s=>s.modules).filter(m=>m.status==='live').map(m=>m.id)));
   const football=$derived(footballNavigationFor(user));
   const marketing=$derived(active==='leads'||active==='referrals');
+  let width = $state<number>();
+  let expanded = $state(false);
+  const compact = $derived(width !== undefined && width <= 760);
   const links=$derived([
     {id:'registrations',label:'Εγγραφές',href:'/admin/academy-office',allowed:live.has('registrations')},
     {id:'academy_players',label:'Παίκτες Ακαδημίας',href:'/admin/groups?organization_id=lefteria_fc_academy&view=players',allowed:live.has('groups')&&football.academyGroups&&hasAdminPermission(user.permissions,'academy:write')},
@@ -17,17 +20,46 @@
     {id:'referrals',label:'Συστάσεις',href:'/admin/referrals',allowed:live.has('referrals')}
   ].filter(link=>link.allowed&&(['leads','referrals'].includes(link.id)===marketing)));
 </script>
+<svelte:window bind:innerWidth={width}/>
 {#if links.length>1}
   <nav class="crm-workspace-tabs admin-workspace-tabs" aria-label={marketing?'Marketing · Επαφές':'CRM · Παίκτες & εγγραφές'}
     data-testid={marketing?'admin-marketing-contact-tabs':'admin-unified-crm-tabs'}>
+    {#if compact}
+      <button type="button" aria-expanded={expanded} onclick={()=>expanded=!expanded} data-testid="admin-crm-switcher">
+        {expanded?'Κλείσιμο':'Άλλες ενότητες'} <span aria-hidden="true">{expanded?'−':'+'}</span>
+      </button>
+    {/if}
     {#each links as link (link.id)}
-      <a href={link.href} data-sveltekit-reload aria-current={active===link.id?'page':undefined}>{link.label}</a>
+      {#if !compact || expanded || link.id===active}
+        <a href={link.href} data-sveltekit-reload aria-current={active===link.id?'page':undefined}>{link.label}</a>
+      {/if}
     {/each}
   </nav>
 {/if}
+
 <style>
-.crm-workspace-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--admin-line);padding:10px 0;margin:6px 0 16px}
-.crm-workspace-tabs a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--admin-line);border-radius:7px;text-decoration:none;color:inherit;font-weight:600}
-.crm-workspace-tabs a[aria-current=page]{color:var(--admin-accent);border-color:var(--admin-accent-border)}
-.crm-workspace-tabs a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
+  nav.admin-workspace-tabs {
+    gap:0 6px;
+    background:transparent;
+    border:0;
+    border-bottom:1px solid var(--admin-line);
+    padding:0;
+  }
+  nav.admin-workspace-tabs a[aria-current="page"] {
+    background:transparent;
+    color:var(--admin-gold);
+    box-shadow:inset 0 -3px var(--admin-gold);
+  }
+  @media(max-width: 760px) {
+    nav.admin-workspace-tabs {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      align-items:stretch;
+      gap:4px;
+    }
+    nav.admin-workspace-tabs :is(a,button) { padding:5px 7px; text-align:center; }
+    nav.admin-workspace-tabs a[aria-current="page"] { grid-row:1; grid-column:1; }
+    nav.admin-workspace-tabs button { grid-row:1; grid-column:2; gap:9px; color:var(--admin-text); }
+    nav.admin-workspace-tabs button span { color:var(--admin-gold); font-size:1.25rem; }
+  }
 </style>

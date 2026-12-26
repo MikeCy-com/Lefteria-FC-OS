@@ -34,7 +34,9 @@ test('backend allows only two fixed, hidden, owner-scoped hero text blocks',()=>
 test('original hero dynamic carousel and match components are preserved',()=>{
   const hero=file('frontend/src/lib/public/HomeHero.svelte');
   const admin=file('frontend/src/routes/admin/website-pages/+page.svelte');
-  assert.match(hero,/nextPublicFixture/);
+  assert.match(hero,/upcomingPublicFixtures\(fixtureRows, now\)/);
+  assert.match(hero,/hero-fixture-next/);
+  assert.match(hero,/hero-fixture-prev/);
   assert.match(hero,/fixtureCountdown/);
   assert.match(hero,/hero-slide-toggle/);
   assert.match(hero,/firstTeamHeroBanner/);
@@ -42,5 +44,7 @@ test('original hero dynamic carousel and match components are preserved',()=>{
   assert.match(hero,/teamDescription/);
   assert.doesNotMatch(hero,/\{@html\}|innerHTML/);
   assert.match(admin,/openHomepageHero/);
-  assert.match(admin,/isLockedRegion \|\| index===0/);
+  const tools=admin.slice(admin.indexOf('<div class="cms-block-tools">'),admin.indexOf('{#if isLockedRegion || selectedCanvasBlock===index}'));
+  assert.match(tools,/\{#if !isLockedRegion&&canWrite\}\s*<RecordActions\b[\s\S]*?\{#snippet more\(\)\}/);
+  assert.match(tools,/disabled=\{index===0 \|\| !canWrite \|\| saving\} onclick=\{\(\)=>moveBlock\(index,-1\)\}/);
 });

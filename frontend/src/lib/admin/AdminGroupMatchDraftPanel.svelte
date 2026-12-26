@@ -353,9 +353,9 @@
                   {#if allowedMatchPublicationAction(draft.publication,'publish')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish')}>Δημοσίευση</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'stage_score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'stage_score')}>{draft.publication?.status==='PrivateResult'?'Διόρθωση ιδιωτικού σκορ':'Ιδιωτικό σκορ'}</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'publish_result')}<button type="button" class="admin-primary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish_result')}>Δημοσίευση αποτελέσματος</button>{/if}
-                  {#if allowedMatchPublicationAction(draft.publication,'clear_private')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'clear_private')}>Αφαίρεση ιδιωτικού σκορ</button>{/if}
+                  {#if allowedMatchPublicationAction(draft.publication,'clear_private')}<button type="button" data-danger disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'clear_private')}>Αφαίρεση ιδιωτικού σκορ</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'score')}>{draft.publication?.status==='Completed'?'Διόρθωση σκορ':'Καταχώριση σκορ'}</button>{/if}
-                  {#if allowedMatchPublicationAction(draft.publication,'cancel')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'cancel')}>Ακύρωση αγώνα</button>{/if}
+                  {#if allowedMatchPublicationAction(draft.publication,'cancel')}<button type="button" data-danger disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'cancel')}>Ακύρωση αγώνα</button>{/if}
                     {/snippet}
                   </RecordActions>
                 </div>
@@ -472,7 +472,7 @@
   {#if bulkProgress}<p role="status">Επιβεβαιωμένες αποθηκεύσεις: {bulkProgress}</p>{/if}
   {#if error}<p class="admin-group-match-error" role="alert">{error}</p>{/if}
   {#if message}<p class="admin-group-match-success" role="status">{message}</p>{/if}
-  <p class="admin-muted admin-group-match-disclaimer">Δημοσίευση και σκορ αφορούν τους νέους αγώνες του OS στην ιστοσελίδα. Το ημερολόγιο μελών και οι εισαγόμενοι αγώνες δεν αλλάζουν από εδώ.</p>
+  <p class="admin-muted admin-group-match-disclaimer">Δημοσίευση και σκορ αφορούν τους νέους αγώνες που καταχωρίζονται εδώ. Το ημερολόγιο μελών και οι εισαγόμενοι αγώνες δεν αλλάζουν από εδώ.</p>
 </section>
 <style>
   .publication-actions{display:flex;flex-wrap:wrap;gap:6px}

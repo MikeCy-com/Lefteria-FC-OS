@@ -179,7 +179,7 @@ test('actual Svelte SSR differentiates empty, unavailable and role-scoped linked
   assert.match(loaded, /Παιδί Άλφα/);
   assert.match(loaded, /Παιδί Βήτα/);
   assert.match(loaded, /ΑΚΑΔΗΜΙΑ/);
-  assert.match(loaded, /Under Developments/);
+  assert.match(loaded, /Οι οικογενειακές ρυθμίσεις δεν είναι ακόμη διαθέσιμες/);
   assert.doesNotMatch(loaded, /phone|birthday|medical_notes|guardian_email/);
   const empty = render(MobileFamily,{props:{...props,family:{children:[]},status:'ready'}}).body;
   assert.match(empty, /data-testid="family-empty"/);

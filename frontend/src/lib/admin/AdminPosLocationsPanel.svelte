@@ -150,6 +150,7 @@
     const expectedLocation=selectedLocation,expectedProduct=selectedProduct;
     const expectedVersion=currentAssignment?.version??-1;
     const enabled=!(currentAssignment?.enabled??false);
+    if(!enabled&&!window.confirm('Να απενεργοποιηθεί το προϊόν «'+chosenProduct.name+'» στο σημείο «'+chosenLocation.name+'»;'))return;
     assignmentBusy=true;error='';
     try{
       const response=await fetch('/api/admin/pos/locations/'+encodeURIComponent(expectedLocation)+
@@ -305,12 +306,17 @@
         </label>
         <p class="admin-muted">Στο σημείο: {currentAssignment?.enabled?'Ενεργό':'Μη ενεργό'}</p>
         <RecordActions label={'Ενέργειες προϊόντος στο σημείο: '+(chosenProduct?.name??'Επιλογή προϊόντος')} context={JSON.stringify([actorId,owner,selectedLocation,selectedProduct,currentAssignment?.version,canWrite])}>
+          {#snippet primary()}
+            {#if !currentAssignment?.enabled}
+              <button type="button" class="admin-primary" disabled={assignmentBusy||!chosenProduct||!chosenLocation}
+                onclick={()=>void assignProduct()}>Ενεργοποίηση προϊόντος στο σημείο</button>
+            {/if}
+          {/snippet}
           {#snippet more()}
-            <button type="button" class="admin-secondary"
-              disabled={assignmentBusy||!chosenProduct||!chosenLocation}
-              onclick={()=>void assignProduct()}>
-              {currentAssignment?.enabled?'Απενεργοποίηση προϊόντος':'Ενεργοποίηση προϊόντος στο σημείο'}
-            </button>
+            {#if currentAssignment?.enabled}
+              <button type="button" data-danger disabled={assignmentBusy||!chosenProduct||!chosenLocation}
+                onclick={()=>void assignProduct()}>Απενεργοποίηση προϊόντος</button>
+            {/if}
           {/snippet}
         </RecordActions>
         {#if currentAssignment?.enabled&&chosenProduct}

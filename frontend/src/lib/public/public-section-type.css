@@ -1,8 +1,42 @@
+/* Keep native page and section headings on one scale across the public routes.
+   The tenant's published type settings still own ordinary headings when active. */
+/* Only the photographic landing panels use poster-sized headlines. */
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)) {
+  --public-title-size: clamp(1.625rem, 1.375rem + .8vw, 2rem);
+}
+
+.public-site[data-experience="club"] .public-main :is(h1, h2, h3, h4) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Route components use their own display treatments, including scoped font
+   shorthands. Normalize size and leading without removing their emphasis. */
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h1 {
+  font-size: var(--public-title-size) !important;
+  line-height: var(--club-heading-line) !important;
+}
+
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h2 {
+  font-size: var(--public-section-title-size) !important;
+  line-height: var(--club-heading-line) !important;
+}
+
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h3:not([data-section-title]) {
+  font-size: var(--club-subheading-size) !important;
+  line-height: var(--club-heading-line) !important;
+}
+
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h4:not([data-section-title]) {
+  font-size: var(--club-subheading-size) !important;
+  line-height: var(--club-heading-line) !important;
+}
+
 /* Native and published editorial sections share the voting callout's type. */
 .public-site[data-experience="club"] .public-main [data-section-title] {
   display: block;
   color: var(--lf-color-text, #fff) !important;
-  font: 700 clamp(22px, 2.4vw, 32px)/1.04 var(--club-font-display, 'Fira Sans Extra Condensed', sans-serif) !important;
+  font: 700 var(--public-section-title-size)/var(--club-heading-line) var(--club-font-display, 'Fira Sans Extra Condensed', sans-serif) !important;
   letter-spacing: normal;
   text-transform: uppercase;
   text-wrap: wrap;

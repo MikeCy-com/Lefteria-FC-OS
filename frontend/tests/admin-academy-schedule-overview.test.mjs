@@ -30,6 +30,27 @@ test('Academy schedule rejects foreign, duplicate or invalid groups',()=>{
   assert.equal(isAcademyScheduleGroupList({...dir,organization_id:'lefteria_fc'}),false);
   assert.equal(isAcademyScheduleGroupList({...dir,groups:[dir.groups[0],dir.groups[0]]}),false);
 });
+test('only an omitted group defaults to the first authorized group',()=>{
+  assert.match(component,/page\.url\.searchParams\.getAll\('group_id'\)\.length>1/);
+  assert.match(component,/requestedGroup===null\?\(data\.groups\[0\]\?\.id\?\?''\)/);
+  assert.match(component,/duplicateGroup\?'':\(data\.groups\.find\(g=>g\.id===requestedGroup\)\?\.id\?\?''\)/);
+  assert.match(component,/!group\|\|!groups\.some\(g=>g\.id===group\)/);
+  assert.match(component,/Το τμήμα του συνδέσμου δεν είναι διαθέσιμο/);
+});
+test('schedule separates calendar and plan loading and keeps pending tasks in scope',()=>{
+  assert.match(component,/task===null&&sessions\?\.sessions\.length===0/);
+  assert.match(component,/showingPlans && window && groupId && groups\.some/);
+  assert.match(component,/disabled=\{loadingGroups\|\|loadingSessions\|\|planBusy\}/);
+  assert.match(component,/groupError\|\|error/);
+  assert.match(component,/Δοκιμή ξανά/);
+});
+test('explicit plan requests skip the calendar but require a verified group and current access',()=>{
+  assert.match(component,/!dates\|\|task==='plans'\)return;[\s\S]*?fetch\('\/api\/admin\/academy\/training\?'/);
+  assert.doesNotMatch(component,/\/api\/admin\/academy\/training\/\?/);
+  assert.match(component,/\{\/if\}\s*\{\/if\}\s*\{#if permitted && !loadingGroups && !groupError && showingPlans && window && groupId && groups\.some\(g=>g\.id===groupId\)\}/);
+  assert.match(component,/res\.status===401\|\|res\.status===403\)\{\s*groups=\[\];groupId='';groupError=/);
+  assert.doesNotMatch(component,/aria-pressed=\{showingPlans\} disabled=\{!!error\}/);
+});
 test('admin schedule uses real cookie-scoped APIs and assigned-coach or management grants',()=>{
   assert.match(component,/\['manager','super_admin'\]/);
   assert.match(component,/coachMode\?'training:read_assigned':'training:read'/);
@@ -38,7 +59,7 @@ test('admin schedule uses real cookie-scoped APIs and assigned-coach or manageme
   assert.match(component,/\/api\/admin\/academy\/training\/plans\/assigned-groups/);
   assert.match(component,/\/api\/admin\/football\/audiences/);
   assert.match(component,/organizations\.some\(org=>org\.id==='lefteria_fc_academy'\)/);
-  assert.match(component,/\/api\/admin\/academy\/training\/\?/);
+  assert.match(component,/\/api\/admin\/academy\/training\?/);
   assert.match(component,/credentials:'same-origin',cache:'no-store'/);
   assert.match(component,/onExpired|auth\.bootstrap\(\)/);
   assert.doesNotMatch(catalog,/id: 'academy_schedule'/);

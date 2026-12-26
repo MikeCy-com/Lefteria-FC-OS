@@ -34,13 +34,13 @@ test('masthead and hero remain usable across the inspected desktop and compact v
   assert.match(frame,/\.club-masthead\s*\{/);
   assert.match(frame,/\.club-rail-links > :is\(a, button\)/);
   assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
-  assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
+  assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 3;/);
   assert.match(css,/\.club-hero-controls\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;/);
-  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: clamp\(164px, 12vw, 202px\)/);
-  assert.match(css,/min-height: var\(--lf-layout-motto-height, 120px\)/);
+  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: clamp\(212px, 16vw, 264px\);\s*--public-header: 0px;/);
+  assert.match(css,/min-height: var\(--lf-layout-motto-height, 80px\)/);
   assert.match(css,/\.club-home-community/);
   assert.match(css,/\.home-brand-motto/);
-  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?\.club-hero-layout \{ grid-template-columns: minmax\(0, 1fr\); grid-template-rows: auto auto auto/);
+  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?\.club-hero-layout \{ grid-template-rows: auto auto auto/);
   for(const text of ['homeTiles:rect','homeFixture:rect','homeMotto:rect','homeSupporter:rect','homeNews:rect'])
     assert.ok(audit.includes(text),'No browser measurement: '+text);
   assert.match(nav,/data-testid="public-sidebar"/);

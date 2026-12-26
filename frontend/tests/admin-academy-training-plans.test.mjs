@@ -91,3 +91,9 @@ test('training workspace counts only verified plan workflow states and supports 
   assert.equal(trainingWorkflowRows(rows,approvals,publications,'all','nonexistent').rows.length,0);
   assert.match(panel,/academy-training-workflow-filters/);
 });
+test('plan list provides separate recovery for failed reads and filtered results',()=>{
+  const source=readFileSync(new URL('../src/lib/admin/AdminAcademyTrainingPlans.svelte',import.meta.url),'utf8');
+  assert.match(source,/loadFailed&&!taskOpen[\s\S]*?refreshNonce\+\+\}>Δοκιμή ξανά/);
+  assert.match(source,/!workflow\.rows\.length[\s\S]*?workflowFilter='all';trainingSearch=''/);
+  assert.match(source,/editorOpen\|\|seriesOpen\|\|!!drillTarget\|\|!!preview\|\|!!cancellationTarget/);
+});

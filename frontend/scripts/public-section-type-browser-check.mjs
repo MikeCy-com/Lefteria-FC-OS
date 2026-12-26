@@ -79,7 +79,7 @@ try{
       assert.equal(await editorial.locator('h4, p').evaluateAll(elements=>elements.some(element=>element.hasAttribute('data-section-title'))),false);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
-      assert.equal(standard.title.size,width===390?'22px':'32px');
+      assert.equal(standard.title.size,width===390?'17px':'19px');
       assert.equal(standard.eyebrow.size,'11px');
       assert.equal(standard.title.display,'block');
       assert.equal(standard.title.before,'none');
@@ -90,10 +90,19 @@ try{
       await page.getByTestId('public-site').evaluate(site=>{
         site.setAttribute('data-global-design','true');
         for(const [key,value] of [
+          ['--lf-h1-desktop','44px'],['--lf-h1-mobile','30px'],['--lf-h1-family','Georgia,serif'],
           ['--lf-h2-desktop','35px'],['--lf-h2-mobile','29px'],['--lf-h2-family','Georgia,serif'],
           ['--lf-color-text','#eaeaea'],['--lf-color-accent','#31cde0']
         ])site.style.setProperty(key,value);
       });
+      for (const [selector, size] of [
+        ['.club-hero-copy h1',width===390?'30px':'44px'],
+        ['#home-next-fixture',width===390?'29px':'35px']
+      ]) {
+        const title=await page.locator(selector).evaluate(readTitle);
+        assert.equal(title.size,size,'Published size for '+selector);
+        assert.match(title.family,/Georgia/);
+      }
       const themed=await measure(vote);
       assert.equal(themed.title.size,standard.title.size);
       assert.equal(themed.title.family,standard.title.family);

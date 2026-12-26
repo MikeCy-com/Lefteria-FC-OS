@@ -7,7 +7,10 @@ test('compact workboard preserves permission-derived actions and real links',()=
  assert.match(s,/adminRoleActions\(user\)/);
  assert.ok(s.includes('href={action.href}'));
  assert.ok(s.includes('admin-role-no-assigned-actions'));
- assert.ok(!s.includes('{action.description}'));
+ assert.ok(s.includes('title={action.description}'));
+ assert.match(s,/let descriptions=\$state\(false\)/);
+ assert.ok(s.includes('aria-pressed={descriptions}'));
+ assert.match(s,/\{#if descriptions\}<span class="task-hint">\{action\.description\}<\/span>\{\/if\}/);
 });
 test('compact directory preserves permission-derived searchable destinations',()=>{
  const s=source('AdminWorkspaceDirectory.svelte');

@@ -31,6 +31,23 @@ internal sealed partial class TestDatabase
         // dependent attendance objects; the isolated rollback probe is still
         // executed when no dependent attendance migration is installed.
         var attendanceInstalled=history.Any(row=>row.EndsWith("_AcademyTrainingAttendance",StringComparison.Ordinal));
+        if(history.Any(row=>row.EndsWith("_AdminDashboardCalendar",StringComparison.Ordinal)))
+        {
+            // Restore the original function AND the operator-applied EXECUTE ACL
+            // by rolling back the whole probe, including the test recreation.
+            await using var probe=await context.Database.BeginTransactionAsync();
+            try
+            {
+                var calendar=context.Database.SqlQuery<bool>(
+                    $"SELECT to_regprocedure('club.read_admin_calendar_month(text,text,date)') IS NOT NULL AS \"Value\"");
+                Check.True(await calendar.SingleAsync(),"Dashboard calendar migration is missing.");
+                await ExecuteMigrationOperationsAsync(context,"AdminDashboardCalendar",true);
+                Check.True(!await calendar.SingleAsync(),"Dashboard calendar Down did not remove the read function.");
+                await ExecuteMigrationOperationsAsync(context,"AdminDashboardCalendar",false);
+                Check.True(await calendar.SingleAsync(),"Dashboard calendar Up did not restore the read function.");
+            }
+            finally { await probe.RollbackAsync(); }
+        }
         await using(var transaction=await context.Database.BeginTransactionAsync())
         {
             try

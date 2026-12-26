@@ -1,5 +1,6 @@
 <script lang="ts">
-  import {getContext,untrack} from 'svelte';
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
+  import {getContext,tick,untrack} from 'svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -21,6 +22,7 @@
   let searchDraft=$state(''),roleDraft=$state('all'),stateDraft=$state('all');
   let appliedSearch=$state(''),appliedRole=$state('all'),appliedState=$state('all');
   const filtered=$derived(!!appliedSearch||appliedRole!=='all'||appliedState!=='all');
+  const filtersChanged=$derived(searchDraft.trim()!==appliedSearch||roleDraft!==appliedRole||stateDraft!==appliedState);
   function applyFilters(){if(creating||statusPending||rolePending||resetBusy)return;closeReset();appliedSearch=searchDraft.trim();appliedRole=roleDraft;appliedState=stateDraft;offset=0;revision++;}
   function clearFilters(){searchDraft='';roleDraft='all';stateDraft='all';applyFilters();}
   let revision=$state(0);
@@ -38,7 +40,9 @@
   function closeReset(){if(resetBusy)return;resetTarget=null;resetCurrent='';resetNext='';resetConfirm='';resetError='';}
   function openReset(account:Entry){
     if(!permitted||loading||resetBusy||statusPending||rolePending||account.role==='super_admin'||account.invitation_pending||account.id===$auth.session?.user.id)return;
+    roleEditor='';roleDrafts={};
     closeReset();resetNotice='';resetTarget=account;
+    void tick().then(()=>document.querySelector<HTMLInputElement>('[data-testid="managed-password-reset"] input')?.focus());
   }
   async function resetPassword(){
     const account=resetTarget,actor=$auth.session?.user.id;
@@ -61,6 +65,28 @@
     finally{resetCurrent='';resetNext='';resetConfirm='';resetBusy=false;}
   }
   let roleDrafts=$state<Record<string,string>>({});
+  let roleEditor=$state('');
+  async function editRole(account:Entry){
+    if(!permitted||loading||resetBusy||statusPending||rolePending||account.role==='super_admin'||account.invitation_pending||account.id===$auth.session?.user.id)return;
+    closeReset();roleDrafts={};roleEditor=account.id;roleError='';
+    await tick();
+    document.getElementById('change-role-'+account.id)?.focus();
+  }
+  async function cancelRole(account:Entry){
+    if(rolePending)return;
+    roleEditor='';roleDrafts={};roleError='';
+    await focusActions(account);
+  }
+  async function cancelReset(){
+    if(resetBusy||!resetTarget)return;
+    const account=resetTarget;
+    closeReset();
+    await focusActions(account);
+  }
+  async function focusActions(account:Entry){
+    await tick();
+    document.getElementById('account-actions-'+account.id)?.querySelector<HTMLElement>('[data-record-actions-trigger]')?.focus();
+  }
   let provisionedAccountId=$state(''),provisionedOwner=$state(''),provisionedRole=$state('');
   const availableOwners=$derived($auth.session?.user.organizations.filter(o=>
     o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')??[]);
@@ -236,7 +262,7 @@
     const authorized=permitted,actor=$auth.session?.user.id,wantedOffset=offset,changed=revision;
     const term=appliedSearch,role=appliedRole,state=appliedState;
     void actor;void changed;
-    page=null;roleDrafts={};
+    page=null;roleDrafts={};roleEditor='';
     untrack(()=>closeReset());loading=false;error='';
     if(!browser||!authorized)return;
     const controller=new AbortController();
@@ -275,15 +301,7 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="access-directory admin-route-workspace" data-testid="admin-users-directory">
       <header class="admin-workspace-intro">
-        <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΛΟΓΑΡΙΑΣΜΟΙ ΔΙΑΧΕΙΡΙΣΗΣ</p>
-        <h1>Χρήστες & δικαιώματα</h1>
-        <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Δημιουργία χρηστών με ισχυρό αρχικό κωδικό, ρόλο και οργανισμούς.
-        Μόνο Super Admin μπορεί να απενεργοποιεί ή επανενεργοποιεί υπάρχοντες λογαριασμούς.
-        Αλλαγή ρόλου επιτρέπεται αφού αφαιρεθούν οι παλιές αναθέσεις πόλης,
-        τοποθεσίας, ομάδας και προσωπικού και ανακληθούν οι ενεργοί χειριστές POS. Οι συνεδρίες ανακαλούνται αυτόματα.
-        Η πρόσκληση παραμένει εκτός λειτουργίας.
-        Ο κατάλογος και τα σύνολα περιλαμβάνουν μόνο λογαριασμούς των οποίων
-        όλοι οι οργανισμοί καλύπτονται από τις δικές σας εξουσιοδοτήσεις.</p></details>
+        <h1 class="admin-repeat-title">Χρήστες & δικαιώματα</h1>
       </header>
       {#if !permitted}
         <div class="admin-panel" role="alert" data-testid="admin-users-forbidden">
@@ -292,12 +310,16 @@
       {:else}
         <section class="admin-panel access-create-panel" data-testid="admin-managed-user-creation">
           <div class="access-create-head">
-            <div><p class="admin-eyebrow">SUPER ADMIN · ΠΡΟΣΩΠΙΚΟ</p>
-              <h2>Νέος λογαριασμός διαχείρισης</h2></div>
+            <h2>{showCreate?'Νέος λογαριασμός διαχείρισης':'Κατάλογος λογαριασμών'}</h2>
+            <ContextHint label="Πληροφορίες & δικαιώματα" context={$auth.session?.user.id}>
+              <p>Ο κατάλογος και τα σύνολα αφορούν λογαριασμούς για τους οποίους έχετε πρόσβαση σε όλους τους οργανισμούς.</p>
+              <p>Ορίστε αρχικό κωδικό, ρόλο και οργανισμούς κατά τη δημιουργία. Οι προσκλήσεις δεν είναι διαθέσιμες.</p>
+              <p>Μόνο ο Super Admin ενεργοποιεί και απενεργοποιεί λογαριασμούς. Πριν αλλάξετε ρόλο, αφαιρέστε αναθέσεις πόλης, τοποθεσίας, ομάδας και προσωπικού και ανακαλέστε τους ενεργούς χειριστές POS. Η αλλαγή τερματίζει τις συνεδρίες.</p>
+            </ContextHint>
             <button type="button" class="admin-secondary" disabled={creating}
-              onclick={()=>{showCreate=!showCreate;createError='';}}
+              onclick={()=>{showCreate=!showCreate;createError='';if(!showCreate){password='';confirmPassword='';}}}
               aria-expanded={showCreate} data-testid="admin-create-account-toggle">
-              {showCreate?'Κλείσιμο':'Δημιουργία χρήστη'}
+              {showCreate?'Κλείσιμο':'Νέος λογαριασμός'}
             </button>
           </div>
           {#if createNotice}<p class="access-create-success" role="status" data-testid="admin-created-account">{createNotice}</p>{/if}
@@ -311,41 +333,48 @@
           {/if}
           {#if createError}<p role="alert" class="access-create-error">{createError}</p>{/if}
           {#if showCreate}
-            <form class="access-create-form" data-testid="admin-create-account-form"
+            <form class="access-create-form" data-testid="admin-create-account-form" aria-busy={creating}
               onsubmit={e=>{e.preventDefault();void createAccount();}}>
+              <h3>Στοιχεία χρήστη</h3>
               <label>Όνομα εμφάνισης
                 <input type="text" bind:value={displayName} required maxlength="200" autocomplete="off" disabled={creating}/>
               </label>
               <label>Όνομα χρήστη
                 <input type="text" bind:value={username} required minlength="3" maxlength="80"
                   autocomplete="off" autocapitalize="none" spellcheck="false" disabled={creating}/>
+                <small>3–80 χαρακτήρες με λατινικά γράμματα ή αριθμούς.</small>
               </label>
+              <h3>Πρόσβαση</h3>
               <label>Ρόλος πρόσβασης
                 <select bind:value={accountRole} disabled={creating}>
                   {#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}
                 </select>
               </label>
               <fieldset disabled={creating} class="access-owner-options">
-                <legend>Οργανισμοί · Επιλέξτε τουλάχιστον έναν</legend>
+                <legend>{accountRole==='cashier'?'Επιλέξτε έναν οργανισμό':'Επιλέξτε τουλάχιστον έναν οργανισμό'}</legend>
                 {#each availableOwners as org (org.id)}
                   <label><input type="checkbox" checked={selectedOwners.includes(org.id)}
+                    disabled={accountRole==='cashier'&&selectedOwners.length===1&&!selectedOwners.includes(org.id)}
                     onchange={e=>ownerToggle(org.id,e.currentTarget.checked)}/>{org.name}</label>
                 {/each}
+                {#if accountRole==='cashier'&&selectedOwners.length>1}
+                  <p role="alert" class="admin-error">Για τον ταμία κρατήστε μόνο έναν οργανισμό.</p>
+                {/if}
               </fieldset>
-              <label>Αρχικός κωδικός
+              <h3>Αρχικός κωδικός</h3>
+              <label>Κωδικός πρόσβασης
                 <input type="password" bind:value={password} required minlength="12" maxlength="72"
                   autocomplete="new-password" disabled={creating}/>
+                <small>12–72 χαρακτήρες, έως 72 bytes.</small>
               </label>
               <label>Επιβεβαίωση κωδικού
                 <input type="password" bind:value={confirmPassword} required minlength="12" maxlength="72"
                   autocomplete="new-password" disabled={creating}/>
               </label>
-              <p class="admin-muted">Ο κωδικός αποθηκεύεται ως bcrypt hash και δεν εμφανίζεται ξανά.
-                Δώστε τον στον χρήστη μέσω ασφαλούς καναλιού. Αναθέσεις πόλης/τοποθεσίας
-                πραγματοποιούνται χωριστά από τις Ρυθμίσεις → Πόλεις & τοποθεσίες.</p>
-              <button class="admin-secondary" type="submit" disabled={creating||selectedOwners.length===0}
+              <p class="admin-muted">Δώστε τον κωδικό με ασφαλή τρόπο. Δεν θα εμφανιστεί ξανά.</p>
+              <button class="admin-primary" type="submit" disabled={creating||selectedOwners.length===0||(accountRole==='cashier'&&selectedOwners.length!==1)}
                 data-testid="admin-managed-user-submit">
-                {creating?'Δημιουργία…':'Αποθήκευση λογαριασμού & ρόλου'}
+                {creating?'Δημιουργία…':'Δημιουργία λογαριασμού'}
               </button>
             </form>
           {/if}
@@ -354,12 +383,19 @@
         {#if roleNotice}<p role="status" class="access-create-success" data-testid="admin-account-role-success">{roleNotice}</p>{/if}
         {#if statusError}<p role="alert" class="access-create-error" data-testid="admin-account-status-error">{statusError}</p>{/if}
         {#if statusNotice}<p role="status" class="access-create-success" data-testid="admin-account-status-success">{statusNotice}</p>{/if}
-        <form class="access-filters admin-panel" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
+        <form class="access-filters admin-panel" aria-label="Φίλτρα καταλόγου λογαριασμών" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
           <label>Αναζήτηση ονόματος<input type="search" bind:value={searchDraft} maxlength="100" placeholder="Όνομα εμφάνισης" disabled={resetBusy||!!statusPending||!!rolePending||creating}/></label>
           <label>Ρόλος<select bind:value={roleDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλοι οι ρόλοι</option><option value="super_admin">Super Admin</option>{#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}</select></label>
           <label>Κατάσταση<select bind:value={stateDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλες</option><option value="active">Ενεργοί</option><option value="inactive">Ανενεργοί</option><option value="invited">Εκκρεμεί πρόσκληση</option></select></label>
           <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||!!statusPending||!!rolePending||creating}>Αναζήτηση</button><button type="button" class="admin-secondary" disabled={resetBusy||!!statusPending||!!rolePending||creating} onclick={clearFilters}>Καθαρισμός</button></div>
         </form>
+        <div class="access-filter-state" role="status">
+          {#if filtersChanged}
+            Τα φίλτρα άλλαξαν. Πατήστε «Αναζήτηση» για εφαρμογή.
+          {:else if filtered}
+            Ενεργά φίλτρα · Πατήστε «Καθαρισμός» για όλους τους λογαριασμούς.
+          {/if}
+        </div>
         {#if resetNotice}<p role="status" class="access-create-success" data-testid="managed-password-reset-success">{resetNotice}</p>{/if}
         {#if resetTarget}
           <section class="admin-panel" data-testid="managed-password-reset">
@@ -369,14 +405,18 @@
               <label>Νέος κωδικός χρήστη<input type="password" autocomplete="new-password" bind:value={resetNext} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
               <label>Επιβεβαίωση νέου κωδικού<input type="password" autocomplete="new-password" bind:value={resetConfirm} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
               {#if resetError}<p role="alert">{resetError}</p>{/if}
-              <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||loading}>Επαναφορά & ανάκληση συνεδριών</button><button type="button" class="admin-secondary" disabled={resetBusy} onclick={closeReset}>Ακύρωση</button></div>
+              <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||loading}>Επαναφορά & ανάκληση συνεδριών</button><button type="button" class="admin-secondary" disabled={resetBusy} onclick={cancelReset}>Ακύρωση</button></div>
             </form>
           </section>
         {/if}
         <div class="access-toolbar">
-          <button type="button" class="admin-secondary" disabled={loading||resetBusy}
-            onclick={()=>revision++}>Ανανέωση καταλόγου</button>
-          {#if page}<span role="status">{page.total} {filtered?'αποτελέσματα':'λογαριασμοί'}</span>{/if}
+          {#if page}
+            <span role="status">{page.total} {filtered?(page.total===1?'αποτέλεσμα':'αποτελέσματα'):(page.total===1?'λογαριασμός':'λογαριασμοί')}</span>
+          {/if}
+          {#if !error}
+            <button type="button" class="admin-secondary" disabled={loading||resetBusy}
+              onclick={()=>revision++}>Ανανέωση καταλόγου</button>
+          {/if}
         </div>
         {#if loading}
           <div class="admin-panel" role="status">Φόρτωση επαληθευμένων χρηστών…</div>
@@ -398,51 +438,6 @@
                     <div class="access-status">
                       <span>{account.active?'Ενεργός':'Ανενεργός'}</span>
                       {#if account.invitation_pending}<span>Εκκρεμεί πρόσκληση</span>{/if}
-                      <RecordActions label={'Ενέργειες λογαριασμού: '+(account.name||'Χωρίς εμφανιζόμενο όνομα')} context={JSON.stringify([$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id),account.id,account.role,account.active,account.invitation_pending])}>
-                        {#snippet more()}
-                          {#if permitted&&$auth.session}
-                          {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
-                            <button type="button" class="admin-secondary access-status-button"
-                              data-testid="admin-account-status-toggle"
-                              disabled={resetBusy||!!statusPending||!!rolePending||loading}
-                              onclick={()=>void setAccountActive(account)}>
-                              {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
-                            </button>
-                            <button type="button" class="admin-secondary access-status-button" data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
-                          {/if}
-                          {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
-                            {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
-                              <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
-                            {/each}
-                          {/if}
-                          {/if}
-                        {/snippet}
-                      </RecordActions>
-                      {#if account.role!=='super_admin' && !account.invitation_pending &&
-                        account.id!==$auth.session.user.id}
-                        <div class="access-role-controls">
-                          <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
-                          <select id={'change-role-'+account.id}
-                            data-testid="admin-account-role-select"
-                            value={roleDrafts[account.id]??account.role}
-                            disabled={resetBusy||!!rolePending||!!statusPending||loading}
-                            onchange={e=>{
-                              roleDrafts={...roleDrafts,[account.id]:e.currentTarget.value};
-                              roleError='';roleNotice='';
-                            }}>
-                            {#each roleChoices as [value,label] (value)}
-                              <option value={value}>{label}</option>
-                            {/each}
-                          </select>
-                          <button type="button" class="admin-secondary access-status-button"
-                            data-testid="admin-account-role-submit"
-                            disabled={resetBusy||!!rolePending||!!statusPending||loading||
-                              (roleDrafts[account.id]??account.role)===account.role}
-                            onclick={()=>void changeAccountRole(account)}>
-                            {rolePending===account.id?'Αποθήκευση…':'Αποθήκευση ρόλου'}
-                          </button>
-                        </div>
-                      {/if}
                     </div>
                     <div class="access-organizations">
                       {#each account.organizations as org (org)}
@@ -450,6 +445,58 @@
                       {/each}
                       {#if !account.organizations.length}<span>Χωρίς οργανισμό</span>{/if}
                     </div>
+                    <div class="account-menu" id={'account-actions-'+account.id}>
+                      <RecordActions disabled={!!roleEditor||!!resetTarget} label={'Ενέργειες λογαριασμού: '+(account.name||'Χωρίς εμφανιζόμενο όνομα')} context={JSON.stringify([$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id),account.id,account.role,account.active,account.invitation_pending])}>
+                        {#snippet more()}
+                          {#if permitted&&$auth.session}
+                            {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                              <button type="button" disabled={resetBusy||!!statusPending||!!rolePending||loading} data-testid="admin-role-open"
+                                onclick={()=>void editRole(account)}>Αλλαγή ρόλου</button>
+                            {/if}
+                            {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
+                              {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
+                                <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
+                              {/each}
+                            {/if}
+                            {#if account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                              <button type="button" class="admin-secondary access-status-button"
+                                data-danger={account.active?true:undefined} data-testid="admin-account-status-toggle"
+                                disabled={resetBusy||!!statusPending||!!rolePending||loading}
+                                onclick={()=>void setAccountActive(account)}>
+                                {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
+                              </button>
+                              <button type="button" class="admin-secondary access-status-button" data-danger data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
+                            {/if}
+                          {/if}
+                        {/snippet}
+                      </RecordActions>
+                    </div>
+                    {#if roleEditor===account.id && account.role!=='super_admin' && !account.invitation_pending && account.id!==$auth.session.user.id}
+                      <div class="access-role-controls">
+                        <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
+                        <select id={'change-role-'+account.id}
+                          data-testid="admin-account-role-select"
+                          value={roleDrafts[account.id]??account.role}
+                          disabled={resetBusy||!!rolePending||!!statusPending||loading}
+                          onchange={e=>{
+                            roleDrafts={...roleDrafts,[account.id]:e.currentTarget.value};
+                            roleError='';roleNotice='';
+                          }}>
+                          {#each roleChoices as [value,label] (value)}
+                            <option value={value}>{label}</option>
+                          {/each}
+                        </select>
+                        <button type="button" class="admin-secondary access-status-button"
+                          data-testid="admin-account-role-submit"
+                          disabled={resetBusy||!!rolePending||!!statusPending||loading||
+                            (roleDrafts[account.id]??account.role)===account.role}
+                          onclick={()=>void changeAccountRole(account)}>
+                          {rolePending===account.id?'Αποθήκευση…':'Αποθήκευση ρόλου'}
+                        </button>
+                        <button type="button" class="admin-secondary" disabled={!!rolePending}
+                          onclick={()=>void cancelRole(account)}>Άκυρο</button>
+                      </div>
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -474,39 +521,63 @@
   .admin-provision-follow-up{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;margin:5px 0 14px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);font-weight:800;text-decoration:none}
   .admin-provision-follow-up:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .access-directory{width:100%;max-width:none;min-width:0;margin:0}
-  .access-directory h1{margin:8px 0 13px}
+  .access-directory h1{margin:0 0 6px}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
   .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:var(--admin-soft);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
   .access-list{list-style:none;margin:0;padding:0}
-  .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid var(--admin-line);padding:17px 0}
+  .access-list li{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.5fr) 44px;gap:10px;align-items:center;border-bottom:1px solid var(--admin-line);padding:10px 0}
+  .access-list li>.account-menu{grid-column:4;grid-row:1}
   .access-list li>div{display:grid;gap:5px;min-width:0}
   .access-list strong{font-size:16px;overflow-wrap:anywhere}
   .access-list span{font-size:14px;color:var(--admin-muted)}
   .access-status span:first-child{color:var(--admin-accent)}
-  .access-status-button{justify-self:start;margin-top:5px;min-height:44px;font-size:13px}
-  .access-role-controls{display:grid;gap:6px;min-width:0;margin-top:9px}
+  .access-status-button{justify-self:start;min-height:44px;font-size:13px}
+  .access-list li>.access-role-controls{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .access-role-controls label{color:var(--admin-muted);font-size:13px;font-weight:700}
   .access-role-controls select{width:100%;max-width:250px;min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:6px;padding:7px}
   .access-assignment-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;overflow-wrap:anywhere;white-space:normal;justify-content:start;padding:8px 12px}
   .access-pages span{margin-right:auto}
-  @media(max-width:690px){.access-list li{grid-template-columns:1fr 1fr}.access-organizations{grid-column:1/-1}}
-  @media(max-width:390px){.access-list li{grid-template-columns:1fr}.access-organizations{grid-column:auto}}
+  @media(max-width:690px){
+    .access-list li{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) 44px;gap:4px 8px}
+    .access-list li>.account-menu{grid-column:3;grid-row:1/3}
+    .access-organizations{grid-column:1/3}
+    .access-status span{overflow-wrap:anywhere}
+  }
 
-  .access-create-panel{margin:20px 0 10px}
-  .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-  .access-create-head h2{margin:4px 0 0}
-  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;max-width:none;min-width:0;margin-top:20px}
+  .access-directory .access-create-panel{margin:0;padding:0 0 12px;background:none;border:0}
+  .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .access-create-head h2{margin:0}
+  .access-create-head button{color:var(--admin-gold);border-color:var(--admin-accent-border);background:var(--admin-tint)}
+  .access-directory .access-filters{margin:0;grid-template-columns:repeat(2,minmax(0,1fr));font-size:.875rem}
+  .access-filters label:first-child,.access-filters .access-filter-actions{grid-column:1/-1}
+  .access-filters .access-filter-actions button{flex:1}
+  .access-filter-state{font-size:.875rem;color:var(--admin-gold)}
+  .access-filter-state:not(:empty){padding:10px 0 0}
+  .access-toolbar span{font:700 1.2rem var(--admin-display)}
+  @media(min-width:1200px){
+    .access-directory .access-filters{grid-template-columns:1.35fr 1fr 1fr auto}
+    .access-filters label:first-child,.access-filters .access-filter-actions{grid-column:auto}
+  }
+  @media(max-width:480px){.access-create-head button{width:100%}}
+  @media(max-width:360px){.access-directory .access-filters{grid-template-columns:1fr}}
+  .access-create-form>h3{grid-column:1/-1;margin:0;padding-top:16px;border-top:1px solid var(--admin-line);font-size:1rem}
+  .access-create-form>label small{color:var(--admin-muted);font-weight:400;font-size:.8125rem;line-height:1.45}
+  .access-create-panel .access-create-form>label :is(input,select){min-width:0;font-size:1rem}
+  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:none;min-width:0;margin-top:12px}
   .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:var(--admin-text);font-size:13px;font-weight:700}
   .access-create-form :is(input,select){min-height:46px;width:100%;background:var(--admin-surface);color:var(--admin-text);
     border:1px solid var(--admin-accent-border);border-radius:4px;padding:9px 12px;font:inherit}
-  .access-create-form .access-owner-options{display:flex;flex-wrap:wrap;gap:12px;
-    margin:0;border:1px solid var(--admin-line);align-items:center;padding:14px}
+  .access-create-form .access-owner-options{display:grid;min-width:0;gap:0;
+    margin:0;border:1px solid var(--admin-line);align-items:center;padding:4px 12px}
   .access-owner-options legend{font-size:13px;color:var(--admin-accent)}
-  .access-owner-options label{display:flex;align-items:center;gap:8px;font-size:13px}
-  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;accent-color:var(--admin-accent)}
+  .access-owner-options label{display:flex;align-items:center;gap:8px;font-size:13px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;flex-shrink:0;accent-color:var(--admin-accent)}
   .access-create-form>.admin-muted{grid-column:1/-1;font-size:12px;line-height:1.6}
   .access-create-form>button{grid-column:1/-1;justify-self:start;min-height:46px}
   .access-create-success{margin:16px 0;color:var(--admin-success-ink);border-left:3px solid var(--admin-success-border);padding:12px 15px}
   .access-create-error{margin:16px 0;color:var(--admin-error-ink);border-left:3px solid var(--admin-error-border);padding:12px 15px}
-  @media(max-width:730px){.access-create-form{grid-template-columns:1fr}}
+  @media(max-width:730px){
+    .access-create-form{grid-template-columns:minmax(0,1fr)}
+    .access-create-panel button{width:100%}
+  }
 </style>

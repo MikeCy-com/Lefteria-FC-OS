@@ -160,7 +160,7 @@
   .classroom{padding:clamp(16px,3vw,28px);border-radius:17px;border:1px solid var(--lf-brand-edge);
     background:var(--lf-surface);color:var(--lf-text);margin:0 0 20px}
   .eyebrow,.milestone-tag{font-size:12px;letter-spacing:.1em;color:var(--lf-gold);font-weight:750}
-  h2{font:800 clamp(26px,5vw,37px) var(--lf-heading);margin:6px 0 10px}
+  h2{font:800 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:6px 0 10px}
   h3{font:750 24px var(--lf-heading);margin:0}
   h4{font:750 20px var(--lf-heading);margin:10px 0}
   .description{color:var(--lf-muted);line-height:1.65;font-size:15px;max-width:70ch}

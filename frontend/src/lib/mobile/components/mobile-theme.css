@@ -1,23 +1,27 @@
 .lf-mobile-theme {
   --lf-bg: var(--club-ink, #080808);
-  --lf-surface: #141414;
-  --lf-elevated: #202020;
-  --lf-line: #3c3a36;
+  --lf-surface: #121212;
+  --lf-elevated: #1c1c1c;
+  --lf-line: #313131;
   --lf-text: var(--club-paper, #ffffff);
-  --lf-muted: #c1bfc1;
+  --lf-muted: #bdbdbd;
   --lf-accent: var(--club-accent, #f6bb38);
   --lf-accent-bright: #ffd675;
   --lf-accent-wash: #392b10;
-  --lf-on-accent: #181105;
+  --lf-on-accent: #080808;
   --lf-brand-edge: #8d7442;
   --lf-paper: var(--lf-text);
-  --lf-radius: 4px;
+  --lf-radius: 2px;
   --lf-body: var(--club-font-body);
   --lf-heading: var(--club-font-display);
+  --lf-page-title: var(--lf-workspace-title);
   --lf-type-display: 26px;
   --lf-type-title: 16px;
+  --lf-workspace-title: var(--club-title-size, 1.25rem);
+  --lf-workspace-section: var(--club-section-size, 1.0625rem);
+  --lf-title-mark: var(--club-title-mark, 3px);
   --lf-type-card: 14px;
-  --lf-type-body: 13px;
+  --lf-type-body: 14px;
   --lf-type-label: 12px;
   --lf-type-caption: 10px;
 
@@ -42,6 +46,11 @@
 
 .lf-mobile-theme :where(button, input, select, textarea) { font: inherit; }
 .lf-mobile-theme :where(h1, h2, h3) { font-family: var(--lf-heading); font-weight: 800; line-height: 1.12; }
+/* The route sets the size. Directory and filter labels keep their smaller scale. */
+.lf-mobile-theme.mobile-shell .mobile-content h1 { font-size: var(--lf-workspace-title); }
+.lf-mobile-theme.mobile-shell .mobile-content h2:not(:where(.directory-group h2, .chat-directory h2, .feed-polls h2, .current h2, .month-heading h2, .upcoming h2)) {
+  font-size: var(--lf-workspace-section);
+}
 .lf-mobile-theme :is(button, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--lf-accent-bright);
   outline-offset: 3px;
@@ -50,9 +59,66 @@
 .lf-mobile-theme button:disabled { opacity: .58; cursor: default; }
 .lf-mobile-theme :where(img, video) { max-width: 100%; }
 
+/* Inset the visible field without reducing its input, clear button or focus target. */
+.lf-mobile-theme .app-search-frame {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 10px;
+}
+.lf-mobile-theme .app-search-frame::before {
+  position: absolute;
+  content: '';
+  inset: 4px 0;
+  z-index: -1;
+  pointer-events: none;
+  /* The shared reduced-motion duration would otherwise animate the focus ring. */
+  transition-property: none;
+  border: 1px solid var(--lf-line);
+  border-radius: var(--lf-radius);
+  background: var(--lf-surface);
+}
+.lf-mobile-theme .app-search-frame:focus-within::before {
+  border-color: var(--lf-accent);
+  outline: 2px solid var(--lf-accent);
+  outline-offset: -1px;
+}
+.lf-mobile-theme .app-search-frame input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 0;
+  font-size: 16px;
+}
+/* The surrounding frame owns focus. An input shadow would cut through it. */
+.lf-mobile-theme .app-search-frame input:focus-visible { outline: none; box-shadow: none; }
+.lf-mobile-theme .app-search-frame > svg { flex: none; }
+
+.lf-mobile-theme .app-home-heading {
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-line);
+  border-inline-start: var(--lf-title-mark) solid var(--lf-accent);
+  border-radius: var(--lf-radius);
+  padding: clamp(10px, 1vw, 14px);
+}
+.lf-mobile-theme .app-home-heading > div { min-width: 0; }
+.lf-mobile-theme .app-home-heading h1 {
+  font: 700 var(--lf-workspace-title)/1.15 var(--lf-heading);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lf-mobile-theme .app-home-heading .welcome {
+  margin: 0 0 4px;
+  color: var(--lf-accent);
+  font: 500 .875rem/1.3 var(--lf-body);
+}
 .lf-mobile-theme .app-surface {
   min-width: 0;
-  padding: clamp(15px, 2.05vw, 25px);
+  padding: clamp(12px, 1.2vw, 16px);
   border: 1px solid var(--lf-line);
   border-radius: var(--lf-radius);
   background: var(--lf-surface);
@@ -78,42 +144,25 @@
 
 .lf-mobile-theme .app-destination {
   display: grid;
-  gap: clamp(16px, 2.2vw, 26px);
+  gap: clamp(10px, 1vw, 14px);
   min-width: 0;
   margin-inline: auto;
 }
 .lf-mobile-theme .app-workspace-heading {
   position: relative;
-  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: end;
   gap: 8px;
   grid-column: 1 / -1;
   min-width: 0;
-  min-height: clamp(106px, 12vw, 162px);
-  padding: clamp(17px, 3vw, 37px);
-  overflow: hidden;
-  border-top: 3px solid var(--lf-accent);
-  border-bottom: 1px solid var(--lf-line);
-  background: linear-gradient(110deg, #1d1b16 0%, var(--lf-surface) 52%);
-}
-
-.lf-mobile-theme .app-workspace-heading::before {
-  position: absolute;
-  z-index: -1;
-  inset: -70% -22px auto auto;
-  width: min(42%, 310px);
-  height: 245%;
-  transform: skewX(-23deg);
-  background: linear-gradient(90deg, transparent 0 15%, color-mix(in srgb,var(--lf-accent) 18%,transparent) 15% 16%, transparent 16% 26%, color-mix(in srgb,var(--lf-accent) 11%,transparent) 26% 27%, transparent 27% 44%, color-mix(in srgb,var(--lf-accent) 12%,transparent) 44% 88%, transparent 88%);
-  content: '';
-  pointer-events: none;
+  padding: 4px 10px;
+  border-inline-start: var(--lf-title-mark) solid var(--lf-accent);
 }
 .lf-mobile-theme .app-workspace-heading :where(h1) {
   margin: 0;
-  font-size: clamp(37px, 5.2vw, 68px);
-  line-height: .96;
+  font-size: var(--lf-workspace-title);
+  line-height: 1.2;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -127,6 +176,20 @@
 @media (min-width: 640px) {
   .lf-mobile-theme .app-workspace-heading:has(> button) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .lf-mobile-theme .app-workspace-heading > :where(p) { grid-column: 1 / -1; }
+}
+/* The sticky app bar already names these destinations. Keep their heading
+   available to heading navigation and to layouts without a shell. */
+.lf-mobile-theme.mobile-shell .mobile-content .shell-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .lf-mobile-theme .app-split-pane { display: grid; align-items: start; gap: 16px; }
 .lf-mobile-theme .thread-list-button { display: none; }
@@ -170,7 +233,7 @@
 .lf-mobile-theme .app-hero h1 {
   max-width: 21ch;
   margin: 0 0 9px;
-  font-size: clamp(40px, 6vw, 80px);
+  font-size: var(--lf-page-title);
   line-height: 1;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -220,22 +283,18 @@
     --lf-line: #292929;
     --lf-muted: #a6a6a6;
     --lf-on-accent: #080808;
-    --lf-radius: 8px;
+    --lf-radius: 2px;
   }
   .lf-mobile-theme .mobile-content { font-size: var(--lf-type-body); }
-  .lf-mobile-theme .app-destination { gap: 16px; }
+  .lf-mobile-theme .app-destination { gap: 10px; }
+  .lf-mobile-theme .app-home-heading { padding: 8px 10px; }
+  .lf-mobile-theme .app-home-heading .welcome { margin-bottom: 2px; }
+  .lf-mobile-theme .mobile-content :where(button, a, input, select, summary) {
+    scroll-margin-block: calc(var(--app-bar) + env(safe-area-inset-top,0px) + 8px) calc(var(--app-bottom-bar) + env(safe-area-inset-bottom,0px) + 8px);
+  }
   .lf-mobile-theme .app-workspace-heading {
-    min-height: auto;
     gap: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
+    padding: 3px 0 3px 8px;
   }
-  .lf-mobile-theme .app-workspace-heading::before { content: none; }
-  .lf-mobile-theme .app-workspace-heading h1 {
-    font-size: var(--lf-type-title);
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  .lf-mobile-theme .app-surface { padding: 14px; }
+  .lf-mobile-theme .app-surface { padding: 10px; }
 }

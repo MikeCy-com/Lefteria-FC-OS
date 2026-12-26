@@ -148,7 +148,8 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (response.status() >= 400) state.failures.push({ endpoint: new URL(response.url()).pathname, status: response.status() });
   });
   await page.goto(origin + '/app?tab=more', { waitUntil: 'domcontentloaded' });
-  await page.getByTestId(options.guest ? 'mobile-guest-app' : 'mobile-app').waitFor();
+  // The first loopback visit also compiles the member shell and its route modules.
+  await page.getByTestId(options.guest ? 'mobile-guest-app' : 'mobile-app').waitFor({timeout:60_000});
   if (!options.guest) await page.getByTestId('mobile-more-workspace').waitFor();
   await page.evaluate(() => document.fonts.ready);
   return { context, page, state, viewport };
@@ -170,8 +171,11 @@ async function geometry(app, guest = false) {
   })));
   assert.deepEqual(tabs.map(tab => tab.id), guest ? GUEST_PRIMARY_TABS : primaryTabs(state.role));
   assert.ok(tabs.every(tab => tab.width >= 44 && tab.height >= 44), 'Primary touch targets are at least 44px');
+  assert.equal(await page.getByTestId('mobile-menu-toggle').isVisible(), viewport.width < 1024,
+    'Only narrow layouts need a drawer in addition to the bottom bar');
   const header = await page.locator('.header-inner').evaluate(node => {
-    const controls = [...node.querySelectorAll('button')].map(button => {
+    const controls = [...node.querySelectorAll('button')].filter(button =>
+      button.dataset.testid !== 'mobile-menu-toggle' || innerWidth < 1024).map(button => {
       const rect = button.getBoundingClientRect();
       return { label: button.getAttribute('aria-label'), x: rect.x, right: rect.right, width: rect.width, height: rect.height };
     });
@@ -397,6 +401,27 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
+      const createPost = directory.getByTestId('mobile-create-post');
+      assert.equal(await createPost.count(), Number(role === 'player'), 'Only players have a contextual post action in the directory');
+      if (role === 'player') {
+        const [field, button] = await Promise.all([search.boundingBox(), createPost.boundingBox()]);
+        assert.ok(field && button && button.width >= 44 && button.height >= 44);
+        assert.ok(Math.abs((field.y + field.height / 2) - (button.y + button.height / 2)) < 2,
+          'Player posting shares the directory toolbar without an extra row');
+        const writes = () => state.requests.filter(request => request.method !== 'GET').length;
+        const before = writes();
+        await createPost.press('Enter');
+        const info = page.getByRole('heading', { name: 'Δημιουργία ανάρτησης', exact: true });
+        await info.waitFor();
+        assert.ok(await info.evaluate(node => document.activeElement === node));
+        await page.keyboard.press('Tab');
+        const back = page.getByRole('button', { name: 'Πίσω', exact: true });
+        assert.ok(await back.evaluate(node => document.activeElement === node));
+        await page.keyboard.press('Enter');
+        await assertRenderedDestination(page, role, 'more');
+        assert.ok(await createPost.evaluate(node => document.activeElement === node));
+        assert.equal(writes(), before, 'Opening and leaving the post action must not submit data');
+      }
       const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
       const displayed = await directory.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
       assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');
@@ -426,9 +451,32 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await search.fill('no-such-navigation-section');
       await page.getByTestId('mobile-directory-empty').waitFor();
       assert.equal(await directory.locator('[data-testid^="directory-tab-"]').count(), 0);
+      const clear = directory.getByTestId('mobile-directory-clear');
+      const clearBox = await clear.boundingBox();
+      assert.ok(clearBox && clearBox.width >= 44 && clearBox.height >= 44, 'Directory clear target stays touch sized');
+      const field = await search.evaluate(node => {
+        const frame = getComputedStyle(node.closest('.app-search-frame'), '::before');
+        return {
+          focused: node === document.activeElement,
+          height: node.getBoundingClientRect().height,
+          font: parseFloat(getComputedStyle(node).fontSize),
+          shadow: getComputedStyle(node).boxShadow,
+          frame: parseFloat(frame.height),
+          style: frame.outlineStyle,
+          outline: parseFloat(frame.outlineWidth)
+        };
+      });
+      assert.ok(field.height >= 44 && field.font >= 16, 'Search remains readable and touch sized');
+      assert.equal(field.shadow, 'none', 'The input shadow must not cover the search frame');
+      assert.ok(field.focused && field.frame > 0 && field.frame < field.height && field.style === 'solid' && field.outline >= 2,
+        'The inset frame shows the focused field: ' + JSON.stringify(field));
       await search.press('Escape');
       assert.equal(await search.inputValue(), '');
       assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Escape clears search and keeps focus');
+      await search.fill('no-such-navigation-section');
+      await clear.press('Enter');
+      assert.equal(await search.inputValue(), '');
+      assert.ok(await search.evaluate(node => node === document.activeElement), 'Keyboard clear returns focus to search');
       await search.fill('no-such-navigation-section');
       await page.getByTestId('mobile-directory-empty').getByRole('button', { name: 'Όλες οι ενότητες' }).click();
       assert.equal(await search.inputValue(), '');
@@ -568,7 +616,8 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         transition(name){window.dispatchEvent(new PageTransitionEvent(name,{persisted:true}));}
       };
     });
-    const text=title=>inbox.getByRole('button',{name:'Άνοιγμα ανακοίνωσης: '+title,exact:true});
+    // The accessible name also includes the team, audience and unread status.
+    const text=title=>inbox.getByRole('button',{name:title}).filter({has:page.getByText(title,{exact:true})});
     const rows=inbox.locator('ol.items li');
     await waitRead(0,0);await reply(0,'Synthetic initial',30);await text('Synthetic initial').waitFor();
     await inbox.getByRole('button',{name:'Επόμενη',exact:true}).click();
@@ -678,7 +727,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     await waitRead(5);
     await reply(5,'Unused',null,503);
     await activity.getByRole('alert').waitFor();assert.equal(await rows.count(),0);
-    await activity.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+    await activity.getByRole('button',{name:'Ανανέωση ενημερώσεων',exact:true}).click();
     await waitRead(6);await reply(6,'Activity authorized');await text('Activity authorized').waitFor();
     await activity.getByRole('button',{name:'Ανακοινώσεις',exact:true}).click();
     await waitRead(7,0,'announcement');await reply(7,'Activity filtered');await text('Activity filtered').waitFor();

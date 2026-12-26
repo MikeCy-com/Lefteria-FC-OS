@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
  import {getContext} from 'svelte';
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
  import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
@@ -19,12 +20,17 @@
  <AdminFrame user={$auth.session.user} active="academy-methodology" workspaceOwner={allowed?'lefteria_fc_academy':null} busy={$auth.busy} onLogout={()=>void auth.logout()}>
   {#if allowed}
    <section class="admin-route-workspace methodology" data-testid="academy-coaching-methodology" aria-labelledby="methodology-title">
-    <header class="admin-workspace-intro"><p class="eyebrow">ΛΕΥΤΕΡΙΑ FC ACADEMY · ΤΕΧΝΙΚΟ ΠΡΟΣΩΠΙΚΟ</p>
-     <h1 id="methodology-title">Προπονητική μεθοδολογία</h1>
-     <p>Δημιουργούμε συνθήκες για να κατανοούν οι παίκτες τι κάνουν, πότε, πού και γιατί. Ενιαία κατεύθυνση, διαφορετικές ανάγκες ανά ηλικία.</p>
-     <small>{methodologyVersion} · Οδηγός εφαρμογής και σχεδιασμού προπόνησης</small>
+    <header class="admin-workspace-intro">
+     <h1 class="admin-repeat-title" id="methodology-title">Προπονητική μεθοδολογία</h1>
     </header>
-    {#if canDrills||canPlans}<div class="method-nav">{#if canDrills}<a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>{/if}{#if canPlans}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}</div>{/if}
+    <div class="method-nav">{#if canDrills}<a class="admin-secondary" href="/admin/drills">Βιβλιοθήκη ασκήσεων</a>{/if}{#if canPlans}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}
+      <ContextHint label="Πηγές και προέλευση της μεθοδολογίας" context={$auth.session?.user.id}>
+        <small>{methodologyVersion} · Οδηγός εφαρμογής και σχεδιασμού προπόνησης</small>
+        <p>Δημιουργούμε συνθήκες για να κατανοούν οι παίκτες τι κάνουν, πότε, πού και γιατί. Ενιαία κατεύθυνση, διαφορετικές ανάγκες ανά ηλικία.</p>
+        <p>Οι τρεις βασικές μέθοδοι προέρχονται από το FIFA Training Centre. Οι επιμέρους χρόνοι, οι προσαρμογές και οι επεκτάσεις U16/U18 αποτελούν προπονητική κατεύθυνση ΛΕΥΤΕΡΙΑ.</p>
+        <ul>{#each methodologySources as source}<li><a href={source.href}>{source.title}</a></li>{/each}</ul>
+      </ContextHint>
+    </div>
     <section class="panel" aria-labelledby="age-title"><h2 id="age-title">Επιλέξτε ηλικιακή ομάδα</h2>
      <div class="ages" role="group" aria-label="Ηλικιακή ομάδα">{#each methodologyAges as item}<button type="button" aria-pressed={age===item} onclick={()=>age=item} data-testid={'methodology-age-'+item}>{item}</button>{/each}</div>
      <div class="method-heading"><div><p class="eyebrow">{selected.age} · {selected.source}</p><h3 data-testid="methodology-method">{selected.method}</h3><p>{selected.purpose}</p></div>
@@ -52,10 +58,6 @@
      <li><strong>Μετά:</strong> κρατήστε πραγματικές, συγκεκριμένες παρατηρήσεις στον υπάρχοντα εξουσιοδοτημένο χώρο αξιολόγησης. Όχι δημόσιες συγκρίσεις ή αυτόματα συμπεράσματα για παιδιά.</li></ol>
      <p class="note">Οδηγός για τη φυσική προπόνηση της Ακαδημίας. Η ψηφιακή Σχολή Ποδοσφαίρου έχει ανεξάρτητο εκπαιδευτικό πρόγραμμα και αξιολόγηση.</p>
     </section>
-    <details class="admin-page-help"><summary>Πηγές και προέλευση της μεθοδολογίας</summary>
-     <p>Οι τρεις βασικές μέθοδοι προέρχονται από το FIFA Training Centre. Οι επιμέρους χρόνοι, οι προσαρμογές και οι επεκτάσεις U16/U18 αποτελούν προπονητική κατεύθυνση ΛΕΥΤΕΡΙΑ.</p>
-     <ul>{#each methodologySources as source}<li><a href={source.href}>{source.title}</a></li>{/each}</ul>
-    </details>
    </section>
   {:else}
    <p role="alert" data-testid="academy-methodology-denied">Η προπονητική μεθοδολογία είναι διαθέσιμη μόνο στο εξουσιοδοτημένο τεχνικό προσωπικό και τη διοίκηση της Ακαδημίας.</p>
@@ -65,15 +67,15 @@
  <AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy} error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
- .methodology{display:grid;gap:24px;min-width:0;max-width:100%;color:var(--admin-text)}
- .methodology h2,.methodology h3,.methodology h4,.methodology p{margin:0;line-height:1.55}.methodology h2{font-size:1.2rem}.methodology h3{font-size:1.05rem}
+ .methodology{display:grid;gap:12px;min-width:0;max-width:100%;color:var(--admin-text)}
+ .methodology h2,.methodology h3,.methodology h4,.methodology p{margin:0}.methodology p{line-height:1.55}
  .eyebrow,.note,small{font-size:.8rem;color:var(--admin-muted)}.eyebrow{font-weight:700;letter-spacing:.035em}
- .method-nav,.ages{display:flex;flex-wrap:wrap;gap:8px}.ages button{min-height:44px;min-width:52px;padding:8px 12px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text);font:inherit;cursor:pointer}
- .ages button[aria-pressed=true]{background:var(--admin-gold);color:#141414;font-weight:700}.panel{display:grid;gap:16px;padding:20px;border:1px solid var(--admin-line);border-radius:12px;min-width:0}
+ .method-nav,.ages{display:flex;flex-wrap:wrap;gap:8px}.method-nav a{min-width:0;text-align:center}.ages button{flex:1 1 44px}.ages button{min-height:44px;min-width:44px;padding:8px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text);font:inherit;cursor:pointer}
+ .ages button[aria-pressed=true]{background:var(--admin-gold);color:#141414;font-weight:700}.panel{display:grid;gap:12px;padding:12px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);min-width:0}
  .method-heading{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}.method-heading>div{min-width:0}.total{font-size:2rem;color:var(--admin-accent);white-space:nowrap}
  .phases,.principles,.guided{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.phases article,.guided>div{min-width:0;display:grid;gap:8px;padding:14px;background:var(--admin-soft);border-radius:8px}.phases strong{font-size:1.6rem;color:var(--admin-accent)}
  .principles article{display:flex;gap:10px;align-items:flex-start;min-width:0}.number{font-weight:800;color:var(--admin-accent);font-size:1.3rem}
  .table-wrap{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--admin-line);vertical-align:top}th{font-weight:650}
  .workflow{margin:0;padding-inline-start:1.3rem;display:grid;gap:12px;line-height:1.55}.methodology a:focus-visible,.ages button:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
- @media(max-width:500px){.panel{padding:13px}.method-heading{flex-wrap:wrap}th,td{padding:8px 6px}}
+ @media(max-width:500px){.method-nav a{flex:1 1 0;padding-inline:6px}.panel{padding:13px}.method-heading{flex-wrap:wrap}th,td{padding:8px 6px}}
 </style>

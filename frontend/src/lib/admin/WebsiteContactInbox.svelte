@@ -1,90 +1,169 @@
 <script lang="ts">
- import {getContext} from 'svelte';
- import {browser} from '$app/env';
- import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
- import RecordActions from '../public/RecordActions.svelte';
- type Owner='lefteria_fc'|'lefteria_fc_academy';
- type Message={id:string;organization_id:Owner;sender_name:string;sender_email:string;subject:string;message:string;received_at:string;archived:boolean};
- type Inbox={organization_id:Owner;offset:number;limit:number;total:number;items:Message[]};
- const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
- const owners=$derived($auth.status==='authenticated'&&$auth.session?.user.role==='super_admin'?
-  $auth.session.user.organizations.filter(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy'):[]);
- let owner=$state<Owner|null>(null),offset=$state(0),refresh=$state(0),data=$state<Inbox|null>(null),loading=$state(false),busy=$state(false),error=$state('');
- const limit=25;
- function valid(value:unknown,scope:Owner,skip:number):value is Inbox{
-  if(!value||typeof value!=='object')return false;
-  const x=value as Inbox;
-  return x.organization_id===scope&&x.offset===skip&&x.limit===limit&&Number.isSafeInteger(x.total)&&x.total>=0&&Array.isArray(x.items)&&
-    x.items.length===Math.min(limit,Math.max(0,x.total-skip))&&x.items.every(row=>row&&row.organization_id===scope&&
-    typeof row.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id)&&
-    typeof row.sender_name==='string'&&row.sender_name.length<=120&&typeof row.sender_email==='string'&&row.sender_email.length<=254&&
-    ['general','academy','tickets','partnership','other'].includes(row.subject)&&typeof row.message==='string'&&row.message.length<=2000&&
-    typeof row.received_at==='string'&&Number.isFinite(Date.parse(row.received_at))&&typeof row.archived==='boolean')&&new Set(x.items.map(row=>row.id)).size===x.items.length;
- }
- $effect(()=>{if(!owners.some(o=>o.id===owner)){owner=(owners[0]?.id as Owner|undefined)??null;offset=0;}});
- $effect(()=>{
-  const scope=owner,actor=$auth.session?.user.id,skip=offset;void refresh;
-  data=null;error='';loading=false;
-  if(!browser||!scope||!actor||!owners.some(o=>o.id===scope))return;
-  const abort=new AbortController();loading=true;
-  void(async()=>{
-   try{
-    const query=new URLSearchParams({organization_id:scope,offset:String(skip),limit:String(limit)});
-    const response=await fetch('/api/admin/website/contact-inbox?'+query,{credentials:'same-origin',cache:'no-store',signal:abort.signal});
-    if(abort.signal.aborted)return;
-    if(response.status===401){auth.invalidateSession();return;}
-    if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση δεν επιτρέπεται.');}
-    if(!response.ok)throw Error('Τα μηνύματα δεν είναι διαθέσιμα.');
-    const raw:unknown=await response.json();
-    if(!valid(raw,scope,skip))throw Error('Τα στοιχεία δεν επαληθεύτηκαν.');
-    if(!abort.signal.aborted&&owner===scope&&$auth.session?.user.id===actor&&owners.some(o=>o.id===scope))data=raw;
-   }catch(e){if(!abort.signal.aborted)error=e instanceof Error?e.message:'Αποτυχία φόρτωσης.';}
-   finally{if(!abort.signal.aborted)loading=false;}
-  })();
-  return()=>abort.abort();
- });
- async function archive(row:Message){
-  const scope=owner,actor=$auth.session?.user.id;
-  if(!scope||!actor||busy||row.organization_id!==scope||!owners.some(o=>o.id===scope)||!data?.items.some(x=>x.id===row.id))return;
-  busy=true;error='';
-  try{
-   const response=await fetch('/api/admin/website/contact-inbox?organization_id='+encodeURIComponent(scope),{
-    method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
-    body:JSON.stringify({id:row.id,expected_archived:row.archived,archived:!row.archived})});
-   if(owner!==scope||$auth.session?.user.id!==actor)return;
-   if(response.status===401){auth.invalidateSession();return;}
-   if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση δεν επιτρέπεται.');}
-   if(!response.ok)throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
-   const result:unknown=await response.json();
-   if(!result||typeof result!=='object'||(result as {updated?:unknown}).updated!==true)throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
-   refresh++;
-  }catch(e){if(owner===scope&&$auth.session?.user.id===actor)error=e instanceof Error?e.message:'Αποτυχία.';}
-  finally{busy=false;}
- }
- const subjects:Record<string,string>={general:'Γενική ερώτηση',academy:'Εγγραφή Ακαδημίας',tickets:'Εισιτήρια',partnership:'Συνεργασία / Χορηγία',other:'Άλλο'};
+  import {getContext,untrack} from 'svelte';
+  import {browser} from '$app/env';
+  import {page} from '$app/state';
+  import {goto} from '$app/navigation';
+  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
+  import {adminOrganizationsFor} from './admin-organization.ts';
+  import RecordActions from '../public/RecordActions.svelte';
+  import {contactSubjects as subjects,contactInboxPath,contactPageSize,inboxReview,inboxOwner,
+    readContactTimeline,InboxAccessError,type ContactMessage as Message,type ContactOffsets} from './admin-inbox.ts';
+  import {useAdminInbox} from './admin-inbox.svelte.ts';
+
+  const notifications=useAdminInbox();
+  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+  const owners=$derived($auth.status==='authenticated'&&$auth.session?.user.role==='super_admin'
+    ?adminOrganizationsFor($auth.session.user):[]);
+  const review=$derived(inboxReview(page.url.search,'contact'));
+  const scopes=$derived(owners.filter(owner=>review&&(review.owner===null||review.owner===owner)));
+  const identity=$derived(JSON.stringify([$auth.session?.user.id,owners,page.url.search]));
+  const initial=$derived<ContactOffsets>(review?.owner?{[review.owner]:review.offset}:{});
+  let navigation=$state.raw<{key:string;history:ContactOffsets[]}>();
+  const history=$derived(navigation?.key===identity?navigation.history:[initial]);
+  const offsets=$derived(history[history.length-1]);
+  type Timeline=Awaited<ReturnType<typeof readContactTimeline>>;
+  let result=$state.raw<{key:string;page:Timeline}>();
+  const data=$derived(result?.key===identity?result.page:null);
+  let refresh=$state(0),loading=$state(false),busy=$state(false),error=$state('');
+  const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'short',timeStyle:'short'});
+  class ContactUpdateError extends Error {}
+
+  function focusMessage(node:HTMLElement,id:string){
+    if(page.url.hash==='#message-'+id)node.focus();
+  }
+  function selectRecipient(value:string){
+    if(busy)return;
+    if(value==='')void goto(contactInboxPath);
+    else if(owners.some(owner=>owner===value))void goto(contactInboxPath+'?organization_id='+value);
+  }
+  function previous(){
+    if(busy||loading)return;
+    if(history.length>1)navigation={key:identity,history:history.slice(0,-1)};
+    else if(review?.owner)navigation={key:identity,history:[{[review.owner]:Math.max(0,(offsets[review.owner]??0)-contactPageSize)}]};
+  }
+  $effect(()=>{
+    // Identity includes the actor, granted owners and selected recipient.
+    // A session refresh with identical grants must not repeat a denied read.
+    const key=identity,recipients=untrack(()=>scopes),start=offsets;
+    void refresh;
+    result=undefined;error='';loading=false;
+    if(!browser||!recipients.length||!untrack(()=>$auth.session?.user.id))return;
+    const controller=new AbortController();
+    const current=()=>!controller.signal.aborted&&key===identity;
+    loading=true;
+    void readContactTimeline(recipients,start,controller.signal,()=>auth.bootstrap()).then(page=>{
+      if(current())result={key,page};
+    }).catch(cause=>{
+      if(!current())return;
+      if(cause instanceof InboxAccessError&&cause.status===401){auth.invalidateSession();return;}
+      error=cause instanceof InboxAccessError?'Η πρόσβαση δεν επιτρέπεται.':'Τα μηνύματα δεν επαληθεύτηκαν.';
+    }).finally(()=>{if(current())loading=false;});
+    return ()=>controller.abort();
+  });
+
+  async function archive(row:Message){
+    const scope=row.organization_id,key=identity;
+    if(busy||loading||!$auth.session?.user.id||!scopes.includes(scope)||
+      !data?.items.some(item=>item.id===row.id&&item.organization_id===scope&&item.archived===row.archived))return;
+    busy=true;error='';
+    try{
+      const response=await fetch('/api/admin/website/contact-inbox?organization_id='+encodeURIComponent(scope),{
+        method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
+        body:JSON.stringify({id:row.id,expected_archived:row.archived,archived:!row.archived})});
+      if(key!==identity)return;
+      if(response.status===401){auth.invalidateSession();return;}
+      if(response.status===403){
+        result=undefined;notifications.reset();void auth.bootstrap();
+        throw new ContactUpdateError('Η πρόσβαση δεν επιτρέπεται.');
+      }
+      if(response.status===409)throw new ContactUpdateError('Το μήνυμα άλλαξε. Ανανεώστε τη λίστα.');
+      if(!response.ok)throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
+      const confirmed:unknown=await response.json();
+      if(key!==identity)return;
+      if(!confirmed||typeof confirmed!=='object'||(confirmed as {updated?:unknown}).updated!==true)
+        throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
+      notifications.reset();
+      refresh++;
+    }catch(cause){
+      if(key===identity)error=cause instanceof ContactUpdateError?cause.message:'Η αλλαγή δεν επιβεβαιώθηκε.';
+    }finally{busy=false;}
+  }
 </script>
+
 {#if owners.length}
- <section class="admin-panel contact-inbox" data-testid="website-contact-inbox">
-  <header><h2>Μηνύματα ιστοσελίδας</h2><p>Ιδιωτικά αιτήματα επικοινωνίας · ξεχωριστά από τις συνομιλίες μελών.</p></header>
-  <div class="inbox-tools"><label>Οργανισμός<select value={owner??''} disabled={busy} onchange={event=>{const next=event.currentTarget.value;if(owners.some(o=>o.id===next)){owner=next as Owner;offset=0;}}}>{#each owners as org (org.id)}<option value={org.id}>{org.id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>{/each}</select></label><button class="admin-secondary" disabled={loading||busy} onclick={()=>refresh++}>Ανανέωση</button></div>
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if loading}<p role="status">Φόρτωση…</p>
-  {:else if data}
-   <p>{data.total} μηνύματα</p>
-   {#each data.items as row (row.id)}
-    <article><header><strong>{subjects[row.subject]} · {row.sender_name}</strong><span>{row.archived?'Αρχειοθετημένο':'Ενεργό'} · {new Date(row.received_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})}</span></header>
-     <p class="sender">{row.sender_email}</p><p class="message">{row.message}</p>
-     <RecordActions label={'Ενέργειες μηνύματος: '+subjects[row.subject]+' · '+row.sender_name} context={[$auth.session?.user.id,$auth.session?.user.role,$auth.session?.user.permissions.join(','),owner,row.id,row.archived].join(':')} disabled={busy}>
-       {#snippet more()}
-         <button class="admin-secondary" disabled={busy} onclick={()=>void archive(row)}>{row.archived?'Επαναφορά':'Αρχειοθέτηση'}</button>
-       {/snippet}
-     </RecordActions>
-    </article>
-   {:else}<p>Δεν υπάρχουν μηνύματα στη σελίδα.</p>{/each}
-   <div class="inbox-tools"><button class="admin-secondary" disabled={offset===0||busy} onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενη</button><button class="admin-secondary" disabled={offset+limit>=data.total||offset+limit>20000||busy} onclick={()=>offset+=limit}>Επόμενη</button></div>
-  {/if}
- </section>
+  <section class="admin-panel contact-inbox" aria-label="Εισερχόμενα ιστοσελίδας" data-testid="website-contact-inbox">
+    <div class="inbox-tools">
+      {#if owners.length>1}
+        <label>Παραλήπτης
+          <select value={scopes.length?review?.owner??'':'invalid'} disabled={busy}
+            onchange={event=>selectRecipient(event.currentTarget.value)}>
+            {#if !scopes.length}<option value="invalid" disabled>Επιλέξτε παραλήπτη</option>{/if}
+            <option value="">Όλοι</option>
+            {#each owners as org (org)}<option value={org}>{inboxOwner(org)}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      {#if scopes.length}
+        <button type="button" class="admin-secondary" disabled={loading||busy} onclick={()=>refresh++}>Ανανέωση</button>
+      {/if}
+    </div>
+    {#if !scopes.length}
+      <p role="alert">Ο σύνδεσμος δεν είναι διαθέσιμος. <a href={contactInboxPath}>Όλα τα μηνύματα</a></p>
+    {/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+    {#if loading}<p role="status">Φόρτωση μηνυμάτων…</p>
+    {:else if data}
+      {#each data.failed as failed (failed.owner)}
+        <p role="alert">{inboxOwner(failed.owner)} · {failed.denied?'Χωρίς πρόσβαση.':'Τα μηνύματα δεν είναι διαθέσιμα.'}</p>
+      {/each}
+      {#if data.failed.length<scopes.length}
+        <p class="admin-muted">{data.failed.length?'Διαθέσιμα':'Σύνολο'} · {data.total} {data.total===1?'μήνυμα':'μηνύματα'} μαζί με τα αρχειοθετημένα</p>
+        {#each data.items as row (row.id)}
+          <article id={'message-'+row.id} tabindex="-1" use:focusMessage={row.id}>
+            <header>
+              <strong>{subjects[row.subject]} · {row.sender_name}</strong>
+              <span>{inboxOwner(row.organization_id)} · {row.archived?'Αρχειοθετημένο':'Ενεργό'} · {date.format(new Date(row.received_at))}</span>
+            </header>
+            <p class="sender">{row.sender_email}</p><p class="message">{row.message}</p>
+            <RecordActions label={'Ενέργειες μηνύματος: '+subjects[row.subject]+' · '+row.sender_name}
+              context={[identity,row.organization_id,row.id,row.archived].join(':')} disabled={busy}>
+              {#snippet more()}
+                <button type="button" class="admin-secondary" data-danger={!row.archived||undefined} disabled={busy}
+                  onclick={()=>{if(row.archived||window.confirm('Να μεταφερθεί το μήνυμα στο αρχείο; Μπορείτε να το επαναφέρετε αργότερα.'))void archive(row);}}>
+                  {row.archived?'Επαναφορά':'Αρχειοθέτηση'}
+                </button>
+              {/snippet}
+            </RecordActions>
+          </article>
+        {:else}<p>Δεν υπάρχουν διαθέσιμα μηνύματα στη σελίδα.</p>{/each}
+        {#if data.more&&data.failed.length}
+          <p class="admin-muted">Για να δεις παλαιότερα μηνύματα, επίλεξε τον διαθέσιμο παραλήπτη ή δοκίμασε ανανέωση.</p>
+        {/if}
+        {#if data.capped&&!data.more}<p>Έφτασες στο όριο του ιστορικού.</p>{/if}
+        {#if data.more||history.length>1||review?.offset}
+          <div class="inbox-tools">
+            <button type="button" class="admin-secondary" disabled={busy||history.length===1&&(!review?.owner||!offsets[review.owner])}
+              onclick={previous}>Προηγούμενη</button>
+            <button type="button" class="admin-secondary" disabled={busy||!data.more||!!data.failed.length}
+              onclick={()=>{if(data)navigation={key:identity,history:[...history,data.next]};}}>Επόμενη</button>
+          </div>
+        {/if}
+      {/if}
+    {/if}
+  </section>
 {/if}
 <style>
- .contact-inbox{display:grid;gap:14px;margin-top:18px;min-width:0}.contact-inbox h2,.contact-inbox p{margin:0}.inbox-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.inbox-tools label{display:grid;gap:5px}.inbox-tools select{background:var(--admin-surface);color:inherit;padding:9px;min-height:44px;border:1px solid var(--admin-line)}.contact-inbox article{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--admin-line);overflow-wrap:anywhere;min-width:0}.contact-inbox article header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.contact-inbox article header span,.sender{color:var(--admin-muted);font-size:13px}.message{white-space:pre-wrap}.contact-inbox article button{justify-self:start}
+  .contact-inbox { display:grid; gap:14px; min-width:0; }
+  .contact-inbox article:target { border-inline-start:3px solid var(--admin-accent); padding-inline-start:12px; scroll-margin-block-start:90px; }
+  .contact-inbox p { margin:0; }
+  .inbox-tools,article header { display:flex; align-items:end; gap:8px 12px; flex-wrap:wrap; }
+  .inbox-tools label { display:grid; gap:5px; }
+  .contact-inbox article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; padding:14px 0 2px; border-top:1px solid var(--admin-line); overflow-wrap:anywhere; min-width:0; }
+  article header,article .sender { grid-column:1; }
+  article .message { grid-column:1/-1; }
+  article :global(.lf-record-actions) { grid-column:2; grid-row:1/3; align-self:start; }
+  article header { justify-content:space-between; }
+  article header span,.sender { color:var(--admin-muted); font-size:.875rem; }
+  .message { white-space:pre-wrap; }
 </style>

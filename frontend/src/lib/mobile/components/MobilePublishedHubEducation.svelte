@@ -68,7 +68,7 @@
     </div>
     <button type="button" class="action" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
-  <p class="note">Εδώ εμφανίζονται μόνο άρθρα που έχουν ελεγχθεί και δημοσιευθεί από εξουσιοδοτημένους υπεύθυνους της Ακαδημίας ή του συλλόγου.</p>
+  <p class="note">Μόνο ελεγμένα, δημοσιευμένα άρθρα της Ακαδημίας ή του συλλόγου.</p>
   <div class="filters" role="group" aria-label="Οργανισμός περιεχομένου">
     <button type="button" class:chosen={organization==='lefteria_fc_academy'}
       onclick={()=>{organization='lefteria_fc_academy';void refresh();}}>Ακαδημία</button>

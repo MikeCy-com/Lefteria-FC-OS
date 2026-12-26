@@ -86,6 +86,7 @@
 {:else}
   <section class="game-state" aria-busy={busy} data-testid="training-football-iq">
     <h3>Football IQ</h3>
+    <p class="stage">Άσκηση πάσας</p>
     {#if busy}<p role="status">Έλεγχος εγκεκριμένης άσκησης…</p>
     {:else if hold}<p role="status">{messages[hold]}</p>
     {:else if unavailable}<p role="status">Η άσκηση δεν είναι διαθέσιμη για την τρέχουσα συνεδρία.</p>
@@ -97,7 +98,14 @@
   </section>
 {/if}
 <style>
-  .game-state{border:1px solid var(--lf-brand-edge);border-radius:12px;padding:16px;min-width:0}
-  h3{margin:0 0 10px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 0 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:var(--lf-elevated);color:inherit;cursor:pointer}
+  .game-state{border:1px solid var(--lf-line);border-left:3px solid var(--lf-accent);background:var(--lf-bg);padding:16px;min-width:0;overflow-wrap:anywhere}
+  h3{margin:0;font:700 24px/1.2 var(--lf-heading)}
+  .stage{margin:0;color:var(--lf-accent);font:700 16px/1.4 var(--lf-heading)}
+  p{font-size:15px;line-height:1.45}
+  button{font:700 16px/1.2 var(--lf-heading);min-height:44px;min-width:44px;max-width:100%;padding:8px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  button:hover{border-color:var(--lf-accent)}
+  button:disabled{opacity:.55;cursor:default}
+  button{margin:4px 4px 0 0}
+  [role=alert]+button{background:var(--lf-accent);color:var(--lf-on-accent)}
 </style>
