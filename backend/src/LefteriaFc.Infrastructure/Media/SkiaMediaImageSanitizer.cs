@@ -24,6 +24,9 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
         try
         {
             source = input.ToArray();
+            // Reject incomplete/animated containers before native decoding.
+            if (!CompleteContainer(source, declaredContentType)) throw Invalid();
+            cancellationToken.ThrowIfCancellationRequested();
             using var stream = new MemoryStream(source, writable: false);
             using var codec = SKCodec.Create(stream, out var created);
             if (codec is null || created != SKCodecResult.Success) throw Invalid();
@@ -35,8 +38,7 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
                 _ => null
             };
             if (actualType is null ||
-                !string.Equals(actualType, declaredContentType, StringComparison.OrdinalIgnoreCase) ||
-                !CompleteContainer(input.Span, codec.EncodedFormat) || codec.FrameCount > 1)
+                !string.Equals(actualType, declaredContentType, StringComparison.OrdinalIgnoreCase) || codec.FrameCount > 1)
                 throw Invalid();
 
             var info = codec.Info;
@@ -65,6 +67,7 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
 
             if (variants.Count == 0 || variants[0].Name != "original" ||
                 variants.Sum(item => (long)item.Bytes.Length) > MediaImageLimits.TotalBytes) throw TooLarge();
+            cancellationToken.ThrowIfCancellationRequested();
             return new SanitizedMediaImage(variants);
 
             void AddVariant(string name, int maximumSide)
@@ -96,6 +99,7 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
                     throw TooLarge();
                 }
                 variants.Add(new SanitizedMediaVariant(name, encoded.ContentType, width, height, encoded.Bytes));
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or TypeInitializationException)
@@ -139,16 +143,107 @@ public sealed class SkiaMediaImageSanitizer : IMediaImageSanitizer
         throw TooLarge();
     }
 
-    private static bool CompleteContainer(ReadOnlySpan<byte> bytes, SKEncodedImageFormat format) => format switch
+    // Structural framing is checked on the copied input. The native codec
+    // must independently validate the actual raster and decode every pixel.
+    private static bool CompleteContainer(ReadOnlySpan<byte> bytes, string mime) => mime switch
     {
-        SKEncodedImageFormat.Jpeg => bytes.Length >= 4 && bytes[^2] == 0xff && bytes[^1] == 0xd9,
-        SKEncodedImageFormat.Png => bytes.Length >= 12 &&
-            bytes[^12..].SequenceEqual(new byte[] { 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130 }),
-        SKEncodedImageFormat.Webp => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) &&
-            BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..8]) == bytes.Length - 8 &&
-            bytes[8..12].SequenceEqual("WEBP"u8),
+        "image/jpeg" => CompleteJpeg(bytes),
+        "image/png" => CompletePng(bytes),
+        "image/webp" => CompleteWebp(bytes),
         _ => false
     };
+
+    private static bool CompleteJpeg(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) return false;
+        int offset = 2;
+        bool inScan = false, sawScan = false;
+        while (offset < bytes.Length)
+        {
+            if (inScan)
+            {
+                while (offset < bytes.Length && bytes[offset] != 0xff) offset++;
+                if (offset == bytes.Length) return false;
+            }
+            else if (bytes[offset] != 0xff) return false;
+
+            // Skip marker fill bytes. In entropy-coded data, FF00 is a
+            // stuffed literal FF and restart markers do not end the scan.
+            while (offset < bytes.Length && bytes[offset] == 0xff) offset++;
+            if (offset == bytes.Length) return false;
+            byte marker = bytes[offset++];
+            if (inScan && (marker == 0 || marker is >= 0xd0 and <= 0xd7)) continue;
+            if (marker == 0xd9) return sawScan && offset == bytes.Length;
+            if (marker is 0 or 0xd8 or >= 0xd0 and <= 0xd7) return false;
+            if (marker == 1) continue; // standalone TEM marker
+            if (bytes.Length - offset < 2) return false;
+            int length = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(offset, 2));
+            if (length < 2 || length > bytes.Length - offset) return false;
+            offset += length;
+            // DNL may occur inside a scan. Other non-SOS segments end it;
+            // progressive JPEGs can start additional SOS segments later.
+            inScan = marker == 0xda || (inScan && marker == 0xdc);
+            if (marker == 0xda) sawScan = true;
+        }
+        return false;
+    }
+
+    private static bool CompletePng(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 20 ||
+            !bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return false;
+        int offset = 8;
+        bool sawHeader = false, sawImage = false;
+        while (bytes.Length - offset >= 12)
+        {
+            uint length = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(offset, 4));
+            if (length > (uint)(bytes.Length - offset - 12)) return false;
+            var kind = bytes.Slice(offset + 4, 4);
+            if (!sawHeader)
+            {
+                if (!kind.SequenceEqual("IHDR"u8) || length != 13) return false;
+                sawHeader = true;
+            }
+            else if (kind.SequenceEqual("IHDR"u8)) return false;
+
+            // APNG is not accepted even if a particular codec reports only
+            // the default frame. No animated image is silently flattened.
+            if (kind.SequenceEqual("acTL"u8) || kind.SequenceEqual("fcTL"u8) ||
+                kind.SequenceEqual("fdAT"u8)) return false;
+            offset += 12 + (int)length;
+            if (kind.SequenceEqual("IDAT"u8)) sawImage = true;
+            if (kind.SequenceEqual("IEND"u8))
+                return length == 0 && sawImage && offset == bytes.Length;
+        }
+        return false;
+    }
+
+    private static bool CompleteWebp(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 20 || !bytes[..4].SequenceEqual("RIFF"u8) ||
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(4, 4)) != (uint)(bytes.Length - 8) ||
+            !bytes.Slice(8, 4).SequenceEqual("WEBP"u8)) return false;
+
+        int offset = 12;
+        bool sawImage = false;
+        while (bytes.Length - offset >= 8)
+        {
+            var kind = bytes.Slice(offset, 4);
+            uint length = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(offset + 4, 4));
+            long paddedLength = (long)length + (length & 1);
+            if (paddedLength > bytes.Length - offset - 8) return false;
+            if (kind.SequenceEqual("ANIM"u8) || kind.SequenceEqual("ANMF"u8)) return false;
+            if (kind.SequenceEqual("VP8X"u8) &&
+                (offset != 12 || length != 10 || (bytes[offset + 8] & 0x02) != 0)) return false;
+            if (kind.SequenceEqual("VP8 "u8) || kind.SequenceEqual("VP8L"u8))
+            {
+                if (sawImage || length == 0) return false;
+                sawImage = true;
+            }
+            offset += 8 + (int)paddedLength;
+        }
+        return sawImage && offset == bytes.Length;
+    }
 
     private static SKMatrix Orientation(SKEncodedOrigin origin, int width, int height, float sx, float sy)
     {
