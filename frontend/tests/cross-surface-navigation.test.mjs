@@ -12,10 +12,13 @@ test('public navigation points to the shop and keeps the basket distinct', async
   assert.match(navigation, /href="\/cart"[^\n]*data-testid="public-cart-link"/);
 });
 
-test('admin differentiates public website from authenticated member app', () => {
+test('admin header reserves space for staff alerts and system health', () => {
   const admin = read('admin/AdminFrame.svelte');
-  assert.match(admin, /href="\/" aria-label="Δημόσια ιστοσελίδα"/);
-  assert.match(admin, /href="\/app" aria-label="Εφαρμογή μελών"/);
+  const header = admin.match(/<header class="admin-header">[\s\S]*?<\/header>/)?.[0];
+  assert.ok(header);
+  assert.doesNotMatch(header, /href="\/(?:app)?"/);
+  assert.match(header, /<AdminInboxBell/);
+  assert.match(header, /<AdminHealthCenter/);
   assert.match(admin, /adminSectionsFor\(user\)/);
   assert.doesNotMatch(admin, /data-testid="admin-header-organization"/);
   assert.match(admin, /data-testid="admin-logout"/);

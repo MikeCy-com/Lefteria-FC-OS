@@ -6,6 +6,7 @@
   import {dashboardCalendarOwners} from './dashboard-calendar.ts';
   import AdminInboxPanel from './AdminInboxPanel.svelte';
   import {hasAdminPermission,isAdminRole} from './permissions.ts';
+  import AdminAssistant from './AdminAssistant.svelte';
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
@@ -20,10 +21,18 @@
   const showCalendar=$derived(dashboardCalendarOwners(user).length>0);
   const weekday=new Intl.DateTimeFormat('el-GR',{weekday:'long',timeZone:'UTC'});
   const date=new Intl.DateTimeFormat('el-GR',{day:'numeric',month:'long',timeZone:'UTC'});
+  const clock=new Intl.DateTimeFormat('el-GR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Nicosia'});
   let today=$state(academyCoachWeek().start);
+  let currentTime=$state('');
+  let saving=$state(false);
   onMount(()=>{
-    const update=()=>{today=academyCoachWeek().start;};
-    const interval=window.setInterval(update,60_000);
+    const update=()=>{
+      const now=new Date();
+      today=academyCoachWeek(now).start;
+      currentTime=clock.format(now);
+    };
+    update();
+    const interval=window.setInterval(update,10_000);
     document.addEventListener('visibilitychange',update);
     return ()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',update);};
   });
@@ -41,28 +50,31 @@
 <AdminFrame {user} {busy} {onLogout}>
   <div class="admin-dashboard-body">
     <div class="summary" class:paired={showCalendar}>
-      <header class="admin-dashboard-top" data-testid="admin-dashboard-heading">
-        <svg class="pitch" viewBox="0 0 480 160" fill="none" stroke="currentColor" aria-hidden="true">
-          <g transform="translate(222 78) rotate(-17)">
-            <path d="M-225 -129H225V129H-225ZM0 -129V129M225 -80H163V80H225M225 -36H201V36H225M163 -27A36 36 0 0 0 163 27"/>
-            <circle r="38"/><circle r="3" fill="currentColor"/>
-            <path stroke-dasharray="6 6" d="M-115 0 Q-50 -86 69 -17T189 4"/>
-            <g fill="currentColor"><circle cx="-115" r="5"/><circle cx="69" cy="-17" r="5"/><circle cx="189" cy="4" r="5"/></g>
-          </g>
-        </svg>
-        <h1>
-          <time datetime={today}>
-            <span>{weekday.format(new Date(today))} · {today.slice(0,4)}</span>
-            {date.format(new Date(today))}
-          </time>
-        </h1>
-        <button type="button" class="admin-secondary" disabled={busy} aria-label="Ανανέωση" title="Ανανέωση"
-          onclick={()=>{revision++;onRefresh();}} data-testid="admin-dashboard-refresh">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
+      <div class="today-panel">
+        <header class="admin-dashboard-top" data-testid="admin-dashboard-heading">
+          <svg class="pitch" viewBox="0 0 480 160" fill="none" stroke="currentColor" aria-hidden="true">
+            <g transform="translate(222 78) rotate(-17)">
+              <path d="M-225 -129H225V129H-225ZM0 -129V129M225 -80H163V80H225M225 -36H201V36H225M163 -27A36 36 0 0 0 163 27"/>
+              <circle r="38"/><circle r="3" fill="currentColor"/>
+              <path stroke-dasharray="6 6" d="M-115 0 Q-50 -86 69 -17T189 4"/>
+              <g fill="currentColor"><circle cx="-115" r="5"/><circle cx="69" cy="-17" r="5"/><circle cx="189" cy="4" r="5"/></g>
+            </g>
           </svg>
-        </button>
-      </header>
+          <h1>
+            <time datetime={today}>
+              <span>{weekday.format(new Date(today))} · {today.slice(0,4)}{currentTime?' · '+currentTime:''}</span>
+              {date.format(new Date(today))}
+            </time>
+          </h1>
+          <button type="button" class="admin-secondary" disabled={busy||saving} aria-label="Ανανέωση" title="Ανανέωση"
+            onclick={()=>{revision++;onRefresh();}} data-testid="admin-dashboard-refresh">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
+            </svg>
+          </button>
+        </header>
+        <AdminAssistant {user} onChange={()=>revision++} onDenied={onRefresh} onSaving={value=>saving=value}/>
+      </div>
       {#if showCalendar}
         <div class="agenda">
           {#key today}<AdminDashboardCalendar {user} {revision} onDenied={onRefresh}/>{/key}
@@ -87,12 +99,12 @@
   .admin-dashboard-body { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; align-items:start; }
   .summary { display:grid; gap:16px; min-width:0; align-items:start; }
   .summary > :global(*) { min-width:0; }
+  .today-panel { background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius); overflow:hidden; }
   .admin-dashboard-top {
     position:relative; isolation:isolate; display:flex; align-items:center;
     justify-content:space-between; gap:8px; overflow:hidden;
-    padding:clamp(16px,2vw,28px); min-height:128px;
+    padding:clamp(14px,1.35vw,22px); min-height:108px;
     background:linear-gradient(108deg,var(--admin-surface) 30%,var(--admin-tint));
-    border:1px solid var(--admin-line); border-radius:var(--admin-radius);
   }
   .pitch { position:absolute; z-index:-1; right:-8%; width:90%; height:130%; pointer-events:none; color:var(--admin-gold); opacity:.52; mask-image:linear-gradient(to right,transparent 12%,black 68%); }
   .admin-dashboard-top h1 { margin:0; font:700 clamp(1.45rem,2.4vw,2rem)/1.2 var(--admin-display); letter-spacing:-.02em; }
@@ -102,7 +114,7 @@
   @media(min-width:800px) {
     .paired { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto 1fr; gap:16px 20px; }
     .agenda { grid-area:1/2/3/3; }
-    .paired .admin-dashboard-top { min-height:152px; }
+    .paired .admin-dashboard-top { min-height:120px; }
     .summary:not(.paired) .pitch { width:60%; right:4%; }
   }
   .admin-dashboard-metrics { display:grid; min-width:0; gap:14px; }

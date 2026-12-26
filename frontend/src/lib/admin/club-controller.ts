@@ -65,7 +65,7 @@ function updateBody(profile: ClubProfile, draft: ClubDraft): ClubUpdate {
   } };
 }
 
-function readProfile(value: ClubProfileWire | undefined, organization: ClubOrganization): ClubProfile {
+export function readProfile(value: ClubProfileWire | undefined, organization: ClubOrganization): ClubProfile {
   if (!value || typeof value.version !== 'number' || !Number.isSafeInteger(value.version) || value.version < 0 || !value.club ||
       value.club.organization_id !== organization || typeof value.club.id !== 'string' || typeof value.club.name !== 'string' ||
       !value.club.social_links || typeof value.club.social_links !== 'object' || Array.isArray(value.club.social_links))

@@ -129,6 +129,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/football/audiences'],
   ['get','/api/admin/football/calendar'],
   ['get','/api/admin/health'],
+  ['post','/api/admin/assistant/intent'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
   ['get','/api/admin/football/first-team-profiles/{teamId}'],
