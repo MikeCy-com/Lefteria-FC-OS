@@ -9,7 +9,9 @@ DECLARE
   outsider uuid:=gen_random_uuid();
   request_id uuid:=gen_random_uuid();
   asset uuid;
-  jpeg bytea:=decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJCIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDx7xV/yOGt/wDX/P8A+jGooorOj/Dj6IqfxM//2Q==','base64');
+  replay uuid;
+  deleted boolean;
+  jpeg bytea:=decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAABAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAbEAEAAAcAAAAAAAAAAAAAAAAAAgQGBzd1s//EABUBAQEAAAAAAAAAAAAAAAAAAAME/8QAGxEAAQQDAAAAAAAAAAAAAAAAAAECM3EDBLH/2gAMAwEAAhEDEQA/AJjupk+q91Od4wE+pAyk4Jmkdan/2Q==','base64');
   png bytea:=decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4ttviPwMDAwMAEyEC6bsqyK4AAAAASUVORK5CYII=','base64');
   prior_bytes bigint;
   total_bytes bigint:=octet_length(jpeg)+octet_length(png);
@@ -25,20 +27,27 @@ BEGIN
   IF (SELECT count(*) FROM media.asset_objects o WHERE o.asset_id=asset)<>2
     OR NOT EXISTS(SELECT 1 FROM media.assets a WHERE a.id=asset AND a.lifecycle='ready' AND a.visibility='draft')
     OR NOT EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset AND o.variant='original'
-        AND o.payload=jpeg AND o.byte_count=octet_length(jpeg) AND o.sha256=encode(pg_catalog.sha256(jpeg),'hex'))
+        AND o.payload=jpeg AND o.byte_count=316 AND o.sha256='fce034d84ddfcd6287b1d56e2b6d4cf1cf72eb819baa3fdb198089ac0f300ef8')
     OR NOT EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset AND o.variant='small'
         AND o.payload=png AND o.byte_count=74 AND o.sha256='42d0b260bfe65e39c5d324b947248c2fcaafc26193f0df6e841ca19953461c8b')
     OR (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org)<>prior_bytes+total_bytes
   THEN RAISE EXCEPTION 'Actual image bytes, metadata or quota did not persist atomically'; END IF;
 
-  IF media.stage_asset(org,'club','ci-media',actor,request_id,'draft','Fixture',NULL,
-    ARRAY['small','original'],ARRAY['image/png','image/jpeg'],ARRAY[2,2],ARRAY[1,1],ARRAY[png,jpeg])<>asset
+  replay:=media.stage_asset(org,'club','ci-media',actor,request_id,'draft','Fixture',NULL,
+    ARRAY['small','original'],ARRAY['image/png','image/jpeg'],ARRAY[2,2],ARRAY[1,1],ARRAY[png,jpeg]);
+  IF replay IS DISTINCT FROM asset
     OR (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org)<>prior_bytes+total_bytes
   THEN RAISE EXCEPTION 'Idempotent retry duplicated stored image bytes'; END IF;
   BEGIN
     PERFORM media.stage_asset(org,'club','ci-media',actor,request_id,'draft','Changed',NULL,
       ARRAY['original'],ARRAY['image/jpeg'],ARRAY[2],ARRAY[1],ARRAY[jpeg]);
     RAISE EXCEPTION 'Conflicting retry accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    PERFORM media.stage_asset(org,'club','ci-media',actor,request_id,'draft','Fixture',NULL,
+      ARRAY['original','small'],ARRAY['image/jpeg','image/png'],ARRAY[2,2],ARRAY[1,1],
+      ARRAY[set_byte(jpeg,20,(get_byte(jpeg,20)+1)%256),png]);
+    RAISE EXCEPTION 'Conflicting binary payload accepted under same request';
   EXCEPTION WHEN unique_violation THEN NULL; END;
   BEGIN
     PERFORM media.stage_asset(org,'club','other-owner',actor,request_id,'draft','Fixture',NULL,
@@ -92,12 +101,24 @@ BEGIN
     RAISE EXCEPTION 'Revoked actor deletion accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
-  IF NOT media.tombstone_asset(org,'club','ci-media',actor,asset,1)
-    OR NOT media.tombstone_asset(org,'club','ci-media',actor,asset,1)
+  -- A volatile write and reads in the same SQL expression can use different
+  -- command snapshots. Observe each write in a separate PL/pgSQL statement.
+  deleted:=media.tombstone_asset(org,'club','ci-media',actor,asset,1);
+  IF deleted IS DISTINCT FROM true THEN RAISE EXCEPTION 'Initial tombstone did not succeed'; END IF;
+  IF EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset)
+  THEN RAISE EXCEPTION 'Initial tombstone left stored bytes'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM media.assets a WHERE a.id=asset AND a.lifecycle='tombstoned'
+    AND a.version=2 AND a.deleted_at IS NOT NULL)
+  THEN RAISE EXCEPTION 'Initial tombstone did not advance lifecycle/version'; END IF;
+  IF (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org) IS DISTINCT FROM prior_bytes
+  THEN RAISE EXCEPTION 'Initial tombstone did not release exact usage'; END IF;
+
+  deleted:=media.tombstone_asset(org,'club','ci-media',actor,asset,1);
+  IF deleted IS DISTINCT FROM true
     OR EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=asset)
     OR NOT EXISTS(SELECT 1 FROM media.assets a WHERE a.id=asset AND a.lifecycle='tombstoned' AND a.version=2)
-    OR (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org)<>prior_bytes
-  THEN RAISE EXCEPTION 'Tombstone did not remove bytes exactly once'; END IF;
+    OR (SELECT stored_bytes FROM media.organization_usage WHERE organization_id=org) IS DISTINCT FROM prior_bytes
+  THEN RAISE EXCEPTION 'Tombstone retry changed stored bytes, usage or version'; END IF;
   BEGIN
     PERFORM media.stage_asset(org,'club','ci-media',actor,request_id,'draft','Fixture',NULL,
       ARRAY['original','small'],ARRAY['image/jpeg','image/png'],ARRAY[2,2],ARRAY[1,1],ARRAY[jpeg,png]);
