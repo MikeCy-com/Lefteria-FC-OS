@@ -51,11 +51,46 @@ archive="$work_dir/isolated-ci.backup"
 marker_created=0
 restore_created=0
 
+cleanup_source_marker() {
+  # Only the synthetic actor, request and asset recorded in the source
+  # marker may be removed. This runs inside the prevalidated CI database.
+  psql_source <<'SQL' >/dev/null
+BEGIN;
+DO $cleanup$
+DECLARE m public.lefteria_ci_restore_canary%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT m FROM public.lefteria_ci_restore_canary WHERE id=1;
+  IF m.value<>'synthetic-ci-only' OR NOT EXISTS(
+    SELECT 1 FROM media.assets a WHERE a.id=m.asset_id AND a.created_by_admin_id=m.actor_id
+      AND a.organization_id='lefteria_fc' AND a.owner_kind='club' AND a.owner_id='ci-restore-media'
+      AND a.idempotency_key=m.request_id AND a.lifecycle='ready' AND a.visibility='draft')
+  THEN RAISE EXCEPTION 'Unexpected restore fixture identity'; END IF;
+  IF media.tombstone_asset('lefteria_fc','club','ci-restore-media',m.actor_id,m.asset_id,1)
+      IS DISTINCT FROM true THEN RAISE EXCEPTION 'Restore fixture tombstone failed'; END IF;
+  IF (SELECT stored_bytes FROM media.organization_usage WHERE organization_id='lefteria_fc')
+      IS DISTINCT FROM m.prior_usage THEN RAISE EXCEPTION 'Restore fixture quota cleanup mismatch'; END IF;
+  DELETE FROM media.assets WHERE id=m.asset_id AND created_by_admin_id=m.actor_id
+    AND lifecycle='tombstoned' AND owner_id='ci-restore-media';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Restore fixture tombstone missing'; END IF;
+  IF NOT m.had_usage THEN
+    DELETE FROM media.organization_usage WHERE organization_id='lefteria_fc' AND stored_bytes=0;
+  END IF;
+  DELETE FROM identity.admin_organization_grants WHERE admin_account_id=m.actor_id
+    AND organization_id='lefteria_fc';
+  DELETE FROM identity.admin_accounts WHERE id=m.actor_id
+    AND username='ci_restore_'||left(replace(m.actor_id::text,'-',''),12);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Restore fixture actor mismatch'; END IF;
+END $cleanup$;
+DROP TABLE public.lefteria_ci_restore_canary;
+COMMIT;
+SQL
+}
+
 cleanup() {
   # Cleanup is scoped to the two exact, prevalidated disposable databases.
   # Never use a guessed, user-supplied or production database identifier.
   if [ "$marker_created" = 1 ]; then
-    psql_source -c 'DROP TABLE IF EXISTS public.lefteria_ci_restore_canary' >/dev/null || :
+    cleanup_source_marker || :
   fi
   if [ "$restore_created" = 1 ]; then
     dropdb --if-exists -h 127.0.0.1 -p "$port" -U "$owner" "$restore_db" >/dev/null || :
@@ -66,17 +101,44 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# This synthetic payload proves actual row data and its CHECK constraint
-# survive the archive. No player/guardian, merchant, document or auth data is
-# generated, exported or reported by the test.
-psql_source -c "
-  CREATE TABLE public.lefteria_ci_restore_canary (
-    id integer PRIMARY KEY,
-    value text NOT NULL CHECK (value='synthetic-ci-only')
-  );
-  INSERT INTO public.lefteria_ci_restore_canary(id,value)
-  VALUES (1,'synthetic-ci-only');
-" >/dev/null
+# Synthetic raster bytes only: locally generated 2x1 JPEG and transparent
+# PNG, independently decoded and hashed. The test actor is fictional.
+psql_source <<'SQL' >/dev/null
+BEGIN;
+CREATE TABLE public.lefteria_ci_restore_canary (
+  id integer PRIMARY KEY,
+  value text NOT NULL CHECK (value='synthetic-ci-only'),
+  asset_id uuid NOT NULL,
+  actor_id uuid NOT NULL,
+  request_id uuid NOT NULL,
+  prior_usage bigint NOT NULL CHECK (prior_usage>=0),
+  had_usage boolean NOT NULL
+);
+DO $fixture$
+DECLARE
+  v_actor uuid:=gen_random_uuid();
+  v_request uuid:=gen_random_uuid();
+  v_asset uuid;
+  v_prior bigint;
+  v_had_usage boolean;
+  v_jpeg bytea:=decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAABAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAbEAEAAAcAAAAAAAAAAAAAAAAAAgQGBzd1s//EABUBAQEAAAAAAAAAAAAAAAAAAAME/8QAGxEAAQQDAAAAAAAAAAAAAAAAAAECM3EDBLH/2gAMAwEAAhEDEQA/AJjupk+q91Od4wE+pAyk4Jmkdan/2Q==','base64');
+  v_png bytea:=decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4ttviPwMDAwMAEyEC6bsqyK4AAAAASUVORK5CYII=','base64');
+BEGIN
+  SELECT stored_bytes INTO v_prior FROM media.organization_usage WHERE organization_id='lefteria_fc';
+  v_had_usage:=FOUND;
+  v_prior:=coalesce(v_prior,0);
+  INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,invite_pending,otp2fa_enabled)
+    VALUES(v_actor,'ci_restore_'||left(replace(v_actor::text,'-',''),12),'CI synthetic media restore actor',
+      'manager',true,false,false);
+  INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+    VALUES(v_actor,'lefteria_fc');
+  v_asset:=media.stage_asset('lefteria_fc','club','ci-restore-media',v_actor,v_request,'draft',
+    'Synthetic restore fixture',NULL,ARRAY['original','small'],ARRAY['image/jpeg','image/png'],
+    ARRAY[2,2],ARRAY[1,1],ARRAY[v_jpeg,v_png]);
+  INSERT INTO public.lefteria_ci_restore_canary VALUES(1,'synthetic-ci-only',v_asset,v_actor,v_request,v_prior,v_had_usage);
+END $fixture$;
+COMMIT;
+SQL
 marker_created=1
 
 # Schema+data manifest is only small aggregate counts; never emit rows,
@@ -110,7 +172,7 @@ pg_restore --list "$archive" >/dev/null || die 'backup format is invalid'
 
 # Drop the source-only synthetic row after the dump so success must come
 # from an actual restore, not from accidentally querying the source.
-psql_source -c 'DROP TABLE public.lefteria_ci_restore_canary' >/dev/null
+cleanup_source_marker
 marker_created=0
 
 createdb -h 127.0.0.1 -p "$port" -U "$owner"   --template=template0 --encoding=UTF8 "$restore_db"
@@ -124,6 +186,32 @@ restored_manifest=$(psql_restore -c "$manifest_sql")
   die 'synthetic data did not survive independent restore'
 [ "$(psql_restore -c "SELECT count(*) FROM pg_constraint WHERE conrelid='public.lefteria_ci_restore_canary'::regclass")" -ge 2 ] ||
   die 'synthetic row constraints were not restored'
+
+
+# The restore must reconstruct both original binary payloads, ownership,
+# generated integrity values, and the exact quota reservation, not merely
+# the media table definitions. Return only a boolean; never print media bytes.
+verify_media_sql="
+SELECT (
+  (SELECT count(*) FROM media.asset_objects o WHERE o.asset_id=m.asset_id)=2
+  AND a.organization_id='lefteria_fc' AND a.owner_kind='club'
+  AND a.owner_id='ci-restore-media' AND a.created_by_admin_id=m.actor_id
+  AND a.idempotency_key=m.request_id AND a.lifecycle='ready' AND a.visibility='draft'
+  AND a.version=1 AND a.deleted_at IS NULL
+  AND u.stored_bytes=m.prior_usage+390
+  AND EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=m.asset_id
+    AND o.variant='original' AND o.content_type='image/jpeg' AND o.width=2 AND o.height=1
+    AND o.byte_count=316 AND o.sha256='fce034d84ddfcd6287b1d56e2b6d4cf1cf72eb819baa3fdb198089ac0f300ef8'
+    AND encode(pg_catalog.sha256(o.payload),'hex')=o.sha256)
+  AND EXISTS(SELECT 1 FROM media.asset_objects o WHERE o.asset_id=m.asset_id
+    AND o.variant='small' AND o.content_type='image/png' AND o.width=2 AND o.height=1
+    AND o.byte_count=74 AND o.sha256='42d0b260bfe65e39c5d324b947248c2fcaafc26193f0df6e841ca19953461c8b'
+    AND encode(pg_catalog.sha256(o.payload),'hex')=o.sha256)
+)::text FROM public.lefteria_ci_restore_canary m
+JOIN media.assets a ON a.id=m.asset_id
+JOIN media.organization_usage u ON u.organization_id=a.organization_id WHERE m.id=1"
+[ "$(psql_restore -c "$verify_media_sql")" = 'true' ] || die 'restored media bytes, ownership or quota mismatch'
+printf '%s\n' 'PASS: PostgreSQL-native JPEG and transparent PNG payloads, hashes, metadata and usage survived independent restore.'
 
 printf '%s\n' 'PASS: isolated PostgreSQL custom backup, separate database restore, schema, migration, RLS/policy counts and synthetic data checks.'
 printf '%s\n' 'No production access, no off-host archive, no go-live approval.'
