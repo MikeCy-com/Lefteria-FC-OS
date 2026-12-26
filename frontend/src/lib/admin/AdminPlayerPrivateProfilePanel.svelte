@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import AdminStatTile from './AdminStatTile.svelte';
   import {browser} from '$app/env';
   import IconAction from '../public/IconAction.svelte';
@@ -354,6 +355,7 @@
               disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact}
               onchange={event=>selectedFile=event.currentTarget.files?.[0]??null}/>
           </label>
+          <ImageResolutionHint kind="portrait" uploadDetails="JPEG, PNG, WebP ή GIF έως 5 MiB. Η φωτογραφία παραμένει ιδιωτική."/>
           <div class="admin-muted">JPEG · έως 5 MB <ContextHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
           <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
             {#snippet primary()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import {onMount} from 'svelte';
   import type {AdminAuthController} from './controller.ts';
@@ -124,6 +125,7 @@
         {#if canWrite}<button type="submit" class="admin-primary" disabled={busy||!valid||!dirty||!!file}>Αποθήκευση προχείρου διαφήμισης</button>{/if}
       </form>
       <section class="ad-image-editor"><h4>Η εικόνα της διαφήμισης</h4><p class="admin-muted">Χρησιμοποίησε την εικόνα της πηγής ή ανέβασε JPG, PNG ή WebP έως 5 MiB. Η εικόνα διατηρεί τις αναλογίες της και δημοσιεύεται μόνο με έγκριση.</p>
+        <ImageResolutionHint kind="fan-ad"/>
         {#if !selected}<p class="admin-muted">Αποθήκευσε πρώτα το πρόχειρο για να προσθέσεις εικόνα.</p>{:else if canWrite}<label class="upload-label">Επιλογή εικόνας διαφήμισης<input type="file" aria-label="Εικόνα διαφήμισης" accept="image/jpeg,image/png,image/webp" disabled={busy||!sameDraft(currentDraft(),selected.draft)} onchange={chooseFile}/></label>{/if}
         {#if file}<p class="file-name">{file.name} · {(file.size/1024/1024).toFixed(2)} MiB</p><div class="ads-actions"><button class="admin-primary" disabled={busy} onclick={()=>void image()}>Μεταφόρτωση εικόνας</button><button class="admin-secondary" disabled={busy} onclick={()=>file=null}>Ακύρωση επιλογής εικόνας</button></div>{/if}
         {#if imageLoading}<p role="status">Φόρτωση αποθηκευμένης εικόνας…</p>{/if}{#if imageError}<p class="ad-message" role="alert">{imageError}</p>{/if}

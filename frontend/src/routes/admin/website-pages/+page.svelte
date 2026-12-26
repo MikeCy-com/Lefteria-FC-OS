@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
+  import { websiteImageRecommendation } from '../../../lib/ui/image-recommendations.ts';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { getContext, tick } from 'svelte';
@@ -969,6 +971,9 @@
                             <input type="text" maxlength="2048" placeholder="https://… ή /…" value={block.url ?? ''}
                               oninput={e=>draft.blocks[index].url=e.currentTarget.value} disabled={!canWrite || saving}/>
                           </label>
+                        {/if}
+                        {#if block.type==='image'}
+                          <ImageResolutionHint kind={websiteImageRecommendation(block.layout?.width)}/>
                         {/if}
                         {#if block.type==='image' && canWrite && !isLockedRegion}
                           <button type="button" class="cms-media-open" disabled={saving}

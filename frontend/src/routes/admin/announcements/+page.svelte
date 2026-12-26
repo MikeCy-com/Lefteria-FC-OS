@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import { getContext, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -485,6 +486,7 @@
                     onchange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';
                       if(f)void uploadDraftMedia(draft,'banner',f);}}/>
                 </label>
+                <ImageResolutionHint kind="announcement" uploadDetails="JPEG, PNG, WebP ή GIF έως 3 MiB. Αποθηκεύεται ως στατική JPEG."/>
                 <label>Συνημμένο PDF (έως 2 MB, τρία συνολικά)
                   <input type="file" accept="application/pdf,.pdf"
                     disabled={busy||loading||(draft.media??[]).filter(f=>f.kind==='attachment').length>=3}
