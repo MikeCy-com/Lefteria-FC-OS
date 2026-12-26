@@ -67,7 +67,7 @@ public sealed class WebsitePageMediaAccess : Migration
           IF NOT FOUND OR v_role NOT IN ('super_admin','manager','editor')
           THEN RAISE EXCEPTION 'media_website_page_read_denied' USING ERRCODE='42501'; END IF;
           RETURN QUERY
-            SELECT o.content_type,o.payload,o.width,o.height,o.sha256
+            SELECT o.content_type::text,o.payload,o.width,o.height,o.sha256::text
             FROM media.assets a
             JOIN public_content.website_pages p ON p.organization_id=a.organization_id AND p.slug=a.owner_id
             JOIN media.asset_objects o ON o.asset_id=a.id AND o.variant=_variant
@@ -79,7 +79,7 @@ public sealed class WebsitePageMediaAccess : Migration
         CREATE FUNCTION media.read_public_asset(_asset uuid,_variant text)
         RETURNS TABLE(content_type text,payload bytea,width integer,height integer,sha256 text)
         LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $public_read$
-          SELECT o.content_type,o.payload,o.width,o.height,o.sha256
+          SELECT o.content_type::text,o.payload,o.width,o.height,o.sha256::text
           FROM media.assets a
           JOIN public_content.website_pages p ON p.organization_id=a.organization_id AND p.slug=a.owner_id
           JOIN media.asset_objects o ON o.asset_id=a.id AND o.variant=_variant
