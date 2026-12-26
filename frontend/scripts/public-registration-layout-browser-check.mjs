@@ -226,7 +226,8 @@ try{
       assert.equal(await page.locator('#player-statistics').isVisible(),true);
       await share.click();
       assert.equal(await page.evaluate(()=>window.sharedProfile.url),canonical+'#player-statistics');
-      await page.evaluate(()=>{delete navigator.share;});
+      // Deleting the mock can expose a native implementation on Navigator.prototype.
+      await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}));
       await share.click();
       assert.equal(await page.evaluate(()=>window.copiedProfile),canonical+'#player-statistics');
       await page.evaluate(()=>{

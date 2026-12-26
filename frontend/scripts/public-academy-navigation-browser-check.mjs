@@ -211,10 +211,13 @@ try{
       await page.emulateMedia({reducedMotion:'reduce'});
       for(const size of [1440,1200,1199,768,767,561,560,390,320]){
         await page.setViewportSize({width:size,height:900});
+        const compact=size<768;
+        await footer.getByTestId('footer-shortcuts').waitFor({state:compact?'visible':'detached'});
         assert.equal(await footer.evaluate(node=>node.scrollWidth<=node.clientWidth&&
           node.getBoundingClientRect().right<=innerWidth+1),true,'Footer reflows at '+size);
         assert.equal(await footer.locator('.public-footer-grid').evaluate(node=>
-          getComputedStyle(node).gridTemplateColumns.split(' ').length),size>=1200?4:size>560?2:1);
+          getComputedStyle(node).gridTemplateColumns.split(' ').length),size>=1200?4:compact?1:2,'Footer columns at '+size);
+        assert.equal(await footer.locator('.footer-toggle').count(),compact?2:0);
         assert.equal(await page.getByTestId('public-header-logo').locator('img').isVisible(),size<1024);
         assert.equal(await page.getByTestId('public-rail-logo').isVisible(),size>=1024);
       }
