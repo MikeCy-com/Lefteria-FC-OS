@@ -21,6 +21,9 @@ BEGIN;
 SELECT set_config('lefteria.admin_auth_role', :'admin_auth_role', true) AS admin_auth_role_setting,
        set_config('lefteria.mobile_runtime_role', :'app_role', true) AS mobile_runtime_role_setting
 \gset
+REVOKE ALL ON SCHEMA media FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON TABLE media.assets, media.asset_objects FROM PUBLIC, :"app_role", :"admin_auth_role";
+\ir media-registry-permissions-check.sql
 
 DO $guard$
 DECLARE

@@ -18,6 +18,7 @@ BEGIN;
 SELECT set_config('lefteria.admin_auth_role', :'admin_auth_role', true) AS admin_auth_role_setting,
        set_config('lefteria.mobile_runtime_role', :'app_role', true) AS mobile_runtime_role_setting
 \gset
+\ir media-registry-permissions-check.sql
 \ir admin-club-lock-boundary.sql
 \ir admin-self-profile-boundary.sql
 \ir admin-managed-status-boundary.sql

@@ -1,4 +1,6 @@
 using LefteriaFc.Infrastructure.Persistence;
+using LefteriaFc.Application.Media;
+using LefteriaFc.Infrastructure.Media;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +28,25 @@ public static class InfrastructureServiceCollectionExtensions
         this IServiceCollection services)
     {
         services.AddSingleton<IAvatarImageSanitizer, SkiaAvatarImageSanitizer>();
+        services.AddOptions<EmergentObjectStorageOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+            {
+                options.ProxyUrl = configuration["INTEGRATION_PROXY_URL"] ??
+                    configuration["EmergentStorage:ProxyUrl"] ?? "";
+                options.EmergentApiKey = configuration["EMERGENT_LLM_KEY"] ??
+                    configuration["EmergentStorage:EmergentApiKey"] ?? "";
+            });
+        services.AddHttpClient(EmergentObjectStorage.HttpClientName, client =>
+                client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.None,
+                MaxConnectionsPerServer = 4,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            });
+        services.AddSingleton<IObjectStorage, EmergentObjectStorage>();
         services.AddScoped<IRosterQueries, PostgresRosterQueries>();
         services.AddScoped<MobileRosterService>();
         services.AddScoped<IMobileCalendarRepository,PostgresMobileCalendarRepository>();

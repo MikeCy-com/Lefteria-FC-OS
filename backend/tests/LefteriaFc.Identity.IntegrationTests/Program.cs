@@ -13,6 +13,11 @@ internal static class TestRunner
             await AdminAssistantProviderChecks.RunAsync();
             return 0;
         }
+        if (args.SequenceEqual(["--emergent-storage-policy"], StringComparer.Ordinal))
+        {
+            try { await EmergentObjectStorageChecks.RunAsync(); return 0; }
+            catch (Exception error) { Console.Error.WriteLine("FAIL Emergent Object Storage policy: " + error.Message); return 1; }
+        }
         if (args.SequenceEqual(["--fan-ad-codec-policy"], StringComparer.Ordinal))
         {
             try { IdentityHttpChecks.RunFanAdvertisementCodecChecks(); return 0; }
@@ -88,7 +93,8 @@ internal static class TestRunner
             RegistrationPdfChecks.Run();
             await TrainingDraftGenerationChecks.RunAsync();
             await AdminAssistantProviderChecks.RunAsync();
-            Console.WriteLine("PASS isolated School and simulator draft inspection, validation and provider fixtures.");
+            await EmergentObjectStorageChecks.RunAsync();
+            Console.WriteLine("PASS isolated School, simulator and media-storage provider fixtures.");
             Console.WriteLine("PASS Academy MVP-only core/optional endpoint boundary.");
         }
         catch (Exception error)
