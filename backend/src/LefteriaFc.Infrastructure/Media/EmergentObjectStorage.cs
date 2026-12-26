@@ -285,6 +285,8 @@ public sealed class EmergentObjectStorage : IObjectStorage
     {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
+        if (content.Headers.ContentLength is > 65536)
+            throw Unavailable("The storage provider response is too large.");
         try
         {
             return await content.ReadFromJsonAsync<T>(cancellationToken: timeoutSource.Token);
@@ -292,6 +294,10 @@ public sealed class EmergentObjectStorage : IObjectStorage
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
             throw Unavailable("Object storage timed out while reading the provider response.", exception);
+        }
+        catch (JsonException exception)
+        {
+            throw Unavailable("The storage provider returned invalid JSON.", exception);
         }
     }
 
@@ -356,8 +362,8 @@ public sealed class EmergentObjectStorage : IObjectStorage
             return false;
         var file = parts[3].Split('.');
         return file.Length == 2 &&
-            file[0] is "original" or "small" or "medium" or "large" &&
-            file[1] is "jpg" or "png" or "webp";
+            (file[0] is "original" or "small" or "medium" or "large") &&
+            (file[1] is "jpg" or "png" or "webp");
     }
 
     private static string EscapePath(string path) =>

@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using LefteriaFc.Application.Media;
 using LefteriaFc.Infrastructure.Media;
-using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -175,7 +174,7 @@ internal static class EmergentObjectStorageChecks
             ProxyUrl = configured ? "https://storage.example.test" : "",
             EmergentApiKey = configured ? "fixture-only-secret" : ""
         };
-        return new EmergentObjectStorage(new FixedClientFactory(client), Options.Create(options));
+        return new EmergentObjectStorage(client, Options.Create(options));
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
@@ -192,11 +191,6 @@ internal static class EmergentObjectStorageChecks
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
-    }
-
-    private sealed class FixedClientFactory(HttpClient client) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => client;
     }
 
     private sealed class CaptureHandler(

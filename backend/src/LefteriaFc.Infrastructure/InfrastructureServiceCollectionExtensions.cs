@@ -4,6 +4,7 @@ using LefteriaFc.Infrastructure.Media;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Infrastructure.Identity;
@@ -36,17 +37,22 @@ public static class InfrastructureServiceCollectionExtensions
                 options.EmergentApiKey = configuration["EMERGENT_LLM_KEY"] ??
                     configuration["EmergentStorage:EmergentApiKey"] ?? "";
             });
-        services.AddHttpClient(EmergentObjectStorage.HttpClientName, client =>
-                client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        services.AddSingleton<IObjectStorage>(provider =>
+        {
+            var client = new HttpClient(new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
                 UseCookies = false,
                 AutomaticDecompression = System.Net.DecompressionMethods.None,
                 MaxConnectionsPerServer = 4,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            });
-        services.AddSingleton<IObjectStorage, EmergentObjectStorage>();
+            })
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            };
+            return new EmergentObjectStorage(client,
+                provider.GetRequiredService<IOptions<EmergentObjectStorageOptions>>());
+        });
         services.AddScoped<IRosterQueries, PostgresRosterQueries>();
         services.AddScoped<MobileRosterService>();
         services.AddScoped<IMobileCalendarRepository,PostgresMobileCalendarRepository>();
