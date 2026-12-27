@@ -50,9 +50,12 @@ test('private POS images stage against the selected saved product, then use the 
   const writer=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227121000_PosProductManagedImageReferences.cs');
   assert.match(page,/<ImageFilePicker kind="product"/);
   assert.match(page,/Αποθηκεύστε πρώτα το νέο προϊόν/);
-  assert.match(page,/body\.append\('alt',attempt\.alt\)/);
-  assert.match(page,/body\.append\('file',attempt\.file\)/);
-  assert.match(page,/'Idempotency-Key':attempt\.key/);
+  assert.match(page,/api\.POST\('\/api\/admin\/pos\/products\/\{id\}\/media'/);
+  assert.match(page,/query: \{ organization_id: attempt\.organization \}, path: \{ id: attempt\.id \}/);
+  assert.match(page,/header: \{ 'X-Lefteria-Admin': '1', 'Idempotency-Key': attempt\.key \}/);
+  assert.match(page,/body: \{ alt: attempt\.alt, file: attempt\.file \}/);
+  assert.match(page,/form\.append\('alt', alt\);\s*form\.append\('file', file, attempt\.file\.name\)/);
+  assert.match(page,/parseWebsiteMediaUpload\(data\)/);
   assert.match(page,/controller\.signal\.aborted\|\|!currentProductMedia\(attempt\)/);
   assert.match(page,/editingProductId===attempt\.id/);
   assert.match(page,/productImage=uploaded\.url/);
@@ -67,4 +70,13 @@ test('private POS images stage against the selected saved product, then use the 
   assert.match(writer,/version=_expected_version/);
   assert.match(writer,/INSERT INTO audit\.security_events/);
   assert.doesNotThrow(()=>compile(page,{filename:'admin/pos/+page.svelte',generate:'server'}));
+});
+
+test('a failed attempt must be retried or cancelled before another selection or save',()=>{
+  assert.match(page,/function beginProductMedia\(file:File\) \{\s*if\(productMediaAttempt\|\|stagedProductImage\|\|/);
+  assert.match(page,/!showProductForm \|\| productMediaAttempt \|\| productWriting/);
+  assert.match(page,/\{#if !productMediaAttempt && !stagedProductImage\}/);
+  assert.match(page,/stagedProductImage=\{previous:attempt\.previous\}/);
+  assert.match(page,/productImage=stagedProductImage\.previous/);
+  assert.match(page,/disabled=\{!!productMediaAttempt \|\| productWriting \|\| writing \|\| registerLocked\}/);
 });
