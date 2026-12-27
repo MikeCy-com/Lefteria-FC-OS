@@ -45,6 +45,21 @@ BEGIN
           (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure)))
   THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
 
+  FOREACH private_table IN ARRAY ARRAY['identity.admin_sms_enrollments',
+    'identity.admin_sms_preferences',
+    'identity.admin_sms_challenges',
+    'identity.admin_sms_session_evidence',
+    'identity.admin_sms_operator_events',
+    'identity.admin_sms_operator_reviews'] LOOP
+    IF has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'Mobile role can access administrator SMS storage'; END IF;
+  END LOOP;
+  IF has_function_privilege(current_user,'identity.require_admin_sms_operator()','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_admin_sms_status(uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)','EXECUTE')
+  THEN RAISE EXCEPTION 'Mobile role can execute SMS operator functions'; END IF;
+
   -- The dashboard uses the web-admin connection. The mobile connection
   -- must have neither schema access nor even a dormant grant on its readers.
   IF has_schema_privilege(current_user,'pos_cashier','USAGE,CREATE')

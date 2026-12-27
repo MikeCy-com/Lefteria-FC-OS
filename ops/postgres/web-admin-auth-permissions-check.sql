@@ -786,6 +786,14 @@ BEGIN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 
+  -- Enrollment/recovery is reserved for the directly connected migration owner.
+  FOREACH target IN ARRAY ARRAY['identity.require_admin_sms_operator()',
+    'identity.operator_admin_sms_status(uuid)',
+    'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)'] LOOP
+    IF has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE')
+    THEN RAISE EXCEPTION 'SMS operator function authority leaked'; END IF;
+  END LOOP;
   -- SMS functions are available only to the dedicated web-admin role.
   FOREACH target IN ARRAY ARRAY['identity.admin_sms_required(uuid)',
     'identity.admin_sms_session_allowed(uuid,uuid)',
@@ -798,7 +806,7 @@ BEGIN
       RAISE EXCEPTION 'Unexpected SMS function authority'; END IF;
   END LOOP;
   FOREACH target IN ARRAY ARRAY['identity.admin_sms_enrollments','identity.admin_sms_preferences',
-    'identity.admin_sms_challenges','identity.admin_sms_session_evidence'] LOOP
+    'identity.admin_sms_challenges','identity.admin_sms_session_evidence','identity.admin_sms_operator_events','identity.admin_sms_operator_reviews'] LOOP
     IF has_any_column_privilege(current_user,target,'SELECT,INSERT,UPDATE,REFERENCES')
       OR has_any_column_privilege(mobile_name,target,'SELECT,INSERT,UPDATE,REFERENCES')
       OR has_table_privilege(current_user,target,'DELETE,TRUNCATE,TRIGGER')

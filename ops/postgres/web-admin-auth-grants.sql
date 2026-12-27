@@ -112,7 +112,7 @@ BEGIN
     FROM pg_attribute a WHERE a.attrelid=target.oid AND a.attnum>0 AND NOT a.attisdropped;
     IF columns IS NOT NULL THEN
       EXECUTE format('REVOKE ALL PRIVILEGES (%s) ON TABLE %I.%I FROM %I',columns,target.nspname,target.relname,auth_name);
-      IF target.nspname='identity' AND target.relname IN ('admin_sessions','admin_auth_rate_buckets') THEN
+      IF target.nspname='identity' AND target.relname IN ('admin_sessions','admin_auth_rate_buckets','admin_sms_enrollments','admin_sms_preferences','admin_sms_challenges','admin_sms_session_evidence','admin_sms_operator_events','admin_sms_operator_reviews') THEN
         EXECUTE format('REVOKE ALL PRIVILEGES (%s) ON TABLE %I.%I FROM PUBLIC, %I',columns,target.nspname,target.relname,mobile_name);
       END IF;
     END IF;
@@ -360,7 +360,10 @@ GRANT EXECUTE ON FUNCTION identity.lock_admin_login_account(uuid,text,text)
   TO :"admin_auth_role";
 -- Optional staff SMS factor; only the web-admin boundary may call these routines.
 REVOKE ALL ON identity.admin_sms_enrollments,identity.admin_sms_preferences,identity.admin_sms_challenges,
-  identity.admin_sms_session_evidence FROM PUBLIC, :"app_role", :"admin_auth_role";
+  identity.admin_sms_session_evidence,identity.admin_sms_operator_events,identity.admin_sms_operator_reviews FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION identity.require_admin_sms_operator(),
+  identity.operator_admin_sms_status(uuid),
+  identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION identity.admin_sms_required(uuid),
   identity.admin_sms_session_allowed(uuid,uuid),
   identity.read_admin_own_sms_setting(text),
