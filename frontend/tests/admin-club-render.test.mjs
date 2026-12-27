@@ -34,7 +34,22 @@ test('actual club form renders safe public fields, scoped choices, read-only per
     assert.match(html, /readonly/); assert.match(html, /maxlength="100000"/);
     assert.doesNotMatch(html, /data-testid="club-edit"|data-testid="club-save"|bank_iban|twilio|password|<script>PRIVATE/);
     await controller.setAuthority({ ...user, permissions: ['settings:read', 'settings:write'] });
-    controller.edit(); controller.change('name', 'Changed Academy'); await controller.save();
+    controller.edit();
+    const managed='/api/media/12345678-1234-1234-1234-123456789abc/original';
+    controller.change('logo_url',managed);
+    controller.change('stadium_image_url','https://unreviewed.invalid/photo.png');
+    html = render(Editor, { props: { controller } }).body;
+    assert.ok(html.includes('src="'+managed+'"'));
+    assert.doesNotMatch(html,/src="https:\/\/unreviewed\.invalid\/photo\.png"/);
+    assert.match(html,/data-testid="image-file-picker"/);
+    for(const alias of [managed+'?other=1','https://fixture.invalid'+managed,'//fixture.invalid'+managed]) {
+      controller.change('logo_url',alias);
+      html = render(Editor, { props: { controller } }).body;
+      assert.doesNotMatch(html,/<img\b/);
+    }
+    controller.change('logo_url','');
+    controller.change('stadium_image_url','');
+    controller.change('name', 'Changed Academy'); await controller.save();
     html = render(Editor, { props: { controller } }).body;
     assert.match(html, /club-reload-conflict/); assert.match(html, /Changed Academy/);
     assert.match(html, /data-testid="club-save"[^>]*disabled|disabled[^>]*data-testid="club-save"/);

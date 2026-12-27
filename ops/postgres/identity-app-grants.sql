@@ -65,7 +65,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA identity, club, audit FROM :"app_role";
 GRANT USAGE ON SCHEMA identity, club, audit, public_content TO :"app_role";
 -- Public media is readable only through the published-page projection.
 GRANT USAGE ON SCHEMA media TO :"app_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text) TO :"app_role";
 
 REVOKE ALL PRIVILEGES ON TABLE
   identity.mobile_identities, identity.mobile_avatars, identity.admin_accounts,

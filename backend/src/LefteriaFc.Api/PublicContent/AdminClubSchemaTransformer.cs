@@ -39,7 +39,7 @@ public sealed class AdminClubOperationTransformer : IOpenApiOperationTransformer
         // Minimal API descriptions can retain the route group's leading slash.
         // Match the exact normalized route rather than missing the required scope
         // contract when the description is "/api/admin/club".
-        if (context.Description.RelativePath?.Split('?')[0].Trim('/') == "api/admin/club" && operation.Parameters is not null)
+        if (context.Description.RelativePath?.Split('?')[0].Trim('/') is ("api/admin/club" or "api/admin/club/media/{slot}") && operation.Parameters is not null)
             foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>().Where(value => value.Name == "organization_id"))
             {
                 parameter.Required = true;

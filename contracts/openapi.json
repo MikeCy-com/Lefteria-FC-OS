@@ -17681,6 +17681,47 @@
         ]
       }
     },
+    "/api/admin/club/media/{slot}": {
+      "post": {
+        "operationId": "UploadAdminClubImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One current authorized owner; no implicit or global organization.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc",
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Club settings"
+        ]
+      }
+    },
     "/api/admin/club/players/{playerId}/documents": {
       "get": {
         "operationId": "ReadAdminAcademyPlayerDocuments",
@@ -46405,6 +46446,9 @@
       "name": "Website administration"
     },
     {
+      "name": "Club settings"
+    },
+    {
       "name": "Academy registration"
     },
     {
@@ -46499,9 +46543,6 @@
     },
     {
       "name": "Poll administration"
-    },
-    {
-      "name": "Club settings"
     },
     {
       "name": "POS locations"

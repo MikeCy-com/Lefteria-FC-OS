@@ -1,5 +1,7 @@
 <script lang="ts">
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
+  import ImageFilePicker from '../ui/ImageFilePicker.svelte';
+  import { managedWebsiteMediaUrl, validWebsiteMediaAlt } from './website-media-upload.ts';
   import RecordActions from '../public/RecordActions.svelte';
   import { tick } from 'svelte';
   import { page } from '$app/state';
@@ -23,6 +25,10 @@
       : section.keys.some(key => draft[key] !== String(club[key] ?? '')));
   });
   let feedback = $state<HTMLDivElement>();
+  let imageAlt = $state({ logo_url: '', stadium_image_url: '' });
+  const imageScope = $derived(JSON.stringify([$controller.organizationId,$controller.profile?.club.id,
+    $controller.profile?.version,$controller.editing,$controller.canWrite]));
+  $effect(() => { void imageScope; imageAlt = { logo_url: '', stadium_image_url: '' }; });
 
   function revealField(event: FocusEvent) {
     const field = event.target;
@@ -132,7 +138,41 @@
                 readonly={!$controller.editing} disabled={$controller.saving} autocomplete="off"
                 oninput={(event) => controller.change(field.key, event.currentTarget.value)} data-testid={`club-${field.key}`} />
               {#if field.key==='logo_url' || field.key==='stadium_image_url'}
-                <ImageResolutionHint kind={field.key==='logo_url'?'logo':'stadium'}/>
+                {#if managedWebsiteMediaUrl($controller.draft[field.key])}
+                  <figure class="club-image-preview">
+                    <img src={$controller.draft[field.key]} alt={field.key==='logo_url'?'Προεπισκόπηση εμβλήματος':'Προεπισκόπηση γηπέδου'} referrerpolicy="no-referrer"/>
+                    <figcaption>{($controller.profile?.club[field.key]??'')!==$controller.draft[field.key]?'Νέα ιδιωτική εικόνα · δεν έχει αποθηκευτεί στο δημόσιο προφίλ.':'Τρέχουσα αποθηκευμένη εικόνα.'}</figcaption>
+                  </figure>
+                {/if}
+                {#if $controller.editing && $controller.canWrite}
+                  {@const imageField = field.key}
+                  <label for={'club-image-alt-'+imageField}>Περιγραφή νέας εικόνας</label>
+                  <input id={'club-image-alt-'+imageField} maxlength="500" value={imageAlt[imageField]}
+                    oninput={event=>{controller.cancelImageUpload();imageAlt[imageField]=event.currentTarget.value;}}
+                    disabled={$controller.saving||$controller.conflict}/>
+                  {#key imageScope+':'+imageField}
+                    <ImageFilePicker kind={imageField==='logo_url'?'logo':'stadium'}
+                      label={imageField==='logo_url'?'Επιλογή επίσημου εμβλήματος':'Επιλογή φωτογραφίας γηπέδου'}
+                      acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+                      uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+                      disabled={$controller.saving||$controller.conflict||!validWebsiteMediaAlt(imageAlt[imageField])}
+                      onConfirm={file=>void controller.uploadImage(imageField,file,imageAlt[imageField])}/>
+                  {/key}
+                  {#if $controller.uploadingImage===imageField}
+                    <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
+                    <button class="admin-secondary" type="button" onclick={controller.cancelImageUpload}>Ακύρωση μεταφόρτωσης</button>
+                  {:else if $controller.imageUploadRetry===imageField}
+                    <p role="alert" class="admin-error">{$controller.imageUploadError}</p>
+                    <div class="club-image-actions">
+                      <button class="admin-primary" type="button" disabled={$controller.saving} onclick={()=>void controller.retryImageUpload()}>Δοκιμή ξανά</button>
+                      <button class="admin-secondary" type="button" onclick={controller.cancelImageUpload}>Ακύρωση</button>
+                    </div>
+                  {/if}
+                  {#if $controller.draft[imageField]}<button class="admin-secondary" type="button" disabled={$controller.saving||$controller.conflict}
+                    onclick={()=>controller.change(imageField,'')}>Αφαίρεση εικόνας</button>{/if}
+                {:else}
+                  <ImageResolutionHint kind={field.key==='logo_url'?'logo':'stadium'}/>
+                {/if}
               {/if}
             </div>
           {/each}
@@ -140,7 +180,10 @@
             <input id="club-founded" type="number" min="1800" max="2200" step="1" value={$controller.draft.founded}
               readonly={!$controller.editing} disabled={$controller.saving} oninput={(event) => controller.change('founded', event.currentTarget.value)} />
           </div>{/if}
-          {#if group.id === 'images'}<p class="admin-muted club-wide">Για εικόνες χρησιμοποιήστε ασφαλή σύνδεσμο HTTPS ή ήδη διαθέσιμη δημόσια εικόνα. Δεν γίνεται μεταφόρτωση αρχείου σε αυτή τη φόρμα.</p>{/if}
+          {#if group.id === 'images'}
+            {#if $controller.imageUploadError && !$controller.imageUploadRetry}<p class="admin-error club-wide" role="alert">{$controller.imageUploadError}</p>{/if}
+            <p class="admin-muted club-wide">Επιλέξτε αρχείο από τη συσκευή ή χρησιμοποιήστε ασφαλή σύνδεσμο εικόνας. Το επίσημο έμβλημα και η δημόσια φωτογραφία γηπέδου αλλάζουν μόνο μετά την αποθήκευση του προφίλ.</p>
+          {/if}
         </section>{/each}
         <section id="club-story" class="admin-panel club-fields" aria-labelledby="club-story-title">
           {@render heading(sections[3])}
@@ -163,7 +206,7 @@
         {#if $controller.editing && $controller.canWrite}<div class="club-save-actions">
           <div role="status" class="club-dirty">
             <strong>{$controller.organizationId === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία'}</strong>
-            {$controller.conflict ? 'Νεότερη έκδοση' : $controller.saving ? 'Αποθήκευση…' : $controller.dirty ? 'Μη αποθηκευμένες αλλαγές' : 'Επεξεργασία'}
+            {$controller.conflict ? 'Νεότερη έκδοση' : $controller.uploadingImage ? 'Μεταφόρτωση…' : $controller.saving ? 'Αποθήκευση…' : $controller.dirty ? 'Μη αποθηκευμένες αλλαγές' : 'Επεξεργασία'}
           </div>
           <button type="submit" class="admin-primary" disabled={!$controller.dirty || $controller.saving || $controller.conflict} data-testid="club-save">Αποθήκευση</button>
           <button type="button" class="admin-secondary" disabled={$controller.saving} onclick={()=>discard(false)} data-testid="club-cancel">Ακύρωση</button>
@@ -182,6 +225,10 @@
 {/snippet}
 
 <style>
+  .club-image-preview{display:grid;gap:8px;margin:0;min-width:0}
+  .club-image-preview img{display:block;width:100%;max-height:280px;object-fit:contain;background:var(--admin-surface);border:1px solid var(--admin-line)}
+  .club-image-preview figcaption{font-size:.8125rem;color:var(--admin-muted)}
+  .club-image-actions{display:flex;flex-wrap:wrap;gap:8px}
   .club-content{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;container-type:inline-size}
   .club-heading,.club-owner,.club-toolbar,.club-save-actions,.section-heading,.club-field label{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
   .club-heading h1,.section-heading h2,.club-field label,.club-feedback p{margin:0}

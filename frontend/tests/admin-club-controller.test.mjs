@@ -19,7 +19,9 @@ function setup(handler = request => Response.json(profile(request.organization))
     fetch: async request => {
       const row = { method: request.method, path: new URL(request.url).pathname, organization: new URL(request.url).searchParams.get('organization_id'),
         credentials: request.credentials, cache: request.cache, authorization: request.headers.get('Authorization'), marker: request.headers.get('X-Lefteria-Admin'),
-        contentType: request.headers.get('Content-Type'), body: request.body ? await request.clone().json() : undefined };
+        contentType: request.headers.get('Content-Type'), body: request.body ?
+          request.headers.get('Content-Type')?.startsWith('multipart/form-data;') ? await request.clone().formData() : await request.clone().json() : undefined };
+      if(row.body instanceof FormData){row.idempotency=request.headers.get('Idempotency-Key');row.signal=request.signal;}
       requests.push(row); return handler(row, requests);
     } });
   return { controller, requests, denied: () => denied, unauthenticated: () => unauthenticated, confirmations: () => confirmations };
@@ -176,4 +178,88 @@ test('club 401 invalidation defeats a delayed auth refresh and clears the existi
   const checking = auth.bootstrap(); auth.invalidateSession();
   release(Response.json({ user: user(), expires_at: '2099-01-01T00:00:00Z' })); await checking;
   assert.equal(auth.getState().status, 'anonymous'); assert.equal(auth.getState().session, null);
+});
+
+const imageUrl='/api/media/12345678-1234-1234-1234-123456789abc/original';
+const imageResponse=()=>Response.json({asset_id:'12345678-1234-1234-1234-123456789abc',
+  variant:'original',url:imageUrl,content_type:'image/png',width:128,height:128});
+const imageFile=()=>new File([new Uint8Array([1,2,3])],'fixture.png',{type:'image/png'});
+test('club image upload changes only the selected unsaved field and uses a separate versioned save',async()=>{
+  const {controller,requests}=setup(request=>request.method==='GET'?Response.json(profile()):
+    request.method==='POST'?imageResponse():Response.json(profile(FC,request.body.club,4)));
+  await controller.setAuthority(user());controller.edit();
+  assert.equal(await controller.uploadImage('logo_url',imageFile(),'Έμβλημα'),true);
+  assert.equal(controller.getState().draft.logo_url,imageUrl);
+  assert.equal(controller.getState().draft.stadium_image_url,'');
+  assert.equal(controller.getState().profile.club.logo_url,null);
+  assert.equal(controller.getState().dirty,true);
+  assert.equal(requests[1].path,'/api/admin/club/media/logo');
+  assert.equal(requests[1].organization,FC);
+  assert.equal(requests[1].credentials,'same-origin');
+  assert.equal(requests[1].cache,'no-store');
+  assert.equal(requests[1].marker,'1');
+  assert.equal(requests[1].authorization,null);
+  assert.match(requests[1].idempotency,/^[0-9a-f-]{36}$/);
+  assert.deepEqual([...requests[1].body.keys()],['alt','file']);
+  assert.equal(requests[1].body.get('alt'),'Έμβλημα');
+  assert.equal(requests[1].body.get('file').name,'fixture.png');
+  assert.equal(await controller.save(),true);
+  assert.equal(requests[2].body.expected_version,3);
+  assert.equal(requests[2].body.club.logo_url,imageUrl);
+  assert.equal(controller.getState().profile.club.logo_url,imageUrl);
+});
+test('club image failure retains the old value and retries with the exact idempotency key',async()=>{
+  let uploads=0;
+  const {controller,requests}=setup(request=>request.method==='GET'?Response.json(profile()):
+    ++uploads===1?Response.json({}, {status:503}):imageResponse());
+  await controller.setAuthority(user());controller.edit();
+  assert.equal(await controller.uploadImage('stadium_image_url',imageFile(),'Γήπεδο'),false);
+  assert.equal(controller.getState().draft.stadium_image_url,'');
+  assert.equal(controller.getState().imageUploadRetry,'stadium_image_url');
+  assert.equal(await controller.retryImageUpload(),true);
+  assert.equal(requests[1].idempotency,requests[2].idempotency);
+  assert.equal(controller.getState().draft.stadium_image_url,imageUrl);
+  assert.equal(controller.getState().profile.club.stadium_image_url,null);
+  controller.cancel();
+  assert.equal(controller.getState().draft.stadium_image_url,'');
+});
+test('club image upload rejects malformed results, read-only users and cross-organization late responses',async()=>{
+  const invalid=setup(request=>request.method==='GET'?Response.json(profile()):Response.json({url:'https://example.invalid/unreviewed.png'}));
+  await invalid.controller.setAuthority(user());invalid.controller.edit();
+  assert.equal(await invalid.controller.uploadImage('logo_url',imageFile(),'Έμβλημα'),false);
+  assert.equal(invalid.controller.getState().draft.logo_url,'');
+  const readOnly=setup();
+  await readOnly.controller.setAuthority(user({permissions:['settings:read']}));readOnly.controller.edit();
+  assert.equal(await readOnly.controller.uploadImage('logo_url',imageFile(),'Έμβλημα'),false);
+  assert.equal(readOnly.requests.length,1);
+  let release,started;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const delayed=new Promise(resolve=>{release=resolve;});
+  const {controller,requests}=setup(request=>request.method==='GET'?Response.json(profile(request.organization)):(started(),delayed));
+  await controller.setAuthority(user());controller.edit();
+  const upload=controller.uploadImage('logo_url',imageFile(),'Έμβλημα');
+  await entered;
+  assert.equal(controller.getState().saving,true);
+  assert.equal(await controller.selectOrganization(ACADEMY),false);
+  controller.cancelImageUpload();
+  assert.equal(requests[1].signal.aborted,true);
+  assert.equal(await controller.selectOrganization(ACADEMY),true);
+  release(imageResponse());await upload;
+  assert.equal(controller.getState().profile.club.organization_id,ACADEMY);
+  assert.equal(controller.getState().draft.logo_url,'');
+  assert.equal(controller.getState().imageUploadRetry,null);
+});
+test('revoked club authority aborts an in-flight image and ignores its late response',async()=>{
+  let release,started;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const delayed=new Promise(resolve=>{release=resolve;});
+  const {controller,requests}=setup(request=>request.method==='GET'?Response.json(profile()):(started(),delayed));
+  await controller.setAuthority(user());controller.edit();
+  const upload=controller.uploadImage('logo_url',imageFile(),'Έμβλημα');await entered;
+  await controller.setAuthority(user({permissions:['settings:read']}));
+  release(imageResponse());await upload;
+  assert.equal(requests[1].signal.aborted,true);
+  assert.equal(controller.getState().editing,false);
+  assert.equal(controller.getState().saving,false);
+  assert.equal(controller.getState().draft.logo_url,'');
 });
