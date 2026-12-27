@@ -86,7 +86,8 @@
     request=controller;busy=true;problem='';notice='';
     try{
       const response=await fetch(endpoint,{method:'DELETE',credentials:'same-origin',cache:'no-store',
-        signal:controller.signal,headers:{'X-Lefteria-Admin':'1','If-Match':'"'+expected+'"',Accept:'application/json'}});
+        signal:controller.signal,headers:{'X-Lefteria-Admin':'1','If-Match':'"'+expected+'"','Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({})});
       if(!current(controller,id,actor)||accessChanged(response))return;
       if(response.status===409)throw Error('Η φωτογραφία άλλαξε. Ανανεώστε πριν την αφαιρέσετε.');
       if(!response.ok)throw Error('Η αφαίρεση δεν ολοκληρώθηκε.');
