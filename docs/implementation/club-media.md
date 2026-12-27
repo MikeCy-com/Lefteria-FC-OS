@@ -29,3 +29,31 @@ Disposable SQL, authenticated HTTP and controller tests cover slot/owner
 isolation, publication, replacement, cancellation, replay and permission
 revocation. Fresh CI is required. No production deployment or automatic
 orphan deletion.
+
+## Browser verification
+
+The route audit opens `/admin/club` as a synthetic manager at 1440 × 900
+and 390 × 844. It checks the description requirement, local previews,
+the exact two multipart requests, private previews before the first save
+and both images after a versioned save and reload. The `clubMedia` report
+records request statuses and the staged and saved screenshots. The browser
+fixture runs entirely on loopback. Use the authenticated HTTP suite and
+`ops/postgres/club-media-lifecycle-checks.sql` for actual authorization,
+storage, publication and withdrawal checks.
+
+## Recovery
+
+For an incorrect image, use the authorized profile editor to replace or
+remove that slot and save against the current profile version. Verify the
+old public URL no longer returns bytes anonymously and the other slot
+still matches the saved profile.
+
+Migration `20261227110000_ClubMediaAccess` refuses downgrade whenever
+any club asset exists, including an unpublished draft. Never delete
+assets to clear the guard. On an empty disposable database, use the
+Rewrite build migration probe to exercise downgrade and reapply. For
+populated storage, restore a backup in isolation and test a corrective
+forward migration. Compare profile references, variant hashes, storage
+usage and migration history against the backup. Reapply the restricted
+runtime grants and check the permission probes. Run the lifecycle fixture
+in a separate synthetic database with no imported club profiles.
