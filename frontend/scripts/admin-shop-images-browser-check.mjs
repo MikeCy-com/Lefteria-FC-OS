@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { mediaEditorReload } from './admin-media-editor-reload.mjs';
+import { isolateMediaEditorReload } from './admin-media-editor-reload.mjs';
 
 // Exercise the real editor, generated client and file picker against a disposable catalog.
 // The HTTP integration suite covers the corresponding database grants and publication.
@@ -12,7 +12,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       reducedMotion: 'reduce', serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
-      const reloadEditor = mediaEditorReload(page);
+      await isolateMediaEditorReload(page);
       const organization = 'lefteria_fc';
       const user = { id: '10000000-0000-4000-8000-000000000001', username: 'fixture-manager',
         name: 'Δοκιμαστικός διαχειριστής', role: 'manager', permissions: ['shop:read', 'shop:write'],
@@ -192,7 +192,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       await capture('staged');
       await save.click();
       await restore.waitFor();
-      await reloadEditor();
+      await page.reload({ waitUntil: 'domcontentloaded' });
       await select();
       await preview(images[1]);
       assert.equal(reads, 2);
@@ -219,7 +219,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       assert.equal(await restore.isEnabled(), true);
       assert.equal(await alt.inputValue(), '');
       user.role = 'cashier';
-      await reloadEditor();
+      await page.reload({ waitUntil: 'domcontentloaded' });
       await editor.getByRole('alert').filter({ hasText: 'Δεν έχετε πρόσβαση' }).waitFor();
       assert.equal(await picker.count(), 0);
       assert.equal(await save.count(), 0);
