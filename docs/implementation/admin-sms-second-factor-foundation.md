@@ -1,22 +1,25 @@
-# Administrator SMS second-factor — held implementation foundation
+# Administrator SMS second-factor — optional staff preference
 
-Owner direction, 27 December 2026: use the existing Twilio SMS sender instead of authenticator-app codes. This is the first isolated backend slice of the audit finding. The deployed login and imported legacy two-factor restrictions are unchanged.
+Owner direction, 27 December 2026: use the existing Twilio SMS sender. Staff (including technical staff/coaches) choose whether to enable it for their own web-admin account. It is **OFF by default for every role**. There is no mandatory role-wide rollout. This supersedes the earlier audit proposal to require it for particular roles.
 
-## Boundary
+## User experience
 
-- First required roles: super_admin, manager, accountant. No role grants are widened.
-- Independently verify the identity and staff phone before approval. An imported contact number, a password-only session, or a phone supplied by an anonymous caller is not sufficient. Changing a destination must revoke the old enrollment and create a new enrollment ID.
-- Verify password first; the dedicated admin challenge uses an opaque random token, six ASCII digits, a domain-separated HMAC using the independent web-admin key, an approved destination, client binding, a five-minute deadline, five verification attempts, and a per-account 60-second issuance cooldown. No raw OTP or pre-auth/session token in database or logs.
-- The existing Twilio adapter uses a bounded HTTPS request, no redirect, no provider logging. Provider acceptance alone never creates a session. Exact delivery, account state, role, credential snapshot and enrollment are rechecked before a successful code atomically creates a normal session and separate SMS assurance record.
-- All new tables and functions remain without runtime grants. No DI registration, login route, cookie issuance, existing-session authorization changes or production SMS activation in this slice. In particular, accounts already marked legacy otp2fa_enabled remain fail-closed; do not flip that flag simply to permit login.
-- Current 1/30/60/90-day session duration choices are preserved by the storage contract, subject to security review before rollout.
+- Profile → Ασφάλεια & σύνδεση → Επαλήθευση δύο παραγόντων (SMS).
+- The staff member sees the actual server preference, initially OFF even after a phone is approved.
+- Enable/disable requires the current authenticated session, current password and SMS to the independently approved staff number. Only the matching one-time challenge may change that preference. All sessions are revoked when the change succeeds; sign in again.
+- OFF uses the existing username/password login. ON requires password followed by SMS, without an authenticated cookie before the OTP has been verified. Re-entry of the password starts a replacement challenge after the per-account cooldown. Twilio failure never bypasses ON.
+- The Greek login and profile screens use existing branded components/styles. Pre-auth tokens are kept transiently, not in application stores or browser storage.
 
-## Remaining integration and acceptance (HOLD)
+## Security and operations
 
-1. Review legacy-flag checks, founding-admin protections, privileged SQL boundaries, managed role changes, password reset and all web-admin authentication callers. Preserve legacy account requirements or implement an explicitly approved migration; never weaken SQL authorization to enable SMS.
-2. Build privileged, audited enrollment/revocation/recovery workflow with independently verified identity, no password-only enrollment/reset, no fallback on provider failure, and a safe founding-owner recovery plan. Do not copy imported phones into approvals automatically. Consider a stronger backup factor later; SMS is vulnerable to SIM swap and number reassignment.
-3. Add explicit rollout configuration with startup/provider validation, dedicated least-privilege EXECUTE grants and negative grant tests. Add server-authoritative session assurance checks for mandatory roles (including pre-existing sessions, role promotion, phone/enrollment change and revocation). Include safe recovery and session revocation.
-4. Implement password-then-SMS endpoints, same-origin guards, no auth cookie before successful SMS, Greek branded UI, accessibility, resend/cancel/rate-limit and error handling. Regenerate API contract, test role journeys and every affected protected workflow. Avoid SMS or code values in logs, URLs, telemetry and local storage.
-5. Exact-head tests: provider fake and actual isolated PostgreSQL boundary, transactional races, rollback/reapply and negative privileges; then full HTTP and browser tests and controlled staging delivery only with separate authorization. No production deployment or real SMS from CI.
+- All recognized existing web-admin roles are eligible. No role grants are widened.
+- Independently verify the identity and staff phone before approval. An imported contact number, a password-only session, or a phone supplied by an anonymous caller is not sufficient. Approval is separate from the user's opt-in. The initial approval process remains an authorized, independently verified operator task; do not populate real numbers from CI or use an unreviewed migration.
+- Changing a destination must revoke the old enrollment and create a new enrollment ID; revocation preserves an enabled preference and revokes sessions. An enabled account with a lost number stays locked until a separately reviewed recovery process verifies the owner. Never restore password-only login as an automatic recovery fallback.
+- Six ASCII digits, opaque pre-auth token, admin-key domain-separated HMAC, bound client/purpose/current session, five-minute expiry, five attempts, per-account 60-second issuance cooldown. OTP delivery acceptance alone never creates a session. No raw OTP, pre-auth token or session token is persisted. Recheck account/password/role/enrollment and atomically consume challenge and create session evidence or change preference.
+- A deferred PostgreSQL constraint checks that sessions created after opt-in have verified evidence. The existing password-only insert also excludes opted-in accounts; current-session reads enforce evidence. Existing legacy otp2fa_enabled restrictions remain unchanged. Do not clear the legacy flag to make an account work.
+- Only bounded routines are granted to the separate web-admin role. No direct runtime SMS table access, no mobile role grants, no new provider credentials. New first-party auth and preference routes have exact preview and API inventory entries.
+- Existing remember-duration choices are preserved, subject to security review. SMS is susceptible to SIM swap and number reassignment.
 
-Recovery: the migration's Down refuses deletion of enrolled staff or authentication evidence; apply forward recovery and preserve audit evidence. Empty isolated databases can downgrade. No launch gate is closed by this foundation.
+## Acceptance and release hold
+
+Keep this PR draft, do not merge or deploy. Exact-head tests must cover default OFF, explicit enable, separate login and settings purposes, password-only refusal, old-session revocation, provider failure, expiry/attempts/replay, disable, role/credential changes and enrollment revocation. Test negative SQL privileges and real HTTP/browser flows with fake providers. Actual enrollment approval and lost-phone recovery are still operationally blocked pending independent review; do not auto-import phone approvals or activate production SMS. The migration Down refuses deletion of enrolled staff or authentication evidence; empty isolated databases can downgrade. No audit launch gate is closed until evidence and independent review exist.

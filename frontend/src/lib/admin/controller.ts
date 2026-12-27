@@ -6,7 +6,7 @@ import { isAdminRole } from './permissions.ts';
 export type WebAdminSession = components['schemas']['WebAdminSessionDto'];
 export type AdminRememberDays = null | 30 | 60 | 90;
 export interface AdminAuthState {
-  status: 'initializing' | 'anonymous' | 'authenticated' | 'unavailable';
+  status: 'initializing' | 'anonymous' | 'sms' | 'authenticated' | 'unavailable';
   session: WebAdminSession | null;
   busy: boolean;
   error: string | null;
@@ -51,6 +51,9 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
   let revision = 0;
   let disposed = false;
   let checking = false;
+  // The pending pre-auth credential exists only in this controller closure.
+  // Never publish it in store state, browser storage, URLs or telemetry.
+  let pendingSms: string | null = null;
 
   function update(patch: Partial<AdminAuthState>) {
     if (disposed) return;
@@ -59,12 +62,13 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
   }
 
   function accept(session: WebAdminSession) {
+    pendingSms = null;
     if (Date.parse(session.expires_at) <= now()) throw new AdminApiFailure(401, 'session_expired');
     update({ status: 'authenticated', session, error: null });
   }
 
   async function bootstrap() {
-    if (disposed || state.busy || checking) return false;
+    if (disposed || state.busy || checking || state.status === 'sms') return false;
     const current = ++revision;
     const background = state.status === 'authenticated' && state.session !== null;
     checking = true;
@@ -91,17 +95,45 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     }
   }
 
+  async function smsPost(path: '/api/admin/auth/sms/login' | '/api/admin/auth/sms/verify', body: object) {
+    const request = new Request(new URL(path, options.baseUrl), {
+      ...mutation, method: 'POST', cache: 'no-store', body: JSON.stringify(body)
+    });
+    const response = await (options.fetch ?? globalThis.fetch)(request);
+    const data: unknown = await response.json();
+    if (!response.ok) {
+      const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : null;
+      throw new AdminApiFailure(response.status, code);
+    }
+    return { response, data };
+  }
+
   async function login(username: string, password: string, rememberDays: AdminRememberDays) {
     if (disposed || state.busy) return false;
     const current = ++revision;
+    pendingSms = null;
     update({ status: 'anonymous', session: null, busy: true, error: null });
     try {
       const result = await api.POST('/api/admin/auth/login', { ...mutation, body: { username, password, remember_days: rememberDays } });
       if (current !== revision || disposed) return false;
+      const failure = result.error;
+      if (result.response.status === 403 && failure && typeof failure === 'object' &&
+          'code' in failure && failure.code === 'admin_sms_required') {
+        const challenge = await smsPost('/api/admin/auth/sms/login', {username,password,remember_days:rememberDays});
+        if (current !== revision || disposed) return false;
+        const data = challenge.data;
+        if (challenge.response.status !== 202 || !data || typeof data !== 'object' ||
+            !('challenge_token' in data) || typeof data.challenge_token !== 'string' ||
+            !/^[A-Za-z0-9_-]{43}$/.test(data.challenge_token)) throw new Error('Invalid SMS challenge.');
+        pendingSms = data.challenge_token;
+        update({status:'sms',session:null,error:null});
+        return false;
+      }
       accept(sessionData(result));
       return true;
     } catch (error) {
       if (current !== revision || disposed) return false;
+      pendingSms = null;
       update({ status: 'anonymous', session: null, error:
         error instanceof AdminApiFailure && error.code === 'two_factor_unavailable' ? TWO_FACTOR :
         error instanceof AdminApiFailure && error.status === 401 ? 'Λάθος όνομα χρήστη ή κωδικός.' :
@@ -110,9 +142,40 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     } finally { if (current === revision) update({ busy: false }); }
   }
 
+  async function verifySms(code: string) {
+    if (disposed || state.busy || state.status !== 'sms' || !pendingSms) return false;
+    if (!/^[0-9]{6}$/.test(code)) {
+      update({error:'Εισαγάγετε τον εξαψήφιο κωδικό SMS.'}); return false;
+    }
+    const current = ++revision;
+    const challenge = pendingSms;
+    update({busy:true,error:null});
+    try {
+      const result = await smsPost('/api/admin/auth/sms/verify',{challenge_token:challenge,code});
+      if (current !== revision || disposed) return false;
+      if (result.response.status !== 200) throw new Error('Invalid verification response.');
+      accept(sessionData({response:result.response,data:result.data as WebAdminSession}));
+      return true;
+    } catch (error) {
+      if (current !== revision || disposed) return false;
+      update({status:'sms',session:null,error:error instanceof AdminApiFailure && error.status === 401
+        ? 'Ο κωδικός είναι λανθασμένος ή έχει λήξει. Για νέο κωδικό, επιστρέψτε στη σύνδεση.'
+        : error instanceof AdminApiFailure && error.status === 429
+          ? 'Πολλές προσπάθειες. Δοκιμάστε ξανά αργότερα.' : UNAVAILABLE});
+      return false;
+    } finally { if (current === revision) update({busy:false}); }
+  }
+
+  function cancelSms() {
+    if (disposed || state.busy || state.status !== 'sms') return;
+    ++revision; pendingSms = null;
+    update({status:'anonymous',session:null,busy:false,error:null});
+  }
+
   async function logout() {
     if (disposed) return false;
     const current = ++revision;
+    pendingSms = null;
     // Invalidate pending reads immediately; a late response cannot restore access.
     update({ status: 'initializing', session: null, busy: true, error: null });
     try {
@@ -135,13 +198,13 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     }
   }
 
-  function invalidateSession() {
-    ++revision;
-    update({ status: 'anonymous', session: null, busy: false, error: EXPIRED });
+  function invalidateSession(message = EXPIRED) {
+    ++revision; pendingSms = null;
+    update({ status: 'anonymous', session: null, busy: false, error: message });
   }
 
-  return { subscribe: store.subscribe, getState: () => state, bootstrap, login, logout, expireIfNeeded, invalidateSession,
-    dispose() { ++revision; disposed = true; state = { status: 'anonymous', session: null, busy: false, error: null }; store.set(state); } };
+  return { subscribe: store.subscribe, getState: () => state, bootstrap, login, verifySms, cancelSms, logout, expireIfNeeded, invalidateSession,
+    dispose() { ++revision; pendingSms = null; disposed = true; state = { status: 'anonymous', session: null, busy: false, error: null }; store.set(state); } };
 }
 
 export type AdminAuthController = ReturnType<typeof createAdminAuthController>;
