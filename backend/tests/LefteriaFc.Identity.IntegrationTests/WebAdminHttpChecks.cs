@@ -123,6 +123,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("News draft images require exact ownership and never enter the public media projection", NewsDraftMediaHttpAsync),
         ("Published news image staging, versioned save, replacement and removal preserve owner boundaries", PublishedNewsMediaHttpAsync),
         ("Sponsor and partner image staging remains private until manager approval and withdrawal", SponsorshipMediaHttpAsync),
+        ("Club crest and stadium uploads preserve exact settings authority and explicit profile save", ClubMediaHttpAsync),
         ("POS private catalog GET uses locked current shop grants, rejects table access and is read-only", AdminPosCatalogHttpAsync),
         ("Dashboard can list assigned POS sites and read their sales through the restricted admin connection", AdminPosInboxHttpAsync),
         ("POS categories POST/PUT atomically audit and honor owner, versions, origin and revocation", AdminPosCategoryWritesAsync),

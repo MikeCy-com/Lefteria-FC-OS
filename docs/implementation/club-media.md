@@ -6,14 +6,26 @@ versioned public profile edit. Retain that policy. The registry uses the
 club ID. Crest and stadium images are distinct owners even within the
 same organization. A staged upload never updates the public club profile.
 
+The exact WebAdmin multipart route `POST /api/admin/club/media/{slot}?organization_id=...`
+accepts only logo or stadium, the existing settings authority, fresh session
+and credential validation, origin guard, bounded shared sanitizer and
+idempotency key. Only the restricted admin role receives staging and
+private-reader grants. Public/mobile runtime reads only the approved projection.
+
 The public reader requires a ready import, the exact saved edit and
 the matching slot and variant. Replacing one field leaves the other
 unchanged. Removing an edit revokes public access to its managed images.
-The staging and private-reader functions remain inaccessible to runtime
-roles in this first increment.
 
-Next wire the existing settings authority, restricted database grants,
-shared sanitizer, API contracts and scoped editor controls. Recommend
-1200 × 1200 transparent PNG for the crest and 1920 × 1080 for the stadium
-image. Preserve the currently approved crest and brand; never replace it
-automatically. No production deployment or automatic orphan deletion.
+The existing Greek club controller and shared picker provide direct file
+selection, drag-and-drop, previews, replacement, cancellation, retry and
+removal; recommend 1200 × 1200 transparent PNG for crest and 1920 × 1080
+for stadium. Controller scope binds the request to actor authority, owner,
+profile ID, revision, exact field and previous value. The existing profile
+save remains the only explicit public edit. Official branding is not
+replaced automatically. Public website and mobile consume the existing
+safe public projection.
+
+Disposable SQL, authenticated HTTP and controller tests cover slot/owner
+isolation, publication, replacement, cancellation, replay and permission
+revocation. Fresh CI is required. No production deployment or automatic
+orphan deletion.

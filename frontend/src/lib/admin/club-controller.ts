@@ -3,6 +3,7 @@ import { createApiClient } from '../api/client.ts';
 import type { components } from '../api/schema';
 import type { WebAdminSession } from './controller.ts';
 import { hasAdminPermission } from './permissions.ts';
+import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError } from './website-media-upload.ts';
 
 type ClubProfileWire = components['schemas']['AdminClubProfileDto'];
 export type ClubProfile = Omit<ClubProfileWire, 'version'> & { version: number };
@@ -18,6 +19,7 @@ export const CLUB_TEXT_FIELDS = [
   { key: 'stadium_image_url', label: 'Σύνδεσμος φωτογραφίας γηπέδου', limit: 2048 }
 ] as const;
 type TextField = typeof CLUB_TEXT_FIELDS[number]['key'];
+export type ClubImageField = 'logo_url' | 'stadium_image_url';
 export type ClubDraft = Record<TextField | 'founded' | 'description' | 'history', string> &
   { social_links: Record<typeof CLUB_SOCIAL_FIELDS[number], string> };
 type Authority = WebAdminSession['user'];
@@ -30,6 +32,9 @@ export interface ClubEditorState {
   canWrite: boolean;
   editing: boolean;
   saving: boolean;
+  uploadingImage: ClubImageField | null;
+  imageUploadRetry: ClubImageField | null;
+  imageUploadError: string | null;
   dirty: boolean;
   conflict: boolean;
   error: string | null;
@@ -86,15 +91,30 @@ export function createClubEditorController(options: {
 }) {
   const api = createApiClient(options);
   let state: ClubEditorState = { status: 'idle', organizations: [], organizationId: null, profile: null, draft: null,
-    canWrite: false, editing: false, saving: false, dirty: false, conflict: false, error: null, success: null };
+    canWrite: false, editing: false, saving: false, uploadingImage: null, imageUploadRetry: null,
+    imageUploadError: null, dirty: false, conflict: false, error: null, success: null };
   const store = writable(state);
   let authority: Authority | null = null;
   let signature = '';
   let revision = 0;
   let disposed = false;
+  type ImageAttempt = { field: ClubImageField; file: File; alt: string; key: string;
+    revision: number; signature: string; organization: ClubOrganization; profileId: string; version: number; previous: string };
+  let mediaAttempt: ImageAttempt | null = null;
+  let mediaRequest: AbortController | null = null;
   const update = (patch: Partial<ClubEditorState>) => { if (!disposed) { state = { ...state, ...patch }; store.set(state); } };
+  function abortMedia() {
+    mediaRequest?.abort(); mediaRequest = null; mediaAttempt = null;
+  }
+  function cancelImageUpload() {
+    const active = state.uploadingImage !== null;
+    abortMedia();
+    update({ uploadingImage: null, imageUploadRetry: null, imageUploadError: null, ...(active ? { saving: false } : {}) });
+  }
   const clear = (status: ClubEditorState['status'], error: string | null = null) => {
-    ++revision; update({ status, profile: null, draft: null, editing: false, saving: false, dirty: false, conflict: false, error, success: null });
+    abortMedia();
+    ++revision; update({ status, profile: null, draft: null, editing: false, saving: false,
+      uploadingImage: null, imageUploadRetry: null, imageUploadError: null, dirty: false, conflict: false, error, success: null });
   };
   const allowed = (id: string | null): id is ClubOrganization => authority !== null && canReadClub(authority) &&
     state.organizations.some(org => org.id === id);
@@ -126,8 +146,9 @@ export function createClubEditorController(options: {
   async function setAuthority(user: Authority | null) {
     if (disposed) return;
     if (!user) { authority = null; signature = ''; clear('idle'); update({ organizations: [], organizationId: null, canWrite: false }); return; }
-    const next = JSON.stringify([user.id, [...user.permissions].sort(), user.organizations.map(org => [org.id, org.name])]);
+    const next = JSON.stringify([user.id, user.role, [...user.permissions].sort(), user.organizations.map(org => [org.id, org.name])]);
     if (next === signature) return;
+    if (mediaAttempt || mediaRequest) cancelImageUpload();
     const changedIdentity = authority?.id !== user.id;
     const previousWrite = state.canWrite;
     authority = user; signature = next;
@@ -156,6 +177,7 @@ export function createClubEditorController(options: {
   function edit() { if (state.status === 'ready' && state.canWrite && !state.saving && !state.conflict) update({ editing: true, error: null, success: null }); }
   function change(field: Exclude<keyof ClubDraft, 'social_links'>, value: string) {
     if (!state.editing || !state.canWrite || state.saving || !state.draft || !state.profile) return;
+    if (mediaAttempt?.field === field && state.draft[field] !== value) cancelImageUpload();
     const draft = { ...state.draft, [field]: value };
     update({ draft, dirty: JSON.stringify(draft) !== JSON.stringify(draftFrom(state.profile)), success: null });
   }
@@ -164,13 +186,85 @@ export function createClubEditorController(options: {
     const draft = { ...state.draft, social_links: { ...state.draft.social_links, [field]: value } };
     update({ draft, dirty: JSON.stringify(draft) !== JSON.stringify(draftFrom(state.profile)), success: null });
   }
-  function cancel() { if (state.profile && !state.saving) update({ draft: draftFrom(state.profile), dirty: false, editing: false, error: null, success: null }); }
+  function cancel() {
+    if (state.profile && !state.saving) {
+      cancelImageUpload();
+      update({ draft: draftFrom(state.profile), dirty: false, editing: false, error: null, success: null });
+    }
+  }
+  function currentImageAttempt(attempt: ImageAttempt) {
+    return !disposed && mediaAttempt === attempt && attempt.revision === revision &&
+      attempt.signature === signature && state.status === 'ready' && state.editing && state.canWrite &&
+      !state.conflict && allowed(state.organizationId) && state.organizationId === attempt.organization &&
+      state.profile?.club.id === attempt.profileId && state.profile.version === attempt.version &&
+      state.draft?.[attempt.field] === attempt.previous;
+  }
+  async function performImageUpload(attempt: ImageAttempt) {
+    if (state.saving || !currentImageAttempt(attempt)) return false;
+    const controller = new AbortController();
+    mediaRequest = controller;
+    update({ saving: true, uploadingImage: attempt.field, imageUploadRetry: null, imageUploadError: null, error: null, success: null });
+    try {
+      const body = new FormData();
+      body.append('alt', attempt.alt);
+      body.append('file', attempt.file);
+      const slot = attempt.field === 'logo_url' ? 'logo' : 'stadium';
+      const url = options.baseUrl.replace(/\/$/, '') + '/api/admin/club/media/' + slot +
+        '?organization_id=' + encodeURIComponent(attempt.organization);
+      const response = await (options.fetch ?? globalThis.fetch)(new Request(url, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        headers: { 'X-Lefteria-Admin': '1', 'Idempotency-Key': attempt.key, Accept: 'application/json' }, body
+      }));
+      if (controller.signal.aborted || !currentImageAttempt(attempt)) return false;
+      if (response.status === 401 || response.status === 403) { denied(response.status); return false; }
+      if (!response.ok) throw new Error(response.status === 404 ?
+        'Το προφίλ συλλόγου δεν βρέθηκε. Ανανεώστε τα στοιχεία.' : websiteMediaUploadError(response.status));
+      const uploaded = parseWebsiteMediaUpload(await response.json());
+      if (controller.signal.aborted || !currentImageAttempt(attempt) || !state.draft || !state.profile) return false;
+      if (!uploaded) throw new Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      const draft = { ...state.draft, [attempt.field]: uploaded.url };
+      mediaAttempt = null;
+      update({ draft, dirty: JSON.stringify(draft) !== JSON.stringify(draftFrom(state.profile)),
+        imageUploadRetry: null, imageUploadError: null, success: null });
+      return true;
+    } catch (reason) {
+      if (!controller.signal.aborted && currentImageAttempt(attempt))
+        update({ imageUploadRetry: attempt.field, imageUploadError: reason instanceof Error ?
+          reason.message : 'Η μεταφόρτωση απέτυχε. Δοκιμάστε ξανά.' });
+      return false;
+    } finally {
+      if (mediaRequest === controller) {
+        mediaRequest = null; update({ saving: false, uploadingImage: null });
+      }
+    }
+  }
+  async function uploadImage(field: ClubImageField, file: File, alt: string) {
+    if (disposed || state.saving || state.status !== 'ready' || !state.editing || !state.canWrite ||
+        state.conflict || !state.profile || !state.draft || !allowed(state.organizationId) ||
+        (field !== 'logo_url' && field !== 'stadium_image_url')) return false;
+    cancelImageUpload();
+    if (!validWebsiteMediaAlt(alt) || !['image/jpeg','image/png','image/webp'].includes(file.type) ||
+        !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 10 * 1024 * 1024) {
+      update({ imageUploadError: 'Ελέγξτε την περιγραφή, τον τύπο και το μέγεθος της εικόνας.' });
+      return false;
+    }
+    const attempt: ImageAttempt = { field, file, alt, key: crypto.randomUUID(), revision, signature,
+      organization: state.organizationId, profileId: state.profile.club.id,
+      version: state.profile.version, previous: state.draft[field] };
+    mediaAttempt = attempt;
+    return performImageUpload(attempt);
+  }
+  async function retryImageUpload() {
+    const attempt = mediaAttempt;
+    return attempt && currentImageAttempt(attempt) ? performImageUpload(attempt) : false;
+  }
   async function save() {
     if (disposed || !state.editing || !state.dirty || !state.profile || !state.draft || state.conflict || state.saving || !state.canWrite || !allowed(state.organizationId)) return false;
     if (!/^\d{4}$/.test(state.draft.founded) && state.draft.founded !== '' ||
         state.draft.founded !== '' && (Number(state.draft.founded) < 1800 || Number(state.draft.founded) > 2200)) {
       update({ error: 'Το έτος ίδρυσης πρέπει να είναι από 1800 έως 2200.' }); return false;
     }
+    cancelImageUpload();
     const organization = state.organizationId; const current = ++revision;
     const body = updateBody(state.profile, state.draft);
     update({ saving: true, error: null, success: null });
@@ -191,7 +285,10 @@ export function createClubEditorController(options: {
     finally { if (current === revision) update({ saving: false }); }
   }
   return { subscribe: store.subscribe, getState: () => state, setAuthority, selectOrganization, load, edit, change, changeSocial, cancel, save,
-    dispose() { ++revision; disposed = true; authority = null; state = { ...state, profile: null, draft: null, organizations: [], organizationId: null, dirty: false }; store.set(state); } };
+    uploadImage, retryImageUpload, cancelImageUpload,
+    dispose() { abortMedia(); ++revision; disposed = true; authority = null; state = { ...state, profile: null, draft: null,
+      organizations: [], organizationId: null, dirty: false, saving: false, uploadingImage: null,
+      imageUploadRetry: null, imageUploadError: null }; store.set(state); } };
 }
 
 export type ClubEditorController = ReturnType<typeof createClubEditorController>;
