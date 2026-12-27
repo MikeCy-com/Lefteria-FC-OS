@@ -234,8 +234,10 @@ public static class WebsitePageEndpoints
         // Only the fixed SQL definer projection is accessible to the public
         // runtime. It returns neither draft_json nor private version/actor.
         endpoints.MapGet("/api/public/website/pages", async (
-            string? organization_id, string? slug, LefteriaDbContext database, CancellationToken ct) =>
+            string? organization_id, string? slug, LefteriaDbContext database, HttpContext context, CancellationToken ct) =>
         {
+            // Approved media can become unavailable between two requests.
+            context.Response.Headers.CacheControl = "private, no-store";
             var owner = Owner(organization_id ?? "lefteria_fc");
             if (slug is not null) Slug(slug);
             var json = await database.Database.SqlQueryRaw<string>(

@@ -31,7 +31,7 @@
   import MobileMemberActions from '../../../lib/mobile/components/MobileMemberActions.svelte';
   import MobileInvitationActions from '../../../lib/mobile/components/MobileInvitationActions.svelte';
   import MobileNotificationActivity from '../../../lib/mobile/components/MobileNotificationActivity.svelte';
-  import {activityDestination,validActivityPage,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
+  import {activityDestination,validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
   import MobileGroupUnreadActions from '../../../lib/mobile/components/MobileGroupUnreadActions.svelte';
   import {canOpenPrivateChat,privateChatMode} from '../../../lib/mobile/invitation-actions.ts';
   import { publicCardReturn } from '../../../lib/mobile/public-card-return.ts';
@@ -188,7 +188,10 @@
   afterNavigate(({from,to})=>{
     if(from && to && readingScope)cardReturn.arrive(from.url,to.url,readingScope);
     if(from && to && activeTab==='notifications' && role && tabFromLocation(from.url,role)!=='notifications'){
-      document.querySelector<HTMLElement>('#activity-title')?.focus({preventScroll:true});
+      const announcementList=notificationReturn.resume?.position.list==='inbox';
+      const target=document.getElementById(announcementList?'app-notifications-title':'activity-title');
+      target?.focus({preventScroll:true});
+      if(announcementList)target?.scrollIntoView({block:'nearest',behavior:'instant'});
     }
     if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
     if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
@@ -250,6 +253,48 @@
       ?JSON.stringify([user.id,role,role==='management'?$controller.organization?.organization_id:null])
       :null);
   const notificationCount=$derived(notificationSnapshot?.scope===notificationScope?notificationSnapshot?.count??0:0);
+  type ListPosition = {list:'activity'; filter:ActivityFilter; offset:number} |
+    {list:'inbox'; unreadOnly:boolean; offset:number};
+  type NotificationReturn = {
+    scope:string; privateAllowed:boolean; destination:'chat'|'announcements'; position:ListPosition; opened:boolean;
+  };
+  // One trip, scoped to this mounted session. Never copy a notification, group,
+  // conversation ID or list position to the URL, history state or storage.
+  const notificationReturn:{pending?:NotificationReturn;resume?:NotificationReturn}={};
+  function validListOffset(offset:number){
+    return Number.isSafeInteger(offset)&&offset>=0&&offset<=100000&&offset%30===0;
+  }
+  function sameReader(marker:NotificationReturn){
+    return !!notificationScope && marker.scope===notificationScope && marker.privateAllowed===canOpenPrivateChat(role);
+  }
+  $effect(()=>{
+    void notificationScope;
+    void role;
+    return ()=>{delete notificationReturn.pending;delete notificationReturn.resume;};
+  });
+  beforeNavigate(navigation=>{
+    const marker=notificationReturn.pending;
+    delete notificationReturn.resume;
+    delete notificationReturn.pending;
+    if(!marker||!sameReader(marker)||!role||!navigation.from||!navigation.to||navigation.willUnload)return;
+    const source=tabFromLocation(navigation.from.url,role);
+    const destination=tabFromLocation(navigation.to.url,role);
+    if(!marker.opened && navigation.type==='goto' && source==='notifications' && destination===marker.destination){
+      notificationReturn.pending={...marker,opened:true};
+    }else if(marker.opened && fromNotifications && navigation.type==='popstate' && navigation.delta===-1 &&
+      source===marker.destination && destination==='notifications'){
+      notificationReturn.resume=marker;
+    }
+  });
+  function previousActivity(){
+    const marker=notificationReturn.resume;
+    return marker && sameReader(marker) && marker.position.list==='activity'?marker.position:null;
+  }
+  function previousInbox(){
+    const marker=notificationReturn.resume;
+    return marker && sameReader(marker) && marker.position.list==='inbox'?marker.position:null;
+  }
+
   let refreshNotificationBadge:()=>void=()=>{};
   $effect(()=>{
     const scope=notificationScope,tab=activeTab;
@@ -303,15 +348,20 @@
     const tab = allowedTabs('fan').find(option => option === origin);
     return goBack(tab ? '/app?tab=' + tab : '/app?tab=home&channel=mine');
   }
-  async function openActivity(item:NotificationActivity){
+  async function openActivity(item:NotificationActivity,filter:ActivityFilter,offset:number){
     if(!notificationScope || activeTab!=='notifications' || !role ||
-      !validActivityPage({items:[item],next_offset:null},'all',0,canOpenPrivateChat(role),
+      !validActivityFilter(filter) || !validListOffset(offset) ||
+      !validActivityPage({items:[item],next_offset:null},filter,offset,canOpenPrivateChat(role),
         role==='management'?$controller.organization?.organization_id:null))return;
+    notificationReturn.pending={scope:notificationScope,privateAllowed:canOpenPrivateChat(role),opened:false,
+      destination:item.kind==='announcement'?'announcements':'chat',position:{list:'activity',filter,offset}};
     await navigateFromApp(activityDestination(item));
   }
-  async function openNotification(notice:AppNotification){
+  async function openNotification(notice:AppNotification,unreadOnly:boolean,offset:number){
     if(!notificationScope || activeTab!=='notifications' || !validAppNotification(notice) ||
        (role==='management' && notice.organization_id!==$controller.organization?.organization_id))return;
+    notificationReturn.pending={scope:notificationScope,privateAllowed:canOpenPrivateChat(role),opened:false,
+      destination:'announcements',position:{list:'inbox',unreadOnly,offset:validListOffset(offset)?offset:0}};
     const query=new URLSearchParams({tab:'announcements',
       organization_id:notice.organization_id,
       group:notice.group_id,notice:notice.announcement_id});
@@ -728,12 +778,12 @@
               <div>
                 {#key notificationScope}
                   <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
-                    scopeKey={notificationScope} onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                    scopeKey={notificationScope} onOpen={openActivity} previous={previousActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                  <MobileAppNotificationInbox {controller}
+                    scopeKey={notificationScope} previous={previousInbox}
+                    onUnreadChange={acceptInboxCount}
+                    onOpen={openNotification}/>
                 {/key}
-                <MobileAppNotificationInbox {controller}
-                  scopeKey={notificationScope}
-                  onUnreadChange={acceptInboxCount}
-                  onOpen={openNotification}/>
               </div>
               <div>
                 <MobileMemberActions {controller} {role}

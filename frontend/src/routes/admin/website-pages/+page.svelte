@@ -425,6 +425,19 @@
     if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
     draft.native_sections={...layout,version:1,placements};
   }
+  const reusableHero=$derived.by(()=>{
+    if(!isHero || !selected || selected.slug!==slug || selected.organization_id!==organization)return null;
+    const source=selected.published;
+    if(!source?.hero_window || !validHeroImage(source))return null;
+    return {image:source.blocks[2],crop:source.hero_window};
+  });
+  function reuseHeroImage(){
+    if(!reusableHero || !canWrite || saving || creating || !draft.hero_window || draft.blocks[2]?.type!=='image')return;
+    cancelMediaUpload();
+    draft.blocks[2]={...reusableHero.image};
+    draft.hero_window={...draft.hero_window,phone_x:reusableHero.crop.phone_x,phone_y:reusableHero.crop.phone_y};
+    notice='Η εικόνα της δημοσιευμένης έκδοσης προστέθηκε στο πρόχειρο. Οι ημερομηνίες παρέμειναν ίδιες.';
+  }
   function setHeroImage(enabled:boolean){
     if (!isHero || !canWrite || saving || creating) return;
     cancelMediaUpload();
@@ -607,7 +620,7 @@
   }
   function usePublishedImage(asset:PublishedMediaAsset) {
     const index=mediaPickerIndex;
-    if(!canWrite || saving || index===null || !mayEditImage(index) || !organization || asset.organization_id!==organization ||
+    if(!canWrite || saving || isHero || index===null || !mayEditImage(index) || !organization || asset.organization_id!==organization ||
        draft.blocks[index]?.type!=='image')return;
     const url=publishedMediaUrl(asset.url);
     if(!url)return;
@@ -1014,7 +1027,11 @@
                         onchange={event=>setHeroImage(event.currentTarget.checked)}/> Προγραμματισμένη εικόνα</label>
                       {#if creating}<p>Αποθηκεύστε πρώτα το κείμενο για να ανεβάσετε εικόνα.</p>{/if}
                       {#if draft.hero_window}
-                        <p>Προσθέστε την εικόνα παρακάτω. Η προβολή ξεκινά μετά τη δημοσίευση, στις επιλεγμένες ημέρες (ώρα Κύπρου).</p>
+                        <p>Ανεβάστε την εικόνα παρακάτω. Μετά τη δημοσίευση, η εικόνα και ο σύνδεσμός της θα είναι διαθέσιμα στο κοινό μόνο τις επιλεγμένες ημέρες, με ώρα Κύπρου.</p>
+                        <p class="admin-muted">Η προεπισκόπηση παραμένει διαθέσιμη στους εξουσιοδοτημένους συντάκτες. Αντίγραφα που έχουν ήδη αποθηκευτεί δεν μπορούν να ανακληθούν.</p>
+                        {#if reusableHero && draft.blocks[2]?.url!==reusableHero.image.url}
+                          <button type="button" class="admin-secondary" onclick={reuseHeroImage}>Χρήση της εικόνας της δημοσιευμένης έκδοσης</button>
+                        {/if}
                         <label>Από<input required type="date" bind:value={draft.hero_window.starts_on}/></label>
                         <label>Έως και<input required min={draft.hero_window.starts_on} type="date" bind:value={draft.hero_window.ends_on}/></label>
                         <label>Εστίαση στο κινητό · οριζόντια {draft.hero_window.phone_x}%
@@ -1071,11 +1088,13 @@
                       </fieldset>
                     {/if}
                     {#if slug==='canonical-home-sections' && organization==='lefteria_fc'}
+                      {#key JSON.stringify([organization,slug,selected?.version,$auth.session?.user.id])}
                       <MatchReportPicker current={draft.native_sections?.match_report} disabled={!canWrite||saving}
                         change={value=>{
                           const layout=resolveNativeSectionLayout('canonical-home-sections',draft.native_sections);
                           if(layout&&canWrite&&!saving)draft.native_sections={...layout,match_report:value};
                         }}/>
+                      {/key}
                       <fieldset disabled={!canWrite||saving} data-testid="shop-window">
                         <legend>Προβολή καταστήματος στην αρχική</legend>
                         <label><input type="checkbox" checked={!!draft.native_sections?.shop_window}
@@ -1165,7 +1184,7 @@
                           {:else if isSpotlight && block.type==='heading'}
                             <input maxlength="180" value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
                           {:else}
-                            <input maxlength="5000" placeholder={block.type==='heading'?'Τίτλος ενότητας':undefined} value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
+                            <input maxlength={isHero && block.type==='image'?500:5000} placeholder={block.type==='heading'?'Τίτλος ενότητας':undefined} value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
                           {/if}
                         </label>
                         {#if block.type==='heading' && !isLockedRegion}
@@ -1208,7 +1227,7 @@
                               oninput={e=>draft.blocks[index].url=e.currentTarget.value} disabled={!canWrite || saving}/>
                           </label>
                         {/if}
-                        {#if block.type==='image' && canWrite && mayEditImage(index)}
+                        {#if block.type==='image' && canWrite && !isHero && mayEditImage(index)}
                           <button type="button" class="cms-media-open" disabled={saving}
                             aria-expanded={mediaPickerIndex===index} aria-controls="cms-published-media"
                             onclick={()=>mediaPickerIndex=mediaPickerIndex===index?null:index}>
@@ -1220,7 +1239,7 @@
                     {/each}
                   </div>
                   {/if}
-                  {#if mediaPickerIndex!==null && organization && canWrite && mayEditImage(mediaPickerIndex) &&
+                  {#if mediaPickerIndex!==null && organization && canWrite && !isHero && mayEditImage(mediaPickerIndex) &&
                     draft.blocks[mediaPickerIndex]?.type==='image'}
                     <section class="cms-media-chooser" id="cms-published-media" aria-label="Επιλογή δημοσιευμένης εικόνας">
                       <h3>Επιλογή δημόσιας εικόνας · {organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</h3>

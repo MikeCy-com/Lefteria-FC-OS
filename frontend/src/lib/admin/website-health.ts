@@ -104,6 +104,13 @@ export async function websiteHealth(owner: PublicOrganization, records: readonly
   }).then(({ response,data }) => response.status === 200 && !response.redirected &&
     data?.organization_id === owner ? data : null).catch(() => null);
 
+  // The anonymous endpoint deliberately hides future and expired hero files.
+  // Read the same server clock before probing images, never the browser date.
+  const feed = await readFeed;
+  const now = snapshotInstant(feed);
+  const today = now === null ? null : clubDay(now);
+  const expired: PageIssue[] = [];
+  const scheduled: PageIssue[] = [];
   const pages = records.filter(record => record.organization_id === owner && record.published &&
     record.published_at && Number.isFinite(Date.parse(record.published_at)));
   const media: PageIssue[] = [];
@@ -112,7 +119,25 @@ export async function websiteHealth(owner: PublicOrganization, records: readonly
   for (const {slug,published} of pages) {
     if (!published) continue;
     const title = published.title || slug;
-    if (slug === HOMEPAGE_HERO_SLUGS[owner] && published.hero_window && published.blocks[2]?.type !== 'image')
+    const hero = slug === HOMEPAGE_HERO_SLUGS[owner] ? published.hero_window : null;
+    const home = owner === 'lefteria_fc' && slug === 'canonical-home-sections';
+    const academy = owner === 'lefteria_fc_academy' && slug === 'canonical-academy-sections';
+    const campaigns = [
+      {period:hero,label:'Κεντρική εικόνα'},
+      {period:home ? published.native_sections?.shop_window : null,label:'Προβολή καταστήματος'},
+      {period:home || academy ? published.native_sections?.sponsor_window : null,label:'Προβολή χορηγού'}
+    ];
+    for (const {period,label} of campaigns) {
+      if (!period) continue;
+      if (!validMatchDate(period.starts_on) || !validMatchDate(period.ends_on) || period.starts_on>period.ends_on) {
+        media.push({slug,title,reason:label+' · Μη έγκυρη περίοδος προβολής.'});
+      } else if (today && period.ends_on<today) {
+        expired.push({slug,title,reason:label+' · Έληξε στις '+period.ends_on});
+      } else if (today && period.starts_on>today) {
+        scheduled.push({slug,title,reason:label+' · Από '+period.starts_on+' έως και '+period.ends_on});
+      }
+    }
+    if (hero && published.blocks[2]?.type !== 'image')
       media.push({ slug,title,reason:'Η καμπάνια δεν έχει κεντρική εικόνα.' });
     for (const [index,block] of published.blocks.entries()) {
       if (block?.type !== 'image') continue;
@@ -123,6 +148,8 @@ export async function websiteHealth(owner: PublicOrganization, records: readonly
         continue;
       }
       if (!block.text?.trim()) media.push({slug,title,reason:label + ' · Λείπει περιγραφή.'});
+      if (hero && index===2 && (!today || !validMatchDate(hero.starts_on) || !validMatchDate(hero.ends_on) ||
+          today<hero.starts_on || today>hero.ends_on)) continue;
       if (!imageTarget(url) || (!targets.has(url) && targets.size >= mediaCheckLimit)) { skipped++; continue; }
       const uses = targets.get(url) ?? [];
       uses.push({slug,title,reason:label + ' · Δεν επιστρέφει δημόσια εικόνα.'});
@@ -144,24 +171,8 @@ export async function websiteHealth(owner: PublicOrganization, records: readonly
   }
   await Promise.all([checkBatch(),checkBatch(),checkBatch()]);
   uncertain += jobs.length;
-  const feed = await readFeed;
-  const now = snapshotInstant(feed);
-  const today = now === null ? null : clubDay(now);
-  const expired: PageIssue[] = [];
-  if (today) for (const {slug,published} of pages) {
-    if (!published) continue;
-    const spotlight=published.native_sections?.sponsor_window;
-    if(spotlight && validMatchDate(spotlight.ends_on) && spotlight.ends_on<today)
-      expired.push({slug,title:published.title||slug,reason:'Προβολή χορηγού · Έληξε στις '+spotlight.ends_on});
-    const hero = slug === HOMEPAGE_HERO_SLUGS[owner];
-    const window = hero ? published.hero_window :
-      owner === 'lefteria_fc' && slug === 'canonical-home-sections' ? published.native_sections?.shop_window : null;
-    if (window && validMatchDate(window.ends_on) && window.ends_on < today)
-      expired.push({slug,title:published.title || slug,reason:(hero ? 'Κεντρική εικόνα' : 'Προβολή καταστήματος') +
-        ' · Έληξε στις ' + window.ends_on});
-  }
   return { owner, today, pages:pages.length, season:seasonDetails(feed,today), fixtures:elapsedFixtures(feed,now),
-    expired, media, checked, uncertain, skipped };
+    expired, scheduled, media, checked, uncertain, skipped };
 }
 
 export type WebsiteHealthReport = Awaited<ReturnType<typeof websiteHealth>>;

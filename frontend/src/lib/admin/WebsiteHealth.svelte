@@ -79,6 +79,12 @@
           {:else}<p>Το πρόγραμμα ή η ώρα του διακομιστή δεν επαληθεύτηκαν.</p>{/if}
         </section>
         <section>
+          <h3>Προγραμματισμένες προβολές</h3>
+          {#if !visible.today}<p>Δεν επαληθεύτηκε η ημερομηνία Κύπρου.</p>
+          {:else if !visible.scheduled.length}<p>Δεν υπάρχουν μελλοντικές προβολές.</p>
+          {:else}{@render issues(visible.scheduled)}{/if}
+        </section>
+        <section>
           <h3>Ληγμένες καμπάνιες</h3>
           {#if !visible.today}<p>Δεν επαληθεύτηκε η ημερομηνία Κύπρου.</p>
           {:else if !visible.expired.length}<p>Δεν βρέθηκε ληγμένη καμπάνια.</p>
