@@ -35,3 +35,24 @@ test('coach UI uses real scoped pages and invalidates stale owner reads',()=>{
   assert.match(groupWorkspace,/AdminCoachDirectoryPanel/);
   assert.doesNotMatch(ui,/@html|innerHTML|method:'POST'|mockCoaches/);
 });
+
+const photo=read('frontend/src/lib/admin/AdminAcademyCoachPhotoPanel.svelte');
+const photoApi=read('backend/src/LefteriaFc.Api/Audiences/AdminAcademyCoachPhotoEndpoints.cs');
+const photoMigration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227170000_AdminAcademyStaffPrivatePortraits.cs');
+test('Academy coach portraits use the shared picker and remain private with exact revision and territory checks',()=>{
+  assert.doesNotThrow(()=>compile(photo,{filename:'AdminAcademyCoachPhotoPanel.svelte',generate:'server'}));
+  assert.match(ui,/AdminAcademyCoachPhotoPanel staffId=\{coach\.id\}/);
+  assert.match(ui,/owner==='lefteria_fc_academy'/);
+  assert.match(photo,/<ImageFilePicker kind="portrait"/);
+  assert.match(photo,/If-Match/);
+  assert.match(photo,/X-Photo-Revision/);
+  assert.match(photo,/credentials:'same-origin',cache:'no-store'/);
+  assert.match(photoApi,/club\.read_admin_academy_staff_portrait/);
+  assert.match(photoApi,/club\.write_admin_academy_staff_portrait/);
+  assert.match(photoApi,/ContentSecurityPolicy="sandbox"/);
+  assert.doesNotMatch(photoApi,/Results\.Created|/api\/uploads|media\.read_public/);
+  assert.match(photoMigration,/club\.admin_football_allowed/);
+  assert.match(photoMigration,/v_count=0 OR NOT v_allowed/);
+  assert.match(photoMigration,/admin\.academy\.staff\.portrait\.update/);
+  assert.match(photoMigration,/academy_staff_portrait_sanitized_jpeg/);
+});
