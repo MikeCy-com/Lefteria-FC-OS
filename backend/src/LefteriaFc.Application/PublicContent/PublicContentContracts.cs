@@ -60,7 +60,12 @@ public sealed record PublicSiteResult(string OrganizationId, PublicClub? Club,
 public sealed record PublicAcademyNavigation(string OrganizationId, IReadOnlyList<PublicAcademyGroup> AcademyGroups);
 public sealed record PublicMatchLookup(PublicFixture Fixture, DateTimeOffset? KickoffAt);
 public sealed record PublicFixtureInstant(string Id, DateTimeOffset? KickoffAt);
-public sealed record PublicNewsResult(IReadOnlyList<PublicArticle> Items, int Total, int Offset, int Limit);
+public sealed record PublicNewsCategory(string Name, int Count);
+public sealed record PublicNewsResult(IReadOnlyList<PublicArticle> Items, int Total, int Offset, int Limit)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PublicNewsCategory>? Categories { get; init; }
+}
 public sealed record PublicContentError(string Detail, string Code);
 
 public interface IPublicContentRepository

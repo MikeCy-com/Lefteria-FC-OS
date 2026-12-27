@@ -1,3 +1,4 @@
+import { clubDay, snapshotInstant, validMatchDate } from './fixture-clock.ts';
 import { contactLink } from './content.ts';
 import type { PublicNavigationItem, PublicMenuLink } from './navigation';
 import type { PublicOrganization } from './types';
@@ -12,14 +13,26 @@ export type WebsiteBlockLayout = {
 export type WebsitePageLayout = {
   // Every property is an independent override. An unset/null field inherits
   // the corresponding organization-specific published global setting.
-  max_width?: 960|1120|1280|1440|null;
+  max_width?: 95|960|1120|1280|1440|1920|2560|null;
   gap?: 8|16|24|32|48|null;
   side_padding?: 12|16|24|32|48|null;
   margin_top?: 0|8|12|16|24|32|48|64|80|null;
   margin_bottom?: 0|8|12|16|24|32|48|64|80|null;
 };
 export type NativeSectionPlacement = { id: string; enabled: boolean };
-export type NativeSectionLayout = { version: 1; placements: NativeSectionPlacement[] };
+export type ShopWindow = { starts_on: string; ends_on: string; artwork: 'sideline' | 'catalog' };
+export type NativeSectionLayout = { version: 1; placements: NativeSectionPlacement[]; shop_window?: ShopWindow | null };
+export function validShopWindow(window: ShopWindow): boolean {
+  return validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
+    window.starts_on <= window.ends_on && ['sideline','catalog'].includes(window.artwork);
+}
+export function shopPlacement(window: ShopWindow | null | undefined, site: { time_zone?: string|null; generated_at?: string|null } | null) {
+  if (window == null) return 'sideline';
+  const instant = site?.generated_at && site.time_zone
+    ? snapshotInstant({ generated_at:site.generated_at, time_zone:site.time_zone }) : null;
+  const today = instant === null ? null : clubDay(instant);
+  return today && validShopWindow(window) && today >= window.starts_on && today <= window.ends_on ? window.artwork : null;
+}
 export type WebsiteBlock = { type: 'heading'|'paragraph'|'image'|'button'; text: string; url: string|null; level?: 2|3|4|5|6|null; layout?: WebsiteBlockLayout|null };
 export function validHeadingLevel(block:WebsiteBlock):boolean {
   return block.type==='heading' ? (block.level==null || [2,3,4,5,6].includes(block.level)) : block.level==null;
@@ -33,7 +46,7 @@ export type WebsitePageContent = {
 export const DEFAULT_BLOCK_LAYOUT:WebsiteBlockLayout={width:'full',min_height:0,margin_top:0,margin_bottom:0};
 export const DEFAULT_PAGE_LAYOUT:Required<WebsitePageLayout>={max_width:1280,gap:24,side_padding:16,margin_top:0,margin_bottom:0};
 export const PAGE_LAYOUT_CHOICES={
-  max_width:[960,1120,1280,1440],
+  max_width:[960,1120,1280,1440,1920,2560,95],
   gap:[8,16,24,32,48],
   side_padding:[12,16,24,32,48],
   margin_top:[0,8,12,16,24,32,48,64,80],
@@ -195,15 +208,15 @@ export const NATIVE_EDITORIAL_PATHS: Record<NativeEditorialRegion, string> = {
 export type NativeSectionDefinition = { id:string; label:string; required:boolean };
 const homeSectionDefinitions:NativeSectionDefinition[] = [
   {id:'hero',label:'Κεντρικό hero και επόμενος αγώνας',required:true},
-  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
-  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
-  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
   {id:'news',label:'Νέα συλλόγου',required:false},
   {id:'match-center',label:'Κέντρο αγώνων',required:false},
   {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
+  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
   {id:'birthdays',label:'Γενέθλια παικτών',required:false},
   {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
   {id:'academy-spotlight',label:'Ακαδημία',required:false},
+  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
   {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
   {id:'sponsors',label:'Χορηγοί',required:false}
 ];
@@ -253,6 +266,7 @@ export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:Na
 }
 export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
   if(value==null)return true;
+  if(value.shop_window != null && (region!=='canonical-home-sections'||!validShopWindow(value.shop_window)))return false;
   value=includeHomepageBirthdays(region,value);
   const definitions=NATIVE_SECTION_CATALOG[region];
   if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;

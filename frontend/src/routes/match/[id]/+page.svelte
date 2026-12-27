@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { refreshFootball } from '../../../lib/public/refresh-football';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
   import { matchCalendar } from '../../../lib/public/match-calendar';
@@ -8,7 +10,8 @@
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
   import { fanMatchEntryKind } from '../../../lib/public/fan-match-entry';
   import { publicAppHref } from '../../../lib/mobile/navigation';
-  import { CLUB_TIME_ZONE, kickoffInstant } from '../../../lib/public/fixture-clock';
+  import { displayedFinalScore } from '../../../lib/public/home-match-showcase';
+  import { CLUB_TIME_ZONE, kickoffInstant, snapshotInstant, followSnapshot, scheduledPhase } from '../../../lib/public/fixture-clock';
   import type { PublicMatchData } from '../../../lib/server/public-match';
   import {publishedClubTeams,withPublishedTeam} from '../../../lib/public/team-scope';
   import { fixturePublicLink, fixtureSegment, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
@@ -24,10 +27,17 @@
   const group = $derived(data.site?.academy_groups.find(row => row.organization_id === data.organization && row.id === fixture.academy_group_id));
   const kickoff = $derived(kickoffInstant({ ...fixture, kickoff_at: data.kickoffAt }));
   const clockTime = $derived(kickoff === null ? null : new Intl.DateTimeFormat('el-GR', { timeZone: CLUB_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(kickoff));
-  const hasScore = $derived(fixture.home_score !== null && fixture.away_score !== null);
-  const fanEntry = $derived(fanMatchEntryKind(fixture, data.site?.teams ?? []));
-  const calendar = $derived(matchCalendar(fixture, data.kickoffAt, data.site));
+  const snapshot = $derived(data.site?.generated_at && data.site.time_zone
+    ? snapshotInstant({generated_at: data.site.generated_at, time_zone: data.site.time_zone}) : null);
+  let clock = $state<number | null>(null);
+  $effect(() => followSnapshot(snapshot, value => clock = value));
+  const now = $derived(snapshot === null ? null : clock ?? snapshot);
+  const upcoming = $derived(scheduledPhase({...fixture, kickoff_at: data.kickoffAt}, now) === 'upcoming');
+  const hasScore = $derived(['Completed', 'Live', 'Half Time'].includes(fixture.status) && displayedFinalScore(fixture) !== null);
+  const fanEntry = $derived(fixture.status === 'Scheduled' && !upcoming ? null : fanMatchEntryKind(fixture, data.site?.teams ?? []));
+  const calendar = $derived(upcoming ? matchCalendar(fixture, data.kickoffAt, data.site) : null);
   const matchSlug = $derived(fixtureSegment(fixture));
+  onMount(refreshFootball);
 </script>
 
 <svelte:head>
@@ -50,7 +60,7 @@
     <article class="match-scoreboard" aria-label={`${fixture.home_team} εναντίον ${fixture.away_team}`}>
       <header>
         <span class="competition"><PublicIcon name="trophy" size={18}/>{fixture.competition || 'Αγώνας'}</span>
-        <p class="match-status" class:match-live={fixture.status === 'Live' || fixture.status === 'Half Time'}>{fixtureStatus(fixture)}</p>
+        <p class="match-status" class:match-live={fixture.status === 'Live' || fixture.status === 'Half Time'}>{fixtureStatus(fixture, now, data.kickoffAt)}</p>
       </header>
       <div class="match-teams">
         <div class="match-team"><TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} clubName={data.branding?.name || ''} clubLogo={data.branding?.logo_url} /><h2>{fixture.home_team}</h2><span>ΓΗΠΕΔΟΥΧΟΣ</span></div>

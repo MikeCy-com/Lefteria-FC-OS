@@ -4742,7 +4742,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetPublicAcademyRegistrationQuotes"];
         put?: never;
         post: operations["SubmitPublicAcademyRegistration"];
         delete?: never;
@@ -4958,6 +4958,27 @@ export interface components {
             preferred_number?: string;
             preferred_print_name?: string;
         };
+        AcademyRegistrationQuote: {
+            /** Format: int32 */
+            initial_total_eur: number | string;
+            /** Format: int32 */
+            kit_fee_eur: number | string;
+            /** Format: int32 */
+            kit_total_eur: number | string;
+            /** Format: int32 */
+            monthly_eur: number | string;
+            /** Format: int32 */
+            players: number | string;
+            /** Format: int32 */
+            printing_fee_eur: number | string;
+            /** Format: int32 */
+            printing_total_eur: number | string;
+            /** Format: int32 */
+            registration_fee_eur: number | string;
+            /** Format: int32 */
+            registration_total_eur: number | string;
+            version: string;
+        };
         AcademyRegistrationRequest: {
             additional_players?: null | components["schemas"]["AcademyRegistrationAdditionalPlayer"][];
             allergies_details?: string;
@@ -4994,6 +5015,7 @@ export interface components {
             player_postal_code?: string;
             preferred_number?: string;
             preferred_print_name?: string;
+            quote_version?: null | string;
             signature_data?: string;
             signature_date?: string;
         };
@@ -7616,7 +7638,13 @@ export interface components {
             /** Format: date-time */
             kickoff_at: null | string;
         };
+        PublicNewsCategory: {
+            /** Format: int32 */
+            count: number | string;
+            name: string;
+        };
         PublicNewsResult: {
+            categories?: null | components["schemas"]["PublicNewsCategory"][];
             items: components["schemas"]["PublicArticle"][];
             /** Format: int32 */
             limit: number | string;
@@ -8383,6 +8411,7 @@ export interface components {
         };
         WebsiteNativeSectionLayout: {
             placements: components["schemas"]["WebsiteNativeSectionPlacement"][];
+            shop_window?: null | components["schemas"]["WebsiteShopWindow"];
             /** Format: int32 */
             version: number | string;
         };
@@ -8439,6 +8468,13 @@ export interface components {
             /** Format: int64 */
             expected_version: number | string;
             page: components["schemas"]["WebsitePageContent"];
+        };
+        WebsiteShopWindow: {
+            artwork: string;
+            /** Format: date */
+            ends_on: string;
+            /** Format: date */
+            starts_on: string;
         };
     };
     responses: never;
@@ -31765,6 +31801,33 @@ export interface operations {
             };
         };
     };
+    GetPublicAcademyRegistrationQuotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademyRegistrationQuote"][];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SubmitPublicAcademyRegistration: {
         parameters: {
             query?: never;
@@ -31794,6 +31857,13 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31905,6 +31975,7 @@ export interface operations {
                 limit?: number | string;
                 offset?: number | string;
                 organization_id?: string;
+                summaries?: boolean;
             };
             header?: never;
             path?: never;

@@ -20,6 +20,7 @@
   import WebsiteVisualCanvas from '../../../lib/admin/WebsiteVisualCanvas.svelte';
   import WebsiteGlobalDesignEditor from '../../../lib/admin/WebsiteGlobalDesignEditor.svelte';
   import WebsiteNavigationEditor from '../../../lib/admin/WebsiteNavigationEditor.svelte';
+  import NativeRoutePreview from '../../../lib/admin/NativeRoutePreview.svelte';
   import NativeSectionCanvas from '../../../lib/admin/NativeSectionCanvas.svelte';
   import {parseNavigationDesign} from '../../../lib/public/navigation-design.ts';
   import {DEFAULT_GLOBAL_DESIGN,globalDesignCssVars,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
@@ -398,13 +399,18 @@
     const [item]=placements.splice(from,1);
     placements.splice(to,0,item);
     if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
-    draft.native_sections={version:1,placements};
+    draft.native_sections={...layout,version:1,placements};
+  }
+  function setShopWindow(enabled:boolean){
+    if (!canWrite || saving || slug!=='canonical-home-sections' || organization!=='lefteria_fc') return;
+    const layout=resolveNativeSectionLayout('canonical-home-sections',draft.native_sections);
+    if(layout) draft.native_sections={...layout,shop_window:enabled?{starts_on:'',ends_on:'',artwork:'sideline'}:null};
   }
   function toggleNativeSection(id:string,enabled:boolean){
     if(!canWrite||saving)return;
     const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
     if(!layout)return;
-    draft.native_sections={version:1,placements:layout.placements.map(item=>item.id===id?{...item,enabled}:item)};
+    draft.native_sections={...layout,version:1,placements:layout.placements.map(item=>item.id===id?{...item,enabled}:item)};
   }
   function addBlock(type: WebsiteBlock['type']) {
     insertBlock(draft.blocks.length,type);
@@ -894,9 +900,13 @@
                         {#if draft.summary}<p>{draft.summary}</p>{/if}
                       </header>
                       {#if canvasMode==='preview'}
-                        <div class="cms-rendered-page" inert>
-                          <WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout}/>
-                        </div>
+                        {#if organization && nativeSectionDefinitions.length && nativeEditorialOwnerAllowed(slug, organization)}
+                          <NativeRoutePreview region={slug} owner={organization} {draft} />
+                        {:else}
+                          <div class="cms-rendered-page" inert>
+                            <WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout}/>
+                          </div>
+                        {/if}
                       {:else}
                         <WebsiteVisualCanvas blocks={draft.blocks} maxBlocks={maxBlocks} selected={selectedCanvasBlock}
                           pageLayout={resolveWebsitePageLayout(draft.layout,publishedPageDefaults)} onLayout={setBlockLayout} onLevel={setHeadingLevel}
@@ -931,9 +941,9 @@
                               data-testid={'cms-page-override-'+key}
                               onchange={e=>setPageLayout(key as keyof WebsitePageLayout,e.currentTarget.value===''?null:Number(e.currentTarget.value))}
                               disabled={!canWrite||saving}>
-                              <option value="">Γενική ρύθμιση ({publishedPageDefaults[key as keyof WebsitePageLayout]} px)</option>
+                              <option value="">Γενική ρύθμιση ({key==='max_width'&&publishedPageDefaults.max_width===95?'95%':publishedPageDefaults[key as keyof WebsitePageLayout]+' px'})</option>
                               {#each PAGE_LAYOUT_CHOICES[key as keyof typeof PAGE_LAYOUT_CHOICES] as option (option)}
-                                <option value={option}>{option} px</option>
+                                <option value={option}>{key==='max_width'&&option===95?'Ευέλικτο · 95%':option+' px'}</option>
                               {/each}
                             </select>
                           </label>
@@ -973,7 +983,32 @@
                   {:else}
                   {#if nativeSectionDefinitions.length}
                     <NativeSectionCanvas sections={nativeSectionRows} writable={canWrite&&!saving}
+                      canReadMatches={organization==='lefteria_fc' && !!$auth.session && hasAdminPermission($auth.session.user.permissions, 'teams:read') && $auth.session.user.organizations.some(row => row.id==='lefteria_fc')}
                       onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
+                    {#if slug==='canonical-home-sections' && organization==='lefteria_fc'}
+                      <fieldset disabled={!canWrite||saving} data-testid="shop-window">
+                        <legend>Προβολή καταστήματος στην αρχική</legend>
+                        <label><input type="checkbox" checked={!!draft.native_sections?.shop_window}
+                          onchange={event => setShopWindow(event.currentTarget.checked)} /> Προγραμματισμένη προβολή</label>
+                        {#if draft.native_sections?.shop_window}
+                          <div class="cms-field-grid">
+                            <label>Από<input required type="date" bind:value={draft.native_sections.shop_window.starts_on}/></label>
+                            <label>Έως και<input required type="date" min={draft.native_sections.shop_window.starts_on} bind:value={draft.native_sections.shop_window.ends_on}/></label>
+                            <label>Εικόνα<select bind:value={draft.native_sections.shop_window.artwork}>
+                              <option value="sideline">Sideline Society</option>
+                              <option value="catalog">Δημοσιευμένη εικόνα καταστήματος</option>
+                            </select></label>
+                          </div>
+                          <p>Ισχύουν οι ημερομηνίες Κύπρου. Εκτός περιόδου η ενότητα κρύβεται. Η προεπισκόπηση δείχνει την τρέχουσα δημοσιευμένη εικόνα.</p>
+                        {/if}
+                      </fieldset>
+                    {/if}
+                    {#if canWrite && selected?.published}
+                      <button type="button" disabled={saving} onclick={() => {
+                        const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,selected?.published?.native_sections);
+                        if(layout) draft.native_sections=structuredClone($state.snapshot(layout));
+                      }}>Επαναφορά δημοσιευμένης διάταξης στο πρόχειρο</button>
+                    {/if}
                   {/if}
                   <div class="cms-block-heading">
                     <h3>Ενότητες</h3>

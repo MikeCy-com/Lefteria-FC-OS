@@ -1,6 +1,5 @@
 <script lang="ts">
   import {previewTable} from './team-tables';
-  import {onMount} from 'svelte';
   import type {PublicFixture, PublicSite, PublicTeam} from './types';
   import {withPublishedTeam} from './team-scope';
   import type {PublicSections} from './sections-types';
@@ -9,7 +8,7 @@
   import {fixturePublicLink} from './public-urls';
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
-  import {snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
+  import {followSnapshot, snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
 
   let {fixtures=[],currentSeason,standings=[],site=null,team,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
     fixtures:PublicFixture[];
@@ -37,13 +36,7 @@
   const moreHref=$derived((scheduleHref ?? '') + '#team-fixture-list');
   const standingsHref=$derived(withPublishedTeam('/team/standings',team));
 
-  onMount(()=>{
-    const update=()=>{clock=Date.now();};
-    update();
-    const timer=window.setInterval(update,1000);
-    window.addEventListener('focus',update);
-    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',update);};
-  });
+  $effect(() => followSnapshot(snapshot, value => clock = value));
 </script>
 
 <section class="match-overview" aria-labelledby="match-overview-title"

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { invalidate } from '$app/navigation';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
-  import type { PublicPageData } from '../../../lib/public/types';
+  import type { PageData } from './$types';
   import { cyprusRegistrationDate, firstRegistrationBirthDate, lastRegistrationBirthDate, validRegistrationBirthDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint, validRegistrationPhone } from '../../../lib/academy/registration-form.ts';
 
-  let { data }: { data: PublicPageData & {editorialLead:string|null} } = $props();
+  let { data }: { data: PageData } = $props();
   const steps = [
     { label: 'Παίκτης', detail: 'Στοιχεία και έγγραφα' },
     { label: 'Γονέας', detail: 'Στοιχεία επικοινωνίας' },
@@ -103,12 +104,38 @@
   const numberValid = (number:string) => /^[0-9]{1,2}$/.test(number.trim());
   const printNameValid = (name:string) => name.trim().length>0 && name.trim().length<=32;
   const playerCount = $derived(1+additionalPlayers.length);
-  const monthlyFee = $derived(playerCount===1?60:100+(playerCount-2)*50);
-  const registrationFees = $derived(playerCount*20);
-  const kitAndPrintingFees = $derived(playerCount*150);
-  const initialTotal = $derived(monthlyFee+registrationFees+kitAndPrintingFees);
+  // Keep the terms displayed to this family stable until an explicit refresh.
+  // Only an anonymous rate card is reloaded. Files and form contents stay local.
+  let quotes = $state(untrack(() => data.quotes));
+  const quote = $derived(quotes?.[playerCount - 1]);
+  let quoteChanged = $state(false);
+  function resetTerms() {
+    form.consent_financial = false;
+    clearSignature();
+    submissionError = '';
+  }
+  async function refreshQuotes(stale = false) {
+    const previous = quote?.version;
+    try {
+      await invalidate('academy:registration-pricing');
+      quotes = data.quotes;
+    } catch { quotes = null; }
+    if (stale || !quote || quote.version !== previous) {
+      resetTerms();
+      quoteChanged = stale || !!previous;
+      return false;
+    }
+    return true;
+  }
+  async function retryQuotes() {
+    if (pending) return;
+    pending = true;
+    try { await refreshQuotes(); }
+    finally { pending = false; }
+  }
   async function addPlayer(){
     if(pending||additionalPlayers.length>=4)return;
+    resetTerms();
     childDocuments=[...childDocuments,emptyDocuments()];
     additionalPlayers=[...additionalPlayers,{
       player_first_name:'',player_last_name:'',player_dob:'',player_gender:'',
@@ -123,6 +150,7 @@
   }
   async function removePlayer(index:number){
     if(pending)return;
+    resetTerms();
     additionalPlayers=additionalPlayers.filter((_,i)=>i!==index);
     childDocuments=childDocuments.filter((_,i)=>i!==index+1);
     errors={};
@@ -219,6 +247,18 @@
   }
   async function goToStep(step:number) {
     if(step===currentStep)return;
+    if(step===5){
+      if(pending)return;
+      pending=true;
+      try {
+        if(!await refreshQuotes()){
+          await tick();
+          if(stepHeading)focusSection(stepHeading);
+          return;
+        }
+        quoteChanged=false;
+      } finally {pending=false;}
+    }
     errors={};
     currentStep=step;
     if(step===5&&!signatureDateChosen)form.signature_date=cyprusRegistrationDate();
@@ -301,11 +341,12 @@
     if(pending)return;
     if(!signatureDateChosen)form.signature_date=cyprusRegistrationDate();
     for(let step=1;step<=5;step++)if(!validate(step)){currentStep=step;await focusFirstIssue();return;}
+    if(!quote){await goToStep(4);return;}
     pending=true;submissionError='';
     try{
       const response=await fetch('/api/public/academy/registration',{
         method:'POST',headers:{'content-type':'application/json'},credentials:'omit',
-        body:JSON.stringify({...form,additional_players:additionalPlayers}),cache:'no-store'
+        body:JSON.stringify({...form,additional_players:additionalPlayers,quote_version:quote.version}),cache:'no-store'
       });
       const result=await response.json().catch(()=>null);
       if(response.status===202 && typeof result?.receipt==='string' && result.receipt &&
@@ -318,6 +359,9 @@
         uploadTokens=result.upload_tokens;
         submitted=true;
         await uploadDocuments();
+      }else if(response.status===409){
+        await refreshQuotes(true);
+        await goToStep(4);
       }else if(response.status===429){
         submissionError='Πολλές προσπάθειες εγγραφής. Δοκιμάστε αργότερα.';
       }else if(response.status===413){
@@ -334,6 +378,33 @@
 </script>
 
 <svelte:head><title>Έντυπο Εγγραφής | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex" /></svelte:head>
+{#snippet feeSummary(compact = false)}
+  <section class="registration-costs" data-testid="registration-fee-summary" aria-label="Ανάλυση εκτιμώμενων χρεώσεων" aria-live="polite">
+    {#if quote}
+      {#if quoteChanged && currentStep===4}
+        <p role="alert" data-testid="registration-quote-changed">Οι χρεώσεις έχουν αλλάξει. Ελέγξτε τα νέα ποσά, αποδεχτείτε ξανά τους οικονομικούς όρους και υπογράψτε εκ νέου.</p>
+      {/if}
+      <h3>Εκτίμηση κόστους · {playerCount} {playerCount===1?'παίκτης':'παίκτες'}</h3>
+      <div><span>Μηνιαία συνδρομή οικογένειας</span><strong>€{quote.monthly_eur}</strong></div>
+      {#if !compact}
+        <div><span>Εφάπαξ εγγραφή · €{quote.registration_fee_eur} × {playerCount}</span><strong>€{quote.registration_total_eur}</strong></div>
+        <div><span>Επίσημη στολή · €{quote.kit_fee_eur} × {playerCount}</span><strong>€{quote.kit_total_eur}</strong></div>
+        <div><span>Υποχρεωτική εκτύπωση · €{quote.printing_fee_eur} × {playerCount}</span><strong>€{quote.printing_total_eur}</strong></div>
+      {/if}
+      <div class="registration-total"><span>Αρχικό σύνολο με τον 1ο μήνα</span><strong>€{quote.initial_total_eur}</strong></div>
+      {#if compact}
+        <p>Περιλαμβάνονται η εγγραφή, η επίσημη στολή και η υποχρεωτική εκτύπωση για κάθε παίκτη.</p>
+      {:else}
+        <details class="registration-hint"><summary><span aria-hidden="true">ⓘ</span> Πληροφορίες επίσημης στολής</summary><p>Η εκτύπωση ονόματος και αριθμού είναι υποχρεωτική. {numberHint}</p></details>
+        <p>Η υποβολή δεν αποτελεί τιμολόγιο ή πληρωμή.</p>
+      {/if}
+    {:else}
+      <p role="alert">Δεν είναι διαθέσιμες οι τρέχουσες χρεώσεις. Απαιτείται επιβεβαίωση πριν από την υπογραφή.</p>
+      <button type="button" class="public-button" disabled={pending} onclick={retryQuotes}>Επαναφόρτωση χρεώσεων</button>
+    {/if}
+  </section>
+{/snippet}
+
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <div class="academy-registration" data-testid="registration-page">
     <div class="registration-wrap">
@@ -377,6 +448,7 @@
           <form bind:this={formElement} onsubmit={submit} novalidate={false} aria-busy={pending}>
             {#if currentStep===1}
               <div data-testid="step-1"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Στοιχεία Παίκτη</h2>
+                {@render feeSummary(true)}
                 <div class="registration-preparation" data-testid="registration-preparation">
                   <Icon name="file" size={20}/>
                   <p>Για κάθε παίκτη θα χρειαστείτε <strong>πιστοποιητικό γέννησης</strong> ή <strong>τις δύο όψεις της ταυτότητας</strong> και την ημερομηνία λήξης της.
@@ -584,6 +656,7 @@
               </div>
             {:else if currentStep===4}
               <div data-testid="step-4"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Όροι & Συγκαταθέσεις</h2><p>Διαβάστε τις <a href="/terms" target="_blank" rel="noreferrer">προϋποθέσεις</a> και την <a href="/privacy" target="_blank" rel="noreferrer">πολιτική απορρήτου</a>.</p>
+                {@render feeSummary()}
                 <fieldset class="registration-consents" disabled={pending}><legend class="sr-only">Συγκαταθέσεις</legend>
                   <section class="registration-consent-section">
                     <div class="registration-consent-heading"><h3>Υποχρεωτικές δηλώσεις</h3><span>Απαιτούνται</span></div>
@@ -591,7 +664,7 @@
                     <label class="registration-consent-row"><input type="checkbox" data-field="consent_medical_auth" bind:checked={form.consent_medical_auth} data-testid="consent-medical"/><span>Εξουσιοδοτώ την αναγκαία ιατρική φροντίδα σε περίπτωση έκτακτης ανάγκης <span class="required-mark">*</span></span></label>
                     <label class="registration-consent-row"><input type="checkbox" data-field="consent_gdpr" bind:checked={form.consent_gdpr} data-testid="consent-gdpr"/><span>Έχω διαβάσει την πολιτική προστασίας προσωπικών δεδομένων <span class="required-mark">*</span></span></label>
                     <label class="registration-consent-row"><input type="checkbox" data-field="consent_liability" bind:checked={form.consent_liability} data-testid="consent-liability"/><span>Έχω ενημερωθεί για τους κινδύνους των αθλητικών δραστηριοτήτων και τους σχετικούς όρους <span class="required-mark">*</span></span></label>
-                    <label class="registration-consent-row"><input type="checkbox" data-field="consent_financial" bind:checked={form.consent_financial} data-testid="consent-financial"/><span>Έχω λάβει γνώση και αποδέχομαι τους ισχύοντες οικονομικούς όρους <span class="required-mark">*</span></span></label>
+                    <label class="registration-consent-row"><input type="checkbox" data-field="consent_financial" disabled={!quote} bind:checked={form.consent_financial} data-testid="consent-financial"/><span>Έχω λάβει γνώση και αποδέχομαι τους ισχύοντες οικονομικούς όρους <span class="required-mark">*</span></span></label>
                   </section>
                   <section class="registration-consent-section">
                     <div class="registration-consent-heading"><h3>Φωτογραφίες & βίντεο</h3><span>Προαιρετική συγκατάθεση</span></div>
@@ -615,16 +688,7 @@
               </div>
             {:else}
               <div data-testid="step-5"><h2 bind:this={stepHeading} tabindex="-1" aria-describedby="registration-progress">Πληρωμή & Υπογραφή</h2><p>Η επιλογή πληρωμής αποτελεί προτίμηση· δεν γίνεται αυτόματη χρέωση με την υποβολή.</p>
-                <section class="registration-costs" data-testid="registration-fee-summary" aria-label="Ανάλυση εκτιμώμενων χρεώσεων">
-                  <h3>Ανάλυση χρεώσεων · {playerCount} {playerCount===1?'παίκτης':'παίκτες'}</h3>
-                  <div><span>Μηνιαία συνδρομή οικογένειας</span><strong>€{monthlyFee}</strong></div>
-                  <div><span>Εφάπαξ εγγραφή · €20 × {playerCount}</span><strong>€{registrationFees}</strong></div>
-                  <div><span>Επίσημη στολή · €140 × {playerCount}</span><strong>€{playerCount*140}</strong></div>
-                  <div><span>Υποχρεωτική εκτύπωση · €10 × {playerCount}</span><strong>€{playerCount*10}</strong></div>
-                  <div class="registration-total"><span>Αρχικό εκτιμώμενο σύνολο με τον 1ο μήνα</span><strong>€{initialTotal}</strong></div>
-                  <details class="registration-hint"><summary><span aria-hidden="true">ⓘ</span> Πληροφορίες επίσημης στολής</summary><p>Η επίσημη στολή κοστίζει €140 και η εκτύπωση ονόματος και αριθμού είναι υποχρεωτική (€10). {numberHint}</p></details>
-                  <p>Η υποβολή δεν αποτελεί τιμολόγιο ή πληρωμή.</p>
-                </section>
+                {@render feeSummary()}
                 <fieldset class="registration-payment" disabled={pending}><legend>Επιθυμητός τρόπος πληρωμής</legend>
                   <label><input type="radio" value="cash" data-field="payment_method" bind:group={form.payment_method} data-testid="payment-cash"/> Μετρητά</label>
                   <label><input type="radio" value="card" data-field="payment_method" bind:group={form.payment_method} data-testid="payment-card"/> Κάρτα</label>
@@ -644,7 +708,7 @@
             {#if submissionError}<p class="registration-errors" role="alert" use:focusSection tabindex="-1" data-testid="registration-submit-error">{submissionError}</p>{/if}
             <nav class="registration-actions" aria-label="Μετακίνηση στη φόρμα">
               {#if currentStep===1}<a href="/academy">← Ακαδημία</a>{:else}<button type="button" disabled={pending} onclick={previous} data-testid="prev-step-btn">← Πίσω</button>{/if}
-              {#if currentStep<5}<button type="button" class="public-button" disabled={pending} onclick={next} data-testid="next-step-btn">Επόμενο <Icon name="arrow" size={16}/></button>
+              {#if currentStep<5}<button type="button" class="public-button" disabled={pending||(currentStep===4&&!quote)} onclick={next} data-testid="next-step-btn">Επόμενο <Icon name="arrow" size={16}/></button>
               {:else}<button type="submit" class="public-button" disabled={pending} data-testid="submit-btn">{pending?'Υποβολή…':'Υποβολή Αίτησης'} <Icon name="arrow" size={16}/></button>{/if}
             </nav>
           </form>
@@ -824,6 +888,7 @@
   .registration-medical-child{margin:20px 0 12px;padding:12px 16px;border-left:4px solid var(--public-gold);background:var(--lf-color-surface,#191710)}
   .registration-costs{padding:clamp(16px,3vw,26px);background:var(--lf-color-surface,#121212);border:1px solid var(--lf-color-border,#59451e);border-radius:12px;margin:24px 0}
   .registration-costs h3{margin:0 0 18px}
+  .registration-costs>p[role=alert]{color:var(--public-gold);font-size:16px;margin:0 0 16px}
   .registration-costs>div{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:11px 0;border-bottom:1px solid var(--lf-color-border,#303030)}
   .registration-costs strong{font-variant-numeric:tabular-nums;white-space:nowrap}
   .registration-costs .registration-total{border-top:2px solid var(--public-gold);border-bottom:0;margin-top:10px;font-weight:800}

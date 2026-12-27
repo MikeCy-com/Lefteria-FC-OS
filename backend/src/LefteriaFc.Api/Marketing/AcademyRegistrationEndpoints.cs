@@ -28,14 +28,26 @@ public static class AcademyRegistrationEndpoints
 
     public static IEndpointRouteBuilder MapAcademyRegistration(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/public/academy/registration", GetQuotes)
+            .WithTags("Academy registration")
+            .WithName("GetPublicAcademyRegistrationQuotes")
+            .Produces<AcademyRegistrationQuote[]>().Produces(503);
         app.MapPost("/api/public/academy/registration", SubmitAsync)
             .WithTags("Academy registration")
             .WithName("SubmitPublicAcademyRegistration")
             .Accepts<AcademyRegistrationRequest>("application/json")
-            .Produces(202).Produces(400).Produces(403).Produces(413)
+            .Produces(202).Produces(400).Produces(403).Produces(409).Produces(413)
             .Produces(422).Produces(429).Produces(503);
         app.MapAcademyPublicRegistrationDocuments();
         return app;
+    }
+
+    // Published estimates contain no registration data or activation state.
+    private static IResult GetQuotes(HttpContext context, IConfiguration config)
+    {
+        context.Response.Headers.CacheControl = "private, no-store";
+        var pricing = AcademyRegistrationPricing.Read(config["AcademyRegistration:PricingJson"]);
+        return pricing is null ? Unavailable() : Results.Ok(pricing.AllQuotes());
     }
 
     public static async Task<IResult> SubmitAsync(
@@ -116,6 +128,11 @@ public static class AcademyRegistrationEndpoints
                 return Failure(422,"invalid_family_registration");
         }
 
+        var pricing = AcademyRegistrationPricing.Read(config["AcademyRegistration:PricingJson"]);
+        if (pricing is null) return Unavailable();
+        var quote = pricing.Quote(children.Count);
+        if (!pricing.Matches(body.QuoteVersion, quote)) return Failure(409,"quote_changed");
+
         // Parent signs once. Each child has their own encrypted private evidence,
         // receipt and pending registration. One DB transaction prevents partial
         // registration if any sibling fails validation or durable throttling.
@@ -139,12 +156,11 @@ public static class AcademyRegistrationEndpoints
                 var uploadToken=Convert.ToHexStringLower(tokenBytes);
                 var uploadDigest=Convert.ToHexStringLower(SHA256.HashData(tokenBytes));
                 CryptographicOperations.ZeroMemory(tokenBytes);
-                var monthly=children.Count==1?60:100+(children.Count-2)*50;
                 byte[] evidence=JsonSerializer.SerializeToUtf8Bytes(new {
                     FamilyId=familyId, FamilyChildCount=children.Count,
-                    FamilyMonthlyFeeEur=monthly, RegistrationFeeEur=20,
-                    KitFeeEur=140,
-                    PrintingFeeEur=10,
+                    FamilyMonthlyFeeEur=quote.MonthlyEur, quote.RegistrationFeeEur,
+                    quote.KitFeeEur, quote.PrintingFeeEur, quote.InitialTotalEur,
+                    QuoteVersion=quote.Version,
                     child.PlayerGender,child.PlayerAddress,child.PlayerCity,child.PlayerPostalCode,
                     child.EmergencyName,child.EmergencyPhone,child.EmergencyRelationship,
                     child.HasAllergies,child.AllergiesDetails,child.HasConditions,child.ConditionsDetails,
@@ -206,7 +222,7 @@ public static class AcademyRegistrationEndpoints
                 // Generate from the validated original child and guardian form.
                 // Keep PDF and registration in the same commit, never send the
                 // private PDF to the anonymous browser or a shared media URL.
-                var pdf=AcademyRegistrationPdf.Render(child,id,policy,children.Count,monthly,DateTimeOffset.UtcNow);
+                var pdf=AcademyRegistrationPdf.Render(child,id,policy,quote,DateTimeOffset.UtcNow);
                 try
                 {
                     if(!await StoreGeneratedPdfAsync(connection,transaction,id,uploadDigest,
@@ -345,6 +361,7 @@ public static class AcademyRegistrationEndpoints
 
 public sealed class AcademyRegistrationRequest
 {
+    public string? QuoteVersion {get;set;}
     public List<AcademyRegistrationAdditionalPlayer>? AdditionalPlayers {get;set;}
     public string PreferredNumber {get;set;} = "";
     public string PreferredPrintName {get;set;} = "";

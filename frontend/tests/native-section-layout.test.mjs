@@ -14,8 +14,8 @@ const roster='canonical-team-roster-sections';
 
 test('native section layouts resolve legacy records to the current native module order',()=>{
   assert.deepEqual(defaultNativeSectionLayout(home)?.placements.map(item=>item.id),[
-    'hero','destinations','editorial','sideline-promo','news','match-center',
-    'standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors'
+    'hero','news','match-center','standings','destinations','editorial',
+    'birthdays','player-of-the-month','academy-spotlight','sideline-promo','reviews','sponsors'
   ]);
   assert.deepEqual(defaultNativeSectionLayout(roster)?.placements.map(item=>item.id),[
     'editorial','team-content','sponsors'
@@ -99,4 +99,19 @@ test('homepage and every First Team tab use their published native module order'
   for(const section of ['roster','next-match','results','standings','statistics','staff'])
     assert.match(teamPage,new RegExp('data-testid="team-overview-'+section+'"'),
       'The First Team overview keeps its ' + section + ' preview inside Team.');
+});
+
+import {shopPlacement} from '../src/lib/public/website-pages.ts';
+test('the merchandise slot uses an approved artwork choice and an inclusive Cyprus date window',()=>{
+  const window={starts_on:'2026-12-27',ends_on:'2026-12-28',artwork:'catalog'};
+  const site=generated_at=>({generated_at,time_zone:'Asia/Nicosia'});
+  assert.equal(shopPlacement(window,site('2026-12-26T21:59:59Z')),null);
+  assert.equal(shopPlacement(window,site('2026-12-26T22:00:00Z')),'catalog');
+  assert.equal(shopPlacement(window,site('2026-12-28T21:59:59Z')),'catalog');
+  assert.equal(shopPlacement(window,site('2026-12-28T22:00:00Z')),null);
+  assert.equal(shopPlacement(window,null),null);
+  assert.equal(shopPlacement(null,null),'sideline');
+  assert.ok(validNativeSectionLayout(home,{...defaultNativeSectionLayout(home),shop_window:window}));
+  assert.ok(!validNativeSectionLayout(roster,{...defaultNativeSectionLayout(roster),shop_window:window}));
+  assert.ok(!validNativeSectionLayout(home,{...defaultNativeSectionLayout(home),shop_window:{...window,artwork:'external'}}));
 });

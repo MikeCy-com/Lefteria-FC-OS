@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import type { PublicSite } from './types';
   import type { WebsitePageContent } from './website-pages';
-  import { CLUB_TIME_ZONE, upcomingPublicFixtures, fixtureCountdown, snapshotInstant } from './fixture-clock';
+  import { displayedFinalScore, featuredMatches } from './home-match-showcase';
+  import { fixtureStatus } from './content';
+  import { followSnapshot, clubDay, CLUB_TIME_ZONE, upcomingPublicFixtures, fixtureCountdown, snapshotInstant } from './fixture-clock';
   import { firstTeamHeroBanner } from './first-team-hero';
   import { publicImages } from './images';
   import { fixturePublicLink } from './public-urls';
@@ -50,15 +52,16 @@
   // advances every second for the real countdown and refreshes on focus.
   const snapshot = $derived(site?.generated_at && site.time_zone ? { generated_at: site.generated_at, time_zone: site.time_zone } : null);
   const now = $derived(snapshotInstant(snapshot) === null ? null : clock ?? snapshotInstant(snapshot));
+  $effect(() => followSnapshot(snapshotInstant(snapshot), value => clock = value));
   const clubTeams = $derived(publishedClubTeams(site?.teams));
   const defaultTeamId = $derived(defaultPublicClubTeam(clubTeams)?.id ?? null);
-  const fixtureRows = $derived(site?.fixtures.filter(row => row.organization_id === 'lefteria_fc' &&
+  const fixtureRows = $derived(site?.fixtures.filter(row => row.organization_id === 'lefteria_fc' && !row.academy_group_id &&
     matchesPublicClubTeam(row.team_id,defaultTeamId,clubTeams.length)).map(row => ({ ...row,
     kickoff_at: site.fixture_clock?.find(instant => instant.id === row.id)?.kickoff_at ?? null })) ?? []);
   // Keep the selected match as earlier games kick off. Return to the next game
   // if the selected fixture is no longer scheduled.
   let selectedFixture = $state<string | null>(null);
-  const nextPublicFixtures = $derived(upcomingPublicFixtures(fixtureRows, now));
+  const nextPublicFixtures = $derived(featuredMatches(fixtureRows, upcomingPublicFixtures(fixtureRows, now), now));
   const fixtureIndex = $derived(Math.max(0, nextPublicFixtures.findIndex(row => row.id === selectedFixture)));
   const fixture = $derived(nextPublicFixtures[fixtureIndex]);
   function stepFixture(direction: number) {
@@ -66,7 +69,10 @@
     if (count < 2) return;
     selectedFixture = nextPublicFixtures[(fixtureIndex + direction + count) % count].id;
   }
-  const countdown = $derived(fixture && now !== null ? fixtureCountdown(fixture,now) : null);
+  const scheduled = $derived(fixture?.status === 'Scheduled');
+  const matchday = $derived(scheduled && now !== null && fixture.match_date === clubDay(now));
+  const score = $derived(fixture && !scheduled ? displayedFinalScore(fixture) : null);
+  const countdown = $derived(scheduled && now !== null ? fixtureCountdown(fixture,now) : null);
   const fixtureDate = new Intl.DateTimeFormat('el-GR', { weekday:'long',day:'numeric',month:'long',timeZone:CLUB_TIME_ZONE });
   function select(next: number) { index = (next + 2) % 2; paused = true; }
   let start: Touch | null = null;
@@ -90,14 +96,11 @@
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const updateMotion = () => { if (motion.matches) paused = true; };
     const visibility = () => { hidden = document.hidden; };
-    const updateClock = () => { clock = Date.now(); };
     updateMotion(); visibility(); motion.addEventListener('change', updateMotion); document.addEventListener('visibilitychange', visibility);
     const observer = new IntersectionObserver(entries => { visible = entries.some(entry => entry.isIntersecting); }, { threshold: 0.1 });
     observer.observe(region);
     ready = true;
-    updateClock(); window.addEventListener('focus',updateClock);
-    const clockTimer = window.setInterval(updateClock,1000);
-    return () => { window.clearInterval(clockTimer); window.removeEventListener('focus',updateClock); observer.disconnect(); motion.removeEventListener('change', updateMotion); document.removeEventListener('visibilitychange', visibility); };
+    return () => { observer.disconnect(); motion.removeEventListener('change', updateMotion); document.removeEventListener('visibilitychange', visibility); };
   });
 </script>
 <section class="club-hero" data-testid="hero-section" aria-label="Λευτεριά FC">
@@ -162,7 +165,7 @@
         aria-labelledby="home-next-fixture" data-testid="public-hero-fixture" data-state={fixture ? undefined : 'unavailable'}>
         <div class="public-fixture-heading">
           <div>
-            <h2 id="home-next-fixture"><Icon name="calendar" size={19} />{fixtureIndex ? 'Πρόγραμμα αγώνων' : 'Επόμενος αγώνας'}</h2>
+            <h2 id="home-next-fixture"><Icon name="calendar" size={19} />{fixture && !scheduled ? fixtureStatus(fixture) : matchday ? 'Αγώνας σήμερα' : fixtureIndex ? 'Πρόγραμμα αγώνων' : 'Επόμενος αγώνας'}</h2>
             {#if fixture?.competition}<p class="public-fixture-competition">{fixture.competition}</p>{/if}
           </div>
           {#if fixture}
@@ -177,7 +180,7 @@
               <TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} clubName={club?.name} clubLogo={club?.logo_url} />
               <strong>{fixture.home_team}</strong>
             </div>
-            <span class="fixture-versus" aria-label="εναντίον">VS</span>
+            <span class="fixture-versus" aria-label={score ? 'Σκορ ' + score : 'εναντίον'}>{score ?? 'VS'}</span>
             <div>
               <TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} clubName={club?.name} clubLogo={club?.logo_url} />
               <strong>{fixture.away_team}</strong>
@@ -206,10 +209,10 @@
                 <div><strong>{String(value).padStart(2,'0')}</strong><span>{['ΗΜΕΡΕΣ','ΩΡΕΣ','ΛΕΠΤΑ','ΔΕΥΤ.'][index]}</span></div>
               {/each}
             </div>
-          {:else if !fixture.match_time}
+          {:else if !fixture.match_time && scheduled}
             <p class="fixture-time-pending">Η ώρα θα ανακοινωθεί</p>
           {/if}
-          <a href={matchHref ?? '/team?tab=schedule'} class="public-button public-fixture-details" data-testid="hero-fixture-details">{matchHref ? 'Λεπτομέρειες αγώνα' : 'Πρόγραμμα αγώνων'} <Icon name="arrow" size={18} /></a>
+          <a href={matchHref ?? '/team?tab=schedule'} class="public-button public-fixture-details" data-testid="hero-fixture-details">{matchHref && (matchday || !scheduled) ? 'Κέντρο αγώνα' : matchHref ? 'Λεπτομέρειες αγώνα' : 'Πρόγραμμα αγώνων'} <Icon name="arrow" size={18} /></a>
         {:else}
           <div class="public-fixture-empty-copy" role="status">
             <strong>{site ? 'Δεν έχει δημοσιευτεί επόμενος αγώνας' : 'Το πρόγραμμα δεν είναι διαθέσιμο'}</strong>

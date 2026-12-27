@@ -79,9 +79,9 @@ async function requestAcademyNavigation(): Promise<PublicGroup[]> {
   } catch { return []; }
 }
 
-export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12, summaries = false): Promise<{ value: PublicNews | null; status: number }> {
   try {
-    const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
+    const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(summaries ? { summaries:true } : {}), ...(category ? { category } : {}) } } });
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
@@ -95,7 +95,7 @@ async function requestArticle(organization: PublicNewsScope, id: string): Promis
 // Bare Node preview has no edge proxy. This single public GET uses the same
 // fixed, credential-free server client as SSR; no caller chooses its upstream.
 export async function requestPublicSearchNews(url: URL) {
-  const allowed = new Set(['organization_id', 'offset', 'limit', 'category']);
+  const allowed = new Set(['organization_id', 'offset', 'limit', 'category', 'summaries']);
   const seen = new Set<string>();
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key) || seen.has(key)) error(400, 'Μη έγκυρα φίλτρα.');
@@ -107,7 +107,9 @@ export async function requestPublicSearchNews(url: URL) {
   if (!/^(0|[1-9][0-9]{0,4})$/.test(offsetText) || !/^[1-9][0-9]{0,2}$/.test(limitText)) error(400, 'Μη έγκυρα φίλτρα.');
   const offset = Number(offsetText); const limit = Number(limitText); const category = url.searchParams.get('category') ?? '';
   if (offset > 20000 || limit > 100 || category.length > 200) error(400, 'Μη έγκυρα φίλτρα.');
-  return requestNews(organization, offset, category, limit);
+  const summaries = url.searchParams.get('summaries');
+  if (summaries !== null && summaries !== 'true') error(400, 'Μη έγκυρα φίλτρα.');
+  return requestNews(organization, offset, category, limit, summaries === 'true');
 }
 
 export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Promise<PublicPageData> {
@@ -205,19 +207,21 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
 }
 
 export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
-  // Filter the actual published feed before selecting the three homepage cards.
+  // Request one page of summary cards and category counts for the full published feed.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
   const [site, news, firstTeamSections, academySections, birthdayResult] = await Promise.all([
     loadPublicSite(url),
-    requestNews(null, 0, '', 100),
+    requestNews(null, 0, '', 3, true),
     requestHomepageSections('lefteria_fc'),
     requestHomepageSections('lefteria_fc_academy'),
     homepageBirthdays()
   ]);
   return {
     ...site,
-    news: news.value,
+    site: site.site && { ...site.site, news: site.site.news.map(item => ({ ...item, content: '' })) },
+    // Cards never render article bodies. Keep the complete category index.
+    news: news.value && { ...news.value, items: news.value.items.map(item => ({ ...item, content: '' })) },
     newsAvailable: news.status === 200 && news.value !== null,
     homeSponsors: [...firstTeamSections.sponsors, ...academySections.sponsors],
     reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews),

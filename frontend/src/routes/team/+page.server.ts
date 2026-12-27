@@ -19,10 +19,14 @@ const regions={
   standings:'canonical-team-standings-sections'
 } as const satisfies Record<TeamTab, NativeEditorialRegion>;
 
-export async function load({ url }: { url: URL }) {
+export async function load({ url, parent, depends }: {
+  url: URL; parent?: () => Promise<{ websitePages: import('../../lib/public/website-pages').WebsiteNavigationData }>;
+  depends?: (id: 'public:football') => void
+}) {
+  depends?.('public:football');
   const [team, pages] = await Promise.all([
     loadTeamPage(url),
-    readWebsitePages('lefteria_fc')
+    parent ? parent().then(layout => layout.websitePages.lefteria_fc) : readWebsitePages('lefteria_fc')
   ]);
   if(url.searchParams.has('team_id')||url.searchParams.has('team')){
     const selected=publishedClubTeams(team.site?.teams).find(row=>row.id===team.selectedTeamId);

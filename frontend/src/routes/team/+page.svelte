@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refreshFootball } from '../../lib/public/refresh-football';
   import { searchKey } from '../../lib/public/fixture-month';
   import { positionLabel } from '../../lib/player-position';
   import { displayedFinalScore } from '../../lib/public/home-match-showcase';
@@ -6,7 +7,7 @@
   import PublicStandings from '../../lib/public/PublicStandings.svelte';
   import PublicSectionHeading from '../../lib/public/PublicSectionHeading.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
-  import { nextPublicFixture, snapshotInstant } from '../../lib/public/fixture-clock';
+  import { followSnapshot, nextPublicFixture, snapshotInstant } from '../../lib/public/fixture-clock';
   import {onMount} from 'svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
   import PublicTeamMatchOverview from '../../lib/public/PublicTeamMatchOverview.svelte';
@@ -124,20 +125,12 @@
     .sort((a,b)=>b.match_date.localeCompare(a.match_date)||b.id.localeCompare(a.id)).slice(0,4));
   const snapshot = $derived(data.site?.generated_at && data.site.time_zone
     ? snapshotInstant({ generated_at: data.site.generated_at, time_zone: data.site.time_zone }) : null);
-  const timedFixtures = $derived(fixtures.map(item => ({ ...item,
-    kickoff_at: data.site?.fixture_clock?.find(instant => instant.id === item.id)?.kickoff_at ?? null
-  })));
-  const nextFixture = $derived(nextPublicFixture(timedFixtures, snapshot === null ? null : now ?? snapshot));
+  const kickoffById = $derived(new Map(data.site?.fixture_clock?.map(row => [row.id, row.kickoff_at])));
+  const timedFixtures = $derived(fixtures.map(item => ({ ...item, kickoff_at: kickoffById.get(item.id) ?? null })));
+  const currentTime = $derived(snapshot === null ? null : now ?? snapshot);
+  const nextFixture = $derived(nextPublicFixture(timedFixtures, currentTime));
   $effect(() => {
-    if (data.tab !== 'overview' || snapshot === null) return;
-    const update = () => { now = Date.now(); };
-    update();
-    const timer = window.setInterval(update, 1000);
-    window.addEventListener('focus', update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', update);
-    };
+    if (data.tab === 'overview' || isMatchView) return followSnapshot(snapshot, value => now = value, 1000);
   });
   const overviewPlayers = $derived(players.slice(0,8));
   const overviewStaff = $derived(staff.slice(0,3));
@@ -145,6 +138,7 @@
     appearances: statTotal(players, 'appearances'), goals: statTotal(players, 'goals'),
     assists: statTotal(players, 'assists'), minutes: statTotal(players, 'minutes_played')
   });
+  $effect(() => { if (isMatchView || data.tab === 'overview') return refreshFootball(); });
 </script>
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>
@@ -200,7 +194,7 @@
   </section>
   {#snippet teamEditorial()}
   {#if data.editorialBlocks?.length}
-    <section class="public-section team-cms-region" aria-label="Δημοσιευμένες ενότητες ομάδας" data-testid="team-cms-region">
+    <section class="public-section team-cms-region" aria-label="Δημοσιευμένες ενότητες ομάδας" data-testid="team-cms-region" data-native-section="editorial">
       <WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []} editorial/>
     </section>
   {/if}
@@ -306,6 +300,9 @@
       </div>
     {/if}
     {#if isMatchView}
+      {#if data.fixtureHistoryComplete === false}
+        <p role="status" data-testid="fixture-history-partial">Το πλήρες αρχείο αγώνων δεν είναι διαθέσιμο. Εμφανίζονται οι διαθέσιμοι αγώνες.</p>
+      {/if}
       <div class="team-match-tools">
         <a href={withTeam(tabPath(data.tab === 'results' ? 'schedule' : 'results'))} data-testid="team-switch-matches">
           <PublicIcon name={data.tab === 'results' ? 'calendar' : 'target'} size={18}/>
@@ -320,7 +317,7 @@
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/if}
       {#key JSON.stringify([data.tab,data.selectedTeamId,cupOnly])}
-        <PublicMatchScheduleTable {fixtures} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
+        <PublicMatchScheduleTable {fixtures} {kickoffById} now={currentTime} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/key}
     {:else if data.tab === 'roster' || data.tab === 'statistics'}

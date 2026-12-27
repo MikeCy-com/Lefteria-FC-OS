@@ -53,11 +53,14 @@ test('family registration preserves per-child medical details and mandatory prin
   assert.match(page,/data-testid="additional-medical"/);
   assert.match(page,/preferred_number/);
   assert.match(page,/preferred_print_name/);
-  assert.match(page.slice(page.indexOf('data-testid="step-5"')), /Υποχρεωτική εκτύπωση/);
-  assert.ok(page.includes('playerCount===1?60:100+(playerCount-2)*50'));
+  assert.match(page,/Υποχρεωτική εκτύπωση/);
+  assert.match(page,/quotes\?\.\[playerCount - 1\]/);
   assert.match(page,/additional_players:additionalPlayers/);
-  assert.match(api,/PrintingFeeEur=10/);
-  assert.match(api,/KitFeeEur=140/);
+  assert.match(api,/quote.PrintingFeeEur/);
+  assert.match(api,/quote.KitFeeEur/);
+  assert.match(api,/AcademyRegistrationPdf.Render\(child,id,policy,quote,/);
+  assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') > 0);
+  assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') < api.indexOf('BeginTransactionAsync'));
   assert.match(api,/OfficialKitMandatory=true,PrintingMandatory=true/);
   assert.match(api,/BeginTransactionAsync/);
   assert.match(api,/CommitAsync/);
@@ -100,15 +103,24 @@ test('one CRM list covers public and manual registrations with SQL-enforced row 
   assert.doesNotMatch(migration,/jsonb_build_object\([^)]*evidence_ciphertext/);
 });
 
-test('registration keeps all prices in the final step and preserves player terminology',()=>{
+test('registration shows backend quotes before documents and financial consent, and on signature',()=>{
  const first=page.slice(page.indexOf('data-testid="step-1"'),page.indexOf('data-testid="step-2"'));
  const last=page.slice(page.indexOf('data-testid="step-5"'));
- assert.doesNotMatch(first,/€(?:140|150|10)\b/);
+ assert.ok(first.includes('{@render feeSummary(true)}'));
+ assert.ok(first.indexOf('feeSummary(true)') < first.indexOf('child-document-picker'));
+ const terms=page.slice(page.indexOf('data-testid="step-4"'),page.indexOf('data-testid="step-5"'));
+ assert.ok(terms.includes('{@render feeSummary()}') && terms.indexOf('feeSummary()') < terms.indexOf('consent-financial'));
+ assert.ok(last.includes('{@render feeSummary()}'));
+ assert.doesNotMatch(page,/€[0-9]|playerCount\s*\*/);
+ assert.match(page,/quote_version:quote.version/);
+ assert.match(page,/response.status===409[\s\S]*?refreshQuotes\(true\)[\s\S]*?goToStep\(4\)/);
+ assert.match(page,/form.consent_financial = false;\s*clearSignature\(\)/);
+ assert.match(proxy,/response.status === 409/);
  assert.match(first,/Παίκτης 1/);
  assert.match(first,/<details class="registration-full registration-hint">/);
- assert.match(last,/Επίσημη στολή · €140/);
- assert.match(last,/Υποχρεωτική εκτύπωση · €10/);
- assert.match(last,/<details class="registration-hint">/);
+ assert.match(page,/Επίσημη στολή · €\{quote.kit_fee_eur\}/);
+ assert.match(page,/Υποχρεωτική εκτύπωση · €\{quote.printing_fee_eur\}/);
+ assert.match(page,/<details class="registration-hint">/);
  assert.match(page,/Ιατρικές Πληροφορίες ανά Παίκτη/);
  assert.equal((page.match(/class="registration-medical-detail"/g)||[]).length,6);
  assert.match(page,/grid-column:1\/-1;display:grid;gap:8px/);

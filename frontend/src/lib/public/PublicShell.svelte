@@ -43,6 +43,7 @@
   <PublicNavigation {club} {organization} groups={navigationGroups} teams={site?.teams ?? []} />
   <div class="public-content">
     <main id="public-main" class="public-main" tabindex="-1" data-testid="public-main">
+      <CookieConsent />
       {@render children()}
       {#if routeBlocks.length}
         <section aria-label="Δημοσιευμένες ενότητες σελίδας" data-testid="native-page-editorial">
@@ -52,8 +53,5 @@
     </main>
   </div>
   <PublicFooter {club} {site} {organization} />
-  <!-- Keep cookie controls inside this organization scope, so published
-       palette/typography reach the public consent dialog as well. -->
-  <CookieConsent />
 </div>
 

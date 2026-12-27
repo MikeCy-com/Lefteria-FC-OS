@@ -13,6 +13,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import MatchAnalysisStudio from '../../../lib/football/MatchAnalysisStudio.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import { followSnapshot, scheduledPhase, snapshotInstant } from '../../../lib/public/fixture-clock.ts';
   import { greekDate, fixtureStatus } from '../../../lib/public/content.ts';
   import type { PublicFixture } from '../../../lib/public/types.ts';
 
@@ -45,9 +46,15 @@
   let unavailable = $state(false);
   let reload = $state(0);
 
+  let snapshot = $state<number | null>(null);
+  let now = $state<number | null>(null);
+  let kickoffs = $state(new Map<string, string | null>());
+  $effect(() => followSnapshot(snapshot, value => now = value, 15_000));
+  const pending = (fixture: PublicFixture) =>
+    scheduledPhase({ ...fixture, kickoff_at: kickoffs.get(fixture.id) ?? null }, now) === 'elapsed';
   const completed = (fixture: PublicFixture) => fixture.status === 'Completed';
   const upcoming = (fixture: PublicFixture) =>
-    fixture.status === 'Scheduled' || fixture.status === 'Live' || fixture.status === 'Half Time';
+    (fixture.status === 'Scheduled' && !pending(fixture)) || fixture.status === 'Live' || fixture.status === 'Half Time';
   const cup = (fixture: PublicFixture) => /(?:cup|κύπελλο|κυπελλο)/iu.test(fixture.competition ?? '');
   const safeLogo = (url: string | null | undefined) => url &&
     (/^https:\/\/[^\s"'<>{}]+$/u.test(url) || /^\/media\/[a-zA-Z0-9/_%-]+$/u.test(url)) ? url : null;
@@ -55,6 +62,7 @@
   function verifiedSite(value: unknown, owner: Organization): value is {
     organization_id: Organization; fixtures: PublicFixture[];
     teams: Choice[]; academy_groups: Choice[];
+    generated_at?: unknown; time_zone?: unknown; fixture_clock?: unknown;
   } {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const row = value as Record<string, unknown>;
@@ -86,6 +94,7 @@
     if (season !== 'all' && !fixture.match_date.startsWith(season)) return false;
     return true;
   }));
+  const pendingCount = $derived(scoped.filter(pending).length);
   const filtered = $derived(scoped.filter(fixture => {
     if (tab === 'upcoming' && !upcoming(fixture)) return false;
     if (tab === 'results' && !completed(fixture)) return false;
@@ -118,6 +127,7 @@
     const access = canRead;
     const actor = $auth.session?.user.id;
     void actor; void reload;
+    snapshot = null; kickoffs = new Map();
     fixtures = []; choices = []; loading = false; unavailable = false;
     team = 'all'; season = 'all';
     const requestedGroup=page.url.searchParams.get('group_id');
@@ -137,6 +147,12 @@
         const data: unknown = await response.json();
         if (!verifiedSite(data, owner)) throw new Error('Unverified public matches.');
         if (!request.signal.aborted) {
+          snapshot = typeof data.generated_at === 'string' && typeof data.time_zone === 'string'
+            ? snapshotInstant({ generated_at: data.generated_at, time_zone: data.time_zone }) : null;
+          if (Array.isArray(data.fixture_clock) && data.fixture_clock.length <= 50) {
+            kickoffs = new Map(data.fixture_clock.filter(row => row && typeof row.id === 'string' &&
+              typeof row.kickoff_at === 'string').map(row => [row.id, row.kickoff_at]));
+          }
           fixtures = data.fixtures;
           choices = owner === 'lefteria_fc' ? data.teams : data.academy_groups;
           // Deep links originate from a verified, selected group. Reject unknown
@@ -209,6 +225,12 @@
               </button>
             {/each}
           </div>
+          {#if pendingCount}
+            <p class="admin-matches-state" role="status" data-testid="admin-matches-pending">
+              Αγώνες που χρειάζονται ενημέρωση μετά την προγραμματισμένη ώρα έναρξης ({pendingCount}).
+              <button type="button" onclick={() => tab = 'all'}>Προβολή όλων</button>
+            </p>
+          {/if}
           {#if loading}
             <p class="admin-matches-state" role="status">Φόρτωση επαληθευμένων αγώνων…</p>
           {:else if unavailable}
@@ -243,7 +265,7 @@
                     </div>
                   </div>
                   <div class="admin-match-meta">
-                    <span class="admin-match-status">{fixtureStatus(fixture)}</span>
+                    <span class="admin-match-status">{fixtureStatus(fixture, now, kickoffs.get(fixture.id))}</span>
                     <small>{fixture.competition ?? 'Διοργάνωση μη διαθέσιμη'}</small>
                     <small>{fixture.venue ?? 'Γήπεδο μη διαθέσιμο'}</small>
                   </div>

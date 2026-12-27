@@ -30,7 +30,7 @@ public sealed record WebsitePageLayout(
     // Every field is an independent override. Null/omitted means inherit the
     // published organization's global page layout, not a hardcoded page value.
     public bool Valid() =>
-        MaxWidth is null or 960 or 1120 or 1280 or 1440 &&
+        MaxWidth is null or 95 or 960 or 1120 or 1280 or 1440 or 1920 or 2560 &&
         Gap is null or 8 or 16 or 24 or 32 or 48 &&
         SidePadding is null or 12 or 16 or 24 or 32 or 48 &&
         MarginTop is null or 0 or 8 or 12 or 16 or 24 or 32 or 48 or 64 or 80 &&
@@ -41,7 +41,11 @@ public sealed record WebsitePageLayout(
 public sealed record WebsiteNativeSectionPlacement(string Id, bool Enabled);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements);
+public sealed record WebsiteShopWindow(DateOnly StartsOn, DateOnly EndsOn, string Artwork);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements,
+    WebsiteShopWindow? ShopWindow = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteBlock(string Type, string Text, string? Url, WebsiteBlockLayout? Layout = null, int? Level = null)
@@ -504,7 +508,7 @@ public static class WebsitePageEndpoints
     private static readonly IReadOnlyDictionary<string, (string Owner, string[] Ids, string Required)> NativeSectionCatalog =
         new Dictionary<string, (string, string[], string)>(StringComparer.Ordinal)
         {
-            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "editorial", "sideline-promo", "news", "match-center", "standings", "birthdays", "player-of-the-month", "academy-spotlight", "reviews", "sponsors"], "hero"),
+            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "news", "match-center", "standings", "destinations", "editorial", "birthdays", "player-of-the-month", "academy-spotlight", "sideline-promo", "reviews", "sponsors"], "hero"),
             ["canonical-team-overview-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-roster-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-staff-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
@@ -526,6 +530,13 @@ public static class WebsitePageEndpoints
                content.NativeSections.Placements.All(p=>p?.Id!="birthdays"))))
             throw Invalid();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        // This one public placement links only to club merchandise. No private
+        // campaign, customer list, arbitrary URL or targeting data enters it.
+        if (content.NativeSections.ShopWindow is { } window &&
+            (slug != "canonical-home-sections" || owner != "lefteria_fc" ||
+             window.StartsOn == default || window.EndsOn < window.StartsOn ||
+             window.Artwork is not ("sideline" or "catalog")))
+            throw Invalid();
         var requiredIndex = Array.IndexOf(definition.Ids, definition.Required);
         for (var index = 0; index < content.NativeSections.Placements.Count; index++)
         {
@@ -612,7 +623,7 @@ public static class WebsitePageEndpoints
                 {
                     foreach (var item in new[]
                     {
-                        (Name: "page_max_width", Choices: new[] {960,1120,1280,1440}),
+                        (Name: "page_max_width", Choices: new[] {960,1120,1280,1440,1920,2560,95}),
                         (Name: "page_gap", Choices: new[] {8,16,24,32,48}),
                         (Name: "page_side_padding", Choices: new[] {12,16,24,32,48}),
                         (Name: "page_margin_top", Choices: new[] {0,8,12,16,24,32,48,64,80}),

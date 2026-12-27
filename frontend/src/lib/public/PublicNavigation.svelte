@@ -165,7 +165,7 @@
         </button>
         <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
           <div class="club-menu-heading section-banner" data-section={item.id}>
-            <h2 class="public-menu-title"><span lang="en">LEFTERIA FC</span>{item.label}</h2>
+            <h2 class="public-menu-title"><span lang="el">ΛΕΥΤΕΡΙΑ FC</span>{item.label}</h2>
             <button type="button" class="public-icon-button" onclick={closeRail} aria-label="Κλείσιμο υπομενού"><Icon name="close" size={18} /></button>
           </div>
           <div class="club-menu-body">

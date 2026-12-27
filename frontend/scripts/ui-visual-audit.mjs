@@ -2930,6 +2930,7 @@ try {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
           headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
+          hero:!!headline?.closest('.club-hero-copy'),
           poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
         } : null;
       });
@@ -2939,7 +2940,7 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const expected = publicFont.poster
+          const expected = publicFont.hero ? Math.min(76, Math.max(30, 20 + .0225 * viewport.width)) : publicFont.poster
             ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
             : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
           if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)

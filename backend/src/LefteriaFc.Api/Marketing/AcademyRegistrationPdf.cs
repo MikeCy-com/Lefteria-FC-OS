@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LefteriaFc.Application.Marketing;
 using SkiaSharp;
 
 namespace LefteriaFc.Api.Marketing;
@@ -13,7 +14,7 @@ public static class AcademyRegistrationPdf
     private static string Yes(bool value)=>value?"Ναι":"Όχι";
 
     public static byte[] Render(AcademyRegistrationRequest child,Guid registration,
-        string policy,int childCount,int monthly,DateTimeOffset submitted)
+        string policy,AcademyRegistrationQuote quote,DateTimeOffset submitted)
     {
         if(!RenderSlots.Wait(0))throw new InvalidOperationException("Registration PDF renderer busy.");
         try
@@ -106,8 +107,9 @@ public static class AcademyRegistrationPdf
             Field("Φαρμακευτική αγωγή",Yes(child.HasMedication)+(child.HasMedication?" · "+child.MedicationDetails:""));
             Section("4 · Οικονομικές επιλογές");
             Field("Τρόπος πληρωμής",child.PaymentMethod switch{"cash"=>"Μετρητά","card"=>"Κάρτα","transfer"=>"Τραπεζική μεταφορά",_=>child.PaymentMethod});
-            Field("Οικογενειακή συνδρομή",childCount+" παιδιά · €"+monthly+" / μήνα");
-            Field("Εγγραφή / εξοπλισμός / εκτύπωση","€20 / €140 / €10 ανά παιδί");
+            Field("Οικογενειακή συνδρομή",$"{quote.Players} {(quote.Players == 1 ? "παίκτης" : "παίκτες")} · €{quote.MonthlyEur} / μήνα");
+            Field("Εγγραφή / εξοπλισμός / εκτύπωση",$"€{quote.RegistrationFeeEur} / €{quote.KitFeeEur} / €{quote.PrintingFeeEur} ανά παίκτη");
+            Field("Αρχικό σύνολο με τον 1ο μήνα",$"€{quote.InitialTotalEur} · {quote.Version}");
             Section("5 · Συγκαταθέσεις & υπογραφή");
             Field("Έκδοση πολιτικής",policy);
             Field("Συμμετοχή",Yes(child.ConsentParticipation));

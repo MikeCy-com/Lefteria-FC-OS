@@ -1,3 +1,6 @@
+import { validMatchDate, snapshotInstant } from './fixture-clock.ts';
+import { matchesPublicClubTeam } from './team-scope.ts';
+import type { PublicSite } from './types';
 import type { PublicSections } from './sections-types';
 import type { PublicFixture, PublicSectionFixture } from './types';
 
@@ -52,4 +55,52 @@ export function academyGroupFixtureLists(site: readonly PublicFixture[], section
   const results = published.filter(row => row.status === 'Completed')
     .sort((a, b) => chronological(b, a) || a.id.localeCompare(b.id));
   return { complete, matches, results };
+}
+
+// The site projection is a bounded window. A complete directory (including
+// an explicitly empty one) supersedes it, so removed matches cannot reappear.
+export function clubFixtureDirectory(site: PublicSite, sections: PublicSections | null, teamId: string | null, teamCount: number) {
+  const owner = 'lefteria_fc';
+  const feed = sections?.organization_id === owner ? sections : null;
+  const modules = Array.isArray(feed?.modules)
+    ? feed.modules.filter(row => row.organization_id === owner && row.id === 'fixture') : [];
+  const source = Array.isArray(feed?.fixtures) ? feed.fixtures : [];
+  const complete = Array.isArray(feed?.fixtures) && modules.length === 1 &&
+    ['ready','empty'].includes(modules[0].status) && Number(modules[0].quarantined_count ?? 0) === 0;
+  const directory = new Map<string, PublicFixture>();
+  const instants = new Map<string, string | null>();
+  const known = new Set<string>();
+  const conflicts = new Set<string>();
+  const belongs = (row: PublicFixture) => !row.academy_group_id && validMatchDate(row.match_date) &&
+    matchesPublicClubTeam(row.team_id, teamId, teamCount);
+  for (const row of source) {
+    if (!row.id || row.organization_id !== owner) continue;
+    if (known.has(row.id)) {
+      conflicts.add(row.id);
+      directory.delete(row.id);
+      instants.delete(row.id);
+      continue;
+    }
+    known.add(row.id);
+    if (row.team_type === 'Academy') continue;
+    const [match] = publishedSectionFixtures([row], owner);
+    if (!match || !belongs(match)) continue;
+    directory.set(match.id, match);
+    instants.set(match.id, row.kickoff_at ?? null);
+  }
+  if (!complete) {
+    const clock = new Map(site.fixture_clock?.map(row => [row.id, row.kickoff_at]));
+    for (const row of publishedSectionFixtures(site.fixtures, owner)) {
+      if (!known.has(row.id) && belongs(row)) {
+        directory.set(row.id, row);
+        instants.set(row.id, clock.get(row.id) ?? null);
+      }
+    }
+  }
+  const timestamp = feed && snapshotInstant(feed) !== null ? feed : site;
+  return {
+    fixtureHistoryComplete: complete && !conflicts.size,
+    site: { ...site, generated_at: timestamp.generated_at, time_zone: timestamp.time_zone,
+      fixtures: [...directory.values()], fixture_clock: [...instants].map(([id,kickoff_at]) => ({ id, kickoff_at })) }
+  };
 }

@@ -9,11 +9,18 @@
   type Props = {
     sections: NativeSectionPlacement[];
     writable: boolean;
+    canReadMatches?: boolean;
     onToggle: (id: string, enabled: boolean) => void;
     onReorder: (from: number, to: number) => void;
   };
 
-  let { sections, writable, onToggle, onReorder }: Props = $props();
+  const sources: Record<string,string> = {
+    hero:'Αρχική και αγώνες', news:'Δημοσιευμένα άρθρα', 'match-center':'Διαχείριση αγώνων',
+    standings:'Βαθμολογία διοργάνωσης', 'team-content':'Στοιχεία ομάδας και αγώνων',
+    sponsors:'Χορηγοί', birthdays:'Γενέθλια με συγκατάθεση', 'player-of-the-month':'Ψηφοφορία',
+    'academy-spotlight':'Ακαδημία', reviews:'Δημοσιευμένες κριτικές', 'sideline-promo':'Καμπάνια καταστήματος'
+  };
+  let { sections, writable, canReadMatches=false, onToggle, onReorder }: Props = $props();
   let dragging = $state<number | null>(null);
   let dropTarget = $state<number | null>(null);
 
@@ -101,6 +108,11 @@
 
         <div class="native-section-copy">
           <strong>{section.label}</strong>
+          {#if canReadMatches && (section.id==='match-center'||section.id==='hero')}
+            <a href="/admin/matches?organization_id=lefteria_fc">{sources[section.id]} ↗</a>
+          {:else}
+            <small>{sources[section.id] ?? 'Διαχείριση ιστοσελίδας'}</small>
+          {/if}
           <span>{section.required ? 'Βασική ενότητα' : 'Προαιρετική ενότητα'}</span>
         </div>
 

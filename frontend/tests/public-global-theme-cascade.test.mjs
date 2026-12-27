@@ -47,7 +47,7 @@ test('public cookie consent inherits the selected organization theme, not siblin
   const shell=read('lib/public/PublicShell.svelte');
   const css=read('lib/public/public.css');
   const home=read('lib/public/club-home.css');
-  assert.match(shell,/<CookieConsent \/>\s*<\/div>\s*$/);
+  assert.match(shell,/<main id="public-main"[^>]*>\s*<CookieConsent \/>\s*\{@render children\(\)\}/);
   assert.doesNotMatch(shell,/<\/div>\s*<CookieConsent \/>/);
   assert.match(css,/\.cookie-consent-accept:hover\{background:var\(--lf-color-accent,#ff8c00\)/);
   assert.doesNotMatch(home,/--lf-feedback-error,#b67910/);

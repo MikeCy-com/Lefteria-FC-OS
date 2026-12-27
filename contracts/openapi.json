@@ -95,6 +95,98 @@
         },
         "type": "object"
       },
+      "AcademyRegistrationQuote": {
+        "properties": {
+          "initial_total_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "kit_fee_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "kit_total_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "monthly_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "players": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "printing_fee_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "printing_total_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "registration_fee_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "registration_total_eur": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "players",
+          "monthly_eur",
+          "registration_fee_eur",
+          "kit_fee_eur",
+          "printing_fee_eur",
+          "registration_total_eur",
+          "kit_total_eur",
+          "printing_total_eur",
+          "initial_total_eur"
+        ],
+        "type": "object"
+      },
       "AcademyRegistrationRequest": {
         "properties": {
           "additional_players": {
@@ -207,6 +299,12 @@
           },
           "preferred_print_name": {
             "type": "string"
+          },
+          "quote_version": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "signature_data": {
             "type": "string"
@@ -11471,8 +11569,37 @@
         ],
         "type": "object"
       },
+      "PublicNewsCategory": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "type": "object"
+      },
       "PublicNewsResult": {
         "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicNewsCategory"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PublicArticle"
@@ -15202,6 +15329,16 @@
             },
             "type": "array"
           },
+          "shop_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteShopWindow"
+              }
+            ]
+          },
           "version": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -15455,6 +15592,28 @@
         "required": [
           "expected_version",
           "page"
+        ],
+        "type": "object"
+      },
+      "WebsiteShopWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "artwork": {
+            "type": "string"
+          },
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_on",
+          "ends_on",
+          "artwork"
         ],
         "type": "object"
       }
@@ -46096,6 +46255,30 @@
       }
     },
     "/api/public/academy/registration": {
+      "get": {
+        "operationId": "GetPublicAcademyRegistrationQuotes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AcademyRegistrationQuote"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Academy registration"
+        ]
+      },
       "post": {
         "operationId": "SubmitPublicAcademyRegistration",
         "requestBody": {
@@ -46117,6 +46300,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "413": {
             "description": "Payload Too Large"
@@ -46258,6 +46444,13 @@
                 "integer",
                 "string"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "summaries",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

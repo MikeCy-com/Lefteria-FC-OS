@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { refreshFootball } from '../lib/public/refresh-football';
   import { page } from '$app/state';
   import PublicShell from '../lib/public/PublicShell.svelte';
   import PublicSectionLinks from '../lib/public/PublicSectionLinks.svelte';
@@ -20,15 +22,16 @@
   import WebsitePageBlocks from '../lib/public/WebsitePageBlocks.svelte';
   import { homepageHeroPage, homepageAcademySpotlightPage } from '../lib/public/homepage-editorial';
   import { nativeEditorialBlocks, nativeEditorialPageLayout } from '../lib/public/native-editorial-regions';
-  import { resolveNativeSectionLayout } from '../lib/public/website-pages';
+  import { resolveNativeSectionLayout, shopPlacement } from '../lib/public/website-pages';
   let { data }: { data: PublicHomeData } = $props();
   const websitePages = $derived((page.data as {websitePages?: WebsiteNavigationData} | undefined)?.websitePages);
   const academyEditorial = $derived(homepageHeroPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
   const teamEditorial = $derived(homepageHeroPage(websitePages?.lefteria_fc ?? [], 'lefteria_fc'));
   const academySpotlight = $derived(homepageAcademySpotlightPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
   const homePageRecord = $derived(websitePages?.lefteria_fc?.find(item=>item.slug==='canonical-home-sections'));
+  const promotion = $derived(shopPlacement(homePageRecord?.page.native_sections?.shop_window, data.site));
   const homeSections = $derived(resolveNativeSectionLayout('canonical-home-sections',homePageRecord?.page.native_sections)
-    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors']);
+    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['news','match-center','standings','destinations','editorial','birthdays','player-of-the-month','academy-spotlight','sideline-promo','reviews','sponsors']);
   const jumpTargets = {
     news: { href: '#club-news-heading', label: 'Νέα', icon: 'news' },
     'match-center': { href: '#home-match-centre-title', label: 'Αγωνιστική δράση', icon: 'calendar' },
@@ -41,6 +44,7 @@
   const standingsBesideMatches = $derived(centreIndex >= 0 && homeSections[centreIndex + 1] === 'standings');
   const homeEditorialBlocks = $derived(nativeEditorialBlocks(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
   const homeEditorialLayout = $derived(nativeEditorialPageLayout(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
+  onMount(refreshFootball);
 </script>
 <svelte:head>
   <title>ΛΕΥΤΕΡΙΑ FC | Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο</title>
@@ -75,13 +79,19 @@
             <WebsitePageBlocks blocks={homeEditorialBlocks} pageLayout={homeEditorialLayout} editorial/>
           </section>
         {:else if section==='sideline-promo'}
-          <div data-native-section="sideline-promo"><SidelineBanner /></div>
+          {#if promotion==='sideline'}
+            <div data-native-section="sideline-promo"><SidelineBanner /></div>
+          {:else if promotion==='catalog' && data.homeProductImage}
+            <a data-native-section="sideline-promo" class="home-catalog-promo" href="/shop?tab=merchandise">
+              <img src={data.homeProductImage} alt="" loading="lazy" />
+              <span>Δες το επίσημο κατάστημα ↗</span>
+            </a>
+          {/if}
         {:else if section==='news'}
           {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
           <div data-native-section="news">
-            {#key data.news}
-              <HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} />
-            {/key}
+            <HomeNews articles={data.news?.items ?? []} available={data.newsAvailable}
+              counts={data.news?.categories} total={Number(data.news?.total ?? 0)} />
           </div>
         {:else if section==='match-center'}
           <div data-native-section="match-center">
@@ -112,6 +122,9 @@
 </PublicShell>
 
 <style>
+  .home-catalog-promo {display:flex;align-items:center;justify-content:center;gap:4%;padding:20px;
+    background:var(--lf-color-surface);color:var(--lf-color-accent);font:700 clamp(20px,3vw,40px)/1.1 var(--club-display)}
+  .home-catalog-promo img {width:40%;object-fit:contain;max-height:300px}
   .club-home :global(:is(#club-news-heading, #home-match-centre-title, #home-standings-title)) {
     scroll-margin-top:calc(var(--public-header,64px) + 52px);
   }

@@ -10,6 +10,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The approved global theme still takes precedence on all landing panels. */
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main .club-hero-copy {
+  --club-hero-title-size: clamp(1.875rem, 1.25rem + 2.25vw, 4.75rem);
+  --public-title-size: var(--club-hero-title-size);
+}
+
 /* Route components use their own display treatments, including scoped font
    shorthands. Normalize size and leading without removing their emphasis. */
 .public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h1 {

@@ -146,6 +146,11 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     }
     else if (['/api/public/news/academy-only','/api/public/news/fixture-academy-global-article'].includes(url.pathname)) response.end(JSON.stringify(academyArticle));
     else if (['/api/public/news/record--legacy','/api/public/news/recorded-article'].includes(url.pathname)) response.end(JSON.stringify(separatorArticle));
+    else if (url.pathname === '/api/public/news' && url.searchParams.get('summaries')==='true') {
+      const limit=Number(url.searchParams.get('limit'));
+      response.end(JSON.stringify({items:homeFeed.slice(0,limit),total:homeFeed.length,offset:0,limit,
+        categories:[{name:'Ακαδημία',count:3},{name:'Νέα',count:1}]}));
+    }
     else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
     else { response.statusCode = 404; response.end('{}'); }
   });
@@ -202,7 +207,9 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.deepEqual(home.site.academy_groups, []);
     assert.equal(home.site.news[0].id, 'first');
     assert.equal(home.news.items[0].id, 'academy-only');
-    assert.ok(home.news.items.some(article => article.id === 'older-general'), 'A homepage category must include older published news beyond the first three cards.');
+    assert.equal(home.news.items.length,3);
+    assert.ok(home.news.items.every(article => article.content===''));
+    assert.ok(home.news.categories.some(row => row.name==='Νέα' && row.count===1), 'Include categories from beyond the first three cards.');
     assert.equal(home.navigationGroups[0].id, 'academy-group');
     assert.deepEqual(home.reviews, []);
     assert.deepEqual(home.birthdays,[{name:'Ανδρέας',day:8,month:12,today:true}]);

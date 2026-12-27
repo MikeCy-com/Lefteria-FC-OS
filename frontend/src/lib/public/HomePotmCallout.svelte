@@ -18,9 +18,9 @@
       <span><small>ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</small><strong>{candidate.name}</strong>{#if candidate.position}<small>{candidate.position}</small>{/if}</span>
     </a>
   {:else}
-    <p class="potm-state" role="status">{potm.status === 'unavailable' || !available ? 'Τα αποτελέσματα δεν είναι προσωρινά διαθέσιμα.' : 'Η ψηφοφορία ξεκινά στην επίσημη εφαρμογή.'}</p>
+    <p class="potm-state" role="status">{potm.status === 'unavailable' || !available ? 'Τα αποτελέσματα δεν είναι προσωρινά διαθέσιμα.' : 'Δες στην εφαρμογή πότε ανοίγει η ψηφοφορία.'}</p>
   {/if}
-  <a class="potm-link" href={candidate ? '/vote' : '/app?tab=potm'}>{candidate ? 'ΔΕΣ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΨΗΦΙΣΕ ΣΤΗΝ ΕΦΑΡΜΟΓΗ'} <Icon name="arrow" size={18}/></a>
+  <a class="potm-link" href={candidate ? '/vote' : '/app?tab=potm'}>{candidate ? 'ΔΕΣ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΔΕΣ ΤΗΝ ΕΦΑΡΜΟΓΗ'} <Icon name="arrow" size={18}/></a>
 </section>
 
 <style>

@@ -109,7 +109,7 @@
         <select disabled={disabled} value={resolvedLayout[key as keyof GlobalDesignLayout]}
           onchange={e=>updateLayout(key as keyof GlobalDesignLayout,Number(e.currentTarget.value))}>
           {#each GLOBAL_LAYOUT_CHOICES[key as keyof GlobalDesignLayout] as option (option)}
-            <option value={option}>{option}px</option>
+            <option value={option}>{key==='page_max_width'&&option===95?'Ευέλικτο · 95%':option+'px'}</option>
           {/each}
         </select>
       </label>

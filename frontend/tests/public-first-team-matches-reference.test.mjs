@@ -30,7 +30,7 @@ test('cup choice and first team calendar derive only published scoped fixture da
   assert.match(team,/cupOnly/);
   assert.match(team,/item\.status === 'Completed'/);
   assert.match(table,/fixturePublicLink\(fixture\)/);
-  assert.match(table,/fixtureStatus\(fixture\)/);
+  assert.match(table,/fixtureStatus\(fixture, now, kickoffById\.get\(fixture\.id\)\)/);
   assert.match(table,/fixture\.competition/);
   assert.match(table,/fixture\.match_date/);
   assert.match(table,/fixture\.venue/);

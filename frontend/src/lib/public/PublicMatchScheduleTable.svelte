@@ -8,8 +8,8 @@
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
 
-  let { fixtures=[],clubName='ΛΕΥΤΕΡΙΑ FC',clubLogo=null,view='schedule' }: {
-    fixtures:PublicFixture[]; clubName?:string; clubLogo?:string|null; view?: 'schedule' | 'results'
+  let { fixtures=[],now=null,kickoffById=new Map<string,string|null>(),clubName='ΛΕΥΤΕΡΙΑ FC',clubLogo=null,view='schedule' }: {
+    fixtures:PublicFixture[]; now?: number|null; kickoffById?: Map<string,string|null>; clubName?:string; clubLogo?:string|null; view?: 'schedule' | 'results'
   } = $props();
   let competition = $state('');
   let season = $state('');
@@ -127,14 +127,14 @@
             <th scope="row" role="rowheader" class="fixture-pair-col">
               <a href={fixturePublicLink(fixture)} aria-label={`Πληροφορίες αγώνα ${fixture.home_team} με ${fixture.away_team}`}>
                 <span class="fixture-club"><TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} {clubName} {clubLogo}/>{fixture.home_team}</span>
-                <span class="fixture-vs">{displayedFinalScore(fixture) ?? (fixture.status === 'Completed' ? '—' : 'VS')}</span>
+                <span class="fixture-vs">{(['Completed','Live','Half Time'].includes(fixture.status) ? displayedFinalScore(fixture) : null) ?? (fixture.status === 'Completed' ? '—' : 'VS')}</span>
                 <span class="fixture-club"><TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} {clubName} {clubLogo}/>{fixture.away_team}</span>
               </a>
             </th>
             <td class="fixture-venue-col" role="cell"><span class="fixture-compact-icon" aria-hidden="true"><Icon name="pin" size={14}/></span>{fixture.venue || '—'}</td>
             <td class="fixture-time-col" role="cell"><span class="fixture-compact-icon" aria-hidden="true"><Icon name="clock" size={14}/></span>{fixture.match_time || '—'}</td>
             <td class="fixture-status-col" role="cell">
-              <a class="fixture-status" href={fixturePublicLink(fixture)}>{fixtureStatus(fixture)}</a>
+              <a class="fixture-status" href={fixturePublicLink(fixture)}>{fixtureStatus(fixture, now, kickoffById.get(fixture.id))}</a>
               {#if fixturePublicLink(fixture)}
                 <a class="fixture-compact-detail" href={fixturePublicLink(fixture)}>Λεπτομέρειες <Icon name="arrow" size={16}/></a>
               {/if}

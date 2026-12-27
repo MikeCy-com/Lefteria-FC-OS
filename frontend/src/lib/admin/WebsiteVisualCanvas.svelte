@@ -86,7 +86,7 @@
     </div>
   {/if}
 <div class="visual-canvas"
-  style={`--cms-max-width:${resolvedPage.max_width}px;--cms-gap:${resolvedPage.gap}px;--cms-side:${resolvedPage.side_padding}px`}>
+  style={`--cms-max-width:${resolvedPage.max_width===95?'95%':resolvedPage.max_width+'px'};--cms-gap:${resolvedPage.gap}px;--cms-side:${resolvedPage.side_padding}px`}>
   {#each blocks as block,index (block)}
     <div class="visual-slot" data-width={blockLayout(block).width}
       role="group" aria-label={'Ενότητα '+(index+1)}

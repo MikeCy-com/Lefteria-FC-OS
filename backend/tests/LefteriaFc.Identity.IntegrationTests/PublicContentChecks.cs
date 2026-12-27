@@ -121,6 +121,12 @@ internal sealed partial class IdentityHttpChecks
             if (pagedResponse.StatusCode != HttpStatusCode.OK || pagedNews.RootElement.GetProperty("total").GetInt32() != 3 ||
                 pagedNews.RootElement.GetProperty("items").GetArrayLength() != 1 || pagedNews.RootElement.GetProperty("items")[0].GetProperty("id").GetString() != "first")
                 throw new InvalidOperationException("Global public pagination must operate after shared-article deduplication.");
+            using var cards = JsonDocument.Parse(await client.GetStringAsync("/api/public/news?limit=1&summaries=true"));
+            if (cards.RootElement.GetProperty("items").GetArrayLength() != 1 ||
+                cards.RootElement.GetProperty("items")[0].GetProperty("content").GetString() != "" ||
+                !cards.RootElement.GetProperty("categories").EnumerateArray().Any(row =>
+                    row.GetProperty("name").GetString() == "Ακαδημία" && row.GetProperty("count").GetInt32() == 1))
+                throw new InvalidOperationException("Homepage summaries lost a category or included a full article.");
             var categoryResponse = await client.GetAsync("/api/public/news?category=" + Uri.EscapeDataString("Ακαδημία"));
             using var categoryNews = JsonDocument.Parse(await categoryResponse.Content.ReadAsStringAsync());
             if (categoryResponse.StatusCode != HttpStatusCode.OK || categoryNews.RootElement.GetProperty("total").GetInt32() != 1 ||
