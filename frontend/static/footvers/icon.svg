@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="FootVers">
+  <path fill="#080808" d="M0 0h1024v1024H0z"/>
+  <g transform="translate(55 0) skewX(-8)">
+    <path fill="#f6bb38" d="M217 282h397l-49 105H333v82h97l16 105H333v168H217z"/>
+    <path fill="#fff" d="M447 419h113l21 151 141-288h123L617 742H497z"/>
+  </g>
+</svg>

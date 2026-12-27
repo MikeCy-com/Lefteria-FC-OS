@@ -1,0 +1,192 @@
+package cy.lefteria.footvers;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.List;
+import java.util.UUID;
+
+import javax.net.ssl.HttpsURLConnection;
+
+/** Feed only. All audience and publishing decisions remain in the club OS. */
+final class ClubApi {
+    static final String AUTH = "/api/mobile/footvers";
+    static final String SOCIAL = "/api/mobile/fan-community/social";
+    static final class SessionExpired extends IOException {}
+    static final class Denied extends IOException {}
+    static final class Card {
+        String id, headline, body, cover, authorId;
+        long likes;
+        boolean liked;
+        boolean member;
+    }
+    static final class Page {
+        final List<Card> items = new ArrayList<>();
+        boolean partial;
+        int next = -1;
+    }
+
+    private static byte[] read(String path, String method, JSONObject input, String token, boolean image) throws Exception {
+        if (BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
+        URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
+        if (!"https".equals(uri.getScheme()) || !(BuildConfig.ORIGIN.equals("https://" + uri.getRawAuthority()))
+                || uri.getRawFragment() != null || uri.getHost() == null ||
+                (token != null && !uri.getRawPath().startsWith("/api/mobile/"))) throw new IOException();
+        HttpsURLConnection http = (HttpsURLConnection) uri.toURL().openConnection();
+        try {
+            http.setInstanceFollowRedirects(false);
+            http.setRequestMethod(method);
+            http.setUseCaches(false);
+            http.setConnectTimeout(12_000);
+            http.setReadTimeout(15_000);
+            http.setRequestProperty("Accept", image ? "image/jpeg, image/png, image/webp" : "application/json");
+            if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
+            if (input != null) {
+                http.setRequestProperty("Content-Type", "application/json");
+                http.setDoOutput(true);
+                byte[] payload = input.toString().getBytes(StandardCharsets.UTF_8);
+                http.setFixedLengthStreamingMode(payload.length);
+                try (OutputStream output = http.getOutputStream()) { output.write(payload); }
+            }
+            int status = http.getResponseCode();
+            if (status == 401 && token != null) throw new SessionExpired();
+            if (status == 403) throw new Denied();
+            if (status != 200 || http.getContentType() == null) throw new IOException();
+            String mime = http.getContentType().split(";")[0].trim();
+            boolean supported = image ? mime.equals("image/jpeg") ||
+                    (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
+                    : mime.equals("application/json");
+            int max = image && token != null ? 1_048_576 : 5_242_880;
+            if (!supported || http.getContentLengthLong() > max) throw new IOException();
+            try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                for (int n; (n = stream.read(buffer)) != -1; ) {
+                    if (body.size() + n > max) throw new IOException();
+                    body.write(buffer, 0, n);
+                }
+                return body.toByteArray();
+            }
+        } finally { http.disconnect(); }
+    }
+
+    private static JSONObject json(String path, String method, JSONObject body, String token) throws Exception {
+        return new JSONObject(new String(read(path, method, body, token, false), StandardCharsets.UTF_8));
+    }
+    static JSONObject login(String operation, JSONObject body) throws Exception {
+        return json(AUTH + "/" + operation, "POST", body, null);
+    }
+    static String registration() throws Exception { return client().getString("club_id"); }
+    private static JSONObject client() throws Exception {
+        JSONObject info = json(AUTH + "/clients/android", "GET", null, null);
+        String club = info.getString("club_id");
+        if (!info.getString("client_id").equals("android") || !club.matches("[a-z][a-z0-9_]{1,63}")
+                || info.getString("club_name").trim().isEmpty()
+                || !info.getString("redirect_uri").equals(SessionVault.CALLBACK)
+                || !info.getString("issuer_origin").equals(BuildConfig.ISSUER)) throw new IOException();
+        if (info.getJSONArray("public_organizations").length() == 0) throw new IOException();
+        return info;
+    }
+    static void logout(String token) throws Exception {
+        if (!json("/api/mobile/auth/training-session/logout", "POST", null, token).getBoolean("revoked"))
+            throw new IOException();
+    }
+    static boolean block(Card card, String token) throws Exception {
+        return json("/api/mobile/fan-community/network/members/" + card.authorId + "/relationships",
+                "POST", new JSONObject().put("action", "block"), token).getBoolean("updated");
+    }
+    static JSONObject like(Card card, String token) throws Exception {
+        return json(SOCIAL + "/posts/" + card.id + "/like", "PUT",
+                new JSONObject().put("liked", !card.liked), token);
+    }
+
+    static Page news() throws Exception {
+        JSONArray organizations = client().getJSONArray("public_organizations");
+        Set<String> allowed = new HashSet<>();
+        for (int i = 0; i < organizations.length(); i++) {
+            if (organizations.isNull(i) || organizations.getString(i).isEmpty()) throw new IOException();
+            allowed.add(organizations.getString(i));
+        }
+        JSONObject feed = json("/app/fan-feed.json", "GET", null, null);
+        Page page = new Page();
+        JSONObject mix = feed.optJSONObject("mix");
+        page.partial = feed.getBoolean("partial") || mix == null;
+        if (mix == null) return page;
+        JSONArray items = feed.getJSONArray("items");
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            String owner = item.getString("owner"), kind = item.getString("kind");
+            if (!allowed.contains(owner)) continue;
+            String channel = switch (kind) {
+                case "story", "announcement" -> "stories";
+                case "photo" -> "photos";
+                case "event" -> "events";
+                default -> null;
+            };
+            JSONObject rules = mix.getJSONObject("scopes").optJSONObject(owner);
+            if (rules == null || channel == null || rules.getInt("club_share") <= 0 || rules.getInt(channel) <= 0) continue;
+            Card card = new Card();
+            card.id = owner + ":" + kind + ":" + item.getString("id");
+            card.headline = item.getString("title");
+            card.body = item.isNull("summary") ? "" : item.getString("summary");
+            card.cover = item.isNull("image") ? null : item.getString("image");
+            page.items.add(card);
+        }
+        return page;
+    }
+
+    static Page social(boolean following, int offset, String token) throws Exception {
+        String view = following ? "following" : "for-you";
+        JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset, "GET", null, token);
+        Page page = new Page();
+        int next = feed.optInt("next_offset", -1);
+        if (next > offset && next <= 10_000) page.next = next;
+        JSONArray items = feed.getJSONArray("items");
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            if (!"published".equals(item.getString("state")) || item.optBoolean("is_story", false)) throw new IOException();
+            Card card = new Card();
+            card.member = true;
+            card.id = UUID.fromString(item.getString("id")).toString();
+            JSONObject author = item.getJSONObject("author");
+            card.headline = author.getString("display_name");
+            if (!item.getBoolean("own") && !author.isNull("member_id"))
+                card.authorId = UUID.fromString(author.getString("member_id")).toString();
+            card.body = item.getString("body");
+            card.likes = item.getLong("likes_count");
+            card.liked = item.getBoolean("liked");
+            String base = SOCIAL + "/posts/" + card.id;
+            int slot = item.getJSONArray("images").optInt(0, -1);
+            JSONObject video = item.optJSONObject("video");
+            if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
+            else if (video != null && "ready".equals(video.getString("state"))) {
+                card.cover = base + "/video/" + UUID.fromString(video.getString("id")) + "/thumbnail";
+            }
+            page.items.add(card);
+        }
+        return page;
+    }
+
+    static Bitmap cover(String path, String token) throws Exception {
+        byte[] bytes = read(path, "GET", null, token, true);
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        int size = Math.max(options.outHeight, options.outWidth);
+        if (size <= 0 || size > 16_384) throw new IOException();
+        options.inSampleSize = 1;
+        while (size / options.inSampleSize > 1440) options.inSampleSize *= 2;
+        options.inJustDecodeBounds = false;
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+    }
+}

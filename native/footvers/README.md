@@ -1,0 +1,69 @@
+# FootVers for iPhone, iPad and Android
+
+FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ FC OS. The SwiftUI and Android projects render their own views and retain a separate fan login. The web browser only opens the OS player consent journey. The club app, administration, player identity and PostgreSQL stay in the OS.
+
+This draft targets both the Apple App Store and Google Play. No native build, signed package, device validation, store submission or public deployment has taken place. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
+
+## Scope of this increment
+
+| Surface | Server contract and behavior |
+| --- | --- |
+| Νέα | Public `/app/fan-feed.json` without credentials. Shows news, announcements, photos and events in the server order. The publisher must be in the client's OS-issued `public_organizations` list. A club and channel must have a positive weight in the OS policy. Missing policy leaves the feed unavailable. No paid inventory, store or tracking. |
+| Για εσένα and Ακολουθείς | The server's `/api/mobile/fan-community/social/feed` with `for-you` or `following`. Only published, non-story results are accepted. Refresh, paging, a first image or approved video thumbnail, server-confirmed likes and a confirmed block action are available. |
+| Existing fans | Use only the dedicated FootVers request and verify SMS routes. No club role picker or role switching. |
+| Players | The system browser opens the OS authorization page. The OS decides eligibility and requires approval. The club remains signed in. If the browser lacks a current player session it may request sign-in first. |
+| Logout | Revoke the independent tracked fan session through the OS before confirming sign-out. A failed request displays a retry message. The native clients do not log the player out of the OS. |
+
+The initial clients use the deployed issuer's club registration. The server supplies the club ID. There is no client-selected identity provider, organization or arbitrary callback. Onboarding another club requires its own approved issuer, member and content isolation, and matching client registration. No connection to a second club is enabled.
+
+## Host configuration and app links
+
+Use two distinct, lowercase DNS names with valid HTTPS certificates. The native settings take **hostnames only**. The OS uses complete origins with `https://` and no trailing slash. The app host must route the FootVers endpoint group, social and network reads and writes, tracked logout, and the public feed and public media to the correct OS deployment. Images from other origins are deliberately omitted. The issuer host must serve the existing player app and consent page. Do not copy tokens or set shared browser cookies.
+
+| Native configuration | Corresponding OS setting |
+| --- | --- |
+| `FOOTVERS_HOST` on iOS and `footversHost` on Android | `FootVers:AppOrigin` |
+| `FOOTVERS_ISSUER` on iOS and `footversIssuer` on Android | `FootVers:IssuerOrigin` |
+
+Both clients begin with reserved, unconfigured hosts and reject login until their registration matches. Use the same values for the OS web origin settings. For each installation, the registration request is `GET /api/mobile/footvers/clients/ios` or `GET /api/mobile/footvers/clients/android`.
+
+Prepare the following two files privately on the approved app host. Templates under `associations/` contain placeholders only. Serve JSON directly over HTTPS with no redirect or sign-in requirement.
+
+- Publish `apple-app-site-association.template` at `/.well-known/apple-app-site-association`. Replace `APP_ID_PREFIX` with the Apple App ID prefix for the signed identifier. Enable Associated Domains on the App ID and in the provisioning profile. The single accepted path is `/app/footvers/callback/ios`.
+- Publish `assetlinks.json.template` at `/.well-known/assetlinks.json`. Use the SHA-256 fingerprint of the **Play app signing certificate** for store installs. Use a separate hostname for internal signing certificates. The Android manifest claims only `/app/footvers/callback/android`.
+
+Each login uses a fresh state and a random verifier held on the device. Only the S256 challenge, client, club and state reach the consent page. The exact HTTPS callback carries the one-time code and state in its fragment. The pending login expires locally after five minutes and is consumed before exchange. The OS enforces the shorter authorization-code deadline. The iOS Keychain and Android Keystore protect the isolated secrets. No URL receives a bearer token. Rebuilds configured for other origins cannot reuse the original credentials.
+
+## Apple App Store packaging
+
+Use a macOS signing runner with Xcode, XcodeGen, the iOS SDK accepted by App Store Connect and a locally provisioned Apple signing identity. The deployment target is iOS 17. Run from `native/footvers/ios`.
+
+- `sh prepare.sh` copies the shared, opaque FootVers icon and the original club crest into the asset catalog and generates the Xcode project and shared scheme.
+- Set `FOOTVERS_HOST`, `FOOTVERS_ISSUER`, `FOOTVERS_APPLE_TEAM`, `FOOTVERS_BUILD` and optionally `FOOTVERS_VERSION` in the signing environment.
+- `sh archive.sh` regenerates the project and creates `build/FootVers.xcarchive`. Export locally with the command below or use Xcode Organizer after approval. Keep the archive and signing material outside source control.
+
+```sh
+xcodebuild -exportArchive -archivePath build/FootVers.xcarchive \
+  -exportPath build/export -exportOptionsPlist ExportOptions.plist
+```
+
+## Google Play packaging
+
+Use JDK 17, Gradle 8.13, Android SDK 36 and the pinned Android Gradle plugin. The minimum Android API is 28. Run from `native/footvers/android`. Configure the upload keystore outside the checkout. Supply `FOOTVERS_UPLOAD_KEYSTORE`, `FOOTVERS_STORE_PASSWORD`, `FOOTVERS_KEY_ALIAS` and `FOOTVERS_KEY_PASSWORD` through the private signing environment. Use the absolute keystore path. Set the approved hostnames, version and a new positive Play version code.
+
+```sh
+gradle --no-daemon --no-configuration-cache bundleRelease \
+  -PfootversHost="$FOOTVERS_HOST" -PfootversIssuer="$FOOTVERS_ISSUER" \
+  -PfootversVersionCode="$FOOTVERS_BUILD" -PfootversVersionName="$FOOTVERS_VERSION"
+```
+
+The signed Android App Bundle goes under `build/outputs/bundle/release/`. Release packaging requires configured hosts and signing inputs. There is no publishing plugin or automatic upload.
+
+## Outstanding work before distribution
+
+- Extend native parity to new fan registration, video playback, creation, stories, conversations, subscriptions and notifications. The app currently shows cover images only. Keep the OS media and youth safety gates.
+- Implement the end-to-end member/content reporting and moderation response journey, accessible contact and terms, and account deletion controls. Confirm the blocking workflow, age policy, privacy disclosures, age ratings, store data declarations and reviewer access before any public submission.
+- Verify each signed app on physical devices, including cold and warm links, expired and replayed returns, wrong issuer and role, shared family phones, disabled members, retained player sessions, foreground privacy, failed logout, accessibility and offline recovery. Use isolated data and fake services. No test cases were executed in this increment.
+- Validate archives, store artwork, names and identifiers, provisioning, app-link ownership and current store requirements before TestFlight or Play internal distribution. Store uploads and production activation are separate authorized actions.
+
+Platform references include [Apple associated domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains), [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks), [Apple app distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/), [Android signing](https://developer.android.com/studio/publish/app-signing), [Apple review guidelines](https://developer.apple.com/app-store/review/guidelines/) and [Google Play user-generated content](https://support.google.com/googleplay/android-developer/answer/9876937).

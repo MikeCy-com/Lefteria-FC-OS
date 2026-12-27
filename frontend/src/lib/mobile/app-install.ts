@@ -21,7 +21,7 @@ export function createInstallController() {
       listeners.add(listener); listener(state);
       return () => { listeners.delete(listener); };
     },
-    start(browser: Window) {
+    start(browser: Window, footVers = false) {
       const display = browser.matchMedia('(display-mode: standalone)');
       const nav = browser.navigator as Navigator & { standalone?: boolean };
       update({ installed: display.matches || nav.standalone === true,
@@ -40,7 +40,7 @@ export function createInstallController() {
       // This worker never caches private pages or API responses. Push keeps its
       // existing /mobile/ registration and requires its own explicit opt-in.
       if (browser.isSecureContext && 'serviceWorker' in nav) {
-        void nav.serviceWorker.register('/app-service-worker.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
+        void nav.serviceWorker.register(footVers ? '/footvers-worker.js' : '/app-service-worker.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
       }
       return () => {
         browser.removeEventListener('beforeinstallprompt', capture);

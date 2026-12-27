@@ -38,6 +38,10 @@ public static class IdentityServices
         services.AddScoped<IAuthThrottle, PostgresAuthThrottle>();
         services.AddScoped<IMobileAuthRepository, PostgresMobileAuthRepository>();
         services.AddScoped<MobileAuthService>();
+        services.AddSingleton(sp => new FootVersRegistry(configuration["FootVers:IssuerOrigin"],
+            configuration["FootVers:AppOrigin"], sp.GetRequiredService<IOptions<MobileAuthOptions>>().Value.TrainingSessionTrackingEnabled));
+        services.AddScoped<IFootVersStore, PostgresFootVersStore>();
+        services.AddScoped<FootVersService>();
         services.AddHttpClient<ISmsSender, TwilioSmsSender>(client =>
         {
             client.Timeout=TimeSpan.FromSeconds(10);
@@ -60,12 +64,19 @@ public static class IdentityServices
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 ValidateIssuer = true, ValidIssuer = settings.Issuer,
                 ValidateAudience = true, ValidAudience = settings.Audience,
+                ValidAudiences = [FootVersAccess.Audience(settings)], IgnoreTrailingSlashWhenValidatingAudience = false,
                 ValidateLifetime = true, RequireExpirationTime = true, ClockSkew = TimeSpan.Zero
             };
             options.Events = new JwtBearerEvents
             {
                 OnTokenValidated = async context =>
                 {
+                    if (context.Principal?.HasClaim("aud", FootVersAccess.Audience(settings)) == true ||
+                        context.Principal?.HasClaim("client", "footvers") == true)
+                    {
+                        await FootVersAccess.ValidateAsync(context, settings);
+                        return;
+                    }
                     var role=context.Principal?.FindFirst("role")?.Value;
                     if(role is not ("management" or "player" or "coach") ||
                         !context.Request.Path.StartsWithSegments("/api/mobile") ||

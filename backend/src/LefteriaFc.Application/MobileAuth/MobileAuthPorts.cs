@@ -3,7 +3,7 @@ using LefteriaFc.Domain.Organizations;
 
 namespace LefteriaFc.Application.MobileAuth;
 
-public enum MobileAuthThrottleScope { OtpRequest, OtpVerify, LegacyExchange, FamilyInvitation, FamilyInvitationTarget }
+public enum MobileAuthThrottleScope { OtpRequest, OtpVerify, LegacyExchange, FamilyInvitation, FamilyInvitationTarget, FootVersHandoff }
 
 public sealed record AuthThrottleDecision(bool IsAllowed, int? RetryAfterSeconds = null);
 
@@ -24,6 +24,8 @@ public interface IOtpProtector
 {
     string CreateSixDigitCode();
     byte[] ComputeDigest(Guid challengeId, PhoneNumber phone, string code);
+    byte[] ComputeFootVersDigest(Guid challengeId, PhoneNumber phone, string code) =>
+        throw new InvalidOperationException("FootVers OTP is not configured.");
 }
 
 public interface IMobileTokenIssuer

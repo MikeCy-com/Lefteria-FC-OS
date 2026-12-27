@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import WebsitePageBlocks from '../../../lib/public/WebsitePageBlocks.svelte';

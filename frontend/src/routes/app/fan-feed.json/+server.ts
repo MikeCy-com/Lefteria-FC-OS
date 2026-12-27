@@ -1,3 +1,5 @@
+import { FOOTVERS_STANDALONE } from '$app/env/private';
+import { registeredClient } from '../../../lib/server/footvers';
 import { json } from '@sveltejs/kit';
 import {readMixPage} from '../../../lib/mobile/fan-feed-mix';
 import { publicApi, requestNews } from '../../../lib/server/public-content';
@@ -22,8 +24,12 @@ async function publishedMix(){
 }
 
 // This endpoint exposes published club content only. Both upstream clients omit credentials.
-export async function GET() {
-  const [mix,...scopes] = await Promise.all([publishedMix(),readScope('lefteria_fc'),readScope('lefteria_fc_academy')]);
+export async function GET({url}:{url:URL}) {
+  const client = FOOTVERS_STANDALONE ? await registeredClient('web',url.origin,true) : null;
+  if (FOOTVERS_STANDALONE && !client)
+    return json({items:[],mix:null,partial:true},{status:503,headers:{'cache-control':'no-store'}});
+  const sources:PublicOrganization[] = client?.public_organizations ?? ['lefteria_fc','lefteria_fc_academy'];
+  const [mix,...scopes] = await Promise.all([publishedMix(),...sources.map(readScope)]);
   const unavailable = scopes.every(scope => scope.articles === null && scope.sections === null);
   const feed=projectFanPublications(scopes);
   return json({...feed,mix,partial:feed.partial||!mix}, {

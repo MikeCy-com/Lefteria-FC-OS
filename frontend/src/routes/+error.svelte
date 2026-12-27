@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
 
+  const footVers = $derived(page.data.isFootVers === true);
+  const brand = $derived(footVers ? 'FootVers' : 'ΛΕΥΤΕΡΙΑ FC');
   const missing = $derived(page.status === 404);
   const title = $derived(missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
   const protectedRoot = $derived(
@@ -10,14 +12,14 @@
 </script>
 
 <svelte:head>
-  <title>{title} | ΛΕΥΤΕΡΙΑ FC</title>
+  <title>{title} | {brand}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
 <main class="recovery">
   <a class="brand" href={protectedRoot ?? '/'} data-sveltekit-reload>
-    <img src="/club/logo512.png" alt="" width="44" height="44" />
-    <span>ΛΕΥΤΕΡΙΑ FC</span>
+    <img src={footVers ? '/footvers/icon-192.png' : '/club/logo512.png'} alt="" width="44" height="44" />
+    <span>{brand}</span>
   </a>
   <section aria-labelledby="recovery-title">
     <p class="status" aria-label={`Κωδικός κατάστασης ${page.status}`}>{page.status}</p>

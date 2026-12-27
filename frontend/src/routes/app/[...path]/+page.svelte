@@ -71,6 +71,7 @@
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import {threadHref} from '../../../lib/mobile/fan-stories.ts';
+  import {sharedPostHref} from '../../../lib/mobile/fan-social-text.ts';
   import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
@@ -82,7 +83,26 @@
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, rosterReturnHref, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
-  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean}}=$props();
+  import { footVersTab, playerEntry, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
+    footVersClient:FootVersClient|null}}=$props();
+  const footVers = $derived(data.isFootVers);
+  const playerFootVers = $derived(!footVers && data.footVersClient ? playerEntry(data.footVersClient) : undefined);
+  // Keep old OS content links working during cutover. A registered app receives
+  // only a fixed navigation target or a validated public share reference.
+  const fanApp = $derived(!footVers && data.footVersClient ? new URL('/app',data.footVersClient.redirect_uri).href : null);
+  const launch = $derived.by(()=>{
+    if (!fanApp) return null;
+    const params=page.url.searchParams, channel=params.get('channel'), view=params.get('view');
+    if (params.has('publication')) return null;
+    const shared=params.get('shared');
+    if (channel==='community' && fanSocialId(shared)) return new URL(sharedPostHref(shared),fanApp).href;
+    if ([...params.keys()].some(key=>!['tab','channel','view'].includes(key))) return null;
+    if (channel==='members') return new URL(socialHref('friends'),fanApp).href;
+    if (channel && channel!=='community') return null;
+    if (view==='friends' || view==='activity' || view==='discover') return new URL(socialHref(view),fanApp).href;
+    return view ? null : fanApp;
+  });
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
@@ -91,8 +111,13 @@
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
+  const requestedTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  $effect(()=>{
+    if (footVers && !footVersTab(requestedTab))
+      void goto(requestedTab==='notifications' ? (role ? socialHref('activity') : '/app/login?fv_view=activity') : '/app',{replace:true});
+  });
   const guestMemberChannel = $derived(guestTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('channel')) : null);
-  const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  const activeTab = $derived(footVers && !footVersTab(requestedTab) ? 'home' : requestedTab);
   const academyAgePathway=$derived(data.academyAgePathwayEnabled===true);
   const hubOwners=$derived(page.url.searchParams.getAll('organization_id'));
   const clubLegacyPathway=$derived(hubOwners.length===1&&hubOwners[0]==='lefteria_fc');
@@ -133,7 +158,11 @@
   }
   let directoryQuery = $state('');
   let directorySearch = $state<HTMLInputElement>();
-  const directory = $derived(role ? mobileSectionGroups(role) : []);
+  const directory = $derived.by(()=>{
+    const groups = role ? mobileSectionGroups(role) : [];
+    return footVers ? groups.map(group=>({...group,tabs:group.tabs.filter(footVersTab)}))
+      .filter(group=>group.tabs.length || group.communityMessages) : groups;
+  });
   const filteredDirectory = $derived(filterSectionGroups(directory, directoryQuery, role ?? undefined));
   const directoryCount = $derived(sectionDestinationCount(filteredDirectory));
   const directoryScope = $derived(JSON.stringify([user?.id, role, $controller.organization?.organization_id]));
@@ -197,7 +226,7 @@
   const cardReturn=publicCardReturn();
   const readingScope=$derived(backScope??($controller.status==='anonymous'?'guest':''));
   const matchReturn=$derived(role==='fan' || $controller.status==='anonymous'
-    ? cardReturn.matchList(page.url,readingScope) ?? matchArchiveReturn(page.url) : null);
+    ? cardReturn.matchList(new URL(page.url.href),readingScope) ?? matchArchiveReturn(new URL(page.url.href)) : null);
   $effect(()=>{
     void readingScope;
     return ()=>cardReturn.clear();
@@ -400,7 +429,14 @@
   let signingOut = $state(false);
   $effect(() => {
     if (browser && !signingOut && $controller.status === 'anonymous') {
+      if (footVers && !footVersTab(guestTab)) return;
       const params=page.url.searchParams,shared=params.get('shared');
+      const view=params.get('view');
+      if(footVers && guestTab==='home' && params.get('channel')==='community' &&
+         (view==='friends'||view==='discover'||view==='activity')){
+        void goto('/app/login?fv_view='+view,{replace:true});
+        return;
+      }
       if(guestTab==='home'&&params.get('channel')==='community'&&params.getAll('shared').length===1&&fanSocialId(shared)){
         void goto('/app/login?'+new URLSearchParams({return_tab:'home',return_share:shared}),{replace:true});
       }else if(!isGuestPublicTab(guestTab)||guestMemberChannel)void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
@@ -479,10 +515,10 @@
   }
 </script>
 
-<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role??($controller.status==='anonymous'?'fan':undefined))} | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role??($controller.status==='anonymous'?'fan':undefined))} | {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack || !!rosterBack || !!communityBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} {playerFootVers} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack || !!rosterBack || !!communityBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null} hasClubContact={!!publicClubBrand}
     notificationCount={notificationCount} busy={$controller.busy}
@@ -491,6 +527,8 @@
     onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(rosterBack ?? communityBack ?? announcementBack ?? fanPublicationBack ?? academyBack ?? shopBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
+      if (role==='player' && playerFootVers) return location.assign(playerFootVers);
+      if (role==='fan' && fanApp) return location.assign(new URL('/app?tab=home&channel=community&view=mine&write=1',fanApp).href);
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);
       return showPlayerPostInfo(true);
     } : undefined}
@@ -546,6 +584,15 @@
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
+      {:else if activeTab==='home' && role==='fan' && user.current_role_available && launch && !composing}
+        <section class="app-surface content-card footvers-launch">
+          <img width="84" height="84" src="/footvers/icon-192.png" alt=""/>
+          <h1>FootVers</h1>
+          <small>powered by ΛΕΥΤΕΡΙΑ FC</small>
+          <p>Δες τι ανεβάζουν οι φίλοι σου, μοιράσου τις δικές σου στιγμές και στείλε μηνύματα στο FootVers.</p>
+          <a class="primary" data-sveltekit-reload rel="noreferrer" href={launch}>Άνοιγμα FootVers</a>
+          <button type="button" onclick={()=>void openTab('more')}>Ενότητες συλλόγου</button>
+        </section>
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='reels' && !composing}
         {#key user.id+':'+page.url.search}
           <MobileFanReels {controller} selectedId={page.url.searchParams.get('reel')}/>
@@ -592,7 +639,7 @@
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
               {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
-          {:else if role==='player'||(role==='fan'&&desktopNavigation.current)}
+          {:else if role==='player'||(!footVers&&role==='fan'&&desktopNavigation.current)}
             <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
           {/if}
           {#if role==='player'}
@@ -601,7 +648,9 @@
         {/key}
       {:else if activeTab === 'profile' && !composing}
         {#key user.id+':'+role}
-        {#if role==='fan'&&user.current_role_available}
+        {#if role==='fan' && user.current_role_available && fanApp}
+          <a class="primary footvers-profile" href={new URL('/app?tab=profile',fanApp).href} rel="noreferrer" data-sveltekit-reload>Το προφίλ μου στο FootVers</a>
+        {:else if role==='fan'&&user.current_role_available}
           <MobileFanCommunityProfile {controller} onPhoto={()=>accountProfile?.openAvatar()} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
         {/if}
         {#snippet profileAwards()}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/snippet}
@@ -615,12 +664,12 @@
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
           onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
           onOpenFamily={role === 'parent' ? ()=>navigateFromApp('/app?tab=family') : undefined}
-          onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
+          onSwitchRole={footVers ? undefined : (nextRole) => changeRole(nextRole, 'profile')} />
         {#if role === 'player' && user.current_role_available}
           <MobileAthleticGoals {controller} identityId={user.id}/>
         {/if}
         {/key}
-        {#if role === 'fan'}
+        {#if role === 'fan' && !footVers}
         {#key `${user.id}:${user.phone}`}
           <MobileRecipientInvitations
             inbox={$controller.recipientInvitations}
@@ -970,7 +1019,7 @@
                   {/each}
                   {#if role==='fan' && group.communityMessages}
                     <button class="secondary directory-entry" type="button" aria-label="Μηνύματα · επαφές κοινότητας" disabled={$controller.busy}
-                      onclick={()=>void navigateFromApp('/app?tab=home&channel=members&view=following')} data-testid="directory-community-messages">
+                      onclick={()=>void navigateFromApp(footVers?socialHref('friends'):'/app?tab=home&channel=members&view=following')} data-testid="directory-community-messages">
                       <span class="directory-icon"><MobileIcon name="messages" size={22}/></span>
                       <span class="directory-entry-copy"><strong>Μηνύματα</strong><small>Οι επαφές σου στην κοινότητα</small></span><MobileIcon name="arrow" size={17}/>
                     </button>
@@ -1009,6 +1058,7 @@
             </div>
           </section>
         {/if}
+        {#if !footVers}
         {#key user.id+':'+role}
           <div class="app-guide">
             <GuidedSetup
@@ -1018,10 +1068,11 @@
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
+        {/if}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
           <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
-          <AppInstallButton />
+          <AppInstallButton {footVers} />
         </section>
         {#key user.id+':'+role}
           {#if role==='management'}
@@ -1056,7 +1107,7 @@
           {/if}
         </section>
       {/if}
-      {#if activeTab === 'home' && !composing}
+      {#if !footVers && activeTab === 'home' && !composing}
         {#key user.id+':'+role}
           <div class="app-guide">
             <GuidedSetup
@@ -1090,6 +1141,13 @@
   .management-territory small {color:var(--lf-muted);}
 
   .content-card { margin-bottom:16px; }
+  .footvers-launch{display:grid;justify-items:center;gap:.625rem;max-width:32rem;margin:clamp(1rem,6vh,5rem) auto;text-align:center;padding:clamp(1rem,4vw,2.5rem)}
+  .footvers-launch h1{margin:0;line-height:1}
+  .footvers-launch p{margin:.5rem 0;max-width:34ch;line-height:1.55}
+  .footvers-launch small{color:var(--lf-muted)}
+  .footvers-launch a.primary,a.footvers-profile{display:inline-flex;justify-content:center;align-items:center;padding:.625rem 1rem;min-height:44px;font-weight:700;text-decoration:none;border-radius:var(--lf-radius);margin:0}
+  a.footvers-profile{margin-bottom:1rem}
+  .footvers-launch a,.footvers-launch button{width:100%;box-sizing:border-box}
   .content-card h1 { font-size:clamp(28px,4vw,40px); }
   .content-card h2 { font-size:clamp(22px,3vw,30px); }
   .development { min-height:170px; }

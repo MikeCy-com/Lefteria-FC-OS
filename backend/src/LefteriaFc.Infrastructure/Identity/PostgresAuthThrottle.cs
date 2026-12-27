@@ -20,6 +20,7 @@ public sealed class PostgresAuthThrottle(LefteriaDbContext database, IOptions<Mo
             MobileAuthThrottleScope.OtpRequest => 5,
             MobileAuthThrottleScope.OtpVerify => 10,
             MobileAuthThrottleScope.LegacyExchange => 10,
+            MobileAuthThrottleScope.FootVersHandoff => 10,
             MobileAuthThrottleScope.FamilyInvitation => 10,
             MobileAuthThrottleScope.FamilyInvitationTarget => 4,
             _ => throw new ArgumentOutOfRangeException(nameof(scope))

@@ -170,7 +170,7 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
   return '/app?'+query.toString();
 }
 
-function singleParam(query:URLSearchParams,key:string){
+function singleParam(query:Pick<URLSearchParams,'getAll'>,key:string){
   const values=query.getAll(key);
   return values.length===1?values[0]:null;
 }
@@ -216,7 +216,7 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
 }
 // Return links keep only the public directory scope. A member identity and a
 // roster search string never belong in the profile URL.
-export function rosterReturnHref(query:URLSearchParams):string|null {
+export function rosterReturnHref(query:Pick<URLSearchParams,'getAll'|'has'>):string|null {
   if(!query.has('player'))return null;
   const scope:Record<string,string>={};
   if(singleParam(query,'organization_id')==='lefteria_fc_academy'){

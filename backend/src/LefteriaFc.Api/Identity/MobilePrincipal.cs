@@ -24,7 +24,7 @@ public static class MobilePrincipal
             (!long.TryParse(generations[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out generation) || generation < 0)))
             throw Invalid();
         try { return new MobileSession(sessionId, id, phone.Digits, role, DateTimeOffset.FromUnixTimeSeconds(expires))
-            { TrainingGeneration = generation }; }
+            { TrainingGeneration = generation, IsFootVers = principal.FindFirstValue("client") == "footvers" }; }
         catch (ArgumentOutOfRangeException) { throw Invalid(); }
     }
 

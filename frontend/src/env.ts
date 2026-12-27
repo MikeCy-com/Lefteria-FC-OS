@@ -1,6 +1,21 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 export const variables = defineEnvVars({
+  FOOTVERS_STANDALONE: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value === 'true',
+    description: 'Dedicated fan web instance only. Never enable on the club instance.'
+  },
+  FOOTVERS_APP_ORIGIN: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value || '',
+    description: 'Pinned HTTPS origin of FootVers. Empty disables the handoff.'
+  },
+  FOOTVERS_ISSUER_ORIGIN: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value || '',
+    description: 'Pinned HTTPS origin of the player application.'
+  },
   INTERNAL_API_ORIGIN: {
     public: false,
     static: false,

@@ -6,12 +6,19 @@
   import MobileWelcome from '../../lib/mobile/components/MobileWelcome.svelte';
   import { createMobileAuthController, MOBILE_AUTH_CONTEXT } from '../../lib/mobile/controller.ts';
   import { browserMobileSessionStorage } from '../../lib/mobile/session.ts';
+  import { FOOTVERS_CONTEXT, type FootVersClient } from '../../lib/mobile/footvers/client';
+  import { untrack } from 'svelte';
   import type { Snippet } from 'svelte';
 
-  let { children }: { children: Snippet } = $props();
+  let { children, data }: { children: Snippet; data:{ isFootVers:boolean; footVersClient:FootVersClient|null } } = $props();
+  // One deployment has exactly one identity boundary for its whole lifetime.
+  const standalone = untrack(() => data.isFootVers);
+  const client = untrack(() => data.footVersClient);
+  setContext(FOOTVERS_CONTEXT, standalone ? client : null);
   const controller = createMobileAuthController({
     baseUrl: browser ? window.location.origin : '',
-    storage: browserMobileSessionStorage()
+    footVers: standalone,
+    storage: browserMobileSessionStorage(standalone ? 'footvers.' + client?.club_id + '.' : '')
   });
   setContext(MOBILE_AUTH_CONTEXT, controller);
   let launching = $state(true);
@@ -19,7 +26,7 @@
   let pendingCrestMissing = $state(false);
   let firstEntry = $state(true);
   const isHome = $derived((page.url.pathname === '/app' || page.url.pathname === '/app/') && !page.url.search);
-  const welcome = $derived(firstEntry && isHome && !offline);
+  const welcome = $derived(!standalone && firstEntry && isHome && !offline);
   function dismissWelcome() { firstEntry = false; }
   beforeNavigate(dismissWelcome);
   const showLaunch = $derived(launching || $controller.status === 'initializing');
@@ -61,7 +68,7 @@
 </script>
 
 <svelte:head>
-  {#if showLaunch}<title>Λευτεριά FC</title><meta name="robots" content="noindex" />{/if}
+  {#if showLaunch}<title>{standalone?'FootVers':'Λευτεριά FC'}</title><meta name="robots" content="noindex" />{/if}
 </svelte:head>
 
 {#if welcome}
@@ -77,7 +84,10 @@
       </div>
     {:else}
       <div role="status" aria-label="Η εφαρμογή ανοίγει">
-        {#if pendingCrestMissing}
+        {#if standalone}
+          <img src="/footvers/icon-192.png" alt="" width="128" height="128" />
+          <strong>FootVers</strong><small>powered by ΛΕΥΤΕΡΙΑ FC</small>
+        {:else if pendingCrestMissing}
           <p>Η εφαρμογή ανοίγει…</p>
         {:else}
           <!-- Same official artwork, also available if the opening image failed. -->
@@ -107,6 +117,8 @@
     background:#f5c648; color:#111; font:600 .9rem/1.45 system-ui,sans-serif;
   }
   .app-launch img { display:block; width:clamp(112px, 30vw, 160px); height:auto; }
+  .app-launch strong{display:block;color:var(--club-accent);font:800 2.25rem/1 var(--club-font-display)}
+  .app-launch small{display:block;margin-block-start:.5rem;font:500 .875rem var(--club-font-body)}
   .app-launch h1 { margin:0 0 8px; font-size:clamp(1.45rem, 5vw, 2rem); }
   .app-launch p { margin:0; max-width:32ch; color:#d5d5d5; line-height:1.55; }
 </style>

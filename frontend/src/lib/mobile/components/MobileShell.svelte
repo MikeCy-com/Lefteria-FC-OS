@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { getContext, tick } from 'svelte';
+  import { FOOTVERS_CONTEXT, type FootVersClient } from '../footvers/client';
+  import FootVersShell from '../footvers/FootVersShell.svelte';
+  const client = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import type { Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
@@ -30,12 +33,13 @@
     onRoleChange: (role: MobileRole) => UiAction;
     onNotifications: () => UiAction;
     onProfile: () => UiAction;
+    playerFootVers?: string;
     onCreatePost?: () => UiAction;
     onBack?: () => UiAction;
   }
 
   let { role, guest = false, activeTab, primaryDetail = false, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
-    busy = false, hasClubContact = false, children, workspace, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
+    playerFootVers, busy = false, hasClubContact = false, children, workspace, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
   let roleDialog = $state<HTMLDialogElement>();
   let menuDialog = $state<HTMLDialogElement>();
@@ -300,6 +304,15 @@
   {/each}
 {/snippet}
 
+<!-- Only the content snippet is shared. FootVers does not mount the OS role switcher or navigation. -->
+{#if client}
+  {#if role==='fan'}
+    {#snippet noPlayerActions()}{/snippet}
+    <FootVersShell {client} {guest} {activeTab} {busy} {onBack} {onCreatePost}>
+      {#if workspace}{@render workspace(noPlayerActions)}{:else}{@render children?.()}{/if}
+    </FootVersShell>
+  {/if}
+{:else}
 <div class="lf-mobile-theme mobile-shell" data-mobile-role={guest ? undefined : role} data-mobile-tab={activeTab} data-testid={guest ? "mobile-guest-app" : "mobile-app"} aria-busy={busy}>
   <a class="skip-link" href={`#${id}-content`}>Μετάβαση στο περιεχόμενο</a>
   <header class="mobile-header">
@@ -434,7 +447,11 @@
 
   <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">
     {#snippet playerPost()}
-      {#if playerCommunityAction}
+      {#if playerCommunityAction && playerFootVers}
+        <a href={playerFootVers} class="player-post" aria-label="Άνοιγμα FootVers" rel="noreferrer" data-sveltekit-reload>
+          <img src="/footvers/icon-192.png" width="27" height="27" alt=""/> <span>Άνοιγμα FootVers</span>
+        </a>
+      {:else if playerCommunityAction}
         <button type="button" id="player-post-info" class="player-post" disabled={busy} onclick={() => void onCreatePost?.()}
           aria-label="Πληροφορίες για τις αναρτήσεις παικτών" title="Αναρτήσεις παικτών · Υπό ανάπτυξη" data-testid="mobile-create-post">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -452,6 +469,7 @@
     {/if}
   </main>
 </div>
+{/if}
 
 <style>
   .mobile-shell { --app-bar:72px; --app-bottom-bar:60px; min-height:100dvh; }

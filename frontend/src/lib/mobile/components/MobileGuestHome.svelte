@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+  import { FOOTVERS_CONTEXT, type FootVersClient, footVersTab } from '../footvers/client';
+  const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import MobileShell from './MobileShell.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type { PublicMatchReturn } from '../public-card-return';
@@ -70,7 +73,7 @@
           <a class="sign-in" href="/app/login" data-testid="guest-sign-in"><MobileIcon name="user" size={18}/>Σύνδεση</a>
         </div>
         <ul class="guest-links">
-          {#each GUEST_PUBLIC_LINKS.filter(link => !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
+          {#each GUEST_PUBLIC_LINKS.filter(link => footVers || !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
             <li><a href={link.href} data-testid={'guest-public-'+link.tab}>
               <MobileIcon name={icons[link.tab]??'grid'} size={18}/><span>{link.label}</span><MobileIcon name="arrow" size={16}/>
             </a></li>
@@ -82,7 +85,7 @@
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
           <h2 id="guest-member-heading">Με σύνδεση</h2>
           <ul class="guest-links">
-            {#each restrictedTabs as tab (tab)}
+            {#each restrictedTabs.filter(tab=>!footVers||footVersTab(tab)) as tab (tab)}
               <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>
                 <MobileIcon name={icons[tab]??'shield'} size={18}/>
                 <span>{tab==='potm'?'Παίκτης του μήνα · ψηφοφορία':tab==='hub'?'Εκπαίδευση · HUB':TAB_NAMES[tab]}</span>
@@ -93,8 +96,8 @@
         </section>
 
         <section class="app-surface guest-install" aria-labelledby="guest-install-heading">
-          <h2 id="guest-install-heading">Επίσημη εφαρμογή</h2>
-          <AppInstallButton />
+          <h2 id="guest-install-heading">{footVers?'FootVers':'Επίσημη εφαρμογή'}</h2>
+          <AppInstallButton footVers={!!footVers} />
         </section>
       </div>
     {:else if destination}

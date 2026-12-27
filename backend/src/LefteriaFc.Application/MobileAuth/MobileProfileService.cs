@@ -29,7 +29,7 @@ public sealed partial class MobileAuthService
         await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.profile.update", "success", now,
             current.Id, session.DeviceSessionId, ReasonCode: "own_profile"), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ToUserDto(updated, WireRoles(Available(profiles)), true);
+        return ToUserDto(updated, SessionRoles(session, Available(profiles)), true);
     }
 
     private static MobileProfileUpdate ValidateProfileUpdate(MobileProfileUpdateCommand command,

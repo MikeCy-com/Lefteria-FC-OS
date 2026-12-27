@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ConsentFrame from '../../../lib/mobile/footvers/ConsentFrame.svelte';
+  import { FOOTVERS_CONTEXT, type FootVersClient } from '../../../lib/mobile/footvers/client';
+  import { beginHandoff, footVersDestination, returnToConsent } from '../../../lib/mobile/footvers/handoff';
   import { getContext, onMount } from 'svelte';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
@@ -13,6 +16,19 @@
 
   let { data }: { data: { matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
+  const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
+  let starting = $state(false), startFailed = $state(false);
+  async function connectPlayer(){
+    if (!footVers || starting || $controller.busy || $controller.status!=='anonymous') return;
+    starting=true; startFailed=false;
+    try { await beginHandoff(footVers,new URLSearchParams(page.url.search)); }
+    catch { starting=false; startFailed=true; }
+  }
+  const existingFan = $derived(footVers && page.url.searchParams.get('via')==='player' &&
+    $controller.status==='authenticated' && $controller.user);
+  async function replaceFan(){
+    if (existingFan && await controller.logout()) await connectPlayer();
+  }
   let phone = $state('');
   let rememberDays = $state<RememberDays>(null);
   const confirmedPhone = $derived($controller.phone);
@@ -23,7 +39,14 @@
   const returnChannel = $derived(returnTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('return_channel')) : null);
   $effect(() => {
     if (browser && $controller.status === 'authenticated' && $controller.user){
-      const params=page.url.searchParams,reference=params.get('return_share');
+      if (existingFan) return;
+      const params=new URLSearchParams(page.url.search),reference=params.get('return_share');
+      const consent = !footVers && returnToConsent(params);
+      if (consent) { void goto(consent,{replace:true}); return; }
+      if (footVers && params.has('fv_view')) {
+        void goto(footVersDestination(params),{replace:true});
+        return;
+      }
       const shared=params.size===2&&returnTab==='home'&&fanSocialId(reference)&&
         $controller.user.role==='fan'&&$controller.user.current_role_available?sharedPostHref(reference):null;
       void goto(shared??mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, returnChannel, data.matchReturn), { replace: true, refreshAll: !!data.matchReturn });
@@ -31,6 +54,7 @@
   });
   $effect(() => { if (confirmedPhone) phone = confirmedPhone; });
   onMount(() => {
+    if (footVers && page.url.searchParams.get('via')==='player') void connectPlayer();
     // This public link may choose the first form only. Verification and role
     // selection always remain with the existing authentication controller.
     if ($controller.status === 'anonymous' && $controller.step === 'phone' &&
@@ -55,23 +79,41 @@
   });
 </script>
 
-<svelte:head><title>{$controller.step === 'fan_register' ? 'Εγγραφή φιλάθλου' : 'Σύνδεση'} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:window onpageshow={(event)=>{ if (event.persisted) starting=false; }}/>
+<svelte:head><title>{$controller.step === 'fan_register' ? 'Εγγραφή φιλάθλου' : 'Σύνδεση'} | {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}</title><meta name="robots" content="noindex" /></svelte:head>
 
-{#if $controller.status === 'anonymous'}
-  <MobileLogin step={$controller.step} bind:phone bind:rememberDays identities={$controller.identities}
-    detectedRole={$controller.detectedRole} busy={$controller.busy} error={$controller.error} {resendSeconds} {returnTab} {returnChannel} returnMatch={data.matchReturn} matchUnavailable={data.matchUnavailable}
+{#if existingFan}
+  <ConsentFrame>
+    <h1>Υπάρχει ενεργή σύνδεση στο FootVers</h1>
+    <p>Συνέχισε μόνο αν αυτό είναι το δικό σου προφίλ.</p>
+    {#if $controller.error}<p role="alert">{$controller.error}</p>{/if}
+    <button class="continue" disabled={$controller.busy} onclick={()=>void goto('/app',{replace:true})}>Συνέχεια ως {existingFan.name}</button>
+    <button disabled={$controller.busy} onclick={()=>void replaceFan()}>Αποσύνδεση και σύνδεση παίκτη</button>
+  </ConsentFrame>
+{:else if $controller.status === 'anonymous'}
+  <MobileLogin footVers={!!footVers} step={$controller.step} bind:phone bind:rememberDays identities={$controller.identities}
+    detectedRole={$controller.detectedRole} busy={$controller.busy || starting} error={$controller.error} {resendSeconds} {returnTab} {returnChannel} returnMatch={data.matchReturn} matchUnavailable={data.matchUnavailable}
     onRequestOtp={async (value) => { await controller.requestOtp(value); }}
     onVerifyOtp={async (code, selection) => { await controller.verifyOtp(code, selection); }}
     onChooseRole={async (role, selection) => { await controller.chooseRole(role, selection); }}
     onRegisterFan={async (registration) => { await controller.registerFan(registration); }}
     onStepChange={(step) => controller.changeStep(step)}>
-    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton compact /></div>{/snippet}
+    {#snippet playerSignIn()}
+      {#if footVers}
+        <button type="button" class="player-login" disabled={starting||$controller.busy} onclick={()=>void connectPlayer()}>
+          <img src="/os/crest-192.png?v=0204ff8f" width="32" height="32" alt=""/>
+          {starting?'Άνοιγμα σύνδεσης…':'Συνέχεια με '+footVers.club_name}
+        </button>
+        {#if startFailed}<p role="alert">Δεν ήταν δυνατή η σύνδεση παίκτη. Επίτρεψε την αποθήκευση σε αυτή την καρτέλα ή συνδέσου με SMS.</p>{/if}
+      {/if}
+    {/snippet}
+    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton footVers={!!footVers} compact /></div>{/snippet}
   </MobileLogin>
 {:else}
   <main class="lf-mobile-theme login-status">
     {#if $controller.status === 'unavailable'}
       <section class="recovery app-surface" aria-labelledby="access-unavailable">
-        <img src="/mobile/club-logo.png" alt="Λευτεριά FC" width="84" height="84"/>
+        <img src={footVers?'/footvers/icon-192.png':'/mobile/club-logo.png'} alt={footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'} width="84" height="84"/>
         <h1 id="access-unavailable">Έλεγχος σύνδεσης</h1>
         <p role="alert">{$controller.error}</p>
         <button type="button" class="retry" disabled={$controller.busy} onclick={() => void controller.bootstrap()}>Δοκιμή ξανά</button>
@@ -82,6 +124,8 @@
 {/if}
 
 <style>
+  .player-login{display:flex;justify-content:center;align-items:center;gap:.75rem;margin-block:1rem;
+    color:var(--lf-text);background:var(--lf-bg);border-color:var(--lf-brand-edge);font-weight:600}
   .login-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; }
   .login-status .recovery{display:grid;gap:12px;justify-items:center;width:min(100%,400px);text-align:center;border-top:3px solid var(--lf-accent)}
   .recovery h1{font:700 26px/1.2 var(--lf-heading)}

@@ -23,6 +23,8 @@
     returnMatch?: GuestMatchReturn | null;
     matchUnavailable?: boolean;
     install?: Snippet;
+    playerSignIn?: Snippet;
+    footVers?: boolean;
     onRequestOtp: (phone: string) => UiAction;
     onVerifyOtp: (code: string, rememberDays: RememberDays) => UiAction;
     onChooseRole: (role: MobileRole, rememberDays: RememberDays) => UiAction;
@@ -31,7 +33,7 @@
   }
 
   let {
-    step = 'phone', phone = $bindable(''), rememberDays = $bindable<RememberDays>(null),
+    footVers=false, playerSignIn, step = 'phone', phone = $bindable(''), rememberDays = $bindable<RememberDays>(null),
     identities = [], detectedRole = null, busy = false, error = null, resendSeconds = 0, returnTab = null, returnChannel = null, returnMatch = null, matchUnavailable = false, install,
     onRequestOtp, onVerifyOtp, onChooseRole, onRegisterFan, onStepChange
   }: Props = $props();
@@ -112,9 +114,14 @@
 
 <section class="lf-mobile-theme login-page" aria-busy={isBusy} data-testid="mobile-login">
   <header class="login-topbar">
-    <a class="brand" href="/app" aria-label="Λευτεριά FC · Αρχική εφαρμογής">
+    <a class="brand" href="/app" aria-label={footVers?'FootVers · Feed':'Λευτεριά FC · Αρχική εφαρμογής'}>
+      {#if footVers}
+        <img src="/footvers/icon-192.png" alt="" width="44" height="44"/>
+        <strong>FootVers</strong>
+      {:else}
       <img src="/mobile/club-logo.png" alt="" width="34" height="40" />
       <span>ΛΕΥΤΕΡΙΑ FC</span>
+      {/if}
     </a>
     <a class="guest-login-link" href={returnMatch ? publicAppHref('matches', { match: returnMatch.slug }) : '/app'} data-testid="continue-as-guest"><MobileIcon name="back" size={18} /> Συνέχεια ως επισκέπτης</a>
   </header>
@@ -122,13 +129,16 @@
   <main class="login-content">
     <aside class="login-welcome" aria-hidden="true"><SignInPitch /></aside>
     <div class="login-form-panel">
-      <h1 bind:this={heading} tabindex="-1">{titles[step]}</h1>
+      <h1 bind:this={heading} tabindex="-1">{footVers && step==='phone'?'Σύνδεση στο FootVers':titles[step]}</h1>
+      {#if footVers && step==='phone'}
+        {@render playerSignIn?.()}
+      {/if}
       {#if matchUnavailable}<p class="return-intent" role="status">Η συμμετοχή σε αυτόν τον αγώνα δεν είναι διαθέσιμη. Μετά τη σύνδεση θα ανοίξει η αρχική του ρόλου σου.</p>{/if}
       {#if returnLabel && step !== 'choose_role'}
         <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{returnLabel}</strong>.</p>
       {/if}
       {#if step === 'phone'}
-        <p class="intro">Θα λάβεις έναν εξαψήφιο κωδικό με SMS.</p>
+        <p class="intro">{footVers?'Ή συνδέσου ως φίλαθλος με SMS.':'Θα λάβεις έναν εξαψήφιο κωδικό με SMS.'}</p>
       {/if}
 
       {#if error}<p class="error" role="alert" id={`${id}-error`} data-testid="login-error">{error}</p>{/if}
@@ -143,7 +153,7 @@
               <input bind:this={phoneInput} id={`${id}-phone`} type="tel" autocomplete="tel" bind:value={phone}
                 placeholder="+357 99 123456" required maxlength="40" aria-describedby={`${id}-phone-help`} data-testid="phone-input" />
             </div>
-            <p class="hint" id={`${id}-phone-help`}>Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο.</p>
+            <p class="hint" id={`${id}-phone-help`}>{footVers?'Γράψε τον αριθμό του προσωπικού σου κινητού.':'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο.'}</p>
             {@render rememberChoice()}
             <button class="primary" type="submit" data-testid="request-otp-btn">
               {isBusy ? 'Αποστολή…' : 'Αποστολή κωδικού'}<MobileIcon name="arrow" size={18} />
@@ -220,7 +230,7 @@
           {@const help = step==='phone'?'Χρειάζεσαι βοήθεια;':'Δεν έλαβες κωδικό;'}
           <div class="access-help"><strong>{help}</strong>
             <ContextHint label={help} context={step}>
-              <span>{step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</span>
+              <span>{footVers && step==='phone'?'Δεν χρειάζεται να είσαι μέλος του συλλόγου. Αν έχεις λογαριασμό παίκτη, χρησιμοποίησε τη σύνδεση του συλλόγου.':step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</span>
               <a href={publicAppHref('contact')}>Επικοινωνία με τον σύλλογο <MobileIcon name="arrow" size={16}/></a>
             </ContextHint>
           </div>

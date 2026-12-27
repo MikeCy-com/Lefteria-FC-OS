@@ -1,0 +1,8 @@
+{
+  "applinks": {
+    "details": [{
+      "appIDs": ["APP_ID_PREFIX.cy.lefteria.footvers"],
+      "components": [{ "/": "/app/footvers/callback/ios" }]
+    }]
+  }
+}
