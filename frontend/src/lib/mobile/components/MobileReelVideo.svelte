@@ -22,7 +22,7 @@
 </script>
 <div class="player">
 <!-- svelte-ignore a11y_media_has_caption (Published media may supply embedded text tracks.) -->
-<video bind:this={video} {src} onerror={()=>failedSource=src} onloadedmetadata={()=>failedSource=''} muted playsinline controls preload={active?'metadata':'none'} aria-label={title}>
+<video bind:this={video} {src} onerror={()=>failedSource=src} onloadedmetadata={()=>failedSource=''} muted playsinline loop={motion} controls preload={active?'metadata':'none'} aria-label={title}>
   <a href={src}>Άνοιγμα βίντεο</a>
 </video>
   {#if active&&failedSource===src}
@@ -30,7 +30,7 @@
   {/if}
 </div>
 <style>
-  .player { position:relative; min-width:0; min-height:0; background:#060606; }
+  .player { position:relative; min-width:0; min-height:0; background:var(--lf-bg); }
   video { display:block; width:100%; height:100%; object-fit:contain; }
   p { position:absolute; inset:0 0 auto; margin:0; display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; padding:8px; background:var(--lf-surface); color:var(--lf-text); }
   a { display:inline-flex; align-items:center; min-height:44px; color:var(--lf-accent); }

@@ -38,6 +38,14 @@
     if(status===429)return 'Έφτασες το όριο ενεργειών. Δοκίμασε λίγο αργότερα.';
     return cause instanceof Error?cause.message:'Η αποθήκευση δεν ολοκληρώθηκε. Δοκίμασε ξανά.';
   }
+  function arrange(index:number,move:-1|0|1){
+    if(busy||isVideo||!files[index])return;
+    const selected=[...files];
+    const [image]=selected.splice(index,1);
+    if(move)selected.splice(index+move,0,image);
+    if(selected.length)selectFiles(selected);
+    else{clearPreviews();files=[];invalidDuration=false;error='';}
+  }
   function selectFiles(selected:File[]){
     error='';if(!selected.length)return;
     for(const file of selected){const invalid=fanSocialFileError(file);if(invalid){error=invalid;return;}}
@@ -199,7 +207,18 @@
             {#if isVideo}
               <!-- svelte-ignore a11y_media_has_caption (Selected user clip uses native controls.) -->
               <video src={previews[0]} controls playsinline aria-label="Προεπισκόπηση επιλεγμένου βίντεο" onloadedmetadata={event=>{if(Number.isFinite(event.currentTarget.duration)&&event.currentTarget.duration>60){invalidDuration=true;error='Το βίντεο πρέπει να είναι έως 60 δευτερόλεπτα.';}}}></video>
-            {:else}{#each previews as source,index}<img src={source} alt={'Επιλεγμένη φωτογραφία '+(index+1)}/>{/each}{/if}
+            {:else}
+              {#each previews as source,index (source)}
+                <div class="photo-choice">
+                  <img src={source} alt={'Επιλεγμένη φωτογραφία '+(index+1)}/>
+                  <div role="group" aria-label={'Φωτογραφία '+(index+1)}>
+                    <button type="button" disabled={busy||index===0} aria-label="Μετακίνηση πριν" onclick={()=>arrange(index,-1)}>←</button>
+                    <button type="button" disabled={busy} aria-label="Αφαίρεση φωτογραφίας" onclick={()=>arrange(index,0)}><MobileIcon name="close" size={16}/></button>
+                    <button type="button" disabled={busy||index===previews.length-1} aria-label="Μετακίνηση μετά" onclick={()=>arrange(index,1)}>→</button>
+                  </div>
+                </div>
+              {/each}
+            {/if}
           </div>
           <button disabled={busy} onclick={()=>{clearPreviews();files=[];invalidDuration=false;error='';}}>Αφαίρεση επιλογής</button>
         {:else if post&&(post.video||post.images.length)}<div class="stored-media"><MobileFanSocialMedia {controller} {post}/></div><div class="media-choices">{#if post.video}<button disabled={busy} onclick={()=>void removeStoredMedia(null)}>Αφαίρεση αποθηκευμένου βίντεο</button>{/if}{#each post.images as slot}<button disabled={busy} onclick={()=>void removeStoredMedia(slot)}>Αφαίρεση φωτογραφίας {slot}</button>{/each}</div>
@@ -250,4 +269,9 @@
   .selected-media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:380px;overflow:hidden;border-radius:12px;background:var(--lf-bg)}.selected-media img{width:100%;height:180px;object-fit:contain}.video-preview{display:block}.selected-media video,.camera{display:block;width:100%;max-height:380px;background:var(--lf-bg);object-fit:contain}
   .record-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px}footer{justify-content:flex-end;flex-wrap:wrap;border-bottom:0;border-top:1px solid var(--lf-line)}.confirm{padding:24px}.confirm p{margin:12px 0;color:var(--lf-muted)}.confirm button{margin-right:8px}.error{color:var(--lf-accent-bright)}
   @media(max-width:767px){.social-composer{position:fixed;inset:0;width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}header{position:sticky;top:0;background:var(--lf-bg);z-index:2;padding:16px}h2{font-size:26px}.composer-content{grid-template-columns:1fr;padding:16px;gap:20px}.capture-empty{min-height:210px}footer{padding:16px 16px max(16px,env(safe-area-inset-bottom))}footer button{flex:1}.selected-media video,.camera{max-height:42dvh}}
+  .selected-media:not(.video-preview){grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr));height:auto;max-height:none}
+  .photo-choice{min-width:0}
+  .photo-choice img{aspect-ratio:4/5;object-fit:contain;display:block;width:100%;height:auto}
+  .photo-choice div{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:2px;padding-block:4px}
+  .photo-choice div button{min-height:44px;padding:4px;justify-content:center}
 </style>
