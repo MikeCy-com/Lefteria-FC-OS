@@ -2,6 +2,7 @@
   import {getContext,onDestroy,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
+  import {createApiClient} from '../../../lib/api/client.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
@@ -15,6 +16,7 @@
   type Item={id:string;name:string;image_url:string|null;imported_image_url:string|null;has_override:boolean;version:number};
   type SelectedImage=NonNullable<ReturnType<typeof parseWebsiteMediaUpload>>;
   type Attempt={file:File;key:string;scope:string;owner:Owner;id:string;alt:string};
+  const api=createApiClient({baseUrl:browser?window.location.origin:''});
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const allowed=$derived($auth.status==='authenticated'&&$auth.session&&
     ['manager','super_admin'].includes($auth.session.user.role)&&
@@ -32,7 +34,7 @@
   let busy=$state<'upload'|'save'|null>(null);
   let problem=$state('');
   let notice=$state('');
-  let conflict=$state(false);
+  let recovery:{organization:Owner;identity:string;id:string;message:string}|null=null;
   let alt=$state('');
   let staged=$state<SelectedImage|null>(null);
   let attempt=$state.raw<Attempt|null>(null);
@@ -41,7 +43,7 @@
   const selected=$derived(rows.find(row=>row.id===selectedId)??null);
   const filtered=$derived(rows.filter(row=>row.name.toLocaleLowerCase('el').includes(query.trim().toLocaleLowerCase('el'))));
   const canWrite=$derived(!!owner&&allowed.some(o=>o.id===owner));
-  const root='/api/admin/website/shop-products';
+  const pickerLocked=$derived(!!busy||loading||!!attempt||!!staged||!canWrite);
   const scope=$derived(JSON.stringify([authority,owner,selectedId,selected?.version,reload]));
   const validId=(x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=128&&
     x.trim()===x&&!/[\/\\\u0000-\u001f\u007f]/.test(x);
@@ -56,7 +58,12 @@
   }
   function clearSelection(){
     operation?.abort();operation=null;
-    busy=null;attempt=null;staged=null;alt='';conflict=false;problem='';notice='';
+    busy=null;attempt=null;staged=null;alt='';problem='';notice='';
+  }
+  function accessChanged(){
+    clearSelection();rows=[];selectedId=null;
+    problem='Η πρόσβαση στον κατάλογο άλλαξε.';
+    void auth.bootstrap();
   }
   onDestroy(()=>{disposed=true;operation?.abort();});
   $effect(()=>{
@@ -66,29 +73,33 @@
     if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});
   });
   $effect(()=>{
-    const organization=owner,identity=authority,ticket=reload;
-    void identity;void ticket;
+    const organization=owner,identity=authority;
+    void reload;
+    const previous=recovery;
+    recovery=null;
     untrack(()=>{clearSelection();rows=[];selectedId=null;loading=false;});
     if(!browser||!organization||!allowed.some(o=>o.id===organization))return;
     const controller=new AbortController();
     loading=true;
     void(async()=>{
       try{
-        const response=await fetch(root+'?organization_id='+encodeURIComponent(organization),{
+        const {response,data}=await api.GET('/api/admin/website/shop-products',{
+          params:{query:{organization_id:organization}},
           credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json'}
         });
         if(controller.signal.aborted)return;
         if(response.status===401){auth.invalidateSession();return;}
-        if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση στον κατάλογο άλλαξε.');}
-        if(!response.ok)throw Error('Ο δημόσιος κατάλογος δεν είναι διαθέσιμος.');
-        const value:unknown=await response.json();
-        if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Μη έγκυρος κατάλογος.');
-        const data=value as {organization_id?:unknown;products?:unknown};
-        if(data.organization_id!==organization||!Array.isArray(data.products)||data.products.length>500||
-          !data.products.every(itemValid)||new Set(data.products.map(p=>p.id)).size!==data.products.length)
-          throw Error('Η απόκριση προϊόντων δεν επαληθεύτηκε.');
-        if(!controller.signal.aborted){rows=data.products;}
-      }catch(error){if(!controller.signal.aborted)problem=error instanceof Error?error.message:'Αποτυχία φόρτωσης.';}
+        if(response.status===403){accessChanged();return;}
+        if(!response.ok||data?.organization_id!==organization||!Array.isArray(data.products)||data.products.length>500||
+          !data.products.every(itemValid)||new Set(data.products.map(p=>p.id)).size!==data.products.length){
+          problem='Η απόκριση προϊόντων δεν επαληθεύτηκε.';return;
+        }
+        rows=data.products;
+        if(previous?.organization===organization&&previous.identity===identity){
+          problem=previous.message;
+          if(data.products.some(p=>p.id===previous.id))selectedId=previous.id;
+        }
+      }catch{if(!controller.signal.aborted)problem='Αποτυχία φόρτωσης καταλόγου. Δοκιμάστε ξανά.';}
       finally{if(!controller.signal.aborted)loading=false;}
     })();
     return()=>controller.abort();
@@ -104,15 +115,15 @@
     owner=value;
   }
   function cancelUpload(){
-    if(busy==='save')return;
+    if(busy==='save'||!attempt)return;
     operation?.abort();operation=null;busy=null;attempt=null;problem='';
   }
   function current(a:Attempt){
-    return !disposed&&attempt===a&&a.scope===scope&&canWrite&&!conflict&&
+    return !disposed&&attempt===a&&a.scope===scope&&canWrite&&!staged&&
       owner===a.owner&&selected?.id===a.id&&alt===a.alt;
   }
   function choose(file:File){
-    if(busy||loading||!canWrite||!owner||!selected||conflict||!validWebsiteMediaAlt(alt))return;
+    if(pickerLocked||!owner||!selected||!validWebsiteMediaAlt(alt))return;
     const next:Attempt={file,key:crypto.randomUUID(),scope,owner,id:selected.id,alt};
     attempt=next;void upload(next);
   }
@@ -120,50 +131,64 @@
     if(busy||!current(a))return;
     const controller=new AbortController();
     operation=controller;busy='upload';problem='';notice='';
-    const data=new FormData();data.append('alt',a.alt);data.append('file',a.file);
     try{
-      const response=await fetch(root+'/'+encodeURIComponent(a.id)+'/media?organization_id='+encodeURIComponent(a.owner),{
-        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
-        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':a.key,Accept:'application/json'},body:data
+      const {response,data}=await api.POST('/api/admin/website/shop-products/{id}/media',{
+        credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        params:{query:{organization_id:a.owner},path:{id:a.id},
+          header:{'X-Lefteria-Admin':'1','Idempotency-Key':a.key}},
+        headers:{Accept:'application/json'},
+        body:{alt:a.alt,file:a.file},
+        bodySerializer:({alt,file})=>{
+          const form=new FormData();
+          form.append('alt',alt);
+          form.append('file',file,a.file.name);
+          return form;
+        }
       });
       if(controller.signal.aborted||!current(a))return;
       if(response.status===401){auth.invalidateSession();cancelUpload();return;}
-      if(response.status===403){void auth.bootstrap();cancelUpload();problem='Η πρόσβαση στο προϊόν άλλαξε.';return;}
-      if(!response.ok)throw Error(websiteMediaUploadError(response.status));
-      const uploaded=parseWebsiteMediaUpload(await response.json());
-      if(controller.signal.aborted||!current(a))return;
-      if(!uploaded)throw Error('Η εικόνα δεν επαληθεύτηκε.');
+      if(response.status===403){accessChanged();return;}
+      if(!response.ok){problem=websiteMediaUploadError(response.status);return;}
+      const uploaded=parseWebsiteMediaUpload(data);
+      if(!uploaded){problem='Η εικόνα δεν επαληθεύτηκε.';return;}
       staged=uploaded;attempt=null;
       notice='Η εικόνα μεταφορτώθηκε ιδιωτικά. Αποθηκεύστε τη για να εμφανιστεί στην ιστοσελίδα.';
-    }catch(error){if(!controller.signal.aborted&&current(a))problem=error instanceof Error?error.message:'Αποτυχία μεταφόρτωσης.';}
+    }catch{if(!controller.signal.aborted&&current(a))problem='Αποτυχία μεταφόρτωσης. Δοκιμάστε ξανά.';}
     finally{if(operation===controller){operation=null;busy=null;}}
   }
   async function save(restore:boolean){
-    if(busy||loading||conflict||!canWrite||!owner||!selected||(!restore&&!staged)||restore&&!selected.has_override)return;
+    if(busy||loading||attempt||!canWrite||!owner||!selected||
+      (restore?!!staged||!selected.has_override:!staged))return;
     if(!window.confirm(restore?'Επαναφορά της αρχικής εικόνας στην ιστοσελίδα;':'Αποθήκευση της νέας εικόνας στο δημόσιο κατάστημα;'))return;
     const currentScope=scope,organization=owner,item=selected,asset=restore?null:staged;
-    const controller=new AbortController();operation=controller;busy='save';problem='';notice='';attempt=null;
+    const controller=new AbortController();operation=controller;busy='save';problem='';notice='';
+    let message='Η αποθήκευση δεν επαληθεύτηκε. Ελέγξτε την τρέχουσα εικόνα πριν επαναλάβετε.';
     try{
-      const response=await fetch(root+'/'+encodeURIComponent(item.id)+'/image?organization_id='+encodeURIComponent(organization),{
-        method:'PUT',credentials:'same-origin',cache:'no-store',signal:controller.signal,
-        headers:{'X-Lefteria-Admin':'1','Content-Type':'application/json',Accept:'application/json'},
-        body:JSON.stringify({expected_version:item.version,asset_id:asset?.asset_id??null,variant:asset?.variant??null})
+      const {response,data:result}=await api.PUT('/api/admin/website/shop-products/{id}/image',{
+        credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        params:{query:{organization_id:organization},path:{id:item.id},header:{'X-Lefteria-Admin':'1'}},
+        headers:{'Content-Type':'application/json',Accept:'application/json'},
+        body:asset?{expected_version:item.version,asset_id:asset.asset_id,variant:asset.variant}
+          :{expected_version:item.version,asset_id:null,variant:null}
       });
       if(controller.signal.aborted||currentScope!==scope||!canWrite)return;
       if(response.status===401){auth.invalidateSession();return;}
-      if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
-      if(response.status===409){conflict=true;throw Error('Η εικόνα άλλαξε από άλλο διαχειριστή. Ανανεώστε τον κατάλογο.');}
-      if(!response.ok)throw Error('Η αποθήκευση της εικόνας δεν ολοκληρώθηκε.');
-      const result=await response.json();
-      if(controller.signal.aborted||currentScope!==scope||!canWrite)return;
-      if(result?.organization_id!==organization||result.product_id!==item.id||
+      if(response.status===403){accessChanged();return;}
+      if(response.status===409)message='Η εικόνα άλλαξε από άλλο διαχειριστή. Ελέγξτε την τρέχουσα εικόνα.';
+      if(!response.ok||result?.organization_id!==organization||result.product_id!==item.id||
          result.version!==item.version+1||result.has_override!==!restore||
-         result.image_url!==(asset?.url??null))throw Error('Η αποθήκευση δεν επαληθεύτηκε. Ανανεώστε πριν επαναλάβετε.');
+         result.image_url!==(asset?.url??null))throw Error(message);
       rows=rows.map(row=>row.id===item.id?{...row,version:result.version,has_override:!restore,
         image_url:asset?.url??row.imported_image_url}:row);
       staged=null;alt='';
       notice=restore?'Επαναφέρθηκε η αρχική εικόνα.':'Η νέα εικόνα αποθηκεύτηκε στο δημόσιο κατάστημα.';
-    }catch(error){if(!controller.signal.aborted&&currentScope===scope)problem=error instanceof Error?error.message:'Αποτυχία αποθήκευσης.';}
+    }catch{
+      // The write may already have committed. Re-read before allowing another edit.
+      if(!controller.signal.aborted&&currentScope===scope&&canWrite){
+        recovery={organization,identity:authority,id:item.id,message};
+        reload++;
+      }
+    }
     finally{if(operation===controller){operation=null;busy=null;}}
   }
   function refresh(){
@@ -222,13 +247,12 @@
                 <figcaption>{staged?'Νέα ιδιωτική εικόνα · όχι δημοσιευμένη':'Τρέχουσα εικόνα καταστήματος'}</figcaption>
               </figure>
               <label>Περιγραφή νέας εικόνας
-                <input maxlength="500" value={alt} disabled={!!busy||conflict}
-                  oninput={event=>{cancelUpload();alt=event.currentTarget.value;}} placeholder="Περιγράψτε το προϊόν"/>
+                <input maxlength="500" bind:value={alt} disabled={pickerLocked} placeholder="Περιγράψτε το προϊόν"/>
               </label>
-              {#key scope}
+              {#key scope+(attempt?.key??staged?.asset_id??'')}
                 <ImageFilePicker kind="product" label="Επιλογή φωτογραφίας προϊόντος"
                   acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
-                  disabled={!!busy||loading||conflict||!validWebsiteMediaAlt(alt)}
+                  disabled={pickerLocked||!validWebsiteMediaAlt(alt)}
                   uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας." onConfirm={choose}/>
               {/key}
               {#if busy==='upload'}
@@ -241,11 +265,11 @@
                 </div>
               {/if}
               <div class="shop-image-actions">
-                <button type="button" class="admin-primary" disabled={!!busy||!staged||conflict}
+                <button type="button" class="admin-primary" disabled={!!busy||loading||!!attempt||!staged}
                   onclick={()=>void save(false)}>{busy==='save'?'Αποθήκευση…':'Αποθήκευση στην ιστοσελίδα'}</button>
                 {#if staged}<button type="button" class="admin-secondary" disabled={!!busy}
-                  onclick={()=>{cancelUpload();staged=null;notice='';}}>Απόρριψη νέας εικόνας</button>{/if}
-                {#if selected.has_override}<button type="button" class="admin-secondary" disabled={!!busy||conflict}
+                  onclick={clearSelection}>Απόρριψη νέας εικόνας</button>{/if}
+                {#if selected.has_override}<button type="button" class="admin-secondary" disabled={pickerLocked}
                   onclick={()=>void save(true)}>Επαναφορά αρχικής εικόνας</button>{/if}
               </div>
             {:else}<h2>Επιλέξτε προϊόν</h2><p class="admin-muted">Μόνο υπάρχοντα δημόσια προϊόντα εμφανίζονται εδώ.</p>{/if}

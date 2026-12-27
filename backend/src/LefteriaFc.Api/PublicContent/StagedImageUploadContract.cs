@@ -48,11 +48,12 @@ internal static class StagedImageUploadContract
 
         static OpenApiSchema Text() => new() { Type = JsonSchemaType.String };
         static OpenApiSchema Number() => new() { Type = JsonSchemaType.Integer, Format = "int32" };
-        static OpenApiSchema ObjectSchema(params (string Name, OpenApiSchema Schema)[] fields) => new()
-        {
-            Type = JsonSchemaType.Object, AdditionalPropertiesAllowed = false,
-            Properties = fields.ToDictionary(field => field.Name, field => (IOpenApiSchema)field.Schema),
-            Required = fields.Select(field => field.Name).ToHashSet()
-        };
     }
+
+    internal static OpenApiSchema ObjectSchema(params (string Name, OpenApiSchema Schema)[] fields) => new()
+    {
+        Type = JsonSchemaType.Object, AdditionalPropertiesAllowed = false,
+        Properties = fields.ToDictionary(field => field.Name, field => (IOpenApiSchema)field.Schema),
+        Required = fields.Select(field => field.Name).ToHashSet()
+    };
 }

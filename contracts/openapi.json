@@ -27354,7 +27354,74 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "organization_id": {
+                      "enum": [
+                        "lefteria_fc",
+                        "lefteria_fc_academy"
+                      ],
+                      "type": "string"
+                    },
+                    "products": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "has_override": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+                            "type": "string"
+                          },
+                          "image_url": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "imported_image_url": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "format": "int64",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "imported_image_url",
+                          "image_url",
+                          "has_override",
+                          "version"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "organization_id",
+                    "products"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Existing merchandise and its current image revision."
           }
         },
         "security": [
@@ -27376,6 +27443,9 @@
             "name": "id",
             "required": true,
             "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
               "type": "string"
             }
           },
@@ -27391,11 +27461,126 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Lefteria-Admin",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "not": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "asset_id": {
+                          "type": "null"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "variant": {
+                          "type": "null"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "properties": {
+                  "asset_id": {
+                    "format": "uuid",
+                    "pattern": "^[a-f0-9-]+$",
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "expected_version": {
+                    "format": "int64",
+                    "maximum": 9007199254740990,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "variant": {
+                    "pattern": "^(original|large|medium|small)$",
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                },
+                "required": [
+                  "expected_version",
+                  "asset_id",
+                  "variant"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Publish an exact staged variant or restore the original by sending both image fields as null.",
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "has_override": {
+                      "type": "boolean"
+                    },
+                    "image_url": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "organization_id": {
+                      "enum": [
+                        "lefteria_fc",
+                        "lefteria_fc_academy"
+                      ],
+                      "type": "string"
+                    },
+                    "product_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+                      "type": "string"
+                    },
+                    "version": {
+                      "format": "int64",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "organization_id",
+                    "product_id",
+                    "version",
+                    "image_url",
+                    "has_override"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Saved image revision. The override URL is null after restoration."
           }
         },
         "security": [
@@ -27417,6 +27602,9 @@
             "name": "id",
             "required": true,
             "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
               "type": "string"
             }
           },
@@ -27432,11 +27620,133 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Lefteria-Admin",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reuse the same UUID only when retrying the same upload.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "alt": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "alt",
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB.",
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "content_type": {
+                      "type": "string"
+                    },
+                    "height": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "variant": {
+                      "type": "string"
+                    },
+                    "variants": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bytes": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "content_type": {
+                            "type": "string"
+                          },
+                          "height": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "width": {
+                            "format": "int32",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "content_type",
+                          "width",
+                          "height",
+                          "bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "width": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "asset_id",
+                    "url",
+                    "variant",
+                    "content_type",
+                    "width",
+                    "height",
+                    "variants"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Private staged image. Save the merchandise image to publish this variant."
           }
         },
         "security": [
