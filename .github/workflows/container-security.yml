@@ -89,10 +89,15 @@ jobs:
               # patched scanner-only image. No deployed environment or data.
               export MOBILE_SIGNING_KEY="$(openssl rand -base64 32)"
               export MOBILE_OTP_KEY="$(openssl rand -base64 32)"
-              docker compose --env-file .env.example build --pull --no-cache "$SCAN_SERVICE"
               image="$(docker compose --env-file .env.example config --format json |
                 python3 -c 'import json,os,sys; print(json.load(sys.stdin)["services"][os.environ["SCAN_SERVICE"]]["image"])')"
               [[ "$image" == "lefteria-fc-os-$SCAN_SERVICE:local" ]]
+              if [[ "$SCAN_SERVICE" == proxy ]]; then
+                docker buildx build --load --allow=network.host --network host --pull --no-cache \
+                  --file deploy/production/images/proxy/Dockerfile --tag "$image" deploy/production/images/proxy
+              else
+                docker compose --env-file .env.example build --pull --no-cache postgres
+              fi
               docker tag "$image" "$target"
               if [[ "$SCAN_SERVICE" == proxy ]]; then
                 docker run --rm --network none --read-only --cap-drop ALL \
