@@ -23,6 +23,7 @@ export async function load({url,setHeaders,depends}:{url:URL;depends?:(key:strin
  if(academy)depends?.('academy:registration-pricing');
  const shopping=publicView.kind==='shop'||publicView.kind==='contact'||
   (publicView.kind==='unavailable' && (publicView.tab==='shop'||publicView.tab==='contact'));
- if(academyAgePathwayEnabled||readOnly||shopping||academy)setHeaders({'Cache-Control':'private, no-store'});
+ if(academyAgePathwayEnabled||readOnly||shopping||academy)setHeaders({'Cache-Control':'private, no-store',
+   ...(url.searchParams.has('player')?{'X-Robots-Tag':'noindex, nofollow, noarchive'}:{})});
  return {publicView,academyAgePathwayEnabled};
 }

@@ -126,7 +126,11 @@
     return () => URL.revokeObjectURL(preview);
   });
 
-  function openAvatar() {
+  export function openAvatar() {
+    if(isBusy||editor!==null){
+      profileHeading?.focus();
+      return;
+    }
     selectedAvatar = null;
     avatarSelectionError = null;
     avatarPreviewFailed = false;
@@ -262,7 +266,11 @@
 
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
   <div class="identity-card">
-    <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
+    {#if activeRole==='fan' && user.current_role_available}
+      <h2 class="account-heading">Ο λογαριασμός μου</h2>
+    {:else}
+      <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
+    {/if}
   <header class="profile-heading">
     <div class="photo">
       <div class="avatar" aria-hidden="true">
@@ -282,6 +290,13 @@
     </div>
     <button bind:this={detailsTrigger} class="edit" type="button" disabled={isBusy || editor !== null} onclick={openDetails} data-testid="profile-edit-details">Επεξεργασία</button>
   </header>
+    {#if activeRole==='player'&&user.current_role_available}
+      <nav class="player-paths" aria-label="Το ποδόσφαιρό μου">
+        <a href="/app?tab=team">Η ομάδα μου</a>
+        <a href="/app?tab=calendar">Πρόγραμμα</a>
+        <a href="/app?tab=traininghub">Εκπαίδευση</a>
+      </nav>
+    {/if}
   </div>
 
   <div class="profile-settings">
@@ -563,4 +578,10 @@
   .profile .form-actions {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
   .notification-group .checkbox-row:has(:checked) {color:var(--lf-text)}
   .notification-group .checkbox-row:focus-within {background:var(--lf-elevated)}
+  .account-heading{margin:0;padding:16px 16px 0;font:700 var(--lf-workspace-section)/1 var(--lf-heading);color:var(--lf-accent)}
+  .player-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--lf-line);border-top:1px solid var(--lf-line)}
+  .player-paths a{display:grid;place-items:center;min-height:48px;color:var(--lf-accent);background:var(--lf-bg);font:700 16px/1.2 var(--lf-heading);text-align:center;text-decoration:none;padding:6px;overflow-wrap:anywhere}
+  .player-paths a:is(:hover,:focus-visible){color:var(--lf-on-accent);background:var(--lf-accent)}
+  .identity-card:has(.player-paths){background:linear-gradient(110deg,var(--lf-accent-wash),transparent 80%),var(--lf-surface);overflow:hidden}
+  .identity-card:has(.player-paths) .avatar{width:clamp(76px,15vw,108px);height:auto;aspect-ratio:1}
 </style>

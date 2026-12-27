@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {goto,preloadData} from '$app/navigation';
+  import {clubRouteSegment} from '../../public/public-urls';
+  import {publicAppHref} from '../navigation.ts';
+  import type {MobilePublicView} from '../../server/mobile-public-content';
   import IconAction from '../../public/IconAction.svelte';
   import RecordActions from '../../public/RecordActions.svelte';
   import {onMount,untrack} from 'svelte';
@@ -24,6 +28,23 @@
       }
     }catch(cause){if(alive&&request===revision){rows=[];friends=[];error=cause&&typeof cause==='object'&&'status'in cause&&(cause.status===403||cause.status===404)?'Για να συνδεθείς με άλλα μέλη, ολοκλήρωσε τον έλεγχο του προφίλ σου.':'Η λίστα δεν φορτώθηκε. Δοκίμασε ξανά.';}}
     finally{if(alive&&request===revision)loading=false;}}
+  async function openPlayer(row:FanTarget){
+    if(busy||row.kind!=='player'||row.organization_id!=='lefteria_fc')return;
+    busy=row.id;error='';
+    const version=revision;
+    try{
+      // Resolve an authorized discovery result against the public roster. Never put
+      // an account ID or an unregistered player identifier in the address bar.
+      const result=await preloadData(publicAppHref('team'));
+      if(!alive||version!==revision)return;
+      const view:MobilePublicView|undefined=result.type==='loaded'?result.data.publicView:undefined;
+      const matches=view?.kind==='football'&&view.tab==='team'?view.players.filter(p=>p.organization_id==='lefteria_fc'&&p.id===row.id):[];
+      const slug=matches.length===1&&clubRouteSegment('player',matches[0]);
+      if(!slug)throw Error('unavailable');
+      await goto(publicAppHref('team',{player:slug}));
+    }catch{if(alive&&version===revision)error='Το δημόσιο προφίλ δεν είναι διαθέσιμο αυτή τη στιγμή.';}
+    finally{if(alive)busy='';}
+  }
   async function follow(row:FanTarget){
     if(busy)return;
     if(!confirmFollowChange(row.relationship))return;
@@ -44,8 +65,11 @@
     {#each rows as row(row.kind+':'+row.id)}<article><div class="avatar">{#if row.avatar_url}<img src={row.avatar_url} alt=""/>{:else}<MobileIcon name={row.kind==='official'?'crest':'user'} size={26}/>{/if}</div>
       <div class="identity"><small>{row.kind==='official'?'Επίσημη σελίδα':row.kind==='player'?'Παίκτης πρώτης ομάδας':'Φίλαθλος'}</small><h3>{row.display_name}</h3>{#if row.handle}<span>@{row.handle}</span>{/if}{#if row.bio}<p>{row.bio}</p>{/if}</div>
       <div class="connection-actions"><RecordActions label={'Σύνδεση: '+row.display_name} context={`${$controller.user?.id}:${$controller.user?.role}:${row.kind}:${row.id}:${row.relationship}:${row.can_follow}:${row.can_message}`}>
-        {#snippet primary()}{#if row.member_id}<IconAction action="view" label="Δημοσιεύσεις" aria-label={'Δημοσιεύσεις: '+row.display_name} href={fanCreatorHref(row.member_id)}/>{:else if row.kind==='official'}<IconAction action="view" label="Δημοσιεύσεις σελίδας" href={'/app?tab=home&channel=community&official='+row.id}/>{:else if row.kind==='player'}<IconAction action="view" label="Δημόσιο προφίλ ομάδας" href="/app?tab=team"/>{/if}{/snippet}
+        {#snippet primary()}{#if row.kind==='player'}
+          <IconAction action="view" label="Προφίλ παίκτη" aria-label={'Προφίλ παίκτη '+row.display_name} disabled={!!busy} onclick={()=>void openPlayer(row)}/>
+        {:else if row.member_id}<IconAction action="view" label="Δημοσιεύσεις" aria-label={'Δημοσιεύσεις: '+row.display_name} href={fanCreatorHref(row.member_id)}/>{:else if row.kind==='official'}<IconAction action="view" label="Δημοσιεύσεις σελίδας" href={'/app?tab=home&channel=community&official='+row.id}/>{/if}{/snippet}
         {#snippet more()}{#if row.can_follow||row.relationship!=='none'}<button type="button" disabled={!!busy} data-danger={row.relationship!=='none'||undefined} class:active={row.relationship==='active'} onclick={()=>void follow(row)}>{row.relationship==='active'?'Ακολουθείς ✓':row.relationship==='pending'?'Ακύρωση αιτήματος':row.kind==='fan'?'Αίτημα ακολούθησης':'Ακολούθησε'}</button>{/if}
+        {#if row.kind==='player'&&row.member_id}<a class="message" href={fanCreatorHref(row.member_id)}>Δημοσιεύσεις παίκτη</a>{/if}
         {#if row.can_message&&row.member_id}<a class="message" href={'/app?tab=home&channel=members&view=thread&member='+row.member_id}><MobileIcon name="messages" size={17}/>Μήνυμα</a>{/if}
         {#if row.kind==='fan'&&row.member_id}<a class="manage" href={'/app?tab=home&channel=members&view=member&member='+row.member_id}>Διαχείριση σύνδεσης</a>{/if}
         {/snippet}</RecordActions></div></article>{/each}

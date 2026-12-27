@@ -85,6 +85,7 @@
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
+  let accountProfile=$state<ReturnType<typeof MobileProfile>>();
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
@@ -587,10 +588,10 @@
       {:else if activeTab === 'profile' && !composing}
         {#key user.id+':'+role}
         {#if role==='fan'&&user.current_role_available}
-          <MobileFanCommunityProfile {controller} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
+          <MobileFanCommunityProfile {controller} onPhoto={()=>accountProfile?.openAvatar()} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
         {/if}
         {#snippet profileAwards()}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/snippet}
-        <MobileProfile {user} clubName={mobileClubName} showNotificationPreferences={page.url.searchParams.get('settings')==='notifications'}
+        <MobileProfile bind:this={accountProfile} {user} clubName={mobileClubName} showNotificationPreferences={page.url.searchParams.get('settings')==='notifications'}
           awards={role==='player'||role==='parent' ? profileAwards : undefined} focusAward={page.url.searchParams.get('achievement')} clubLogoUrl={publicClubBrand?.logoUrl}
           busy={$controller.busy} error={$controller.error}
           playerOptions={$controller.playerOptions} playerOptionsStatus={$controller.playerOptionsStatus} playerOptionsError={$controller.playerOptionsError}
@@ -882,7 +883,7 @@
           {#key user.id+':'+role}<MobilePotmBallot {controller}/>{/key}
         {/if}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
-        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn} fan={role==='fan'}
+        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn} fan={role==='fan'} fanController={role==='fan'&&user.current_role_available?controller:undefined}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
           {#snippet matchActions(fixture,entry)}
             {#if role==='fan' && user.current_role_available && entry==='prediction'}

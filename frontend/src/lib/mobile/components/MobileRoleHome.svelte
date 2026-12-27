@@ -330,13 +330,9 @@
       <header class="player-card app-home-heading" data-testid="player-hero-card">
         <MobilePitchGraphic/>
         {#snippet playerAvatar()}{#if avatarUrl}<img src={avatarUrl} alt="" />{:else}<MobileIcon name="user" size={24} />{/if}{/snippet}
-        {#if hasBottomNavigation}
-          <span class="identity-avatar" aria-hidden="true">{@render playerAvatar()}</span>
-        {:else}
-          <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">{@render playerAvatar()}</button>
-        {/if}
+        <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">{@render playerAvatar()}</button>
         <div><h1 id={id+'-title'}>{ownPlayer?.name || userName}</h1>
-          <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'Λευτεριά FC' : ROLE_NAMES[role]}</p>
+          <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'ΛΕΥΤΕΡΙΑ FC' : ROLE_NAMES[role]}</p>
         </div>
         {@render playerPost?.()}
       </header>
@@ -859,4 +855,10 @@
   button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
   button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
   button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
+  .player-card.app-home-heading{min-height:clamp(132px,22vw,220px);isolation:isolate;border-inline-start:4px solid var(--lf-accent);background:linear-gradient(115deg,var(--lf-bg) 15%,var(--lf-accent-wash) 90%),var(--lf-surface);padding:clamp(16px,4vw,32px)}
+  .player-card .identity-avatar{width:clamp(72px,14vw,130px);height:auto;aspect-ratio:1;border-radius:50%;border:3px solid var(--lf-accent);background:var(--lf-bg)}
+  .player-card h1{font:800 clamp(26px,5vw,48px)/1.02 var(--lf-heading);overflow-wrap:anywhere}
+  .player-card p{font:700 16px/1.1 var(--lf-heading)}
+  .player-statistics div{background:var(--lf-surface);border-radius:var(--lf-radius)}
+  .player-statistics dd{font:800 clamp(24px,4vw,36px)/1 var(--lf-heading);color:var(--lf-accent);font-variant-numeric:tabular-nums}
 </style>

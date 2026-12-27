@@ -51,7 +51,7 @@
   let paintedTab: MobileTab | undefined;
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const canSwitchRoles = $derived(roles.some(option => option !== role));
-  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role)));
+  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' && role !== 'fan' ? clubName : tabNameFor(activeTab, role)));
   const tabs = $derived(guest ? GUEST_PRIMARY_TABS : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) : desktopSecondaryTabs(role));
   const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));

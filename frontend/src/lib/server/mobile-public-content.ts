@@ -1,3 +1,5 @@
+import {rosterIdentity} from '../public/public-urls';
+import {resolveAcademyGroup} from '../public/academy-group-urls';
 import { groupRequest, groupSelector, trialSchedule, type FamilyQuote, type TrialSchedule, type GroupRequest } from '../public/academy-enquiries';
 import { readWebsitePages } from './website-pages';
 import { loadAcademyQuotes } from './academy-pricing';
@@ -30,7 +32,8 @@ export type MobilePublicView=
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope;listScope:PublicNewsScope;page:number}
  | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null;
     fixturePage?:MobileFixturePage; snapshot?:number|null; kickoffs?:Array<{id:string;kickoff_at:string|null}>; retryMatch?:string;
-    selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+    selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];
+    roster?:{groups:PublicGroup[];group?:PublicGroup;squad?:PublicTeam;person?:SectionPlayer;gallery:PublicSections['gallery'];missing:boolean};standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';organization:ShopOrganization|null;catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';schedule:TrialSchedule;quotes:FamilyQuote[]|null;groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
@@ -99,7 +102,7 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
  const tab=guestRequestedTab(url);
  if(!isPublicAppTab(tab))return {kind:'none'};
  const owner=url.searchParams.get('organization_id');
- const scoped=tab==='contact'||tab==='about'||tab==='news';
+ const scoped=tab==='team'||tab==='contact'||tab==='about'||tab==='news';
  const academy=scoped&&owner==='lefteria_fc_academy'&&
    url.searchParams.getAll('organization_id').length===1;
  const unavailable:MobilePublicView={kind:'unavailable',tab,retryHref:publicRetryHref(tab,url.searchParams),
@@ -180,13 +183,33 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
     return {kind:'football',tab,organization,...list,
      teams:[],players:[],standings:[],sectionsAvailable:list.fixturePage.complete};
    }
+   if(tab==='team'){
+     const scope=owner==='lefteria_fc_academy'?'lefteria_fc_academy':'lefteria_fc';
+     if(['player','group','squad'].some(key=>url.searchParams.getAll(key).length>1) ||
+        (academy?url.searchParams.has('squad'):url.searchParams.has('group')))return unavailable;
+     const value=await loadSectionPage(request,scope);
+     if(!value.available||!value.site)return unavailable;
+     const groups=academy?value.site.academy_groups.filter(row=>row.organization_id===scope):[];
+     const teams=academy?[]:value.site.teams.filter(row=>row.organization_id===scope);
+     const groupKey=url.searchParams.get('group'),teamKey=url.searchParams.get('squad');
+     const group=groupKey?resolveAcademyGroup(groupKey,groups):undefined;
+     const squad=teamKey?rosterIdentity('team',teams,teamKey):undefined;
+     if(groupKey!==null&&!group||teamKey!==null&&!squad)return unavailable;
+     const players=(value.sections?.players??[]).filter(row=>row.organization_id===scope&&
+       (academy?row.team_type==='Academy'&&groups.some(item=>(!group||item.id===group.id)&&row.academy_group_ids.includes(item.id))
+         : !squad||row.team_id===squad.id));
+     const key=url.searchParams.get('player');
+     const person=key?rosterIdentity('player',players,key):undefined;
+     const gallery=person?(value.sections?.gallery??[]).filter(image=>image.organization_id===scope&&image.player_id===person.id):[];
+     return {kind:'football',tab,organization:scope,fixtures:[],teams,players:key===null?players:[],standings:[],
+       roster:{groups,group,squad,person,gallery,missing:key!==null&&!person},sectionsAvailable:value.sectionsAvailable};
+   }
    if(owner==='lefteria_fc_academy')return unavailable;
    const value=await loadSectionPage(request,'lefteria_fc');
    if(!value.available||!value.site)return unavailable;
    return {kind:'football',tab,
     fixtures:[],
-    teams:value.site.teams.filter(row=>row.organization_id==='lefteria_fc'),
-    players:(value.sections?.players??[]).filter(row=>row.organization_id==='lefteria_fc'),
+    teams:[],players:[],
     standings:(value.sections?.standings??[]).filter(row=>row.organization_id==='lefteria_fc'),
     sectionsAvailable:value.sectionsAvailable};
   }

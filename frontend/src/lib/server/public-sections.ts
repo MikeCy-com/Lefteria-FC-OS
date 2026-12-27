@@ -3,7 +3,8 @@ import { error } from '@sveltejs/kit';
 import * as privateEnv from '$app/env/private';
 import { loadPublicSite, publicApi } from './public-content';
 import { defaultPublicClubTeam, publishedClubTeams, requestedClubTeam } from '../public/team-scope';
-import {clubRouteSegment,rosterIdentity} from '../public/public-urls';
+import {academyGroupSegment,resolveAcademyGroup} from '../public/academy-group-urls';
+import {clubRouteSegment,personPublicLink,rosterIdentity} from '../public/public-urls';
 import type { PublicOrganization } from '../public/types';
 import { readAcademySportingProfile, type AcademySportingProfile } from '../public/academy-sporting-profile';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
@@ -90,8 +91,27 @@ export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageDa
   const team=player.organization_id==='lefteria_fc'&&requested?.id===player.team_id?requested:undefined;
   const returnTeamId=team?.id??null;
   const returnTeamSlug=team?(clubRouteSegment('team',team)??null):null;
+  // Only siblings from the same unambiguous, published roster can appear in the pager.
+  const groups=(data.site?.academy_groups??[]).filter(row=>row.organization_id==='lefteria_fc_academy');
+  const assignments=player.organization_id==='lefteria_fc_academy'
+    ?groups.filter(row=>player.academy_group_ids.includes(row.id)):[];
+  const selection=url.searchParams.getAll('group');
+  const candidate=selection.length===1?resolveAcademyGroup(selection[0],groups):undefined;
+  const group=candidate&&assignments.includes(candidate)?candidate:assignments.length===1?assignments[0]:undefined;
+  const source=team??group;
+  const roster=source?sections.players.filter(row=>row.organization_id===player.organization_id&&
+    (group?row.team_type==='Academy'&&row.academy_group_ids.includes(group.id):row.team_id===team?.id)&&
+    !!personPublicLink('player',row)):[];
+  const index=roster.findIndex(row=>row.id===player.id);
+  const suffix=group?'?group='+encodeURIComponent(academyGroupSegment(group)):returnTeamSlug?'?team='+encodeURIComponent(returnTeamSlug):'';
+  const neighbours=index<0?[]:(['previous','next'] as const).flatMap(direction=>{
+    const row=roster[index+(direction==='previous'?-1:1)];
+    const href=row&&personPublicLink('player',row);
+    return href&&row.id!==player.id?[{direction,name:row.name,image:row.image_url,href:href+suffix}]:[];
+  });
+  const rosterContext=source?{groupId:group?.id??null,name:source.name,banner:source.banner_url??null,neighbours}:undefined;
   return { site: data.site, available: data.available, organization: data.organization,
-    branding: data.branding, navigationGroups: data.navigationGroups, player, sportingProfile: null, gallery, season, returnTeamId, returnTeamSlug };
+    branding: data.branding, navigationGroups: data.navigationGroups, rosterContext, player, sportingProfile: null, gallery, season, returnTeamId, returnTeamSlug };
 }
 
 // Invoke only after the actual route has accepted the canonical player path.

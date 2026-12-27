@@ -1,4 +1,7 @@
 <script lang="ts">
+  import SquadPortraits from '../../lib/public/SquadPortraits.svelte';
+  import ProfileGallery from '../../lib/public/ProfileGallery.svelte';
+  import TeamSectionPager from '../../lib/public/TeamSectionPager.svelte';
   import { fixtureHistoryHref } from '../../lib/public/fixture-history';
   import { searchKey } from '../../lib/public/fixture-month';
   import { positionLabel } from '../../lib/player-position';
@@ -32,6 +35,7 @@
     search = ''; position = '';
     playerSearch?.focus();
   }
+  let rosterView = $state<'portraits'|'table'>('portraits');
   let sectionsOpen = $state(false);
   let enhanced = $state(false);
   let sectionToggle: HTMLButtonElement;
@@ -116,7 +120,7 @@
     (!data.selectedTeamId || row.team_ids.includes(data.selectedTeamId) ||
       (teamsCount <= 1 && row.team_ids.length === 0))));
   const positions = $derived([...new Set(players.map(row => row.position).filter((value): value is string => !!value))]);
-  const searchTerm = $derived(searchKey(search));
+  const searchTerm = $derived(searchKey(search.trim().replace(/^#/,'')));
   const mapHref = (value: string | null | undefined) => value ? safePublicHref(value) : null;
   const filtered = $derived(players.filter(row => (!position || row.position === position) &&
     searchKey(row.name + ' ' + (row.number ?? '')).includes(searchTerm)));
@@ -151,7 +155,7 @@
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>
   {#snippet children()}
-  <section class="public-page-heading team-heading" class:team-secondary-page={data.tab !== 'overview'}>
+  <section class="public-page-heading team-heading" data-team-page={data.tab} class:team-secondary-page={data.tab !== 'overview'}>
     {#if data.tab === 'overview'}
       <div class="team-heading-photo" aria-hidden="true" data-testid="team-heading-photo">
         <PublicImage src={teamHeadingPhoto} alt="" eager />
@@ -165,6 +169,7 @@
         </div>
         <h1>{#if isSelectedFirstTeam || !selectedTeam}Πρώτη <span class="team-title-gold">ομάδα</span>{:else}{selectedTeam.name}{/if}</h1>
         <div class="team-fast-links">
+          <a class="squad-entry" href={withTeam(tabPath('roster'))}><PublicIcon name="users" size={18}/>Ρόστερ</a>
           <a class="public-button" href={withTeam(tabPath('schedule'))} data-testid="team-schedule-shortcut">
             <PublicIcon name="calendar" size={18}/>Πρόγραμμα
           </a>
@@ -357,7 +362,15 @@
           Καθαρισμός φίλτρων
         </button>
       </div>
-      <p class="roster-count" role="status" aria-live="polite">{filtered.length} ΑΠΟ {players.length} ΠΑΙΚΤΕΣ</p>
+      <div class="roster-presentation">
+        <p class="roster-count" role="status" aria-live="polite">{filtered.length} ΑΠΟ {players.length} ΠΑΙΚΤΕΣ</p>
+        {#if enhanced&&data.tab==='roster'&&players.length}
+          <div class="roster-switch" role="group" aria-label="Προβολή ρόστερ">
+            <button type="button" aria-pressed={rosterView==='portraits'} onclick={()=>rosterView='portraits'}>Κάρτες</button>
+            <button type="button" aria-pressed={rosterView==='table'} onclick={()=>rosterView='table'}>Πίνακας</button>
+          </div>
+        {/if}
+      </div>
       {#if data.tab === 'statistics' && players.length}
         <div class="stat-tools">
           <label>Ταξινόμηση
@@ -400,6 +413,10 @@
             </tbody>
           </table>
         </div>
+      {:else if filtered.length&&rosterView==='portraits'}
+        <section id="roster-results" aria-label={'Ρόστερ · '+teamName}>
+          <SquadPortraits players={filtered} profile={player=>profileInTeam('player',player)}/>
+        </section>
       {:else if filtered.length}
         <div id="roster-results" class="table-scroll roster-table-frame" data-testid="team-roster-table">
           <table class="roster-table">
@@ -432,13 +449,17 @@
       <div class="section-heading">
         <PublicSectionHeading eyebrow={teamName} title="ΣΤΙΓΜΕΣ ΤΗΣ ΟΜΑΔΑΣ" />
       </div>
-      <div class="gallery-grid">{#each gallery as image (image.id)}<figure><PublicImage src={image.image_url} alt={image.title} /><figcaption><p class="public-eyebrow">{image.category}</p><h3>{image.title}</h3>{#if image.description}<p>{image.description}</p>{/if}</figcaption></figure>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί φωτογραφίες.</p>{/each}</div>
+      {#if gallery.length}
+        {#key data.selectedTeamId}<ProfileGallery {gallery} label={'Φωτογραφίες · '+teamName} editorial/>{/key}
+      {:else}<p class="public-empty">Δεν έχουν δημοσιευτεί φωτογραφίες.</p>{/if}
     {:else if data.tab === 'venues'}
       <div class="section-heading">
         <PublicSectionHeading eyebrow={teamName} title="ΤΑ ΓΗΠΕΔΑ ΜΑΣ" />
       </div>
       <div class="venue-grid">{#each venues as venue (venue.id)}<article class="venue-card">{#if venue.image_url}<PublicImage src={venue.image_url} alt={venue.name} />{/if}<div><p class="public-eyebrow">{venue.is_home_ground ? 'Η ΕΔΡΑ ΜΑΣ' : 'ΓΗΠΕΔΟ'}</p><h3>{venue.name}</h3>{#if venue.address || venue.city}<p>{[venue.address,venue.city,venue.country].filter(Boolean).join(', ')}</p>{/if}<dl>{#if venue.surface}<div><dt>ΕΠΙΦΑΝΕΙΑ</dt><dd>{venue.surface}</dd></div>{/if}{#if venue.capacity !== null}<div><dt>ΧΩΡΗΤΙΚΟΤΗΤΑ</dt><dd>{venue.capacity}</dd></div>{/if}</dl>{#if mapHref(venue.map_url)}<a class="public-button public-button-outline" href={mapHref(venue.map_url)!} target="_blank" rel="noreferrer">ΧΑΡΤΗΣ ↗</a>{/if}</div></article>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί γήπεδα.</p>{/each}</div>
     {/if}
+    <TeamSectionPager team={teamName} current={data.tab}
+      links={navigation.map(([id,label])=>({id,label,href:withTeam(tabPath(id))}))}/>
   </section>{/if}
   {/snippet}
   {#snippet teamSponsors()}
@@ -788,5 +809,42 @@
     .stat-tools label {flex:1}
     .stat-tools select,.order-button {padding-inline:6px}
     .stat-tools p {width:100%}
+  }
+  .team-heading .team-fast-links{display:flex;flex-wrap:wrap;align-items:center}
+  .team-fast-links .squad-entry{display:inline-flex;align-items:center;color:var(--lf-color-text);border-bottom:2px solid var(--lf-color-accent);text-decoration:none}
+  .team-heading .team-breadcrumb a{min-height:44px;display:inline-flex;align-items:center;text-underline-offset:5px;text-decoration-color:var(--lf-color-accent)}
+  .team-heading[data-team-page] .team-tabs a{min-height:48px}
+  .team-heading[data-team-page] .team-identity{position:relative}
+  .team-heading[data-team-page] .team-title-gold{color:var(--lf-color-accent)}
+  .team-section :global(nav[aria-label^="Συνέχεια"]){margin-top:clamp(32px,5vw,72px)}
+  .roster-presentation{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-block:16px}
+  .roster-presentation .roster-count{margin:0;font:700 16px/1.2 var(--club-display);color:var(--lf-color-muted)}
+  .roster-switch{display:flex;border:1px solid var(--lf-color-border)}
+  .roster-switch button{min-height:44px;cursor:pointer;background:var(--lf-color-surface);color:var(--lf-color-text);padding:10px 18px;font:700 17px/1 var(--club-display);border:0}
+  .roster-switch button[aria-pressed=true]{color:var(--lf-color-on-accent);background:var(--lf-color-accent)}
+  .team-section .team-overview-card{border-top:2px solid var(--lf-color-accent);border-radius:var(--club-card-radius);padding:clamp(16px,2vw,32px)}
+  .team-overview-card .team-overview-player-number{font:800 26px/1 var(--club-display);color:var(--lf-color-accent)}
+  .team-section .team-overview-statistics dt{font-size:14px;letter-spacing:0}
+  .team-section .team-overview-statistics dd{font:800 clamp(28px,3vw,44px)/1 var(--club-display);font-variant-numeric:tabular-nums}
+  .team-section .team-match-tools{padding-block:14px;margin-bottom:16px;border-block:1px solid var(--lf-color-border)}
+  .team-section .team-match-tools button{min-height:46px}
+  .team-section .standings-anchor{border-top:3px solid var(--lf-color-accent)}
+  .team-section .stat-tools{background:var(--lf-color-surface);padding:16px;border-inline-start:3px solid var(--lf-color-accent);margin-bottom:16px}
+  .team-section .team-statistics tbody tr:focus-within,.team-section .team-statistics tbody tr:hover{background:color-mix(in srgb,var(--lf-color-accent) 9%,transparent)}
+  .team-section .people-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr));gap:var(--club-card-gap,20px)}
+  .team-section .person-card{border-bottom:3px solid var(--lf-color-accent);background:var(--lf-color-surface);display:flex;flex-direction:column}
+  .team-section .person-card .person-image{aspect-ratio:4/5;overflow:hidden}
+  .team-section .person-card .person-image :global(img){object-position:center 20%;width:100%;height:100%}
+  .team-section .person-card-copy h3{font:800 clamp(24px,2.6vw,36px)/1.06 var(--club-display);overflow-wrap:anywhere}
+  .team-section .venue-card{border-top:3px solid var(--lf-color-accent);overflow:hidden;background:var(--lf-color-surface)}
+  .team-section .venue-card>div{padding:clamp(16px,2.4vw,32px)}
+  .team-section .venue-card h3{font:800 clamp(24px,3vw,42px)/1.04 var(--club-display);overflow-wrap:anywhere}
+  .team-section .venue-card dl{display:flex;flex-wrap:wrap;gap:20px;border-block:1px solid var(--lf-color-border);padding-block:16px}
+  @media(max-width:640px){
+    .team-section .team-overview-statistics dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .roster-switch button{padding-inline:12px}
+    .team-section .people-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .team-section .person-card .person-card-copy{padding:12px}
+    .team-section .person-card-copy h3{font-size:20px}
   }
 </style>

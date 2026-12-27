@@ -15,11 +15,13 @@
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   import { onMount } from 'svelte';
+  import TeamSectionPager from '../../../lib/public/TeamSectionPager.svelte';
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, PublicSections } from '../../../lib/public/sections-types';
   let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: {name:string; href:string|null}[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
+  const otherGroups=$derived((data.site?.academy_groups??[]).filter(row=>row.organization_id==='lefteria_fc_academy'&&row.id!==group.id));
   const trialPeriod = $derived(trialSchedule(data.site,page.data.websitePages?.lefteria_fc_academy ?? null));
   const contact = $derived(groupEnquiryHref(group,trialPeriod));
   const schedule = $derived((group.training_schedule ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean));
@@ -61,6 +63,16 @@
       <nav class="group-breadcrumb" aria-label="Διαδρομή">
         <a href="/">Αρχική</a><span aria-hidden="true">/</span><a href="/academy">Ακαδημία</a><span aria-hidden="true">/</span><a href="/academy/groups">Τμήματα</a>
       </nav>
+      {#if otherGroups.length}
+        <details class="group-change">
+          <summary><Icon name="users" size={18}/>Αλλαγή τμήματος</summary>
+          <nav aria-label={'Άλλα τμήματα · '+pageTitle}>
+            {#each otherGroups as row (row.id)}
+              <a href={groupPagePath(row,data.section)}>{row.name} <Icon name="arrow" size={16}/></a>
+            {/each}
+          </nav>
+        </details>
+      {/if}
       <div class="group-identity">
         <div>
           {#if group.age_range || group.season}
@@ -110,7 +122,7 @@
     <h2 id="roster-heading" data-section-title>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2>
     {#if data.groupSectionsAvailable}
       {#if data.groupPlayers.length}
-        <AcademyGroupPlayers players={data.groupPlayers}/>
+        <AcademyGroupPlayers {group} players={data.groupPlayers}/>
       {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί αθλητές για αυτό το τμήμα.</p>{/if}
     {:else}<p class="empty-group" role="status">Το δημοσιευμένο ρόστερ δεν είναι προσωρινά διαθέσιμο.</p>{/if}
   </section>
@@ -163,7 +175,7 @@
     <p class="group-stats-description">Συμμετοχές, γκολ, ασίστ και λεπτά ανά αθλητή.</p>
     {#if !data.groupSectionsAvailable}<p class="empty-group" role="status">Τα δημοσιευμένα στατιστικά δεν είναι προσωρινά διαθέσιμα.</p>
     {:else if data.groupPlayers.some(player=>player.statistics)}
-      <AcademyGroupPlayers players={data.groupPlayers} statistics/>
+      <AcademyGroupPlayers {group} players={data.groupPlayers} statistics/>
     {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί ατομικά στατιστικά για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='gallery'}
@@ -176,6 +188,8 @@
   </section>
   {/if}
   {/key}
+  <TeamSectionPager team={group.name} current={data.section}
+    links={GROUP_PAGES.map(([id,label])=>({id,label,href:groupPagePath(group,id)}))}/>
 </PublicShell>
 
 
@@ -240,4 +254,26 @@
   .group-stats-description {color:var(--lf-color-muted);margin-bottom:16px}
   @media(max-width:750px){.group-information{grid-template-columns:minmax(0,1fr)}}
   @media(max-height:550px){.group-tabs{position:static}}
+  .group-change{display:grid;justify-items:start;margin-bottom:16px}
+  .group-change summary,.group-change a{display:inline-flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;background:var(--lf-color-bg);padding:8px 14px;border:1px solid var(--lf-color-border);color:var(--lf-color-text);font:700 17px/1.1 var(--club-display);text-decoration:none}
+  .group-change summary::after{content:'+';color:var(--lf-color-accent)}
+  .group-change[open] summary::after{content:'−'}
+  .group-change nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .group-change :global(svg),.group-change a:hover{color:var(--lf-color-accent)}
+  .group-tabs a{min-height:52px;text-decoration:none}
+  .group-information .sessions{display:grid;gap:10px}
+  .group-information .sessions li{background:var(--lf-color-surface);border:0;border-left:3px solid var(--lf-color-accent);padding:18px;line-height:1.35;overflow-wrap:anywhere}
+  .sessions li :global(svg){flex:none;color:var(--lf-color-accent)}
+  .group-information .training-panel{border-top:3px solid var(--lf-color-accent);background:var(--lf-color-surface);padding:clamp(16px,3vw,32px)}
+  .training-panel a{display:inline-flex;align-items:center;gap:10px;min-height:46px;color:var(--lf-color-accent)}
+  .group-matches,.academy-group-statistics,.academy-group-gallery,.academy-group-roster{border-block-start:1px solid var(--lf-color-border)}
+  .group-matches h2,.academy-group-statistics h2,.academy-group-roster h2,.academy-group-gallery h2{margin-bottom:24px}
+  .group-stats-description{color:var(--lf-color-muted);max-width:62ch;line-height:1.55}
+  @media(max-width:767px){
+    .group-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-inline:0;gap:1px}
+    .group-tabs a{font-size:14px;min-height:46px}
+    .group-tabs a :global(svg){display:none}
+    .group-information .sessions li{font-size:19px}
+    .group-change summary{font-size:16px}
+  }
 </style>

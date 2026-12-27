@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AcademyGroupLinks from '../../lib/public/AcademyGroupLinks.svelte';
   import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
@@ -194,6 +195,7 @@
           {#if group.season}<span>{group.season}</span>{/if}
           <a class="academy-card-arrow" href={academyGroupLink(group)} aria-label={`Προβολή ${group.name}`}>→</a>
         </div>
+        <AcademyGroupLinks {group}/>
         {#if group.description || group.training_schedule}
           <details class="academy-age-details">
             <summary>{group.training_schedule ? 'Πρόγραμμα προπονήσεων' : 'Περισσότερες πληροφορίες'}</summary>
@@ -602,4 +604,10 @@
     }
     :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro-copy {padding:52px var(--club-page-padding) 30px}
   }
+  .academy-age-card .academy-age-caption{min-height:clamp(184px,20vw,290px);padding:20px;gap:6px}
+  .academy-age-caption .academy-card-arrow{min-width:44px;min-height:44px;border-color:var(--lf-color-accent);color:var(--lf-color-accent)!important}
+  .academy-age-card .academy-age-details{font-size:15px;line-height:1.5}
+  .academy-age-card .academy-age-details summary{display:flex;align-items:center;gap:8px;min-height:44px}
+  .academy-age-details summary::after{content:'+';margin-left:auto}
+  .academy-age-details[open] summary::after{content:'−'}
 </style>

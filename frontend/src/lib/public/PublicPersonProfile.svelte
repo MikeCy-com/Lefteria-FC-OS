@@ -9,15 +9,17 @@
   import { positionLabel } from '../player-position';
   import PublicImage from './PublicImage.svelte';
   import PublicIcon from './PublicIcon.svelte';
-  import { personPublicLink, publicCanonicalHref } from './public-urls';
+  import { clubRouteSegment, personPublicLink, publicCanonicalHref } from './public-urls';
   import { groupPagePath } from './group-pages';
   import type { PublicGroup } from './types';
   import PlayerStatistics from './PlayerStatistics.svelte';
   import AcademySportingStatistics from './AcademySportingStatistics.svelte';
   import { readAcademySportingProfile, type AcademySportingProfile } from './academy-sporting-profile';
-  import type { PublicSections, SectionPlayer, SectionStaff } from './sections-types';
-  let { player, staff, sportingProfile = null, gallery = [], season = null, returnTeamId = null, returnTeamSlug = null, groups = [] }: {
-    player?: SectionPlayer; staff?: SectionStaff; sportingProfile?: AcademySportingProfile | null; gallery?: PublicSections['gallery'];
+  import {publicAppHref} from '../mobile/navigation';
+  import {academyGroupSegment} from './academy-group-urls';
+  import type { PlayerRosterContext, PublicSections, SectionPlayer, SectionStaff } from './sections-types';
+  let { player, staff, rosterContext, sportingProfile = null, gallery = [], season = null, returnTeamId = null, returnTeamSlug = null, groups = [] }: {
+    player?: SectionPlayer; staff?: SectionStaff; rosterContext?:PlayerRosterContext; sportingProfile?: AcademySportingProfile | null; gallery?: PublicSections['gallery'];
     season?: string | null; returnTeamId?: string | null; returnTeamSlug?: string | null; groups?: PublicGroup[]
   } = $props();
   const person = $derived(player ?? staff!);
@@ -82,12 +84,18 @@
     if (!isAcademyPlayer || !player) return null;
     const assignments = groups.filter(group => group.organization_id === 'lefteria_fc_academy'
       && player?.academy_group_ids.includes(group.id));
-    return assignments.length === 1 ? assignments[0] : null;
+    return assignments.find(item=>item.id===rosterContext?.groupId)??(assignments.length===1?assignments[0]:null);
   });
   const rosterHref = $derived(isAcademyPlayer
     ? (group ? groupPagePath(group, 'roster') : '/academy/groups')
     : '/team?tab=roster' + teamQuery);
-  const rosterLabel = $derived(isAcademyPlayer ? (group?.name ?? 'Ακαδημία') : clubTeamLabel);
+  const rosterLabel = $derived(rosterContext?.name??(isAcademyPlayer ? (group?.name ?? 'Ακαδημία') : clubTeamLabel));
+  const appLink=$derived.by(()=>{
+    if(!player)return null;
+    const slug=clubRouteSegment('player',player);
+    if(!slug||isAcademyPlayer&&!group)return null;
+    return publicAppHref('team',{player:slug,...(group?{organization_id:'lefteria_fc_academy',group:academyGroupSegment(group)}:{})});
+  });
   let shareStatus=$state('');
   let manualShareUrl = $state('');
   async function shareProfile(){
@@ -125,9 +133,13 @@
 {/snippet}
 <section class="person-hero" class:staff-hero={!!staff} class:player-profile-hero={!!player} data-testid={player ? "player-hero" : undefined}>
   {#if player}
+    {#if rosterContext?.banner}
+      <div class="roster-art" aria-hidden="true"><PublicImage src={rosterContext.banner} eager/></div>
+    {/if}
     <div class="player-hero-inner">
     {@render portrait()}
     <div class="person-identity">
+      <a class="squad-tag" href={rosterHref}><PublicIcon name="users" size={16}/>{rosterLabel}</a>
       <div class="player-nameplate">
         {#if player.number != null && player.number !== ''}<span class="person-number" aria-label={`Αριθμός φανέλας ${player.number}`}>{player.number}</span>{/if}
         <h1 data-testid="player-name">
@@ -136,7 +148,7 @@
         </h1>
       </div>
       <dl class="player-hero-facts">
-        <div><dt>Ομάδα</dt><dd><a href={rosterHref}>{rosterLabel}</a></dd></div>
+        {#if player.preferred_foot}<div><dt>Πόδι</dt><dd>{player.preferred_foot}</dd></div>{/if}
         {#if position}<div><dt>Θέση</dt><dd>{position}</dd></div>{/if}
         {#if profileSeason}<div><dt>Σεζόν</dt><dd>{profileSeason}</dd></div>{/if}
       </dl>
@@ -200,6 +212,12 @@
             <a data-sveltekit-reload href="#player-biography">Βιογραφικό <PublicIcon name="arrow" size={16}/></a>
           </div>
         {/if}
+        {#if gallery.length}
+          <a data-sveltekit-reload class="profile-photos" href="#player-gallery">
+            {#each gallery.slice(0,3) as image (image.id)}<PublicImage src={image.image_url} alt=""/>{/each}
+            <span>Φωτογραφίες · {gallery.length} <PublicIcon name="arrow" size={18}/></span>
+          </a>
+        {/if}
         <a class="player-return" href={rosterHref}>← {group ? group.name : (isAcademyPlayer ? 'Τα τμήματα της Ακαδημίας' : 'Όλο το ρόστερ')}</a>
       </section>
       <section id="player-statistics" class="profile-panel" tabindex="-1" aria-labelledby="profile-statistics-title">
@@ -235,6 +253,19 @@
         </section>
       {/if}
     </div>
+    <nav class="player-continuation" aria-label="Συνέχεια στο ρόστερ">
+      {#each rosterContext?.neighbours??[] as row (row.direction)}
+        <a class:next={row.direction==='next'} href={row.href}>
+          <PublicImage src={row.image} alt=""/>
+          <span><small>{row.direction==='next'?'Επόμενος παίκτης':'Προηγούμενος παίκτης'}</small>{row.name}</span>
+          <PublicIcon name={row.direction==='next'?'arrow':'back'} size={18}/>
+        </a>
+      {/each}
+      <div>
+        <a href={rosterHref}><PublicIcon name="users" size={18}/>Ρόστερ</a>
+        {#if appLink}<a href={appLink}>Στην εφαρμογή <PublicIcon name="arrow" size={16}/></a>{/if}
+      </div>
+    </nav>
   </div>
 {:else}
 <section class="public-section person-content staff-content">
@@ -596,5 +627,44 @@
     .person-stat-label {flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:8px}
     .player-record .person-stat-label dd {font-size:21px}
     .player-record .person-stat-label dt {font-size:12px}
+  }
+  :global(.public-site) .player-profile-hero{position:relative;isolation:isolate;overflow:hidden;border-bottom:3px solid var(--lf-color-accent)}
+  .roster-art,.roster-art::after{position:absolute;inset:0;pointer-events:none}
+  .roster-art{z-index:-1}
+  .roster-art :global(img){width:100%;height:100%;object-fit:cover;opacity:.38}
+  .roster-art :global(img[data-fallback=true]){display:none}
+  .roster-art::after{content:'';background:linear-gradient(105deg,transparent 0%,color-mix(in srgb,var(--lf-color-bg) 80%,transparent) 44%,var(--lf-color-bg)),linear-gradient(transparent,var(--lf-color-bg))}
+  .player-hero-inner .squad-tag{display:inline-flex;align-items:center;gap:8px;min-height:44px;font:700 17px/1.1 var(--club-display);color:var(--lf-color-accent);text-decoration:none;overflow-wrap:anywhere;max-width:100%;margin-bottom:8px}
+  .squad-tag :global(svg){flex:none}
+  :global(.public-site) .player-profile-hero .player-hero-inner .person-portrait{border-radius:var(--club-card-radius);border-bottom:4px solid var(--lf-color-accent);background:repeating-linear-gradient(110deg,transparent 0 42px,color-mix(in srgb,var(--lf-color-accent) 8%,transparent) 42px 44px),var(--lf-color-surface)}
+  .player-hero-inner .player-record{border:0;border-top:3px solid var(--lf-color-accent);border-radius:var(--club-card-radius);background:color-mix(in srgb,var(--lf-color-surface) 92%,transparent)}
+  .player-record .person-stat-label dd{color:var(--lf-color-accent);font-size:clamp(26px,3vw,40px);font-variant-numeric:tabular-nums}
+  .player-hero-inner .player-hero-facts dt{font-size:14px;color:var(--lf-color-muted)}
+  .player-hero-inner .player-hero-facts dd{font:700 19px/1.2 var(--club-display)}
+  .profile-photos{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--lf-color-accent);text-decoration:none;margin-block:24px}
+  .profile-photos :global(img){width:clamp(64px,12vw,132px);aspect-ratio:4/3;object-fit:cover;border-radius:var(--club-card-radius)}
+  .profile-photos span,.player-continuation a{display:flex;align-items:center;gap:10px;min-height:44px;font:700 20px/1.15 var(--club-display)}
+  .player-continuation{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;margin-top:24px;border-top:1px solid var(--lf-color-border);padding:24px var(--club-page-padding,20px)}
+  .player-continuation a{color:var(--lf-color-text);text-decoration:none;overflow-wrap:anywhere;min-width:0}
+  .player-continuation a.next{grid-column:3;grid-row:1;justify-self:end;text-align:end;flex-direction:row-reverse}
+  .player-continuation a:not(.next)>:global(svg){order:-1}
+  .player-continuation a.next>:global(svg){order:-1}
+  .player-continuation>div{grid-column:2;grid-row:1;display:grid;justify-items:center}
+  .player-continuation :global(img){width:54px;height:68px;object-fit:cover;object-position:center top}
+  .player-continuation small{display:block;color:var(--lf-color-muted);font-size:14px;margin-bottom:4px}
+  .player-continuation a:is(:hover,:focus-visible),.player-continuation :global(svg){color:var(--lf-color-accent)}
+  @media(min-width:1200px){
+    :global(.public-site) .player-profile-hero .player-nameplate h1{font-size:clamp(40px,4.2vw,72px);line-height:1}
+    .player-nameplate{flex-direction:column}
+    :global(.public-site) .player-profile-hero .person-number{font-size:clamp(68px,7vw,114px);line-height:.9}
+  }
+  @media(max-width:767px){
+    .player-continuation{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+    .player-continuation>a,.player-continuation a.next{flex-direction:column;align-items:start;font-size:18px;text-align:start}
+    .player-continuation a.next{grid-column:2;align-items:end;text-align:end}
+    .player-continuation>a :global(svg){display:none}
+    .player-continuation>div{grid-row:2;grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+    .player-hero-inner .squad-tag{font-size:15px;margin-bottom:4px}
+    .player-hero-inner .player-hero-facts dd{font-size:16px}
   }
 </style>

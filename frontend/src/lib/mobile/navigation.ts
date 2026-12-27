@@ -21,6 +21,7 @@ export type MobileTab = keyof typeof TAB_NAMES;
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'player' && tab === 'hub') return 'Εκπαίδευση παίκτη';
+  if (role === 'fan' && tab === 'home') return 'Feed';
   if (role === 'fan' && tab === 'hub') return 'Εκπαίδευση & συνδρομές';
   if (role === 'player' && tab === 'team') return 'Ομάδα';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
@@ -159,6 +160,10 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
     const value=parameters[key];
     if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
+  if(tab==='team')for(const key of ['group','player','squad']){
+    const value=parameters[key];
+    if(value&&value.length<=210)query.set(key,value);
+  }
   if(tab==='matches' && query.has('match') && publicFixturePage(query)>1 &&
       (parameters.list_tab==='matches'||parameters.list_tab==='fixtures'))query.set('list_tab',parameters.list_tab);
   if(tab==='news'&&query.has('article')&&parameters.list_scope==='all')query.set('list_scope','all');
@@ -196,6 +201,11 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
   }else if((tab==='fixtures'||tab==='matches')&&!query.has('match')){
     const page=publicFixturePage(query);
     if(page>1)parameters.page=String(page);
+  }else if(tab==='team'){
+    for(const key of ['group','player','squad']){
+      const value=singleParam(query,key);
+      if(value)parameters[key]=value;
+    }
   }else if(tab==='shop'&&singleParam(query,'catalog')==='merchandise'){
     parameters.catalog='merchandise';
   }else if(tab==='events'){

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {searchKey} from '../../public/fixture-month';
   import { clubToday, formatCalendarDate } from '../calendar.ts';
   import type { MobileAuthController } from '../controller.ts';
   import {
@@ -58,6 +59,11 @@
     a.date.localeCompare(b.date) || (a.start_time??'').localeCompare(b.start_time??'') ||
     a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)) : []);
   const nextActivity=$derived(activities.find(a=>!a.is_cancelled && a.end_date>=day));
+  const self=$derived(currentDetail?.roster.find(person=>person.id===currentDetail?.player_id));
+  let lineupQuery=$state('');
+  const lineup=$derived(currentDetail?.roster.filter(player=>searchKey([player.name,player.number,positionLabel(player.position)].join(' ')).includes(searchKey(lineupQuery.trim().replace(/^#/,''))))??[]);
+  let fixtureFilter=$state<'all'|'training'|'match'>('all');
+  const kinds=[['all','Όλα'],['training','Προπονήσεις'],['match','Αγώνες']] as const;
   const staffRoles:Record<string,string>={
     'Head Coach':'Πρώτος προπονητής','Assistant Coach':'Βοηθός προπονητή',
     'Goalkeeper Coach':'Προπονητής τερματοφυλάκων','Fitness Coach':'Γυμναστής',
@@ -132,6 +138,18 @@
       </div>
     </header>
 
+    {#if self}
+      <a class="own-card" href="/app?tab=profile" onclick={event=>follow(event,'/app?tab=profile')}>
+        <strong>{self.number>0?'#'+self.number:'Εσύ'}</strong>
+        <span>{self.name}<small>{positionLabel(self.position)}</small></span>
+        <MobileIcon name="arrow" size={20}/>
+      </a>
+    {/if}
+    <nav class="team-jump" aria-label="Στην ομάδα μου">
+      <a href={'#'+componentId+'-fixtures'}>Πρόγραμμα</a>
+      <a href={'#'+componentId+'-roster'}>Ρόστερ</a>
+      <a href={'#'+componentId+'-staff'}>Επιτελείο</a>
+    </nav>
     <nav class="communication" aria-label="Επικοινωνία ομάδας" data-testid="player-team-communication">
       {#each communication as action}
         {@const href=playerTeamCommunicationHref(action.destination,directory,currentDetail.team)}
@@ -162,11 +180,18 @@
             </a>{/if}
           </section>
         {/if}
-        <section class="team-section" data-testid="player-team-schedule">
+        <section class="team-section" id={componentId+'-fixtures'} data-testid="player-team-schedule">
           <header class="section-title"><h2>Πρόγραμμα ομάδας</h2><MobileIcon name="calendar" size={22}/></header>
           {#if currentDetail.training_schedule}<p class="training-schedule">{currentDetail.training_schedule}</p>{/if}
+          {#if activities.length}
+            <div class="filter" role="group" aria-label="Είδος δραστηριότητας">
+              {#each kinds as [kind,label]}
+                <button type="button" aria-pressed={kind===fixtureFilter} onclick={()=>fixtureFilter=kind}>{label}</button>
+              {/each}
+            </div>
+          {/if}
           <ul class="activity-list">
-            {#each activities as activity (activity.kind+':'+activity.id)}
+            {#each activities.filter(row=>fixtureFilter==='all'||row.kind===fixtureFilter) as activity (activity.kind+':'+activity.id)}
               {@const href=playerTeamActivityHref(currentDetail.team,activity)}
               {#snippet activityContent()}
                 <time datetime={activity.date}>{formatCalendarDate(activity.date,{day:'numeric',month:'short'})}</time>
@@ -183,10 +208,10 @@
                   </a>
                 {:else}<div class="activity-row">{@render activityContent()}</div>{/if}
               </li>
-            {:else}<li class="empty-copy">Δεν υπάρχουν προγραμματισμένοι αγώνες ή προπονήσεις τις επόμενες 30 ημέρες.</li>{/each}
+            {:else}<li class="empty-copy">{fixtureFilter==='match'?'Δεν υπάρχουν αγώνες τις επόμενες 30 ημέρες.':fixtureFilter==='training'?'Δεν υπάρχουν προπονήσεις τις επόμενες 30 ημέρες.':'Δεν υπάρχουν προγραμματισμένοι αγώνες ή προπονήσεις τις επόμενες 30 ημέρες.'}</li>{/each}
           </ul>
         </section>
-        <section class="team-section" data-testid="player-team-staff">
+        <section class="team-section" id={componentId+'-staff'} data-testid="player-team-staff">
           <header class="section-title"><h2>Τεχνική ομάδα</h2><MobileIcon name="shield" size={22}/></header>
           <ul class="staff-list">
             {#each currentDetail.staff as person}
@@ -195,15 +220,20 @@
           </ul>
         </section>
       </div>
-      <section class="team-section roster-section" data-testid="player-team-roster">
+      <section class="team-section roster-section" id={componentId+'-roster'} data-testid="player-team-roster">
         <header class="section-title"><h2>Το ρόστερ μας</h2><span class="count">{currentDetail.roster.length}</span></header>
+        {#if currentDetail.roster.length}
+          <input type="search" bind:value={lineupQuery} placeholder="Όνομα, θέση ή αριθμός" aria-label="Αναζήτηση στο ρόστερ"/>
+        {/if}
         <ul class="roster-list">
-          {#each currentDetail.roster as player (player.id)}
+          {#each lineup as player (player.id)}
             <li class:own-player={player.id===currentDetail.player_id}>
               <span class="squad-number" aria-label={player.number>0?'Αριθμός φανέλας '+player.number:undefined}>{player.number>0?player.number:'—'}</span>
               <span class="player-name"><strong>{player.name}</strong><small>{positionLabel(player.position)}</small></span>
               {#if player.id===currentDetail.player_id}<span class="own-label">Εσύ</span>{/if}
             </li>
+          {:else}
+            <li class="empty-copy">{lineupQuery?'Δεν βρέθηκε παίκτης.':'Δεν υπάρχουν διαθέσιμοι παίκτες.'}</li>
           {/each}
         </ul>
       </section>
@@ -284,4 +314,15 @@
     .communication a,.activity-row {transition:color .15s ease;}
     .communication a:hover,.activity-row:hover {color:var(--lf-accent);}
   }
+  .team-banner{min-height:clamp(196px,26vw,320px);border-bottom:3px solid var(--lf-accent);padding:clamp(16px,3vw,32px)}
+  .team-banner h1{font:800 clamp(30px,5vw,52px)/1 var(--lf-heading)}
+  .own-card{display:flex;align-items:center;gap:16px;min-height:68px;padding:12px 16px;background:var(--lf-surface);border-left:3px solid var(--lf-accent);color:var(--lf-text);text-decoration:none}
+  .own-card strong{font:800 36px/1 var(--lf-heading);color:var(--lf-accent)}
+  .own-card span{display:grid;flex:1;min-width:0;font:700 21px/1.1 var(--lf-heading);overflow-wrap:anywhere}
+  .team-section{scroll-margin-block-start:calc(var(--app-bar,64px) + 12px)}
+  .team-jump,.filter{display:flex;gap:4px;flex-wrap:wrap}
+  .team-jump a,.filter button{flex:1;display:grid;place-items:center;min-height:46px;color:var(--lf-text);border:1px solid var(--lf-line);background:var(--lf-surface);font:700 16px/1.1 var(--lf-heading);text-decoration:none;padding:6px;cursor:pointer}
+  .team-jump a{border-bottom:2px solid var(--lf-accent)}
+  .team-jump a:is(:hover,:focus-visible),.filter button[aria-pressed=true]{color:var(--lf-on-accent);background:var(--lf-accent)}
+  .roster-section input{width:100%;min-height:46px;background:var(--lf-bg);color:var(--lf-text);padding:8px 12px;font:400 16px/1.2 var(--lf-body);border:1px solid var(--lf-line);border-radius:var(--lf-radius);margin-bottom:12px}
 </style>

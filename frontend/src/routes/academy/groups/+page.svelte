@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AcademyGroupLinks from '../../../lib/public/AcademyGroupLinks.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
@@ -58,6 +59,7 @@
 {#snippet groupCard(group: PublicGroup)}
   <div class="group-entry">
     <AcademyDirectoryGroupCard {group} coaches={groupCoaches(group.id)} />
+    <AcademyGroupLinks {group}/>
     {#if groupEnquiryHref(group,data.schedule)}
       {@const action=data.schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
       <a class="group-trial" href={groupEnquiryHref(group,data.schedule)} data-testid="group-trial"
@@ -280,7 +282,7 @@
   .group-filters label {display:grid;min-width:0;gap:6px;color:var(--lf-color-text);font-weight:700}
   .group-filters select {width:100%;min-width:0;min-height:44px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);color:var(--lf-color-text);font:inherit;font-weight:400;font-size:16px;padding:8px}
   .group-finder .reset-filters {color:var(--lf-color-link);font:inherit;text-decoration:underline;padding:0}
-  .group-entry {display:grid;min-width:0;grid-template-rows:1fr auto}
+  .group-entry {display:grid;min-width:0;grid-template-rows:1fr auto auto;border-radius:var(--club-card-radius);overflow:hidden}
   .group-trial {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 16px;border:1px solid var(--lf-color-border);color:var(--lf-color-link);font-weight:700}
   .group-trial:hover {border-color:var(--lf-color-accent)}
   .no-groups {margin-block:20px;line-height:1.55}

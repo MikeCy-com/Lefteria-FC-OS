@@ -1,4 +1,7 @@
 <script lang="ts">
+  import {page} from '$app/state';
+  import MobilePublishedSquad from './MobilePublishedSquad.svelte';
+  import type {MobileAuthController} from '../controller.ts';
   import type {Snippet} from 'svelte';
   import ProductPhoto from '../../public/ProductPhoto.svelte';
   import MatchCountdown from '../../public/MatchCountdown.svelte';
@@ -26,7 +29,7 @@
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,fan=false,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;fan?:boolean;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
+  let {tab,view,guest=false,fan=false,fanController,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;fan?:boolean;fanController?:MobileAuthController;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const clock=new Intl.DateTimeFormat('el-GR',{timeZone:CLUB_TIME_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function eventTime(value:string|null){
@@ -104,6 +107,7 @@
   const title=$derived.by(()=>{
     if(view.kind==='news')return view.scope?'Νέα · '+ownerName(view.scope):'Τελευταία νέα';
     if(view.kind==='shop')return 'Κατάλογος συλλόγου';
+    if(view.kind==='football'&&tab==='team')return 'Παίκτες';
     if(view.kind==='football'&&tab==='matches')return showingMatch?'Στοιχεία αγώνα':'Αποτελέσματα αγώνων';
     if(view.kind==='events')return 'Ημερολόγιο εκδηλώσεων';
     if(view.kind==='potm')return 'Αποτελέσματα μήνα';
@@ -113,7 +117,7 @@
     return TAB_NAMES[tab];
   });
   const academyRetry=$derived(view.kind==='unavailable'&&view.organization==='lefteria_fc_academy');
-  const footballTabs=$derived(academyFootball ? ['matches','fixtures'] as const : ['matches','fixtures','standings','team'] as const);
+  const footballTabs=$derived(academyFootball ? ['matches','fixtures','team'] as const : ['matches','fixtures','standings','team'] as const);
   function footballHref(section:'matches'|'fixtures'|'standings'|'team',page=1){
     if(showingMatch && matchReturn?.tab===section)return matchReturn.href;
     return publicAppHref(section,{...scopeParams(academyFootball?'lefteria_fc_academy':null),
@@ -194,9 +198,9 @@
       <h1>{title}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1>
     </header>
   {/if}
-  {#if !memberMatch && !showingMatch && (tab==='matches'||tab==='fixtures') &&
+  {#if !memberMatch && !showingMatch && (tab==='matches'||tab==='fixtures'||tab==='team') &&
       (view.kind==='football'||(view.kind==='unavailable'&&view.organization))}
-    <nav class="football-owner" aria-label="Αγώνες ανά τμήμα">
+    <nav class="football-owner" aria-label="Ποδόσφαιρο ανά τμήμα">
       <a href={publicAppHref(tab)} aria-current={!academyFootball&&!academyRetry?'true':undefined}>ΛΕΥΤΕΡΙΑ FC</a>
       <a href={publicAppHref(tab,{organization_id:'lefteria_fc_academy'})} aria-current={academyFootball||academyRetry?'true':undefined}>Ακαδημία</a>
     </nav>
@@ -325,30 +329,9 @@
         {/each}
       {:else}{@render noContent('Δεν έχει δημοσιευτεί βαθμολογία.')}{/if}
     {:else if tab==='team'}
-      <div class="cards">
-        {#each view.teams as team (team.id)}
-          <article class="panel team-card">
-            {#if team.banner_url}<PublicImage src={team.banner_url} alt=""/>{/if}
-            <h2>{team.name}</h2>
-            {#if team.description}<p>{team.description}</p>{/if}
-          </article>
-        {:else}{@render noContent('Δεν έχουν δημοσιευτεί ομάδες.')}{/each}
-      </div>
-      <h2 class="section-title">Ρόστερ</h2>
-      {#if !view.sectionsAvailable}{@render noContent('Το ρόστερ δεν είναι διαθέσιμο.')}
-      {:else}
-        <div class="cards roster-cards">
-          {#each view.players as player (player.id)}
-            <article class="panel roster-card">
-              {#if player.image_url}<PublicImage src={player.image_url} alt=""/>{/if}
-              <span class="shirt">#{player.number}</span>
-              <h3>{player.name}</h3>
-              {#if player.position}<p>{player.position}</p>{/if}
-            </article>
-          {:else}{@render noContent('Δεν έχουν δημοσιευτεί παίκτες.')}{/each}
-        </div>
-      {/if}
-      <a class="action" href={publicAppHref('academy')}>Τμήματα Ακαδημίας <MobileIcon name="arrow" size={18}/></a>
+      {#key page.url.search}
+        <MobilePublishedSquad {view} controller={fan&&!guest?fanController:undefined}/>
+      {/key}
     {:else if showingMatch}
       {#if selectedMatch}
         <article class="panel public-match-detail" data-testid="public-match-detail">
@@ -763,10 +746,6 @@
   .match-info div { display:grid; gap:3px; }
   .match-info time { color:var(--lf-text); }
   .match-engagement [data-section-eyebrow] { color:var(--lf-accent); font-weight:700; font-size:13px; }
-  .roster-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,182px),1fr)); }
-  .roster-card { gap:6px; padding:12px; }
-  .roster-card :global(img) { aspect-ratio:1; object-position:top; }
-  .shirt { color:var(--lf-accent-bright); font:800 22px/1.1 var(--lf-heading); }
   .shop-note,.training { color:var(--lf-muted); font-size:14px; }
   .catalog,.events { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); }
   .academy-team {display:flex;flex-direction:column;gap:12px;}
@@ -838,7 +817,6 @@
     .cards { gap:12px; }
     .tabs a { flex:1 1 0; padding:8px 5px; text-align:center; min-height:44px; }
     .metadata,.pagination,.back,.match-meta,.match-info { gap:6px 10px; font-size:13px; }
-    .roster-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .match-meta { gap:6px; }
     .detail-score { padding:5px 7px; }
     .article-content { font-size:16px; }
