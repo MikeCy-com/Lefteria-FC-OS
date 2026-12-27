@@ -568,7 +568,8 @@ GRANT EXECUTE ON FUNCTION club.read_admin_coaches(text,text,integer,integer) TO 
 REVOKE ALL ON FUNCTION club.authorize_admin_academy_staff_portrait(text,text,boolean)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
-  club.write_admin_academy_staff_portrait(text,text,integer,bytea) FROM PUBLIC, :"app_role";
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
   club.write_admin_academy_staff_portrait(text,text,integer,bytea) TO :"admin_auth_role";
 -- Manager-only, paginated and minimized active player/group projection.
