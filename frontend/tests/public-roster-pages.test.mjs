@@ -52,6 +52,10 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     } else if(url.pathname==='/api/public/site') response.end(JSON.stringify({organization_id:url.searchParams.get('organization_id'),club:null,teams:publishedTeams,academy_groups:[],fixtures:publishedFixtures,news:[]}));
     else {response.statusCode=404;response.end('{}');}
   });
+  // The synchronous Svelte compilation between reads can exceed Node's
+  // five-second idle socket timeout on busy workers. Keep only the test
+  // listener alive across compiles. The application deadlines stay unchanged.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
   const hooks = registerHooks({

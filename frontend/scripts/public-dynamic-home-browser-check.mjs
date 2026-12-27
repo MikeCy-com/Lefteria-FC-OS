@@ -19,6 +19,7 @@ const api=createServer((req,res)=>{
   const org=url.searchParams.get('organization_id')??owner;
   requests.push(req.url);
   const json=body=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(body));};
+  if(url.pathname==='/api/public/matches/lookup')return json({fixture:game,kickoff_at:'2026-12-27T13:00:00Z'});
   if(url.pathname==='/api/public/site')return json({organization_id:org,...snapshot,club:null,news:[],teams:[],
     fixtures:org===owner?[game]:[],fixture_clock:[{id:game.id,kickoff_at:'2026-12-27T13:00:00Z'}],academy_groups:[]});
   if(url.pathname==='/api/public/sections')return json({organization_id:org,...snapshot,players:[],staff:[],modules:[],
@@ -53,6 +54,10 @@ try {
       "mount(Preview,{target:document.querySelector('main'),props:"+JSON.stringify({region:'canonical-home-sections',owner,draft})+"});"
     ].join('\n');},
     configureServer(vite){vite.middlewares.use((request,response,next)=>{
+      if(request.url==='/') {
+        response.setHeader('X-Frame-Options','DENY');
+        response.setHeader('Content-Security-Policy',"frame-ancestors 'none'");
+      }
       if(request.url!=='/__preview-test') return next();
       response.setHeader('content-type','text/html');
       response.end('<!doctype html><meta charset="utf-8"><main></main><script type="module">import "/@id/'+entry+'"</script>');

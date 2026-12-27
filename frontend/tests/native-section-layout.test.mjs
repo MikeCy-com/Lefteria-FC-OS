@@ -115,3 +115,19 @@ test('the merchandise slot uses an approved artwork choice and an inclusive Cypr
   assert.ok(!validNativeSectionLayout(roster,{...defaultNativeSectionLayout(roster),shop_window:window}));
   assert.ok(!validNativeSectionLayout(home,{...defaultNativeSectionLayout(home),shop_window:{...window,artwork:'external'}}));
 });
+
+import {isPublishedWebsitePage} from '../src/lib/public/website-pages.ts';
+test('published layout-only pages retain disabled sections without allowing empty ordinary or foreign pages',()=>{
+  const owner='lefteria_fc';
+  const layout=defaultNativeSectionLayout(home);
+  layout.placements.find(row=>row.id==='sideline-promo').enabled=false;
+  const page={title:'Home',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+    blocks:[],native_sections:layout};
+  const record={organization_id:owner,slug:home,page,published_at:'2026-12-27T13:00:00Z'};
+  assert.ok(isPublishedWebsitePage(record,owner));
+  assert.equal(resolveNativeSectionLayout(home,page.native_sections).placements.find(row=>row.id==='sideline-promo').enabled,false);
+  for (const invalid of [{...record,slug:'custom'},{...record,page:{...page,native_sections:null}},
+    {...record,page:{...page,menu_parent:'root'}},{...record,page:{...page,native_sections:{version:1,placements:[]}}}])
+    assert.equal(isPublishedWebsitePage(invalid,owner),false);
+  assert.equal(isPublishedWebsitePage({...record,organization_id:'lefteria_fc_academy'},'lefteria_fc_academy'),false);
+});

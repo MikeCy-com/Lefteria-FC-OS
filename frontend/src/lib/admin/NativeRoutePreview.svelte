@@ -16,20 +16,56 @@
   let previewState = $state<'loading'|'ready'|'failed'>('loading');
   let missing = $state<string[]>([]);
 
-  // The frame requests only the canonical public URL. No draft or preview token
-  // is sent to it. Its scripts, submissions, popups and top navigation are disabled.
-  function project() {
+  // The protected edge forbids embedding all HTTP responses. Build an inert
+  // document locally from the approved public route. Never send the draft.
+  async function project() {
+    const target = frame;
+    const route = path;
+    if (!target || !route) return;
     try {
-      const doc = frame?.contentDocument;
+      const response = await fetch(route, {
+        mode:'same-origin', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
+        headers:{Accept:'text/html'}, signal:AbortSignal.timeout(10000)
+      });
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('text/html')) throw new Error();
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (target !== frame || route !== path) return;
+      const doc = target.contentDocument;
+      const source = page.querySelector('.public-site[data-organization="lefteria_fc"]');
       const home = region === 'canonical-home-sections';
-      const root = doc?.querySelector(home ? '.club-home-inner' : '#public-main');
-      if (!doc || !root || !order || !blocks?.firstElementChild || !path || doc.location.origin !== location.origin ||
-          doc.location.pathname + doc.location.search !== path ||
-          !doc.querySelector('.public-site[data-organization="lefteria_fc"]')) {
-        previewState = 'failed';
-        return;
-      }
+      if (!doc || !source || !order || !blocks?.firstElementChild) throw new Error();
       doc.body.inert = true;
+      doc.documentElement.lang = 'el';
+      // Carry public styles into the blank, scriptless canvas. Do not copy
+      // external links, forms, inline event handlers or embedded documents.
+      for (const style of page.head.querySelectorAll('style,link[rel="stylesheet"]')) {
+        if (style.localName === 'style') {
+          const css = doc.createElement('style');
+          css.textContent = style.textContent;
+          doc.head.append(css);
+        } else {
+          const href = new URL(style.getAttribute('href') ?? '', response.url);
+          if (href.origin !== location.origin || !href.pathname.endsWith('.css')) continue;
+          const link = doc.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = href.href;
+          doc.head.append(link);
+        }
+      }
+      const allowed = new Set(('div span p section article aside nav main header footer h1 h2 h3 h4 h5 h6 ' +
+        'a button label img picture figure figcaption ul ol li dl dt dd b strong em i small time br hr ' +
+        'table caption thead tbody tfoot tr th td svg g path rect circle line polyline polygon title').split(' '));
+      for (const node of [source,...source.querySelectorAll('*')]) {
+        if (!allowed.has(node.localName)) { node.remove(); continue; }
+        for (const attr of Array.from(node.attributes)) {
+          if (node.localName==='img' && attr.name==='src' && /^(?:\/(?!\/)|https:\/\/)/i.test(attr.value)) continue;
+          if (!/^(?:id|class|style|lang|alt|width|height|role|hidden|viewBox|d|fill|stroke|colspan|rowspan|aria-[\w-]+|data-[\w-]+)$/.test(attr.name))
+            node.removeAttribute(attr.name);
+        }
+      }
+      doc.body.replaceChildren(doc.importNode(source, true));
+      const root = doc.querySelector(home ? '.club-home-inner' : '#public-main');
+      if (!root) throw new Error();
       missing = [];
       if (!published) {
         const nodes = new Map(Array.from(root.querySelectorAll<HTMLElement>('[data-native-section]'),
@@ -58,8 +94,11 @@
         }
       }
       previewState = 'ready';
-    } catch { previewState = 'failed'; }
+    } catch { if (target === frame) previewState = 'failed'; }
   }
+  $effect(() => {
+    if (frame) void project();
+  });
   function show(original: boolean) {
     previewState = 'loading';
     published = original;
@@ -76,13 +115,16 @@
   <div hidden inert bind:this={blocks}><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
   <p role="status">{previewState === 'failed' ? 'Δεν φορτώθηκε η προεπισκόπηση. Δοκίμασε ξανά.' :
     previewState === 'loading' ? 'Φόρτωση σελίδας…' : 'Στιγμιότυπο με δημόσια δεδομένα. Οι ενέργειες είναι απενεργοποιημένες.'}</p>
+  {#if previewState === 'failed'}
+    <div inert><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
+  {/if}
   {#if previewState === 'ready' && missing.length}
     <p>Δεν υπάρχουν διαθέσιμα δημοσιευμένα στοιχεία για {missing.join(', ')}.</p>
   {/if}
   {#key JSON.stringify([path, reload, published ? null : draft])}
     <iframe title="Ιδιωτική προεπισκόπηση σελίδας" data-testid="native-route-preview"
       bind:this={frame} sandbox="allow-same-origin" referrerpolicy="no-referrer"
-      src={path} onload={project} class:ready={previewState==='ready'}></iframe>
+      src="about:blank" class:ready={previewState==='ready'}></iframe>
   {/key}
 {/if}
 <style>

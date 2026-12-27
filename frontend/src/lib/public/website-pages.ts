@@ -355,7 +355,12 @@ export function isPublishedWebsitePage(value: unknown, owner: PublicOrganization
       typeof row.page.summary !== 'string' || row.page.summary.length > 500 ||
       typeof row.page.seo_title !== 'string' || row.page.seo_title.length > 180 ||
       typeof row.page.seo_description !== 'string' || row.page.seo_description.length > 300 ||
-      row.page.blocks.length < 1 || row.page.blocks.length > 40) return false;
+      row.page.blocks.length > 40) return false;
+  if (row.page.native_sections != null) {
+    if (!nativeEditorialOwnerAllowed(row.slug,owner) || !NATIVE_SECTION_CATALOG[row.slug] ||
+        row.page.menu_parent !== 'hidden' || row.page.menu_order !== 0 ||
+        !validNativeSectionLayout(row.slug,row.page.native_sections)) return false;
+  } else if (row.page.blocks.length === 0) return false;
   return row.page.blocks.every(block => block &&
     ['heading','paragraph','image','button'].includes(block.type) &&
     typeof block.text === 'string' &&
