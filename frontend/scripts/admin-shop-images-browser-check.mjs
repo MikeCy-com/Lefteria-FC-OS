@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { mediaEditorReload } from './admin-media-editor-reload.mjs';
 
 // Exercise the real editor, generated client and file picker against a disposable catalog.
 // The HTTP integration suite covers the corresponding database grants and publication.
@@ -11,6 +12,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       reducedMotion: 'reduce', serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
+      const reloadEditor = mediaEditorReload(page);
       const organization = 'lefteria_fc';
       const user = { id: '10000000-0000-4000-8000-000000000001', username: 'fixture-manager',
         name: 'Δοκιμαστικός διαχειριστής', role: 'manager', permissions: ['shop:read', 'shop:write'],
@@ -131,15 +133,6 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       const input = picker.locator('input[type=file]');
       const save = button('Αποθήκευση στην ιστοσελίδα');
       const restore = button('Επαναφορά αρχικής εικόνας');
-      const reloadEditor = async () => {
-        // A layout shift can put the admin link under the pointer. Let SvelteKit's
-        // hover preload finish before a reload cancels it and reports a network failure.
-        await page.mouse.move(0, 0);
-        for (const request of await page.requests()) {
-          if (request.timing().responseEnd === -1) await (await request.response())?.finished();
-        }
-        await page.reload({ waitUntil: 'domcontentloaded' });
-      };
       const capture = async stage => {
         await page.evaluate(() => document.fonts.ready);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2),
