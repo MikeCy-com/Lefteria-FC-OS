@@ -565,6 +565,8 @@ GRANT EXECUTE ON FUNCTION club.create_admin_native_coach(
 -- Manager-only active coach/staff assignment projection; no direct staff SELECT.
 REVOKE ALL ON FUNCTION club.read_admin_coaches(text,text,integer,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_coaches(text,text,integer,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.authorize_admin_academy_staff_portrait(text,text,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
   club.write_admin_academy_staff_portrait(text,text,integer,bytea) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
