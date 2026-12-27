@@ -565,6 +565,10 @@ GRANT EXECUTE ON FUNCTION club.create_admin_native_coach(
 -- Manager-only active coach/staff assignment projection; no direct staff SELECT.
 REVOKE ALL ON FUNCTION club.read_admin_coaches(text,text,integer,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_coaches(text,text,integer,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea) TO :"admin_auth_role";
 -- Manager-only, paginated and minimized active player/group projection.
 -- The web-admin role still cannot SELECT club.players directly.
 REVOKE ALL ON FUNCTION club.search_admin_roster_players(text,text,integer,integer,text,text),
@@ -825,6 +829,8 @@ BEGIN
                    'club.read_admin_group_roster(text,text,text,integer,integer)'::regprocedure,
                   'club.write_admin_roster_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'club.read_admin_coaches(text,text,integer,integer)'::regprocedure,
+                  'club.read_admin_academy_staff_portrait(text,text)'::regprocedure,
+                  'club.write_admin_academy_staff_portrait(text,text,integer,bytea)'::regprocedure,
                   'club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'::regprocedure,
                   'club.write_admin_coach_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'hub.read_admin_editorial(text,text)'::regprocedure,
