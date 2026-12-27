@@ -1,18 +1,11 @@
-// A layout shift can put the admin link under the pointer. Track the whole
-// SvelteKit hover preload, including imports started by earlier responses.
-export function mediaEditorReload(page) {
-  const pending = new Set();
-  page.on('request', request => pending.add(request));
-  page.on('requestfinished', request => pending.delete(request));
-  page.on('requestfailed', request => pending.delete(request));
-  return async () => {
-    await page.mouse.move(-1, -1);
-    const deadline = Date.now() + 30_000;
-    do {
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      if (Date.now() > deadline) throw new Error('Pending requests before media reload: ' +
-        [...pending].map(request => new URL(request.url()).pathname).join(', '));
-    } while (pending.size);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-  };
+// In these two fixtures, a layout shift can hover a home link just as the test
+// reloads the editor. Defer that unrelated preload until the link is pressed.
+// Real requests (including failed requests) still reach the fixture assertions.
+export async function isolateMediaEditorReload(page) {
+  await page.addInitScript(() => {
+    document.addEventListener('mouseover', event => {
+      if (!(event.target instanceof Element)) return;
+      event.target.closest('a[href="/admin"]')?.setAttribute('data-sveltekit-preload-data', 'tap');
+    }, { capture: true });
+  });
 }
