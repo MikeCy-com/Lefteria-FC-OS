@@ -21,6 +21,8 @@ BEGIN
       WHERE grantee=0 AND privilege_type='EXECUTE')
     OR NOT has_function_privilege(auth_name,f.oid,'EXECUTE')
     OR has_function_privilege(mobile_name,f.oid,'EXECUTE')
+    OR has_function_privilege(auth_name,'club.authorize_admin_academy_staff_portrait(text,text,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'club.authorize_admin_academy_staff_portrait(text,text,boolean)','EXECUTE')
     OR EXISTS (
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE ((n.nspname='club' AND c.relname IN
