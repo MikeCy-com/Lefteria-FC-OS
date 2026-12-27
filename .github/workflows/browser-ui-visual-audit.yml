@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: browser-ui-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a full five-worker evidence run when another commit is pushed to the same PR.
+  # Newer runs queue behind it; stale screenshots remain tied to their exact commit SHA.
+  cancel-in-progress: false
 
 jobs:
   experience-navigation:
