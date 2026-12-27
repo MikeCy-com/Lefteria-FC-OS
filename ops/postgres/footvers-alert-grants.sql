@@ -35,11 +35,39 @@ END $guard$;
 
 -- OS Web Push, classroom and coach subscriptions remain separate.
 REVOKE ALL ON TABLE club.footvers_alert_devices FROM PUBLIC, :"app_role", :"admin_auth_role";
-REVOKE ALL ON FUNCTION club.footvers_alert_due(uuid,text,timestamptz,timestamptz),
-  club.footvers_alert_subscription(uuid,bigint,uuid,text,timestamptz,text,text),
+REVOKE ALL ON FUNCTION club.footvers_alert_due(club.footvers_alert_devices,timestamptz),
+  club.footvers_alert_preferences(uuid,bigint,uuid,text,timestamptz,text,text,boolean,boolean,uuid),
   club.footvers_alert_claim(),club.footvers_alert_recheck(uuid,uuid),
   club.footvers_alert_finish(uuid,uuid,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
-GRANT EXECUTE ON FUNCTION club.footvers_alert_subscription(uuid,bigint,uuid,text,timestamptz,text,text),
+GRANT EXECUTE ON FUNCTION club.footvers_alert_preferences(uuid,bigint,uuid,text,timestamptz,text,text,boolean,boolean,uuid),
   club.footvers_alert_claim(),club.footvers_alert_recheck(uuid,uuid),
   club.footvers_alert_finish(uuid,uuid,text) TO :"app_role";
+DO $verify$
+DECLARE
+  app text:=current_setting('lefteria.footvers_app_role');
+  admin_name text:=current_setting('lefteria.footvers_admin_role');
+  candidate text;
+  definer oid;
+  allowed oid[]:=ARRAY[
+    'club.footvers_alert_preferences(uuid,bigint,uuid,text,timestamptz,text,text,boolean,boolean,uuid)'::regprocedure::oid,
+    'club.footvers_alert_claim()'::regprocedure::oid,
+    'club.footvers_alert_recheck(uuid,uuid)'::regprocedure::oid,
+    'club.footvers_alert_finish(uuid,uuid,text)'::regprocedure::oid];
+  helper oid:='club.footvers_alert_due(club.footvers_alert_devices,timestamptz)'::regprocedure::oid;
+BEGIN
+  SELECT relowner INTO STRICT definer FROM pg_class
+    WHERE oid='club.footvers_alert_devices'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
+  FOREACH candidate IN ARRAY ARRAY[app,admin_name] LOOP
+    IF NOT has_schema_privilege(candidate,'club','USAGE')
+      OR has_any_column_privilege(candidate,'club.footvers_alert_devices','SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_table_privilege(candidate,'club.footvers_alert_devices','DELETE,TRUNCATE,TRIGGER')
+      THEN RAISE EXCEPTION 'footvers_alert_private_table_boundary'; END IF;
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='club'::regnamespace
+      AND starts_with(p.proname::text,'footvers_alert_') AND (
+        (p.oid<>helper AND p.oid<>ALL(allowed)) OR NOT p.prosecdef OR p.proowner<>definer
+        OR replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'
+        OR has_function_privilege(candidate,p.oid,'EXECUTE') IS DISTINCT FROM (candidate=app AND p.oid=ANY(allowed))))
+      THEN RAISE EXCEPTION 'footvers_alert_unexpected_function_access'; END IF;
+  END LOOP;
+END $verify$;
 COMMIT;

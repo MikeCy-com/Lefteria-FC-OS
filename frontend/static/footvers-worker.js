@@ -8,7 +8,9 @@ self.addEventListener('push', event => {
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url=new URL('/app?tab=home&channel=community&view=world&panel=meet',self.location.origin);
+  // Both event types use one authenticated destination. Never inspect a push
+  // payload or put a member, venue, or conversation identifier in this URL.
+  const url=new URL('/app?tab=home&channel=community&view=activity',self.location.origin);
   event.waitUntil(self.clients.openWindow(url.href));
 });
 // FootVers owns this origin. Never store private screens, callback URLs or API content.

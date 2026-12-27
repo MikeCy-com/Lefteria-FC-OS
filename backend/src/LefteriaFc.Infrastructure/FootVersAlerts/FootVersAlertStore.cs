@@ -7,17 +7,16 @@ namespace LefteriaFc.Infrastructure.FootVersAlerts;
 // Only a leased, freshly rechecked worker may receive an endpoint. Neither
 // members nor operators can retrieve stored subscription addresses.
 public sealed record FootVersDelivery(Guid Sid, Guid Lease);
+public sealed record FootVersAlertChoices(bool Enabled, bool Messages, bool Meetups, Guid Revision);
 public sealed class FootVersAlertStore(LefteriaDbContext db)
 {
-    public Task<bool> EnabledAsync(CancellationToken ct) =>
-        db.Database.SqlQueryRaw<bool>("""
-            SELECT coalesce((club.footvers_public_settings('lefteria_fc')->>'alerts')::boolean,false) AS "Value"
-            """).SingleAsync(ct);
-
-    public Task<bool> SubscriptionAsync(MobileSession actor, string operation, string? endpoint, CancellationToken ct) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT club.footvers_alert_subscription({actor.DeviceSessionId},{actor.TrainingGeneration},
-                {actor.IdentityId},{actor.NormalizedPhone},{actor.ExpiresAt},{operation},{endpoint}::text) AS "Value"
+    public Task<FootVersAlertChoices> SubscriptionAsync(MobileSession actor, string operation, string? endpoint,
+        bool? messages, bool? meetups, Guid? revision, CancellationToken ct) =>
+        db.Database.SqlQuery<FootVersAlertChoices>($"""
+            SELECT enabled AS "Enabled", messages AS "Messages", meetups AS "Meetups", revision AS "Revision"
+            FROM club.footvers_alert_preferences({actor.DeviceSessionId},{actor.TrainingGeneration},
+                {actor.IdentityId},{actor.NormalizedPhone},{actor.ExpiresAt},{operation},{endpoint}::text,
+                {messages}::boolean,{meetups}::boolean,{revision}::uuid)
             """).SingleAsync(ct);
 
     public Task<List<FootVersDelivery>> ClaimAsync(CancellationToken ct) =>

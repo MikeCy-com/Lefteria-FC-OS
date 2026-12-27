@@ -8,9 +8,14 @@ using LefteriaFc.Infrastructure.FootVersAlerts;
 
 namespace LefteriaFc.Api.FootVersAlerts;
 
-public sealed record FootVersAlertStatus(bool Available, bool Subscribed, string? PublicKey);
+public sealed record FootVersAlertStatus(bool Available, bool Subscribed, string? PublicKey,
+    bool Messages, bool Meetups, Guid Revision);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootVersAlertSubscription(string Endpoint)
+public sealed record FootVersAlertSubscription(
+    [property: JsonRequired] string Endpoint,
+    [property: JsonRequired] bool Messages,
+    [property: JsonRequired] bool Meetups,
+    [property: JsonRequired] Guid Revision)
 {
     public override string ToString() => "Private FootVers alert subscription";
 }
@@ -40,7 +45,7 @@ public static class FootVersAlertEndpoints
             CancellationToken ct) => Handle(http,policy,store,"status",null,ct)), "ReadFootVersAlerts");
         Describe(group.MapPut("", (HttpContext http, FootVersAlertPolicy policy, FootVersAlertStore store,
             FootVersAlertSubscription request, CancellationToken ct) =>
-                Handle(http,policy,store,"subscribe",request.Endpoint,ct)), "EnableFootVersAlerts");
+                Handle(http,policy,store,"subscribe",request,ct)), "EnableFootVersAlerts");
         Describe(group.MapDelete("", (HttpContext http, FootVersAlertPolicy policy, FootVersAlertStore store,
             CancellationToken ct) => Handle(http,policy,store,"remove",null,ct)), "DisableFootVersAlerts");
     }
@@ -50,7 +55,7 @@ public static class FootVersAlertEndpoints
             .Produces(403).Produces(409).Produces(503);
 
     private static async Task<IResult> Handle(HttpContext http, FootVersAlertPolicy policy,
-        FootVersAlertStore store, string operation, string? endpoint, CancellationToken ct)
+        FootVersAlertStore store, string operation, FootVersAlertSubscription? request, CancellationToken ct)
     {
         http.Response.Headers.CacheControl="private, no-store";
         try
@@ -60,17 +65,20 @@ public static class FootVersAlertEndpoints
                 return Results.StatusCode(403);
             if(operation=="subscribe")
             {
-                if(!policy.Available) return Results.StatusCode(503);
-                if(!WebPushEndpointPolicy.TryEndpoint(endpoint,out var uri) || endpoint!=uri.AbsoluteUri)
+                if(request is null || request.Revision == Guid.Empty || !(request.Messages || request.Meetups) ||
+                    !WebPushEndpointPolicy.TryEndpoint(request.Endpoint,out var uri) || request.Endpoint!=uri.AbsoluteUri)
                     return Results.BadRequest();
+                if(!policy.Available) return Results.StatusCode(503);
             }
-            var active=await store.SubscriptionAsync(actor,operation,endpoint,ct);
-            var enabled = policy.Available && await store.EnabledAsync(ct);
-            return Results.Ok(new FootVersAlertStatus(enabled,active,enabled ? policy.PublicKey : null));
+            var state=await store.SubscriptionAsync(actor,operation,request?.Endpoint,
+                request?.Messages,request?.Meetups,request?.Revision,ct);
+            var enabled = policy.Available && state.Enabled;
+            return Results.Ok(new FootVersAlertStatus(enabled,state.Messages || state.Meetups,
+                enabled ? policy.PublicKey : null,state.Messages,state.Meetups,state.Revision));
         }
         catch(MobileAuthException) { return Results.Unauthorized(); }
         catch(Npgsql.PostgresException e) when (e.SqlState=="42501") { return Results.StatusCode(403); }
-        catch(Npgsql.PostgresException e) when (e.SqlState=="23505") { return Results.Conflict(); }
+        catch(Npgsql.PostgresException e) when (e.SqlState is "23505" or "FV409") { return Results.Conflict(); }
         catch(DbException) { return Results.StatusCode(503); }
     }
 }

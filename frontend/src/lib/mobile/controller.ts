@@ -1483,7 +1483,8 @@ export function createMobileAuthController(options: {
       stop:(body:components['schemas']['FootVersPresenceStop'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
       alerts:()=>footVersRequest(o=>api.GET('/api/mobile/footvers/alerts',o)),
-      subscribe:(endpoint:string)=>footVersRequest(o=>api.PUT('/api/mobile/footvers/alerts',{...o,body:{endpoint}})),
+      subscribe:(body:components['schemas']['FootVersAlertSubscription'])=>
+        footVersRequest(o=>api.PUT('/api/mobile/footvers/alerts',{...o,body})),
       unsubscribe:()=>footVersRequest(o=>api.DELETE('/api/mobile/footvers/alerts',o))
     },
     async authorizeFootVers(body:import('./footvers/handoff.ts').AuthorizationRequest) {

@@ -6888,11 +6888,21 @@
           "available": {
             "type": "boolean"
           },
+          "meetups": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "boolean"
+          },
           "public_key": {
             "type": [
               "null",
               "string"
             ]
+          },
+          "revision": {
+            "format": "uuid",
+            "type": "string"
           },
           "subscribed": {
             "type": "boolean"
@@ -6901,7 +6911,10 @@
         "required": [
           "available",
           "subscribed",
-          "public_key"
+          "public_key",
+          "messages",
+          "meetups",
+          "revision"
         ],
         "type": "object"
       },
@@ -6910,10 +6923,23 @@
         "properties": {
           "endpoint": {
             "type": "string"
+          },
+          "meetups": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "boolean"
+          },
+          "revision": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
-          "endpoint"
+          "endpoint",
+          "messages",
+          "meetups",
+          "revision"
         ],
         "type": "object"
       },

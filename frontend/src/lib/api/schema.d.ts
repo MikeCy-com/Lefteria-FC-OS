@@ -7416,11 +7416,19 @@ export interface components {
         };
         FootVersAlertStatus: {
             available: boolean;
+            meetups: boolean;
+            messages: boolean;
             public_key: null | string;
+            /** Format: uuid */
+            revision: string;
             subscribed: boolean;
         };
         FootVersAlertSubscription: {
             endpoint: string;
+            meetups: boolean;
+            messages: boolean;
+            /** Format: uuid */
+            revision: string;
         };
         FootVersApproval: {
             client_id: string;

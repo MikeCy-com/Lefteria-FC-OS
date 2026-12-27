@@ -20,6 +20,14 @@ The web map checks the HTTP Date of the authorized request and measures elapsed 
 
 FootVers has its own device registration, subscription table, dispatch worker and service worker. It uses existing OS Web Push transport and VAPID settings. Require the registered FootVers origin, enabled OS transport, `FOOTVERS_WEB_PUSH_ENABLED=true`, the panel alerts switch and explicit device opt-in. The worker claims up to five deliveries every 20 seconds, rechecks eligibility and limits retries. A wake-up for a message or invitation carries no name, text or location. Do not copy club subscriptions or rotate existing keys. APNs and FCM remain pending.
 
+### Device choices
+
+Open **Δραστηριότητα → Ρυθμίσεις ειδοποιήσεων συσκευής** or **Χάρτης → Ειδοποιήσεις** in FootVers. The first path needs no World or location request. A tap on either kind of notification opens the same activity view. A signed-out visitor must sign in before viewing it. Messages and meetup invitations have separate links above the social reactions.
+
+Both choices start off on a new session. Existing devices that explicitly opted into the previous combined subscription retain those two categories. A settings read can create a session-bound revision with no delivery address. Saving requires both choices, at least one selected, a validated browser endpoint and the current revision. A stale write returns a conflict. Reload the current selection before deciding again. Older clients must refresh before saving.
+
+**Διακοπή όλων των ειδοποιήσεων** removes the server address for this session even while delivery is paused. The browser permission and origin-wide push subscription remain under browser control so one tab cannot remove a newer registration. Changes rotate the revision, cancel queued work and start a fresh delivery window. The worker checks the same device's choices and current access again before handing off to the provider. A concurrent edit can suppress a delivery. An alert already handed off cannot be recalled.
+
 ## Inventory and migration decisions
 
 The 28 December inventory covered all 3,340 tracked files on main `90c2fa39bb23389100382841d54be27a9907ff78`. It scanned 3,319 text files and classified 21 binary files separately. Keyword matches included 709 fan paths, 366 notification or worker paths and 240 commercial paths. The sets overlap and include documentation and tests. These counts describe search coverage, not migrated features.
@@ -38,9 +46,11 @@ Only the founding club is enabled. A second club needs approved issuer, roster a
 
 ## Activation and recovery
 
-1. Keep the public origin and delivery flags disabled. Verify the isolated baseline, backup and restore plan. Apply the migrations in order, `20261228001000_FootVersPlayerHandoff`, `20261228004000_FootVersControls`, `20261228005000_FootVersWorld` and `20261228006000_FootVersAlerts`.
+1. Keep the public origin and delivery flags disabled. Verify the isolated baseline, backup and restore plan. Apply the migrations in order, `20261228001000_FootVersPlayerHandoff`, `20261228004000_FootVersControls`, `20261228005000_FootVersWorld`, `20261228006000_FootVersAlerts` and `20261228007000_FootVersAlertPreferences`. Coordinate the API, grants and web update because the previous subscription function is removed.
 2. Apply the existing identity, fan and web admin grant setup. Run the scripts under `ops/postgres` as migration owner with distinct existing `app_role` and `admin_auth_role` variables, in order, `footvers-grants.sql`, `footvers-control-grants.sql`, `footvers-world-grants.sql`, `footvers-alert-grants.sql`. Verify function allowlists, denied table access, initial settings and unchanged accounts.
 3. Before activation verify revoked and wrong-club access, MFA compatibility, role changes, session expiry, invoice replay, withdrawal, block, youth restrictions, consent expiry, map visibility and push removal. Use isolated data and provider fakes. Complete native signing, device checks and independent review before any release.
 4. For recovery disable the affected controls, stop delivery, remove the optional routing overlay and revoke affected sessions. Keep records, invoices and history intact. The staff migration requires forward recovery. Restore a verified baseline only in an isolated rehearsal or use a reviewed corrective migration.
+
+Alert preferences require forward recovery. Keep dispatch disabled during repair and preserve individual choices. Restoring the combined subscription could re-enable a muted category. In an isolated rehearsal verify that registrations retain their category choices, inactive rows have no address or lease, and runtime roles cannot read the device table. Use two devices with opposite selections and check stale writes, unsubscribe during a lease, expired sessions, blocks, withdrawn sources and invalidated venues before enabling delivery.
 
 No database application, release tests, live provider sends, payment collection or store submission are recorded by this draft.
