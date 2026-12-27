@@ -106,3 +106,17 @@ test('organization response verification is fail-closed against mismatched paylo
   assert.equal(verifiedPublicSite(noClub,'lefteria_fc'),noClub);
   assert.equal(verifiedPublicSite(null,'lefteria_fc'),null);
 });
+
+test('club crest and stadium upload controls preserve the exact saved profile boundary',()=>{
+  const controller=read('lib/admin/club-controller.ts');
+  assert.match(editor,/<ImageFilePicker kind=\{imageField==='logo_url'\?'logo':'stadium'\}/);
+  assert.match(editor,/controller\.uploadImage\(imageField,file,imageAlt\[imageField\]\)/);
+  assert.match(editor,/Το επίσημο έμβλημα και η δημόσια φωτογραφία γηπέδου αλλάζουν μόνο μετά την αποθήκευση/);
+  assert.match(controller,/api\.POST\('\/api\/admin\/club\/media\/\{slot\}'/);
+  assert.match(controller,/body: \{ alt: attempt\.alt, file: attempt\.file \}/);
+  assert.match(controller,/form\.append\('alt', alt\)/);
+  assert.match(controller,/form\.append\('file', file, attempt\.file\.name\)/);
+  assert.match(controller,/controller\.signal\.aborted \|\| !currentImageAttempt\(attempt\)/);
+  assert.match(controller,/\[attempt\.field\]: uploaded\.url/);
+  assert.equal(publicLogoUrl('/api/media/12345678-1234-1234-1234-123456789abc/original'),'/api/media/12345678-1234-1234-1234-123456789abc/original');
+});

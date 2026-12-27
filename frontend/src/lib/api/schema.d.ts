@@ -545,6 +545,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/club/media/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminClubImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/club/players/{playerId}/documents": {
         parameters: {
             query?: never;
@@ -1916,6 +1932,22 @@ export interface paths {
         get?: never;
         put: operations["UpdateAdminPosProduct"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pos/products/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminPosProductMedia"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9917,6 +9949,64 @@ export interface operations {
             };
         };
     };
+    UploadAdminClubImage: {
+        parameters: {
+            query: {
+                /** @description One current authorized owner; no implicit or global organization. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                slot: "logo" | "stadium";
+            };
+            cookie?: never;
+        };
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description Private staged image. Save the club profile to publish this slot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
+            };
+        };
+    };
     ReadAdminAcademyPlayerDocuments: {
         parameters: {
             query?: {
@@ -15335,6 +15425,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    UploadAdminPosProductMedia: {
+        parameters: {
+            query: {
+                /** @description Exact current admin-assigned POS catalog owner; no global or inferred owner. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description Private staged image. Save the POS product to attach it. POS images remain private. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
                 };
             };
         };

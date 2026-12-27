@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LefteriaFc.Api.WebAdmin;
+using LefteriaFc.Api.PublicContent;
 using LefteriaFc.Application.Pos;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Application.WebAdmin;
@@ -46,6 +47,10 @@ public static class AdminPosProductEndpoints
         }).WithName("UpdateAdminPosProduct")
           .Accepts<AdminPosProductUpdateCommand>("application/json")
           .Produces<AdminPosProductDto>(200));
+
+        group.MapPost("/{id}/media", AdminWebsiteMediaEndpoints.UploadPosProduct)
+            .DisableAntiforgery()
+            .WithName("UploadAdminPosProductMedia");
         return endpoints;
     }
 

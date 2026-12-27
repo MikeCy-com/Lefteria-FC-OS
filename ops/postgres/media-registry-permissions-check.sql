@@ -50,7 +50,7 @@ BEGIN
     SELECT 1 FROM pg_proc p
     WHERE p.pronamespace=media_schema
       AND (has_function_privilege(mobile_name,p.oid,'EXECUTE') <>
-             (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure))
+             (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure,'media.read_published_club_image_asset(uuid,text)'::regprocedure))
         OR has_function_privilege(admin_name,p.oid,'EXECUTE') <>
              (p.oid IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                         'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
@@ -59,7 +59,11 @@ BEGIN
                         'media.stage_news_article_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                         'media.read_admin_news_article_asset(text,uuid,text)'::regprocedure,
                         'media.stage_sponsorship_asset(text,text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
-                        'media.read_admin_sponsorship_asset(text,uuid,text)'::regprocedure)))
+                        'media.read_admin_sponsorship_asset(text,uuid,text)'::regprocedure,
+                        'media.stage_club_image_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                        'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
+                        'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                        'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure)))
   ) THEN
     RAISE EXCEPTION 'media_registry_unreviewed_function_grant';
   END IF;

@@ -78,6 +78,7 @@ var builder = WebApplication.CreateBuilder(auditApiSurface ? [] : args);
 var academyMvpMode = builder.Configuration["LEFTERIA_ACADEMY_MVP_ONLY"];
 if (!AcademyMvpBoundary.ValidMode(academyMvpMode))
     throw new InvalidOperationException("LEFTERIA_ACADEMY_MVP_ONLY must be exactly true or false.");
+builder.Services.AddSingleton(new PublicMediaEndpoints.MediaAccess(!AcademyMvpBoundary.Disabled(academyMvpMode)));
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 // OAuth callbacks carry single-use codes in query strings; never emit request-start URLs.

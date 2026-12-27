@@ -17,6 +17,8 @@ import { verifyPublicPartnerDirectory } from './public-partner-directory-browser
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
+import { verifyAdminClubMedia } from './admin-club-media-browser-check.mjs';
+import { verifyAdminPosProductMedia } from './admin-pos-product-media-browser-check.mjs';
 import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
 import { resolveVisualAuditScope, assertDrillGraphicsCoverage } from './ui-visual-audit-scope.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
@@ -2850,7 +2852,7 @@ try {
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   elapsedSeconds.bootstrap = secondsSince(auditStarted);
   const results = [];
-  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[];
+  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[];
   if (runRoutes) {
   const routesStarted = performance.now();
   for (const viewport of selectedViewports) {
@@ -3232,6 +3234,10 @@ try {
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
+  try {clubMedia=await verifyAdminClubMedia(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Admin club media: '+(error.stack??error.message));}
+  try {posProductMedia=await verifyAdminPosProductMedia(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Admin POS product media: '+(error.stack??error.message));}
   elapsedSeconds.routes = secondsSince(routesStarted);
   }
   let drillGraphics=[];
@@ -3247,7 +3253,7 @@ try {
   elapsedSeconds.total = secondsSince(auditStarted);
   const coverage = {routes:runRoutes,drillGraphics:drillCoverage};
   const diagnostics = {routeFilter:routeFilter??null,viewportFilter:viewportFilter??null,skipScreenshots};
-  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, drillGraphics, failures }, null, 2) + '\n');
+  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, clubMedia, posProductMedia, drillGraphics, failures }, null, 2) + '\n');
   console.log(JSON.stringify({scope,elapsedSeconds,coverage,results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect '+reportFile+' and screenshots');
 } finally {
