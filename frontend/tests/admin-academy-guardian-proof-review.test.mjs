@@ -75,7 +75,9 @@ test('reviewed DB and preview boundaries enumerate only the exact restricted fun
     "['post','/api/admin/academy/office/guardians/verify']",
     "['post','/api/admin/academy/office/guardians/revoke']"
   ]) assert.ok(edge.includes(route),route);
-  assert.match(edgeTest,/reviewedHiddenAdminEntries\.length,120/);
+  // Three explicitly reviewed, authenticated staff SMS preference routes
+  // extend the existing hidden-admin inventory; guardian paths remain exact.
+  assert.match(edgeTest,/reviewedHiddenAdminEntries\.length,123/);
   assert.match(fixture,/Location manager could attest guardian identity/);
   assert.match(fixture,/Proof review exposed guardian data or app rights/);
   assert.match(fixture,/Guardian proof revoke failed/);
