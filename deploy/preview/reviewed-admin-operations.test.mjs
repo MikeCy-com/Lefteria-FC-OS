@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,176);
+  assert.equal(guarded.length,179);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,159);
+  assert.equal(reviewed.size,162);
   for(const entry of ['get|/api/admin/website/shop-products','put|/api/admin/website/shop-products/{id}/image','post|/api/admin/website/shop-products/{id}/media'])assert.ok(reviewed.has(entry));
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
@@ -42,7 +42,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,176);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,179);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -637,5 +637,22 @@ test('public merchandise editor has only the reviewed image-only routes',()=>{
   assert.equal(permitted('POST',base+'/'+'a'.repeat(129)+'/media'),false);
   const tampered=structuredClone(contract);
   tampered.paths['/api/admin/website/shop-products/{id}/image'].put.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('private Academy photo routes use exact group IDs and WebAdmin security',()=>{
+  const base='/api/admin/football/academy-group-profiles';
+  assert.equal(permitted('GET',base+'/group_1/photo'),true);
+  assert.equal(permitted('PUT',base+'/group_1/photo'),true);
+  assert.equal(permitted('POST',base+'/group_1/media'),true);
+  assert.equal(permitted('POST',base+'/group_1/photo'),false);
+  assert.equal(permitted('GET',base+'/group_1/media'),false);
+  assert.equal(permitted('PUT',base+'/group_1/media'),false);
+  assert.equal(permitted('DELETE',base+'/group_1/photo'),false);
+  assert.equal(permitted('POST',base+'/invalid.name/media'),false);
+  assert.equal(permitted('POST',base+'/'+'a'.repeat(129)+'/media'),false);
+  assert.equal(permitted('POST',base+'/group_1/media/extra'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths[base+'/{groupId}/photo'].put.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });

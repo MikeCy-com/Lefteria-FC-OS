@@ -144,6 +144,9 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/sms'],
   ['get','/api/admin/football/academy-group-profiles/{groupId}'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}'],
+  ['get','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['put','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['post','/api/admin/football/academy-group-profiles/{groupId}/media'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}/visibility'],
   ['put','/api/admin/football/assignments'],
   ['get','/api/admin/football/audiences'],
@@ -398,6 +401,7 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if((path==='/api/admin/football/academy-group-profiles/{groupId}/photo'||path==='/api/admin/football/academy-group-profiles/{groupId}/media')&&parameter==='groupId')return '[A-Za-z0-9_-]{1,128}';
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';

@@ -97,7 +97,11 @@ GRANT EXECUTE ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,tex
   media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_shop_product_asset(text,uuid,text),
   media.read_admin_shop_product_images(text,text),
-  media.save_shop_product_image(text,text,text,bigint,uuid,text) TO :"admin_auth_role";
+  media.save_shop_product_image(text,text,text,bigint,uuid,text),
+  media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
+  media.read_admin_academy_group_photo(text,text),
+  media.read_admin_academy_group_photo_asset(text,uuid,text),
+  media.save_academy_group_photo(text,text,bigint,uuid,text) TO :"admin_auth_role";
 \ir media-registry-permissions-check.sql
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
@@ -725,6 +729,10 @@ BEGIN
                   'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
                   'media.read_admin_shop_product_images(text,text)'::regprocedure,
                   'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                  'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                  'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                  'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,

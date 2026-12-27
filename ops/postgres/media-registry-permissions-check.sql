@@ -77,7 +77,11 @@ BEGIN
                         'media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                         'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
                         'media.read_admin_shop_product_images(text,text)'::regprocedure,
-                        'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure)))
+                        'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                        'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                        'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                        'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                        'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure)))
   ) THEN
     RAISE EXCEPTION 'media_registry_unreviewed_function_grant';
   END IF;
