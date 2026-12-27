@@ -79,7 +79,7 @@ public static class AdminAcademyCoachPhotoEndpoints
                 "academy_coach_photo_unavailable","The private portrait is unavailable.");
             var revision=reader.GetInt32(0);
             context.Response.Headers["X-Photo-Revision"]=revision.ToString(CultureInfo.InvariantCulture);
-            context.Response.Headers.ETag="\""+revision.ToString(CultureInfo.InvariantCulture)+"\"";
+            context.Response.Headers["ETag"]="\""+revision.ToString(CultureInfo.InvariantCulture)+"\"";
             if(reader.IsDBNull(1))return Results.NotFound();
             var jpeg=reader.GetFieldValue<byte[]>(1);
             if(jpeg.Length is <4 or >1048576||jpeg[0]!=255||jpeg[1]!=216||jpeg[2]!=255||

@@ -1,6 +1,9 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using LefteriaFc.Infrastructure.WebAdmin;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using SkiaSharp;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -71,6 +74,20 @@ internal sealed partial class WebAdminHttpChecks
             using(var stale=await UploadAcademyCoachPhotoAsync(
                 client,login.Cookie,path,0,FixturePhoto(SKColors.Blue)))
                 await ExpectJsonAsync(stale,409,"academy_coach_photo_revision_conflict");
+            using(var scope=factory.Services.CreateScope())
+            await using(var con=await scope.ServiceProvider
+                .GetRequiredService<WebAdminConnections>().OpenAsync(CancellationToken.None))
+            {
+                var denied=false;
+                try
+                {
+                    await using var command=new NpgsqlCommand(
+                        "SELECT staff_id,portrait_jpeg FROM club.academy_staff_private_profiles",con);
+                    await command.ExecuteScalarAsync();
+                }
+                catch(PostgresException error) when(error.SqlState=="42501"){denied=true;}
+                Require(denied,"Admin-auth role unexpectedly read private coach portrait rows directly.");
+            }
             using(var unchanged=await GetAsync(client,path,login.Cookie))
             {
                 await ExpectStatusAsync(unchanged,200);
