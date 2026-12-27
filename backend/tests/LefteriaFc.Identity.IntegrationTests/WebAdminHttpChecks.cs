@@ -128,6 +128,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Dashboard can list assigned POS sites and read their sales through the restricted admin connection", AdminPosInboxHttpAsync),
         ("POS categories POST/PUT atomically audit and honor owner, versions, origin and revocation", AdminPosCategoryWritesAsync),
         ("POS products POST/PUT replace whole variants atomically with fresh grants and audit", AdminPosProductWritesAsync),
+        ("POS product image uploads remain private and preserve complete versioned catalog writes", PosProductMediaHttpAsync),
         ("Admin audiences derive live FC/Academy membership counts without exposing child data", AdminAudienceDirectoryAsync),
         ("Admin assistant accepts only a bounded staff vocabulary", AdminAssistantIntentAsync),
         ("Admin team/group POST creates one audited canonical group and honors current owner and role", AdminGroupCreateAsync),

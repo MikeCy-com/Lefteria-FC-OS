@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {compile} from 'svelte/compiler';
 const page = readFileSync(new URL('../src/routes/admin/pos/+page.svelte', import.meta.url), 'utf8');
 
 test('product editor uses only verified owner-scoped admin API and current write authority',()=>{
@@ -39,4 +40,31 @@ test('product form selection cannot leak across owner/permission changes',()=>{
   assert.match(page,/showProductForm = false;\s*editingProductId = null;\s*productVersion = null;/);
   assert.match(page,/owner !== selectedOwner \|\| \$auth\.session\?\.user\.id !== userId \|\| !canEdit/);
   assert.match(page,/!catalog\.categories\.some\(c => c\.id === selectedCategory && c\.active\)/);
+});
+
+test('private POS images stage against the selected saved product, then use the existing complete versioned save',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const media=read('backend/src/LefteriaFc.Api/PublicContent/AdminWebsiteMediaEndpoints.cs');
+  const delivery=read('backend/src/LefteriaFc.Api/PublicContent/PublicMediaEndpoints.cs');
+  const api=read('backend/src/LefteriaFc.Api/Pos/AdminPosProductEndpoints.cs');
+  const writer=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227121000_PosProductManagedImageReferences.cs');
+  assert.match(page,/<ImageFilePicker kind="product"/);
+  assert.match(page,/Αποθηκεύστε πρώτα το νέο προϊόν/);
+  assert.match(page,/body\.append\('alt',attempt\.alt\)/);
+  assert.match(page,/body\.append\('file',attempt\.file\)/);
+  assert.match(page,/'Idempotency-Key':attempt\.key/);
+  assert.match(page,/controller\.signal\.aborted\|\|!currentProductMedia\(attempt\)/);
+  assert.match(page,/editingProductId===attempt\.id/);
+  assert.match(page,/productImage=uploaded\.url/);
+  assert.match(page,/managedWebsiteMediaUrl\(productImage\)/);
+  assert.match(api,/group\.MapPost\("\/\{id\}\/media", AdminWebsiteMediaEndpoints\.UploadPosProduct\)/);
+  assert.match(media,/posProduct \? "shop:write"/);
+  assert.match(media,/pos\.read_admin_catalog\(@digest,@org\)/);
+  assert.match(media,/media\.stage_pos_product_asset/);
+  assert.match(delivery,/access\.PosEnabled \?/);
+  assert.match(delivery,/media\.read_admin_pos_product_asset/);
+  assert.match(writer,/CREATE OR REPLACE FUNCTION pos\.write_admin_product/);
+  assert.match(writer,/version=_expected_version/);
+  assert.match(writer,/INSERT INTO audit\.security_events/);
+  assert.doesNotThrow(()=>compile(page,{filename:'admin/pos/+page.svelte',generate:'server'}));
 });

@@ -1,7 +1,9 @@
 <script lang="ts">
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
-  import { getContext, onMount, tick } from 'svelte';
+  import { getContext, onMount, onDestroy, tick } from 'svelte';
+  import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
+  import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError, managedWebsiteMediaUrl } from '../../../lib/admin/website-media-upload.ts';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { browser } from '$app/env';
@@ -143,12 +145,81 @@
   let productVariants = $state<VariantInput[]>([]);
   let productWriting = $state(false);
   let productError = $state<string | null>(null);
+  let productImageAlt = $state('');
+  let uploadingProductImage = $state(false);
+  let productMediaError = $state('');
+  type ProductImageAttempt = { file: File; key: string; scope: string; id: string; organization: Organization;
+    alt: string; previous: string };
+  let productMediaAttempt = $state.raw<ProductImageAttempt|null>(null);
+  let productMediaRequest: AbortController|null = null;
+  let disposed = false;
+
+  function productMediaScope() {
+    return JSON.stringify([$auth.status,actorId,$auth.session?.user.role,$auth.session?.user.permissions,
+      assignments.map(org=>org.id),owner,editingProductId,productVersion,retry,canEdit,showProductForm]);
+  }
+  function currentProductMedia(attempt: ProductImageAttempt) {
+    return !disposed&&productMediaAttempt===attempt&&canEdit&&showProductForm&&!registerLocked&&
+      !!catalog&&catalog.organization_id===owner&&owner===attempt.organization&&
+      editingProductId===attempt.id&&productMediaScope()===attempt.scope&&
+      productImageAlt===attempt.alt&&productImage===attempt.previous;
+  }
+  function cancelProductMedia() {
+    productMediaRequest?.abort();
+    productMediaAttempt=null;productMediaError='';
+  }
+  onDestroy(()=>{disposed=true;productMediaRequest?.abort();});
+  $effect(()=>{
+    const attempt=productMediaAttempt;
+    if(attempt&&!currentProductMedia(attempt))cancelProductMedia();
+  });
+  function beginProductMedia(file:File) {
+    if(productWriting||writing||busy||!canEdit||!owner||!catalog||!showProductForm||
+      registerLocked||!editingProductId||productVersion===null||!validWebsiteMediaAlt(productImageAlt)||
+      !catalog.products.some(p=>p.id===editingProductId&&p.version===productVersion))return;
+    const attempt:ProductImageAttempt={file,key:crypto.randomUUID(),scope:productMediaScope(),
+      id:editingProductId,organization:owner,alt:productImageAlt,previous:productImage};
+    productMediaAttempt=attempt;void uploadProductImage(attempt);
+  }
+  async function uploadProductImage(attempt:ProductImageAttempt) {
+    if(productWriting||writing||busy||!currentProductMedia(attempt))return;
+    const controller=new AbortController();
+    productMediaRequest=controller;productWriting=true;uploadingProductImage=true;
+    productError=null;productMediaError='';
+    const body=new FormData();
+    body.append('alt',attempt.alt);
+    body.append('file',attempt.file);
+    try {
+      const response=await fetch('/api/admin/pos/products/'+encodeURIComponent(attempt.id)+
+        '/media?organization_id='+encodeURIComponent(attempt.organization),{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':attempt.key,Accept:'application/json'},body
+      });
+      if(controller.signal.aborted||!currentProductMedia(attempt))return;
+      if(response.status===401){auth.invalidateSession();cancelProductMedia();return;}
+      if(response.status===403){void auth.bootstrap();cancelProductMedia();productError='Η πρόσβαση στο προϊόν άλλαξε.';return;}
+      if(!response.ok)throw Error(response.status===404?
+        'Το προϊόν δεν βρέθηκε. Ανανεώστε τον κατάλογο.':websiteMediaUploadError(response.status));
+      const uploaded=parseWebsiteMediaUpload(await response.json());
+      if(controller.signal.aborted||!currentProductMedia(attempt))return;
+      if(!uploaded)throw Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      productImage=uploaded.url;productMediaAttempt=null;
+    } catch(error) {
+      if(!controller.signal.aborted&&currentProductMedia(attempt))
+        productMediaError=error instanceof Error?error.message:'Η μεταφόρτωση απέτυχε. Δοκιμάστε ξανά.';
+    } finally {
+      if(productMediaRequest===controller){
+        productMediaRequest=null;productWriting=false;uploadingProductImage=false;
+      }
+    }
+  }
 
   function newVariant(index: number): VariantInput {
     return { id: 'variant_' + index, name: '', cost: '0.00', price: '1.00' };
   }
   function startNewProduct() {
-    if (!canEdit || !catalog || !catalog.categories.some(c => c.active)) return;
+    if (!canEdit || !catalog || productWriting || !catalog.categories.some(c => c.active)) return;
+    cancelProductMedia();productImageAlt='';
     editingProductId = null;
     productVersion = null;
     productCategory = catalog.categories.find(c => c.active)?.id ?? '';
@@ -161,7 +232,8 @@
     void focusControl('pos-product-name');
   }
   function editProduct(product: Product) {
-    if (!canEdit || !catalog || showProductForm) return;
+    if (!canEdit || !catalog || showProductForm || productWriting) return;
+    cancelProductMedia();productImageAlt='';
     editingProductId = product.id;
     productVersion = product.version;
     productCategory = product.category_id;
@@ -212,7 +284,8 @@
     if (!name || name.length > 100 || name !== name.trim() ||
         !catalog.categories.some(c => c.id === selectedCategory && c.active) ||
         !Array.isArray(productVariants) || productVariants.length < 1 ||
-        productVariants.length > 16 || (image && (!/^https:\/\/[^\s]+$/.test(image) ||
+        productVariants.length > 16 || (image && ((!/^https:\/\/[^\s]+$/.test(image) &&
+        !(currentId!==null&&managedWebsiteMediaUrl(image))) ||
         image.length > 2048 || /[\x00-\x1f\x7f]/.test(image))) ||
         (currentId !== null && (productVersion === null ||
         !Number.isSafeInteger(productVersion) || productVersion < 0))) {
@@ -233,6 +306,7 @@
       ids.add(variant.id);
       variants.push({id:variant.id,name:variant.name,cost_cents:cost,price_cents:price});
     }
+    cancelProductMedia();
     productWriting = true;
     productError = null;
     try {
@@ -396,6 +470,7 @@
     editingId = null;
     expectedVersion = null;
     writeError = null;
+    cancelProductMedia();productImageAlt='';
     showProductForm = false;
     editingProductId = null;
     productVersion = null;
@@ -615,10 +690,48 @@
                         {/each}
                       </select>
                     </label>
-                    <label>HTTPS εικόνας (προαιρετικό)
-                      <input type="url" maxlength="2048" placeholder="https://" bind:value={productImage} disabled={productWriting}/>
-                    </label>
-                    <ImageResolutionHint kind="product"/>
+                    <div class="pos-image-editor">
+                      {#if managedWebsiteMediaUrl(productImage)}
+                        <figure class="pos-image-preview">
+                          <img src={productImage} alt="Ιδιωτική προεπισκόπηση προϊόντος" referrerpolicy="no-referrer"/>
+                          <figcaption>Ιδιωτική εικόνα καταλόγου POS · όχι δημοσίευση στο ηλεκτρονικό κατάστημα.</figcaption>
+                        </figure>
+                      {/if}
+                      {#if editingProductId!==null&&productVersion!==null}
+                        <label>Περιγραφή νέας εικόνας
+                          <input maxlength="500" bind:value={productImageAlt} disabled={productWriting}
+                            placeholder="Περιγράψτε το προϊόν"/>
+                        </label>
+                        {#key productMediaScope()}
+                          <ImageFilePicker kind="product"
+                            label={productImage?'Αντικατάσταση εικόνας προϊόντος':'Επιλογή εικόνας προϊόντος'}
+                            acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+                            disabled={productWriting||writing||busy||registerLocked||!canEdit||!validWebsiteMediaAlt(productImageAlt)}
+                            uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+                            onConfirm={beginProductMedia}/>
+                        {/key}
+                        {#if uploadingProductImage}
+                          <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
+                          <button type="button" class="admin-secondary" onclick={cancelProductMedia}>Ακύρωση μεταφόρτωσης</button>
+                        {:else if productMediaError&&productMediaAttempt}
+                          <p role="alert" class="admin-pos-write-error">{productMediaError}</p>
+                          <div class="admin-pos-form-actions">
+                            <button type="button" class="admin-secondary" disabled={productWriting||writing||busy}
+                              onclick={()=>productMediaAttempt&&void uploadProductImage(productMediaAttempt)}>Δοκιμή ξανά</button>
+                            <button type="button" class="admin-secondary" onclick={cancelProductMedia}>Ακύρωση</button>
+                          </div>
+                        {/if}
+                        {#if productImage}<button type="button" class="admin-secondary" disabled={productWriting}
+                          onclick={()=>{cancelProductMedia();productImage='';}}>Αφαίρεση εικόνας</button>{/if}
+                      {:else}
+                        <ImageResolutionHint kind="product"/>
+                        <p class="admin-muted">Αποθηκεύστε πρώτα το νέο προϊόν για να ανεβάσετε την εικόνα του.</p>
+                      {/if}
+                      <label>Σύνδεσμος εικόνας (προαιρετικός)
+                        <input type="text" maxlength="2048" placeholder="https://" bind:value={productImage} disabled={productWriting}/>
+                      </label>
+                      <p class="admin-muted">Η εικόνα συνδέεται με το προϊόν μόνο μετά την αποθήκευση.</p>
+                    </div>
                     <label class="admin-pos-checkbox">
                       <input type="checkbox" bind:checked={productActive} disabled={productWriting}/>
                       Ενεργό προϊόν
@@ -659,7 +772,7 @@
                   <div class="admin-pos-form-actions">
                     <button type="submit" class="admin-secondary" disabled={productWriting || writing || registerLocked}>{productWriting ? 'Αποθήκευση…' : 'Αποθήκευση προϊόντος'}</button>
                     <button type="button" class="admin-secondary" disabled={productWriting}
-                      onclick={() => {showProductForm=false;productError=null;}}>Ακύρωση</button>
+                      onclick={() => {cancelProductMedia();showProductForm=false;productError=null;}}>Ακύρωση</button>
                   </div>
                 </form>
               {/if}
@@ -785,6 +898,10 @@
 {/if}
 
 <style>
+  .pos-image-editor{display:grid;gap:8px;min-width:0}
+  .pos-image-preview{display:grid;gap:6px;margin:0}
+  .pos-image-preview img{display:block;width:100%;max-height:240px;object-fit:contain;background:var(--admin-surface);border:1px solid var(--admin-line)}
+  .pos-image-preview figcaption{font-size:.8125rem;color:var(--admin-muted)}
   .admin-pos{width:100%;max-width:none;min-width:0;overflow-wrap:anywhere}
   .admin-pos-owner [hidden]{display:none}
   .install summary,.pending{padding:10px 0;min-height:44px;color:var(--admin-accent);font-weight:600;cursor:pointer}

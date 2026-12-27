@@ -63,9 +63,10 @@ BEGIN
       RAISE EXCEPTION 'Alias or missing variant accepted';
     EXCEPTION WHEN check_violation THEN NULL; END;
   END LOOP;
-  -- Owner-only trigger exercise, not a bypass exposed to either runtime.
-  -- The existing audited product writer still needs its explicit URL extension.
-  UPDATE pos.products SET image_url=ref,version=version+1 WHERE organization_id=org AND id=v_id;
+  -- The existing audited writer must attach the canonical image without
+  -- changing the validated price/cost or introducing a new product write path.
+  PERFORM pos.write_admin_product(digest,org,v_id,v_id,'Synthetic product',ref,true,0,
+    jsonb_build_array(jsonb_build_object('id','small','name','Small','cost_cents',40,'price_cents',150)));
   IF NOT EXISTS(SELECT 1 FROM pos.products WHERE organization_id=org AND id=v_id AND image_url=ref AND version=1)
     OR NOT EXISTS(SELECT 1 FROM pos.product_variants WHERE organization_id=org AND product_id=v_id
       AND id='small' AND cost_cents=40 AND price_cents=150)
@@ -77,8 +78,10 @@ BEGIN
   replacement_ref:='/api/media/'||replacement::text||'/original';
   IF NOT EXISTS(SELECT 1 FROM pos.products WHERE organization_id=org AND id=v_id AND image_url=ref AND version=1)
     THEN RAISE EXCEPTION 'Staging replacement changed saved product'; END IF;
-  UPDATE pos.products SET image_url=replacement_ref,version=version+1 WHERE organization_id=org AND id=v_id;
-  UPDATE pos.products SET image_url=NULL,version=version+1 WHERE organization_id=org AND id=v_id;
+  PERFORM pos.write_admin_product(digest,org,v_id,v_id,'Synthetic product',replacement_ref,true,1,
+    jsonb_build_array(jsonb_build_object('id','small','name','Small','cost_cents',40,'price_cents',150)));
+  PERFORM pos.write_admin_product(digest,org,v_id,v_id,'Synthetic product',NULL,true,2,
+    jsonb_build_array(jsonb_build_object('id','small','name','Small','cost_cents',40,'price_cents',150)));
   IF EXISTS(SELECT 1 FROM media.assets WHERE id IN(asset,replacement) AND (visibility<>'draft' OR lifecycle<>'ready'))
     THEN RAISE EXCEPTION 'Private product edit promoted image to public'; END IF;
   UPDATE identity.admin_accounts SET role='cashier' WHERE id=actor;
