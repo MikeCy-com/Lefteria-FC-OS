@@ -13,6 +13,10 @@ RUN go get \
       github.com/go-jose/go-jose/v4@v4.1.9 \
     && go mod tidy \
     && go mod verify \
+    && test "$(go list -m -f '{{.Version}}' github.com/smallstep/certificates)" = "v0.31.0" \
+    && test "$(go list -m -f '{{.Version}}' github.com/klauspost/compress)" = "v1.20.3" \
+    && test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = "v0.65.0" \
+    && test "$(go list -m -f '{{.Version}}' github.com/go-jose/go-jose/v4)" = "v4.1.9" \
     && if go list -m github.com/go-jose/go-jose/v3 >/dev/null 2>&1; then \
          echo 'Vulnerable go-jose/v3 remains in the Caddy module graph' >&2; \
          go mod why -m github.com/go-jose/go-jose/v3; exit 1; \
@@ -24,7 +28,6 @@ RUN mkdir -p /out \
     && grep -F 'go1.27.5' /out/caddy.buildinfo \
     && cat /out/caddy.buildinfo \
     && grep -F 'github.com/klauspost/compress v1.20.3' /out/caddy.buildinfo \
-    && grep -F 'golang.org/x/net v0.65.0' /out/caddy.buildinfo \
     && grep -F 'github.com/go-jose/go-jose/v4 v4.1.9' /out/caddy.buildinfo \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
     && git rev-parse HEAD > /out/source-commit
