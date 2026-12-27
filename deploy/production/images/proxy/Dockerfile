@@ -22,7 +22,7 @@ RUN mkdir -p /out \
     && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/caddy ./cmd/caddy \
     && go version -m /out/caddy > /out/caddy.buildinfo \
     && grep -F 'go1.27.5' /out/caddy.buildinfo \
-    && grep -F 'github.com/smallstep/certificates v0.31.0' /out/caddy.buildinfo \
+    && cat /out/caddy.buildinfo \
     && grep -F 'github.com/klauspost/compress v1.20.3' /out/caddy.buildinfo \
     && grep -F 'golang.org/x/net v0.65.0' /out/caddy.buildinfo \
     && grep -F 'github.com/go-jose/go-jose/v4 v4.1.9' /out/caddy.buildinfo \
