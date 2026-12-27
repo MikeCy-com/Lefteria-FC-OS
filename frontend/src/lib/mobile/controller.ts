@@ -1,3 +1,4 @@
+import {responseClock} from './footvers/world-clock.ts';
 import {memberAthleticGoals} from './athletic-goals.ts';
 import {readReel,readComment,readReelPage,readReelLike,reelUuid} from './fan-reels.ts';
 import {readMatchBallot} from './fan-match-ballot.ts';
@@ -447,6 +448,18 @@ export function createMobileAuthController(options: {
     if (result.response.status===409) throw Error('Κάτι άλλαξε. Έλεγξε ξανά τη σελίδα, την ώρα και την πρόσκληση.');
     if (result.response.status===429) throw Error('Περίμενε λίγο πριν δοκιμάσεις ξανά.');
     return responseData(result);
+  }
+
+  async function timedWorld<T>(send:(o:FootVersOptions & {cache:'no-store'})=>
+    Promise<{response:Response;data?:T;error?:unknown}>,signal?:AbortSignal) {
+    const sent=performance.now(),wall=Date.now();
+    let date:string|null=null;
+    const data=await footVersRequest(async options=>{
+      const result=await send({...options,cache:'no-store'});
+      date=result.response.headers.get('Date');
+      return result;
+    },signal);
+    return {data,clock:responseClock(sent,wall,date)};
   }
 
   function requireCommunityFan(){
@@ -1452,7 +1465,7 @@ export function createMobileAuthController(options: {
     subscribe: store.subscribe,
     getState: () => state,
     world:{
-      read:(signal?:AbortSignal)=>footVersRequest(o=>api.GET('/api/mobile/footvers/world',o),signal),
+      read:(signal?:AbortSignal)=>timedWorld(o=>api.GET('/api/mobile/footvers/world',o),signal),
       createBusiness:(body:components['schemas']['FootVersBusinessRequest'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/businesses',{...o,body})),
       bookCampaign:(body:components['schemas']['FootVersCampaignRequest'])=>
@@ -1464,9 +1477,9 @@ export function createMobileAuthController(options: {
       respond:(body:components['schemas']['FootVersMeetupReply'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/meetups/respond',{...o,body})),
       start:(body:components['schemas']['FootVersPresenceStart'])=>
-        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/start',{...o,body})),
-      sample:(body:components['schemas']['FootVersPresenceSample'])=>
-        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body})),
+        timedWorld(o=>api.POST('/api/mobile/footvers/world/presence/start',{...o,body})),
+      sample:(body:components['schemas']['FootVersPresenceSample'],signal:AbortSignal)=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body}),signal),
       stop:(body:components['schemas']['FootVersPresenceStop'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
       alerts:()=>footVersRequest(o=>api.GET('/api/mobile/footvers/alerts',o)),

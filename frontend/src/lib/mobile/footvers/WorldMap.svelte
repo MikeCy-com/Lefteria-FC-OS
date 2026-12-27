@@ -13,7 +13,13 @@
   const py=(lat:number)=>(1-Math.asinh(Math.tan(Math.max(-limit,Math.min(limit,lat))*Math.PI/180))/Math.PI)/2;
   const latOf=(y:number)=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
   const wrap=(v:number)=>v-Math.floor(v);
-  let width=$state(0),height=$state(0),x=$state(px(33.042)),y=$state(py(34.684)),z=$state(13);
+  let width=$state(0),height=$state(0),publicX=$state(px(33.042)),publicY=$state(py(34.684)),z=$state(13);
+  // Only a lease ID may outlive a render. Never copy a friend's coordinates
+  // into the draggable viewport, a drag snapshot or a street-tile request.
+  let tracking=$state('');
+  const focus=$derived(tracking ? peers.find(p=>p.id===tracking) : undefined);
+  const x=$derived(focus ? px(Number(focus.longitude)) : publicX);
+  const y=$derived(focus ? py(Number(focus.latitude)) : publicY);
   let streets=$state(false),failed=$state(false),first=$state(true);
   let marker=$state<{lat:number;lon:number}|null>(null);
   const scale=$derived(256*2**z);
@@ -22,7 +28,7 @@
   const top=(lat:number)=>(py(lat)-y)*scale+height/2;
   const visible=(lon:number,lat:number)=>left(lon)>0&&left(lon)<width&&top(lat)>0&&top(lat)<height;
   const tiles=$derived.by(()=>{
-    if(!streets || failed || !width || !height) return [];
+    if(!streets || tracking || failed || !width || !height) return [];
     const startX=x*scale-width/2,startY=y*scale-height/2,n=2**z;
     const items=[];
     for(let i=Math.floor(startX/256);i<=Math.floor((startX+width)/256);i++)
@@ -32,30 +38,33 @@
   });
   $effect(()=>{
     if(first && venues.length && !pick) focusVenue(venues[0]);
+    if(tracking && !focus)tracking='';
   });
   export function focusVenue(b:Business) {
-    first=false;x=px(Number(b.longitude));y=py(Number(b.latitude));z=15;
+    drag=null;tracking='';first=false;publicX=px(Number(b.longitude));publicY=py(Number(b.latitude));z=15;
   }
   export function focusFriend(p:Presence) {
     // A private centre is never passed to a tile provider.
-    streets=false;first=false;x=px(Number(p.longitude));y=py(Number(p.latitude));z=15;
+    if(!peers.some(row=>row.id===p.id))return;
+    drag=null;streets=false;first=false;tracking=p.id;z=15;
   }
   function toggleStreets(){
     if(streets){streets=false;return;}
     if(!confirm('Για την προβολή δρόμων το OpenStreetMap θα λάβει τη διεύθυνση IP σου και την περιοχή του χάρτη που βλέπεις. Συνέχεια;'))return;
     if(venues.length&&!pick) focusVenue(venues[0]);
-    else { x=px(33.042);y=py(34.684);z=13;first=false; }
+    else { drag=null;tracking='';publicX=px(33.042);publicY=py(34.684);z=13;first=false; }
     failed=false;streets=true;
   }
   let drag:{id:number;x:number;y:number;cx:number;cy:number}|null=null;
   function down(e:PointerEvent & {currentTarget:HTMLButtonElement}){
     if (!e.isPrimary)return;
-    first=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:x,cy:y};e.currentTarget.setPointerCapture(e.pointerId);
+    if(tracking){tracking='';return;}
+    first=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:publicX,cy:publicY};e.currentTarget.setPointerCapture(e.pointerId);
   }
   function move(e:PointerEvent){
     if(drag?.id!==e.pointerId)return;
-    x=wrap(drag.cx-(e.clientX-drag.x)/scale);
-    y=Math.min(1,Math.max(0,drag.cy-(e.clientY-drag.y)/scale));
+    publicX=wrap(drag.cx-(e.clientX-drag.x)/scale);
+    publicY=Math.min(1,Math.max(0,drag.cy-(e.clientY-drag.y)/scale));
   }
   function place(lat:number,lon:number){
     marker={lat,lon};pick?.(Number(lat.toFixed(5)),Number(lon.toFixed(5)));
@@ -69,11 +78,12 @@
     drag=null;
   }
   function key(e:KeyboardEvent){
+    if(tracking && e.key.startsWith('Arrow')){tracking='';e.preventDefault();return;}
     const step=80/scale;
-    if(e.key==='ArrowLeft')x=wrap(x-step);
-    else if(e.key==='ArrowRight')x=wrap(x+step);
-    else if(e.key==='ArrowUp')y=Math.max(0,y-step);
-    else if(e.key==='ArrowDown')y=Math.min(1,y+step);
+    if(e.key==='ArrowLeft')publicX=wrap(publicX-step);
+    else if(e.key==='ArrowRight')publicX=wrap(publicX+step);
+    else if(e.key==='ArrowUp')publicY=Math.max(0,publicY-step);
+    else if(e.key==='ArrowDown')publicY=Math.min(1,publicY+step);
     else if((e.key==='Enter'||e.key===' ')&&pick)place(latOf(y),x*360-180);
     else return;
     first=false;e.preventDefault();
@@ -123,7 +133,8 @@
 <div class="map-actions">
   <button type="button" class="secondary" onclick={toggleStreets}>{streets?'Απόκρυψη δρόμων':'Εμφάνιση δρόμων'}</button>
   {#if pick}<button type="button" class="secondary" onclick={()=>place(latOf(y),x*360-180)}>Επιλογή κέντρου</button>{/if}
-  <small>{latOf(y).toFixed(4)}° · {(x*360-180).toFixed(4)}°</small>
+  {#if focus}<button type="button" class="secondary" onclick={()=>tracking=''}>Επιστροφή στους χώρους</button>
+  {:else}<small>{latOf(publicY).toFixed(4)}° · {(publicX*360-180).toFixed(4)}°</small>{/if}
 </div>
 {#if failed&&streets}<p role="status">Οι δρόμοι δεν είναι διαθέσιμοι. Τα σημεία παραμένουν στον χάρτη.</p>{/if}
 <style>
