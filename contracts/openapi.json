@@ -19985,6 +19985,109 @@
         ]
       }
     },
+    "/api/admin/football/academy-group-profiles/{groupId}/media": {
+      "post": {
+        "operationId": "UploadAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      }
+    },
+    "/api/admin/football/academy-group-profiles/{groupId}/photo": {
+      "get": {
+        "operationId": "ReadAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      },
+      "put": {
+        "operationId": "SaveAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      }
+    },
     "/api/admin/football/academy-group-profiles/{groupId}/visibility": {
       "put": {
         "operationId": "SetAdminAcademyGroupPublicity",
