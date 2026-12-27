@@ -1,6 +1,8 @@
 <script lang="ts">
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
-  import { getContext } from 'svelte';
+  import { getContext, onDestroy } from 'svelte';
+  import ImageFilePicker from '../ui/ImageFilePicker.svelte';
+  import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError, managedWebsiteMediaUrl } from './website-media-upload.ts';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from './controller.ts';
   import { articleLink } from '../public/content.ts';
   import type { PublicArticle } from '../public/types.ts';
@@ -27,6 +29,15 @@
   let notice = $state('');
   let conflict = $state(false);
   let reload = $state(0);
+  let imageAlt = $state('');
+  let uploadingMedia = $state(false);
+  let mediaProblem = $state('');
+  type MediaAttempt = { file: File; key: string; scope: string; id: string; alt: string; previousUrl: string|null };
+  let mediaAttempt = $state.raw<MediaAttempt|null>(null);
+  let mediaController: AbortController|null = null;
+  let destroyed = false;
+  const imagePreviewUrl = $derived(managedWebsiteMediaUrl(draft?.image_url));
+  const imageChanged = $derived(!!draft && !!article && draft.image_url !== (article.image_url ?? null));
   const dirty = $derived(draft !== null && JSON.stringify(draft) !== baseline);
   const sessionAllowed = $derived($auth.status === 'authenticated' && !!$auth.session &&
     $auth.session.user.organizations.some(org => org.id === owner) &&
@@ -59,7 +70,7 @@
     const selected = owner, id = articleId, currentReload = reload, authorized = sessionAllowed;
     void actor; void currentReload;
     article = null; version = null; draft = null; baseline = '';
-    loading = false; problem = ''; notice = ''; conflict = false;
+    loading = false; problem = ''; notice = ''; conflict = false; imageAlt = '';
     if (!authorized || !id || !selected) return;
     const controller = new AbortController();
     loading = true;
@@ -94,7 +105,70 @@
 
   function close() {
     if (saving || dirty && !window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Κλείσιμο χωρίς αποθήκευση;')) return;
+    cancelMediaUpload();
     onClose();
+  }
+
+  function mediaScope() {
+    return JSON.stringify([$auth.status,$auth.session?.user.id,$auth.session?.user.role,
+      $auth.session?.user.permissions,$auth.session?.user.organizations.map(o=>o.id),
+      owner,articleId,version,reload,sessionAllowed,canWrite]);
+  }
+  function currentMediaAttempt(attempt: MediaAttempt) {
+    return !destroyed&&mediaAttempt===attempt&&canWrite&&sessionAllowed&&!loading&&!conflict&&
+      !!draft&&!!article&&version!==null&&article.id===attempt.id&&article.organization_id===owner&&
+      articleId===attempt.id&&mediaScope()===attempt.scope&&draft.image_url===attempt.previousUrl&&
+      imageAlt===attempt.alt;
+  }
+  function cancelMediaUpload() {
+    mediaController?.abort();
+    mediaAttempt=null; mediaProblem='';
+  }
+  onDestroy(()=>{destroyed=true;mediaController?.abort();});
+  $effect(()=>{
+    const attempt=mediaAttempt;
+    if(attempt&&!currentMediaAttempt(attempt))cancelMediaUpload();
+  });
+  function beginMediaUpload(file: File) {
+    if(saving||loading||!sessionAllowed||!canWrite||!draft||!article||conflict||version===null||
+        article.id!==articleId||article.organization_id!==owner||!validWebsiteMediaAlt(imageAlt))return;
+    const attempt:MediaAttempt={file,key:crypto.randomUUID(),scope:mediaScope(),
+      id:articleId,alt:imageAlt,previousUrl:draft.image_url};
+    mediaAttempt=attempt;
+    void uploadArticleImage(attempt);
+  }
+  async function uploadArticleImage(attempt: MediaAttempt) {
+    if(saving||!currentMediaAttempt(attempt))return;
+    const controller=new AbortController();
+    mediaController=controller;uploadingMedia=true;saving=true;mediaProblem='';problem='';notice='';
+    const data=new FormData();
+    data.append('alt',attempt.alt);
+    data.append('file',attempt.file);
+    try {
+      const response=await fetch('/api/admin/website/news/'+encodeURIComponent(attempt.id)+
+        '/media?organization_id='+encodeURIComponent(owner),{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':attempt.key,Accept:'application/json'},body:data
+      });
+      if(controller.signal.aborted||!currentMediaAttempt(attempt))return;
+      if(response.status===401){auth.invalidateSession();cancelMediaUpload();return;}
+      if(response.status===403){void auth.bootstrap();cancelMediaUpload();problem='Η πρόσβαση στο άρθρο άλλαξε.';return;}
+      if(!response.ok)throw Error(response.status===404?
+        'Το άρθρο δεν βρέθηκε. Ανανεώστε τη λίστα.':websiteMediaUploadError(response.status));
+      const uploaded=parseWebsiteMediaUpload(await response.json());
+      if(controller.signal.aborted||!currentMediaAttempt(attempt)||!draft)return;
+      if(!uploaded)throw Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      draft.image_url=uploaded.url;
+      mediaAttempt=null;
+      notice='Η νέα εικόνα είναι ιδιωτική. Θα εμφανιστεί στην ιστοσελίδα μόνο όταν αποθηκεύσετε τις αλλαγές του άρθρου.';
+    }catch(reason){
+      if(!controller.signal.aborted&&currentMediaAttempt(attempt))
+        mediaProblem=reason instanceof Error?reason.message:'Η μεταφόρτωση απέτυχε. Δοκιμάστε ξανά.';
+    }finally{
+      if(mediaController===controller){
+        mediaController=null;uploadingMedia=false;saving=false;
+      }
+    }
   }
 
   async function save(event: SubmitEvent) {
@@ -190,12 +264,48 @@
             disabled={!canWrite || saving || conflict} />
         </label>
       </div>
-      <label>URL δημοσιευμένης εικόνας
+      {#if imagePreviewUrl}
+        <figure class="article-image-preview">
+          <img src={imagePreviewUrl} alt="Προεπισκόπηση εικόνας άρθρου" referrerpolicy="no-referrer"/>
+          <figcaption>{imageChanged?'Νέα εικόνα · δεν έχει δημοσιευθεί με την αλλαγή του άρθρου.':'Τρέχουσα αποθηκευμένη εικόνα άρθρου.'}</figcaption>
+        </figure>
+      {/if}
+      {#if canWrite}
+        <label>Περιγραφή νέας εικόνας
+          <input bind:value={imageAlt} maxlength="500" disabled={saving||conflict}
+            placeholder="Περιγράψτε σύντομα την εικόνα"/>
+        </label>
+        {#key mediaScope()}
+          <ImageFilePicker kind="article"
+            label={draft.image_url?'Αντικατάσταση εικόνας από συσκευή':'Επιλογή εικόνας από συσκευή'}
+            acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+            uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+            disabled={saving||conflict||!sessionAllowed||!validWebsiteMediaAlt(imageAlt)}
+            onConfirm={beginMediaUpload}/>
+        {/key}
+        {#if uploadingMedia}
+          <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
+          <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση μεταφόρτωσης</button>
+        {:else if mediaProblem && mediaAttempt}
+          <p role="alert" class="admin-news-editor-error">{mediaProblem}</p>
+          <div class="admin-news-editor-actions">
+            <button type="button" class="admin-primary" disabled={saving} onclick={()=>mediaAttempt&&void uploadArticleImage(mediaAttempt)}>Δοκιμή ξανά</button>
+            <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση</button>
+          </div>
+        {/if}
+        {#if draft.image_url}
+          <button type="button" class="admin-secondary" disabled={saving||conflict}
+            onclick={()=>{cancelMediaUpload();if(draft)draft.image_url=null;}}>Αφαίρεση εικόνας</button>
+        {/if}
+        {#if imageChanged}<p role="status" class="admin-muted">Η τρέχουσα δημόσια εικόνα παραμένει αμετάβλητη μέχρι την αποθήκευση του άρθρου.</p>{/if}
+      {:else}
+        <ImageResolutionHint kind="article"/>
+      {/if}
+      <label>Σύνδεσμος εικόνας (προαιρετική εναλλακτική)
         <input type="text" maxlength="2048" placeholder="https://… ή /media/…" value={draft.image_url ?? ''}
           oninput={event => { if (draft) draft.image_url = event.currentTarget.value || null; }}
           disabled={!canWrite || saving || conflict} />
       </label>
-      <ImageResolutionHint kind="article"/>
       <label class="admin-news-editor-check">
         <input type="checkbox" bind:checked={draft.is_featured} disabled={!canWrite || saving || conflict} />
         Προτεινόμενο άρθρο
@@ -206,7 +316,7 @@
       <div class="admin-news-editor-actions">
         {#if canWrite}
           <button class="admin-primary" type="submit" disabled={!dirty || saving || conflict}>
-            {saving ? 'Αποθήκευση…' : 'Αποθήκευση αλλαγών'}
+            {uploadingMedia ? 'Μεταφόρτωση…' : saving ? 'Αποθήκευση…' : imageChanged ? 'Αποθήκευση στο δημοσιευμένο άρθρο' : 'Αποθήκευση αλλαγών'}
           </button>
         {/if}
         {#if conflict}
@@ -240,6 +350,9 @@
   .admin-news-editor-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .admin-news-editor form .admin-news-editor-check{display:flex;flex-direction:row;align-items:center;gap:9px}
   .admin-news-editor-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px}
+  .article-image-preview{margin:0;display:grid;gap:8px;min-width:0}
+  .article-image-preview img{display:block;width:100%;max-height:300px;object-fit:contain;background:var(--admin-surface);border:1px solid var(--admin-line)}
+  .article-image-preview figcaption{font-size:.8125rem;color:var(--admin-muted)}
   .admin-news-editor-success{color:var(--admin-success-ink);font-size:13px}
   .admin-news-editor-error{color:var(--admin-error-ink);font-size:13px}
   @media(max-width:650px){.admin-news-editor{padding:15px}.admin-news-editor-columns{grid-template-columns:1fr}}

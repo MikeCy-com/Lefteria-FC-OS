@@ -2162,6 +2162,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/website/news/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminWebsiteNewsArticleMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/website/pages": {
         parameters: {
             query?: never;
@@ -16646,6 +16662,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WebAdminError"];
                 };
+            };
+        };
+    };
+    UploadAdminWebsiteNewsArticleMedia: {
+        parameters: {
+            query: {
+                /** @description Exact current authorized FC or Academy owner; never a global feed. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
