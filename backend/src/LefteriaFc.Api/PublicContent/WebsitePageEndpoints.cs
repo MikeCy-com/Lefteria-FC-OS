@@ -310,6 +310,12 @@ public static class WebsitePageEndpoints
             throw new WebAdminException(422,"website_page_media_reference_invalid",
                 "Η εικόνα δεν ανήκει σε αυτή τη σελίδα ή δεν είναι διαθέσιμη. Επιλέξτε ξανά εικόνα.");
         }
+        catch(PostgresException error) when(error.SqlState=="23514" &&
+            error.ConstraintName=="ck_sponsorship_media_reference")
+        {
+            throw new WebAdminException(422,"sponsorship_media_reference_invalid",
+                "Η εικόνα δεν ανήκει σε αυτή τη συνεργασία ή δεν είναι διαθέσιμη.");
+        }
     }
 
     private static async Task Audit(NpgsqlConnection db, NpgsqlTransaction tx,

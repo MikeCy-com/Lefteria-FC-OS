@@ -2306,6 +2306,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/website/sponsorships/{kind}/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminSponsorshipMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changelog": {
         parameters: {
             query?: never;
@@ -16911,6 +16927,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SponsorshipAdminRecord"];
                 };
+            };
+        };
+    };
+    UploadAdminSponsorshipMedia: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
