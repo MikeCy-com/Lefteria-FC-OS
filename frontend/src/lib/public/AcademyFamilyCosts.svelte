@@ -1,7 +1,5 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation';
-  import { onMount } from 'svelte';
-  import { refreshFootball } from './refresh-football';
   import type { FamilyQuote, TrialSchedule } from './academy-enquiries';
   let { quotes, schedule, compact=false }: {
     quotes:FamilyQuote[]|null; schedule:TrialSchedule; compact?:boolean
@@ -20,7 +18,6 @@
     try{await invalidate('academy:registration-pricing');}catch{ /* The unavailable state remains visible. */ }
     finally{loading=false;}
   }
-  onMount(refreshFootball);
 </script>
 
 <section id="academy-family-costs" class="family-costs" class:compact aria-label="Δοκιμαστικά και κόστος εγγραφής">

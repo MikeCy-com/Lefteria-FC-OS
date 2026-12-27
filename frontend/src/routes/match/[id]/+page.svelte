@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { refreshFootball } from '../../../lib/public/refresh-football';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
   import { matchCalendar } from '../../../lib/public/match-calendar';
@@ -38,7 +36,6 @@
   const calendar = $derived(upcoming ? matchCalendar(fixture, data.kickoffAt, data.site) : null);
   const voting = $derived(openMatchBallot(fixture, data.site?.teams ?? [], now));
   const matchSlug = $derived(fixtureSegment(fixture));
-  onMount(refreshFootball);
 </script>
 
 <svelte:head>

@@ -16,7 +16,7 @@
   import { safeContactEmail } from '../../public/contact-email';
   import { CLUB_TIME_ZONE, followSnapshot, kickoffInstant, scheduledPhase } from '../../public/fixture-clock';
   import { displayedFinalScore } from '../../public/home-match-showcase';
-  import { refreshFootball } from '../../public/refresh-football';
+  import { publicReadTab, refreshFootball } from '../../public/refresh-football';
   import MobileIcon from './MobileIcon.svelte';
   import PublicImage from '../../public/PublicImage.svelte';
   import PublicContactForm from '../../public/PublicContactForm.svelte';
@@ -56,8 +56,8 @@
     scheduledPhase({...selectedMatch,kickoff_at:kickoff(selectedMatch)},now)==='upcoming'));
   $effect(()=>{
     // Never refresh a signed-in ballot or prediction form underneath its user.
-    if(view.kind==='football' && (tab==='fixtures'||tab==='matches') &&
-       !memberMatch && (guest||!showingMatch))return refreshFootball();
+    if (publicReadTab(tab) && view.kind!=='none' && !memberMatch && (guest || !showingMatch))
+      return refreshFootball();
   });
   function archiveParams():Record<string,string>{
     if(memberMatch)return {};

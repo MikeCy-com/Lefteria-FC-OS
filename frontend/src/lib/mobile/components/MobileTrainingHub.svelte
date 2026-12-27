@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {readingInterrupted} from '../../active-view';
   import type {MobileAuthController} from '../controller.ts';
   import type {AcademyYouthLessonAccess} from '../academy-youth-lesson.ts';
   import type {TrainingAutoReleasePreference} from '../training-delivery.ts';
@@ -22,7 +23,9 @@
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
   let progressOpen=$state(false),achievementsOpen=$state(false),achievementTarget=$state<EducationCode|undefined>(undefined);
-  let playing=$state(false);
+  let playing=$state(false),lessonActive=$state(false);
+  let lastRead=-Infinity;
+  const interacting=()=>playing||lessonActive||autoBusy||readingInterrupted();
   function setPlaying(active:boolean){playing=active;}
   function openLearning(){playing=false;progressOpen=false;achievementsOpen=false;achievementTarget=undefined;}
   function openProgress(){playing=false;achievementsOpen=false;achievementTarget=undefined;progressOpen=true;}
@@ -45,6 +48,7 @@
   async function refresh(start=false,quiet=false){
     if(quiet&&checking)return;
     const id=++epoch;checking=true;
+    lastRead=performance.now();
     if(!quiet){enrollment=null;busy=true;}
     unavailable=false;error=false;
     try{
@@ -52,22 +56,41 @@
       if(start&&data.state==='available'&&data.enrollment.status==='enrolled'&&alive&&epoch===id)
         data=await controller.trainingEnrollment(false);
       if(!alive||epoch!==id||document.visibilityState==='hidden')return;
+      // A revoked grant takes effect even during an activity. Defer a
+      // classification or preference redraw until the learner is idle.
       if(data.state==='available'){
+        if(quiet && enrollment?.status==='enrolled' && data.enrollment.status==='enrolled' && interacting())return;
         enrollment=data.enrollment;
         if(enrollment.status==='enrolled')void checkAutomaticRelease();
-      }else {enrollment=null;autoPreference=null;unavailable=true;}
+        else {preferenceEpoch++;autoPreference=null;autoBusy=false;}
+      }else {preferenceEpoch++;enrollment=null;autoPreference=null;autoBusy=false;unavailable=true;}
     }catch{if(alive&&epoch===id){enrollment=null;error=true;}}
     finally{if(alive&&epoch===id){busy=false;checking=false;}}
   }
-  function invalidate(){playing=false;progressOpen=false;achievementsOpen=false;epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
+  function invalidate(){lastRead=-Infinity;lessonActive=false;playing=false;progressOpen=false;achievementsOpen=false;epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
   function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
-  function focus(){if(document.visibilityState==='visible'&&!busy)void refresh(false,true);}
+  function focus(){
+    if(document.visibilityState==='visible'&&navigator.onLine&&!busy&&!checking&&performance.now()-lastRead>=2500)
+      void refresh(false,true);
+  }
+  function restore(event:PageTransitionEvent){if(event.persisted)focus();}
   onMount(()=>{
     alive=true;void refresh();
     document.addEventListener('visibilitychange',visible);
     window.addEventListener('focus',focus);
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!busy)void refresh(false,true);},60000);
-    return()=>{alive=false;invalidate();document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',focus);window.clearInterval(timer);};
+    window.addEventListener('online',focus);
+    window.addEventListener('pagehide',invalidate);
+    window.addEventListener('pageshow',restore);
+    const timer=window.setInterval(focus,60000);
+    return()=>{
+      alive=false;invalidate();
+      document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('focus',focus);
+      window.removeEventListener('online',focus);
+      window.removeEventListener('pagehide',invalidate);
+      window.removeEventListener('pageshow',restore);
+      window.clearInterval(timer);
+    };
   });
 </script>
 
@@ -153,7 +176,7 @@
         <div class="training-workspace" class:game-workspace={playing}>
           <div class="current-lesson">
             {#key enrollment.classification_changed}
-              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onClassificationApplied={()=>void refresh(false,true)}/>
+              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onActivity={active=>lessonActive=active} onClassificationApplied={()=>void refresh(false,true)}/>
             {/key}
           </div>
           {#if !playing}

@@ -2,10 +2,14 @@
   import '../lib/public/fonts';
   import './app.css';
   import { onMount } from 'svelte';
+  import { isPublicReadRoute, refreshFootball } from '../lib/public/refresh-football';
   import { page } from '$app/state';
   const posTerminal=$derived(page.url.pathname==='/admin/pos/terminal'||page.url.pathname==='/admin/pos/terminal/');
   import { appInstall } from '../lib/mobile/app-install';
   onMount(() => appInstall.start(window));
+  $effect(() => {
+    if (isPublicReadRoute(page.url.pathname)) return refreshFootball();
+  });
   import '../lib/accessibility.css';
   let { children } = $props();
 </script>

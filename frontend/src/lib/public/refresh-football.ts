@@ -1,3 +1,5 @@
+import { readingInterrupted } from '../active-view';
+
 // Register only on read-only public routes. Keep filters, focus and selected
 // cards in place. SvelteKit reruns the loaders that declared this dependency.
 export type PublicRefreshState = 'ready'|'suspended'|'offline'|'loading'|'failed';
@@ -5,6 +7,16 @@ type HomeObserver = {
   readId: () => string | undefined;
   change: (state:PublicRefreshState, immediate?:boolean) => void;
 };
+
+// Keep the subscription at route level even when a section is empty, hidden
+// or temporarily unavailable. The home page has its own consent lifecycle.
+export function isPublicReadRoute(path: string) {
+  return /^\/(?:(?:news|events|seasons|sponsors|partners)(?:\/[^/]+)?|(?:pages|match|player|staff)\/[^/]+|about|shop|team(?:\/standings)?|academy(?:\/(?!registration(?:\/|$))[^/]+(?:\/[^/]+)?)?)\/?$/.test(path);
+}
+
+export function publicReadTab(tab: string) {
+  return ['news','matches','fixtures','standings','team','shop','academy','events','about'].includes(tab);
+}
 
 export function watchPublicFootball(observer?: HomeObserver) {
   let stopped = false;
@@ -23,6 +35,8 @@ export function watchPublicFootball(observer?: HomeObserver) {
 
   async function refresh(force = false) {
     if (stopped || document.hidden || !navigator.onLine) return;
+    // Never delay the consent-sensitive home observer.
+    if (!observer && readingInterrupted()) return;
     if (busy) {
       // A request sent before the tab was hidden cannot restore published
       // names. Queue one new read once the older invalidation has finished.

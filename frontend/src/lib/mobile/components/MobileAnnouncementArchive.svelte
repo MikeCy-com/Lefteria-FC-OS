@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { watchActiveView } from '../../active-view';
   import type { MobileAuthController } from '../controller.ts';
   import { announcementArchiveHref,announcementDetailHref,type AnnouncementArchivePage } from '../app-announcements.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -21,22 +22,42 @@
   let revision=0;
   const date=new Intl.DateTimeFormat('el-CY',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Nicosia'});
 
-  async function refresh(){
-    const request=++revision;
-    page=null;failed=false;
-    team='';
-    if(document.visibilityState!=='visible'){search='';return;}
+  let pending=false;
+  function clear(){
+    revision++;pending=false;
+    page=null;failed=false;team='';search='';
+  }
+  async function refresh(signal?:AbortSignal){
+    if(signal && pending)return;
+    if(document.visibilityState!=='visible'){clear();return;}
+    const request=++revision,source=controller,requestedOffset=offset;
+    const live=()=>request===revision && source===controller && offset===requestedOffset &&
+      !signal?.aborted && document.visibilityState==='visible';
+    pending=true;
+    if(!signal){page=null;team='';}
+    failed=false;
     try{
-      const result=await controller.getAnnouncementArchive(offset);
-      if(request===revision)page=result;
+      const result=await source.getAnnouncementArchive(requestedOffset);
+      if(!live())return;
+      page=result;
+      if(team && !result.announcements.some(item=>item.organization_id+'/'+item.group_id===team))team='';
     }catch{
-      if(request===revision){failed=true;search='';}
-    }
+      if(live()){page=null;failed=true;search='';team='';}
+    }finally{if(request===revision)pending=false;}
   }
   onMount(()=>{
     void refresh();
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{revision++;document.removeEventListener('visibilitychange',refresh);};
+    // Refresh the archive only. Opening a notice and marking it read are
+    // separate user actions in the detail view.
+    const stop=watchActiveView(refresh);
+    function hidden(){if(document.hidden)clear();}
+    document.addEventListener('visibilitychange',hidden);
+    window.addEventListener('pagehide',clear);
+    return ()=>{
+      revision++;stop();
+      document.removeEventListener('visibilitychange',hidden);
+      window.removeEventListener('pagehide',clear);
+    };
   });
 </script>
 

@@ -150,7 +150,9 @@
   }
 </script>
 
-<form class="contact-message-form" oninput={editDraft} onsubmit={submitContact} data-testid="contact-form">
+<form class="contact-message-form"
+  data-pause-refresh={busy || (!received && !!(senderName || senderEmail || message || privacyAcknowledged || subject!==initialSubject)) ? 'true' : undefined}
+  oninput={editDraft} onsubmit={submitContact} data-testid="contact-form">
   {#if !academyTrial}
     <div class="contact-direct-fields">
       {#if changeRecipient}

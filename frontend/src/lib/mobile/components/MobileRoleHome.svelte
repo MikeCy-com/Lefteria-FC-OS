@@ -1,6 +1,7 @@
 <script lang="ts">
   import {homeOwner} from '../management-scope.ts';
-  import {tick,untrack} from 'svelte';
+  import {onMount,tick,untrack} from 'svelte';
+  import {readingInterrupted,watchActiveView} from '../../active-view';
   import type {Snippet} from 'svelte';
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
@@ -32,6 +33,7 @@
     calendarStatus:'idle'|'loading'|'ready'|'error';calendarError:string|null;
     busy?:boolean;today?:string;
     clubHome?:ClubHomePreview|null;clubHomeLoading?:boolean;
+    onRefreshCalendar?:(expected:MobileCalendar,signal:AbortSignal,idle:()=>boolean)=>Promise<boolean>;
     onLoadCalendar:(month:string)=>Promise<boolean>|boolean;
     onLoadGroupRooms?:()=>Promise<GroupChatRoom[]>;
     onLoadCoachRoster?:()=>Promise<CoachFeedbackTargets>;
@@ -40,7 +42,7 @@
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
   let {role,fanController,playerPost,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
-    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
+    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onRefreshCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
   const contextIsCurrent=$derived(calendarStatus==='ready'&&role!=='fan'&&
@@ -175,6 +177,20 @@
   $effect(()=>{
     if (!monthReport || expandedReportScope!==calendarScope) expandedReportScope=null;
   });
+  onMount(()=>{
+    if(role==='fan'||!onRefreshCalendar)return;
+    return watchActiveView(async signal=>{
+      const current=calendar, scope=calendarScope;
+      const idle=()=>contextIsCurrent && scope===calendarScope && current===calendar &&
+        !reportExpanded && !busy && !readingInterrupted();
+      if(!current||!idle()||!onRefreshCalendar)return;
+      const loaded=await onRefreshCalendar(current,signal,idle);
+      if(loaded && !signal.aborted && (role==='coach'||role==='management')){
+        await tick();
+        if(!signal.aborted&&scope===calendarScope&&contextIsCurrent)loadedHomeMonth=calendar;
+      }
+    });
+  });
   let requestedScope=$state('');
   const trainingCalendar='/app?tab=calendar&kind=training';
   async function refreshHomeCalendar(){
@@ -189,7 +205,7 @@
     }
   }
   $effect(()=>{
-    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope||role==='player'&&contextIsCurrent)return;
+    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope)return;
     requestedScope=calendarScope;
     untrack(()=>{void refreshHomeCalendar();});
   });

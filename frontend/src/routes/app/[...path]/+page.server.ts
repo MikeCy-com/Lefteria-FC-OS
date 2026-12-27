@@ -2,6 +2,8 @@ import {ACADEMY_MOBILE_AGE_PATHWAY_ENABLED} from '$app/env/private';
 import {redirect} from '@sveltejs/kit';
 import {publicAppHref,publicNewsContext} from '../../../lib/mobile/navigation';
 import {articlePublicSlug,articleSegment} from '../../../lib/public/content';
+import {guestRequestedTab} from '../../../lib/mobile/guest-navigation';
+import {publicReadTab} from '../../../lib/public/refresh-football';
 import {loadMobilePublicContent} from '../../../lib/server/mobile-public-content';
 export async function load({url,setHeaders,depends}:{url:URL;depends?:(key:string)=>void;setHeaders:(headers:Record<string,string>)=>void}){
  const publicView=await loadMobilePublicContent(url);
@@ -15,12 +17,12 @@ export async function load({url,setHeaders,depends}:{url:URL;depends?:(key:strin
   }
  }
  const academyAgePathwayEnabled=ACADEMY_MOBILE_AGE_PATHWAY_ENABLED === true;
- const football=publicView.kind==='football' && (publicView.tab==='matches'||publicView.tab==='fixtures');
+ const readOnly=publicView.kind!=='none' && publicReadTab(guestRequestedTab(url));
  const academy=publicView.kind==='academy'||(publicView.kind==='unavailable'&&publicView.tab==='academy');
- if(football||academy)depends?.('public:football');
+ if(readOnly||academy)depends?.('public:football');
  if(academy)depends?.('academy:registration-pricing');
  const shopping=publicView.kind==='shop'||publicView.kind==='contact'||
   (publicView.kind==='unavailable' && (publicView.tab==='shop'||publicView.tab==='contact'));
- if(academyAgePathwayEnabled||football||shopping||academy)setHeaders({'Cache-Control':'private, no-store'});
+ if(academyAgePathwayEnabled||readOnly||shopping||academy)setHeaders({'Cache-Control':'private, no-store'});
  return {publicView,academyAgePathwayEnabled};
 }

@@ -27,6 +27,7 @@
   import WebsiteNavigationEditor from '../../../lib/admin/WebsiteNavigationEditor.svelte';
   import NativeRoutePreview from '../../../lib/admin/NativeRoutePreview.svelte';
   import { previousNativeLayout } from '../../../lib/public/website-pages';
+  import { moveSlots } from '../../../lib/admin/native-section-order';
   import NativeSectionCanvas from '../../../lib/admin/NativeSectionCanvas.svelte';
   import {parseNavigationDesign} from '../../../lib/public/navigation-design.ts';
   import {DEFAULT_GLOBAL_DESIGN,globalDesignCssVars,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
@@ -78,7 +79,16 @@
   let notice = $state('');
   let problem = $state('');
   let listProblem = $state('');
-  let canvasMode = $state<'edit'|'preview'>('edit');
+  let canvasMode = $state<'edit'|'design'|'preview'>('edit');
+  type Placements = NonNullable<WebsitePageContent['native_sections']>['placements'];
+  let undoStack=$state.raw<Placements[]>([]);
+  let redoStack=$state.raw<Placements[]>([]);
+  $effect(()=>{
+    // History belongs to this single in-memory draft, never another
+    // account, page or an accepted revision returned by the backend.
+    void draft;
+    undoStack=[];redoStack=[];
+  });
   let viewportMode = $state<'desktop'|'tablet'|'mobile'>('desktop');
   let libraryOpen = $state(false);
   let pageQuery = $state('');
@@ -116,6 +126,9 @@
     {module:'club',name:'Σύλλογος · Επικοινωνία',href:'/admin/club',editor:'Ταυτότητα & στοιχεία συλλόγου'},
     {module:'groups',name:'Πρώτη ομάδα',href:'/admin/groups?organization_id=lefteria_fc',editor:'Ομάδες, ρόστερ, αγώνες'},
     {module:'groups',name:'Ακαδημία',href:'/admin/groups?organization_id=lefteria_fc_academy',editor:'Τμήματα, προπονήσεις, περιεχόμενο'},
+    {module:'published_fixtures',name:'Αγώνες πρώτης ομάδας',href:'/admin/matches?organization_id=lefteria_fc',editor:'Δημοσιευμένοι αγώνες και αποτελέσματα'},
+    {module:'schedule',name:'Ημερολόγιο προπονήσεων',href:'/admin/schedule',editor:'Ιδιωτικό πρόγραμμα για τα μέλη των τμημάτων'},
+    {module:'hub_editorial',name:'Σχολή Ποδοσφαίρου',href:'/admin/hub',editor:'Μαθήματα και εγκρίσεις στο Training Hub'},
     {module:'news',name:'Νέα',href:'/admin/news',editor:'Άρθρα & νέα'},
     {module:'sponsors',name:'Χορηγοί',href:'/admin/sponsors',editor:'Χορηγοί & συνεργάτες'}
   ] as const;
@@ -125,6 +138,8 @@
     const available=new Set(adminSectionsFor(user).flatMap(section=>section.modules)
       .filter(module=>module.status==='live').map(module=>module.id));
     return canonicalPages.filter(destination=>available.has(destination.module) &&
+      (destination.module!=='published_fixtures' ||
+        hasAdminPermission(user.permissions,'fixtures:read') && hasAdminPermission(user.permissions,'teams:read')) &&
       (destination.href.includes('organization_id=lefteria_fc_academy')
         ? user.organizations.some(org=>org.id==='lefteria_fc_academy')
         : destination.href.includes('organization_id=lefteria_fc')
@@ -133,17 +148,19 @@
   const sourceLinks = $derived.by(()=>{
     const links:Record<string,string>={};
     if(!organization||!$auth.session?.user.organizations.some(row=>row.id===organization))return links;
-    const defaultOwner=$auth.session.user.organizations.find(row=>row.id==='lefteria_fc'||row.id==='lefteria_fc_academy')?.id;
     for(const page of visibleCanonicalPages){
-      if(page.module==='groups'&&organization==='lefteria_fc_academy'&&page.href.endsWith('='+organization)){
-        for(const id of ['academy-groups','academy-program','academy-fixtures'])links[id]=page.href;
+      if(page.module==='groups'&&page.href.endsWith('='+organization)){
+        if(organization==='lefteria_fc_academy'){
+          for(const id of ['academy-groups','academy-program','academy-fixtures'])links[id]=page.href;
+        }else links['team-content']=page.href;
       }
-      // These destination modules initialize to the session's first owner.
-      // Avoid sending a multi-organisation editor to an unrelated workspace.
-      if(defaultOwner!==organization)continue;
-      if(page.module==='news')links.news=links['news-content']=page.href;
-      if(page.module==='club')links['contact-content']=page.href;
-      if(page.module==='sponsors')links.sponsors=links['academy-sponsors']=page.href;
+      if(page.module==='published_fixtures'&&organization==='lefteria_fc'){
+        links.hero=links['match-center']=page.href;
+        if(slug==='canonical-team-schedule-sections'||slug==='canonical-team-results-sections')links['team-content']=page.href;
+      }
+      if(page.module==='news')links.news=links['news-content']=page.href+'?organization_id='+organization;
+      if(page.module==='club')links['contact-content']=page.href+'?organization_id='+organization;
+      if(page.module==='sponsors')links.sponsors=links['academy-sponsors']=page.href+'?organization_id='+organization;
     }
     return links;
   });
@@ -415,15 +432,29 @@
     mediaPickerIndex=null;
     blockMessage='Προστέθηκε νέα ενότητα '+(index+1)+'.';
   }
+  function applyPlacements(placements:Placements, action:'edit'|'undo'|'redo'='edit'){
+    if(!canWrite||saving||!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return;
+    const before=layout.placements.map(({id,enabled})=>({id,enabled}));
+    const after=placements.map(({id,enabled})=>({id,enabled}));
+    if(JSON.stringify(before)===JSON.stringify(after))return;
+    if(action==='undo'){
+      undoStack=undoStack.slice(0,-1);
+      redoStack=[...redoStack,before];
+    }else{
+      undoStack=[...undoStack.slice(-39),before];
+      redoStack=action==='redo'?redoStack.slice(0,-1):[];
+    }
+    // Never rewind publication windows, match references or content edits.
+    draft.native_sections={...layout,version:1,placements:after};
+  }
   function reorderNativeSection(from:number,to:number){
     if(!canWrite||saving||from<0||to<0||from>=nativeSectionRows.length||to>=nativeSectionRows.length||from===to)return;
     const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
     if(!layout)return;
-    const placements=[...layout.placements];
-    const [item]=placements.splice(from,1);
-    placements.splice(to,0,item);
-    if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
-    draft.native_sections={...layout,version:1,placements};
+    const placements=moveSlots(nativeSectionRows,layout.placements,from,to);
+    if(placements)applyPlacements(placements);
   }
   const reusableHero=$derived.by(()=>{
     if(!isHero || !selected || selected.slug!==slug || selected.organization_id!==organization)return null;
@@ -469,10 +500,10 @@
     if(layout) draft.native_sections={...layout,shop_window:enabled?{starts_on:'',ends_on:'',artwork:'sideline'}:null};
   }
   function toggleNativeSection(id:string,enabled:boolean){
-    if(!canWrite||saving)return;
+    if(!canWrite||saving||!nativeSectionRows.some(row=>row.id===id&&!row.required))return;
     const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
     if(!layout)return;
-    draft.native_sections={...layout,version:1,placements:layout.placements.map(item=>item.id===id?{...item,enabled}:item)};
+    applyPlacements(layout.placements.map(item=>item.id===id?{...item,enabled}:item));
   }
   function addBlock(type: WebsiteBlock['type']) {
     insertBlock(draft.blocks.length,type);
@@ -904,7 +935,8 @@
               </div>
             </details>{/if}
             <details class="cms-library-group" data-testid="cms-canonical-pages">
-              <summary>Διαχείριση δεδομένων</summary>
+              <summary>Πηγές δεδομένων</summary>
+              <p>Η διάταξη ορίζεται εδώ. Οι αλλαγές στα στοιχεία γίνονται στην αντίστοιχη ενότητα και εμφανίζονται στο κοινό που έχει πρόσβαση.</p>
               <div class="cms-canonical-routes">
               {#each visibleCanonicalPages as destination (destination.href)}
                 <a href={destination.href} class="cms-canonical-link">
@@ -952,8 +984,17 @@
                   <div class="cms-stage-toolbar">
                     <div class="cms-view-switch" role="group" aria-label="Προβολή καμβά">
                       <button type="button" aria-pressed={canvasMode==='edit'} onclick={()=>canvasMode='edit'}>Επεξεργασία</button>
+                      {#if nativeSectionDefinitions.length && canWrite}
+                        <button type="button" aria-pressed={canvasMode==='design'} onclick={()=>canvasMode='design'}>Σχεδίαση</button>
+                      {/if}
                       <button type="button" aria-pressed={canvasMode==='preview'} onclick={()=>canvasMode='preview'}>Προεπισκόπηση</button>
                     </div>
+                    {#if nativeSectionDefinitions.length && canWrite}
+                      <div class="cms-view-switch" role="group" aria-label="Ιστορικό διάταξης">
+                        <button type="button" disabled={saving||!undoStack.length} onclick={()=>applyPlacements(undoStack[undoStack.length-1],'undo')}>↶ Αναίρεση</button>
+                        <button type="button" disabled={saving||!redoStack.length} onclick={()=>applyPlacements(redoStack[redoStack.length-1],'redo')}>↷ Επανάληψη</button>
+                      </div>
+                    {/if}
                     <div class="cms-view-switch" role="group" aria-label="Πλάτος καμβά">
                       <button type="button" aria-pressed={viewportMode==='desktop'} onclick={()=>viewportMode='desktop'}>Υπολογιστής</button>
                       <button type="button" aria-pressed={viewportMode==='tablet'} onclick={()=>viewportMode='tablet'}>Τάμπλετ</button>
@@ -961,16 +1002,17 @@
                     </div>
                     <a class="cms-inspector-link" href="#cms-editor-form">Ιδιότητες</a>
                   </div>
-                  <div class="cms-stage-scroll" class:cms-stage-preview={canvasMode==='preview'}>
+                  <div class="cms-stage-scroll" class:cms-stage-preview={canvasMode!=='edit'}>
                     <div class="cms-artboard" data-viewport={viewportMode} class:cms-phone={viewportMode==='mobile'} style={globalDesignCssVars(publishedDesign)}>
                       <header class="cms-preview-heading">
                         <span class="cms-preview-status">{canvasMode==='preview'?'Ιδιωτική προεπισκόπηση':!canWrite?'Μόνο ανάγνωση':isLockedRegion?'Επεξεργασία κειμένου':'Σύρετε ή επιλέξτε ενότητες στον καμβά'}</span>
                         <h2>{draft.title || 'Τίτλος σελίδας'}</h2>
                         {#if draft.summary}<p>{draft.summary}</p>{/if}
                       </header>
-                      {#if canvasMode==='preview'}
+                      {#if canvasMode!=='edit'}
                         {#if organization && nativeSectionDefinitions.length && nativeEditorialOwnerAllowed(slug, organization)}
-                          <NativeRoutePreview region={slug} owner={organization} {draft} />
+                          <NativeRoutePreview region={slug} owner={organization} {draft} design={canvasMode==='design'}
+                            writable={canWrite&&!saving} onMove={reorderNativeSection}/>
                         {:else}
                           <div class="cms-rendered-page" inert>
                             <WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout}/>
@@ -1075,7 +1117,6 @@
                   {:else}
                   {#if nativeSectionDefinitions.length}
                     <NativeSectionCanvas sections={nativeSectionRows} {sourceLinks} writable={canWrite&&!saving}
-                      canReadMatches={organization==='lefteria_fc' && !!$auth.session && hasAdminPermission($auth.session.user.permissions, 'teams:read') && $auth.session.user.organizations.some(row => row.id==='lefteria_fc')}
                       onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
                     {#if slug==='canonical-academy-sections' && organization==='lefteria_fc_academy'}
                       <fieldset disabled={!canWrite||saving} data-testid="academy-trial-window">
@@ -1149,12 +1190,12 @@
                     {#if canWrite && selected?.published}
                       <button type="button" disabled={saving} onclick={() => {
                         const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,selected?.published?.native_sections);
-                        if(layout) draft.native_sections=structuredClone($state.snapshot(layout));
+                        if(layout) applyPlacements(layout.placements);
                       }}>Επαναφορά δημοσιευμένης διάταξης στο πρόχειρο</button>
                     {/if}
                     {#if canWrite && previousLayout && selected?.previous_layout_at}
                       <button type="button" data-testid="restore-previous-layout" disabled={saving} onclick={() => {
-                        if(canWrite && !saving && previousLayout) draft.native_sections=structuredClone($state.snapshot(previousLayout));
+                        if(canWrite && !saving && previousLayout) applyPlacements(previousLayout.placements);
                       }}>Επαναφορά προηγούμενης διάταξης ({new Date(selected.previous_layout_at).toLocaleString('el-GR',{timeZone:'Asia/Nicosia'})}) στο πρόχειρο</button>
                       <p>Αλλάζουν μόνο η σειρά και η ορατότητα των ενοτήτων. Ελέγξτε την προεπισκόπηση και αποθηκεύστε το πρόχειρο. Η δημοσίευση γίνεται ξεχωριστά.</p>
                     {/if}
@@ -1363,6 +1404,7 @@
   min-height:44px;padding:5px 9px;border:1px solid transparent;border-radius:var(--admin-radius);
   background:transparent;color:var(--admin-muted);font-size:.79rem;
 }
+.cms-view-switch button:disabled { opacity:.5; cursor:default; }
 .cms-view-switch button[aria-pressed='true'] { background:var(--admin-tint);color:var(--admin-gold);box-shadow:inset 0 -2px var(--admin-gold); }
 .cms-inspector-link { display:none; }
 .cms-stage-scroll {

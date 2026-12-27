@@ -597,7 +597,36 @@ export function createMobileAuthController(options: {
         (response.updated_at == null || typeof response.updated_at === 'string')));
   }
 
-  async function loadCalendar(month: string, playerId?: string, append = false) {
+  // The current query belongs to the confirmed response. A detail is not
+  // a one-item month, and a first page must never replace expanded results.
+  type CalendarRead = {kind:'month'} | {kind:'match'|'training'|'event'; id:string};
+  type PassiveRead = { signal: AbortSignal; current: () => boolean };
+  let calendarRead: CalendarRead | null = null;
+
+  async function refreshCalendar(expected: MobileCalendar, signal: AbortSignal, idle: () => boolean) {
+    const target = calendarRead;
+    const previous = state.calendar;
+    const responseRevision = calendarResponsesRevision;
+    const current = () => !signal.aborted && !state.busy && !state.calendarLoadingMore &&
+      state.calendar === previous && state.calendarStatus === 'ready' &&
+      state.calendarResponsesStatus === 'idle' && responseRevision === calendarResponsesRevision && idle();
+    if (!target || !previous || !current() || previous.identity_id !== expected.identity_id ||
+        previous.role !== expected.role || previous.month !== expected.month ||
+        previous.selected_player_id !== expected.selected_player_id ||
+        previous.organization_id !== expected.organization_id) return false;
+    const passive = {signal, current};
+    const playerId = previous.selected_player_id ?? undefined;
+    return target.kind === 'month'
+      ? loadCalendar(previous.month, playerId, false, passive)
+      : loadCalendarEvent(target.kind, target.id, previous.role === 'parent' ? playerId : undefined, passive);
+  }
+
+  function sameSelection(before: MobileCalendar | null, after: MobileCalendar) {
+    return before && before.organization_id === after.organization_id &&
+      before.selected_player_id === after.selected_player_id && before.time_zone === after.time_zone;
+  }
+
+  async function loadCalendar(month: string, playerId?: string, append = false, passive?: PassiveRead) {
     const identity = calendarIdentity();
     if (state.busy || !identity || !isCalendarMonth(month) || (playerId !== undefined && !playerId.trim())) return false;
     const previous = state.calendar;
@@ -605,23 +634,23 @@ export function createMobileAuthController(options: {
     if (append && (state.calendarLoadingMore || state.calendarStatus !== 'ready' || previous?.month !== month ||
         previous.selected_player_id !== (playerId ?? null) || offset == null)) return false;
     if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) return false;
-    const operationRevision = ++calendarRevision;
+    const operationRevision = passive ? calendarRevision : ++calendarRevision;
     const sessionToken = token;
     const organizationId = state.organization?.organization_id;
-    const isCurrent = () => calendarRevision === operationRevision && calendarScopeCurrent(identity, sessionToken, organizationId);
-    clearCalendarResponses();
-    update(append ? { calendarLoadingMore: true, calendarError: null }
+    const isCurrent = () => calendarRevision === operationRevision && calendarScopeCurrent(identity, sessionToken, organizationId) && (!passive || passive.current());
+    if (!passive) clearCalendarResponses();
+    if (!passive) update(append ? { calendarLoadingMore: true, calendarError: null }
       : { calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
     try {
-      const data = responseData(await api.GET('/api/mobile/calendar', { headers: authorization(),
+      const data = responseData(await api.GET('/api/mobile/calendar', { headers: authorization(), cache:'no-store', signal:passive?.signal,
         params: { query: { month, offset: String(offset), ...(playerId ? { player_id: playerId } : {}) } } }));
       if (!isCurrent()) return false;
-      if (!validCalendar(data, identity, month, playerId, offset) || (append &&
-          (data.selected_player_id !== previous?.selected_player_id || data.organization_id !== previous.organization_id || data.time_zone !== previous.time_zone))) {
+      if (!validCalendar(data, identity, month, playerId, offset) || ((append || passive) && !sameSelection(previous, data))) {
         throw new Error('Invalid calendar response');
       }
       const items = new Map<string, MobileCalendarItem>();
       for (const item of [...(append ? previous?.items ?? [] : []), ...data.items]) items.set(calendarItemKey(item), item);
+      calendarRead = append ? null : {kind:'month'};
       update({ calendar: { ...data, items: [...items.values()] }, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
       return true;
     } catch (error) {
@@ -629,25 +658,25 @@ export function createMobileAuthController(options: {
       if (error instanceof ApiFailure && error.status === 401) endSession(error.message);
       else if (error instanceof ApiFailure && error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
       else if (error instanceof ApiFailure && error.status === 403) denyCalendarAccess(error);
-      else update({ calendarStatus: append ? 'ready' : 'error', calendarError: message(error), calendarLoadingMore: false });
+      else update({ calendar: append ? previous : null, calendarStatus: append ? 'ready' : 'error', calendarError: message(error), calendarLoadingMore: false });
       return false;
     }
   }
 
-  async function loadCalendarEvent(kind: 'match' | 'training' | 'event', eventId: string, playerId?: string) {
+  async function loadCalendarEvent(kind: 'match' | 'training' | 'event', eventId: string, playerId?: string, passive?: PassiveRead) {
     const identity = calendarIdentity();
     if (state.busy || !identity || !/^[A-Za-z0-9_-]{1,128}$/.test(eventId) ||
         (playerId !== undefined && (identity.role !== 'parent' || !/^[A-Za-z0-9_-]{1,128}$/.test(playerId)))) return false;
-    const operationRevision = ++calendarRevision;
+    const operationRevision = passive ? calendarRevision : ++calendarRevision;
     const sessionToken = token;
     const organizationId = state.organization?.organization_id;
     const isCurrent = () => calendarRevision === operationRevision &&
-      calendarScopeCurrent(identity, sessionToken, organizationId);
-    clearCalendarResponses();
-    update({ calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
+      calendarScopeCurrent(identity, sessionToken, organizationId) && (!passive || passive.current());
+    if (!passive) clearCalendarResponses();
+    if (!passive) update({ calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
     try {
       const result = responseData(await api.GET('/api/mobile/calendar/{event_type}/{event_id}', {
-        headers: authorization(),
+        headers: authorization(), cache:'no-store', signal:passive?.signal,
         params: { path: { event_type: kind, event_id: eventId },
           query: playerId ? { player_id: playerId } : {} }
       }));
@@ -668,9 +697,11 @@ export function createMobileAuthController(options: {
       };
       if (!validCalendar(data, identity, month, playerId, 0) ||
           result.item.id !== eventId || result.item.kind !== kind ||
+          (passive && (!sameSelection(state.calendar, data) || state.calendar?.items[0]?.organization_id !== result.item.organization_id)) ||
           (identity.role === 'management' && (!managementOwner(state.organization,result.organization_id) || result.item.organization_id!==result.organization_id))) {
         throw new Error('Unverified calendar event response');
       }
+      calendarRead = {kind, id:eventId};
       update({ calendar: data, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
       return true;
     } catch (error) {
@@ -678,7 +709,7 @@ export function createMobileAuthController(options: {
       if (error instanceof ApiFailure && error.status === 401) endSession(error.message);
       else if (error instanceof ApiFailure && error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
       else if (error instanceof ApiFailure && error.status === 403) denyCalendarAccess(error);
-      else update({ calendarStatus: 'error', calendarError: message(error), calendarLoadingMore: false });
+      else update({ calendar:null, calendarStatus: 'error', calendarError: message(error), calendarLoadingMore: false });
       return false;
     }
   }
@@ -1503,6 +1534,7 @@ export function createMobileAuthController(options: {
     declineRecipientInvitation,
     acceptRecipientInvitation,
     loadCalendar,
+    refreshCalendar,
     loadCalendarEvent,
     loadMoreCalendar() {
       const calendar = state.calendar;

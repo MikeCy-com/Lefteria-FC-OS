@@ -13,6 +13,7 @@
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref, readFanMemberChannel } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
+  import {readingInterrupted,watchActiveView} from '../../../lib/active-view';
   import {readClubHome,type ClubHomePreview} from '../../../lib/mobile/club-home.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
@@ -230,27 +231,36 @@
     clubHome=null;
     clubHomeLoading=false;
     if(!browser||!owner||!actor)return;
-    const request=new AbortController();
-    clubHomeLoading=includeClubHome;
-    void(async()=>{
+    const session=new AbortController();
+    const current=()=>!session.signal.aborted&&brandOwner===owner&&brandActor===actor&&canShowClubHome===includeClubHome;
+    let loading=false;
+    async function read(signal:AbortSignal){
+      if(loading||!owner||!current())return;
+      loading=true;
       try{
-        // Public organization data only. No mobile access token or account
-        // details are passed to the branding request.
+        // Public profile and released club cards only, with no account data.
         const response=await fetch('/api/public/site?organization_id='+encodeURIComponent(owner),{
-          credentials:'omit',cache:'no-store',signal:request.signal,
-          headers:{Accept:'application/json'}
+          credentials:'omit',cache:'no-store',signal,headers:{Accept:'application/json'}
         });
-        if(!response.ok)return;
+        if(!response.ok)throw new Error('Public profile unavailable');
         const raw:unknown=await response.json();
-        const verified=readPublicBrand(raw,owner);
-        if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor){
-          publicClubBrand=verified;
+        if(!signal.aborted&&current()){
+          publicClubBrand=readPublicBrand(raw,owner);
           if(includeClubHome)clubHome=readClubHome(raw);
         }
-      }catch{/* An unavailable public profile must not block authenticated app use. */}
-      finally{if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor)clubHomeLoading=false;}
-    })();
-    return()=>request.abort();
+      }catch{
+        if(current()&&!signal.aborted){publicClubBrand=null;clubHome=null;}
+      }finally{
+        loading=false;
+        if(current())clubHomeLoading=false;
+      }
+    }
+    clubHomeLoading=includeClubHome;
+    void read(session.signal);
+    const stop=watchActiveView(async signal=>{
+      if(activeTab==='home'&&!composing&&!readingInterrupted())await read(signal);
+    });
+    return()=>{session.abort();stop();};
   });
   const mobileClubName=$derived(publicClubBrand?.name ??
     (brandOwner==='lefteria_fc_academy'?'ΛΕΥΤΕΡΙΑ FC ACADEMY':'ΛΕΥΤΕΡΙΑ FC'));
@@ -560,7 +570,7 @@
               ? combinedManagement($controller.organization) ? BOTH_ORGANIZATIONS : $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
-            onLoadCalendar={month=>controller.loadCalendar(month)}
+            onLoadCalendar={month=>controller.loadCalendar(month)} onRefreshCalendar={controller.refreshCalendar}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
           {#if role==='player'&&academyAgePathway}

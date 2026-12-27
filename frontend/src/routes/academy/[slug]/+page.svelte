@@ -14,7 +14,6 @@
   import { organizationHref } from '../../../lib/public/content';
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
-  import { refreshFootball } from '../../../lib/public/refresh-football';
   import { onMount } from 'svelte';
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
@@ -23,7 +22,6 @@
   const group = $derived(data.group);
   const trialPeriod = $derived(trialSchedule(data.site,page.data.websitePages?.lefteria_fc_academy ?? null));
   const contact = $derived(groupEnquiryHref(group,trialPeriod));
-  $effect(() => { if (data.section === 'matches' || data.section === 'results' || data.section === 'training') return refreshFootball(); });
   const schedule = $derived((group.training_schedule ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean));
   const months = $derived(calendarMonths(data.groupFixtures));
   function fixtureMonth(fixture: PublicFixture) {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { requestedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
@@ -74,7 +76,7 @@
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     if(!allowed.some(org=>org.id===organization)){
-      organization=(allowed[0]?.id as PublicOrganization|undefined)??null;
+      organization=requestedAdminOrganization(page.url,allowed)??(allowed[0]?.id as PublicOrganization|undefined)??null;
       resetEditor();items=[];
     }
   });

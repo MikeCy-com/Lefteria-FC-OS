@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { refreshFootball } from '../../lib/public/refresh-football';
   import { fixtureHistoryHref } from '../../lib/public/fixture-history';
   import { searchKey } from '../../lib/public/fixture-month';
   import { positionLabel } from '../../lib/player-position';
@@ -144,7 +143,6 @@
     appearances: statTotal(players, 'appearances'), goals: statTotal(players, 'goals'),
     assists: statTotal(players, 'assists'), minutes: statTotal(players, 'minutes_played')
   });
-  $effect(() => { if (isMatchView || data.tab === 'overview') return refreshFootball(); });
 </script>
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>

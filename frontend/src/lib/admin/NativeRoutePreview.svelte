@@ -1,18 +1,25 @@
 <script lang="ts">
+  import NativeLayoutHandles from './NativeLayoutHandles.svelte';
   import { paintRouteSnapshot, readRouteSnapshot, type RouteSnapshot } from './website-route-snapshot';
   import WebsitePageBlocks from '../public/WebsitePageBlocks.svelte';
   import { nativeEditorialPublicPath, NATIVE_SECTION_CATALOG, resolveNativeSectionLayout,
     type NativeEditorialRegion, type WebsitePageContent } from '../public/website-pages';
   import type { PublicOrganization } from '../public/types';
 
-  let { region, owner, draft }: {
+  let { region, owner, draft, design=false, onMove, writable=false }: {
+    design?: boolean; writable?: boolean; onMove?: (from:number,to:number)=>void;
     region: NativeEditorialRegion; owner: PublicOrganization; draft: WebsitePageContent
   } = $props();
   const path = $derived(NATIVE_SECTION_CATALOG[region] && nativeEditorialPublicPath(region, owner));
   const order = $derived(resolveNativeSectionLayout(region, draft.native_sections)?.placements);
   let frame = $state<HTMLIFrameElement>();
   let blocks = $state<HTMLDivElement>();
-  let published = $state(false);
+  let showPublished = $state(false);
+  const published=$derived(!design && showPublished);
+  const rows=$derived.by(()=>{
+    const definitions=NATIVE_SECTION_CATALOG[region]??[];
+    return order?.map(item=>definitions.find(definition=>definition.id===item.id)!)??[];
+  });
   let reload = $state(0);
   let previewState = $state<'loading'|'ready'|'failed'|'offline'>('loading');
   let missing = $state<string[]>([]);
@@ -140,14 +147,18 @@
   });
 
   function show(original:boolean) {
-    published=original;
+    showPublished=original;
   }
 </script>
 
 {#if path && order}
   <div class="preview-tools">
+    {#if design}
+      <strong>Σχεδίαση προχείρου</strong>
+    {:else}
     <button type="button" aria-pressed={!published} onclick={() => show(false)}>Πρόχειρο</button>
     <button type="button" aria-pressed={published} onclick={() => show(true)}>Δημοσιευμένη σελίδα</button>
+    {/if}
     {#if previewState==='ready' && selectable.length}
       <label>Εστίαση σε ενότητα
         <select bind:value={section}>
@@ -164,21 +175,29 @@
   <div hidden inert bind:this={blocks}><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
   <p role="status">{previewState === 'failed' ? 'Δεν φορτώθηκε η προεπισκόπηση. Δοκίμασε ξανά.' :
     previewState === 'offline' ? 'Η προεπισκόπηση θα ανανεωθεί μόλις συνδεθείς.' :
-    previewState === 'loading' ? 'Φόρτωση σελίδας…' : 'Οι δύο προβολές χρησιμοποιούν τα ίδια δημόσια δεδομένα. Οι ενέργειες είναι απενεργοποιημένες.'}</p>
+    previewState === 'loading' ? 'Φόρτωση σελίδας…' :
+    design ? 'Σύρε τη λαβή μιας ενότητας πάνω σε άλλη ή χρησιμοποίησε τα βέλη ↑ και ↓. Για κρυφές ενότητες άνοιξε τις Ιδιότητες.' :
+    'Οι δύο προβολές χρησιμοποιούν τα ίδια δημόσια δεδομένα. Οι ενέργειες είναι απενεργοποιημένες.'}</p>
   {#if previewState === 'failed'}
     <div inert><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
   {/if}
   {#if previewState === 'ready' && missing.length}
     <p>Δεν εμφανίζονται στην τρέχουσα προβολή οι ενότητες {missing.join(', ')}.</p>
   {/if}
+  <div class="page-frame">
   {#key path}
     <iframe title="Ιδιωτική προεπισκόπηση σελίδας" data-testid="native-route-preview"
       bind:this={frame} sandbox="allow-same-origin" referrerpolicy="no-referrer"
       src="about:blank" class:ready={previewState==='ready'}></iframe>
   {/key}
+  {#if design && writable && onMove && frame && previewState==='ready' && snapshot?.region===region && snapshot.owner===owner}
+    <NativeLayoutHandles {frame} {rendered} {rows} {onMove} onSelect={id=>section=id}/>
+  {/if}
+  </div>
 {/if}
 <style>
-  iframe {width:100%;height:72vh;border:0;visibility:hidden;background:var(--lf-color-bg)}
+  .page-frame {position:relative}
+  iframe {display:block;width:100%;height:72vh;border:0;visibility:hidden;background:var(--lf-color-bg)}
   iframe.ready {visibility:visible}
   .preview-tools {display:flex;flex-wrap:wrap;gap:8px}
   .preview-tools label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.875rem;min-width:0}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {canvasDrag,slotAt,type CanvasDrag} from './canvas-drag';
+  import {fixed,canMove,nextSlot} from './native-section-order';
   export type NativeSectionPlacement = {
     id: string;
     label: string;
@@ -10,7 +12,6 @@
   type Props = {
     sections: NativeSectionPlacement[];
     writable: boolean;
-    canReadMatches?: boolean;
     sourceLinks?: Partial<Record<string,string>>;
     onToggle: (id: string, enabled: boolean) => void;
     onReorder: (from: number, to: number) => void;
@@ -19,7 +20,8 @@
   const sources: Record<string,string> = {
     'academy-stats':'Δημοσιευμένα στατιστικά', 'academy-enquiry':'Εγγραφές και επικοινωνία',
     'academy-sponsors':'Χορηγοί Ακαδημίας', 'academy-reviews':'Δημοσιευμένες κριτικές',
-    'academy-program':'Τμήματα και σεζόν', 'academy-groups':'Διαχείριση τμημάτων',
+    'academy-program':'Τμήματα και σεζόν', 'academy-groups':'Τμήματα και δημόσιο ωράριο',
+    editorial:'Κείμενα και εικόνες σελίδας', destinations:'Πλοήγηση ιστοσελίδας',
     'academy-story':'Πληροφορίες Ακαδημίας', 'academy-fixtures':'Αγώνες Ακαδημίας',
     'contact-content':'Στοιχεία συλλόγου', 'shop-content':'Δημοσιευμένος κατάλογος',
     'news-content':'Δημοσιευμένα άρθρα', 'events-content':'Ημερολόγιο εκδηλώσεων',
@@ -28,8 +30,7 @@
     sponsors:'Χορηγοί', birthdays:'Γενέθλια με συγκατάθεση', 'player-of-the-month':'Ψηφοφορία',
     'academy-spotlight':'Ακαδημία', reviews:'Δημοσιευμένες κριτικές', 'sideline-promo':'Καμπάνια καταστήματος'
   };
-  let { sections, writable, canReadMatches=false, sourceLinks={}, onToggle, onReorder }: Props = $props();
-  const fixed = (section:NativeSectionPlacement) => section.required && !section.movable;
+  let { sections, writable, sourceLinks={}, onToggle, onReorder }: Props = $props();
   let dragging = $state<number | null>(null);
   let dropTarget = $state<number | null>(null);
 
@@ -55,12 +56,24 @@
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
   }
 
-  function canReorder(from: number, to: number) {
-    if (from < 0 || to < 0 || from >= sections.length || to >= sections.length || from === to) return false;
-    const reordered = [...sections];
-    const [item] = reordered.splice(from, 1);
-    reordered.splice(to, 0, item);
-    return reordered.every((section, index) => !fixed(sections[index]) || section.id === sections[index].id);
+  function canReorder(from:number,to:number){return canMove(sections,from,to);}
+  function grip(index:number):CanvasDrag {
+    return {
+      start(){
+        if(!writable||dragging!==null||fixed(sections[index]))return false;
+        dragging=index;
+        return true;
+      },
+      move(x,y,handle){
+        const target=slotAt(handle,x,y);
+        dropTarget=target!==null&&canReorder(index,target)?target:null;
+      },
+      end(commit){
+        const target=dropTarget;
+        finishDrag();
+        if(commit&&writable&&target!==null&&canReorder(index,target))onReorder(index,target);
+      }
+    };
   }
 
   function finishDrag() {
@@ -85,14 +98,16 @@
     <div>
       <p class="native-section-kicker">ΣΥΝΘΕΣΗ ΣΕΛΙΔΑΣ</p>
       <h3 id="native-section-title">Ενότητες σελίδας</h3>
-      <p class="native-section-description">Οργάνωσε τις πραγματικές λειτουργικές ενότητες και το περιεχόμενό τους.</p>
+      <p class="native-section-description">Σύρε τις ενότητες ή χρησιμοποίησε τα βέλη. Οι σύνδεσμοι ανοίγουν την πηγή των δεδομένων. Η σειρά και η ορατότητα αλλάζουν στο πρόχειρο.</p>
     </div>
     <span class="native-section-count">{sections.filter(section => section.enabled).length}<span> / {sections.length} ενεργές</span></span>
   </header>
 
-  <ol class="native-section-list" aria-label="Σειρά ενοτήτων σελίδας">
+  <ol data-sort-surface class="native-section-list" aria-label="Σειρά ενοτήτων σελίδας">
     {#each sections as section, index (section.id)}
-      <li
+      {@const up=nextSlot(sections,index,-1)}
+      {@const down=nextSlot(sections,index,1)}
+      <li data-drop-slot={index}
         class="native-section-row"
         class:disabled={!section.enabled}
         class:dragging={dragging === index}
@@ -105,7 +120,8 @@
           <button
             class="native-section-grip"
             type="button"
-            draggable={!fixed(section)}
+            disabled={fixed(section)} draggable={!fixed(section)}
+            use:canvasDrag={grip(index)}
             ondragstart={event => startDrag(event, index)}
             ondragend={finishDrag}
             aria-label={fixed(section) ? section.label + ' · σταθερή θέση' : 'Σύρετε για μετακίνηση: ' + section.label}
@@ -117,9 +133,7 @@
 
         <div class="native-section-copy">
           <strong>{section.label}</strong>
-          {#if canReadMatches && (section.id==='match-center'||section.id==='hero')}
-            <a href="/admin/matches?organization_id=lefteria_fc">{sources[section.id]} ↗</a>
-          {:else if sourceLinks[section.id]}
+          {#if sourceLinks[section.id]}
             <a href={sourceLinks[section.id]}>{sources[section.id]} ↗</a>
           {:else}
             <small>{sources[section.id] ?? 'Διαχείριση ιστοσελίδας'}</small>
@@ -131,9 +145,9 @@
           <div class="native-section-tools">
             <div class="native-section-reorder" role="group" aria-label={'Σειρά ενότητας: ' + section.label}>
               <button type="button" aria-label={'Μετακίνηση ' + section.label + ' πάνω'} title="Πάνω"
-                disabled={!canReorder(index,index-1)} onclick={() => onReorder(index, index - 1)}>↑</button>
+                disabled={up<0} onclick={() => onReorder(index, up)}>↑</button>
               <button type="button" aria-label={'Μετακίνηση ' + section.label + ' κάτω'} title="Κάτω"
-                disabled={!canReorder(index,index+1)} onclick={() => onReorder(index, index + 1)}>↓</button>
+                disabled={down<0} onclick={() => onReorder(index, down)}>↓</button>
             </div>
             <label class="native-section-toggle" class:locked={section.required}>
               <input
@@ -237,7 +251,7 @@
     background: var(--nse-rail);
     font-size: 1.1rem;
   }
-  .native-section-grip[draggable='true'] { cursor: grab; }
+  .native-section-grip[draggable='true'] { cursor: grab; touch-action:none;user-select:none;min-height:44px; }
   .native-section-grip[draggable='true']:active { cursor: grabbing; }
   .native-section-grip:focus-visible, .native-section-reorder button:focus-visible, .native-section-toggle input:focus-visible {
     outline: 2px solid var(--nse-gold);
