@@ -30,7 +30,7 @@ RUN mkdir -p /out \
     && grep -E 'github.com/klauspost/compress[[:space:]]+v1\.20\.3' /out/caddy.buildinfo \
     && grep -E 'github.com/go-jose/go-jose/v4[[:space:]]+v4\.1\.9' /out/caddy.buildinfo \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
-    && git rev-parse HEAD > /out/source-commit
+    && printf '%s\\n' '0d98caea58f794f88e709b1bef2880996a471bca' > /out/source-commit
 
 # Minimal runtime: no Go compiler, git, curl or package manager cache.
 FROM alpine:3.25
