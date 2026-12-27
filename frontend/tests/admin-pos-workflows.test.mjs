@@ -34,7 +34,7 @@ test('prepared sales keep their register and organization until completion or ca
   assert.match(catalog,/fieldset class="admin-pos-owner-actions" disabled=\{registerLocked\}/);
   assert.match(catalog,/if\(!registerLocked&&assignments\.some/);
   assert.match(catalog,/!showCategoryForm \|\| writing \|\| registerLocked/);
-  assert.match(catalog,/!showProductForm \|\| productWriting \|\| registerLocked/);
+  assert.match(catalog,/!showProductForm \|\| productMediaAttempt \|\| productWriting \|\| registerLocked/);
 });
 
 test('receipt line numbers and unit prices follow sale_lines bounds even when totals reconcile',()=>{
