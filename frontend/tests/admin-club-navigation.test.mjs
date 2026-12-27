@@ -15,8 +15,14 @@ function extract(source,start,end){
 test('the club editor keeps local section navigation and uses only the existing profile controller',()=>{
   for(const [name,text] of [['ClubEditor',editor],['ClubRoute',route]]){
     assert.deepEqual(compile(text,{filename:name+'.svelte',generate:'client'}).warnings.map(w=>w.code),[]);
-    assert.doesNotMatch(text,/localStorage|sessionStorage|fetch\(|\{@html|<img/);
+    assert.doesNotMatch(text,/localStorage|sessionStorage|fetch\(|\{@html/);
   }
+  // The new image surface must be the one canonical managed-reference
+  // preview, not a generic external URL or arbitrary image request.
+  assert.doesNotMatch(route,/<img/);
+  assert.equal((editor.match(/<img\b/g)??[]).length,1);
+  assert.match(editor,/\{#if managedWebsiteMediaUrl\(\$controller\.draft\[field\.key\]\)\}\s*<figure class="club-image-preview">\s*<img src=\{\$controller\.draft\[field\.key\]\}[^>]*referrerpolicy="no-referrer"/);
+  assert.match(editor,/controller\.uploadImage\(/);
   assert.match(editor,/aria-current=\{page.url.hash/);
   assert.match(editor,/href="#club-sections"/);
   assert.match(editor,/\$controller.editing && \$controller.canWrite/);
@@ -72,8 +78,11 @@ test('pending save blocks leaving the profile while fragment changes and access 
   assert.deepEqual(events,[]);
   go('/admin/settings');go('/admin/club?new=1');go('/admin/club',true);h.logout();
   assert.deepEqual(events,['cancel','cancel','cancel']);
-  state.saving=false;go('/admin/settings');
-  assert.deepEqual(events.slice(3),['confirm','cancel']);
+  state.dirty=false;go('/admin/settings'); // An upload can be in flight before a draft is dirty.
+  assert.equal(events.at(-1),'cancel');
+  assert.equal(events.length,4);
+  state.dirty=true;state.saving=false;go('/admin/settings');
+  assert.deepEqual(events.slice(4),['confirm','cancel']);
   auth.status='anonymous';go('/admin/login');
-  assert.equal(events.length,5);
+  assert.equal(events.length,6);
 });
