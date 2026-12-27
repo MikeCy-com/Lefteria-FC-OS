@@ -19,7 +19,7 @@
   {#if footVers}
     <link rel="manifest" href="/footvers/manifest.webmanifest"/>
     <link rel="icon" type="image/png" sizes="192x192" href="/footvers/icon-192.png"/>
-    <link rel="apple-touch-icon" sizes="192x192" href="/footvers/icon-192.png"/>
+    <link rel="apple-touch-icon" sizes="180x180" href="/footvers/icon-180.png"/>
   {:else}
     <link rel="manifest" href={posTerminal?'/pos.webmanifest':'/manifest.webmanifest'}/>
   {/if}

@@ -27,8 +27,8 @@
       <button type="button" aria-label="Πίσω" disabled={busy} onclick={onBack}><MobileIcon name="back" size={23}/></button>
     {/if}
     <a class="wordmark" href="/app" aria-label="FootVers powered by ΛΕΥΤΕΡΙΑ FC">
-      <strong>Foot<span>Vers</span></strong>
-      <small>powered by ΛΕΥΤΕΡΙΑ FC</small>
+      <img src="/footvers/logo-512.png" width="60" height="60" alt=""/>
+      <small>powered by <b>ΛΕΥΤΕΡΙΑ FC</b></small>
     </a>
     <a class="world" href={guest?'/app/login?fv_view=world':'/app?tab=home&channel=community&view=world'} aria-label="Χάρτης, φίλοι και επιχειρήσεις" aria-current={selected==='world'?'page':undefined}>
       <MobileIcon name="target" size={23}/><span>Χάρτης</span>
@@ -74,18 +74,19 @@
     padding:env(safe-area-inset-top,0px) max(.75rem,env(safe-area-inset-right,0px)) 0 max(.75rem,env(safe-area-inset-left,0px));border-bottom:1px solid var(--lf-line)}
   :is(header,nav) :is(a,button){border:0;background:none;color:var(--lf-text);cursor:pointer;text-decoration:none;display:inline-flex;
     align-items:center;justify-content:center;min-height:44px;min-width:44px;font:600 1rem/1.1 var(--lf-body);padding:0}
-  header .wordmark{display:flex;flex-direction:column;align-items:start;gap:2px;margin-inline-end:auto;min-width:0}
-  .wordmark strong{font:800 1.8rem/.98 var(--lf-heading);letter-spacing:-.03em}
-  .wordmark small{font:500 .6875rem/1.1 var(--lf-body);color:var(--lf-muted)}
-  .wordmark span,:is(nav,header) :is(a,button):is(:hover,[aria-current]){color:var(--lf-accent)}
+  header .wordmark{gap:.5rem;margin-inline-end:auto;min-width:0}
+  .wordmark img{min-width:0;object-fit:contain}
+  .wordmark small{font:500 .6875rem/1.25 var(--lf-body);color:var(--lf-muted);white-space:nowrap}
+  .wordmark b{display:block;color:var(--lf-text)}
+  :is(nav,header) :is(a,button):is(:hover,[aria-current]){color:var(--lf-accent)}
   header .signin{min-height:44px;padding-inline:.75rem;color:var(--lf-on-accent);background:var(--lf-accent);font-size:.875rem;border-radius:var(--lf-radius)}
   header .signin:hover{background:var(--lf-accent-bright);color:var(--lf-on-accent)}
   .club span,.world span,.extra{display:none}
   header .world{color:var(--lf-accent);gap:.375rem}
   @media(min-width:640px){.world span{display:inline}}
   @media(max-width:415px){header .club{display:none}.wordmark small{font-size:.625rem}
-    .extra{display:none}header{gap:0;padding-inline:.375rem}.wordmark strong{font-size:1.55rem}}
-  @media(max-width:350px){.wordmark small{font-size:.55rem}header .signin{padding-inline:.4rem}}
+    .extra{display:none}header{gap:0;padding-inline:.375rem}}
+  @media(max-width:350px){header .wordmark{gap:.25rem}header .signin{padding-inline:.4rem}}
   nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--lf-line);
     padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
   nav :is(a,button){flex-direction:column;gap:.25rem;font-size:clamp(.65rem,2.9vw,.8125rem);min-height:var(--app-bottom-bar);color:var(--lf-muted)}

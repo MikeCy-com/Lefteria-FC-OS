@@ -589,8 +589,7 @@
         {#key user.id}<FootVersWorld {controller}/>{/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && launch && !composing}
         <section class="app-surface content-card footvers-launch">
-          <img width="84" height="84" src="/footvers/icon-192.png" alt=""/>
-          <h1>FootVers</h1>
+          <h1><img width="144" height="144" src="/footvers/logo-512.png" alt="FootVers"/></h1>
           <small>powered by ΛΕΥΤΕΡΙΑ FC</small>
           <p>Δες τι ανεβάζουν οι φίλοι σου, μοιράσου τις δικές σου στιγμές και στείλε μηνύματα στο FootVers.</p>
           <a class="primary" data-sveltekit-reload rel="noreferrer" href={launch}>Άνοιγμα FootVers</a>

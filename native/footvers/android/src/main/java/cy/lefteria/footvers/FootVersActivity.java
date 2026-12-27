@@ -254,7 +254,15 @@ public final class FootVersActivity extends Activity {
     private void chooseLogin() {
         if (busy) return;
         if (challengedPhone != null) { ask(challengedPhone); return; }
-        dialog = new AlertDialog.Builder(this).setTitle("Σύνδεση στο FootVers")
+        LinearLayout heading = group(LinearLayout.HORIZONTAL);
+        heading.setPadding(dp(16), dp(12), dp(16), 0);
+        int side = dp(getResources().getConfiguration().screenHeightDp < 420 ? 56 : 96);
+        heading.addView(logo(), side, side);
+        TextView title = text("Σύνδεση στο FootVers", 19, WHITE, Typeface.BOLD);
+        title.setPadding(dp(12), 0, 0, 0);
+        title.setAccessibilityHeading(true);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        dialog = new AlertDialog.Builder(this).setCustomTitle(heading)
                 .setItems(enabled("registration")
                         ? new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS", "Δημιουργία λογαριασμού"}
                         : new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS"}, (d, index) -> {
@@ -452,6 +460,13 @@ public final class FootVersActivity extends Activity {
         tools.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
+    private ImageView logo() {
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.footvers_logo);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        return mark;
+    }
+
     private View layout() {
         LinearLayout root = group(LinearLayout.VERTICAL);
         root.setBackgroundColor(INK);
@@ -464,15 +479,19 @@ public final class FootVersActivity extends Activity {
             });
         }
         LinearLayout top = group(LinearLayout.HORIZONTAL);
-        top.setPadding(dp(12), dp(8), dp(8), dp(8));
+        top.setPadding(dp(12), dp(4), dp(8), dp(4));
+        ImageView mark = logo();
+        mark.setContentDescription("FootVers");
+        top.addView(mark, dp(60), dp(60));
+        LinearLayout attribution = group(LinearLayout.HORIZONTAL);
+        attribution.setPadding(dp(8), 0, 0, 0);
         ImageView crest = new ImageView(this);
         crest.setImageResource(R.drawable.crest);
-        top.addView(crest, dp(40), dp(40));
-        LinearLayout title = group(LinearLayout.VERTICAL);
-        title.setPadding(dp(8), 0, 0, 0);
-        title.addView(text("FootVers", 23, GOLD, Typeface.BOLD_ITALIC));
-        title.addView(text("powered by ΛΕΥΤΕΡΙΑ FC", 12, WHITE, Typeface.NORMAL));
-        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        attribution.addView(crest, dp(24), dp(24));
+        TextView club = text("powered by\nΛΕΥΤΕΡΙΑ FC", 12, WHITE, Typeface.NORMAL);
+        club.setPadding(dp(4), 0, 0, 0);
+        attribution.addView(club, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(attribution, new LinearLayout.LayoutParams(0, -2, 1));
         refresh = button("↻", v -> load(selected, false));
         refresh.setTextSize(24);
         refresh.setContentDescription("Ανανέωση");

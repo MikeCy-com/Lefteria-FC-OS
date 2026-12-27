@@ -4,6 +4,7 @@ android/local.properties
 ios/*.xcodeproj/
 ios/build/
 ios/FootVers/Assets.xcassets/AppIcon.appiconset/Icon.png
+ios/FootVers/Assets.xcassets/FootVersLogo.imageset/Logo.png
 ios/FootVers/Assets.xcassets/Crest.imageset/Crest.png
 ios/FootVers/Assets.xcassets/LoaderPoster.imageset/Loader.png
 ios/FootVers/loader.gif

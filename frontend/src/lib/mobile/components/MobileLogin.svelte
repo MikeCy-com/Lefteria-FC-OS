@@ -116,7 +116,10 @@
   <header class="login-topbar">
     <a class="brand" href="/app" aria-label={footVers?'FootVers · Feed':'Λευτεριά FC · Αρχική εφαρμογής'}>
       {#if footVers}
-        <img src="/footvers/icon-192.png" alt="" width="44" height="44"/>
+        <picture>
+          <source media="(max-width:839px)" srcset="/footvers/logo-512.png"/>
+          <img src="/footvers/icon-192.png" alt="" width="44" height="44"/>
+        </picture>
         <strong>FootVers</strong>
       {:else}
       <img src="/mobile/club-logo.png" alt="" width="34" height="40" />
@@ -127,7 +130,13 @@
   </header>
 
   <main class="login-content">
-    <aside class="login-welcome" aria-hidden="true"><SignInPitch /></aside>
+    <aside class="login-welcome" class:footvers-welcome={footVers} aria-hidden="true">
+      {#if footVers}
+        <img src="/footvers/logo-512.png" width="512" height="512" alt=""/>
+      {:else}
+        <SignInPitch />
+      {/if}
+    </aside>
     <div class="login-form-panel">
       <h1 bind:this={heading} tabindex="-1">{footVers && step==='phone'?'Σύνδεση στο FootVers':titles[step]}</h1>
       {#if footVers && step==='phone'}
@@ -261,6 +270,7 @@
   }
   .brand { white-space:nowrap; font:800 clamp(18px,3vw,24px)/1 var(--lf-heading); }
   .brand img { object-fit:contain; width:44px; height:44px; }
+  .brand picture { display:flex; }
   .guest-login-link { color:var(--lf-accent-bright); font-size:.875rem; font-weight:600; }
   .guest-login-link:hover, .text-button:hover:not(:disabled) { text-decoration:underline; }
   .login-content {
@@ -271,6 +281,8 @@
     display:block; position:relative; min-height:440px; overflow:hidden;
     border:1px solid var(--lf-line); border-right:0; border-radius:12px 0 0 12px;
   }
+  .footvers-welcome { background:black; }
+  .footvers-welcome img { position:absolute; inset:0; margin:auto; width:86%; height:86%; object-fit:contain; }
   .login-form-panel {
     display:grid; align-content:center; min-width:0; padding:clamp(24px,3.5vw,44px);
     border:1px solid var(--lf-line); border-top:3px solid var(--lf-accent);
@@ -344,6 +356,8 @@
     .otp-entry input{position:static;opacity:1;font-size:20px}
   }
   @media(max-width:839px) {
+    .brand picture img { width:64px; height:64px; }
+    .brand strong { display:none; }
     .login-content { grid-template-columns:minmax(0,1fr); width:min(100%,30rem); padding:22px max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px)); }
     .login-welcome { display:none; }
     .login-form-panel { border-radius:12px; padding:clamp(16px,5vw,26px); }

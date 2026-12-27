@@ -113,7 +113,7 @@
   <main class="lf-mobile-theme login-status">
     {#if $controller.status === 'unavailable'}
       <section class="recovery app-surface" aria-labelledby="access-unavailable">
-        <img src={footVers?'/footvers/icon-192.png':'/mobile/club-logo.png'} alt={footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'} width="84" height="84"/>
+        <img src={footVers?'/footvers/logo-512.png':'/mobile/club-logo.png'} alt={footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'} width={footVers?128:84} height={footVers?128:84}/>
         <h1 id="access-unavailable">Έλεγχος σύνδεσης</h1>
         <p role="alert">{$controller.error}</p>
         <button type="button" class="retry" disabled={$controller.busy} onclick={() => void controller.bootstrap()}>Δοκιμή ξανά</button>

@@ -207,6 +207,7 @@ final class StreamModel: ObservableObject {
 
 private struct AccessSheet: View {
     @ObservedObject var model: StreamModel
+    @Environment(\.verticalSizeClass) private var heightClass
     @State private var phone = ""
     @State private var pin = ""
     @State private var signup = false
@@ -226,6 +227,12 @@ private struct AccessSheet: View {
         NavigationStack {
             Form {
                 if model.challenge == nil {
+                    Image("FootVersLogo").resizable().scaledToFit()
+                        .frame(height: heightClass == .compact ? 64 : 120)
+                        .frame(maxWidth: .infinity)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .accessibilityLabel("FootVers")
                     Section {
                         Button("Συνέχεια με \(model.clubName)") { Task { await model.startPlayer() } }
                     } footer: {
@@ -299,18 +306,19 @@ private struct Stream: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Image("Crest").resizable().scaledToFit().frame(width: 42, height: 42).accessibilityHidden(true)
-                VStack(alignment: .leading) {
-                    Text("FootVers").font(.title2.bold()).italic().foregroundStyle(gold)
-                    Text("powered by ΛΕΥΤΕΡΙΑ FC").font(.caption)
+            HStack(spacing: 8) {
+                Image("FootVersLogo").resizable().scaledToFit().frame(width: 60, height: 60)
+                    .accessibilityLabel("FootVers")
+                HStack(spacing: 4) {
+                    Image("Crest").resizable().scaledToFit().frame(width: 24, height: 24).accessibilityHidden(true)
+                    Text("powered by\nΛΕΥΤΕΡΙΑ FC").font(.caption)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Button(model.token == nil ? "Σύνδεση" : "Έξοδος") {
                     if model.token == nil { model.prompt = true }
                     else { Task { await model.logout() } }
                 }.disabled(model.busy).frame(minHeight: 44)
-            }.padding(.horizontal).padding(.vertical, 8)
+            }.padding(.horizontal).padding(.vertical, 4)
             if model.token != nil {
                 MemberTools(settings: model.features, selection: $panel).disabled(model.busy)
             }

@@ -14,6 +14,7 @@ def releaseName = providers.gradleProperty('footversVersionName').orElse('1.0').
 def artwork = tasks.register('prepareFootVersArtwork', Copy) {
     into(layout.buildDirectory.dir('generated/footvers/res/drawable-nodpi'))
     from('../../../frontend/static/footvers/icon-512.png') { rename { 'footvers.png' } }
+    from('../../../frontend/static/footvers/logo-512.png') { rename { 'footvers_logo.png' } }
     from('../../../frontend/static/footvers/loader.png') { rename { 'loader_poster.png' } }
     from('../../../frontend/static/footvers/loader.gif') { rename { 'loader_motion.gif' } }
     from('../../../frontend/static/os/crest-192.png') { rename { 'crest.png' } }

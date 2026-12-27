@@ -4,6 +4,18 @@ FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ F
 
 This draft targets both the Apple App Store and Google Play. Android debug Java compilation, resource linking and DEX generation have been checked. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
 
+## Installed icon and logo
+
+Use the [emblem without text](artwork/emblem.webp) for the installed phone icon. Use the [full FootVers logo](artwork/logo.webp) in the app header and sign-in views. These are the two original 1536 × 1536 uploads. Keep the club crest with the ΛΕΥΤΕΡΙΑ FC attribution.
+
+The [shared exports](../../frontend/static/footvers) are checked in. Run `sh native/footvers/artwork/export.sh` from the repository root with ImageMagick 7 only when replacing the artwork. Normal builds need no image tools.
+
+- iOS uses the opaque 1024 px emblem in AppIcon. The Apple web shortcut uses the 180 px emblem.
+- Android uses the 512 px emblem with a 25% inset on each side of the adaptive foreground. Keep the black background so a circular mask preserves the outer green details.
+- The web manifest offers the regular emblem and a separate maskable image with a 336 px emblem centered on a 512 px canvas. The favicon and web activity notifications use the 192 px emblem.
+
+Before distribution, check new installs and upgrades on iPhone, iPad and Android, including circular and rounded-square launchers. Confirm that the icon has no lettering, the logo includes the word FootVers, and account controls remain reachable at large text sizes.
+
 ## Startup artwork
 
 The three FootVers clients share the owner's original 660 × 660 [supporters animation](../../frontend/static/footvers/loader.gif) and its [first frame](../../frontend/static/footvers/loader.png). Keep both in the shared directory. The Android Gradle artwork task and iOS preparation script package them locally. Launcher icons and the club app stay separate.
@@ -71,7 +83,7 @@ Keep sharing disabled until both apps have been verified with synthetic location
 
 Use a macOS signing runner with Xcode, XcodeGen, the iOS SDK accepted by App Store Connect and a locally provisioned Apple signing identity. The deployment target is iOS 17. Run from `native/footvers/ios`.
 
-- `sh prepare.sh` copies the shared FootVers icon, club crest and loading poster into the asset catalog, adds the GIF to the app resources and generates the Xcode project and shared scheme.
+- `sh prepare.sh` copies the FootVers icon and logo, club crest and loading poster into the asset catalog, adds the GIF to the app resources and generates the Xcode project and shared scheme.
 - Set `FOOTVERS_HOST`, `FOOTVERS_ISSUER`, `FOOTVERS_APPLE_TEAM`, `FOOTVERS_BUILD` and optionally `FOOTVERS_VERSION` in the signing environment.
 - `sh archive.sh` regenerates the project and creates `build/FootVers.xcarchive`. Export locally with the command below or use Xcode Organizer after approval. Keep the archive and signing material outside source control.
 

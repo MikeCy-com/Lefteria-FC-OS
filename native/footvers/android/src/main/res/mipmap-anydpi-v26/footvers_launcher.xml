@@ -2,6 +2,7 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/footvers_ink"/>
     <foreground>
-        <inset android:drawable="@drawable/footvers" android:inset="10%"/>
+        <!-- The emblem's outer green flecks fit within the 66 dp safe circle on a 108 dp layer. -->
+        <inset android:drawable="@drawable/footvers" android:inset="25%"/>
     </foreground>
 </adaptive-icon>
