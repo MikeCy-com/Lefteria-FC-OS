@@ -19,7 +19,7 @@ RUN go get \
        fi
 RUN go test -short ./...
 RUN mkdir -p /out \
-    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/caddy ./cmd/caddy \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /out/caddy ./cmd/caddy \
     && go version -m /out/caddy > /out/caddy.buildinfo \
     && grep -F 'go1.27.5' /out/caddy.buildinfo \
     && grep -F 'github.com/smallstep/certificates v0.31.0' /out/caddy.buildinfo \
