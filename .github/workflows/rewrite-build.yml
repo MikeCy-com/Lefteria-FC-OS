@@ -673,6 +673,10 @@ jobs:
           api_image="$(docker compose --env-file .env.example config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["api"]["image"])')"
           test -n "$api_image"
           docker buildx build --load --allow=network.host --network host --pull --target runtime --file backend/Dockerfile --tag "$api_image" backend
+          docker buildx build --load --allow=network.host --network host --pull --no-cache \
+            --file deploy/production/images/proxy/Dockerfile \
+            --tag lefteria-fc-os-proxy:local deploy/production/images/proxy
+          docker compose --env-file .env.example build --pull --no-cache postgres
           docker compose --env-file .env.example build --pull web
       - name: Verify Npgsql native GSSAPI runtime in the API and roster-import images
         run: |

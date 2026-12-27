@@ -12,6 +12,7 @@ on:
       - 'deploy/production/BROWSER-EDGE-SECURITY.md'
       - 'contracts/openapi.json'
       - 'compose.yaml'
+      - 'deploy/production/images/proxy/Dockerfile'
       - '.github/workflows/browser-edge-security.yml'
   push:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - 'deploy/production/BROWSER-EDGE-SECURITY.md'
       - 'contracts/openapi.json'
       - 'compose.yaml'
+      - 'deploy/production/images/proxy/Dockerfile'
       - '.github/workflows/browser-edge-security.yml'
   workflow_dispatch:
 
