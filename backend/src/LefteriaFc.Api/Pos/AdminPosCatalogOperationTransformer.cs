@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LefteriaFc.Api.PublicContent;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -25,6 +26,13 @@ public sealed class AdminPosCatalogOperationTransformer : IOpenApiOperationTrans
                 Type = JsonSchemaType.String,
                 Enum = [JsonValue.Create("lefteria_fc"), JsonValue.Create("lefteria_fc_academy")]
             };
+        }
+        if (route == "api/admin/pos/products/{id}/media" && context.Description.HttpMethod == "POST")
+        {
+            var id = operation.Parameters.OfType<OpenApiParameter>().Single(p => p.Name == "id");
+            id.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^[A-Za-z0-9_-]{1,80}$" };
+            StagedImageUploadContract.Describe(operation,
+                "Private staged image. Save the POS product to attach it. POS images remain private.");
         }
         return Task.CompletedTask;
     }
