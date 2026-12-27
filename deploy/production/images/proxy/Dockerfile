@@ -27,8 +27,8 @@ RUN mkdir -p /out \
     && go version -m /out/caddy > /out/caddy.buildinfo \
     && grep -F 'go1.27.5' /out/caddy.buildinfo \
     && cat /out/caddy.buildinfo \
-    && grep -F 'github.com/klauspost/compress v1.20.3' /out/caddy.buildinfo \
-    && grep -F 'github.com/go-jose/go-jose/v4 v4.1.9' /out/caddy.buildinfo \
+    && grep -E 'github.com/klauspost/compress[[:space:]]+v1\.20\.3' /out/caddy.buildinfo \
+    && grep -E 'github.com/go-jose/go-jose/v4[[:space:]]+v4\.1\.9' /out/caddy.buildinfo \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
     && git rev-parse HEAD > /out/source-commit
 
