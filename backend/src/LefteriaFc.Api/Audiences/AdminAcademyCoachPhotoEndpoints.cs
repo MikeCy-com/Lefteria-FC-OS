@@ -37,7 +37,8 @@ public static class AdminAcademyCoachPhotoEndpoints
         context.Response.Headers.XContentTypeOptions="nosniff";
         context.Response.Headers.ContentSecurityPolicy="sandbox";
         if(organization_id!=Owner||context.Request.Query["organization_id"].Count!=1||
-           staffId.Length is <1 or >128||!staffId.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-'))
+           staffId.Length is <1 or >128||staffId!=staffId.Trim()||staffId is "." or ".."||
+           staffId.Any(char.IsControl)||staffId.Contains('/')||staffId.Contains('\\'))
             throw new WebAdminException(400,"academy_coach_photo_invalid_scope","Select one valid Academy coach.");
         var cookie=context.Request.Cookies[WebAdminServices.CookieName]??"";
         if(!secrets.IsToken(cookie))throw new WebAdminException(401,"not_authenticated","Sign in again.");

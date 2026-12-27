@@ -43,7 +43,9 @@ public sealed class AdminAcademyStaffPrivatePortraits : Migration
       BEGIN
         IF _digest IS NULL OR _digest !~ '^[a-f0-9]{64}$'
           OR _staff IS NULL OR length(_staff) NOT BETWEEN 1 AND 128
-          OR _staff !~ '^[A-Za-z0-9_-]+$' OR _write IS NULL
+          OR _staff<>btrim(_staff) OR _staff IN ('.','..')
+          OR _staff ~ '[[:cntrl:]]' OR position('/' in _staff)>0
+          OR position(chr(92) in _staff)>0 OR _write IS NULL
         THEN RAISE EXCEPTION 'academy_staff_portrait_invalid_scope' USING ERRCODE='22023'; END IF;
         SELECT a.actor_id,a.account_role INTO STRICT v_actor,v_role
           FROM club.authorize_admin_football(_digest,'lefteria_fc_academy') a;
