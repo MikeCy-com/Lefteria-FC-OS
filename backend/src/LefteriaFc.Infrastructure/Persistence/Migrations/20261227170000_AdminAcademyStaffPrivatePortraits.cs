@@ -76,7 +76,7 @@ public sealed class AdminAcademyStaffPrivatePortraits : Migration
         IF v_role<>'super_admin' THEN
           IF v_count=0 OR NOT v_allowed THEN
             RAISE EXCEPTION 'academy_staff_portrait_scope_denied' USING ERRCODE='42501'; END IF;
-        ELSIF v_team_type<>'Academy' AND v_count=0 THEN
+        ELSIF v_team_type IS DISTINCT FROM 'Academy' AND v_count=0 THEN
           RAISE EXCEPTION 'academy_staff_portrait_owner_denied' USING ERRCODE='42501';
         END IF;
         RETURN QUERY SELECT v_actor,v_session,v_name;
