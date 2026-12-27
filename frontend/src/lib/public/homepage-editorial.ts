@@ -1,7 +1,15 @@
 import { validMatchDate } from './fixture-clock.ts';
 import type {PublicOrganization} from './types';
-import {HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, isPublishedWebsitePage,
+import {resolveNativeSectionLayout, HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, isPublishedWebsitePage,
   type PublishedWebsitePage, type WebsitePageContent} from './website-pages.ts';
+
+export function activeHomeSections(pages: readonly PublishedWebsitePage[], available = true) {
+  // Retain core navigation and public football information during a CMS outage.
+  if (!available) return ['news', 'match-center', 'standings', 'destinations'];
+  const home = pages.find(row => row.organization_id === 'lefteria_fc' && row.slug === 'canonical-home-sections');
+  return resolveNativeSectionLayout('canonical-home-sections', home?.page.native_sections)
+    ?.placements.filter(item => item.enabled && item.id !== 'hero').map(item => item.id) ?? [];
+}
 
 export function validHeroImage(content:WebsitePageContent):boolean{
   const window=content.hero_window;

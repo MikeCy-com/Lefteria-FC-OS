@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import type {PublicMatchReturn} from '../public-card-return';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
   import {guestLoginHref,guestMatchLoginHref} from '../guest-navigation';
@@ -18,7 +19,7 @@
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,memberMatch=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;memberMatch?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
+  let {tab,view,guest=false,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const clock=new Intl.DateTimeFormat('el-GR',{timeZone:CLUB_TIME_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function eventTime(value:string|null){
@@ -35,6 +36,9 @@
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
   const showingMatch=$derived(view.kind==='football'&&view.matchSelector!==undefined || matchId!==null);
   const matchSection=$derived(selectedMatch?.status==='Completed'?'matches':'fixtures');
+  const returnTab=$derived(matchReturn?.tab ?? matchSection);
+  const matchPage=$derived(view.kind==='football'?view.fixturePage:undefined);
+  const missingPage=$derived(!!matchPage && !matchPage.complete && matchPage.requested>matchPage.pageCount);
   const kickoffs=$derived(new Map(view.kind==='football'?view.kickoffs?.map(row=>[row.id,row.kickoff_at]):[]));
   const snapshot=$derived(view.kind==='football'?view.snapshot??null:null);
   let clockValue=$state<number|null>(null);
@@ -52,14 +56,20 @@
     if(view.kind==='football' && (tab==='fixtures'||tab==='matches') &&
        !memberMatch && (guest||!showingMatch))return refreshFootball();
   });
+  function archiveParams():Record<string,string>{
+    if(memberMatch)return {};
+    const page=showingMatch ? matchReturn?.page : matchPage?.page;
+    const source=showingMatch ? matchReturn?.tab : tab;
+    return page && page>1 && (source==='matches'||source==='fixtures') ? {page:String(page),list_tab:source} : {};
+  }
   function matchHref(row:PublicFixture){
     const match=fixtureSegment(row);
     if(!match)return null;
     // The member calendar accepts only tab and match. Public Academy links
     // also carry the owner so an expired detail keeps its navigation.
     return !memberMatch&&row.organization_id==='lefteria_fc_academy'
-      ?publicAppHref('matches',{match,organization_id:row.organization_id})
-      :publicAppHref('matches',{match});
+      ?publicAppHref('matches',{match,organization_id:row.organization_id,...archiveParams()})
+      :publicAppHref('matches',{match,...archiveParams()});
   }
   $effect(()=>{
     // Canonicalize the published match within the public app detail.
@@ -93,9 +103,26 @@
   });
   const academyRetry=$derived(view.kind==='unavailable'&&view.organization==='lefteria_fc_academy');
   const footballTabs=$derived(academyFootball ? ['matches','fixtures'] as const : ['matches','fixtures','standings','team'] as const);
-  function footballHref(section:'matches'|'fixtures'|'standings'|'team'){
-    return publicAppHref(section,scopeParams(academyFootball?'lefteria_fc_academy':null));
+  function footballHref(section:'matches'|'fixtures'|'standings'|'team',page=1){
+    if(showingMatch && matchReturn?.tab===section)return matchReturn.href;
+    return publicAppHref(section,{...scopeParams(academyFootball?'lefteria_fc_academy':null),
+      ...(page>1?{page:String(page)}:{})});
   }
+  $effect(()=>{
+    // This component runs for the guest and fan lists. Keep private calendar
+    // deep links and forms untouched if the archive shrinks during a refresh.
+    if(memberMatch || showingMatch || !matchPage?.complete || matchPage.page===matchPage.requested ||
+      (tab!=='fixtures' && tab!=='matches'))return;
+    const url=new URL(window.location.href);
+    if(url.pathname!=='/app' || url.searchParams.get('tab')!==tab ||
+      [...url.searchParams.keys()].some(key=>!['tab','organization_id','page'].includes(key)))return;
+    const href=footballHref(tab,matchPage.page);
+    let active=true;
+    void import('$app/navigation').then(({goto})=>{
+      if(active && location.href===url.href)return goto(href,{replace:true,reset:false});
+    }).catch(()=>{ /* The current last page remains readable. */ });
+    return ()=>{active=false;};
+  });
   function newsPage(scope:string|null,page:number){
     return publicAppHref('news',{...scopeParams(scope),...(page>1?{page:String(page)}:{})});
   }
@@ -104,6 +131,14 @@
   {#each inlineTokens(value) as token}
     {#if token.kind==='strong'}<strong>{token.text}</strong>{:else}{token.text}{/if}
   {/each}
+{/snippet}
+{#snippet matchBack()}
+  {#if !memberMatch}
+    <a class="back" href={footballHref(returnTab)} data-testid="public-match-back">
+      <MobileIcon name="back" size={18}/>{returnTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}
+      {#if matchReturn && matchReturn.page>1} · Σελίδα {matchReturn.page}{/if}
+    </a>
+  {/if}
 {/snippet}
 {#snippet scoreboard(match:PublicFixture)}
   {@const score=['Completed','Live','Half Time'].includes(match.status)?displayedFinalScore(match):null}
@@ -296,11 +331,7 @@
     {:else if showingMatch}
       {#if selectedMatch}
         <article class="panel public-match-detail" data-testid="public-match-detail">
-          {#if !memberMatch}
-            <a class="back" href={footballHref(matchSection)} data-testid="public-match-back">
-              <MobileIcon name="back" size={18}/> {matchSection==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}
-            </a>
-          {/if}
+          {@render matchBack()}
           {@render matchMeta(selectedMatch)}
           <h2>{@render scoreboard(selectedMatch)}</h2>
           <div class="match-info">
@@ -332,15 +363,11 @@
       {:else}
         <div class="empty" role="status" data-testid="public-match-unavailable">
           <p>Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>
+          {@render matchBack()}
           {#if view.retryMatch}
             <div class="links">
-              {#if !memberMatch}
-                <a class="back" href={footballHref('fixtures')} data-testid="public-match-back">
-                  <MobileIcon name="back" size={18}/> Πρόγραμμα αγώνων
-                </a>
-              {/if}
               <a class="action" data-sveltekit-reload data-testid="public-match-retry"
-                href={publicAppHref('matches',{match:view.retryMatch,...scopeParams(view.organization??null)})}>
+                href={publicAppHref('matches',{match:view.retryMatch,...scopeParams(view.organization??null),...archiveParams()})}>
                 <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
               </a>
             </div>
@@ -348,6 +375,19 @@
         </div>
       {/if}
     {:else}
+      {@const listTab=tab==='matches'?'matches':'fixtures'}
+      {#if matchPage && !matchPage.complete}
+        <div class="panel unavailable" role="status">
+          <p>{missingPage?'Η σελίδα '+matchPage.requested+' δεν είναι προσωρινά διαθέσιμη.':
+            matches.length?'Εμφανίζεται μέρος των αγώνων.':'Δεν φορτώθηκε η λίστα αγώνων.'}</p>
+          {#if missingPage}
+            <a class="back" href={footballHref(listTab)}><MobileIcon name="back" size={18}/> Πρώτη σελίδα</a>
+          {/if}
+          <a class="action" href={footballHref(listTab,matchPage.requested)} data-sveltekit-reload>
+            <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
+          </a>
+        </div>
+      {/if}
       <div class="cards match-cards">
         {#each matches as match (match.id)}
           {@const href=matchHref(match)}
@@ -360,8 +400,23 @@
               {@render matchCard(match,false)}
             </article>
           {/if}
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένοι αγώνες.')}{/each}
+        {:else}
+          {#if matchPage?.complete!==false}
+            {@render noContent(tab==='matches'?'Δεν υπάρχουν δημοσιευμένα αποτελέσματα.':'Δεν υπάρχουν δημοσιευμένοι αγώνες.')}
+          {/if}
+        {/each}
       </div>
+      {#if matchPage && !missingPage && matchPage.pageCount>1}
+        <nav class="pagination" aria-label="Σελίδες αγώνων">
+          {#if matchPage.page>1}
+            <a href={footballHref(listTab,matchPage.page-1)} rel="prev"><MobileIcon name="back" size={16}/> Προηγούμενη</a>
+          {/if}
+          <span aria-current="page">Σελίδα {matchPage.page} από {matchPage.pageCount}</span>
+          {#if matchPage.page<matchPage.pageCount}
+            <a href={footballHref(listTab,matchPage.page+1)} rel="next">Επόμενη <MobileIcon name="arrow" size={16}/></a>
+          {/if}
+        </nav>
+      {/if}
     {/if}
   {:else if view.kind==='shop'}
     <nav class="tabs" aria-label="Κατάστημα">
@@ -548,7 +603,7 @@
   .football-owner { display:flex; flex-wrap:wrap; gap:4px; justify-self:start; }
   .football-owner a { display:inline-flex; align-items:center; min-height:44px; padding:6px 12px; font-size:14px; font-weight:700; color:var(--lf-muted); border-radius:var(--lf-radius); }
   .football-owner a[aria-current] { color:var(--lf-accent-bright); background:var(--lf-accent-wash); }
-  [data-mobile-public-card]:focus-visible,.football-owner a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
+  [data-mobile-public-card]:focus-visible,.football-owner a:focus-visible,.pagination a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .tabs { display:flex; background:var(--lf-surface); border:1px solid var(--lf-line); flex-wrap:wrap; }
   .tabs a,.links a,.action,.back,.pagination a,address a {
     display:inline-flex; align-items:center; justify-content:center; gap:8px;

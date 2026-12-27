@@ -1,7 +1,8 @@
 import { INTERNAL_API_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
-import { publishedHomeReviews } from '../public/home-reviews';
+import { activeHomeSections } from '../public/homepage-editorial';
+import { publishedHomeReviews, reviewSummary } from '../public/home-reviews';
 import { homepagePlacements } from '../public/website-campaigns';
 import type { WebsiteNavigationData } from '../public/website-pages';
 import { publishedHomeSponsors } from '../public/home-sponsors';
@@ -143,7 +144,8 @@ type HomepageSections = {
 async function requestHomepageSections(organization: PublicOrganization, cms?:Promise<WebsiteNavigationData|undefined>): Promise<HomepageSections> {
   try {
     const result = await publicApi().GET('/api/public/sections', {
-      params: { query: { organization_id: organization } }
+      cache: 'no-store', redirect: 'error',
+      params: { query: { organization_id: organization, projection: 'home' } }
     });
     if (result.response.status !== 200 || result.data?.organization_id !== organization)
       return { sponsors: [], reviews: [], standings: [], productImage: null, potm: projectPotm(null), available: false };
@@ -187,9 +189,9 @@ type HomepageBirthdaysResult = {
 
 async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   try {
-    const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store' });
+    const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store', redirect:'error' });
     const rows = result.data;
-    if (!result.response.ok || !Array.isArray(rows)) return { birthdays: [], available: false };
+    if (result.response.status !== 200 || result.response.redirected || !Array.isArray(rows)) return { birthdays: [], available: false };
 
     const birthdays: PublicHomeData['birthdays'] = [];
     // A verified empty array is the only empty state. A malformed record
@@ -214,31 +216,48 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   }
 }
 
-export async function loadPublicHome(url: URL, cms?:Promise<WebsiteNavigationData|undefined>): Promise<PublicHomeData> {
+export async function loadPublicHome(url: URL, cms?:Promise<WebsiteNavigationData|undefined>,
+  availability?:Promise<Partial<Record<PublicOrganization,boolean>>|undefined>): Promise<PublicHomeData> {
+  const layout = Promise.all([cms,availability]).then(([pages,status]) => {
+    const homeCmsAvailable = status?.lefteria_fc !== false;
+    const academyCmsAvailable = status?.lefteria_fc_academy !== false;
+    const enabled = new Set(activeHomeSections(pages?.lefteria_fc ?? [],homeCmsAvailable));
+    return { enabled, homeCmsAvailable, academyCmsAvailable };
+  });
   // Request one page of summary cards and category counts for the full published feed.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
-  const [site, news, firstTeamSections, academySections, birthdayResult] = await Promise.all([
+  const [site, news, firstTeamSections, academySections, birthdayResult, settings] = await Promise.all([
     loadPublicSite(url),
     requestNews(null, 0, '', 3, true),
     requestHomepageSections('lefteria_fc', cms),
     requestHomepageSections('lefteria_fc_academy', cms),
-    homepageBirthdays()
+    layout.then(({enabled}) => enabled.has('birthdays') ? homepageBirthdays() : {birthdays:[],available:false}),
+    layout
   ]);
+  const { enabled,homeCmsAvailable,academyCmsAvailable } = settings;
+  const reviews = enabled.has('reviews') ? publishedHomeReviews(firstTeamSections.reviews, academySections.reviews) : [];
+  const potm = enabled.has('player-of-the-month') ? firstTeamSections.potm : projectPotm(null);
   return {
-    ...site,
+    ...site, homeCmsAvailable, academyCmsAvailable,
     site: site.site && { ...site.site, news: site.site.news.map(item => ({ ...item, content: '' })) },
     // Cards never render article bodies. Keep the complete category index.
-    news: news.value && { ...news.value, items: news.value.items.map(item => ({ ...item, content: '' })) },
+    news: enabled.has('news') && news.value ? { ...news.value, items: news.value.items.map(item => ({ ...item, content: '' })) } : null,
     newsAvailable: news.status === 200 && news.value !== null,
-    homeSponsors: [...firstTeamSections.sponsors, ...academySections.sponsors],
-    reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews),
-    homeStandings: firstTeamSections.standings,
-    homeProductImage: firstTeamSections.productImage,
-    featuredProduct: firstTeamSections.product ?? null,
-    homePotm: firstTeamSections.potm,
+    homeSponsors: enabled.has('sponsors')
+      ? [...firstTeamSections.sponsors, ...(academyCmsAvailable ? academySections.sponsors : [])] : [],
+    reviewStats: reviewSummary(reviews),
+    reviews: reviews.slice(0,3),
+    homeStandings: enabled.has('standings') ? firstTeamSections.standings.slice(0,5) : [],
+    homeProductImage: homeCmsAvailable && (enabled.has('destinations') || enabled.has('sideline-promo'))
+      ? firstTeamSections.productImage : null,
+    featuredProduct: enabled.has('sideline-promo') ? firstTeamSections.product ?? null : null,
+    // Eligibility and the tally use the complete roster on the server. The
+    // homepage shows just the published winner, never the whole ballot.
+    homePotm: {...potm, candidates:potm.status==='published' ? potm.candidates.slice(0,1) : []},
     birthdays: birthdayResult.birthdays,
     birthdaysAvailable: birthdayResult.available,
+    homeAcademyAvailable: academySections.available,
     homeFootballAvailable: firstTeamSections.available
   };
 }

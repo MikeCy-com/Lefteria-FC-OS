@@ -1,6 +1,7 @@
 <script lang="ts">
   import MobileShell from './MobileShell.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import type { PublicMatchReturn } from '../public-card-return';
   import MobilePublicContent from './MobilePublicContent.svelte';
   import MobileFanClubFeed from './MobileFanClubFeed.svelte';
   import type { MobileIconName } from './component-types.ts';
@@ -12,8 +13,8 @@
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand, publicView, matchId=null, clubHome=null }: {
-    activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView;
+  let { activeTab, brand, publicView, matchReturn=null, matchId=null, clubHome=null }: {
+    activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView; matchReturn?:PublicMatchReturn|null;
     matchId?:string|null;
     clubHome?:ClubHomePreview|null
   } = $props();
@@ -85,7 +86,7 @@
         </section>
       </div>
     {:else if destination}
-      <MobilePublicContent tab={destination.tab} view={publicView} guest={true} {matchId}/>
+      <MobilePublicContent tab={destination.tab} view={publicView} guest={true} {matchId} {matchReturn}/>
     {/if}
   </div>
 </MobileShell>

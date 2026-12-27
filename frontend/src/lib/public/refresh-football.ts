@@ -1,29 +1,101 @@
 // Register only on read-only public routes. Keep filters, focus and selected
 // cards in place. SvelteKit reruns the loaders that declared this dependency.
-export function refreshFootball() {
+export type PublicRefreshState = 'ready'|'suspended'|'offline'|'loading'|'failed';
+type HomeObserver = {
+  readId: () => string | undefined;
+  change: (state:PublicRefreshState, immediate?:boolean) => void;
+};
+
+export function watchPublicFootball(observer?: HomeObserver) {
   let stopped = false;
   let busy = false;
+  let queued = false;
+  let suspended = false;
+  let generation = 0;
   let last = -Infinity;
-  async function refresh() {
-    if (stopped || busy || document.hidden || !navigator.onLine || performance.now() - last < 2500) return;
+
+  function suspend(immediate = true) {
+    generation++;
+    queued = false;
+    suspended = true;
+    observer?.change(navigator.onLine ? 'suspended' : 'offline', immediate);
+  }
+
+  async function refresh(force = false) {
+    if (stopped || document.hidden || !navigator.onLine) return;
+    if (busy) {
+      // A request sent before the tab was hidden cannot restore published
+      // names. Queue one new read once the older invalidation has finished.
+      if (force) queued = true;
+      return;
+    }
+    if (!force && performance.now() - last < 2500) return;
     busy = true;
     last = performance.now();
+    const started = generation;
+    const previous = observer?.readId();
+    if (force) observer?.change('loading');
+    const current = () => !stopped && started === generation && !document.hidden && navigator.onLine;
     try {
       const { invalidate } = await import('$app/navigation');
-      if (!stopped) await invalidate('public:football');
+      if (!current()) return;
+      await invalidate('public:football');
+      if (current() && observer) {
+        const next = observer.readId();
+        observer.change(next && next !== previous ? 'ready' : 'failed');
+      }
     } catch {
-      // The next focus, reconnect or interval will retry a failed navigation.
-    } finally { busy = false; }
+      if (current()) observer?.change('failed');
+    } finally {
+      busy = false;
+      if (queued && !stopped) {
+        queued = false;
+        void refresh(true);
+      }
+    }
   }
-  const timer = window.setInterval(refresh, 60_000);
-  document.addEventListener('visibilitychange', refresh);
-  window.addEventListener('focus', refresh);
-  window.addEventListener('online', refresh);
-  return () => {
+
+  function retry() {
+    if (!navigator.onLine || document.hidden) { suspend(); return; }
+    generation++;
+    suspended = false;
+    observer?.change('loading');
+    void refresh(true);
+  }
+  function resume() {
+    if (document.hidden || !navigator.onLine) return;
+    if (suspended) retry();
+    else void refresh();
+  }
+  function visibility() {
+    if (document.hidden) suspend();
+    else resume();
+  }
+  function hide() { suspend(); }
+  function show(event: PageTransitionEvent) {
+    if (event.persisted || suspended) resume();
+  }
+  if (document.hidden || !navigator.onLine) suspend(false);
+  const timer = window.setInterval(resume, 60_000);
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('pagehide', hide);
+  window.addEventListener('pageshow', show);
+  window.addEventListener('offline', hide);
+  window.addEventListener('online', resume);
+  window.addEventListener('focus', resume);
+  function stop() {
     stopped = true;
     window.clearInterval(timer);
-    document.removeEventListener('visibilitychange', refresh);
-    window.removeEventListener('focus', refresh);
-    window.removeEventListener('online', refresh);
-  };
+    document.removeEventListener('visibilitychange', visibility);
+    window.removeEventListener('pagehide', hide);
+    window.removeEventListener('pageshow', show);
+    window.removeEventListener('offline', hide);
+    window.removeEventListener('online', resume);
+    window.removeEventListener('focus', resume);
+  }
+  return { retry, stop };
+}
+
+export function refreshFootball() {
+  return watchPublicFootball().stop;
 }

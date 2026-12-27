@@ -159,6 +159,8 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
     const value=parameters[key];
     if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
+  if(tab==='matches' && query.has('match') && publicFixturePage(query)>1 &&
+      (parameters.list_tab==='matches'||parameters.list_tab==='fixtures'))query.set('list_tab',parameters.list_tab);
   if(tab==='news'&&query.has('article')&&parameters.list_scope==='all')query.set('list_scope','all');
   return '/app?'+query.toString();
 }
@@ -177,6 +179,11 @@ export function publicNewsContext(query:URLSearchParams):Record<string,string>{
   return context;
 }
 
+export function publicFixturePage(query:URLSearchParams):number{
+  const page=singleParam(query,'page');
+  return page && /^[1-9][0-9]{0,5}$/.test(page) ? Number(page) : 1;
+}
+
 export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
   const parameters:Record<string,string>={};
   const owner=singleParam(query,'organization_id');
@@ -186,6 +193,9 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
     Object.assign(parameters,publicNewsContext(query));
     const article=singleParam(query,'article');
     if(article&&article.length<=210)parameters.article=article;
+  }else if((tab==='fixtures'||tab==='matches')&&!query.has('match')){
+    const page=publicFixturePage(query);
+    if(page>1)parameters.page=String(page);
   }else if(tab==='shop'&&singleParam(query,'catalog')==='merchandise'){
     parameters.catalog='merchandise';
   }else if(tab==='events'){

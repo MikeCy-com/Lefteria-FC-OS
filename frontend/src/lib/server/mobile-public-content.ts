@@ -1,7 +1,8 @@
 import {guestRequestedTab} from '../mobile/guest-navigation';
-import {isPublicAppTab,publicNewsContext,publicRetryHref,type PublicAppTab} from '../mobile/navigation';
+import {isPublicAppTab,publicNewsContext,publicFixturePage,publicRetryHref,type PublicAppTab} from '../mobile/navigation';
 import {loadPublicSite,loadPublicNews,loadPublicArticle,publicApi} from './public-content';
 import {loadSectionPage} from './public-sections';
+import { mobileFixtureDirectory, type MobileFixturePage } from '../mobile/fixture-directory';
 import { snapshotInstant } from '../public/fixture-clock';
 import { validRosterSlug } from '../public/public-urls';
 import { lookupPublicMatch } from './public-match';
@@ -22,7 +23,7 @@ export type MobilePublicView=
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope;listScope:PublicNewsScope;page:number}
  | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null;
-    snapshot?:number|null; kickoffs?:Array<{id:string;kickoff_at:string|null}>; retryMatch?:string;
+    fixturePage?:MobileFixturePage; snapshot?:number|null; kickoffs?:Array<{id:string;kickoff_at:string|null}>; retryMatch?:string;
     selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';organization:ShopOrganization|null;catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
@@ -35,19 +36,26 @@ function siteSnapshot(site: PublicSite) {
   ? snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}) : null;
 }
 
-function footballList(site: PublicSite, owner: PublicPageData['organization']) {
- const fixtures=site.fixtures.filter(row=>row.organization_id===owner).slice(0,50);
- const ids=new Set(fixtures.map(row=>row.id));
- const kickoffs=Array.isArray(site.fixture_clock)
-  ? site.fixture_clock.filter(row=>ids.has(row.id)).map(({id,kickoff_at})=>({id,kickoff_at})) : [];
- return {fixtures,snapshot:siteSnapshot(site),kickoffs};
+async function footballList(owner: PublicPageData['organization'], tab: 'fixtures'|'matches', requested: number) {
+ let feed: PublicSections|null = null;
+ try {
+  const {response,data}=await publicApi().GET('/api/public/sections',{
+   params:{query:{organization_id:owner,projection:'fixtures'}},cache:'no-store',redirect:'error'
+  });
+  if(response.ok && data?.organization_id===owner && Array.isArray(data.fixtures))feed=data;
+ } catch { /* The public site window is a limited fallback only. */ }
+
+ const directory=mobileFixtureDirectory(owner,feed);
+ const fallback=directory.complete ? null : await footballSite(owner);
+ if(!feed && !Array.isArray(fallback?.fixtures))return null;
+ return directory.list(tab,requested,fallback);
 }
 
 // The app already has navigation. Avoid loading the website's masthead,
 // group directory and full player/standings archive on every refresh.
 async function footballSite(owner: PublicPageData['organization']) {
  try {
-  const result=await publicApi().GET('/api/public/site',{params:{query:{organization_id:owner}},redirect:'error'});
+  const result=await publicApi().GET('/api/public/site',{params:{query:{organization_id:owner}},cache:'no-store',redirect:'error'});
   return result.response.ok ? verifiedPublicSite(result.data??null,owner) : null;
  } catch {return null;}
 }
@@ -131,10 +139,10 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
       owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;
    if(tab==='matches'||tab==='fixtures'){
     const organization=owner??'lefteria_fc';
-    const site=await footballSite(organization);
-    if(!site||!Array.isArray(site.fixtures))return {...unavailable,organization};
-    return {kind:'football',tab,organization,...footballList(site,organization),
-     teams:[],players:[],standings:[],sectionsAvailable:false};
+    const list=await footballList(organization,tab,publicFixturePage(url.searchParams));
+    if(!list)return {...unavailable,organization};
+    return {kind:'football',tab,organization,...list,
+     teams:[],players:[],standings:[],sectionsAvailable:list.fixturePage.complete};
    }
    if(owner==='lefteria_fc_academy')return unavailable;
    const value=await loadSectionPage(request,'lefteria_fc');

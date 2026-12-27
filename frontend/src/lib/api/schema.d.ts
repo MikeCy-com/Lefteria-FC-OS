@@ -4854,6 +4854,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Omit projection for the full directory. home returns homepage data, fixtures returns published matches and fixture module status. Unrequested fields are empty and do not indicate availability. */
         get: operations["GetPublicSections"];
         put?: never;
         post?: never;
@@ -32278,6 +32279,7 @@ export interface operations {
         parameters: {
             query?: {
                 organization_id?: string;
+                projection?: string;
             };
             header?: never;
             path?: never;

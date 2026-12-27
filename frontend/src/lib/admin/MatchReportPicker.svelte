@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { completeFixtureFeed } from '../public/fixture-directory';
   import {createApiClient} from '../api/client';
   import {articlePublicSlug,greekDate} from '../public/content';
   import {validMatchDate} from '../public/fixture-clock';
@@ -48,10 +49,11 @@
     gamesBusy=true;gamesError=false;limited=false;
     void (async()=>{
       try{
-        const {response,data}=await api.GET('/api/public/sections',{...requestOptions(controller),params});
+        const {response,data}=await api.GET('/api/public/sections',{...requestOptions(controller),params:{query:{...params.query,projection:'fixtures'}}});
         if(controller.signal.aborted)return;
         if(!response.ok||data?.organization_id!==owner||!Array.isArray(data.fixtures))throw Error();
         games=results(data.fixtures);
+        limited=!completeFixtureFeed(data,owner);
       }catch{
         if(controller.signal.aborted)return;
         try{

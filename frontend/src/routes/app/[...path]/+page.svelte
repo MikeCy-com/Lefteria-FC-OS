@@ -34,7 +34,7 @@
   import {activityDestination,validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
   import MobileGroupUnreadActions from '../../../lib/mobile/components/MobileGroupUnreadActions.svelte';
   import {canOpenPrivateChat,privateChatMode} from '../../../lib/mobile/invitation-actions.ts';
-  import { publicCardReturn } from '../../../lib/mobile/public-card-return.ts';
+  import { matchArchiveReturn, publicCardReturn } from '../../../lib/mobile/public-card-return.ts';
   import {validAppNotification,type AppNotification} from '../../../lib/mobile/notification-inbox.ts';
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
@@ -177,6 +177,8 @@
   }
   const cardReturn=publicCardReturn();
   const readingScope=$derived(backScope??($controller.status==='anonymous'?'guest':''));
+  const matchReturn=$derived(role==='fan' || $controller.status==='anonymous'
+    ? cardReturn.matchList(page.url,readingScope) ?? matchArchiveReturn(page.url) : null);
   $effect(()=>{
     void readingScope;
     return ()=>cardReturn.clear();
@@ -862,7 +864,7 @@
           {#key user.id+':'+role}<MobilePotmBallot {controller}/>{/key}
         {/if}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
-        <MobilePublicContent tab={activeTab} view={data.publicView}
+        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
           {#snippet matchActions(fixture,entry)}
             {#if role==='fan' && user.current_role_available && entry==='prediction'}
@@ -1037,7 +1039,7 @@
     {/snippet}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab) && !guestMemberChannel}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
+  <MobileGuestHome {matchReturn} activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
     matchId={calendarDetail?.kind==='match'?calendarDetail.id:null} {clubHome}/>
 {:else}
   <div class="lf-mobile-theme app-status">

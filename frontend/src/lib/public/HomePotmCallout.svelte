@@ -8,7 +8,7 @@
   let { potm, available = true }: { potm: PublicHomePotm; available?: boolean } = $props();
   const month = $derived(potmMonthLabel(potm.monthKey));
   const voting = $derived(available && potm.status === 'not-published' && potm.votingOpen === true);
-  const candidate = $derived(potm.status === 'published' ? potm.candidates[0] : null);
+  const candidate = $derived(available && potm.status === 'published' ? potm.candidates[0] : null);
 </script>
 
 <section class="home-potm" aria-labelledby="home-potm-title" data-testid="home-potm-callout">

@@ -6,8 +6,15 @@ export async function load({url,depends}: {url: URL; depends?: (id:'public:footb
   if(url.pathname==='/'||url.pathname.startsWith('/match/')) depends?.('public:football');
   if (/^\/(admin|app|api)(\/|$)/.test(url.pathname))
     return {websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
+  // An unavailable homepage configuration must not look like a verified
+  // empty CMS. A missing schedule must never enable a campaign by default.
+  const strict = url.pathname === '/';
   const [firstTeam, academy] = await Promise.all([
-    readWebsitePages('lefteria_fc'), readWebsitePages('lefteria_fc_academy')
+    readWebsitePages('lefteria_fc', {strict}).catch(() => null),
+    readWebsitePages('lefteria_fc_academy', {strict}).catch(() => null)
   ]);
-  return {websitePages: {lefteria_fc: firstTeam, lefteria_fc_academy: academy}};
+  return {
+    websitePages: {lefteria_fc: firstTeam ?? [], lefteria_fc_academy: academy ?? []},
+    websiteAvailability: {lefteria_fc: firstTeam !== null, lefteria_fc_academy: academy !== null}
+  };
 }

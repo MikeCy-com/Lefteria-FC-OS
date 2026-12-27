@@ -124,9 +124,12 @@ public sealed record PublicSectionsResult(string OrganizationId, IReadOnlyList<P
     PublicSectionAcademyStats? AcademyStats, PublicSectionPotm Potm, PublicSectionBranding? Branding, IReadOnlyList<PublicSectionModule> Modules,
     DateTimeOffset SnapshotAt, DateTimeOffset GeneratedAt, string TimeZone);
 
+public enum PublicSectionsProjection { Full, Home, Fixtures }
+
 public interface IPublicSectionsRepository
 {
     Task<PublicSectionsResult?> ReadAsync(string organizationId, CancellationToken token);
+    Task<PublicSectionsResult?> ReadAsync(string organizationId, PublicSectionsProjection projection, CancellationToken token);
 }
 
 public sealed record PublicSectionsDocument(string Kind, string OrganizationId, string Id, string Json, int DisplayOrder);

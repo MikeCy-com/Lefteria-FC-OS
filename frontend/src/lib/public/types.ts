@@ -46,5 +46,10 @@ export type PublicHomeData = PublicPageData & {
   birthdays: HomeBirthday[];
   birthdaysAvailable: boolean;
   homeFootballAvailable: boolean;
+  homeAcademyAvailable?: boolean;
+  homeCmsAvailable?: boolean;
+  academyCmsAvailable?: boolean;
+  homeReadId?: string;
+  reviewStats?: { count:number; average:number; stars:number } | null;
   report?:{fixture:string;href:string}|null;
 };

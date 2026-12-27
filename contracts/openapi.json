@@ -46917,11 +46917,19 @@
     },
     "/api/public/sections": {
       "get": {
+        "description": "Omit projection for the full directory. home returns homepage data, fixtures returns published matches and fixture module status. Unrequested fields are empty and do not indicate availability.",
         "operationId": "GetPublicSections",
         "parameters": [
           {
             "in": "query",
             "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projection",
             "schema": {
               "type": "string"
             }

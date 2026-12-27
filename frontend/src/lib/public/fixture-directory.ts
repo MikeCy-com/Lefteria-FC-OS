@@ -28,14 +28,19 @@ export function publishedFixtureDirectory(site:readonly PublicFixture[],sections
   return [...rows.values()];
 }
 
+// Only an intact fixture module can supersede the bounded site window.
+// Native matches may exist even when the imported module is explicitly empty.
+export function completeFixtureFeed(feed: PublicSections | null, owner: string) {
+  if (feed?.organization_id !== owner || !Array.isArray(feed.fixtures) || !Array.isArray(feed.modules)) return false;
+  const modules = feed.modules.filter(row => row?.organization_id === owner && row.id === 'fixture');
+  return modules.length === 1 && ['ready', 'empty'].includes(modules[0].status) &&
+    (modules[0].quarantined_count === 0 || modules[0].quarantined_count === '0');
+}
+
 export function academyGroupFixtureLists(site: readonly PublicFixture[], sections: PublicSections | null, groupId: string) {
   const academy = 'lefteria_fc_academy';
   const feed = sections?.organization_id === academy ? sections : null;
-  const modules = Array.isArray(feed?.modules)
-    ? feed.modules.filter(row => row.organization_id === academy && row.id === 'fixture') : [];
-  const fixtureModule = modules.length === 1 ? modules[0] : null;
-  const complete = Array.isArray(feed?.fixtures) && fixtureModule !== null &&
-    (fixtureModule.status === 'ready' || fixtureModule.status === 'empty') && Number(fixtureModule.quarantined_count ?? 0) === 0;
+  const complete = completeFixtureFeed(feed, academy);
   const sourceRows = Array.isArray(feed?.fixtures) ? feed.fixtures : [];
   const rows = new Map<string, PublicFixture>();
   if (!complete) {
@@ -65,11 +70,8 @@ export function academyGroupFixtureLists(site: readonly PublicFixture[], section
 export function clubFixtureDirectory(site: PublicSite, sections: PublicSections | null, teamId: string | null, teamCount: number) {
   const owner = 'lefteria_fc';
   const feed = sections?.organization_id === owner ? sections : null;
-  const modules = Array.isArray(feed?.modules)
-    ? feed.modules.filter(row => row.organization_id === owner && row.id === 'fixture') : [];
   const source = Array.isArray(feed?.fixtures) ? feed.fixtures : [];
-  const complete = Array.isArray(feed?.fixtures) && modules.length === 1 &&
-    ['ready','empty'].includes(modules[0].status) && Number(modules[0].quarantined_count ?? 0) === 0;
+  const complete = completeFixtureFeed(feed, owner);
   const directory = new Map<string, PublicFixture>();
   const instants = new Map<string, string | null>();
   const seasonLabels = new Map<string, string>();

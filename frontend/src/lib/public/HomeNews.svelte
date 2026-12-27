@@ -2,7 +2,6 @@
   import type { PublicArticle } from './types';
   import NewsCards from './NewsCards.svelte';
   import Icon from './PublicIcon.svelte';
-  import Unavailable from './Unavailable.svelte';
   let { articles, available, counts, total }: {
     articles: PublicArticle[]; available: boolean; total: number;
     counts?: {name:string; count:string|number}[] | null
@@ -68,7 +67,8 @@
       </div>
     {/if}
   </div>
-  {#if !available}<Unavailable />
+  {#if !available}
+    <p role="status">Τα νέα δεν είναι προσωρινά διαθέσιμα.</p>
   {:else if failed}
     <p role="status">Δεν ήταν δυνατή η φόρτωση των νέων. <button type="button" onclick={() => retry++}>Δοκιμή ξανά</button></p>
   {:else if !initial && result === null}

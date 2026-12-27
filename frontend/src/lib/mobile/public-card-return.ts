@@ -1,3 +1,24 @@
+import { publicAppHref, publicFixturePage } from './navigation.ts';
+
+export type PublicMatchReturn = { tab:'fixtures'|'matches'; href:string; page:number };
+
+// Keep deep archive pages reachable after a reload or a fresh tab. Only a
+// fixed public list, organization and page can be reconstructed from a link.
+export function matchArchiveReturn(detail:URL): PublicMatchReturn|null {
+  const query=detail.searchParams;
+  if (detail.pathname!=='/app' || query.get('tab')!=='matches' || query.getAll('tab').length!==1 ||
+      query.getAll('match').length!==1 || query.getAll('organization_id').length>1 ||
+      query.getAll('list_tab').length!==1) return null;
+  const tab=query.get('list_tab');
+  const owner=query.get('organization_id')??'lefteria_fc';
+  const page=publicFixturePage(query);
+  if ((tab!=='fixtures' && tab!=='matches') || page===1 ||
+      (owner!=='lefteria_fc' && owner!=='lefteria_fc_academy')) return null;
+  const params:Record<string,string>={page:String(page)};
+  if(owner==='lefteria_fc_academy')params.organization_id=owner;
+  return {tab,page,href:publicAppHref(tab,params)};
+}
+
 // One position per mounted app. No history URLs or private notification data
 // are written to storage. Only currently rendered, published cards can resume.
 const links = '[data-mobile-public-card]';
@@ -17,6 +38,23 @@ export function publicCardReturn() {
       const card=selector(to) && cardFor(to.href);
       if(card)origin={list:from.href,detail:to.href,top:card.getBoundingClientRect().top,scope};
       else if(origin && (origin.detail!==from.href || origin.list!==to.href || origin.scope!==scope))origin=undefined;
+    },
+    matchList(detail:URL, scope:string): PublicMatchReturn|null {
+      if (!origin || origin.detail!==detail.href || origin.scope!==scope ||
+          detail.searchParams.get('tab')!=='matches' || !detail.searchParams.has('match')) return null;
+      const list=new URL(origin.list);
+      const query=list.searchParams;
+      const tab=query.get('tab');
+      const owner=query.get('organization_id')??'lefteria_fc';
+      const page=publicFixturePage(query);
+      // Never replay unrelated app parameters or a return URL from the caller.
+      if (list.origin!==detail.origin || list.pathname!=='/app' || list.hash ||
+          (tab!=='fixtures' && tab!=='matches') || query.getAll('tab').length!==1 ||
+          query.getAll('organization_id').length>1 || (owner!=='lefteria_fc' && owner!=='lefteria_fc_academy') ||
+          owner!==(detail.searchParams.get('organization_id')??'lefteria_fc') ||
+          query.getAll('page').length>1 || (query.has('page') && query.get('page')!==String(page)) ||
+          [...query.keys()].some(key=>!['tab','page','organization_id'].includes(key))) return null;
+      return {tab, page, href:list.pathname+list.search};
     },
     arrive(from:URL,to:URL,scope:string) {
       if(!origin || origin.detail!==from.href || origin.list!==to.href || origin.scope!==scope)return;
