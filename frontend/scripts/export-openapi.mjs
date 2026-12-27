@@ -109,6 +109,13 @@ try {
   assert.equal(document.components.securitySchemes.WebAdmin.in, 'cookie');
   assert.equal(document.components.securitySchemes.WebAdmin.name, '__Host-lefteria-admin');
   assert.equal(document.paths['/api/admin/auth/login'].post.security, undefined);
+  const login = document.paths['/api/admin/auth/login'].post;
+  const command = document.components.schemas.WebAdminLoginCommand;
+  assert.equal(command.properties.sms_capable.type, 'boolean');
+  assert.ok(!command.required.includes('sms_capable'));
+  assert.equal(login.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/WebAdminSessionDto');
+  assert.equal(login.responses['202'].content['application/json'].schema.$ref, '#/components/schemas/AdminSmsPendingLogin');
+  assert.deepEqual(document.components.schemas.AdminSmsPendingLogin.required, ['challenge_token']);
   const changelog = document.paths['/api/changelog'].get;
   assert.equal(changelog.operationId, 'GetPublicChangelog');
   assert.equal(changelog.security, undefined);

@@ -7,6 +7,7 @@ Owner direction, 27 December 2026: use the existing Twilio SMS sender. Staff (in
 - Profile → Ασφάλεια & σύνδεση → Επαλήθευση δύο παραγόντων (SMS).
 - The staff member sees the actual server preference, initially OFF even after a phone is approved.
 - Enable/disable requires the current authenticated session, current password and SMS to the independently approved staff number. Only the matching one-time challenge may change that preference. All sessions are revoked when the change succeeds; sign in again.
+- Admin and cashier POS send one password request to `POST /api/admin/auth/login` with `sms_capable: true`. This advertises client support only. After one password check an enrolled account receives 202 with a challenge token for `/api/admin/auth/sms/verify`. Omitted or false capability keeps the legacy 403 without sending SMS or creating a session. The standalone `/api/admin/auth/sms/login` remains available to dedicated clients. Never replay a password on a 403.
 - OFF uses the existing username/password login. ON requires password followed by SMS, without an authenticated cookie before the OTP has been verified. Re-entry of the password starts a replacement challenge after the per-account cooldown. Twilio failure never bypasses ON.
 - The Greek login and profile screens use existing branded components/styles. Pre-auth tokens are kept transiently, not in application stores or browser storage.
 

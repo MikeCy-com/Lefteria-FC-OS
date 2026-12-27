@@ -6,7 +6,7 @@ using LefteriaFc.Domain.Identity;
 
 namespace LefteriaFc.Application.WebAdmin;
 
-public sealed record AdminSmsPendingLogin(string ChallengeToken)
+public sealed record AdminSmsPendingLogin(string ChallengeToken) : WebAdminLoginOutcome
 {
     public override string ToString() => "Administrator SMS challenge (redacted)";
 }

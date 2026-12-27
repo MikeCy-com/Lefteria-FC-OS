@@ -105,6 +105,19 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         await transaction.CommitAsync();
     }
 
+    public async Task SetOnePasswordTokenAsync(Account account)
+    {
+        RequireOwned(account);
+        await using var connection = await OwnerAsync();
+        // Keep fractional refills out of the one-token assertion.
+        await using var command = new NpgsqlCommand("""
+            UPDATE identity.admin_auth_rate_buckets SET tokens=1, updated_at=statement_timestamp()+interval '1 minute'
+            WHERE key=@key
+            """, connection);
+        command.Parameters.AddWithValue("key", factory.Fingerprint("admin-username", account.Username));
+        if (await command.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Missing password bucket.");
+    }
+
     public async Task<int> SessionCountAsync(Account account)
     {
         RequireOwned(account);

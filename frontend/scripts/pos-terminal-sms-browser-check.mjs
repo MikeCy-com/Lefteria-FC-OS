@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-// Exercise the standalone terminal with synthetic responses only, including
+// Exercise admin and the standalone terminal with synthetic responses only, including
 // the opt-in login challenge. No SMS provider or register is contacted.
 export async function verifyPosTerminalSms(browser,base,artifacts){
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -33,14 +33,19 @@ export async function verifyPosTerminalSms(browser,base,artifacts){
           return route.fulfill(json?{status,json}:{status,body:'',headers:{'content-length':'0'}});
         };
         const auth='/api/admin/auth/';
+        if(url.pathname===auth+'setup'&&request.method()==='GET')return send(200,{available:false});
         if(url.pathname===auth+'me')return send(401,{code:'not_authenticated'});
         if(url.pathname==='/api/admin/pos/cashier/registers'&&url.searchParams.get('organization_id')===owner){
           registers++;
           return send(200,{organization_id:owner,total:0,registers:[]});
         }
         if(request.method()==='POST'&&request.headers()['x-lefteria-admin']==='1'){
-          if(url.pathname===auth+'login')return send(403,{code:'admin_sms_required'});
-          if(url.pathname===auth+'sms/login')return send(202,{challenge_token:String(++issued).repeat(43)});
+          if(url.pathname===auth+'login'){
+            const body=request.postDataJSON();
+            if(body.sms_capable!==true || body.username!=='fixture' || body.password!=='fixture password')
+              errors.push('invalid login request');
+            return send(202,{challenge_token:String(++issued).repeat(43)});
+          }
           if(url.pathname===auth+'sms/verify'){
             const body=request.postDataJSON();
             if(body.challenge_token!==String(issued).repeat(43))errors.push('stale challenge');
@@ -53,6 +58,19 @@ export async function verifyPosTerminalSms(browser,base,artifacts){
         errors.push(request.method()+' '+url.pathname);
         return send(500,{});
       });
+      await page.goto(base+'/admin/login',{waitUntil:'domcontentloaded',timeout:60000});
+      const admin=page.getByTestId('admin-login-page');
+      await admin.getByTestId('admin-login-username').fill('fixture');
+      await admin.getByTestId('admin-login-password').fill('fixture password');
+      await admin.getByTestId('admin-login-submit').click();
+      await admin.getByTestId('admin-sms-code').fill('000000');
+      await admin.locator('button[type=submit]').click();
+      await admin.getByRole('alert').filter({hasText:'λανθασμένος'}).waitFor();
+      assert.equal(issued,1);
+      await admin.getByRole('button',{name:'Επιστροφή στη σύνδεση'}).click();
+      assert.equal(await admin.getByTestId('admin-login-password').inputValue(),'');
+      await page.waitForLoadState('networkidle');
+
       await page.goto(base+'/admin/pos/terminal',{waitUntil:'domcontentloaded',timeout:60000});
       const terminal=page.getByTestId('pos-standalone-terminal');
       const login=terminal.getByTestId('pos-cashier-login');
@@ -60,10 +78,12 @@ export async function verifyPosTerminalSms(browser,base,artifacts){
       const submit=terminal.locator('button[type=submit]');
       const shifts=terminal.getByTestId('admin-pos-cashier-shifts');
       async function begin(){
+        const before=issued;
         await login.locator('input[name=username]').fill('fixture');
         await login.locator('input[name=password]').fill('fixture password');
         await submit.click();
         await otp.waitFor();
+        assert.equal(issued,before+1);
         assert.equal(await shifts.count(),0);
         assert.equal(await terminal.getByTestId('pos-install-controls').count(),1);
       }

@@ -11,14 +11,17 @@ public static class WebAdminEndpoints
         {
             var address = context.Connection.RemoteIpAddress;
             var client = address?.IsIPv4MappedToIPv6 == true ? address.MapToIPv4().ToString() : address?.ToString() ?? "unknown";
-            var result = await service.LoginAsync(command, client, token);
+            var outcome = await service.LoginAsync(command, client, token);
+            if (outcome is AdminSmsPendingLogin pending)
+                return Results.Json(pending, statusCode: StatusCodes.Status202Accepted);
+            var result = (WebAdminLoginResult)outcome;
             context.Response.Cookies.Append(WebAdminServices.CookieName, result.Token, new CookieOptions
             {
                 Secure = true, HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/", IsEssential = true,
                 Expires = result.Session.ExpiresAt, MaxAge = result.Session.ExpiresAt - DateTimeOffset.UtcNow
             });
             return TypedResults.Ok(result.Session);
-        }).WithName("LoginWebAdmin").Produces<WebAdminSessionDto>());
+        }).WithName("LoginWebAdmin").Produces<WebAdminSessionDto>().Produces<AdminSmsPendingLogin>(202));
         Errors(group.MapGet("/me", (HttpContext context) => TypedResults.Ok((WebAdminSessionDto)context.Items[typeof(WebAdminSessionDto)]!))
             .RequireAuthorization(WebAdminServices.Policy).WithName("GetWebAdminSession").Produces<WebAdminSessionDto>());
         Errors(group.MapPost("/logout", async (WebAdminService service, HttpContext context, CancellationToken token) =>

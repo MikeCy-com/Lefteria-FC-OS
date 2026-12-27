@@ -8,8 +8,12 @@ public sealed record WebAdminIdentityDto(Guid Id, string Username, string Name, 
 public sealed record WebAdminSessionDto(WebAdminIdentityDto User, DateTimeOffset ExpiresAt);
 public sealed record WebAdminLoginCommand(string? Username, string? Password,
     [property: JsonNumberHandling(JsonNumberHandling.Strict)] int? RememberDays)
-{ public override string ToString() => "Web administrator login command (password redacted)"; }
-public sealed record WebAdminLoginResult(WebAdminSessionDto Session, string Token)
+{
+    public bool SmsCapable { get; init; }
+    public override string ToString() => "Web administrator login command (password redacted)";
+}
+public abstract record WebAdminLoginOutcome;
+public sealed record WebAdminLoginResult(WebAdminSessionDto Session, string Token) : WebAdminLoginOutcome
 { public override string ToString() => "Web administrator login result (token redacted)"; }
 public sealed record WebAdminCredential(Guid Id, string Username, string Name, string Role,
     string? PasswordHash, bool IsActive, bool InvitePending, bool Otp2faEnabled, bool SmsEnabled = false)

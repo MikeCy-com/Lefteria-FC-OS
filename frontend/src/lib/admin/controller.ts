@@ -26,14 +26,14 @@ class AdminApiFailure extends Error {
   constructor(status: number, code: string | null) { super('Admin request failed.'); this.status = status; this.code = code; }
 }
 
-function sessionData(result: { data?: WebAdminSession; error?: unknown; response: Response }): WebAdminSession {
+function sessionData(result: { data?: WebAdminSession | components['schemas']['AdminSmsPendingLogin']; error?: unknown; response: Response }): WebAdminSession {
   if (!result.response.ok || result.data === undefined) {
     const error = result.error;
     const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : null;
     throw new AdminApiFailure(result.response.status, code);
   }
   const session = result.data;
-  if (!session.user || !isAdminRole(session.user.role) || typeof session.user.id !== 'string' ||
+  if (!session || !('user' in session) || !session.user || !isAdminRole(session.user.role) || typeof session.user.id !== 'string' ||
       typeof session.user.username !== 'string' || typeof session.user.name !== 'string' ||
       !Array.isArray(session.user.permissions) || !session.user.permissions.every(p => typeof p === 'string') ||
       !Array.isArray(session.user.organizations) || !session.user.organizations.every(org =>
@@ -98,7 +98,7 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     }
   }
 
-  async function smsPost(path: '/api/admin/auth/sms/login' | '/api/admin/auth/sms/verify', body: object) {
+  async function smsPost(path: '/api/admin/auth/sms/verify', body: object) {
     const request = new Request(new URL(path, options.baseUrl), {
       ...mutation, method: 'POST', cache: 'no-store', body: JSON.stringify(body)
     });
@@ -117,15 +117,11 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
     pendingSms = null;
     update({ status: 'anonymous', session: null, busy: true, error: null });
     try {
-      const result = await api.POST('/api/admin/auth/login', { ...mutation, body: { username, password, remember_days: rememberDays } });
+      const result = await api.POST('/api/admin/auth/login', { ...mutation, body: { username, password, remember_days: rememberDays, sms_capable: true } });
       if (current !== revision || disposed) return false;
-      const failure = result.error;
-      if (result.response.status === 403 && failure && typeof failure === 'object' &&
-          'code' in failure && failure.code === 'admin_sms_required') {
-        const challenge = await smsPost('/api/admin/auth/sms/login', {username,password,remember_days:rememberDays});
-        if (current !== revision || disposed) return false;
-        const data = challenge.data;
-        if (challenge.response.status !== 202 || !data || typeof data !== 'object' ||
+      if (result.response.status === 202) {
+        const data = result.data;
+        if (!data || typeof data !== 'object' ||
             !('challenge_token' in data) || typeof data.challenge_token !== 'string' ||
             !/^[A-Za-z0-9_-]{43}$/.test(data.challenge_token)) throw new Error('Invalid SMS challenge.');
         pendingSms = data.challenge_token;

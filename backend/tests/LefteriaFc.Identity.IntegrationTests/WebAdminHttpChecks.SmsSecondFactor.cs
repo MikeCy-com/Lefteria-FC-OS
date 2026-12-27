@@ -57,8 +57,24 @@ internal sealed partial class WebAdminHttpChecks
                 await ExpectStatusAsync(response,204);
             using(var response=await GetAsync(client,MePath,plainCookie))
                 await ExpectStatusAsync(response,401);
+            var sessions = await database.SessionCountAsync(account);
             using(var response=await AttemptAsync(client,account.Username,WebAdminDatabaseFixture.Password))
+            {
                 await ExpectJsonAsync(response,403,"admin_sms_required");
+                Require(!response.Headers.Contains("Set-Cookie"), "Legacy login issued a cookie.");
+            }
+            var absent = "SmsAbsent-" + Guid.NewGuid().ToString("N");
+            database.TrackUsername(absent);
+            string? uniform = null;
+            foreach (var username in new[] { absent, account.Username })
+            {
+                using var response = await Post(LoginPath, new { username, password="incorrect-fictional-password", sms_capable=true });
+                var error = await ExpectJsonAsync(response,401,"credentials_invalid");
+                uniform ??= error.GetRawText();
+                Require(error.GetRawText()==uniform && !response.Headers.Contains("Set-Cookie"), "SMS login disclosed account state.");
+            }
+            Require(factory.Sms.Calls==0 && await database.SessionCountAsync(account)==sessions,
+                "Legacy or invalid login sent SMS or created a session.");
 
             await database.AdvanceSmsFixtureCooldownAsync(account);
             factory.Sms.Arm(phone,false);
@@ -67,10 +83,24 @@ internal sealed partial class WebAdminHttpChecks
             _=factory.Sms.TakeCode();
             await database.AdvanceSmsFixtureCooldownAsync(account);
             factory.Sms.Arm(phone);
-            string loginChallenge;
             using(var response=await Post(loginBegin,credentials))
+                _=await Challenge(response);
+            _=factory.Sms.TakeCode();
+            await database.AdvanceSmsFixtureCooldownAsync(account);
+            factory.Sms.Arm(phone);
+            await database.SetOnePasswordTokenAsync(account);
+            var capable = new { credentials.username, credentials.password, sms_capable=true };
+            string loginChallenge;
+            using(var response=await Post(LoginPath,capable))
                 loginChallenge=await Challenge(response);
-            code=factory.Sms.TakeCode();
+            code=factory.Sms.TakeCode(); // The fake disarms on its first delivery.
+            using(var response=await Post(LoginPath,capable))
+            {
+                await ExpectJsonAsync(response,429,"login_rate_limited");
+                Require(!response.Headers.Contains("Set-Cookie"), "Throttled login issued a cookie.");
+            }
+            Require(factory.Sms.Calls==0 && await database.SessionCountAsync(account)==sessions,
+                "Pending login sent extra SMS or persisted a session.");
             using(var response=await Post(loginVerify,new {challenge_token=loginChallenge,code=code=="000000"?"000001":"000000"}))
                 await ExpectJsonAsync(response,401,"admin_sms_invalid");
             string smsCookie;
@@ -96,8 +126,10 @@ internal sealed partial class WebAdminHttpChecks
                 await ExpectStatusAsync(response,204);
             using(var response=await GetAsync(client,MePath,smsCookie))
                 await ExpectStatusAsync(response,401);
-            var restored=await LoginAsync(client,account);
-            await AssertSetting(restored.Cookie,false,true);
+            await database.SetOnePasswordTokenAsync(account);
+            using var restored = await Post(LoginPath,capable);
+            await ExpectJsonAsync(restored,200);
+            await AssertSetting(restored.Headers.GetValues("Set-Cookie").Single().Split(';')[0],false,true);
         }
         finally {factory.Sms.Disarm();}
     }

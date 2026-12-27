@@ -6,20 +6,24 @@ namespace LefteriaFc.Application.WebAdmin;
 public sealed class WebAdminService(IWebAdminSettings settings, IWebAdminRepository repository,
     IWebAdminPasswordVerifier passwords, IWebAdminSecrets secrets, WebAdminSmsSecondFactor? sms = null)
 {
-    public async Task<WebAdminLoginResult> LoginAsync(WebAdminLoginCommand command, string client,
+    public async Task<WebAdminLoginOutcome> LoginAsync(WebAdminLoginCommand command, string client,
         CancellationToken cancellationToken)
     {
         var (candidate,lifetime,subject) = await VerifyPasswordAsync(command,client,cancellationToken);
         // Retain the existing password-login contract for accounts that are OFF.
         if (candidate.SmsEnabled)
-            throw new WebAdminException(403,"admin_sms_required","Confirm sign-in with your SMS code.");
+        {
+            if (!command.SmsCapable)
+                throw new WebAdminException(403,"admin_sms_required","Confirm sign-in with your SMS code.");
+            return await Sms().BeginAfterPasswordAsync(candidate,client,lifetime,cancellationToken);
+        }
         var token = secrets.NewToken();
         var digest = secrets.TokenDigest(token);
         if (!await repository.CreateSessionAsync(Guid.NewGuid(), candidate, digest,
                 secrets.CredentialDigest(candidate.PasswordHash!), lifetime, subject, cancellationToken))
             throw Invalid();
         var session = await CurrentAsync(token, cancellationToken) ?? throw Invalid();
-        return new(session, token);
+        return new WebAdminLoginResult(session, token);
     }
 
     public async Task<AdminSmsPendingLogin> BeginSmsLoginAsync(WebAdminLoginCommand command,string client,CancellationToken cancellationToken)
