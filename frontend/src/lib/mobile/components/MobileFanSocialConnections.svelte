@@ -1,8 +1,7 @@
 <script lang="ts">
-  import {goto,preloadData} from '$app/navigation';
-  import {clubRouteSegment} from '../../public/public-urls';
-  import {publicAppHref} from '../navigation.ts';
-  import type {MobilePublicView} from '../../server/mobile-public-content';
+  import {goto} from '$app/navigation';
+  import {publishedPlayerHref} from '../published-player.ts';
+  import MobileFanPlayerLinks from './MobileFanPlayerLinks.svelte';
   import IconAction from '../../public/IconAction.svelte';
   import RecordActions from '../../public/RecordActions.svelte';
   import {onMount,untrack} from 'svelte';
@@ -14,7 +13,7 @@
   import MobileIcon from './MobileIcon.svelte';
   let {controller,mode='discover',initialQuery=''}:{controller:MobileAuthController;mode?:'discover'|'friends'|'following';initialQuery?:string}=$props();
   let rows=$state<FanTarget[]>([]),friends=$state<NetworkMember[]>([]),kind=$state<FanTargetKind|'all'>('all'),query=$state(untrack(()=>initialQuery)),next=$state<number|null>(null),loading=$state(true),busy=$state(''),error=$state('');
-  let links=$state<{player_id:string;name:string;linked:boolean}[]>([]),alive=false,revision=0;
+  let alive=false,revision=0;
   const labels={all:'Όλοι',fan:'Φίλαθλοι',official:'Επίσημες σελίδες',player:'Παίκτες'} as const;
   async function load(offset=0){const request=++revision;loading=true;error='';
     if(offset===0){rows=[];friends=[];next=null;}
@@ -33,15 +32,8 @@
     busy=row.id;error='';
     const version=revision;
     try{
-      // Resolve an authorized discovery result against the public roster. Never put
-      // an account ID or an unregistered player identifier in the address bar.
-      const result=await preloadData(publicAppHref('team'));
-      if(!alive||version!==revision)return;
-      const view:MobilePublicView|undefined=result.type==='loaded'?result.data.publicView:undefined;
-      const matches=view?.kind==='football'&&view.tab==='team'?view.players.filter(p=>p.organization_id==='lefteria_fc'&&p.id===row.id):[];
-      const slug=matches.length===1&&clubRouteSegment('player',matches[0]);
-      if(!slug)throw Error('unavailable');
-      await goto(publicAppHref('team',{player:slug}));
+      const destination=await publishedPlayerHref(row.id);
+      if(alive&&version===revision)await goto(destination);
     }catch{if(alive&&version===revision)error='Το δημόσιο προφίλ δεν είναι διαθέσιμο αυτή τη στιγμή.';}
     finally{if(alive)busy='';}
   }
@@ -51,11 +43,7 @@
     busy=row.kind+':'+row.id;error='';
     try{await controller.changeFanSocialFollow(row.kind,row.id,row.relationship==='none'?'follow':'unfollow');if(alive)await load();}
     catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η ακολούθηση δεν επιβεβαιώθηκε.';}finally{if(alive)busy='';}}
-  async function linkPlayer(row:{player_id:string;name:string;linked:boolean}){
-    if(busy||row.linked&&!window.confirm('Να αφαιρεθεί η σύνδεση του παίκτη με τις δημοσιεύσεις σου;'))return;
-    busy=row.player_id;error='';try{await controller.setFanSocialPlayerLink(row.player_id,!row.linked);const result=await controller.getFanSocialPlayerLinks();if(alive)links=result;}
-    catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η σύνδεση δεν επιβεβαιώθηκε.';}finally{if(alive)busy='';}}
-  onMount(()=>{alive=true;void load();void controller.getFanSocialPlayerLinks().then(result=>{if(alive)links=result;}).catch(()=>{});return()=>{alive=false;revision++;};});
+  onMount(()=>{alive=true;void load();return()=>{alive=false;revision++;};});
 </script>
 <section class="connections" data-testid="fan-social-connections">
   <header><span>Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</span><h2>{mode==='friends'?'Οι φίλοι σου':mode==='following'?'Ακολουθείς':'Βρες την κερκίδα σου'}</h2><p>{mode==='friends'?'Φίλοι είναι τα μέλη με τα οποία ακολουθείτε ο ένας τον άλλο.':'Επίσημες σελίδες, φίλαθλοι και δημόσια προφίλ παικτών.'}</p></header>
@@ -80,9 +68,9 @@
   {#if error}<p role="alert">{error}</p><button disabled={loading} onclick={()=>void load()}>Δοκίμασε ξανά</button>{/if}
   {#if next!==null}<button disabled={loading} onclick={()=>next!==null&&void load(next)}>Περισσότερα προφίλ</button>{/if}
   <div class="settings-links"><a href="/app?tab=home&channel=members&view=requests">Αιτήματα ακολούθησης</a><a href="/app?tab=home&channel=members&view=settings">Ορατότητα & επικοινωνία</a><a href="/app?tab=home&channel=members&view=blocked">Αποκλεισμοί</a></div>
-  {#if links.length}<section class="player-link"><h3>Το δημόσιο προφίλ σου ως παίκτης</h3><p>Επίλεξε αν οι δημοσιεύσεις σου θα συνδέονται με το εγκεκριμένο δημόσιο προφίλ σου στην πρώτη ομάδα.</p>{#each links as row(row.player_id)}<div><strong>{row.name}</strong><RecordActions label={'Παίκτης: '+row.name} context={`${$controller.user?.id}:${$controller.user?.role}:${row.player_id}:${row.linked}`}>{#snippet more()}<button type="button" disabled={!!busy} data-danger={row.linked||undefined} onclick={()=>void linkPlayer(row)}>{row.linked?'Αφαίρεση σύνδεσης':'Σύνδεση δημοσιεύσεων'}</button>{/snippet}</RecordActions></div>{/each}</section>{/if}
+  <MobileFanPlayerLinks {controller}/>
 </section>
 <style>
-  .connections{width:min(100%,64rem);margin:auto}header{margin-bottom:20px}header>span,.identity small{font-size:11px;letter-spacing:.05em;color:var(--lf-accent)}h2{font:800 clamp(28px,4vw,42px)/1 var(--lf-heading);margin:8px 0}header p,.empty p,.player-link p{color:var(--lf-muted);font-size:13px;line-height:1.5}form{display:flex;gap:8px}form label{display:flex;align-items:center;gap:8px;flex:1;background:var(--lf-surface);border:1px solid var(--lf-line);padding:0 12px;border-radius:var(--lf-radius)}input{width:100%;min-width:0;background:transparent;color:var(--lf-text);border:0;min-height:44px;font:inherit}nav{display:flex;gap:8px;overflow:auto;margin:12px 0 20px}button,a{min-height:44px;box-sizing:border-box;font:600 13px var(--lf-body)}button{padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);cursor:pointer}nav button{white-space:nowrap}button.active,button[aria-pressed=true]{border-color:var(--lf-accent);color:var(--lf-accent)}
-  .connection-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}article{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:20px;border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-surface)}.avatar{display:grid;place-items:center;align-self:start;width:52px;height:52px;border-radius:50%;overflow:hidden;background:var(--lf-elevated);color:var(--lf-accent)}.avatar img{width:100%;height:100%;object-fit:cover}.identity{min-width:0}.identity h3{margin:4px 0;font:700 24px/1.1 var(--lf-heading);overflow-wrap:anywhere}.identity>span{font-size:12px;color:var(--lf-muted)}.identity p{font-size:12px;color:var(--lf-muted);line-height:1.5;overflow-wrap:anywhere}.connection-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.connection-actions a,.settings-links a{display:inline-flex;align-items:center;gap:6px;color:var(--lf-accent);text-decoration:none;padding:8px}.connection-actions .message{background:var(--lf-accent);color:var(--lf-on-accent);padding:10px 12px;border-radius:var(--lf-radius)}.connection-actions .manage{color:var(--lf-muted);font-size:11px}.connection-actions p{font-size:12px;color:var(--lf-muted)}.empty{text-align:center;padding:40px 20px;background:var(--lf-surface);border:1px dashed var(--lf-line);border-radius:12px}.empty :global(svg){color:var(--lf-accent)}.settings-links{display:flex;gap:16px;flex-wrap:wrap;margin-top:24px;border-top:1px solid var(--lf-line)}.player-link{margin-top:24px;padding:20px;background:var(--lf-surface);border:1px solid var(--lf-line)}.player-link>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .connections{width:min(100%,64rem);margin:auto}header{margin-bottom:20px}header>span,.identity small{font-size:11px;letter-spacing:.05em;color:var(--lf-accent)}h2{font:800 clamp(28px,4vw,42px)/1 var(--lf-heading);margin:8px 0}header p,.empty p{color:var(--lf-muted);font-size:13px;line-height:1.5}form{display:flex;gap:8px}form label{display:flex;align-items:center;gap:8px;flex:1;background:var(--lf-surface);border:1px solid var(--lf-line);padding:0 12px;border-radius:var(--lf-radius)}input{width:100%;min-width:0;background:transparent;color:var(--lf-text);border:0;min-height:44px;font:inherit}nav{display:flex;gap:8px;overflow:auto;margin:12px 0 20px}button,a{min-height:44px;box-sizing:border-box;font:600 13px var(--lf-body)}button{padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);cursor:pointer}nav button{white-space:nowrap}button.active,button[aria-pressed=true]{border-color:var(--lf-accent);color:var(--lf-accent)}
+  .connection-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}article{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:20px;border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-surface)}.avatar{display:grid;place-items:center;align-self:start;width:52px;height:52px;border-radius:50%;overflow:hidden;background:var(--lf-elevated);color:var(--lf-accent)}.avatar img{width:100%;height:100%;object-fit:cover}.identity{min-width:0}.identity h3{margin:4px 0;font:700 24px/1.1 var(--lf-heading);overflow-wrap:anywhere}.identity>span{font-size:12px;color:var(--lf-muted)}.identity p{font-size:12px;color:var(--lf-muted);line-height:1.5;overflow-wrap:anywhere}.connection-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.connection-actions a,.settings-links a{display:inline-flex;align-items:center;gap:6px;color:var(--lf-accent);text-decoration:none;padding:8px}.connection-actions .message{background:var(--lf-accent);color:var(--lf-on-accent);padding:10px 12px;border-radius:var(--lf-radius)}.connection-actions .manage{color:var(--lf-muted);font-size:11px}.connection-actions p{font-size:12px;color:var(--lf-muted)}.empty{text-align:center;padding:40px 20px;background:var(--lf-surface);border:1px dashed var(--lf-line);border-radius:12px}.empty :global(svg){color:var(--lf-accent)}.settings-links{display:flex;gap:16px;flex-wrap:wrap;margin-top:24px;border-top:1px solid var(--lf-line)}
 </style>

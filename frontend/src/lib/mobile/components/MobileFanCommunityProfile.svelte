@@ -2,6 +2,7 @@
   import {flushSync,onMount,tick} from 'svelte';
   import {TAB_NAMES} from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
+  import MobileFanPlayerLinks from './MobileFanPlayerLinks.svelte';
   import MobileFanMoments from './MobileFanMoments.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -202,7 +203,10 @@
         <a class="network-settings"  href="/app?tab=home&channel=members&view=settings"><MobileIcon name="shield" size={18}/>Ορατότητα &amp; επικοινωνία</a>
       </div>
     {/if}
-    {#if profile&&!editing}<MobileFanMoments {controller}/>{/if}
+    {#if profile&&!editing}
+      <MobileFanPlayerLinks {controller}/>
+      <MobileFanMoments {controller}/>
+    {/if}
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
       {#if editing}

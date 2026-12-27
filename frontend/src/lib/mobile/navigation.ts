@@ -214,6 +214,21 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
   }
   return publicAppHref(tab,parameters);
 }
+// Return links keep only the public directory scope. A member identity and a
+// roster search string never belong in the profile URL.
+export function rosterReturnHref(query:URLSearchParams):string|null {
+  if(!query.has('player'))return null;
+  const scope:Record<string,string>={};
+  if(singleParam(query,'organization_id')==='lefteria_fc_academy'){
+    scope.organization_id='lefteria_fc_academy';
+    const group=singleParam(query,'group');
+    if(group)scope.group=group;
+  }else{
+    const squad=singleParam(query,'squad');
+    if(squad)scope.squad=squad;
+  }
+  return publicAppHref('team',scope);
+}
 export function fanPublicDestination(tab: string, role: MobileRole | null): string | null {
   return role==='fan'&&isPublicAppTab(tab)&&tab!=='potm'?publicAppHref(tab):null;
 }

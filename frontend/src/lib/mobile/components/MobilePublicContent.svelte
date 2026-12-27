@@ -329,7 +329,7 @@
         {/each}
       {:else}{@render noContent('Δεν έχει δημοσιευτεί βαθμολογία.')}{/if}
     {:else if tab==='team'}
-      {#key page.url.search}
+      {#key JSON.stringify([view.organization,page.url.searchParams.get('group'),page.url.searchParams.get('squad')])}
         <MobilePublishedSquad {view} controller={fan&&!guest?fanController:undefined}/>
       {/key}
     {:else if showingMatch}

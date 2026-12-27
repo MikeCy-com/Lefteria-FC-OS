@@ -8,7 +8,8 @@
   import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
-  import { TAB_NAMES, type MobileTab } from '../navigation.ts';
+  import {page} from '$app/state';
+  import { TAB_NAMES, rosterReturnHref, type MobileTab } from '../navigation.ts';
   import type { ClubBrand } from '../club-branding.ts';
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
@@ -18,6 +19,7 @@
     matchId?:string|null;
     clubHome?:ClubHomePreview|null
   } = $props();
+  const rosterBack=$derived(activeTab==='team'?rosterReturnHref(page.url.searchParams):null);
   const academyBack=$derived(activeTab==='contact' && (publicView.kind==='contact'
     ? !!publicView.group : publicView.kind==='unavailable' && publicView.academyReturn));
   const shopBack=$derived(activeTab==='contact'
@@ -52,7 +54,8 @@
      dashboard and does not receive a mobile auth controller or user object. -->
 <MobileShell guest role="fan" {activeTab} availableRoles={[]} userName="?"
   clubName={brand?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} clubLogoUrl={brand?.logoUrl ?? '/mobile/club-logo.png'}
-  primaryDetail={!!shopBack} onBack={academyBack ? () => openTab('academy') : shopBack ? () => openTab('shop') : undefined}
+  primaryDetail={!!shopBack||!!rosterBack} locationTitle={rosterBack?'Προφίλ παίκτη':undefined}
+  onBack={rosterBack ? () => goto(rosterBack!,{replace:true}) : academyBack ? () => openTab('academy') : shopBack ? () => openTab('shop') : undefined}
   onTabChange={openTab} onRoleChange={() => openTab('profile')}
   onNotifications={() => openTab('notifications')} onProfile={() => openTab('profile')}
   >
