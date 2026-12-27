@@ -19,7 +19,8 @@ test('private group photo picker stays independent of public banner and group vi
   assert.match(panel,/Δεν εμφανίζεται στο δημόσιο προφίλ/);
   assert.match(panel,/managedWebsiteMediaUrl/);
   assert.match(panel,/referrerpolicy="no-referrer"/);
-  assert.doesNotMatch(panel,/banner_url|is_public|localStorage|sessionStorage|\{@html/);
+  assert.match(panel,/const photoAlt='Ομαδική φωτογραφία τμήματος'/);
+  assert.doesNotMatch(panel,/validWebsiteMediaAlt|<input[^>]*maxlength="500"|banner_url|is_public|localStorage|sessionStorage|\{@html/);
 });
 
 test('photo requests bind exact group, actor and revision; retries preserve idempotency',()=>{

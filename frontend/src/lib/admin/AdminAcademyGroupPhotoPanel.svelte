@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import ImageFilePicker from '../ui/ImageFilePicker.svelte';
-  import {managedWebsiteMediaUrl,validWebsiteMediaAlt,parseWebsiteMediaUpload,websiteMediaUploadError} from './website-media-upload.ts';
+  import {managedWebsiteMediaUrl,parseWebsiteMediaUpload,websiteMediaUploadError} from './website-media-upload.ts';
 
   let {groupId,actorId,onExpired,onRevoked}:{
     groupId:string;actorId:string;onExpired:()=>void;onRevoked:()=>void
@@ -13,7 +13,7 @@
   let photo=$state<Photo|null>(null);
   let staged=$state<Image|null>(null);
   let attempt=$state.raw<Attempt|null>(null);
-  let alt=$state('Ομαδική φωτογραφία');
+  const photoAlt='Ομαδική φωτογραφία τμήματος';
   let busy=$state<'load'|'upload'|'save'|null>(null);
   let problem=$state('');
   let notice=$state('');
@@ -67,11 +67,11 @@
   }
   function currentAttempt(a:Attempt){
     return alive&&attempt===a&&a.groupId===groupId&&a.actorId===actorId&&
-      a.revision===photo?.revision&&a.alt===alt&&!conflict;
+      a.revision===photo?.revision&&a.alt===photoAlt&&!conflict;
   }
   function choose(file:File){
-    if(busy||!photo||conflict||!validWebsiteMediaAlt(alt))return;
-    const a:Attempt={file,key:crypto.randomUUID(),groupId,actorId,revision:photo.revision,alt};
+    if(busy||!photo||conflict)return;
+    const a:Attempt={file,key:crypto.randomUUID(),groupId,actorId,revision:photo.revision,alt:photoAlt};
     attempt=a;void upload(a);
   }
   async function upload(a:Attempt){
@@ -138,14 +138,11 @@
         <figcaption>{staged?'Νέα φωτογραφία · δεν έχει αποθηκευτεί':'Αποθηκευμένη ιδιωτική φωτογραφία'}</figcaption>
       </figure>
     {:else}<p class="admin-muted">Δεν υπάρχει αποθηκευμένη φωτογραφία.</p>{/if}
-    <label>Περιγραφή φωτογραφίας (χωρίς ονόματα παιδιών)
-      <input maxlength="500" value={alt} disabled={!!busy||!!staged||conflict}
-        oninput={event=>{cancel();alt=event.currentTarget.value;}}/>
-    </label>
+    <p class="admin-muted">Περιγραφή εικόνας: Ομαδική φωτογραφία τμήματος. Δεν αποθηκεύονται ονόματα παιδιών ως μεταδεδομένα εικόνας.</p>
     {#key photo.revision}
       <ImageFilePicker kind="academy-group" label="Επιλογή ομαδικής φωτογραφίας"
         acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
-        disabled={!!busy||!!staged||conflict||!validWebsiteMediaAlt(alt)}
+        disabled={!!busy||!!staged||conflict}
         uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προτιμήστε οριζόντια φωτογραφία με ολόκληρη την ομάδα." onConfirm={choose}/>
     {/key}
     {#if busy==='upload'}
