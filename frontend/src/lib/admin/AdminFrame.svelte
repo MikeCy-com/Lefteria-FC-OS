@@ -411,12 +411,12 @@
       {/if}
 
       {#if liveIds.has('products') || liveIds.has('registers')}
-        <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
+        <details class="admin-nav-disclosure" open={active==='pos'||active==='shop-images'} data-testid="admin-pos-navigation">
           <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             <a class="admin-nav-section" href="/admin/pos" aria-current={currentLink('/admin/pos')}
               data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
-            {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
+            {#each linksFor('pos',['pos-install','pos-catalog','shop-images','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
