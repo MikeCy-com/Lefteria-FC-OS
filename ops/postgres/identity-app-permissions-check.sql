@@ -42,7 +42,7 @@ BEGIN
     OR has_any_column_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,REFERENCES')
     OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace=media_schema
       AND has_function_privilege(current_user,p.oid,'EXECUTE') <>
-          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure)))
+          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure)))
   THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
 
   -- The dashboard uses the web-admin connection. The mobile connection

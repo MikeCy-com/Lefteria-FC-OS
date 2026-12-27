@@ -27172,6 +27172,49 @@
         ]
       }
     },
+    "/api/admin/website/sponsorships/{kind}/{id}/media": {
+      "post": {
+        "operationId": "UploadAdminSponsorshipMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Website administration"
+        ]
+      }
+    },
     "/api/changelog": {
       "get": {
         "operationId": "GetPublicChangelog",
