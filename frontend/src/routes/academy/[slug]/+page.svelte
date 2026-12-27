@@ -12,12 +12,14 @@
   import { organizationHref } from '../../../lib/public/content';
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
+  import { refreshFootball } from '../../../lib/public/refresh-football';
   import { onMount } from 'svelte';
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, PublicSections } from '../../../lib/public/sections-types';
   let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: {name:string; href:string|null}[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
+  $effect(() => { if (data.section === 'matches' || data.section === 'results') return refreshFootball(); });
   const schedule = $derived((group.training_schedule ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean));
   const months = $derived(calendarMonths(data.groupFixtures));
   function fixtureMonth(fixture: PublicFixture) {
@@ -45,7 +47,7 @@
   <AcademyGroupExplorer items={data.groupFixtures} matches={matchesFixture}
     category={fixtureMonth} optionLabel={month => monthGrid(month).label}
     label="Ομάδα, διοργάνωση ή γήπεδο" all="Όλοι οι μήνες">
-    {#snippet children(rows)}<Fixtures fixtures={rows}/>{/snippet}
+    {#snippet children(rows)}<Fixtures site={data.site} fixtures={rows}/>{/snippet}
   </AcademyGroupExplorer>
 {/snippet}
 

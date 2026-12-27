@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { refreshFootball } from '../../lib/public/refresh-football';
   import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
@@ -40,6 +42,7 @@
   // One verified, shared hierarchy for both Academy landing and directory.
   // Imported legacy text is unassigned until an administrator verifies IDs.
   const publishedGroupIds = $derived(new Set(scopedGroups.map(group => group.id)));
+  onMount(refreshFootball);
   const academyFixtures = $derived((data.site?.fixtures ?? []).filter(fixture =>
     fixture.organization_id === 'lefteria_fc_academy' &&
     typeof fixture.academy_group_id === 'string' &&
@@ -282,7 +285,7 @@
         <h2 id="academy-fixtures-title" data-section-title>ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2>
       </div>
       {#if academyFixtures.length}
-        <Fixtures fixtures={academyFixtures} />
+        <Fixtures site={data.site} fixtures={academyFixtures} />
       {:else}
         <p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>
       {/if}

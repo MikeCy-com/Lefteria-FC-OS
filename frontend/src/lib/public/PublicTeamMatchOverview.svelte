@@ -22,8 +22,8 @@
   const snapshot=$derived(site?.generated_at && site.time_zone
     ? snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}) : null);
   let clock=$state<number|null>(null);
-  const fixtureRows=$derived(fixtures.map(fixture=>({...fixture,
-    kickoff_at:site?.fixture_clock?.find(instant=>instant.id===fixture.id)?.kickoff_at??null})));
+  const kickoffs=$derived(new Map(site?.fixture_clock?.map(instant=>[instant.id,instant.kickoff_at])));
+  const fixtureRows=$derived(fixtures.map(fixture=>({...fixture, kickoff_at:kickoffs.get(fixture.id)??null})));
   const upcoming=$derived(upcomingPublicFixtures(fixtureRows,snapshot===null?null:clock??snapshot));
   const next=$derived(upcoming[0]??null);
   const nearest=$derived(upcoming.slice(0,4));

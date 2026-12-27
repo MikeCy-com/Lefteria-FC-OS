@@ -255,7 +255,7 @@
                       {/if}
                       <strong>{fixture.home_team}</strong>
                     </div>
-                    <b class="admin-match-score">{fixture.home_score !== null && fixture.away_score !== null
+                    <b class="admin-match-score">{['Live','Half Time','Completed'].includes(fixture.status) && fixture.home_score !== null && fixture.away_score !== null
                       ? fixture.home_score + ' : ' + fixture.away_score : 'VS'}</b>
                     <div class="admin-match-team">
                       {#if safeLogo(fixture.away_team_logo)}

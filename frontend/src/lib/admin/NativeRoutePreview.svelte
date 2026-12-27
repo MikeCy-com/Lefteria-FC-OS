@@ -9,8 +9,8 @@
   } = $props();
   const path = $derived(NATIVE_SECTION_CATALOG[region] && nativeEditorialPublicPath(region, owner));
   const order = $derived(resolveNativeSectionLayout(region, draft.native_sections)?.placements);
-  let frame: HTMLIFrameElement;
-  let blocks: HTMLDivElement;
+  let frame = $state<HTMLIFrameElement>();
+  let blocks = $state<HTMLDivElement>();
   let published = $state(false);
   let reload = $state(0);
   let previewState = $state<'loading'|'ready'|'failed'>('loading');
@@ -20,10 +20,10 @@
   // is sent to it. Its scripts, submissions, popups and top navigation are disabled.
   function project() {
     try {
-      const doc = frame.contentDocument;
+      const doc = frame?.contentDocument;
       const home = region === 'canonical-home-sections';
       const root = doc?.querySelector(home ? '.club-home-inner' : '#public-main');
-      if (!doc || !root || !order || !path || doc.location.origin !== location.origin ||
+      if (!doc || !root || !order || !blocks?.firstElementChild || !path || doc.location.origin !== location.origin ||
           doc.location.pathname + doc.location.search !== path ||
           !doc.querySelector('.public-site[data-organization="lefteria_fc"]')) {
         previewState = 'failed';
@@ -43,7 +43,7 @@
           const section = nodes.get('editorial') ?? doc.createElement('section');
           section.dataset.nativeSection = 'editorial';
           if (!home) section.classList.add('public-section', 'team-cms-region');
-          section.replaceChildren(doc.importNode(blocks.firstElementChild!, true));
+          section.replaceChildren(doc.importNode(blocks.firstElementChild, true));
           nodes.set('editorial', section);
         } else nodes.delete('editorial');
         for (const id of ordered) {

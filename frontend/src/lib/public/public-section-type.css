@@ -11,7 +11,7 @@
 }
 
 /* The approved global theme still takes precedence on all landing panels. */
-.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main .club-hero-copy {
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main .club-hero-copy h1 {
   --club-hero-title-size: clamp(1.875rem, 1.25rem + 2.25vw, 4.75rem);
   --public-title-size: var(--club-hero-title-size);
 }
