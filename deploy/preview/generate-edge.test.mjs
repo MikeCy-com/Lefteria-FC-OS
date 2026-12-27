@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { bearerRouteGroups, entryRouteGroups, generateEdge, protectedOperations, publicWebExpression, publicApiExpression, publicMediaExpression, reviewedPublicMedia, reviewedPublicReads, registrationPostExpression, reviewedRegistrationIngress } from './generate-edge.mjs';
+import { bearerRouteGroups, entryRouteGroups, generateEdge, protectedOperations, publicWebExpression, publicApiExpression, publicMediaExpression, reviewedPublicMedia, reviewedPublicReads, registrationPostExpression, reviewedRegistrationIngress, websiteMediaExpression, reviewedWebsiteMedia } from './generate-edge.mjs';
 
 const contract = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
 const hostname = 'srv1649602.hstgr.cloud';
@@ -344,7 +344,7 @@ test('generated edge removes the browser Basic gate and preserves application au
   assert.match(output, /tls \/certificates\/current\/fullchain\.pem \/certificates\/current\/privkey\.pem/);
   assert.doesNotMatch(output, /basic_auth|PREVIEW_GATE_HASH|WWW-Authenticate|header_regexp bearer_/);
   assert.match(output, /request_header @cached_basic -Authorization/);
-  assert.equal((output.match(/header_up -Authorization/g) ?? []).length, 5);
+  assert.equal((output.match(/header_up -Authorization/g) ?? []).length, 6);
   assert.equal((output.match(/header_up -Cookie/g) ?? []).length, 4);
   assert.ok(output.indexOf('handle @private_') < output.indexOf('handle @api {'));
   assert.match(output, /handle @api \{[\s\S]*?respond "" 404/);
@@ -547,4 +547,35 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
   for(const method of ['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permits(contract,method,mobile+'/'+id),false);
   assert.equal(permits(contract,'PUT',mobile+'/bad/like'),false);assert.equal(entry('PUT',admin+'/bad'),false);
+});
+
+test('managed website images use exact reviewed preview paths and cookie-only draft reads',()=>{
+  const read=new RegExp(reviewedWebsiteMedia(contract));
+  const id='12345678-1234-1234-1234-123456789abc';
+  assert.equal(reviewedWebsiteMedia(contract),websiteMediaExpression);
+  for(const variant of ['original','large','medium','small'])assert.ok(read.test('/api/media/'+id+'/'+variant));
+  for(const path of ['/api/media/'+id+'/private','/api/media/'+id+'/large/extra',
+    '/api/media/not-a-uuid/large','/api/media/'+id+'/large/','/api/admin/media/'+id+'/large'])
+    assert.equal(read.test(path),false,path);
+  const routes=entryRouteGroups(contract);
+  const permits=(method,path)=>routes.some(group=>group.method===method&&new RegExp(group.expression).test(path));
+  const upload='/api/admin/website/pages/club-history/media';
+  assert.equal(permits('POST',upload),true);
+  for(const method of ['GET','HEAD','PUT','DELETE','PATCH'])assert.equal(permits(method,upload),false);
+  assert.equal(permits('POST',upload+'/extra'),false);
+  assert.equal(permits('POST','/api/admin/website/pages/not_a_slug/media'),false);
+  const output=generateEdge(contract,hostname,digest);
+  const handle=output.split('handle @website_media {')[1]?.split('handle @legacy_upload')[0]??'';
+  assert.match(output,/@website_media \{\n    method GET HEAD\n/);
+  assert.ok(handle.includes('header_up -Authorization'));
+  assert.ok(!handle.includes('header_up -Cookie'));
+  assert.ok(output.indexOf('handle @website_media')<output.indexOf('handle @api {'));
+  for(const method of ['get','head']){
+    const bad=structuredClone(contract);
+    bad.paths['/api/media/{assetId}/{variant}'][method].security=[{WebAdmin:[]}];
+    assert.throws(()=>reviewedWebsiteMedia(bad),/contract changed/);
+  }
+  const bad=structuredClone(contract);
+  bad.paths['/api/admin/website/pages/{slug}/media'].post.security=[];
+  assert.throws(()=>entryRouteGroups(bad),/entry security/);
 });

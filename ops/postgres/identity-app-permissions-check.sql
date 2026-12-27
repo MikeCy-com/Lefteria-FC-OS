@@ -32,7 +32,8 @@ BEGIN
     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_assets)
     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_objects)
     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid=media_usage)
-    OR has_schema_privilege(current_user,media_schema,'USAGE,CREATE')
+    OR NOT has_schema_privilege(current_user,media_schema,'USAGE')
+    OR has_schema_privilege(current_user,media_schema,'CREATE')
     OR has_table_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(current_user,media_objects,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,media_assets,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -40,7 +41,8 @@ BEGIN
     OR has_table_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,REFERENCES')
     OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace=media_schema
-      AND has_function_privilege(current_user,p.oid,'EXECUTE'))
+      AND has_function_privilege(current_user,p.oid,'EXECUTE') <>
+          (p.oid='media.read_public_asset(uuid,text)'::regprocedure))
   THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
 
   -- The dashboard uses the web-admin connection. The mobile connection

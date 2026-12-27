@@ -283,6 +283,7 @@ app.MapPublicClub();
 app.MapPublicAcademyGroups();
 app.MapPublicLiveStatus();
 app.MapPublicMedia();
+app.MapAdminWebsiteMedia();
 app.MapAcademyRegistration();
 app.MapWebsiteContact();
 app.MapAcademyIntakeAdmin();

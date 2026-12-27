@@ -314,6 +314,7 @@ jobs:
       - name: Verify PostgreSQL native media bytes, transaction and scope boundaries
         run: |
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/media-registry-storage-checks.sql
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/website-page-media-lifecycle-checks.sql
       - name: Verify disposable PostgreSQL backup and isolated restore
         env:
           LEFTERIA_RESTORE_DRILL_DISPOSABLE_ONLY: "1"

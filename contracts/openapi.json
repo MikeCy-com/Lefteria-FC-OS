@@ -26834,6 +26834,41 @@
         ]
       }
     },
+    "/api/admin/website/pages/{slug}/media": {
+      "post": {
+        "operationId": "UploadAdminWebsitePageMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Website administration"
+        ]
+      }
+    },
     "/api/admin/website/pages/{slug}/publication": {
       "post": {
         "operationId": "PublishAdminWebsitePage",
@@ -27273,6 +27308,74 @@
         },
         "tags": [
           "Public website"
+        ]
+      }
+    },
+    "/api/media/{assetId}/{variant}": {
+      "get": {
+        "operationId": "GetWebsiteMediaAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Website media"
+        ]
+      },
+      "head": {
+        "operationId": "HeadWebsiteMediaAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Website media"
         ]
       }
     },
@@ -46171,10 +46274,13 @@
       "name": "First-team trials administration"
     },
     {
-      "name": "Academy registration"
+      "name": "Website media"
     },
     {
       "name": "Website administration"
+    },
+    {
+      "name": "Academy registration"
     },
     {
       "name": "POS administration"

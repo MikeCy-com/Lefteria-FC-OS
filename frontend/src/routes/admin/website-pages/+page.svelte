@@ -1,9 +1,11 @@
 <script lang="ts">
-  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
-  import { websiteImageRecommendation } from '../../../lib/ui/image-recommendations.ts';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
-  import { getContext, tick } from 'svelte';
+  import { getContext, tick, onDestroy } from 'svelte';
+  import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
+  import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
+  import { websiteImageRecommendation } from '../../../lib/ui/image-recommendations.ts';
+  import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError } from '../../../lib/admin/website-media-upload.ts';
   import { browser } from '$app/env';
   import { beforeNavigate, goto } from '$app/navigation';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
@@ -92,6 +94,11 @@
   let dropTarget = $state<number|null>(null);
   let blockMessage = $state('');
   let mediaPickerIndex = $state<number|null>(null);
+  type MediaAttempt={file:File;key:string;index:number;scope:string;block:WebsiteBlock;alt:string;url:string|null};
+  let mediaAttempt=$state.raw<MediaAttempt|null>(null);
+  let mediaController:AbortController|null=null;
+  let uploadingMedia=$state(false);
+  let mediaProblem=$state('');
   let selectedCanvasBlock=$state<number|null>(0);
   $effect(() => {
     void picked; void creating; void organization;
@@ -176,6 +183,7 @@
   }
 
   function clearDraft() {
+    cancelMediaUpload();
     selected=null; creating=false; slug=''; draft=blank(); notice=''; problem=''; mediaPickerIndex=null;
   }
 
@@ -486,6 +494,67 @@
     blockMessage=from===index?'Η θέση δεν άλλαξε.':'Το block '+(from+1)+' μετακινήθηκε στη θέση '+(index+1)+'.';
     clearBlockDrag();
   }
+  function mediaScope(){
+    return JSON.stringify([$auth.status,$auth.session?.user.id,$auth.session?.user.role,
+      $auth.session?.user.permissions,$auth.session?.user.organizations.map(o=>o.id),
+      organization,slug,selected?.version,retry]);
+  }
+  function sameMediaAttempt(attempt:MediaAttempt){
+    return canWrite&&!creating&&!isLockedRegion&&!!selected&&selected.slug===slug&&
+      mediaScope()===attempt.scope&&draft.blocks[attempt.index]===attempt.block&&
+      attempt.block.type==='image'&&attempt.block.text===attempt.alt&&attempt.block.url===attempt.url;
+  }
+  function cancelMediaUpload(){
+    mediaController?.abort();
+    mediaAttempt=null;mediaProblem='';
+  }
+  onDestroy(()=>mediaController?.abort());
+  $effect(()=>{
+    const attempt=mediaAttempt;
+    if(attempt&&!sameMediaAttempt(attempt))cancelMediaUpload();
+  });
+  function beginMediaUpload(index:number,file:File){
+    const block=draft.blocks[index];
+    if(saving||!canWrite||creating||isLockedRegion||!selected||!organization||
+       block?.type!=='image'||!validWebsiteMediaAlt(block.text))return;
+    const attempt:MediaAttempt={file,key:crypto.randomUUID(),index,scope:mediaScope(),
+      block,alt:block.text,url:block.url};
+    mediaAttempt=attempt;
+    void uploadMedia(attempt);
+  }
+  async function uploadMedia(attempt:MediaAttempt){
+    if(saving||!organization||!sameMediaAttempt(attempt))return;
+    const controller=new AbortController();
+    mediaController=controller;uploadingMedia=true;saving=true;mediaProblem='';notice='';
+    const owner=organization, target=slug;
+    const form=new FormData();
+    form.append('alt',attempt.alt);
+    form.append('file',attempt.file);
+    try {
+      const response=await fetch('/api/admin/website/pages/'+encodeURIComponent(target)+'/media?organization_id='+encodeURIComponent(owner),{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':attempt.key,Accept:'application/json'},body:form
+      });
+      if(controller.signal.aborted||!sameMediaAttempt(attempt))return;
+      if(response.status===401){auth.invalidateSession();cancelMediaUpload();return;}
+      if(response.status===403){void auth.bootstrap();cancelMediaUpload();problem='Η πρόσβαση άλλαξε.';return;}
+      if(!response.ok)throw Error(websiteMediaUploadError(response.status));
+      const uploaded=parseWebsiteMediaUpload(await response.json());
+      if(controller.signal.aborted||!sameMediaAttempt(attempt))return;
+      if(!uploaded)throw Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      attempt.block.url=uploaded.url;
+      mediaAttempt=null;
+      mediaPickerIndex=null;
+      notice='Η εικόνα μεταφορτώθηκε ιδιωτικά. Αποθηκεύστε το πρόχειρο και δημοσιεύστε χωριστά.';
+    }catch(error){
+      if(!controller.signal.aborted&&sameMediaAttempt(attempt))
+        mediaProblem=error instanceof Error?error.message:'Η μεταφόρτωση απέτυχε. Δοκιμάστε ξανά.';
+    }finally{
+      if(mediaController===controller){
+        mediaController=null;uploadingMedia=false;saving=false;
+      }
+    }
+  }
   function usePublishedImage(asset:PublishedMediaAsset) {
     const index=mediaPickerIndex;
     if(!canWrite || saving || isLockedRegion || !organization || asset.organization_id!==organization ||
@@ -779,7 +848,7 @@
                   <strong>{draft.title || 'Χωρίς τίτλο'}</strong>
                 </div>
                   <div class="cms-action-row">
-                    {#if canWrite}<button type="submit" form="cms-editor-form" class="admin-primary" disabled={saving || !dirty}>{saving?'Αποθήκευση…':'Αποθήκευση πρόχειρου'}</button>{/if}
+                    {#if canWrite}<button type="submit" form="cms-editor-form" class="admin-primary" disabled={saving || !dirty}>{uploadingMedia?'Μεταφόρτωση…':saving?'Αποθήκευση…':'Αποθήκευση πρόχειρου'}</button>{/if}
                     {#if selected?.published && canPublish}
                       {#if !dirty}<button type="button" class="admin-secondary" disabled={saving}
                         onclick={()=>void publication(true)}>Επαναδημοσίευση πρόχειρου</button>{/if}
@@ -966,14 +1035,36 @@
                             </select>
                           </label>
                         {/if}
+                        {#if block.type==='image' && canWrite && !isLockedRegion}
+                          {#if creating || !selected}
+                            <ImageResolutionHint kind={websiteImageRecommendation(block.layout?.width)}/>
+                            <p class="admin-muted">Αποθηκεύστε πρώτα τη νέα σελίδα με έγκυρο περιεχόμενο. Στη συνέχεια μπορείτε να ανεβάσετε εικόνες στο ιδιωτικό πρόχειρο.</p>
+                          {:else}
+                            {#key JSON.stringify([mediaScope(),index,block.text,block.url])}
+                              <ImageFilePicker kind={websiteImageRecommendation(block.layout?.width)}
+                                label={block.url?'Αντικατάσταση εικόνας από συσκευή':'Επιλογή εικόνας από συσκευή'}
+                                acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+                                uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+                                disabled={saving||!validWebsiteMediaAlt(block.text)}
+                                onConfirm={file=>beginMediaUpload(index,file)}/>
+                            {/key}
+                            {#if mediaAttempt?.index===index}
+                              {#if uploadingMedia}
+                                <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
+                                <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση μεταφόρτωσης</button>
+                              {:else if mediaProblem}
+                                <p role="alert">{mediaProblem}</p>
+                                <button type="button" class="admin-primary" disabled={saving} onclick={()=>mediaAttempt&&void uploadMedia(mediaAttempt)}>Δοκιμή ξανά</button>
+                                <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση</button>
+                              {/if}
+                            {/if}
+                          {/if}
+                        {/if}
                         {#if block.type==='image' || block.type==='button'}
-                          <label>{block.type==='image'?'Ασφαλές URL εικόνας':'Προορισμός κουμπιού'}
+                          <label>{block.type==='image'?'Σύνδεσμος εικόνας (προαιρετική εναλλακτική)':'Προορισμός κουμπιού'}
                             <input type="text" maxlength="2048" placeholder="https://… ή /…" value={block.url ?? ''}
                               oninput={e=>draft.blocks[index].url=e.currentTarget.value} disabled={!canWrite || saving}/>
                           </label>
-                        {/if}
-                        {#if block.type==='image'}
-                          <ImageResolutionHint kind={websiteImageRecommendation(block.layout?.width)}/>
                         {/if}
                         {#if block.type==='image' && canWrite && !isLockedRegion}
                           <button type="button" class="cms-media-open" disabled={saving}
