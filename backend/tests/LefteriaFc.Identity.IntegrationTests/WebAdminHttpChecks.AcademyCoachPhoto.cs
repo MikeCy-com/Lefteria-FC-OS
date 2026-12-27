@@ -1,0 +1,123 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using SkiaSharp;
+
+namespace LefteriaFc.Identity.IntegrationTests;
+
+internal sealed partial class WebAdminHttpChecks
+{
+    private static string AcademyCoachPhotoPath(string staffId)=>
+        "/api/admin/football/coaches/"+Uri.EscapeDataString(staffId)+"/photo?organization_id=lefteria_fc_academy";
+
+    private static async Task<HttpResponseMessage> UploadAcademyCoachPhotoAsync(
+        HttpClient client,string cookie,string path,long revision,byte[] data)
+    {
+        using var form=new MultipartFormDataContent();
+        using var image=new ByteArrayContent(data);
+        image.Headers.ContentType=new MediaTypeHeaderValue("image/png");
+        form.Add(image,"file","academy-coach.png");
+        using var request=Mutation(path,form);
+        request.Headers.Add("Cookie",cookie);
+        request.Headers.Add("If-Match","\""+revision.ToString(System.Globalization.CultureInfo.InvariantCulture)+"\"");
+        return await client.SendAsync(request);
+    }
+
+    private async Task AcademyCoachPrivatePhotoHttpAsync()
+    {
+        var admin=await database.SeedAsync(role:"super_admin",organizations:["lefteria_fc_academy"]);
+        using var client=Client();
+        var login=await LoginAsync(client,admin);
+        var audience=await database.SeedAudienceAsync();
+        WebAdminDatabaseFixture.CoachFixture? coaches=null;
+        try
+        {
+            coaches=await database.SeedCoachesAsync(audience);
+            var path=AcademyCoachPhotoPath(coaches.Coach1);
+            using(var missing=await GetAsync(client,path,login.Cookie))
+            {
+                await ExpectStatusAsync(missing,404);
+                Require(missing.Headers.TryGetValues("X-Photo-Revision",out var values)&&values.Single()=="0",
+                    "An empty coach photo did not return revision zero.");
+                Require(missing.Headers.CacheControl?.NoStore==true,
+                    "An empty private coach photo response was cacheable.");
+            }
+            using(var unauth=await client.GetAsync(path))
+                await ExpectJsonAsync(unauth,401,"not_authenticated");
+
+            using(var uploaded=await UploadAcademyCoachPhotoAsync(
+                client,login.Cookie,path,0,FixturePhoto(SKColors.Red)))
+            {
+                var body=await ExpectJsonAsync(uploaded,200);
+                Require(body.GetProperty("organization_id").GetString()=="lefteria_fc_academy"&&
+                    body.GetProperty("staff_id").GetString()==coaches.Coach1&&
+                    body.GetProperty("revision").GetInt32()==1&&
+                    body.GetProperty("has_photo").GetBoolean(),
+                    "A coach portrait upload was not saved to the exact Academy staff identity.");
+            }
+            byte[] original;
+            using(var photo=await GetAsync(client,path,login.Cookie))
+            {
+                await ExpectStatusAsync(photo,200);
+                Require(photo.Content.Headers.ContentType?.MediaType=="image/jpeg"&&
+                    photo.Headers.TryGetValues("X-Photo-Revision",out var values)&&values.Single()=="1"&&
+                    photo.Headers.CacheControl?.NoStore==true&&
+                    photo.Headers.TryGetValues("Content-Security-Policy",out var csp)&&csp.Single()=="sandbox",
+                    "A coach portrait was not returned as a private revision-bound JPEG.");
+                original=await photo.Content.ReadAsByteArrayAsync();
+                Require(original.Length>8&&original[0]==255&&original[1]==216,
+                    "A coach portrait was not sanitized to JPEG.");
+            }
+            using(var stale=await UploadAcademyCoachPhotoAsync(
+                client,login.Cookie,path,0,FixturePhoto(SKColors.Blue)))
+                await ExpectJsonAsync(stale,409,"academy_coach_photo_revision_conflict");
+            using(var unchanged=await GetAsync(client,path,login.Cookie))
+            {
+                await ExpectStatusAsync(unchanged,200);
+                Require((await unchanged.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(original),
+                    "A stale coach portrait upload replaced the current image.");
+            }
+            using(var invalidRequest=Mutation(path,new MultipartFormDataContent()))
+            {
+                invalidRequest.Headers.Add("Cookie",login.Cookie);
+                using var missingVersion=await client.SendAsync(invalidRequest);
+                await ExpectJsonAsync(missingVersion,428,"academy_coach_photo_revision_required");
+            }
+
+            using(var content=new StringContent("{}",Encoding.UTF8,"application/json"))
+            using(var request=new HttpRequestMessage(HttpMethod.Delete,path){Content=content})
+            {
+                request.Headers.Add("Origin",WebAdminApplicationFactory.Origin);
+                request.Headers.Add("X-Lefteria-Admin","1");
+                request.Headers.Add("Cookie",login.Cookie);
+                request.Headers.Add("If-Match","\"1\"");
+                using var removed=await client.SendAsync(request);
+                var body=await ExpectJsonAsync(removed,200);
+                Require(body.GetProperty("revision").GetInt32()==2&&
+                    !body.GetProperty("has_photo").GetBoolean(),
+                    "Coach portrait removal did not advance its exact revision.");
+            }
+            using(var gone=await GetAsync(client,path,login.Cookie))
+            {
+                await ExpectStatusAsync(gone,404);
+                Require(gone.Headers.TryGetValues("X-Photo-Revision",out var values)&&values.Single()=="2",
+                    "Coach portrait removal did not preserve the new revision.");
+            }
+
+            var manager=await database.SeedAsync(role:"manager",organizations:["lefteria_fc_academy"]);
+            using var managerClient=Client();
+            var managerLogin=await LoginAsync(managerClient,manager);
+            using(var denied=await GetAsync(managerClient,path,managerLogin.Cookie))
+                await ExpectJsonAsync(denied,403,"not_authorized");
+            using(var wrongOwner=await GetAsync(managerClient,
+                "/api/admin/football/coaches/"+Uri.EscapeDataString(coaches.Coach1)+"/photo?organization_id=lefteria_fc",
+                managerLogin.Cookie))
+                await ExpectJsonAsync(wrongOwner,400,"academy_coach_photo_invalid_scope");
+        }
+        finally
+        {
+            if(coaches is not null)await database.CleanupCoachesAsync(coaches);
+            await database.CleanupAudienceAsync(audience);
+        }
+    }
+}
