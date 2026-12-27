@@ -166,6 +166,9 @@
   const announcementSection=$derived(activeTab==='announcements' && !!role && role!=='fan' &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
+  const academyBack=$derived(role==='fan' && activeTab==='contact' && (data.publicView.kind==='contact'
+    ? !!data.publicView.group : data.publicView.kind==='unavailable' && data.publicView.academyReturn)
+    ? publicAppHref('academy') : null);
   const shopBack=$derived(role==='fan' && activeTab==='contact'
     ? data.publicView.kind==='contact' ? data.publicView.enquiry?.backHref
       : data.publicView.kind==='unavailable' ? data.publicView.shopReturn : undefined
@@ -460,7 +463,7 @@
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => tab==='shop' && shopBack ? goto(shopBack,{replace:true}) :
       role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? shopBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
+    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? academyBack ?? shopBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);

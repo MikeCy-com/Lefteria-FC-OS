@@ -136,6 +136,7 @@ export async function websiteHealth(owner: PublicOrganization, records: readonly
     const academy = owner === 'lefteria_fc_academy' && slug === 'canonical-academy-sections';
     const campaigns = [
       {period:hero,label:'Κεντρική εικόνα'},
+      {period:academy ? published.native_sections?.trial_window : null,label:'Αιτήματα για δοκιμαστικά'},
       {period:home ? published.native_sections?.shop_window : null,label:'Προβολή καταστήματος'},
       {period:home || academy ? published.native_sections?.sponsor_window : null,label:'Προβολή χορηγού'}
     ];

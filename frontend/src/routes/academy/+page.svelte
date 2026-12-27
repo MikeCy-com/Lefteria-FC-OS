@@ -124,11 +124,11 @@
   <section class="academy-enquiry public-section" aria-labelledby="academy-enquiry-heading" data-testid="academy-enquiry-section">
     <div class="academy-enquiry-intro">
       <p class="public-eyebrow" data-section-eyebrow>ΕΝΔΙΑΦΕΡΕΣΑΙ;</p>
-      <h2 id="academy-enquiry-heading" data-section-title>Δοκιμαστικά</h2>
-      <p>Έλα να γνωρίσεις από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
+      <h2 id="academy-enquiry-heading" data-section-title>Γνώρισε την Ακαδημία</h2>
+      <p>Βρες το τμήμα που ταιριάζει στο παιδί σου. Δες πρόγραμμα, κόστος και ημερομηνίες για δοκιμαστικά πριν ξεκινήσεις την εγγραφή.</p>
       <div class="academy-enquiry-actions">
         <a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
-        <a href="/academy/groups#groups-heading" data-testid="academy-trial-finder">ΒΡΕΣ ΤΜΗΜΑ ΓΙΑ ΔΟΚΙΜΑΣΤΙΚΑ</a>
+        <a href="/academy/groups#groups-heading" data-testid="academy-trial-finder">ΒΡΕΣ ΤΜΗΜΑ ΚΑΙ ΔΕΣ ΤΟ ΚΟΣΤΟΣ</a>
         <a href="/contact?organization_id=lefteria_fc_academy&topic=academy">ΡΩΤΗΣΕ ΜΑΣ</a>
       </div>
     </div>

@@ -3,11 +3,12 @@
   import type { Snippet } from 'svelte';
   import PublicIcon from './PublicIcon.svelte';
   import { safeContactEmail, contactEmailDraftHref } from './contact-email';
+  import { groupLabel, type GroupRequest } from './academy-enquiries';
   import { enquiryMessage, enquirySubjects } from './enquiry';
   import type { PublicOrganization } from './types';
 
   let { organization, email, initialSubject = '', academyTrial = false, privacyLink,
-    changeRecipient, confirmReference, available = true, reference = null, referenceUnavailable = false }: {
+    changeRecipient, confirmReference, group=null, missingGroup=false, available = true, reference = null, referenceUnavailable = false }: {
     organization: PublicOrganization;
     email?: string | null;
     initialSubject?: string;
@@ -15,12 +16,14 @@
     privacyLink?: Snippet;
     changeRecipient?: (owner: PublicOrganization, topic: string) => Promise<void>;
     available?: boolean;
+    group?: GroupRequest|null;
+    missingGroup?: boolean;
     reference?: string | null;
     referenceUnavailable?: boolean;
     confirmReference?: () => Promise<boolean>;
   } = $props();
   // A fixed catalogue enquiry goes through the existing club inbox only.
-  const validEmail = $derived(confirmReference ? null : safeContactEmail(email));
+  const validEmail = $derived(confirmReference || group || missingGroup ? null : safeContactEmail(email));
   let disposed=false;
   onDestroy(()=>{disposed=true;});
   const owner = $derived(organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC');
@@ -32,16 +35,31 @@
   let privacyAcknowledged=$state(false),sending=$state(false),received=$state(false),submissionError=$state('');
   let changingRecipient = $state(false);
   const busy = $derived(sending || changingRecipient);
-  const subjectCode = $derived(enquirySubjects.find(item => item.label === subject)?.code);
-  const draft = $derived(enquiryMessage(reference, message));
-  const destination = $derived({ organization, reference, initialSubject, referenceUnavailable, available });
+  const subjectCode = $derived(group?'academy':enquirySubjects.find(item => item.label === subject)?.code);
+  let infoOnly=$state(false);
+  let trialClosed=$state(false);
+  let withdrawn=$state(false);
+  const intent=$derived(infoOnly?'information':group?.intent);
+  const stoppedTrial=$derived(intent==='trial' && (!!group?.closed || trialClosed));
+  const blocked=$derived(!available || missingGroup || withdrawn || stoppedTrial);
+  const label=$derived(group && intent ? groupLabel(group.details,group.slug,intent) : reference);
+  const draft = $derived(enquiryMessage(label, message));
+  const destination = $derived({ organization, reference, initialSubject, referenceUnavailable, available, group, missingGroup });
   $effect(() => {
     // Sender fields stay in this component across recipient changes. Consent
     // and delivery feedback belong only to the current addressee and item.
     void destination;
+    infoOnly=false;trialClosed=false;withdrawn=false;
     privacyAcknowledged = false;
     editDraft();
   });
+
+  function requestInformation(){
+    if(!group || busy || withdrawn)return;
+    infoOnly=true;
+    privacyAcknowledged=false;
+    editDraft();
+  }
 
   async function switchRecipient(next: string) {
     if (busy || !changeRecipient || (next !== 'lefteria_fc' && next !== 'lefteria_fc_academy')) return;
@@ -61,7 +79,7 @@
   // enquiry unless the server confirms the committed private intake.
   async function submitContact(event:SubmitEvent){
     event.preventDefault();
-    if(busy||!available||!privacyAcknowledged||!subjectCode)return;
+    if(busy||blocked||!privacyAcknowledged||!subjectCode)return;
     if(senderName.trim().length<2||!message.trim()||draft.body.length>2000){
       submissionError='Ελέγξτε το όνομα και το μήκος του μηνύματός σας.';return;
     }
@@ -81,8 +99,18 @@
         signal:AbortSignal.timeout(15000),
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body:JSON.stringify({organization_id:ownerAtSubmit,sender_name:senderName.trim(),sender_email:senderEmail.trim(),
-          subject:subjectCode,message:draft.body,privacy_acknowledged:true})});
+          subject:subjectCode,message:group?message.trim():draft.body,privacy_acknowledged:true,
+          ...(group?{group_slug:group.slug,group_intent:intent}:{})})});
       if(destination!==destinationAtSubmit)return;
+      if(response.status===409 && group){
+        const result=await response.json();
+        if(disposed || destination!==destinationAtSubmit)return;
+        privacyAcknowledged=false;
+        if(result?.code==='academy_trial_closed')trialClosed=true;
+        else withdrawn=true;
+        submissionError='Το μήνυμα δεν στάλθηκε. Τα στοιχεία που συμπληρώσατε παραμένουν στη φόρμα.';
+        return;
+      }
       if(response.status!==202){
         submissionError=response.status===429 ? 'Προσπαθήστε ξανά αργότερα.' :
           response.status===422 ? 'Ελέγξτε τα στοιχεία και το μήνυμά σας πριν δοκιμάσετε ξανά.' :
@@ -95,7 +123,7 @@
       if(!result||typeof result!=='object'||(result as {code?:unknown}).code!=='received'){
         submissionError='Η παραλαβή δεν επιβεβαιώθηκε.';return;
       }
-      received=true;senderName='';senderEmail='';subject=academyTrial||confirmReference?initialSubject:'';message='';privacyAcknowledged=false;
+      received=true;senderName='';senderEmail='';subject=academyTrial||confirmReference||group?initialSubject:'';message='';privacyAcknowledged=false;
     }catch{if(destination===destinationAtSubmit)submissionError='Η παραλαβή δεν επιβεβαιώθηκε. Δοκιμάστε αργότερα.';}
     finally{sending=false;}
   }
@@ -138,6 +166,7 @@
           </select>
         </label>
       {/if}
+      {#if !group}
       <label for="contact-subject">Θέμα
         <select id="contact-subject" data-testid="contact-subject" bind:value={subject} disabled={busy || !!confirmReference} required>
           <option value="" disabled>Επιλέξτε θέμα</option>
@@ -146,12 +175,35 @@
           {/each}
         </select>
       </label>
+      {/if}
     </div>
     {#if changingRecipient}
       <p class="contact-compose-status" role="status">Ανανέωση στοιχείων επικοινωνίας…</p>
     {:else if !available}
       <p class="contact-unavailable" role="alert">Ο παραλήπτης δεν είναι διαθέσιμος. Το μήνυμά σας παραμένει εδώ.</p>
       <button type="button" class="public-button public-button-outline" onclick={() => switchRecipient(organization)}>Δοκιμάστε ξανά</button>
+    {:else if missingGroup || withdrawn}
+      <div class="contact-reference">
+        <p role="alert">Δεν μπορέσαμε να επιβεβαιώσουμε το τμήμα. Επιλέξτε ξανά από τον κατάλογο.</p>
+        {#if changeRecipient}
+          <a href="/academy/groups#groups-heading">Επιστροφή στα τμήματα</a>
+          <button type="button" disabled={busy} onclick={() => switchRecipient(organization)}>Συνέχεια χωρίς τμήμα</button>
+        {/if}
+      </div>
+    {:else if group}
+      <div class="contact-reference" data-testid="group-reference">
+        <p>Προς την Ακαδημία · {intent==='trial'?'Αίτημα για δοκιμαστικό':'Πληροφορίες τμήματος'}</p>
+        <strong>{group.details}</strong>
+        {#if stoppedTrial}
+          <p role="alert">Δεν υπάρχει επιβεβαιωμένη ανοικτή περίοδος για δοκιμαστικά.</p>
+          <button type="button" disabled={busy} onclick={requestInformation}>Θέλω να ζητήσω μόνο πληροφορίες</button>
+        {:else if intent==='trial'}
+          <p>Το αίτημα δεν αποτελεί εγγραφή και δεν δεσμεύει θέση.</p>
+        {/if}
+        {#if changeRecipient}
+          <button type="button" disabled={busy} onclick={() => switchRecipient(organization)}>Αφαίρεση τμήματος</button>
+        {/if}
+      </div>
     {:else if reference}
       <div class="contact-reference" data-testid="contact-reference">
         {#if !changeRecipient}<p>Παραλήπτης · {owner}</p>{/if}
@@ -182,9 +234,9 @@
     <p id="contact-guidance" class="contact-form-note">Μην συμπεριλαμβάνετε ιατρικά ή άλλα ευαίσθητα δεδομένα παιδιών στο μήνυμα.</p>
     <span aria-hidden="true">{message.length} / {draft.limit}</span>
   </div>
-  <label class="contact-privacy"><input type="checkbox" disabled={busy || !available} required bind:checked={privacyAcknowledged}/> <span>Έχω διαβάσει την {#if privacyLink}{@render privacyLink()}{:else}<a href="/privacy">πολιτική απορρήτου</a>{/if} και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</span></label>
-  <button class="public-button contact-send-button" type="submit" disabled={busy||!available||!privacyAcknowledged||draft.body.length>2000} data-testid="contact-submit">
-    {sending ? 'ΥΠΟΒΟΛΗ…' : academyTrial ? 'ΑΠΟΣΤΟΛΗ ΕΝΔΙΑΦΕΡΟΝΤΟΣ' : 'ΑΠΟΣΤΟΛΗ ΜΗΝΥΜΑΤΟΣ'} <PublicIcon name="arrow" size={18} />
+  <label class="contact-privacy"><input type="checkbox" disabled={busy || blocked} required bind:checked={privacyAcknowledged}/> <span>Έχω διαβάσει την {#if privacyLink}{@render privacyLink()}{:else}<a href="/privacy">πολιτική απορρήτου</a>{/if} και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</span></label>
+  <button class="public-button contact-send-button" type="submit" disabled={busy||blocked||!privacyAcknowledged||draft.body.length>2000} data-testid="contact-submit">
+    {sending ? 'ΥΠΟΒΟΛΗ…' : intent==='trial' ? 'ΑΠΟΣΤΟΛΗ ΑΙΤΗΜΑΤΟΣ' : academyTrial ? 'ΑΠΟΣΤΟΛΗ ΕΝΔΙΑΦΕΡΟΝΤΟΣ' : 'ΑΠΟΣΤΟΛΗ ΜΗΝΥΜΑΤΟΣ'} <PublicIcon name="arrow" size={18} />
   </button>
   {#if received}<p use:revealFeedback tabindex="-1" class="contact-compose-status" role="status" data-testid="contact-received">Το μήνυμά σας καταχωρίστηκε. Παραλήπτης — {owner}.</p>{/if}
   {#if submissionError}<p use:revealFeedback tabindex="-1" class="contact-unavailable" role="alert">{submissionError}</p>{/if}

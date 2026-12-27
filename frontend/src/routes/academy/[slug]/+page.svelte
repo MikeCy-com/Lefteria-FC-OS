@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { trialSchedule, groupEnquiryHref } from '../../../lib/public/academy-enquiries';
   import AcademyGroupExplorer from '../../../lib/public/AcademyGroupExplorer.svelte';
   import AcademyGroupPlayers from '../../../lib/public/AcademyGroupPlayers.svelte';
   import ProfileGallery from '../../../lib/public/ProfileGallery.svelte';
@@ -19,7 +21,9 @@
   import type { SectionPlayer, PublicSections } from '../../../lib/public/sections-types';
   let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: {name:string; href:string|null}[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
-  $effect(() => { if (data.section === 'matches' || data.section === 'results') return refreshFootball(); });
+  const trialPeriod = $derived(trialSchedule(data.site,page.data.websitePages?.lefteria_fc_academy ?? null));
+  const contact = $derived(groupEnquiryHref(group,trialPeriod));
+  $effect(() => { if (data.section === 'matches' || data.section === 'results' || data.section === 'training') return refreshFootball(); });
   const schedule = $derived((group.training_schedule ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean));
   const months = $derived(calendarMonths(data.groupFixtures));
   function fixtureMonth(fixture: PublicFixture) {
@@ -131,7 +135,12 @@
         <h3><Icon name="pin" size={18}/> Χώρος προπόνησης</h3>
         <p>{[group.location_name, group.city].filter(Boolean).join(' · ')}</p>
       {/if}
-      <a href={organizationHref('/contact', data.organization)}>Επικοινωνία με την Ακαδημία <Icon name="arrow" size={18}/></a>
+      {#if contact}
+        <a href={contact}>{trialPeriod.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'} <Icon name="arrow" size={18}/></a>
+      {:else}
+        <a href={organizationHref('/contact', data.organization)}>Επικοινωνία με την Ακαδημία <Icon name="arrow" size={18}/></a>
+      {/if}
+      <a href="/academy/groups#academy-family-costs">Κόστος και δοκιμαστικά <Icon name="arrow" size={18}/></a>
     </div>
   </section>
   {:else if data.section==='matches'}

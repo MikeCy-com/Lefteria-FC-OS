@@ -451,6 +451,11 @@
   function mayEditImage(index:number){
     return !isLockedRegion || (isHero && !!draft.hero_window && index===2);
   }
+  function setTrialWindow(enabled:boolean){
+    if (!canWrite || saving || slug!=='canonical-academy-sections' || organization!=='lefteria_fc_academy')return;
+    const layout=resolveNativeSectionLayout('canonical-academy-sections',draft.native_sections);
+    if(layout)draft.native_sections={...layout,trial_window:enabled?{starts_on:'',ends_on:''}:null};
+  }
   function setSponsorWindow(enabled:boolean){
     if (!canWrite || saving || !organization || !nativeEditorialOwnerAllowed(slug,organization) ||
       !['canonical-home-sections','canonical-academy-sections'].includes(slug)) return;
@@ -1072,6 +1077,23 @@
                     <NativeSectionCanvas sections={nativeSectionRows} {sourceLinks} writable={canWrite&&!saving}
                       canReadMatches={organization==='lefteria_fc' && !!$auth.session && hasAdminPermission($auth.session.user.permissions, 'teams:read') && $auth.session.user.organizations.some(row => row.id==='lefteria_fc')}
                       onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
+                    {#if slug==='canonical-academy-sections' && organization==='lefteria_fc_academy'}
+                      <fieldset disabled={!canWrite||saving} data-testid="academy-trial-window">
+                        <legend>Αιτήματα για δοκιμαστικά</legend>
+                        <label><input type="checkbox" checked={!!draft.native_sections?.trial_window}
+                          onchange={event=>setTrialWindow(event.currentTarget.checked)}/> Ορισμός περιόδου για τα δημοσιευμένα τμήματα</label>
+                        {#if draft.native_sections?.trial_window}
+                          <div class="cms-field-grid">
+                            <label>Από<input required type="date" bind:value={draft.native_sections.trial_window.starts_on}/></label>
+                            <label>Έως και<input required type="date" min={draft.native_sections.trial_window.starts_on}
+                              bind:value={draft.native_sections.trial_window.ends_on}/></label>
+                          </div>
+                          <p>Ισχύει μετά τη δημοσίευση, με ώρα Κύπρου, στην ιστοσελίδα και την εφαρμογή. Το αίτημα δεν δεσμεύει θέση.</p>
+                        {:else}
+                          <p>Χωρίς δημοσιευμένη περίοδο οι οικογένειες μπορούν να ζητήσουν πληροφορίες για το τμήμα.</p>
+                        {/if}
+                      </fieldset>
+                    {/if}
                     {#if (slug==='canonical-home-sections' && organization==='lefteria_fc') || (slug==='canonical-academy-sections' && organization==='lefteria_fc_academy')}
                       <fieldset disabled={!canWrite||saving} data-testid="sponsor-window">
                         <legend>Χορηγός στην αρχική · {organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</legend>

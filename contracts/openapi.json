@@ -11222,8 +11222,8 @@
           }
         },
         "required": [
-          "items",
-          "version"
+          "version",
+          "items"
         ],
         "type": "object"
       },
@@ -15498,6 +15498,16 @@
               }
             ]
           },
+          "trial_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteTrialWindow"
+              }
+            ]
+          },
           "version": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -15847,6 +15857,24 @@
           "starts_on",
           "ends_on",
           "sponsor"
+        ],
+        "type": "object"
+      },
+      "WebsiteTrialWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_on",
+          "ends_on"
         ],
         "type": "object"
       }

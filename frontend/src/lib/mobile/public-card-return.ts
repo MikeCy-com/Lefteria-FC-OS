@@ -1,3 +1,4 @@
+import { groupSelector } from '../public/academy-enquiries.ts';
 import { readShopEnquiry } from './shop-enquiry.ts';
 import { publicAppHref, publicFixturePage } from './navigation.ts';
 
@@ -23,11 +24,21 @@ export function matchArchiveReturn(detail:URL): PublicMatchReturn|null {
 // One position per mounted app. No history URLs or private notification data
 // are written to storage. Only currently rendered, published cards can resume.
 const links = '[data-mobile-public-card]';
-const cardFor = (href: string) => Array.from(document.querySelectorAll<HTMLAnchorElement>(links))
-  .find(card => card.href === href);
+function cardFor(href:string) {
+  const cards=Array.from(document.querySelectorAll<HTMLAnchorElement>(links));
+  const exact=cards.find(card=>card.href===href);
+  if(exact)return exact;
+  // A date boundary can change the action while the visitor is writing.
+  // Restore focus only to the same group still in the public directory.
+  const detail=new URL(href);
+  const target=detail.origin===location.origin && detail.pathname==='/app' && groupSelector(detail.searchParams,true);
+  if(!target)return undefined;
+  return cards.find(card=>card.origin===detail.origin && card.pathname==='/app' &&
+    groupSelector(new URLSearchParams(card.search),true)?.slug===target.slug);
+}
 const selector = (url: URL) => {
   const tab=url.searchParams.get('tab');
-  if(tab==='contact')return readShopEnquiry(url.searchParams)?.id??null;
+  if(tab==='contact')return readShopEnquiry(url.searchParams)?.id??groupSelector(url.searchParams,true)?.slug??null;
   return tab==='matches' ? url.searchParams.get('match') : tab==='news' ? url.searchParams.get('article') : null;
 };
 

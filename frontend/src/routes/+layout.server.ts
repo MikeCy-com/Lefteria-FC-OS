@@ -3,7 +3,9 @@ import { readWebsitePages } from '../lib/server/website-pages';
 // Public navigation renders on the server, including SEO/crawlable new links.
 // Admin and private app routes never request public CMS content.
 export async function load({url,depends}: {url: URL; depends?: (id:'public:football')=>void}) {
-  if(url.pathname==='/'||url.pathname.startsWith('/match/')) depends?.('public:football');
+  const academyInformation=url.pathname==='/academy' || url.pathname==='/academy/groups' ||
+    /^\/academy\/[^/]+\/training$/.test(url.pathname);
+  if(url.pathname==='/' || academyInformation || url.pathname.startsWith('/match/')) depends?.('public:football');
   if (/^\/(admin|app|api)(\/|$)/.test(url.pathname))
     return {websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
   // An unavailable homepage configuration must not look like a verified
@@ -11,7 +13,7 @@ export async function load({url,depends}: {url: URL; depends?: (id:'public:footb
   const strict = url.pathname === '/';
   const [firstTeam, academy] = await Promise.all([
     readWebsitePages('lefteria_fc', {strict}).catch(() => null),
-    readWebsitePages('lefteria_fc_academy', {strict}).catch(() => null)
+    readWebsitePages('lefteria_fc_academy', {strict:strict || academyInformation || url.pathname==='/contact'}).catch(() => null)
   ]);
   return {
     websitePages: {lefteria_fc: firstTeam ?? [], lefteria_fc_academy: academy ?? []},

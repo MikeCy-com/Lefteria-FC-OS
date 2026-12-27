@@ -1,5 +1,7 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import AcademyFamilyCosts from '../../public/AcademyFamilyCosts.svelte';
+  import { groupEnquiryHref } from '../../public/academy-enquiries';
   import { currentEnquiry, shopEnquiryHref } from '../shop-enquiry';
   import type {PublicMatchReturn} from '../public-card-return';
   import type {MobilePublicView} from '../../server/mobile-public-content';
@@ -88,6 +90,7 @@
   function shopHref(organization:ShopOrganization|null,section:ShopTab){
     return publicAppHref('shop',{...scopeParams(organization),...(section==='merchandise'?{catalog:'merchandise'}:{})});
   }
+  const groupContact=$derived(view.kind==='contact'?view.group:undefined);
   const enquiry=$derived(view.kind==='contact'?view.enquiry:undefined);
   const shopOwner=$derived(view.kind==='shop'?view.organization:view.kind==='unavailable'?view.shopRetry?.organization:null);
   const shopScopeLabel=$derived(shopOwner==='lefteria_fc_academy'?'Ακαδημία':shopOwner==='lefteria_fc'?'Πρώτη ομάδα':null);
@@ -100,6 +103,7 @@
     if(view.kind==='football'&&tab==='matches')return showingMatch?'Στοιχεία αγώνα':'Αποτελέσματα αγώνων';
     if(view.kind==='events')return 'Ημερολόγιο εκδηλώσεων';
     if(view.kind==='potm')return 'Αποτελέσματα μήνα';
+    if(groupContact)return 'Επικοινωνία με την Ακαδημία';
     if(enquiry)return enquiry.tab==='merchandise'?'Ερώτηση για προϊόν':'Ερώτηση για εισιτήριο';
     if(view.kind==='contact')return view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο';
     return TAB_NAMES[tab];
@@ -195,7 +199,12 @@
   {/if}
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel unavailable" role="status">
-      {#if view.kind==='unavailable' && view.shopReturn}
+      {#if view.kind==='unavailable' && view.academyReturn}
+        <p>Το τμήμα δεν είναι διαθέσιμο ή δεν μπόρεσε να επιβεβαιωθεί.</p>
+        <a class="back" href={publicAppHref('academy')} data-sveltekit-replacestate>
+          <MobileIcon name="back" size={18}/> Επιστροφή στα τμήματα
+        </a>
+      {:else if view.kind==='unavailable' && view.shopReturn}
         <p>Το είδος δεν είναι διαθέσιμο ή δεν μπόρεσε να επιβεβαιωθεί. Δεν στάλθηκε μήνυμα.</p>
         <a class="back" href={view.shopReturn} data-sveltekit-replacestate><MobileIcon name="back" size={18}/> Επιστροφή στον κατάλογο</a>
       {:else}
@@ -211,7 +220,7 @@
         <p>Μη έγκυρη επιλογή καταλόγου.</p>
       {:else if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry}
         <a href={shopHref(view.shopRetry.organization,view.shopRetry.tab)} data-sveltekit-reload>Δοκίμασε ξανά</a>
-      {:else if view.kind!=='unavailable' || !view.shopReturn || view.shopReturn!==view.retryHref}
+      {:else if view.kind!=='unavailable' || (view.shopReturn!==view.retryHref && (!view.academyReturn || view.retryHref!==publicAppHref('academy')))}
         <a class="action" href={view.kind==='unavailable'?view.retryHref:publicAppHref(tab)} data-sveltekit-reload>
         <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
         </a>
@@ -485,6 +494,12 @@
       <a href={publicAppHref('fixtures',{organization_id:'lefteria_fc_academy'})}>Πρόγραμμα αγώνων</a>
       <a href={publicAppHref('news',{organization_id:'lefteria_fc_academy'})}>Νέα Ακαδημίας</a>
     </nav>
+    {#if view.groups.length}
+      <details class="academy-costs">
+        <summary>Κόστος και δοκιμαστικά</summary>
+        <AcademyFamilyCosts quotes={view.quotes} schedule={view.schedule} compact/>
+      </details>
+    {/if}
     <h2 class="section-title">Τμήματα Ακαδημίας</h2>
     <div class="cards">
       {#each view.groups as group (group.id)}
@@ -496,7 +511,15 @@
           </div>
           {#if group.description}<p>{group.description}</p>{/if}
           {#if group.location_name||group.city}<p>{group.location_name||group.city}</p>{/if}
+          {#if group.season}<p>Περίοδος · {group.season}</p>{/if}
           {#if group.training_schedule}<p class="training"><MobileIcon name="clock" size={18}/>{group.training_schedule}</p>{/if}
+          {#if guest || fan}
+            {@const href=groupEnquiryHref(group,view.schedule,true)}
+            {@const action=view.schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
+            {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={action+' · '+group.name}>
+              {action}<MobileIcon name="arrow" size={17}/>
+            </a>{/if}
+          {/if}
         </article>
       {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα τμήματα.')}{/each}
     </div>
@@ -531,13 +554,17 @@
         <a href={publicAppHref('about',{organization_id:'lefteria_fc_academy'})} aria-current={view.organization==='lefteria_fc_academy'?'page':undefined}>Ακαδημία</a>
       </nav>
     {/if}
-    {#if enquiry}
+    {#if groupContact}
+      <a class="back" href={publicAppHref('academy')} data-sveltekit-replacestate>
+        <MobileIcon name="back" size={18}/> Επιστροφή στα τμήματα
+      </a>
+    {:else if enquiry}
       <a class="back" href={enquiry.backHref} data-sveltekit-replacestate data-testid="shop-enquiry-back"><MobileIcon name="back" size={18}/>
         {enquiry.tab==='merchandise'?'Επιστροφή στα προϊόντα':'Επιστροφή στα εισιτήρια'}
       </a>
     {/if}
     <div class="club" class:contact={view.kind==='contact'}>
-      {#if view.club && !enquiry}
+      {#if view.club && !enquiry && !groupContact}
         {@const info=view.club}
         {@const email=safeContactEmail(info.email)}
         {@const phone=phoneNumber(info.phone)}
@@ -563,7 +590,7 @@
             {#if phone}<a href={'tel:'+phone}><MobileIcon name="phone" size={16}/> {info.phone}</a>{:else if info.phone}<span>{info.phone}</span>{/if}
           </address>
         </article>
-      {:else if !enquiry}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
+      {:else if !enquiry && !groupContact}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
       {#if view.kind==='about'}
         <a class="action" href={publicAppHref('contact',scopeParams(view.organization))}>
           {view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο'}
@@ -571,11 +598,11 @@
         </a>
       {:else}
         {@const item=enquiry}
-        {#key item?.href ?? view.organization}
+        {#key item?.href ?? groupContact?.slug ?? view.organization}
           <section class="panel contact-enquiry">
             <h2>Στείλτε μήνυμα</h2>
             <PublicContactForm organization={view.organization} email={view.club?.email}
-              reference={item?.reference} initialSubject={item?.initialSubject}
+              reference={item?.reference} group={groupContact} initialSubject={item?.initialSubject}
               confirmReference={item ? () => currentEnquiry(item) : undefined}>
               {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog?.showModal();}}>πολιτική απορρήτου</a>{/snippet}
             </PublicContactForm>
@@ -708,6 +735,9 @@
   .shirt { color:var(--lf-accent-bright); font:800 22px/1.1 var(--lf-heading); }
   .shop-note,.training { color:var(--lf-muted); font-size:14px; }
   .catalog,.events { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); }
+  .academy-costs summary {min-height:44px;padding-block:12px;cursor:pointer;color:var(--lf-accent-bright);font-weight:700}
+  .academy-costs summary:focus-visible {outline:2px solid var(--lf-accent);outline-offset:2px}
+  .contact-enquiry :global(.contact-reference button) {color:var(--lf-accent-bright)}
   .catalog-enquiry { display:flex; align-items:center; justify-content:space-between; gap:10px;
     min-height:44px; margin-top:auto; padding-top:8px; border-top:1px solid var(--lf-line);
     color:var(--lf-accent-bright); font-weight:700; font-size:14px; }

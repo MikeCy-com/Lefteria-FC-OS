@@ -33,7 +33,13 @@ export type MatchReportLink = {fixture_slug:string;article_slug:string};
 export function validReportLink(link:MatchReportLink): boolean {
   return [link?.fixture_slug,link?.article_slug].every(item=>typeof item==='string' && item.length<=80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item));
 }
-export type NativeSectionLayout = { sponsor_window?:SponsorWindow|null; match_report?:MatchReportLink|null; version: 1; placements: NativeSectionPlacement[]; shop_window?: ShopWindow | null };
+export type TrialWindow = {starts_on:string;ends_on:string};
+export function validTrialWindow(window:TrialWindow) {
+  return typeof window.starts_on==='string' && typeof window.ends_on==='string' &&
+    validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
+    window.starts_on>'0001-01-01' && window.starts_on<=window.ends_on;
+}
+export type NativeSectionLayout = { trial_window?:TrialWindow|null; sponsor_window?:SponsorWindow|null; match_report?:MatchReportLink|null; version: 1; placements: NativeSectionPlacement[]; shop_window?: ShopWindow | null };
 export function validShopWindow(window: ShopWindow): boolean {
   return validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
     window.starts_on <= window.ends_on && (window.artwork === 'product'
@@ -303,6 +309,7 @@ export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:Na
 }
 export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
   if(value==null)return true;
+  if(value.trial_window!=null && (region!=='canonical-academy-sections'||!validTrialWindow(value.trial_window)))return false;
   if(value.sponsor_window!=null && (!['canonical-home-sections','canonical-academy-sections'].includes(region) ||
     !validSponsorWindow(value.sponsor_window)))return false;
   if(value.match_report!=null && (region!=='canonical-home-sections'||!validReportLink(value.match_report)))return false;

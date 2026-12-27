@@ -8465,6 +8465,7 @@ export interface components {
             placements: components["schemas"]["WebsiteNativeSectionPlacement"][];
             shop_window?: null | components["schemas"]["WebsiteShopWindow"];
             sponsor_window?: null | components["schemas"]["WebsiteSponsorWindow"];
+            trial_window?: null | components["schemas"]["WebsiteTrialWindow"];
             /** Format: int32 */
             version: number | string;
         };
@@ -8542,6 +8543,12 @@ export interface components {
             /** Format: date */
             ends_on: string;
             sponsor: components["schemas"]["WebsitePublicCreative"];
+            /** Format: date */
+            starts_on: string;
+        };
+        WebsiteTrialWindow: {
+            /** Format: date */
+            ends_on: string;
             /** Format: date */
             starts_on: string;
         };

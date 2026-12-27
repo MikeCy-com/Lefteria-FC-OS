@@ -6,12 +6,13 @@
   import AcademyDirectoryGroupCard from '../../../lib/public/AcademyDirectoryGroupCard.svelte';
   import { buildAcademyTerritoryDirectory, filterAcademyDirectory } from '../../../lib/public/academy-territory-directory';
   import { groupChoices, selectGroups } from '../../../lib/public/academy-group-finder';
-  import { academyTrialHref } from '../../../lib/public/enquiry';
+  import AcademyFamilyCosts from '../../../lib/public/AcademyFamilyCosts.svelte';
+  import { groupEnquiryHref, type TrialSchedule, type FamilyQuote } from '../../../lib/public/academy-enquiries';
   import type { PublicGroup } from '../../../lib/public/types';
   import { academyGroupLink } from '../../../lib/public/navigation';
   import { personPublicLink } from '../../../lib/public/public-urls';
   import type { PublicSectionPageData } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicSectionPageData & {editorialLead:string|null} } = $props();
+  let { data }: { data: PublicSectionPageData & {editorialLead:string|null; quotes:FamilyQuote[]|null; schedule:TrialSchedule} } = $props();
   const groups = $derived((data.site?.academy_groups ?? []).filter(group => group.organization_id === 'lefteria_fc_academy'));
   const academyImage = $derived(groups.find(group => group.banner_url)?.banner_url ?? null);
   // Only backend-published public DTOs for a group which also appears in
@@ -48,10 +49,13 @@
 {#snippet groupCard(group: PublicGroup)}
   <div class="group-entry">
     <AcademyDirectoryGroupCard {group} coaches={groupCoaches(group.id)} />
-    <a class="group-trial" href={academyTrialHref(group)} data-testid="group-trial"
-      aria-label={'Ρώτησε για δοκιμαστικά στο τμήμα ' + group.name}>
-      Ρώτησε για δοκιμαστικά <Icon name="arrow" size={17}/>
-    </a>
+    {#if groupEnquiryHref(group,data.schedule)}
+      {@const action=data.schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
+      <a class="group-trial" href={groupEnquiryHref(group,data.schedule)} data-testid="group-trial"
+        aria-label={action+' · '+group.name}>{action} <Icon name="arrow" size={17}/></a>
+    {:else}
+      <a class="group-trial" href="/contact?organization_id=lefteria_fc_academy&topic=academy#contact-compose">Επικοινωνία με την Ακαδημία</a>
+    {/if}
   </div>
 {/snippet}
 
@@ -62,7 +66,7 @@
     <div class="academy-groups-hero-copy">
     <p class="public-eyebrow">Ανάπτυξη νέων</p><h1>ΛΕΥΤΕΡΙΑ FC <span>ACADEMY</span></h1>
     <p class="intro-copy">{data.editorialLead ?? 'Γνώρισε τα τμήματά μας και βρες τις πληροφορίες προπονήσεων και αγώνων για κάθε ηλικιακή ομάδα.'}</p>
-    <nav class="academy-section-links" aria-label="Ακαδημία"><a href="#groups-heading">Κατάλογος τμημάτων</a><a href="/academy/registration">Εγγραφή αθλητή</a><a href="/academy/philosophy">Η φιλοσοφία μας</a></nav>
+    <nav class="academy-section-links" aria-label="Ακαδημία"><a href="#groups-heading">Κατάλογος τμημάτων</a>{#if groups.length}<a href="#academy-family-costs">Κόστος και δοκιμαστικά</a>{/if}<a href="/academy/registration">Εγγραφή αθλητή</a><a href="/academy/philosophy">Η φιλοσοφία μας</a></nav>
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
@@ -130,6 +134,7 @@
         </div>
       {/if}
     {/if}
+    {#if groups.length}<AcademyFamilyCosts quotes={data.quotes} schedule={data.schedule}/>{/if}
     {#if territory.cities.length}
       <nav class="academy-city-index" aria-label="Πόλεις της ακαδημίας" data-testid="academy-city-navigation">
         {#each territory.cities as city (city.id)}
@@ -219,7 +224,7 @@
   <section class="academy-groups-registration public-section" data-testid="academy-groups-registration">
     <p class="public-eyebrow" data-section-eyebrow>ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</p>
     <h2 data-section-title>ΕΝΤΥΠΟ <em>ΕΓΓΡΑΦΗΣ</em></h2>
-    <p>Δες τη διαδικασία εγγραφής και γίνε μέρος της οικογένειας της Ακαδημίας.</p>
+    <p>Μόνο αν θέλεις να προχωρήσεις σε εγγραφή, ξεκίνησε την αίτηση για την οικογένειά σου. Για πληροφορίες ή δοκιμαστικά επίλεξε τμήμα παραπάνω.</p>
     <a href="/academy/registration" class="public-button" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ ↗</a>
   </section>
 </PublicShell>

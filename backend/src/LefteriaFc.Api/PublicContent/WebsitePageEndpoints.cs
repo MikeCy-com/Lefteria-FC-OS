@@ -54,13 +54,17 @@ public sealed record WebsiteShopWindow(DateOnly StartsOn, DateOnly EndsOn, strin
 public sealed record WebsitePublicCreative(string Audience, string Key);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteTrialWindow(DateOnly StartsOn, DateOnly EndsOn);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteSponsorWindow(DateOnly StartsOn, DateOnly EndsOn, WebsitePublicCreative Sponsor);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements,
     WebsiteShopWindow? ShopWindow = null,
     [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteMatchReport? MatchReport = null,
-    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteSponsorWindow? SponsorWindow = null);
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteSponsorWindow? SponsorWindow = null,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteTrialWindow? TrialWindow = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteBlock(string Type, string Text, string? Url, WebsiteBlockLayout? Layout = null, int? Level = null)
@@ -576,6 +580,10 @@ public static class WebsitePageEndpoints
         static bool Approved(WebsitePublicCreative? creative) =>
             creative is { Audience: "all_ages", Key: { Length: 64 } } &&
             Regex.IsMatch(creative.Key, @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
+        if (content.NativeSections.TrialWindow is { } trials &&
+            (slug != "canonical-academy-sections" || owner != "lefteria_fc_academy" ||
+             trials.StartsOn == default || trials.EndsOn < trials.StartsOn))
+            throw Invalid();
         if (content.NativeSections.SponsorWindow is { } sponsor &&
             (!((slug == "canonical-home-sections" && owner == "lefteria_fc") ||
                (slug == "canonical-academy-sections" && owner == "lefteria_fc_academy")) ||

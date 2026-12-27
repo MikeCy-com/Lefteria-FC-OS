@@ -18,6 +18,8 @@
     matchId?:string|null;
     clubHome?:ClubHomePreview|null
   } = $props();
+  const academyBack=$derived(activeTab==='contact' && (publicView.kind==='contact'
+    ? !!publicView.group : publicView.kind==='unavailable' && publicView.academyReturn));
   const shopBack=$derived(activeTab==='contact'
     ? publicView.kind==='contact' ? publicView.enquiry?.backHref
       : publicView.kind==='unavailable' ? publicView.shopReturn : undefined
@@ -31,6 +33,7 @@
   };
 
   async function openTab(tab: MobileTab) {
+    if(tab==='academy' && academyBack)return goto('/app?tab=academy',{replace:true});
     if(tab==='shop' && shopBack)return goto(shopBack,{replace:true});
     const link = guestPublicLink(tab);
     if (link) {
@@ -49,7 +52,7 @@
      dashboard and does not receive a mobile auth controller or user object. -->
 <MobileShell guest role="fan" {activeTab} availableRoles={[]} userName="?"
   clubName={brand?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} clubLogoUrl={brand?.logoUrl ?? '/mobile/club-logo.png'}
-  primaryDetail={!!shopBack} onBack={shopBack ? () => openTab('shop') : undefined}
+  primaryDetail={!!shopBack} onBack={academyBack ? () => openTab('academy') : shopBack ? () => openTab('shop') : undefined}
   onTabChange={openTab} onRoleChange={() => openTab('profile')}
   onNotifications={() => openTab('notifications')} onProfile={() => openTab('profile')}
   >

@@ -1,6 +1,7 @@
 <script lang="ts">
   import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import { goto, refreshAll } from '$app/navigation';
+  import type { GroupRequest } from '../../lib/public/academy-enquiries';
   import { recipientHref } from '../../lib/public/enquiry';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
@@ -8,7 +9,7 @@
   import PublicContactForm from '../../lib/public/PublicContactForm.svelte';
   import { safeContactEmail } from '../../lib/public/contact-email';
 
-  let { data }: { data: PublicPageData & {contactLead:string|null;initialSubject:string;reference:string|null;referenceUnavailable:boolean} } = $props();
+  let { data }: { data: PublicPageData & {group:GroupRequest|null;missingGroup:boolean;contactLead:string|null;initialSubject:string;reference:string|null;referenceUnavailable:boolean} } = $props();
   const club = $derived(data.available ? data.site?.club : null);
   async function changeRecipient(organization: PublicOrganization, topic: string) {
     if (!data.available && data.organization === organization) return refreshAll();
@@ -92,7 +93,7 @@
       <p data-section-eyebrow>{data.organization === 'lefteria_fc_academy' ? 'Προς την Ακαδημία' : 'Προς τον σύλλογο'}</p>
       <h2 data-section-title>Στείλτε μήνυμα</h2>
       <PublicContactForm organization={data.organization} email={validEmail} initialSubject={data.initialSubject}
-        {changeRecipient} available={data.available} reference={data.reference}
+        {changeRecipient} group={data.group} missingGroup={data.missingGroup} available={data.available} reference={data.reference}
         referenceUnavailable={data.referenceUnavailable} />
     </div>
   </section>
