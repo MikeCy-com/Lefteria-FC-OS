@@ -143,7 +143,7 @@
         oninput={event=>{cancel();alt=event.currentTarget.value;}}/>
     </label>
     {#key photo.revision}
-      <ImageFilePicker kind="page-full" label="Επιλογή ομαδικής φωτογραφίας"
+      <ImageFilePicker kind="academy-group" label="Επιλογή ομαδικής φωτογραφίας"
         acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
         disabled={!!busy||!!staged||conflict||!validWebsiteMediaAlt(alt)}
         uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προτιμήστε οριζόντια φωτογραφία με ολόκληρη την ομάδα." onConfirm={choose}/>

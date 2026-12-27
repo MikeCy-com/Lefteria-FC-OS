@@ -14,7 +14,8 @@ test('private group photo picker stays independent of public banner and group vi
   assert.doesNotThrow(()=>compile(profile,{filename:'AdminAcademyGroupProfilePanel.svelte',generate:'server'}));
   assert.match(profile,/\{#key JSON\.stringify\(\[actorId,group\.id\]\)\}/);
   assert.match(profile,/<AdminAcademyGroupPhotoPanel groupId=\{group\.id\}/);
-  assert.match(panel,/<ImageFilePicker kind="page-full"/);
+  assert.match(panel,/<ImageFilePicker kind="academy-group"/);
+  assert.match(read('frontend/src/lib/ui/image-recommendations.ts'),/'academy-group': \{width:1920,height:1080/);
   assert.match(panel,/Δεν εμφανίζεται στο δημόσιο προφίλ/);
   assert.match(panel,/managedWebsiteMediaUrl/);
   assert.match(panel,/referrerpolicy="no-referrer"/);
