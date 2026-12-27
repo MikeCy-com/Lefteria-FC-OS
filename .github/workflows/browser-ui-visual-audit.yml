@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: browser-ui-${{ github.event.pull_request.number || github.ref }}
-  # Keep full evidence runs alive while newer commits queue behind them.
+  # Do not cancel a full five-worker evidence run when another commit is pushed to the same PR.
+  # Newer runs queue behind it; stale screenshots remain tied to their exact commit SHA.
   cancel-in-progress: false
 
 jobs:
@@ -95,7 +96,7 @@ jobs:
     name: Browser routes, roles and viewport checks
     runs-on: ubuntu-24.04
     # The full protected-route, tablet and keyboard suites run sequentially.
-    # A 50-minute cap cancelled final keyboard checks on passing app runs.
+    # A 50-minute cap repeatedly cancelled final keyboard checks on passing app runs.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
