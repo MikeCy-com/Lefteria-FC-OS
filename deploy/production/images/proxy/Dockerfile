@@ -1,4 +1,4 @@
-# Rebuild the signed Caddy v2.11.9 source tag with fixed Go and module dependencies.
+# Rebuild the pinned Caddy v2.11.9 source with fixed Go and module dependencies.
 # The upstream prebuilt binary embeds vulnerable Go 1.27.3 and old dependencies.
 FROM golang:1.27.5-alpine3.25 AS build
 RUN apk add --no-cache git
@@ -30,11 +30,13 @@ RUN mkdir -p /out \
     && grep -E 'github.com/klauspost/compress[[:space:]]+v1\.20\.3' /out/caddy.buildinfo \
     && grep -E 'github.com/go-jose/go-jose/v4[[:space:]]+v4\.1\.9' /out/caddy.buildinfo \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy.buildinfo \
-    && printf '%s\\n' '0d98caea58f794f88e709b1bef2880996a471bca' > /out/source-commit
+    && printf '%s\n' '0d98caea58f794f88e709b1bef2880996a471bca' > /out/source-commit
 
 # Minimal runtime: no Go compiler, git, curl or package manager cache.
 FROM alpine:3.25
-RUN apk add --no-cache ca-certificates mailcap tzdata \
+# Refresh packages inherited from the base image, including BusyBox and its applets.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates mailcap tzdata \
     && update-ca-certificates \
     && addgroup -S -g 1000 caddy \
     && adduser -S -D -H -u 1000 -G caddy caddy \
