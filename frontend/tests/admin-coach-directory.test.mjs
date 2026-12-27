@@ -47,7 +47,7 @@ test('Academy coach portraits use the shared picker and remain private with exac
   assert.match(ui,/owner==='lefteria_fc_academy'/);
   assert.match(photo,/<ImageFilePicker kind="portrait"/);
   assert.match(photo,/If-Match/);
-  assert.match(photo,/method:'DELETE'[\\s\\S]*?Content-Type':'application\\/json'[\\s\\S]*?body:JSON\\.stringify\\(\\{\\}\\)/);
+  assert.match(photo,/method:'DELETE'[\\s\S]*?Content-Type':'application[/]json'[\\s\S]*?body:JSON\.stringify\(\{\}\)/);
   assert.match(photo,/X-Photo-Revision/);
   assert.match(photo,/credentials:'same-origin',cache:'no-store'/);
   assert.match(photoApi,/club\.read_admin_academy_staff_portrait/);
