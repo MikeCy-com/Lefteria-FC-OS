@@ -31,6 +31,7 @@ internal static class AcademyMvpHttpChecks
         // A POST cannot slip past the guard even if anonymous or incomplete.
         foreach(var path in new[]{
             "/api/admin/pos/cashier/registers/test-register/shifts",
+            "/api/admin/pos/products/prod_fixture/media?organization_id=lefteria_fc_academy",
             "/api/mobile/hub/fan-subscription/checkout",
             "/api/admin/finance/payabl/payment-requests?organization_id=lefteria_fc_academy"
         })

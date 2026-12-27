@@ -39,7 +39,8 @@ public sealed class AdminClubOperationTransformer : IOpenApiOperationTransformer
         // Minimal API descriptions can retain the route group's leading slash.
         // Match the exact normalized route rather than missing the required scope
         // contract when the description is "/api/admin/club".
-        if (context.Description.RelativePath?.Split('?')[0].Trim('/') == "api/admin/club" && operation.Parameters is not null)
+        var route = context.Description.RelativePath?.Split('?')[0].Trim('/');
+        if (route is ("api/admin/club" or "api/admin/club/media/{slot}") && operation.Parameters is not null)
             foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>().Where(value => value.Name == "organization_id"))
             {
                 parameter.Required = true;
@@ -47,6 +48,13 @@ public sealed class AdminClubOperationTransformer : IOpenApiOperationTransformer
                 parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String,
                     Enum = [JsonValue.Create("lefteria_fc"), JsonValue.Create("lefteria_fc_academy")] };
             }
+        if (route == "api/admin/club/media/{slot}" && context.Description.HttpMethod == "POST")
+        {
+            var slot = operation.Parameters!.OfType<OpenApiParameter>().Single(p => p.Name == "slot");
+            slot.Schema = new OpenApiSchema { Type = JsonSchemaType.String,
+                Enum = [JsonValue.Create("logo"), JsonValue.Create("stadium")] };
+            StagedImageUploadContract.Describe(operation, "Private staged image. Save the club profile to publish this slot.");
+        }
         return Task.CompletedTask;
     }
 }

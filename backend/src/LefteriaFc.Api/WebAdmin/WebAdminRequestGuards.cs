@@ -60,7 +60,15 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                         @"\A/api/admin/website/sponsorships/(sponsor|partner)/[^/]{1,128}/media\z",
                         RegexOptions.CultureInvariant);
-                var approvedPhotoForm = (ownPhotoUpload || drillImageUpload || fanAdImageUpload || websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload) &&
+                var clubImageUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    Regex.IsMatch(context.Request.Path.Value ?? "",
+                        @"\A/api/admin/club/media/(logo|stadium)\z",
+                        RegexOptions.CultureInvariant);
+                var posProductImageUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    Regex.IsMatch(context.Request.Path.Value ?? "",
+                        @"\A/api/admin/pos/products/[A-Za-z0-9_-]{1,80}/media\z",
+                        RegexOptions.CultureInvariant);
+                var approvedPhotoForm = (ownPhotoUpload || drillImageUpload || fanAdImageUpload || websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload || clubImageUpload || posProductImageUpload) &&
                     context.Request.ContentType?.StartsWith(
                         "multipart/form-data;", StringComparison.OrdinalIgnoreCase) == true;
                 if (!context.Request.HasJsonContentType() && !approvedPhotoForm && !approvedVideoBody)
@@ -87,7 +95,7 @@ public static class WebAdminRequestGuards
                 // The policy endpoint also validates count, length, categories and optimistic version.
                 var fanContentPolicy = HttpMethods.IsPut(context.Request.Method) &&
                     string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/social/fan-content/policy", StringComparison.OrdinalIgnoreCase);
-                var limit = (websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload) ? MediaImageLimits.RequestBytes :
+                var limit = (websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload || clubImageUpload || posProductImageUpload) ? MediaImageLimits.RequestBytes :
                     drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
                     (ownPhotoUpload || drillImageUpload || fanAdImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
@@ -116,7 +124,7 @@ public static class WebAdminRequestGuards
                 }
                 // Drill uploads authorize the target before reading any body.
                 // Their endpoint independently bounds both total and file bytes.
-                if (drillImageUpload || drillVideoUpload || fanAdImageUpload || websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload)
+                if (drillImageUpload || drillVideoUpload || fanAdImageUpload || websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload || clubImageUpload || posProductImageUpload)
                 {
                     await next(context);
                     return;

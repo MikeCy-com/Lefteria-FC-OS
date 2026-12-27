@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: browser-ui-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a full five-worker evidence run when another commit is pushed to the same PR.
+  # Newer runs queue behind it; stale screenshots remain tied to their exact commit SHA.
+  cancel-in-progress: false
 
 jobs:
   experience-navigation:
@@ -56,7 +58,7 @@ jobs:
   fan-community:
     name: Fan community capture and native video playback
     runs-on: ubuntu-24.04
-        # H264/ffmpeg browser setup and native capture tests exceeded 12 minutes.
+    # H264/ffmpeg browser setup and native capture tests exceeded 12 minutes.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
