@@ -207,6 +207,7 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/pos/products'],
   ['put','/api/admin/pos/products/{id}'],
   ['post','/api/admin/pos/products/{id}/media'],
+  ['post','/api/admin/club/media/{slot}'],
   ['get','/api/admin/trials/settings'],
   // Native CMS: only these exact per-organization draft and approval operations.
   ['get','/api/admin/website/pages'],
@@ -214,17 +215,16 @@ export const reviewedAdminEntries = [
   ['put','/api/admin/website/pages/{slug}'],
   ['post','/api/admin/website/pages/{slug}/publication'],
   ['post','/api/admin/website/pages/{slug}/media'],
-  // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/shop-products'],
   ['put','/api/admin/website/shop-products/{id}/image'],
   ['post','/api/admin/website/shop-products/{id}/media'],
+  // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
   // Native creation can only produce an unpublished, owner-scoped draft.
   ['post','/api/admin/website/sponsorships/native'],
   ['post','/api/admin/website/sponsorships/publication'],
   ['post','/api/admin/website/sponsorships/{kind}/{id}/media'],
-  ['post','/api/admin/club/media/{slot}'],
   ['get','/api/admin/website/news'],
   ['get','/api/admin/website/news-drafts'],
   ['post','/api/admin/website/news-drafts'],
@@ -400,10 +400,10 @@ function entryPattern(path,operation) {
         throw new Error('Reviewed entry route requires a declared path parameter');
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
+      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
       if(path==='/api/admin/website/news-drafts/{id}/media'&&parameter==='id')return 'draft_[0-9a-f]{32}';
       if(path==='/api/admin/website/news/{id}/media'&&parameter==='id')return '[^/]{1,128}';
-      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/website/sponsorships/{kind}/{id}/media'){
         if(parameter==='kind')return '(?:sponsor|partner)';
         if(parameter==='id')return '[^/]{1,128}';
@@ -737,11 +737,16 @@ export function generateEdge(document, hostname, contractDigest,
     }
 `).join('');
   const defaultCache = privateMobile ? '  vars preview_cache_control no-store\n' : '';
+  // The shared preview hostname uses port 8443. HSTS is host-wide (not
+  // port-scoped), so leave it off here until the whole host is TLS-reviewed.
   const responseHeaders = (indent, cache = 'no-store') => [
     'header {',
     '  X-Frame-Options DENY',
     '  X-Content-Type-Options nosniff',
     '  Referrer-Policy no-referrer',
+    // Append; never replace the application's own restrictive policy.
+    "  +Content-Security-Policy \"frame-ancestors 'none'; base-uri 'self'\"",
+    "  +Content-Security-Policy-Report-Only \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'\"",
     '  X-Robots-Tag "noindex, nofollow, noarchive"',
     `  Cache-Control "${cache}"`,
     '  -Server',
