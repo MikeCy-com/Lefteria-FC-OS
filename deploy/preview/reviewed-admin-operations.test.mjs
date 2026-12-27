@@ -22,9 +22,10 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,173);
+  assert.equal(guarded.length,176);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,156);
+  assert.equal(reviewed.size,159);
+  for(const entry of ['get|/api/admin/website/shop-products','put|/api/admin/website/shop-products/{id}/image','post|/api/admin/website/shop-products/{id}/media'])assert.ok(reviewed.has(entry));
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
   assert.ok(reviewed.has('post|/api/admin/website/sponsorships/{kind}/{id}/media'));
@@ -41,7 +42,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,173);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,176);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -618,5 +619,23 @@ test('private POS image upload is an exact reviewed catalog-management route',()
   assert.equal(permitted('POST',base+'invalid.name/media'),false);
   const tampered=structuredClone(contract);
   tampered.paths['/api/admin/pos/products/{id}/media'].post.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('public merchandise editor has only the reviewed image-only routes',()=>{
+  const base='/api/admin/website/shop-products';
+  assert.equal(permitted('GET',base),true);
+  assert.equal(permitted('POST',base),false);
+  assert.equal(permitted('PUT',base+'/item-1/image'),true);
+  assert.equal(permitted('POST',base+'/item-1/media'),true);
+  for(const path of [base+'/item-1/image',base+'/item-1/media']){
+    for(const method of ['GET','HEAD','PATCH','DELETE','OPTIONS'])assert.equal(permitted(method,path),false);
+    assert.equal(permitted('POST',path+'/extra'),false);
+  }
+  assert.equal(permitted('POST',base+'/item-1/image'),false);
+  assert.equal(permitted('PUT',base+'/item-1/media'),false);
+  assert.equal(permitted('POST',base+'/'+'a'.repeat(129)+'/media'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths['/api/admin/website/shop-products/{id}/image'].put.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });

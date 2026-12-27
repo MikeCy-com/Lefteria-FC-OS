@@ -215,6 +215,9 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/website/pages/{slug}/publication'],
   ['post','/api/admin/website/pages/{slug}/media'],
   // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
+  ['get','/api/admin/website/shop-products'],
+  ['put','/api/admin/website/shop-products/{id}/image'],
+  ['post','/api/admin/website/shop-products/{id}/media'],
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
   // Native creation can only produce an unpublished, owner-scoped draft.
@@ -400,6 +403,7 @@ function entryPattern(path,operation) {
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
       if(path==='/api/admin/website/news-drafts/{id}/media'&&parameter==='id')return 'draft_[0-9a-f]{32}';
       if(path==='/api/admin/website/news/{id}/media'&&parameter==='id')return '[^/]{1,128}';
+      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/website/sponsorships/{kind}/{id}/media'){
         if(parameter==='kind')return '(?:sponsor|partner)';
         if(parameter==='id')return '[^/]{1,128}';
