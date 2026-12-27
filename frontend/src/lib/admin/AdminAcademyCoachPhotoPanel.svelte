@@ -1,0 +1,141 @@
+<script lang="ts">
+  import {onDestroy} from 'svelte';
+  import ImageFilePicker from '../ui/ImageFilePicker.svelte';
+
+  let {staffId,actorId,onExpired,onRevoked}:{
+    staffId:string;actorId:string;onExpired:()=>void;onRevoked:()=>void
+  }=$props();
+  const endpoint=$derived('/api/admin/football/coaches/'+encodeURIComponent(staffId)+'/photo?organization_id=lefteria_fc_academy');
+  let open=$state(false),loaded=$state(false),loading=$state(false),busy=$state(false);
+  let revision=$state(0),hasPhoto=$state(false),photoUrl=$state<string|null>(null);
+  let selectedFile=$state<File|null>(null),problem=$state(''),notice=$state('');
+  let request:AbortController|null=null,disposed=false;
+
+  function clearPhoto(){
+    if(photoUrl)URL.revokeObjectURL(photoUrl);
+    photoUrl=null;hasPhoto=false;
+  }
+  function accessChanged(response:Response){
+    if(response.status!==401&&response.status!==403)return false;
+    clearPhoto();selectedFile=null;
+    if(response.status===401)onExpired();else onRevoked();
+    return true;
+  }
+  function current(controller:AbortController,id:string,actor:string){
+    return !disposed&&request===controller&&!controller.signal.aborted&&staffId===id&&actorId===actor;
+  }
+  function finish(controller:AbortController){
+    if(request===controller){request=null;loading=false;busy=false;}
+  }
+  function responseRevision(response:Response):number|null{
+    const raw=response.headers.get('X-Photo-Revision');
+    if(!raw||!/^(?:0|[1-9][0-9]{0,9})$/.test(raw))return null;
+    const value=Number(raw);
+    return Number.isSafeInteger(value)&&value<=1999999999?value:null;
+  }
+  async function load(){
+    if(!open||busy||loading||disposed)return;
+    const controller=new AbortController(),id=staffId,actor=actorId;
+    request=controller;loading=true;problem='';
+    try{
+      const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store',
+        signal:controller.signal,headers:{Accept:'image/jpeg'}});
+      if(!current(controller,id,actor)||accessChanged(response))return;
+      const nextRevision=responseRevision(response);
+      if(nextRevision===null)throw Error('Η έκδοση της φωτογραφίας δεν επαληθεύτηκε.');
+      revision=nextRevision;
+      if(response.status===404){clearPhoto();loaded=true;return;}
+      if(!response.ok)throw Error('Η ιδιωτική φωτογραφία δεν είναι διαθέσιμη.');
+      if(response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='image/jpeg')
+        throw Error('Μη έγκυρος τύπος φωτογραφίας.');
+      const blob=await response.blob();
+      if(!current(controller,id,actor))return;
+      if(blob.size<4||blob.size>1024*1024)throw Error('Μη έγκυρο μέγεθος φωτογραφίας.');
+      const url=URL.createObjectURL(blob);
+      if(!current(controller,id,actor)){URL.revokeObjectURL(url);return;}
+      clearPhoto();photoUrl=url;hasPhoto=true;loaded=true;
+    }catch(error){if(current(controller,id,actor))problem=error instanceof Error?error.message:'Αποτυχία φόρτωσης φωτογραφίας.';}
+    finally{finish(controller);}
+  }
+  async function upload(file:File){
+    if(busy||loading||!open||file.size<1||file.size>5*1024*1024)return;
+    const controller=new AbortController(),id=staffId,actor=actorId,expected=revision;
+    request=controller;busy=true;problem='';notice='';selectedFile=file;
+    const form=new FormData();form.append('file',file);
+    try{
+      const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',
+        signal:controller.signal,headers:{'X-Lefteria-Admin':'1','If-Match':'"'+expected+'"',Accept:'application/json'},body:form});
+      if(!current(controller,id,actor)||accessChanged(response))return;
+      if(response.status===409){throw Error('Η φωτογραφία άλλαξε. Ανανεώστε πριν δοκιμάσετε ξανά.');}
+      if(!response.ok)throw Error(response.status===413?'Η εικόνα υπερβαίνει τα 5 MiB.':'Η μεταφόρτωση δεν ολοκληρώθηκε.');
+      const raw:unknown=await response.json();
+      if(!current(controller,id,actor))return;
+      if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Μη επαληθευμένη απάντηση.');
+      const saved=raw as Record<string,unknown>;
+      if(saved.organization_id!=='lefteria_fc_academy'||saved.staff_id!==id||
+        saved.revision!==expected+1||saved.has_photo!==true)
+        throw Error('Η αποθήκευση της φωτογραφίας δεν επαληθεύτηκε.');
+      revision=expected+1;selectedFile=null;notice='Η ιδιωτική φωτογραφία προπονητή αποθηκεύτηκε.';
+    }catch(error){if(current(controller,id,actor))problem=error instanceof Error?error.message:'Αποτυχία μεταφόρτωσης.';}
+    finally{finish(controller);}
+    if(!disposed&&!problem)await load();
+  }
+  async function remove(){
+    if(busy||loading||!hasPhoto||!window.confirm('Να αφαιρεθεί η ιδιωτική φωτογραφία του προπονητή;'))return;
+    const controller=new AbortController(),id=staffId,actor=actorId,expected=revision;
+    request=controller;busy=true;problem='';notice='';
+    try{
+      const response=await fetch(endpoint,{method:'DELETE',credentials:'same-origin',cache:'no-store',
+        signal:controller.signal,headers:{'X-Lefteria-Admin':'1','If-Match':'"'+expected+'"',Accept:'application/json'}});
+      if(!current(controller,id,actor)||accessChanged(response))return;
+      if(response.status===409)throw Error('Η φωτογραφία άλλαξε. Ανανεώστε πριν την αφαιρέσετε.');
+      if(!response.ok)throw Error('Η αφαίρεση δεν ολοκληρώθηκε.');
+      const raw:unknown=await response.json();
+      if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Μη επαληθευμένη απάντηση.');
+      const saved=raw as Record<string,unknown>;
+      if(saved.organization_id!=='lefteria_fc_academy'||saved.staff_id!==id||
+        saved.revision!==expected+1||saved.has_photo!==false)throw Error('Η αφαίρεση δεν επαληθεύτηκε.');
+      revision=expected+1;clearPhoto();selectedFile=null;notice='Η φωτογραφία αφαιρέθηκε.';
+    }catch(error){if(current(controller,id,actor))problem=error instanceof Error?error.message:'Αποτυχία αφαίρεσης.';}
+    finally{finish(controller);}
+  }
+  function toggle(){
+    if(busy||loading)return;
+    open=!open;
+    if(open&&!loaded)void load();
+    if(!open){clearPhoto();selectedFile=null;problem='';notice='';loaded=false;request?.abort();request=null;}
+  }
+  onDestroy(()=>{disposed=true;request?.abort();request=null;clearPhoto();});
+</script>
+
+<section class="academy-coach-photo" data-testid="admin-academy-coach-private-photo">
+  <button type="button" class="admin-secondary photo-toggle" aria-expanded={open} disabled={busy||loading}
+    onclick={toggle}>{open?'Κλείσιμο φωτογραφίας':'Φωτογραφία προπονητή'}</button>
+  {#if open}
+    {#if loading}<p role="status">Φόρτωση ιδιωτικής φωτογραφίας…</p>{/if}
+    {#if problem}<p role="alert">{problem}</p>{/if}
+    {#if notice}<p role="status">{notice}</p>{/if}
+    {#if photoUrl}
+      <img src={photoUrl} alt="Ιδιωτική φωτογραφία προπονητή" referrerpolicy="no-referrer"/>
+    {:else if loaded}<p class="admin-muted">Δεν υπάρχει αποθηκευμένη φωτογραφία.</p>{/if}
+    <p class="admin-muted">Η φωτογραφία είναι ιδιωτική και ορατή μόνο σε εξουσιοδοτημένους διαχειριστές του Academy.</p>
+    <ImageFilePicker kind="portrait" label="Επιλογή φωτογραφίας προπονητή"
+      acceptedTypes={['image/jpeg','image/png','image/gif','image/webp']} maxBytes={5*1024*1024}
+      disabled={busy||loading} uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px."
+      onConfirm={file=>void upload(file)}/>
+    {#if selectedFile&&problem&&!busy}
+      <button type="button" class="admin-secondary" disabled={loading} onclick={()=>void upload(selectedFile!)}>Επανάληψη μεταφόρτωσης</button>
+    {/if}
+    {#if hasPhoto}
+      <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void remove()}>Αφαίρεση φωτογραφίας</button>
+    {/if}
+    <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void load()}>Ανανέωση φωτογραφίας</button>
+  {/if}
+</section>
+<style>
+  .academy-coach-photo{display:grid;gap:8px;min-width:0}
+  .academy-coach-photo p{margin:0}
+  .academy-coach-photo img{width:88px;height:110px;object-fit:cover;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-surface-raised)}
+  .photo-toggle{justify-self:start;min-height:40px}
+  .academy-coach-photo>button{justify-self:start;max-width:100%;white-space:normal}
+</style>
