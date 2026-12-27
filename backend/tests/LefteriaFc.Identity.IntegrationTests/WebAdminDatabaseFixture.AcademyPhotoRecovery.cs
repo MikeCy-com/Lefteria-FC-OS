@@ -61,6 +61,7 @@ internal sealed partial class WebAdminDatabaseFixture
         var refusal=migration switch
         {
             AcademyGroupPrivateMedia => "academy_group_photo_downgrade_would_lose_data",
+            AcademyCoachPortraitTerritory => "academy_staff_portrait_territory_requires_forward_recovery",
             AdminAcademyStaffPrivatePortraits => "academy_staff_portrait_downgrade_would_lose_data",
             _ => throw new InvalidOperationException("Unexpected Academy photo migration.")
         };

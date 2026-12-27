@@ -13,13 +13,15 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
     try{
       const page=await context.newPage();
       page.setDefaultTimeout(15000);
-      const jpeg=Buffer.from(await page.evaluate(()=>{
+      const portrait=async color=>Buffer.from(await page.evaluate(fill=>{
         const canvas=document.createElement('canvas');
         canvas.width=80;canvas.height=100;
         const pen=canvas.getContext('2d');
-        pen.fillStyle='#edbf42';pen.fillRect(0,0,80,100);
+        pen.fillStyle=fill;pen.fillRect(0,0,80,100);
         return canvas.toDataURL('image/jpeg').split(',')[1];
-      }),'base64');
+      },color),'base64');
+      const jpeg=await portrait('#edbf42'),replacement=await portrait('#2565a4');
+      const uploads=[];
       const errors=[],writes=[];
       let mode='saved',revision=1;
       page.on('pageerror',error=>errors.push(error.message));
@@ -39,6 +41,10 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
         if(url.pathname==='/api/admin/football/coaches/'+coach.id+'/photo'&&url.searchParams.get('organization_id')===owner){
           if(req.method()!=='GET'){
             writes.push([req.method(),req.headers()['if-match'],req.headers()['x-lefteria-admin']]);
+            if(req.method()==='POST'){
+              const form=await new Response(req.postDataBuffer(),{headers:req.headers()}).formData();
+              uploads.push(Buffer.from(await form.get('file').arrayBuffer()));
+            }
             if(mode==='conflict')return send(409,{});
             if(mode==='unavailable')return send(503,{});
             mode=req.method()==='POST'?'saved':'empty';
@@ -80,6 +86,14 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
       await input.setInputFiles({name:'fixture.jpg',mimeType:'image/jpeg',buffer:jpeg});
       await button('Μεταφόρτωση εικόνας').click();
       await panel.getByRole('alert').waitFor();
+      assert.equal(await input.isDisabled(),true);
+      await button('Ακύρωση επιλογής').click();
+      assert.equal(await input.isEnabled(),true);
+      assert.equal(await button('Επανάληψη μεταφόρτωσης').count(),0);
+      await input.setInputFiles({name:'replacement.jpg',mimeType:'image/jpeg',buffer:replacement});
+      await button('Μεταφόρτωση εικόνας').click();
+      await panel.getByRole('alert').waitFor();
+      assert.equal(await input.isDisabled(),true);
       mode='empty';await refresh.click();
       await panel.getByText('Δεν υπάρχει αποθηκευμένη φωτογραφία.').waitFor();
       await button('Επανάληψη μεταφόρτωσης').click();
@@ -91,7 +105,8 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
       await panel.getByText('Η φωτογραφία αφαιρέθηκε.').waitFor();
       mode='saved';revision=6;await refresh.click();await photo.waitFor();
       mode='denied';await refresh.click();await assertLocked();
-      assert.deepEqual(writes,[['DELETE','"2"','1'],['POST','"3"','1'],['POST','"3"','1'],['DELETE','"4"','1']]);
+      assert.deepEqual(uploads,[jpeg,replacement,replacement]);
+      assert.deepEqual(writes,[['DELETE','"2"','1'],['POST','"3"','1'],['POST','"3"','1'],['POST','"3"','1'],['DELETE','"4"','1']]);
       assert.deepEqual(errors,[]);
       results.push({width:viewport.width,writes:writes.length});
     }finally{await context.close();}

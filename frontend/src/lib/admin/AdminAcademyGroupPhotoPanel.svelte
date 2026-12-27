@@ -70,7 +70,7 @@
       a.revision===photo?.revision&&a.alt===photoAlt&&!conflict;
   }
   function choose(file:File){
-    if(busy||!photo||conflict)return;
+    if(busy||attempt||staged||!photo||conflict)return;
     const a:Attempt={file,key:crypto.randomUUID(),groupId,actorId,revision:photo.revision,alt:photoAlt};
     attempt=a;void upload(a);
   }
@@ -93,7 +93,7 @@
     finally{end(controller);}
   }
   async function save(remove:boolean){
-    if(busy||!photo||conflict||remove&&!photo.asset_id||!remove&&!staged)return;
+    if(busy||attempt||!photo||conflict||remove&&!photo.asset_id||!remove&&!staged)return;
     if(!window.confirm(remove?'Αφαίρεση της ιδιωτικής φωτογραφίας;':'Αποθήκευση της φωτογραφίας μόνο για εξουσιοδοτημένους διαχειριστές;'))return;
     const id=groupId,actor=actorId,revision=photo.revision,asset=remove?null:staged;
     const controller=new AbortController();
@@ -139,10 +139,10 @@
       </figure>
     {:else}<p class="admin-muted">Δεν υπάρχει αποθηκευμένη φωτογραφία.</p>{/if}
     <p class="admin-muted">Περιγραφή εικόνας: Ομαδική φωτογραφία τμήματος. Δεν αποθηκεύονται ονόματα παιδιών ως μεταδεδομένα εικόνας.</p>
-    {#key photo.revision}
+    {#key attempt?.key??photo.revision}
       <ImageFilePicker kind="academy-group" label="Επιλογή ομαδικής φωτογραφίας"
         acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
-        disabled={!!busy||!!staged||conflict}
+        disabled={!!busy||!!attempt||!!staged||conflict}
         uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προτιμήστε οριζόντια φωτογραφία με ολόκληρη την ομάδα." onConfirm={choose}/>
     {/key}
     {#if busy==='upload'}
@@ -151,15 +151,15 @@
     {:else if attempt&&problem}
       <div class="photo-actions">
         <button type="button" class="admin-secondary" onclick={()=>attempt&&void upload(attempt)}>Δοκιμή ξανά</button>
-        <button type="button" class="admin-secondary" onclick={cancel}>Ακύρωση</button>
+        <button type="button" class="admin-secondary" onclick={cancel}>Ακύρωση επιλογής</button>
       </div>
     {/if}
     <div class="photo-actions">
-      <button type="button" class="admin-primary" disabled={!!busy||!staged||conflict}
+      <button type="button" class="admin-primary" disabled={!!busy||!!attempt||!staged||conflict}
         onclick={()=>void save(false)}>{busy==='save'?'Αποθήκευση…':'Αποθήκευση ιδιωτικής φωτογραφίας'}</button>
       {#if staged}<button type="button" class="admin-secondary" disabled={!!busy}
         onclick={()=>{cancel();staged=null;notice='';}}>Απόρριψη νέας φωτογραφίας</button>{/if}
-      {#if photo.asset_id}<button type="button" class="admin-secondary" disabled={!!busy||!!staged||conflict}
+      {#if photo.asset_id}<button type="button" class="admin-secondary" disabled={!!busy||!!attempt||!!staged||conflict}
         onclick={()=>void save(true)}>Αφαίρεση φωτογραφίας</button>{/if}
     </div>
   {/if}

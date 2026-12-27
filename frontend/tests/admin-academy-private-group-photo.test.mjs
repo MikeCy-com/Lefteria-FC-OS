@@ -51,3 +51,67 @@ test('the three exact routes remain protected in the API contract',()=>{
     assert.deepEqual(owner.schema.enum,['lefteria_fc_academy']);
   }
 });
+test('private group photo uploads and revision writes describe the actual authenticated wire format',()=>{
+  const {paths}=JSON.parse(read('contracts/openapi.json'));
+  const root='/api/admin/football/academy-group-profiles/{groupId}';
+  const post=paths[root+'/media'].post,{get,put}=paths[root+'/photo'];
+  const header=(op,name)=>op.parameters.find(p=>p.in==='header'&&p.name===name);
+  for(const op of [get,post,put]){
+    const id=op.parameters.find(p=>p.in==='path'&&p.name==='groupId');
+    assert.equal(id.required,true);
+    assert.equal(id.schema.pattern,'^[A-Za-z0-9_-]{1,128}$');
+  }
+  for(const op of [post,put]){
+    assert.equal(header(op,'X-Lefteria-Admin').required,true);
+    assert.deepEqual(header(op,'X-Lefteria-Admin').schema.enum,['1']);
+    assert.equal(op.requestBody.required,true);
+  }
+  assert.equal(header(post,'Idempotency-Key').required,true);
+  assert.equal(header(post,'Idempotency-Key').schema.format,'uuid');
+  const media=post.requestBody.content['multipart/form-data'].schema;
+  assert.deepEqual(media.required.sort(),['alt','file']);
+  assert.equal(media.properties.file.format,'binary');
+  const response=op=>op.responses[200].content['application/json'].schema;
+  assert.deepEqual(response(post).required.sort(),['asset_id','content_type','height','url','variant','variants','width']);
+  const body=put.requestBody.content['application/json'].schema;
+  assert.deepEqual(body.required.sort(),['asset_id','expected_revision','variant']);
+  assert.equal(body.properties.expected_revision.maximum,9007199254740990);
+  assert.deepEqual(response(get),response(put));
+  assert.deepEqual(response(get).required.sort(),['asset_id','group_id','organization_id','revision','variant']);
+  assert.deepEqual(response(get).properties.organization_id.enum,['lefteria_fc_academy']);
+  for(const schema of [response(get),body]){
+    assert.equal(schema.additionalProperties,false);
+    assert.deepEqual(schema.not.oneOf.map(branch=>Object.keys(branch.properties)[0]),['asset_id','variant']);
+    for(const key of ['asset_id','variant'])assert.ok(schema.properties[key].type.includes('null'));
+  }
+  assert.ok(!Object.keys(paths).some(path=>/\/(coaches|players)\/[^/]+\/(private-profile\/)?photo$/.test(path)));
+});
+test('a pending group upload locks selection and photo writes until retry or cancellation',()=>{
+  assert.match(panel,/\{#key attempt\?\.key\?\?photo\.revision\}/);
+  assert.match(panel,/if\(busy\|\|attempt\|\|staged\|\|!photo\|\|conflict\)return/);
+  assert.match(panel,/if\(busy\|\|attempt\|\|!photo\|\|conflict\|\|remove/);
+  assert.match(panel,/disabled=\{!!busy\|\|!!attempt\|\|!!staged\|\|conflict\}/);
+  assert.match(panel,/onclick=\{cancel\}>Ακύρωση επιλογής/);
+});
+test('generated private photo client requires a binary upload and revision-bound selection',()=>{
+  const types=read('frontend/src/lib/api/schema.d.ts');
+  const operation=name=>{
+    const start=types.indexOf('    '+name+': {');
+    assert.ok(start>=0);
+    return types.slice(start,types.indexOf('\n    };',start));
+  };
+  const upload=operation('UploadAdminAcademyGroupPhoto');
+  assert.match(upload,/"Idempotency-Key": string/);
+  assert.match(upload,/"multipart\/form-data": \{[\s\S]*alt: string;[\s\S]*file: Blob;/);
+  assert.match(upload,/variants: \{/);
+  const save=operation('SaveAdminAcademyGroupPhoto');
+  assert.match(save,/expected_revision: number;/);
+  for(const write of [upload,save])assert.match(write,/"X-Lefteria-Admin": "1"/);
+  for(const selection of [operation('ReadAdminAcademyGroupPhoto'),save]){
+    assert.match(selection,/organization_id: "lefteria_fc_academy";/);
+    assert.match(selection,/asset_id: null \| string;/);
+    assert.match(selection,/variant: null \| string;/);
+    assert.match(selection,/group_id: string;/);
+    assert.match(selection,/revision: number;/);
+  }
+});

@@ -65,6 +65,20 @@ internal sealed partial class WebAdminDatabaseFixture
         return fixture;
     }
 
+    public async Task SetCoachTerritoryActiveAsync(Account manager,AnnouncementTerritoryFixture topology,
+        bool city,bool active)
+    {
+        RequireOwned(manager);
+        await using var con=await OwnerAsync();
+        await using var cmd=new NpgsqlCommand(city
+            ? "UPDATE club.football_cities SET is_active=@active WHERE id=@city AND slug LIKE 'notice-%'"
+            : "UPDATE club.football_locations SET is_active=@active WHERE id=@location AND city_id=@city",con);
+        cmd.Parameters.AddWithValue("city",topology.City);
+        cmd.Parameters.AddWithValue("location",topology.FirstLocation);
+        cmd.Parameters.AddWithValue("active",active);
+        if(await cmd.ExecuteNonQueryAsync()!=1)throw new InvalidOperationException("Missing synthetic coach territory.");
+    }
+
     public async Task CleanupCoachesAsync(CoachFixture fixture)
     {
         await using var con=await OwnerAsync();

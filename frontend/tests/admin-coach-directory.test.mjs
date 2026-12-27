@@ -61,3 +61,11 @@ test('Academy coach portraits use the shared picker and remain private with exac
   assert.match(photoMigration,/admin\.academy\.staff\.portrait\.update/);
   assert.match(photoMigration,/academy_staff_portrait_sanitized_jpeg/);
 });
+test('coach photo retry retains one file and cannot bypass removal or access guards',()=>{
+  assert.match(photo,/\{#key selectedFile\?\?revision\}/);
+  assert.match(photo,/selectedFile&&file!==selectedFile/);
+  assert.match(photo,/if\(!selectedFile\)void upload\(file\)/);
+  assert.match(photo,/disabled=\{busy\|\|loading\|\|!!selectedFile\|\|revision===null\}/);
+  assert.match(photo,/revision===null\|\|selectedFile\|\|!photoUrl/);
+  assert.match(photo,/previousRevision===nextRevision\?retryFile:null/);
+});

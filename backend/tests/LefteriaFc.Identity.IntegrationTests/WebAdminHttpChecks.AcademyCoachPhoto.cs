@@ -124,7 +124,7 @@ internal sealed partial class WebAdminHttpChecks
                     "Coach portrait removal did not preserve the new revision.");
             }
 
-            var manager=await database.SeedAsync(role:"manager",organizations:["lefteria_fc_academy"]);
+            var manager=await database.SeedAsync(role:"manager",organizations:["lefteria_fc","lefteria_fc_academy"]);
             using var managerClient=Client();
             var managerLogin=await LoginAsync(managerClient,manager);
             using(var denied=await GetAsync(managerClient,path,managerLogin.Cookie))
@@ -133,6 +133,52 @@ internal sealed partial class WebAdminHttpChecks
                 "/api/admin/football/coaches/"+Uri.EscapeDataString(coaches.Coach1)+"/photo?organization_id=lefteria_fc",
                 managerLogin.Cookie))
                 await ExpectJsonAsync(wrongOwner,400,"academy_coach_photo_invalid_scope");
+
+            var topology=await database.SeedAnnouncementTerritoriesAsync(audience,manager);
+            try
+            {
+                async Task Denied(long revision)
+                {
+                    using var read=await GetAsync(managerClient,path,managerLogin.Cookie);
+                    await ExpectJsonAsync(read,403,"not_authorized");
+                    using var write=await UploadAcademyCoachPhotoAsync(
+                        managerClient,managerLogin.Cookie,path,revision,FixturePhoto(SKColors.Blue));
+                    await ExpectJsonAsync(write,403,"not_authorized");
+                    using var request=new HttpRequestMessage(HttpMethod.Delete,path)
+                        {Content=new StringContent("{}",Encoding.UTF8,"application/json")};
+                    request.Headers.Add("Origin",WebAdminApplicationFactory.Origin);
+                    request.Headers.Add("X-Lefteria-Admin","1");
+                    request.Headers.Add("Cookie",managerLogin.Cookie);
+                    request.Headers.Add("If-Match",$"\"{revision}\"");
+                    using var clear=await managerClient.SendAsync(request);
+                    await ExpectJsonAsync(clear,403,"not_authorized");
+                }
+
+                // Group1 is a staff assignment. Group2 is a designated coach link.
+                // The manager initially controls only Group2.
+                await Denied(2);
+                await database.GrantAnnouncementCityAsync(manager,topology);
+                using var saved=await UploadAcademyCoachPhotoAsync(
+                    managerClient,managerLogin.Cookie,path,2,FixturePhoto(SKColors.Green));
+                await ExpectJsonAsync(saved,200);
+                using var allowed=await GetAsync(managerClient,path,managerLogin.Cookie);
+                await ExpectStatusAsync(allowed,200);
+                var retained=await allowed.Content.ReadAsByteArrayAsync();
+                Require(retained.Length>8,"Expected a saved coach photo.");
+                await database.VerifyRetainedAcademyPhotoAsync(new AcademyCoachPortraitTerritory());
+                foreach(var city in new[]{false,true})
+                {
+                    await database.SetCoachTerritoryActiveAsync(manager,topology,city,false);
+                    try { await Denied(3); }
+                    finally { await database.SetCoachTerritoryActiveAsync(manager,topology,city,true); }
+                    using var intact=await GetAsync(managerClient,path,managerLogin.Cookie);
+                    await ExpectStatusAsync(intact,200);
+                    Require(intact.Headers.TryGetValues("X-Photo-Revision",out var versions)&&versions.Single()=="3"&&
+                        (await intact.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(retained),
+                        "A denied coach change altered the private portrait or revision.");
+                }
+            }
+            finally { await database.CleanupAnnouncementTerritoriesAsync(manager,topology); }
         }
         finally
         {

@@ -11661,20 +11661,55 @@ export interface operations {
                 /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
                 organization_id: "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
             path: {
                 groupId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Private staged image for this Academy group only. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
             };
         };
     };
@@ -11692,12 +11727,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Current private group photo selection, including its revision after removal. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
             };
         };
     };
@@ -11707,20 +11753,44 @@ export interface operations {
                 /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
                 organization_id: "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                "X-Lefteria-Admin": "1";
+            };
             path: {
                 groupId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Select an exact staged variant or clear the private photo with two nulls. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    asset_id: null | string;
+                    /** Format: int64 */
+                    expected_revision: number;
+                    variant: null | string;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Current private group photo selection, including its revision after removal. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
             };
         };
     };

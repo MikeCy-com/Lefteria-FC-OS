@@ -68,7 +68,7 @@
     finally{finish(controller);}
   }
   async function upload(file:File){
-    if(busy||loading||!open||revision===null||file.size<1||file.size>5*1024*1024)return;
+    if(busy||loading||!open||revision===null||(selectedFile&&file!==selectedFile)||file.size<1||file.size>5*1024*1024)return;
     const controller=new AbortController(),id=staffId,actor=actorId,expected=revision;
     request=controller;busy=true;problem='';notice='';selectedFile=file;
     const form=new FormData();form.append('file',file);
@@ -91,7 +91,7 @@
     if(!disposed&&!problem)await load(expected+1);
   }
   async function remove(){
-    if(busy||loading||!open||revision===null||!photoUrl||!window.confirm('Να αφαιρεθεί η ιδιωτική φωτογραφία του προπονητή;'))return;
+    if(busy||loading||!open||revision===null||selectedFile||!photoUrl||!window.confirm('Να αφαιρεθεί η ιδιωτική φωτογραφία του προπονητή;'))return;
     const controller=new AbortController(),id=staffId,actor=actorId,expected=revision;
     request=controller;busy=true;problem='';notice='';
     try{
@@ -131,18 +131,18 @@
       <img src={photoUrl} alt="Ιδιωτική φωτογραφία προπονητή" referrerpolicy="no-referrer"/>
     {:else if revision!==null}<p class="admin-muted">Δεν υπάρχει αποθηκευμένη φωτογραφία.</p>{/if}
     <p class="admin-muted">Η φωτογραφία είναι ιδιωτική και ορατή μόνο σε εξουσιοδοτημένους διαχειριστές του Academy.</p>
-    {#key revision}
+    {#key selectedFile??revision}
       <ImageFilePicker kind="portrait" label="Επιλογή φωτογραφίας προπονητή"
         acceptedTypes={['image/jpeg','image/png','image/gif','image/webp']} maxBytes={5*1024*1024}
-        disabled={busy||loading||revision===null} uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px."
-        onConfirm={file=>void upload(file)}/>
+        disabled={busy||loading||!!selectedFile||revision===null} uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px."
+        onConfirm={file=>{if(!selectedFile)void upload(file);}}/>
     {/key}
     {#if selectedFile&&!busy}
       <button type="button" class="admin-secondary" disabled={loading} onclick={()=>void upload(selectedFile!)}>Επανάληψη μεταφόρτωσης</button>
       <button type="button" class="admin-secondary" disabled={loading} onclick={()=>{selectedFile=null;problem='';}}>Ακύρωση επιλογής</button>
     {/if}
     {#if photoUrl}
-      <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void remove()}>Αφαίρεση φωτογραφίας</button>
+      <button type="button" class="admin-secondary" disabled={busy||loading||!!selectedFile} onclick={()=>void remove()}>Αφαίρεση φωτογραφίας</button>
     {/if}
     <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void load()}>Ανανέωση φωτογραφίας</button>
   {/if}
