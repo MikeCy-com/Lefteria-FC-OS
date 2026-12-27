@@ -543,6 +543,8 @@ BEGIN
                   'media.read_admin_sponsorship_asset(text,uuid,text)'::regprocedure,
                   'media.stage_club_image_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,

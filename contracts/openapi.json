@@ -25232,6 +25232,47 @@
         ]
       }
     },
+    "/api/admin/pos/products/{id}/media": {
+      "post": {
+        "operationId": "UploadAdminPosProductMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact current admin-assigned POS catalog owner; no global or inferred owner.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc",
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "POS administration"
+        ]
+      }
+    },
     "/api/admin/social/fan-content/comments": {
       "get": {
         "operationId": "ListFanSocialCommentReviews",

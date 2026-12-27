@@ -22,9 +22,10 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,172);
+  assert.equal(guarded.length,173);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,155);
+  assert.equal(reviewed.size,156);
+  assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
   assert.ok(reviewed.has('post|/api/admin/website/sponsorships/{kind}/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/website/news/{id}/media'));
@@ -40,7 +41,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,172);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,173);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -604,5 +605,18 @@ test('club image upload permits only the two reviewed profile slots',()=>{
   assert.equal(permitted('POST',base+'other'),false);
   const tampered=structuredClone(contract);
   tampered.paths['/api/admin/club/media/{slot}'].post.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('private POS image upload is an exact reviewed catalog-management route',()=>{
+  const base='/api/admin/pos/products/';
+  const path=base+'prod_'+'a'.repeat(32)+'/media';
+  assert.equal(permitted('POST',path),true);
+  for(const method of ['GET','HEAD','PUT','PATCH','DELETE','OPTIONS'])assert.equal(permitted(method,path),false);
+  assert.equal(permitted('POST',path+'/extra'),false);
+  assert.equal(permitted('POST',base+'a'.repeat(81)+'/media'),false);
+  assert.equal(permitted('POST',base+'invalid.name/media'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths['/api/admin/pos/products/{id}/media'].post.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });

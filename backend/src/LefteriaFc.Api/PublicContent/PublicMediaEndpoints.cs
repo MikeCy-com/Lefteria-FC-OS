@@ -11,6 +11,9 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class PublicMediaEndpoints
 {
+    // Captured at startup with the same Academy-only release boundary that
+    // gates all POS API routes. A private image URL cannot bypass that gate.
+    public sealed record MediaAccess(bool PosEnabled);
     public static IEndpointRouteBuilder MapPublicMedia(this IEndpointRouteBuilder endpoints)
     {
         foreach (var method in new[] { "GET", "HEAD" })
@@ -45,7 +48,7 @@ public static class PublicMediaEndpoints
     }
     private static async Task<IResult> DeliverAsset(
         Guid assetId, string variant, HttpContext context, LefteriaDbContext database,
-        WebAdminConnections adminConnections, IWebAdminSecrets secrets, CancellationToken ct)
+        WebAdminConnections adminConnections, IWebAdminSecrets secrets, MediaAccess access, CancellationToken ct)
     {
         context.Response.Headers.CacheControl = "private, no-store";
         context.Response.Headers.Pragma = "no-cache";
@@ -108,7 +111,12 @@ public static class PublicMediaEndpoints
                     UNION ALL
                     SELECT content_type,payload,width,height,sha256
                     FROM media.read_admin_club_image_asset(@digest,@asset,@variant)
-                    """, connection);
+                    """ + (access.PosEnabled ? """
+                    
+                    UNION ALL
+                    SELECT content_type,payload,width,height,sha256
+                    FROM media.read_admin_pos_product_asset(@digest,@asset,@variant)
+                    """ : ""), connection);
                 command.Parameters.AddWithValue("digest", NpgsqlTypes.NpgsqlDbType.Text, secrets.TokenDigest(token));
                 command.Parameters.AddWithValue("asset", NpgsqlTypes.NpgsqlDbType.Uuid, assetId);
                 command.Parameters.AddWithValue("variant", NpgsqlTypes.NpgsqlDbType.Text, variant);

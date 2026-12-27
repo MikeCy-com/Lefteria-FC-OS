@@ -1938,6 +1938,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pos/products/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminPosProductMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/social/fan-content/comments": {
         parameters: {
             query?: never;
@@ -15375,6 +15391,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WebAdminError"];
                 };
+            };
+        };
+    };
+    UploadAdminPosProductMedia: {
+        parameters: {
+            query: {
+                /** @description Exact current admin-assigned POS catalog owner; no global or inferred owner. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

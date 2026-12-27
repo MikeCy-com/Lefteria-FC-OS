@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LefteriaFc.Application.Pos;
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Infrastructure.WebAdmin;
@@ -53,9 +54,7 @@ public sealed class PostgresAdminPosProductWriter(WebAdminConnections connection
             name != name.Trim() || name.Any(char.IsControl) ||
             active is null || version is null || version < -1 || version > 9007199254740991L ||
             variants is not {Count: >= 1 and <= 16} ||
-            (image is not null && (image.Length > 2048 || image.Any(char.IsControl) ||
-              !Uri.TryCreate(image, UriKind.Absolute, out var uri) ||
-              uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo))))
+            !ValidImage(image,version))
             throw Invalid();
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -68,6 +67,33 @@ public sealed class PostgresAdminPosProductWriter(WebAdminConnections connection
                 variant.PriceCents is null or < 1 or > 10000000)
                 throw Invalid();
         }
+    }
+
+    private static bool ValidImage(string? image,long? version)
+    {
+        if (image is null) return true;
+        if (image.Length>2048 || image.Any(char.IsControl) || image.Trim()!=image) return false;
+        // Creation has a server-generated product ID; only existing products
+        // can attach their own staged asset through a versioned update.
+        if (Regex.IsMatch(image,
+            @"\A/api/media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(original|large|medium|small)\z",
+            RegexOptions.CultureInvariant)) return version>=0;
+        if (!Uri.TryCreate(image,UriKind.Absolute,out var uri) ||
+            uri.Scheme!=Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+        // Do not accept an absolute or percent-encoded alias of the managed
+        // image namespace. Keep existing ordinary HTTPS images compatible.
+        var path=uri.AbsolutePath;
+        for(var i=0;i<4&&path.Contains('%');i++) path=Uri.UnescapeDataString(path);
+        var segments=new List<string>();
+        foreach(var part in path.Split('/'))
+        {
+            if(part is "" or ".")continue;
+            if(part==".."){if(segments.Count>0)segments.RemoveAt(segments.Count-1);continue;}
+            segments.Add(part);
+        }
+        path="/"+string.Join('/',segments);
+        return !path.Equals("/api/media",StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("/api/media/",StringComparison.OrdinalIgnoreCase);
     }
 
     private static WebAdminException Invalid() =>
@@ -129,6 +155,8 @@ public sealed class PostgresAdminPosProductWriter(WebAdminConnections connection
         { throw new WebAdminException(403,"not_authorized","Organization access was revoked."); }
         catch (PostgresException e) when (e.SqlState=="42501")
         { throw new WebAdminException(403,"not_authorized","Product management is not authorized."); }
+        catch (PostgresException e) when (e.SqlState=="23514" && e.ConstraintName=="ck_pos_product_media_reference")
+        { throw new WebAdminException(422,"pos_product_media_reference_invalid","Η εικόνα δεν ανήκει σε αυτό το προϊόν."); }
         catch (PostgresException e) when (e.SqlState=="22023" || e.SqlState=="23503")
         { throw new WebAdminException(422,"invalid_product","Product or category is invalid."); }
         catch (PostgresException e) when (e.SqlState is "P0001" or "54000" or "57014" or "55P03")
