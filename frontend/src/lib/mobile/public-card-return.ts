@@ -1,3 +1,4 @@
+import { readShopEnquiry } from './shop-enquiry.ts';
 import { publicAppHref, publicFixturePage } from './navigation.ts';
 
 export type PublicMatchReturn = { tab:'fixtures'|'matches'; href:string; page:number };
@@ -26,8 +27,30 @@ const cardFor = (href: string) => Array.from(document.querySelectorAll<HTMLAncho
   .find(card => card.href === href);
 const selector = (url: URL) => {
   const tab=url.searchParams.get('tab');
+  if(tab==='contact')return readShopEnquiry(url.searchParams)?.id??null;
   return tab==='matches' ? url.searchParams.get('match') : tab==='news' ? url.searchParams.get('article') : null;
 };
+
+// A shared link may specify the default ticket tab or order its query
+// differently. Restore only the same public shop and catalogue category.
+function sameList(expected:string, actual:URL) {
+  if (expected===actual.href) return true;
+  const before=new URL(expected);
+  if (before.origin!==actual.origin) return false;
+  function shopKey(url:URL) {
+    const params=url.searchParams;
+    if (url.pathname!=='/app' || params.get('tab')!=='shop' || params.getAll('tab').length!==1 ||
+      params.getAll('catalog').length>1 || params.getAll('organization_id').length>1 ||
+      [...params.keys()].some(key=>!['tab','catalog','organization_id'].includes(key))) return null;
+    const owner=params.get('organization_id');
+    const tab=params.get('catalog')??'tickets';
+    if ((owner!==null && owner!=='lefteria_fc' && owner!=='lefteria_fc_academy') ||
+        (tab!=='tickets' && tab!=='merchandise'))return null;
+    return (owner??'all')+'-'+tab;
+  }
+  const shop=shopKey(before);
+  return shop!==null && shop===shopKey(actual);
+}
 
 export function publicCardReturn() {
   let origin: { list:string; detail:string; top:number; scope:string } | undefined;
@@ -37,7 +60,7 @@ export function publicCardReturn() {
       if(frame!==undefined)cancelAnimationFrame(frame);
       const card=selector(to) && cardFor(to.href);
       if(card)origin={list:from.href,detail:to.href,top:card.getBoundingClientRect().top,scope};
-      else if(origin && (origin.detail!==from.href || origin.list!==to.href || origin.scope!==scope))origin=undefined;
+      else if(origin && (origin.detail!==from.href || !sameList(origin.list,to) || origin.scope!==scope))origin=undefined;
     },
     matchList(detail:URL, scope:string): PublicMatchReturn|null {
       if (!origin || origin.detail!==detail.href || origin.scope!==scope ||
@@ -57,7 +80,7 @@ export function publicCardReturn() {
       return {tab, page, href:list.pathname+list.search};
     },
     arrive(from:URL,to:URL,scope:string) {
-      if(!origin || origin.detail!==from.href || origin.list!==to.href || origin.scope!==scope)return;
+      if(!origin || origin.detail!==from.href || !sameList(origin.list,to) || origin.scope!==scope)return;
       const {detail,top}=origin;
       origin=undefined;
       // Let the shell padding and browser scroll anchoring settle after a tab change.

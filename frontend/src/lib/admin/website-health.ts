@@ -1,5 +1,6 @@
 import { createApiClient } from '../api/client.ts';
 import { clubDay, scheduledPhase, snapshotInstant, validMatchDate } from '../public/fixture-clock.ts';
+import { fixturePublicLink } from '../public/public-urls.ts';
 import { publishedCurrentSeason } from '../public/current-season.ts';
 import { HOMEPAGE_HERO_SLUGS, type WebsitePageRecord } from '../public/website-pages.ts';
 import type { PublicSections } from '../public/sections-types.ts';
@@ -39,7 +40,7 @@ function seasonDetails(feed: PublicSections | null, today: string | null) {
 function elapsedFixtures(feed: PublicSections | null, now: number | null) {
   if (!feed || now === null || !ready(feed,'fixture') || !Array.isArray(feed.fixtures)) return null;
   const seen = new Set<string>();
-  const elapsed: string[] = [];
+  const elapsed: { label:string; href?:string; groupId:string|null }[] = [];
   const today = clubDay(now);
   let uncertain = 0;
   for (const row of feed.fixtures) {
@@ -49,10 +50,21 @@ function elapsedFixtures(feed: PublicSections | null, now: number | null) {
     if (row.status !== 'Scheduled') continue;
     const phase = scheduledPhase({ id:row.id,status:row.status,match_date:row.match_date,
       match_time:row.match_time ?? null,kickoff_at:row.kickoff_at ?? null }, now, today);
-    if (phase === 'elapsed') elapsed.push(row.match_date + ' · ' + row.home_team + ' – ' + row.away_team);
+    if (phase === 'elapsed') {
+      const academy=feed.organization_id==='lefteria_fc_academy';
+      const groupId=academy ? row.team_type==='Academy' && row.academy_group_id
+        : row.team_type==='First Team' && !row.academy_group_id && row.team_id;
+      const link=fixturePublicLink(row);
+      elapsed.push({
+        label:row.match_date + ' · ' + row.home_team + ' – ' + row.away_team,
+        href:link ? link+'?organization_id='+encodeURIComponent(feed.organization_id) : undefined,
+        groupId:typeof groupId==='string' && groupId.length<=128 && groupId.trim()===groupId ? groupId : null
+      });
+    }
     if (phase === 'unknown') uncertain++;
   }
-  return { count: elapsed.length, examples: elapsed.reverse().slice(0,3), uncertain };
+  const records=elapsed.reverse();
+  return { count: records.length, examples: records.slice(0,3).map(row=>row.label), records, uncertain };
 }
 
 // Probe only stable anonymous image routes. No arbitrary CMS URL, external

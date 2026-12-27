@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
   import PublicIcon from './PublicIcon.svelte';
   import { safeContactEmail, contactEmailDraftHref } from './contact-email';
@@ -6,7 +7,7 @@
   import type { PublicOrganization } from './types';
 
   let { organization, email, initialSubject = '', academyTrial = false, privacyLink,
-    changeRecipient, available = true, reference = null, referenceUnavailable = false }: {
+    changeRecipient, confirmReference, available = true, reference = null, referenceUnavailable = false }: {
     organization: PublicOrganization;
     email?: string | null;
     initialSubject?: string;
@@ -16,8 +17,12 @@
     available?: boolean;
     reference?: string | null;
     referenceUnavailable?: boolean;
+    confirmReference?: () => Promise<boolean>;
   } = $props();
-  const validEmail = $derived(safeContactEmail(email));
+  // A fixed catalogue enquiry goes through the existing club inbox only.
+  const validEmail = $derived(confirmReference ? null : safeContactEmail(email));
+  let disposed=false;
+  onDestroy(()=>{disposed=true;});
   const owner = $derived(organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC');
   let senderName = $state('');
   let senderEmail = $state('');
@@ -64,6 +69,14 @@
     const ownerAtSubmit=organization;
     sending=true;received=false;submissionError='';mailClientOpened=false;
     try{
+      if(confirmReference){
+        const valid=!!reference && await confirmReference();
+        if(disposed || destination!==destinationAtSubmit)return;
+        if(!valid){
+          submissionError='Δεν επιβεβαιώθηκε το είδος του καταλόγου. Το μήνυμα δεν στάλθηκε. Δοκιμάστε ξανά ή επιστρέψτε στον κατάλογο.';
+          return;
+        }
+      }
       const response=await fetch('/api/public/contact',{method:'POST',credentials:'omit',cache:'no-store',
         signal:AbortSignal.timeout(15000),
         headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -82,7 +95,7 @@
       if(!result||typeof result!=='object'||(result as {code?:unknown}).code!=='received'){
         submissionError='Η παραλαβή δεν επιβεβαιώθηκε.';return;
       }
-      received=true;senderName='';senderEmail='';subject=academyTrial?initialSubject:'';message='';privacyAcknowledged=false;
+      received=true;senderName='';senderEmail='';subject=academyTrial||confirmReference?initialSubject:'';message='';privacyAcknowledged=false;
     }catch{if(destination===destinationAtSubmit)submissionError='Η παραλαβή δεν επιβεβαιώθηκε. Δοκιμάστε αργότερα.';}
     finally{sending=false;}
   }
@@ -126,7 +139,7 @@
         </label>
       {/if}
       <label for="contact-subject">Θέμα
-        <select id="contact-subject" data-testid="contact-subject" bind:value={subject} disabled={busy} required>
+        <select id="contact-subject" data-testid="contact-subject" bind:value={subject} disabled={busy || !!confirmReference} required>
           <option value="" disabled>Επιλέξτε θέμα</option>
           {#each enquirySubjects as item (item.code)}
             <option value={item.label}>{item.label}</option>
@@ -139,11 +152,14 @@
     {:else if !available}
       <p class="contact-unavailable" role="alert">Ο παραλήπτης δεν είναι διαθέσιμος. Το μήνυμά σας παραμένει εδώ.</p>
       <button type="button" class="public-button public-button-outline" onclick={() => switchRecipient(organization)}>Δοκιμάστε ξανά</button>
-    {:else if reference && changeRecipient}
+    {:else if reference}
       <div class="contact-reference" data-testid="contact-reference">
+        {#if !changeRecipient}<p>Παραλήπτης · {owner}</p>{/if}
         <p>Θα συμπεριληφθεί στο μήνυμά σας</p>
         <strong>{reference}</strong>
-        <button type="button" disabled={busy} onclick={() => switchRecipient(organization)}>Αφαίρεση αναφοράς</button>
+        {#if changeRecipient}
+          <button type="button" disabled={busy} onclick={() => switchRecipient(organization)}>Αφαίρεση αναφοράς</button>
+        {/if}
       </div>
     {:else if referenceUnavailable}
       <p class="contact-unavailable" role="status">Η επιλογή δεν είναι διαθέσιμη. Μπορείτε να στείλετε μήνυμα χωρίς αναφορά.</p>

@@ -1,5 +1,8 @@
+import { enquiryNavigation, readShopEnquiry, type EnquiryView } from '../mobile/shop-enquiry';
+import { hasReference } from '../public/enquiry';
+import { resolveShopEnquiry } from './shop-enquiry';
 import {guestRequestedTab} from '../mobile/guest-navigation';
-import {isPublicAppTab,publicNewsContext,publicFixturePage,publicRetryHref,type PublicAppTab} from '../mobile/navigation';
+import {publicAppHref,isPublicAppTab,publicNewsContext,publicFixturePage,publicRetryHref,type PublicAppTab} from '../mobile/navigation';
 import {loadPublicSite,loadPublicNews,loadPublicArticle,publicApi} from './public-content';
 import {loadSectionPage} from './public-sections';
 import { mobileFixtureDirectory, type MobileFixturePage } from '../mobile/fixture-directory';
@@ -19,7 +22,7 @@ import type {CatalogCard} from './public-catalog';
 import type {PotmView} from '../public/potm';
 
 export type MobilePublicView=
- | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;retryHref:string;newsReturn?:{scope:PublicNewsScope;page:number};organization?:PublicPageData['organization'];shopRetry?:{organization:ShopOrganization|null;tab:ShopTab}|null}
+ | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;retryHref:string;shopReturn?:string;newsReturn?:{scope:PublicNewsScope;page:number};organization?:PublicPageData['organization'];shopRetry?:{organization:ShopOrganization|null;tab:ShopTab}|null}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope;listScope:PublicNewsScope;page:number}
  | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null;
@@ -28,7 +31,7 @@ export type MobilePublicView=
  | {kind:'shop';organization:ShopOrganization|null;catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
- | {kind:'about'|'contact';club:PublicClub|null;organization:PublicPageData['organization']}
+ | {kind:'about'|'contact';enquiry?:EnquiryView;club:PublicClub|null;organization:PublicPageData['organization']}
  | {kind:'potm';result:PotmView};
 
 function siteSnapshot(site: PublicSite) {
@@ -90,6 +93,17 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
    url.searchParams.getAll('organization_id').length===1;
  const unavailable:MobilePublicView={kind:'unavailable',tab,retryHref:publicRetryHref(tab,url.searchParams),
    ...(academy?{organization:'lefteria_fc_academy' as const}:{})};
+ if(tab==='contact' && hasReference(url.searchParams)){
+   const item=readShopEnquiry(url.searchParams);
+   if(!item)return {...unavailable,shopReturn:publicAppHref('shop'),retryHref:publicAppHref('shop')};
+   const {href,backHref}=enquiryNavigation(item);
+   const missing={...unavailable,organization:item.organization,shopReturn:backHref,retryHref:href};
+   try{
+    const [value,enquiry]=await Promise.all([loadPublicSite(url,item.organization),resolveShopEnquiry(item,url)]);
+    if(!value.available || !value.site || !enquiry)return missing;
+    return {kind:'contact',organization:item.organization,club:value.site.club,enquiry};
+   }catch{return missing;}
+ }
  if(scoped && (url.searchParams.getAll('organization_id').length>1 ||
     owner!==null && owner!=='lefteria_fc' && owner!=='lefteria_fc_academy')) return unavailable;
  const request=new URL('/',url.origin);

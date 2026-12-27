@@ -166,6 +166,10 @@
   const announcementSection=$derived(activeTab==='announcements' && !!role && role!=='fan' &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
+  const shopBack=$derived(role==='fan' && activeTab==='contact'
+    ? data.publicView.kind==='contact' ? data.publicView.enquiry?.backHref
+      : data.publicView.kind==='unavailable' ? data.publicView.shopReturn : undefined
+    : undefined);
   const fanPublicationBack = $derived(role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
   const fromNotifications=$derived(!!backScope && (page.state as MobileHistoryState).mobileBackScope===backScope &&
     (page.state as MobileHistoryState).fromNotifications===true);
@@ -450,12 +454,13 @@
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null} hasClubContact={!!publicClubBrand}
     notificationCount={notificationCount} busy={$controller.busy}
-    onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
+    onTabChange={(tab) => tab==='shop' && shopBack ? goto(shopBack,{replace:true}) :
+      role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
+    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? shopBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);
@@ -864,7 +869,7 @@
           {#key user.id+':'+role}<MobilePotmBallot {controller}/>{/key}
         {/if}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
-        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn}
+        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn} fan={role==='fan'}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
           {#snippet matchActions(fixture,entry)}
             {#if role==='fan' && user.current_role_available && entry==='prediction'}

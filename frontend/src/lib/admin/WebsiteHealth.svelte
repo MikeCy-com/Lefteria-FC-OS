@@ -4,6 +4,7 @@
   import type { WebAdminSession } from './controller';
   import { hasAdminPermission } from './permissions';
   import { adminSectionsFor } from './module-catalog';
+  import { visibleGroupIds } from './website-group-links';
   import { websiteHealth, type WebsiteHealthReport } from './website-health';
 
   let { organization, records, user, onOpen }: {
@@ -15,6 +16,8 @@
 
   let report = $state.raw<WebsiteHealthReport | null>(null);
   let requested = $state(false);
+  let groupIds=$state.raw<Set<string>|null>(null);
+  let shown=$state(3);
   let refresh = $state(0);
   let problem = $state(false);
   const granted = $derived(user.organizations.some(org => org.id === organization) &&
@@ -40,6 +43,22 @@
       .then(result => { if (!controller.signal.aborted) report = result; })
       .catch(() => { if (!controller.signal.aborted) problem = true; });
     return () => controller.abort();
+  });
+
+  $effect(()=>{
+    const owner=organization;
+    const matches=visible?.fixtures?.records;
+    void user.id;
+    void user.role;
+    groupIds=null;
+    shown=3;
+    if(!groups || !matches?.some(row=>row.groupId))return;
+    const request=new AbortController();
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(6000)]);
+    void visibleGroupIds(owner,signal).then(ids=>{
+      if(!signal.aborted)groupIds=ids;
+    }).catch(()=>{ /* The public record remains usable without a staff shortcut. */ });
+    return ()=>request.abort();
   });
 
   function review(slug: string) {
@@ -71,7 +90,23 @@
           <h3>Αγώνες που παραμένουν προγραμματισμένοι</h3>
           {#if visible.fixtures}
             <p>Μετά την προγραμματισμένη έναρξη · {visible.fixtures.count}</p>
-            {#each visible.fixtures.examples as match}<p class="attention">{match}</p>{/each}
+            {#each visible.fixtures.records.slice(0,shown) as match}
+              <div class="fixture-issue">
+                <p>{match.label}</p>
+                {#if match.href}
+                  <a href={match.href} aria-label={'Δημοσιευμένος αγώνας ' + match.label}>Δημοσιευμένος αγώνας ↗</a>
+                {/if}
+                {#if groups && match.groupId && groupIds?.has(match.groupId)}
+                  <a href={'/admin/groups?'+new URLSearchParams({organization_id:organization,group_id:match.groupId})+'#admin-group-workspace'}
+                    aria-label={'Άνοιγμα ομάδας για ' + match.label}>Άνοιγμα ομάδας ↗</a>
+                {/if}
+              </div>
+            {/each}
+            {#if shown<visible.fixtures.count}
+              <button type="button" class="admin-secondary" onclick={()=>shown+=5}>
+                Περισσότεροι αγώνες · {visible.fixtures.count-shown}
+              </button>
+            {/if}
             {#if visible.fixtures.uncertain}<p>Χωρίς επιβεβαιωμένη ώρα · {visible.fixtures.uncertain}</p>{/if}
             {#if groups && visible.fixtures.count}
               <a href={'/admin/groups?organization_id=' + organization}>Ομάδες και αγώνες</a>
@@ -131,6 +166,8 @@
   summary span,.health-meta {font-size:.875rem;color:var(--admin-muted);font-weight:400}
   summary span {display:inline-block;margin-inline-start:8px}
   .health-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:16px}
+  .fixture-issue {padding:6px 0;border-bottom:1px solid var(--admin-line)}
+  .fixture-issue a {margin-inline-end:12px;font-size:.875rem}
   .health-grid section {min-width:0;border-top:1px solid var(--admin-line);padding-top:12px}
   h3 {font:700 .95rem/1.35 'Fira Sans',sans-serif;margin:0 0 8px}
   p,ul {margin:6px 0;font-size:.875rem;line-height:1.55}

@@ -79,7 +79,7 @@
   let problem = $state('');
   let listProblem = $state('');
   let canvasMode = $state<'edit'|'preview'>('edit');
-  let viewportMode = $state<'desktop'|'mobile'>('desktop');
+  let viewportMode = $state<'desktop'|'tablet'|'mobile'>('desktop');
   let libraryOpen = $state(false);
   let pageQuery = $state('');
   let publicationFilter=$state<'all'|'draft'|'published'>('all');
@@ -951,12 +951,13 @@
                     </div>
                     <div class="cms-view-switch" role="group" aria-label="Πλάτος καμβά">
                       <button type="button" aria-pressed={viewportMode==='desktop'} onclick={()=>viewportMode='desktop'}>Υπολογιστής</button>
+                      <button type="button" aria-pressed={viewportMode==='tablet'} onclick={()=>viewportMode='tablet'}>Τάμπλετ</button>
                       <button type="button" aria-pressed={viewportMode==='mobile'} onclick={()=>viewportMode='mobile'}>Κινητό</button>
                     </div>
                     <a class="cms-inspector-link" href="#cms-editor-form">Ιδιότητες</a>
                   </div>
                   <div class="cms-stage-scroll" class:cms-stage-preview={canvasMode==='preview'}>
-                    <div class="cms-artboard" class:cms-phone={viewportMode==='mobile'} style={globalDesignCssVars(publishedDesign)}>
+                    <div class="cms-artboard" data-viewport={viewportMode} class:cms-phone={viewportMode==='mobile'} style={globalDesignCssVars(publishedDesign)}>
                       <header class="cms-preview-heading">
                         <span class="cms-preview-status">{canvasMode==='preview'?'Ιδιωτική προεπισκόπηση':!canWrite?'Μόνο ανάγνωση':isLockedRegion?'Επεξεργασία κειμένου':'Σύρετε ή επιλέξτε ενότητες στον καμβά'}</span>
                         <h2>{draft.title || 'Τίτλος σελίδας'}</h2>
@@ -1356,6 +1357,13 @@
   box-shadow:0 8px 22px #0006;overflow-wrap:anywhere;
 }
 .cms-artboard.cms-phone { min-width:0;width:min(390px,100%);max-width:100%; }
+/* Let the iframe evaluate real viewport breakpoints even inside a narrow
+   editor pane. The existing stage handles horizontal scrolling. */
+.cms-stage-preview .cms-artboard {
+  box-sizing:content-box;min-width:0;max-width:none;width:1280px;
+}
+.cms-stage-preview .cms-artboard[data-viewport='tablet'] { width:768px; }
+.cms-stage-preview .cms-artboard[data-viewport='mobile'] { width:390px; }
 .cms-preview-heading { padding:8px clamp(12px,2.5vw,25px) 14px;margin:0; }
 .cms-preview-heading h2 {
   margin:7px 0;font:var(--lf-h1-weight,850) var(--lf-h1-desktop,clamp(1.7rem,3.3vw,2.8rem))/var(--lf-h1-line,1.08) var(--lf-h1-family,'Fira Sans',sans-serif);

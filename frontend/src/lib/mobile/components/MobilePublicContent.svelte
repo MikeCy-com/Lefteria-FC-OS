@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import { currentEnquiry, shopEnquiryHref } from '../shop-enquiry';
   import type {PublicMatchReturn} from '../public-card-return';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
@@ -19,7 +20,7 @@
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
+  let {tab,view,guest=false,fan=false,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;fan?:boolean;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const clock=new Intl.DateTimeFormat('el-GR',{timeZone:CLUB_TIME_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function eventTime(value:string|null){
@@ -87,6 +88,7 @@
   function shopHref(organization:ShopOrganization|null,section:ShopTab){
     return publicAppHref('shop',{...scopeParams(organization),...(section==='merchandise'?{catalog:'merchandise'}:{})});
   }
+  const enquiry=$derived(view.kind==='contact'?view.enquiry:undefined);
   const shopOwner=$derived(view.kind==='shop'?view.organization:view.kind==='unavailable'?view.shopRetry?.organization:null);
   const shopScopeLabel=$derived(shopOwner==='lefteria_fc_academy'?'Ακαδημία':shopOwner==='lefteria_fc'?'Πρώτη ομάδα':null);
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
@@ -98,6 +100,7 @@
     if(view.kind==='football'&&tab==='matches')return showingMatch?'Στοιχεία αγώνα':'Αποτελέσματα αγώνων';
     if(view.kind==='events')return 'Ημερολόγιο εκδηλώσεων';
     if(view.kind==='potm')return 'Αποτελέσματα μήνα';
+    if(enquiry)return enquiry.tab==='merchandise'?'Ερώτηση για προϊόν':'Ερώτηση για εισιτήριο';
     if(view.kind==='contact')return view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο';
     return TAB_NAMES[tab];
   });
@@ -192,7 +195,12 @@
   {/if}
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel unavailable" role="status">
-      <p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {#if view.kind==='unavailable' && view.shopReturn}
+        <p>Το είδος δεν είναι διαθέσιμο ή δεν μπόρεσε να επιβεβαιωθεί. Δεν στάλθηκε μήνυμα.</p>
+        <a class="back" href={view.shopReturn} data-sveltekit-replacestate><MobileIcon name="back" size={18}/> Επιστροφή στον κατάλογο</a>
+      {:else}
+        <p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {/if}
       {#if view.kind==='unavailable'&&view.newsReturn}
         {@const list=view.newsReturn}
         <a class="back" data-testid="news-return" href={newsPage(list.scope,list.page)}>
@@ -203,7 +211,7 @@
         <p>Μη έγκυρη επιλογή καταλόγου.</p>
       {:else if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry}
         <a href={shopHref(view.shopRetry.organization,view.shopRetry.tab)} data-sveltekit-reload>Δοκίμασε ξανά</a>
-      {:else}
+      {:else if view.kind!=='unavailable' || !view.shopReturn || view.shopReturn!==view.retryHref}
         <a class="action" href={view.kind==='unavailable'?view.retryHref:publicAppHref(tab)} data-sveltekit-reload>
         <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
         </a>
@@ -436,6 +444,12 @@
               <strong>{formatShopPrice(ticket.price)}</strong>
               <span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span>
             </div>
+            {#if guest || fan}
+              {@const href=shopEnquiryHref(ticket,'ticket_id',view.organization)}
+              {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το εισιτήριο ' + ticket.name}>
+                Ρώτησε για το εισιτήριο <MobileIcon name="arrow" size={17}/>
+              </a>{/if}
+            {/if}
           </article>
         {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα εισιτήρια.')}{/each}
       {:else}
@@ -452,6 +466,12 @@
               <strong>{formatShopPrice(product.price)}</strong>
               <span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span>
             </div>
+            {#if guest || fan}
+              {@const href=shopEnquiryHref(product,'product_id',view.organization)}
+              {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το προϊόν ' + product.name}>
+                Ρώτησε για το προϊόν <MobileIcon name="arrow" size={17}/>
+              </a>{/if}
+            {/if}
           </article>
         {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα προϊόντα.')}{/each}
       {/if}
@@ -511,8 +531,13 @@
         <a href={publicAppHref('about',{organization_id:'lefteria_fc_academy'})} aria-current={view.organization==='lefteria_fc_academy'?'page':undefined}>Ακαδημία</a>
       </nav>
     {/if}
+    {#if enquiry}
+      <a class="back" href={enquiry.backHref} data-sveltekit-replacestate data-testid="shop-enquiry-back"><MobileIcon name="back" size={18}/>
+        {enquiry.tab==='merchandise'?'Επιστροφή στα προϊόντα':'Επιστροφή στα εισιτήρια'}
+      </a>
+    {/if}
     <div class="club" class:contact={view.kind==='contact'}>
-      {#if view.club}
+      {#if view.club && !enquiry}
         {@const info=view.club}
         {@const email=safeContactEmail(info.email)}
         {@const phone=phoneNumber(info.phone)}
@@ -538,17 +563,20 @@
             {#if phone}<a href={'tel:'+phone}><MobileIcon name="phone" size={16}/> {info.phone}</a>{:else if info.phone}<span>{info.phone}</span>{/if}
           </address>
         </article>
-      {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
+      {:else if !enquiry}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
       {#if view.kind==='about'}
         <a class="action" href={publicAppHref('contact',scopeParams(view.organization))}>
           {view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο'}
           <MobileIcon name="arrow" size={18}/>
         </a>
       {:else}
-        {#key view.organization}
+        {@const item=enquiry}
+        {#key item?.href ?? view.organization}
           <section class="panel contact-enquiry">
             <h2>Στείλτε μήνυμα</h2>
-            <PublicContactForm organization={view.organization} email={view.club?.email}>
+            <PublicContactForm organization={view.organization} email={view.club?.email}
+              reference={item?.reference} initialSubject={item?.initialSubject}
+              confirmReference={item ? () => currentEnquiry(item) : undefined}>
               {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog?.showModal();}}>πολιτική απορρήτου</a>{/snippet}
             </PublicContactForm>
           </section>
@@ -680,6 +708,11 @@
   .shirt { color:var(--lf-accent-bright); font:800 22px/1.1 var(--lf-heading); }
   .shop-note,.training { color:var(--lf-muted); font-size:14px; }
   .catalog,.events { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); }
+  .catalog-enquiry { display:flex; align-items:center; justify-content:space-between; gap:10px;
+    min-height:44px; margin-top:auto; padding-top:8px; border-top:1px solid var(--lf-line);
+    color:var(--lf-accent-bright); font-weight:700; font-size:14px; }
+  .contact-enquiry :global(.contact-reference) { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-text); }
+  .contact-enquiry :global(.contact-reference p) { color:var(--lf-muted); }
   .catalog-item { display:flex; flex-direction:column; }
   .catalog-item :global(img) { aspect-ratio:4/3; object-fit:contain; background:var(--lf-bg); }
   .catalog-details,.training { padding-top:12px; border-top:1px solid var(--lf-line); }

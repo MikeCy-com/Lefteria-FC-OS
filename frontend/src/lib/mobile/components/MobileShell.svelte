@@ -58,6 +58,7 @@
   const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
   const selectedPrimaryTab = $derived.by(() => {
+    if (role==='fan' && activeTab==='contact' && primaryDetail) return 'shop';
     if (!guest) return contextualBottomTabFor(activeTab, role);
     if (contextualBottomTabFor(activeTab, 'fan') === 'matches') return 'matches';
     return GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab) ? 'more' : null;

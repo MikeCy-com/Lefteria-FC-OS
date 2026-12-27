@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paintRouteSnapshot, readRouteSnapshot, type RouteSnapshot } from './website-route-snapshot';
   import WebsitePageBlocks from '../public/WebsitePageBlocks.svelte';
   import { nativeEditorialPublicPath, NATIVE_SECTION_CATALOG, resolveNativeSectionLayout,
     type NativeEditorialRegion, type WebsitePageContent } from '../public/website-pages';
@@ -13,111 +14,133 @@
   let blocks = $state<HTMLDivElement>();
   let published = $state(false);
   let reload = $state(0);
-  let previewState = $state<'loading'|'ready'|'failed'>('loading');
+  let previewState = $state<'loading'|'ready'|'failed'|'offline'>('loading');
   let missing = $state<string[]>([]);
+  let section = $state('');
+  let rendered = $state<string[]>([]);
+  const selectable=$derived((NATIVE_SECTION_CATALOG[region]??[]).filter(row=>rendered.includes(row.id)));
 
-  // The protected edge forbids embedding all HTTP responses. Build an inert
-  // document locally from the approved public route. Never send the draft.
-  async function project() {
-    const target = frame;
-    const route = path;
-    if (!target || !route) return;
-    try {
-      const response = await fetch(route, {
-        mode:'same-origin', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
-        headers:{Accept:'text/html'}, signal:AbortSignal.timeout(10000)
-      });
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('text/html')) throw new Error();
-      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-      if (target !== frame || route !== path) return;
-      const doc = target.contentDocument;
-      const source = page.querySelector('.public-site');
-      if (source?.getAttribute('data-organization') !== owner) throw new Error();
-      const home = region === 'canonical-home-sections';
-      if (!doc || !source || !order || !blocks?.firstElementChild) throw new Error();
-      doc.body.inert = true;
-      doc.documentElement.lang = 'el';
-      // Carry public styles into the blank, scriptless canvas. Do not copy
-      // external links, forms, inline event handlers or embedded documents.
-      for (const style of page.head.querySelectorAll('style,link[rel="stylesheet"]')) {
-        if (style.localName === 'style') {
-          const css = doc.createElement('style');
-          css.textContent = style.textContent;
-          doc.head.append(css);
-        } else {
-          const href = new URL(style.getAttribute('href') ?? '', response.url);
-          if (href.origin !== location.origin || !href.pathname.endsWith('.css')) continue;
-          const link = doc.createElement('link');
-          link.rel = 'stylesheet';
-          link.href = href.href;
-          doc.head.append(link);
-        }
-      }
-      // Keep form geometry and labels visible without importing submit targets,
-      // field values or editable inputs into the comparison document.
-      for (const form of source.querySelectorAll('form')) {
-        const box = page.createElement('div');
-        box.className = form.className;
-        box.append(...form.childNodes);
-        form.replaceWith(box);
-      }
-      const allowed = new Set(('div span p section article aside nav main header footer h1 h2 h3 h4 h5 h6 ' +
-        'a button label img picture figure figcaption ul ol li dl dt dd b strong em i small time br hr ' +
-        'details summary fieldset legend input select option textarea ' +
-        'table caption thead tbody tfoot tr th td svg g path rect circle line polyline polygon title').split(' '));
-      for (const node of [source,...source.querySelectorAll('*')]) {
-        if (!allowed.has(node.localName)) { node.remove(); continue; }
-        if (node.localName==='input' && node.getAttribute('type')==='hidden') { node.remove(); continue; }
-        if (node.localName==='textarea') node.textContent='';
-        for (const attr of Array.from(node.attributes)) {
-          if (node.localName==='input' && attr.name==='type' && /^(?:checkbox|radio|text|number|email|tel|date|search)$/.test(attr.value)) continue;
-          if (node.localName==='img' && attr.name==='src' && /^(?:\/(?!\/)|https:\/\/)/i.test(attr.value)) continue;
-          if (!/^(?:id|class|style|lang|alt|width|height|role|hidden|viewBox|d|fill|stroke|colspan|rowspan|aria-[\w-]+|data-[\w-]+)$/.test(attr.name))
-            node.removeAttribute(attr.name);
-        }
-      }
-      doc.body.replaceChildren(doc.importNode(source, true));
-      const root = doc.querySelector(home ? '.club-home-inner' : region.startsWith('canonical-team-')
-        ? '#public-main' : '[data-native-flow="'+region+'"]');
-      if (!root) throw new Error();
-      missing = [];
-      if (!published) {
-        const nodes = new Map(Array.from(root.querySelectorAll<HTMLElement>('[data-native-section]'),
-          node => [node.dataset.nativeSection, node]));
-        const columns = nodes.get('match-center')?.querySelector('.centre-columns');
-        const ordered = order.filter(row => row.enabled).map(row => row.id);
-        const adjacent = ordered.includes('match-center') && ordered.indexOf('standings') === ordered.indexOf('match-center') + 1;
-        columns?.classList.toggle('with-standings', adjacent && nodes.has('standings'));
-        for (const node of nodes.values()) node.remove();
-        if (draft.blocks.length) {
-          const section = nodes.get('editorial') ?? doc.createElement('section');
-          section.dataset.nativeSection = 'editorial';
-          if (region.startsWith('canonical-team-')) section.classList.add('public-section', 'team-cms-region');
-          if (region==='canonical-news-sections') section.classList.add('public-section', 'news-cms-region');
-          section.replaceChildren(doc.importNode(blocks.firstElementChild, true));
-          nodes.set('editorial', section);
-        } else nodes.delete('editorial');
-        for (const id of ordered) {
-          if (id === 'hero') continue;
-          const node = nodes.get(id);
-          if (!node) {
-            if (id !== 'editorial') missing.push(NATIVE_SECTION_CATALOG[region]?.find(row => row.id === id)?.label ?? id);
-            continue;
-          }
-          if (id === 'standings') node.querySelector('.home-standings')?.classList.toggle('compact', adjacent);
-          (id === 'standings' && adjacent && columns ? columns : root).append(node);
-        }
-      }
-      previewState = 'ready';
-    } catch { if (target === frame) previewState = 'failed'; }
-  }
+  let snapshot = $state.raw<RouteSnapshot|null>(null);
+
+  // The public route is the only input to both views. Switching views or
+  // editing layout never re-requests the route or submits draft content.
   $effect(() => {
-    if (frame) void project();
+    const target=frame;
+    const requestedOwner=owner;
+    const requestedRegion=region;
+    section='';
+    void reload;
+    if (!target || !path) return;
+    let active:AbortController|undefined;
+    let timer:number|undefined;
+    let suspended=false;
+    let stopped=false;
+    function clear() {
+      active?.abort();
+      active=undefined;
+      window.clearTimeout(timer);
+      snapshot=null;
+      missing=[];
+      rendered=[];
+      target?.contentDocument?.body?.replaceChildren();
+      target?.contentDocument?.head?.replaceChildren();
+    }
+    function hide() {
+      suspended=true;
+      clear();
+      previewState=navigator.onLine?'loading':'offline';
+    }
+    function read() {
+      if (stopped) return;
+      if (document.hidden || !navigator.onLine) { hide(); return; }
+      clear();
+      suspended=false;
+      previewState='loading';
+      const controller=new AbortController();
+      active=controller;
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]);
+      void readRouteSnapshot(requestedOwner,requestedRegion,signal).then(value=>{
+        if (stopped || active!==controller || document.hidden) return;
+        const doc=target?.contentDocument;
+        if (!doc?.body || !doc.head) throw new Error('Canvas unavailable');
+        doc.documentElement.lang='el';
+        doc.body.inert=true;
+        const policy=doc.createElement('meta');
+        policy.httpEquiv='Content-Security-Policy';
+        policy.content="default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https:; form-action 'none'; base-uri 'none'";
+        doc.head.replaceChildren(policy,...value.styles.map(style=>doc.importNode(style,true)));
+        snapshot=value;
+        timer=window.setTimeout(read,60_000);
+      }).catch(()=>{
+        if (stopped || active!==controller) return;
+        clear();
+        previewState='failed';
+      });
+    }
+    function resume() {
+      if (suspended && !document.hidden && navigator.onLine) read();
+    }
+    function visibility() { if (document.hidden) hide(); else resume(); }
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',hide);
+    window.addEventListener('pageshow',resume);
+    window.addEventListener('offline',hide);
+    window.addEventListener('online',resume);
+    read();
+    return ()=>{
+      stopped=true;
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',hide);
+      window.removeEventListener('pageshow',resume);
+      window.removeEventListener('offline',hide);
+      window.removeEventListener('online',resume);
+      clear();
+    };
   });
-  function show(original: boolean) {
-    previewState = 'loading';
-    published = original;
-    reload++;
+
+  $effect(()=>{
+    const doc=frame?.contentDocument;
+    if (!doc || !snapshot || snapshot.owner!==owner || snapshot.region!==region || !order) return;
+    const editorial=!published && draft.blocks.length ? blocks?.firstElementChild : null;
+    // Read the nested values so a text-only edit also updates the preview.
+    if (!published) JSON.stringify([draft.blocks,draft.layout]);
+    try {
+      if (editorial===undefined) throw new Error('Draft unavailable');
+      missing=paintRouteSnapshot(doc,snapshot,published,order,editorial);
+      rendered=Array.from(doc.querySelectorAll<HTMLElement>('[data-native-section]'),node=>node.dataset.nativeSection??'');
+      previewState='ready';
+    } catch {
+      doc.body.replaceChildren();
+      doc.head.replaceChildren();
+      snapshot=null;
+      previewState='failed';
+    }
+  });
+  // Follow a chosen module across the two layouts. Never scroll the admin
+  // page or leave a stale positional marker on a section that disappeared.
+  $effect(()=>{
+    const doc=frame?.contentDocument;
+    const selected=section;
+    if(!doc || previewState!=='ready' || !selected || !rendered.includes(selected))return;
+    const target=Array.from(doc.querySelectorAll<HTMLElement>('[data-native-section]'))
+      .find(node=>node.dataset.nativeSection===selected);
+    if(!target)return;
+    const align=()=>{
+      const visible=[target,...target.querySelectorAll<HTMLElement>('*')].find(node=>node.getClientRects().length);
+      const scroll=doc.scrollingElement;
+      if(visible && scroll)scroll.scrollTop+=visible.getBoundingClientRect().top-64;
+    };
+    const animation=window.requestAnimationFrame(align);
+    const styles=Array.from(doc.head.querySelectorAll('link[rel=stylesheet]'));
+    for(const style of styles)style.addEventListener('load',align);
+    return ()=>{
+      window.cancelAnimationFrame(animation);
+      for(const style of styles)style.removeEventListener('load',align);
+    };
+  });
+
+  function show(original:boolean) {
+    published=original;
   }
 </script>
 
@@ -125,18 +148,30 @@
   <div class="preview-tools">
     <button type="button" aria-pressed={!published} onclick={() => show(false)}>Πρόχειρο</button>
     <button type="button" aria-pressed={published} onclick={() => show(true)}>Δημοσιευμένη σελίδα</button>
-    <button type="button" onclick={() => show(published)}>Ανανέωση</button>
+    {#if previewState==='ready' && selectable.length}
+      <label>Εστίαση σε ενότητα
+        <select bind:value={section}>
+          <option value="">Ελεύθερη κύλιση</option>
+          {#each selectable as row (row.id)}<option value={row.id}>{row.label}</option>{/each}
+          {#if section && !rendered.includes(section)}
+            <option value={section} disabled>Δεν εμφανίζεται σε αυτή την προβολή</option>
+          {/if}
+        </select>
+      </label>
+    {/if}
+    <button type="button" disabled={previewState==='loading' || previewState==='offline'} onclick={() => reload++}>Ανανέωση δεδομένων</button>
   </div>
   <div hidden inert bind:this={blocks}><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
   <p role="status">{previewState === 'failed' ? 'Δεν φορτώθηκε η προεπισκόπηση. Δοκίμασε ξανά.' :
-    previewState === 'loading' ? 'Φόρτωση σελίδας…' : 'Στιγμιότυπο με δημόσια δεδομένα. Οι ενέργειες είναι απενεργοποιημένες.'}</p>
+    previewState === 'offline' ? 'Η προεπισκόπηση θα ανανεωθεί μόλις συνδεθείς.' :
+    previewState === 'loading' ? 'Φόρτωση σελίδας…' : 'Οι δύο προβολές χρησιμοποιούν τα ίδια δημόσια δεδομένα. Οι ενέργειες είναι απενεργοποιημένες.'}</p>
   {#if previewState === 'failed'}
     <div inert><WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout} editorial /></div>
   {/if}
   {#if previewState === 'ready' && missing.length}
-    <p>Δεν υπάρχουν διαθέσιμα δημοσιευμένα στοιχεία για {missing.join(', ')}.</p>
+    <p>Δεν εμφανίζονται στην τρέχουσα προβολή οι ενότητες {missing.join(', ')}.</p>
   {/if}
-  {#key JSON.stringify([path, reload, published ? null : draft])}
+  {#key path}
     <iframe title="Ιδιωτική προεπισκόπηση σελίδας" data-testid="native-route-preview"
       bind:this={frame} sandbox="allow-same-origin" referrerpolicy="no-referrer"
       src="about:blank" class:ready={previewState==='ready'}></iframe>
@@ -146,6 +181,9 @@
   iframe {width:100%;height:72vh;border:0;visibility:hidden;background:var(--lf-color-bg)}
   iframe.ready {visibility:visible}
   .preview-tools {display:flex;flex-wrap:wrap;gap:8px}
+  .preview-tools label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.875rem;min-width:0}
+  .preview-tools select {max-width:100%;min-height:44px;background:var(--lf-color-surface);color:inherit;border:1px solid var(--lf-color-border);padding:6px}
+  .preview-tools :is(select,button):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:2px}
   .preview-tools button {min-height:44px;padding:8px 12px;color:inherit;background:transparent;border:1px solid currentColor}
   .preview-tools button[aria-pressed=true] {border-color:var(--lf-color-accent);font-weight:700}
   p {font-size:14px;line-height:1.5}
