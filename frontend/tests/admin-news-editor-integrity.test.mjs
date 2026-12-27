@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
 
 const read = path => readFileSync(new URL('../../' + path, import.meta.url),'utf8');
 const api = read('backend/src/LefteriaFc.Api/PublicContent/AdminNewsEndpoints.cs');
@@ -66,4 +67,24 @@ test('CMS editor confirms updated JSON and never claims success on invalid/concu
   assert.match(page,/scopedAdminOrganization/);
   assert.doesNotMatch(editor,/\{@html\}|innerHTML|localStorage/);
   assert.match(guards,/256 \* 1024/);
+});
+
+test('published article image staging uses the shared picker and keeps the existing explicit save boundary',()=>{
+  const endpoint=read('backend/src/LefteriaFc.Api/PublicContent/AdminWebsiteMediaEndpoints.cs');
+  const media=read('backend/src/LefteriaFc.Api/PublicContent/PublicMediaEndpoints.cs');
+  const sql=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227090000_PublishedNewsMediaAccess.cs');
+  assert.match(endpoint,/MapPost\("\/api\/admin\/website\/news\/\{id\}\/media", UploadNewsArticle\)/);
+  assert.match(endpoint,/media\.stage_news_article_asset/);
+  assert.match(media,/media\.read_published_news_asset/);
+  assert.match(media,/media\.read_admin_news_article_asset/);
+  assert.match(sql,/a\.owner_id=media\.news_article_owner_key\(NEW\.id\)/);
+  assert.match(sql,/e\.data_json->>'image_url'='\/api\/media\/'/);
+  assert.match(editor,/<ImageFilePicker kind="article"/);
+  assert.match(editor,/data\.append\('alt',attempt\.alt\)/);
+  assert.match(editor,/data\.append\('file',attempt\.file\)/);
+  assert.match(editor,/'Idempotency-Key':attempt\.key/);
+  assert.match(editor,/controller\.signal\.aborted\|\|!currentMediaAttempt\(attempt\)/);
+  assert.match(editor,/draft\.image_url=uploaded\.url/);
+  assert.match(editor,/Η τρέχουσα δημόσια εικόνα παραμένει αμετάβλητη μέχρι την αποθήκευση/);
+  assert.doesNotThrow(()=>compile(editor,{filename:'AdminNewsEditor.svelte',generate:'server'}));
 });
