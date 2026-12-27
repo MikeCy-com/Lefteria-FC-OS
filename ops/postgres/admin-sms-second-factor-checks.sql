@@ -125,8 +125,12 @@ BEGIN
   IF identity.complete_admin_sms_challenge(challenge2,repeat('0',64),client,'disable',NULL,NULL,sms_token)
     OR NOT identity.admin_sms_required(fixture_admin)
   THEN RAISE EXCEPTION 'Invalid SMS disabled the requirement'; END IF;
+  -- A STABLE read in the same SQL expression as a VOLATILE write can
+  -- observe the statement's old snapshot. Assert the write, then the
+  -- resulting preference and revocation in separate statements.
   IF NOT identity.complete_admin_sms_challenge(challenge2,code,client,'disable',NULL,NULL,sms_token)
-    OR identity.admin_sms_required(fixture_admin)
+  THEN RAISE EXCEPTION 'Verified disable challenge was refused'; END IF;
+  IF identity.admin_sms_required(fixture_admin)
     OR EXISTS(SELECT 1 FROM identity.admin_sessions s WHERE s.id=sms_session AND s.revoked_at IS NULL)
   THEN RAISE EXCEPTION 'Verified disable did not restore OFF and revoke sessions'; END IF;
 
