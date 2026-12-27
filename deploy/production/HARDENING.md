@@ -10,9 +10,13 @@ filesystem, `no-new-privileges`, all default Linux capabilities dropped, an
 init process, and rotated JSON logs (10 MiB × three files per service).
 Temporary writable locations use size-bounded `tmpfs` mounts.
 
-Caddy retains only `NET_BIND_SERVICE` to start its official binary while binding
-HTTP/HTTPS, and continues to persist its ACME state through the existing
-`caddy_data`/`caddy_config` volumes. The official PostgreSQL entrypoint retains
+Caddy retains only `NET_BIND_SERVICE` while binding HTTP/HTTPS and persists
+its ACME state through the existing `caddy_data`/`caddy_config` volumes.
+Its production image rebuilds the signed Caddy v2.11.9 source tag at the pinned
+commit with Go 1.27.5 and patched dependency versions; the final Alpine 3.25
+runtime contains no Go toolchain, git or curl. The runtime keeps the expected
+Caddy command, non-root UID 1000, MIME/CA/time-zone data and writable XDG
+directories. The official PostgreSQL entrypoint retains
 only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` and `SETUID`, with its
 existing durable database volume and dedicated writable temporary directories.
 The API and web run under their existing non-root Dockerfile users. The one-shot

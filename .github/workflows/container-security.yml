@@ -100,9 +100,15 @@ jobs:
               fi
               docker tag "$image" "$target"
               if [[ "$SCAN_SERVICE" == proxy ]]; then
-                docker run --rm --network none --read-only --cap-drop ALL \
-                  --security-opt no-new-privileges --entrypoint /bin/sh "$target" -ec \
-                  'caddy version; ! command -v curl'
+                docker run --rm --network none --read-only --tmpfs /tmp:size=16m \
+                  --cap-drop ALL --security-opt no-new-privileges \
+                  --entrypoint /bin/sh "$target" -ec \
+                  'caddy version; test "$(id -u)" = 1000; \
+                   test -r /etc/ssl/certs/ca-certificates.crt; test -r /etc/mime.types; \
+                   test "$(stat -c %u /data)" = 1000; test "$(stat -c %u /config)" = 1000; \
+                   test -s /usr/share/caddy/buildinfo.txt; \
+                   ! grep -q "github.com/go-jose/go-jose/v3" /usr/share/caddy/buildinfo.txt; \
+                   ! command -v curl'
               else
                 bash deploy/production/check-postgres-runtime-restore-ci.sh "$target"
               fi

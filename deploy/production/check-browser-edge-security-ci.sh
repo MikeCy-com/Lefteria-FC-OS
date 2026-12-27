@@ -45,7 +45,7 @@ trap 'diagnose "$?" "$LINENO"' ERR
 # This test deliberately binds only ephemeral loopback ports. Do not use
 # host networking, persistent volumes, production certificates or secrets.
 docker network create "$network" >/dev/null
-docker buildx build --load --pull --no-cache --tag "$image" "$root/deploy/production/images/proxy" >/dev/null
+docker buildx build --load --allow=network.host --network host --pull --no-cache --tag "$image" "$root/deploy/production/images/proxy" >/dev/null
 cat > "$work/upstream" <<'CADDY'
 {
   auto_https off
