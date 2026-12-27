@@ -124,8 +124,9 @@
       acceptedTypes={['image/jpeg','image/png','image/gif','image/webp']} maxBytes={5*1024*1024}
       disabled={busy||loading} uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px."
       onConfirm={file=>void upload(file)}/>
-    {#if selectedFile&&problem&&!busy}
+    {#if selectedFile&&!busy}
       <button type="button" class="admin-secondary" disabled={loading} onclick={()=>void upload(selectedFile!)}>Επανάληψη μεταφόρτωσης</button>
+      <button type="button" class="admin-secondary" disabled={loading} onclick={()=>{selectedFile=null;problem='';}}>Ακύρωση επιλογής</button>
     {/if}
     {#if hasPhoto}
       <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void remove()}>Αφαίρεση φωτογραφίας</button>
