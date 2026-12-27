@@ -805,6 +805,39 @@ jobs:
               exit 1
             fi
           done
+      - name: Verify Academy-only feature boundary through Compose HTTP
+        shell: bash
+        env:
+          LEFTERIA_ACADEMY_MVP_ONLY: "true"
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file .env.example -f compose.yaml -f .github/compose-smoke.yaml)
+          # Recreate the API from the normal Compose environment (no test
+          # override of the setting). Keep the existing disposable DB/edge.
+          "${compose[@]}" up --no-build --wait --wait-timeout 120
+          mapping="$("${compose[@]}" port proxy 80)"
+          if [[ ! "$mapping" =~ ^127\.0\.0\.1:([1-9][0-9]{0,4})$ ]] || (( BASH_REMATCH[1] > 65535 )); then
+            echo 'Expected exactly one valid disposable loopback HTTP port' >&2
+            exit 1
+          fi
+          connection=(--noproxy '*' --connect-to "localhost:80:127.0.0.1:${BASH_REMATCH[1]}" --max-time 15)
+          # A healthy API and exact JSON error distinguish the pilot guard
+          # from unrelated 503 responses (e.g. unavailable provider/edge).
+          curl "${connection[@]}" --fail --silent --show-error http://localhost/api/health/ready --output /dev/null
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          for path in \
+            /api/admin/pos/locations \
+            /api/admin/finance/payabl/payment-requests \
+            /api/mobile/hub/fan-subscription/plans; do
+            status="$(curl "${connection[@]}" --silent --show-error --output "$response" --write-out '%{http_code}' "http://localhost$path")"
+            if [[ "$status" != 503 ]]; then
+              echo "Academy-only boundary expected HTTP 503 for $path; received $status" >&2
+              exit 1
+            fi
+            python3 -c 'import json,sys; body=json.load(sys.stdin); sys.exit(0 if isinstance(body,dict) and body.get("code") == "mvp_feature_disabled" else "Expected Academy MVP feature-disabled response")' < "$response"
+          done
+          curl "${connection[@]}" --fail --silent --show-error http://localhost/api/health/ready --output /dev/null
       - if: failure()
         name: Diagnose disposable Compose failure
         run: |
