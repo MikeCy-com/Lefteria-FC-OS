@@ -46446,6 +46446,9 @@
       "name": "Website administration"
     },
     {
+      "name": "Club settings"
+    },
+    {
       "name": "Academy registration"
     },
     {
@@ -46540,9 +46543,6 @@
     },
     {
       "name": "Poll administration"
-    },
-    {
-      "name": "Club settings"
     },
     {
       "name": "POS locations"
