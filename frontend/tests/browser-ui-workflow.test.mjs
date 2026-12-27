@@ -64,7 +64,7 @@ test('the existing required context uniquely aggregates all five parallel worker
   assert.match(routes, /^    timeout-minutes: 90$/m);
   assert.match(drills, /^    timeout-minutes: 15$/m);
   assert.match(navigation, /^    timeout-minutes: 15$/m);
-  assert.match(community, /^    timeout-minutes: 12$/m);
+  assert.match(community, /^    timeout-minutes: 25$/m);
   assert.match(school3d, /^    timeout-minutes: 45$/m);
   assert.match(aggregate, /^    timeout-minutes: 2$/m);
   assert.doesNotMatch(workflow, /continue-on-error:/);
