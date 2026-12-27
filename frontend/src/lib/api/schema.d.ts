@@ -9939,20 +9939,55 @@ export interface operations {
                 /** @description One current authorized owner; no implicit or global organization. */
                 organization_id: "lefteria_fc" | "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
             path: {
-                slot: string;
+                slot: "logo" | "stadium";
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Private staged image. Save the club profile to publish this slot. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
             };
         };
     };
