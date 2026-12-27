@@ -2,7 +2,7 @@
 # Disposable runner only. Never connect to a real application, database,
 # provider or deployed origin. Actual production and generated preview
 # Caddyfiles proxy to synthetic in-network HTTP fixtures.
-set -euo pipefail
+set -Eeuo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
@@ -20,6 +20,27 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+phase='setup'
+# Only synthetic Caddy containers are named here. Never dump a real
+# application's configuration, credentials or response body.
+diagnose() {
+  local status="$1" line="$2"
+  trap - ERR
+  echo "Disposable browser edge check failed: phase=$phase line=$line status=$status" >&2
+  for fixture in "$plain" "$secure" "$preview" "$upstream"; do
+    if docker inspect "$fixture" >/dev/null 2>&1; then
+      docker inspect --format '{{.Name}} {{.State.Status}} {{.State.ExitCode}}' "$fixture" >&2 || true
+      docker logs --tail 40 "$fixture" >&2 || true
+    fi
+  done
+  if [[ -s "$work/clean" ]]; then
+    # Print only security-policy/status fields from the synthetic response.
+    grep -Ei '^(HTTP/|strict-transport-security:|content-security-policy(-report-only)?:|cache-control:|x-content-type-options:|referrer-policy:|x-frame-options:|x-robots-tag:|server:)' \
+      "$work/clean" >&2 || true
+  fi
+  exit "$status"
+}
+trap 'diagnose "$?" "$LINENO"' ERR
 
 # This test deliberately binds only ephemeral loopback ports. Do not use
 # host networking, persistent volumes, production certificates or secrets.
@@ -50,12 +71,18 @@ docker run -d --name "$upstream" --network "$network" --network-alias web --netw
   "$image" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 
 start_production() {
-  local name="$1" site="$2" port="$3"
+  local name="$1" site="$2" port="$3" config="$root/deploy/Caddyfile"
+  local -a certificate_mount=()
+  if [[ "$port" == 443 ]]; then
+    config="$work/production-tls-Caddyfile"
+    certificate_mount=(--mount "type=bind,source=$work/production-certificates,target=/fixture-certificates,readonly")
+  fi
   docker run -d --name "$name" --network "$network" \
     --publish "127.0.0.1::$port/tcp" --env "SITE_ADDRESS=$site" \
     --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges \
     --tmpfs /tmp --tmpfs /data --tmpfs /config \
-    --mount "type=bind,source=$root/deploy/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
+    --mount "type=bind,source=$config,target=/etc/caddy/Caddyfile,readonly" \
+    "${certificate_mount[@]}" \
     "$image" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 }
 port_for() {
@@ -110,6 +137,7 @@ assert_private() {
   grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' "$work/clean"
   [[ "$(grep -Eic '^cache-control:' "$work/clean")" == 1 ]]
 }
+phase='production HTTP'
 start_production "$plain" ':80' 80
 plain_map="localhost:80:127.0.0.1:$(port_for "$plain" 80)"
 wait_http 'http://localhost' "$plain_map"
@@ -124,16 +152,32 @@ assert_no_hsts
 assert_private
 grep -Eqi '^www-authenticate: FixtureRealm$' "$work/clean"
 
-# Caddy's localhost automatic HTTPS uses its own disposable internal CA.
-# Trust that CA explicitly, not curl -k and not a production certificate.
+# The sole fixture adaptation is a manual TLS certificate directive.
+# This avoids relying on the container's local-CA generation/trust-store
+# side effects on a read-only filesystem. All actual security directives
+# are copied byte-for-byte; no TLS verification is disabled.
+phase='production TLS'
+mkdir -p "$work/production-certificates"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+  -keyout "$work/production-certificates/privkey.pem" \
+  -out "$work/production-certificates/fullchain.pem" 2>/dev/null
+chmod 0644 "$work/production-certificates/"*.pem
+python3 - "$root/deploy/Caddyfile" "$work/production-tls-Caddyfile" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text()
+anchor = '{$SITE_ADDRESS:localhost} {\n'
+assert src.count(anchor) == 1, 'Expected exactly one production site block'
+directive = '  tls /fixture-certificates/fullchain.pem /fixture-certificates/privkey.pem\n'
+adapted = src.replace(anchor, anchor + directive, 1)
+assert adapted.replace(directive, '', 1) == src
+Path(sys.argv[2]).write_text(adapted)
+PY
+chmod 0644 "$work/production-tls-Caddyfile"
+cp "$work/production-certificates/fullchain.pem" "$work/ca.crt"
 start_production "$secure" 'https://localhost' 443
 tls_map="localhost:443:127.0.0.1:$(port_for "$secure" 443)"
-for _ in {1..30}; do
-  if docker cp "$secure:/data/caddy/pki/authorities/local/root.crt" "$work/ca.crt" >/dev/null 2>&1 &&
-    [[ -s "$work/ca.crt" ]]; then break; fi
-  sleep 1
-done
-[[ -s "$work/ca.crt" ]]
 wait_http 'https://localhost' "$tls_map" --cacert "$work/ca.crt"
 for pair in '/ 200' '/fixture-redirect 302' '/fixture-missing 404' '/admin/login 200' '/api/admin/auth/me 401'; do
   read -r path code <<< "$pair"
@@ -145,6 +189,7 @@ for pair in '/ 200' '/fixture-redirect 302' '/fixture-missing 404' '/admin/login
 done
 
 # Exercise the generated preview, not a mock of its security directives.
+phase='preview TLS'
 preview_host=srv1649602.hstgr.cloud
 mkdir -p "$work/certificates/current"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
@@ -181,6 +226,7 @@ for pair in '/ 200' '/api/admin/auth/me 401' '/api/unreviewed-edge-ci 404'; do
 done
 
 # Actual reverse-proxy failure, including the explicit error handler.
+phase='proxy failure'
 docker stop "$upstream" >/dev/null
 assert_response 'https://localhost' "$tls_map" / 502 --cacert "$work/ca.crt"
 assert_production
