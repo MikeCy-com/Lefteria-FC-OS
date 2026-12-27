@@ -58,6 +58,7 @@ test('public football workspace and club screens resolve only published guest de
   let sectionsUnavailable = false;
   let withdrawn = false;
   let newsOwners = [];
+  const publishedTeams=[team];
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://fixture.invalid');
     const owner = url.searchParams.get('organization_id');
@@ -74,7 +75,7 @@ test('public football workspace and club screens resolve only published guest de
       return fixture ? send({ fixture, kickoff_at }) : send({}, 404);
     }
     if (url.pathname === '/api/public/site') {
-      return unavailable ? send({}, 503) : send({ organization_id: owner, club: null, fixtures, teams: [team], academy_groups: [],
+      return unavailable ? send({}, 503) : send({ organization_id: owner, club: null, fixtures, teams: publishedTeams, academy_groups: [],
         generated_at,time_zone:'Asia/Nicosia',fixture_clock: fixtures.map(({id})=>({id,kickoff_at})) });
     }
     if (url.pathname === '/api/public/news') {
@@ -132,6 +133,21 @@ test('public football workspace and club screens resolve only published guest de
           assert.deepEqual(view.kickoffs.map(row=>row.id),fixtures.filter(row=>row.organization_id===owner).map(row=>row.id));
         }
       }
+    });
+
+    await t.test('club scope is labelled for all its published teams, including a second club side',async()=>{
+      const reserve={...team,id:'reserve',level:'Reserves'};
+      publishedTeams.push(reserve);
+      fixtures.push({...result,id:'second',team_id:reserve.id,public_slug:'second-game',away_team:'Reserve opponent'});
+      try {
+        const {html}=await guest('matches');
+        const nav=html.match(/<nav[^>]*aria-label="Αγώνες ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+        assert.match(nav,/ΛΕΥΤΕΡΙΑ FC/);
+        assert.doesNotMatch(nav,/Πρώτη ομάδα/);
+        assert.match(html,/Recorded opponent/);
+        assert.match(html,/Reserve opponent/);
+        assert.doesNotMatch((await guest('matches','&organization_id='+academy)).html,/Reserve opponent/);
+      } finally {fixtures.pop();publishedTeams.pop();}
     });
 
     await t.test('scheduled placeholders, clock loss and elapsed games cannot advertise a prediction', async () => {

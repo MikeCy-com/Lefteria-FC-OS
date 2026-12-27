@@ -187,7 +187,7 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
     assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
     await page.getByTestId('public-match-back').click();
     const owner=page.getByRole('navigation',{name:'Αγώνες ανά τμήμα'});
-    await owner.getByRole('link',{name:'Πρώτη ομάδα'}).click();
+    await owner.getByRole('link',{name:'ΛΕΥΤΕΡΙΑ FC'}).click();
     await page.waitForURL(url=>url.search==='?tab=matches');
     await page.getByRole('navigation',{name:'Ποδόσφαιρο'}).getByText('Πρόγραμμα').click();
     await owner.getByRole('link',{name:'Ακαδημία'}).click();

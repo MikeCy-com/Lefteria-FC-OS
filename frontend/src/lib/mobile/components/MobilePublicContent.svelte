@@ -149,7 +149,7 @@
   {#if !memberMatch && !showingMatch && (tab==='matches'||tab==='fixtures') &&
       (view.kind==='football'||(view.kind==='unavailable'&&view.organization))}
     <nav class="football-owner" aria-label="Αγώνες ανά τμήμα">
-      <a href={publicAppHref(tab)} aria-current={!academyFootball&&!academyRetry?'true':undefined}>Πρώτη ομάδα</a>
+      <a href={publicAppHref(tab)} aria-current={!academyFootball&&!academyRetry?'true':undefined}>ΛΕΥΤΕΡΙΑ FC</a>
       <a href={publicAppHref(tab,{organization_id:'lefteria_fc_academy'})} aria-current={academyFootball||academyRetry?'true':undefined}>Ακαδημία</a>
     </nav>
   {/if}
