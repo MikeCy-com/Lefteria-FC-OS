@@ -36,6 +36,7 @@
   }
   async function load(savedRevision?:number){
     if(!open||busy||loading||disposed)return;
+    const previousRevision=revision,retryFile=selectedFile;
     clearPhoto();
     const controller=new AbortController(),id=staffId,actor=actorId;
     request=controller;loading=true;problem='';
@@ -45,7 +46,8 @@
       if(!current(controller,id,actor)||accessChanged(response))return;
       const nextRevision=responseRevision(response);
       if(nextRevision===null)throw Error('Η έκδοση της φωτογραφίας δεν επαληθεύτηκε.');
-      if(response.status===404){revision=nextRevision;return;}
+      const retry=previousRevision===nextRevision?retryFile:null;
+      if(response.status===404){revision=nextRevision;selectedFile=retry;return;}
       if(response.status!==200)throw Error('Η ιδιωτική φωτογραφία δεν είναι διαθέσιμη.');
       if(response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='image/jpeg')
         throw Error('Μη έγκυρος τύπος φωτογραφίας.');
@@ -59,7 +61,7 @@
         try{await preview.decode();}
         catch{throw Error('Η φωτογραφία δεν ανοίγει. Δοκιμάστε ανανέωση.');}
         if(!current(controller,id,actor))return;
-        photoUrl=url;revision=nextRevision;
+        photoUrl=url;revision=nextRevision;selectedFile=retry;
         if(savedRevision===nextRevision)notice='Η ιδιωτική φωτογραφία προπονητή αποθηκεύτηκε.';
       }finally{if(photoUrl!==url)URL.revokeObjectURL(url);}
     }catch(error){if(current(controller,id,actor))problem=error instanceof Error?error.message:'Αποτυχία φόρτωσης φωτογραφίας.';}
@@ -135,8 +137,9 @@
         disabled={busy||loading||revision===null} uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px."
         onConfirm={file=>void upload(file)}/>
     {/key}
-    {#if selectedFile&&problem&&!busy}
+    {#if selectedFile&&!busy}
       <button type="button" class="admin-secondary" disabled={loading} onclick={()=>void upload(selectedFile!)}>Επανάληψη μεταφόρτωσης</button>
+      <button type="button" class="admin-secondary" disabled={loading} onclick={()=>{selectedFile=null;problem='';}}>Ακύρωση επιλογής</button>
     {/if}
     {#if photoUrl}
       <button type="button" class="admin-secondary" disabled={busy||loading} onclick={()=>void remove()}>Αφαίρεση φωτογραφίας</button>

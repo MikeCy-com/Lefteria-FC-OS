@@ -39,6 +39,7 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
           if(req.method()!=='GET'){
             writes.push([req.method(),req.headers()['if-match'],req.headers()['x-lefteria-admin']]);
             if(mode==='conflict')return send(409,{});
+            if(mode==='unavailable')return send(503,{});
             mode=req.method()==='POST'?'saved':'empty';
             return send(200,{organization_id:owner,staff_id:coach.id,revision:++revision,has_photo:mode==='saved'});
           }
@@ -74,8 +75,13 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
       mode='conflict';await remove.click();await assertLocked();
       mode='empty';revision=3;await refresh.click();
       await panel.getByText('Δεν υπάρχει αποθηκευμένη φωτογραφία.').waitFor();
+      mode='unavailable';
       await input.setInputFiles({name:'fixture.jpg',mimeType:'image/jpeg',buffer:jpeg});
       await button('Μεταφόρτωση εικόνας').click();
+      await panel.getByRole('alert').waitFor();
+      mode='empty';await refresh.click();
+      await panel.getByText('Δεν υπάρχει αποθηκευμένη φωτογραφία.').waitFor();
+      await button('Επανάληψη μεταφόρτωσης').click();
       await photo.waitFor();
       await panel.getByText('Η ιδιωτική φωτογραφία προπονητή αποθηκεύτηκε.').waitFor();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
@@ -84,7 +90,7 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
       await panel.getByText('Η φωτογραφία αφαιρέθηκε.').waitFor();
       mode='saved';revision=6;await refresh.click();await photo.waitFor();
       mode='denied';await refresh.click();await assertLocked();
-      assert.deepEqual(writes,[['DELETE','"2"','1'],['POST','"3"','1'],['DELETE','"4"','1']]);
+      assert.deepEqual(writes,[['DELETE','"2"','1'],['POST','"3"','1'],['POST','"3"','1'],['DELETE','"4"','1']]);
       assert.deepEqual(errors,[]);
       results.push({width:viewport.width,writes:writes.length});
     }finally{await context.close();}
