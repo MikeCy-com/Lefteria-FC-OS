@@ -1,12 +1,44 @@
-{$SITE_ADDRESS:localhost} {
-  encode zstd gzip
-
-  # Defense-in-depth for public, mobile and admin browser responses.
-  # Do not enforce a CSP without first testing the current app and providers.
+# Append rather than replace any stricter application CSP, including
+# sandboxed media and existing route-specific policies. The broad candidate
+# is report-only and deliberately has no network reporting endpoint.
+(browser_security_headers) {
   header {
     X-Content-Type-Options nosniff
     Referrer-Policy strict-origin-when-cross-origin
     X-Frame-Options SAMEORIGIN
+    +Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'"
+    +Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'"
+    -Server
+    defer
+  }
+}
+
+{$SITE_ADDRESS:localhost} {
+  encode zstd gzip
+
+  import browser_security_headers
+
+  # Match the real TLS connection, never caller-supplied forwarding headers.
+  # Start with a reversible one-day host-only policy; no preload or subdomains.
+  @secure_transport protocol https
+  header @secure_transport {
+    Strict-Transport-Security "max-age=86400"
+    defer
+  }
+
+  # Reverse-proxy failures can bypass the ordinary response chain.
+  handle_errors {
+    import browser_security_headers
+    header @secure_transport {
+      Strict-Transport-Security "max-age=86400"
+      defer
+    }
+    header {
+      Cache-Control "private, no-store"
+      X-Robots-Tag "noindex, nofollow, noarchive"
+      defer
+    }
+    respond "" {err.status_code}
   }
 
   # Private application shells, transaction routes, and registration intake
