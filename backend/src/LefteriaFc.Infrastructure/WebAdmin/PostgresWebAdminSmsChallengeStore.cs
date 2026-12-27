@@ -1,19 +1,30 @@
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Domain.Identity;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace LefteriaFc.Infrastructure.WebAdmin;
 
-/// <summary>Calls bounded PostgreSQL functions. This store is deliberately
-/// not registered or granted runtime execution in the foundation change.</summary>
 public sealed class PostgresWebAdminSmsChallengeStore(WebAdminConnections connections) : IWebAdminSmsChallengeStore
 {
+    public async Task<AdminSmsSetting?> ReadOwnSettingAsync(string authorizingSessionDigest, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT enabled,phone_approved FROM identity.read_admin_own_sms_setting(@session)";
+        command.Parameters.AddWithValue("session", authorizingSessionDigest);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? new(reader.GetBoolean(0),reader.GetBoolean(1)) : null;
+    }
+
     public async Task<PhoneNumber?> IssueAsync(WebAdminCredential account, string challengeDigest,
-        string codeDigest, string credentialDigest, string clientDigest, int lifetimeDays, CancellationToken cancellationToken)
+        string codeDigest, string credentialDigest, string clientDigest, int lifetimeDays,
+        AdminSmsPurpose purpose, string? authorizingSessionDigest, CancellationToken cancellationToken)
     {
         if (account.PasswordHash is not { Length: > 0 } hash) return null;
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT identity.issue_admin_sms_challenge(@admin,@hash,@role,@challenge,@code,@credential,@client,@days)";
+        command.CommandText = "SELECT identity.issue_admin_sms_challenge(@admin,@hash,@role,@challenge,@code,@credential,@client,@days,@purpose,@authorizing)";
         command.Parameters.AddWithValue("admin", account.Id);
         command.Parameters.AddWithValue("hash", hash);
         command.Parameters.AddWithValue("role", account.Role);
@@ -22,6 +33,8 @@ public sealed class PostgresWebAdminSmsChallengeStore(WebAdminConnections connec
         command.Parameters.AddWithValue("credential", credentialDigest);
         command.Parameters.AddWithValue("client", clientDigest);
         command.Parameters.AddWithValue("days", lifetimeDays);
+        command.Parameters.AddWithValue("purpose", WirePurpose(purpose));
+        command.Parameters.Add(new NpgsqlParameter("authorizing",NpgsqlDbType.Text) { Value=(object?)authorizingSessionDigest??DBNull.Value });
         return await command.ExecuteScalarAsync(cancellationToken) is string value &&
             PhoneNumber.TryParse(value, out var phone) && phone.WireValue == value ? phone : null;
     }
@@ -36,16 +49,25 @@ public sealed class PostgresWebAdminSmsChallengeStore(WebAdminConnections connec
     }
 
     public async Task<bool> CompleteAsync(string challengeDigest, string codeDigest, string clientDigest,
-        Guid sessionId, string sessionTokenDigest, CancellationToken cancellationToken)
+        AdminSmsPurpose purpose, Guid? sessionId, string? sessionTokenDigest, string? authorizingSessionDigest,
+        CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT identity.complete_admin_sms_challenge(@challenge,@code,@client,@session,@token)";
+        command.CommandText = "SELECT identity.complete_admin_sms_challenge(@challenge,@code,@client,@purpose,@session,@token,@authorizing)";
         command.Parameters.AddWithValue("challenge", challengeDigest);
         command.Parameters.AddWithValue("code", codeDigest);
         command.Parameters.AddWithValue("client", clientDigest);
-        command.Parameters.AddWithValue("session", sessionId);
-        command.Parameters.AddWithValue("token", sessionTokenDigest);
+        command.Parameters.AddWithValue("purpose", WirePurpose(purpose));
+        command.Parameters.Add(new NpgsqlParameter("session",NpgsqlDbType.Uuid) { Value=(object?)sessionId??DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("token",NpgsqlDbType.Text) { Value=(object?)sessionTokenDigest??DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("authorizing",NpgsqlDbType.Text) { Value=(object?)authorizingSessionDigest??DBNull.Value });
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
+
+    private static string WirePurpose(AdminSmsPurpose purpose) => purpose switch
+    {
+        AdminSmsPurpose.Login => "login", AdminSmsPurpose.Enable => "enable", AdminSmsPurpose.Disable => "disable",
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose))
+    };
 }
