@@ -11623,6 +11623,7 @@ export interface operations {
     UploadAdminAcademyGroupPhoto: {
         parameters: {
             query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
                 organization_id: "lefteria_fc_academy";
             };
             header?: never;
@@ -11645,6 +11646,7 @@ export interface operations {
     ReadAdminAcademyGroupPhoto: {
         parameters: {
             query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
                 organization_id: "lefteria_fc_academy";
             };
             header?: never;
@@ -11667,6 +11669,7 @@ export interface operations {
     SaveAdminAcademyGroupPhoto: {
         parameters: {
             query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
                 organization_id: "lefteria_fc_academy";
             };
             header?: never;

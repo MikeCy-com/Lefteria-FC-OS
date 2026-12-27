@@ -19998,16 +19998,16 @@
             }
           },
           {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
             "in": "query",
             "name": "organization_id",
+            "required": true,
             "schema": {
               "enum": [
                 "lefteria_fc_academy"
               ],
               "type": "string"
-            },
-            "required": true,
-            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
+            }
           }
         ],
         "responses": {
@@ -20038,16 +20038,16 @@
             }
           },
           {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
             "in": "query",
             "name": "organization_id",
+            "required": true,
             "schema": {
               "enum": [
                 "lefteria_fc_academy"
               ],
               "type": "string"
-            },
-            "required": true,
-            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
+            }
           }
         ],
         "responses": {
@@ -20076,16 +20076,16 @@
             }
           },
           {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
             "in": "query",
             "name": "organization_id",
+            "required": true,
             "schema": {
               "enum": [
                 "lefteria_fc_academy"
               ],
               "type": "string"
-            },
-            "required": true,
-            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
+            }
           }
         ],
         "responses": {
