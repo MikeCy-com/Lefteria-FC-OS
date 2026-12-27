@@ -167,7 +167,7 @@
 </section>
 <style>
   .group-photo{display:grid;gap:12px;min-width:0;padding:16px;border:1px solid var(--admin-line);background:var(--admin-surface)}
-  .group-photo header,.group-photo label{display:grid;gap:6px;min-width:0}
+  .group-photo header{display:grid;gap:6px;min-width:0}
   .group-photo h3,.group-photo p{margin:0}
   .group-photo figure{margin:0;display:grid;gap:8px;min-width:0}
   .group-photo img{width:100%;max-height:300px;object-fit:contain;background:var(--admin-surface-raised)}

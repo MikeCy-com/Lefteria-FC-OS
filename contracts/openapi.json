@@ -27494,7 +27494,7 @@
                           "id": {
                             "maxLength": 128,
                             "minLength": 1,
-                            "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+                            "pattern": "^(?!\\s)(?![\\s\\S]*\\s$)[^\\x00-\\x1f\\x7f-\\x9f]+$",
                             "type": "string"
                           },
                           "image_url": {
@@ -27528,6 +27528,7 @@
                         ],
                         "type": "object"
                       },
+                      "maxItems": 500,
                       "type": "array"
                     }
                   },
@@ -27563,7 +27564,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 1,
-              "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+              "pattern": "^(?!\\.{1,2}$)(?!\\s)(?![\\s\\S]*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
               "type": "string"
             }
           },
@@ -27678,7 +27679,7 @@
                     "product_id": {
                       "maxLength": 128,
                       "minLength": 1,
-                      "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+                      "pattern": "^(?!\\.{1,2}$)(?!\\s)(?![\\s\\S]*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
                       "type": "string"
                     },
                     "version": {
@@ -27722,7 +27723,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 1,
-              "pattern": "^(?!\\s)(?!.*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
+              "pattern": "^(?!\\.{1,2}$)(?!\\s)(?![\\s\\S]*\\s$)[^/\\\\\\x00-\\x1f\\x7f-\\x9f]+$",
               "type": "string"
             }
           },

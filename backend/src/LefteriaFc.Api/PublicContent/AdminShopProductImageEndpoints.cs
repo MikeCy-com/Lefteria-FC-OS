@@ -63,7 +63,7 @@ public static class AdminShopProductImageEndpoints
     {
         var owner=Organization(context,organization_id);
         var digest=Digest(context,secrets);
-        if(string.IsNullOrWhiteSpace(id)||id.Length>128||id.Trim()!=id||
+        if(string.IsNullOrWhiteSpace(id)||id is "." or ".."||id.Length>128||id.Trim()!=id||
            id.Any(char.IsControl)||id.Contains('/')||id.Contains('\\'))throw Invalid();
         // Origin, exact admin marker and bounded JSON body are checked by the
         // shared WebAdmin mutation guard. Reject unknown/duplicate keys here.

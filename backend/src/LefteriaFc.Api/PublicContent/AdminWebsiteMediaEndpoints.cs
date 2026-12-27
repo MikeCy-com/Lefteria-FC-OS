@@ -125,7 +125,7 @@ public static class AdminWebsiteMediaEndpoints
             throw new WebAdminException(400,"academy_group_photo_invalid","Choose one Academy group.");
         var capability = academyGroupPhoto ? "academy:write" : posProduct ? "shop:write" : shopProduct ? "shop:write" :
             clubImage ? "settings:write" : sponsorship ? "sponsors:write" : "news:write";
-        if (shopProduct && (string.IsNullOrWhiteSpace(slug) || slug.Length>128 ||
+        if (shopProduct && (string.IsNullOrWhiteSpace(slug) || slug is "." or ".." || slug.Length>128 ||
             slug.Trim()!=slug || slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
             throw new WebAdminException(400,"invalid_shop_product","Choose an existing merchandise item.");
         if (posProduct && !Regex.IsMatch(slug, @"\A[A-Za-z0-9_-]{1,80}\z", RegexOptions.CultureInvariant))
