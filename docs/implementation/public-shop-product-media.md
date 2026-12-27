@@ -33,3 +33,27 @@ reader, not raw tables or any private POS media.
 Disposable SQL, authenticated HTTP and frontend regression tests are included.
 Fresh CI and browser interaction verification are required. No public
 product creation, payment, checkout, stock writes or deployment.
+
+## Recovery
+
+Restoring the original image clears the override and keeps the new
+revision. The replaced file returns to private draft visibility and
+continues to count against the organization quota. An interrupted upload
+may also have staged an asset without publishing it.
+
+Rehearse recovery on an isolated database restore with the original
+snapshot, image bytes, usage and grants. `20261227130000_PublicShopProductMedia`
+refuses a downgrade if any shop asset or image revision remains, including
+a revision with no override. On refusal, preserve that data and the schema,
+restore a matching application version and prepare a reviewed forward fix.
+Never delete revisions or drafts to force a downgrade. Verify that only
+the current published override is public, restored products show the
+imported image, and prices, sizes, stock and organization scope still match.
+
+The disposable WebAdmin shop fixture rehearses the recorded downgrade and
+reapply with no shop data. It verifies the owner constraint, staging
+function, overlay table and reader/writer bindings. A revision alone and a
+staged asset alone must each block rollback. The fixture also checks the
+refusal after publication and after restoring the imported image, then
+reads the saved revision and access state. Each rehearsal rolls back its
+transaction without altering grants or migration history.

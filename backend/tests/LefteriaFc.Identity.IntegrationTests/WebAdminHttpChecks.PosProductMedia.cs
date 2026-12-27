@@ -69,6 +69,7 @@ internal sealed partial class WebAdminHttpChecks
         }
         try
         {
+            await database.VerifyPosImageRecoveryAsync(manager,WebAdminDatabaseFixture.PosImageRecoveryCase.Empty);
             using(var rejected=await Upload(fixtureId,client,login.Cookie,image,key,trusted:false))
                 await ExpectJsonAsync(rejected,403,"request_origin_denied");
             using(var rejected=await Upload(fixtureId,client,null,image,key))
@@ -89,6 +90,7 @@ internal sealed partial class WebAdminHttpChecks
                 Require(body.GetProperty("width").GetInt32()==128&&body.GetProperty("height").GetInt32()==128,
                     "Product image was unexpectedly upscaled.");
             }
+            await database.VerifyPosImageRecoveryAsync(manager,WebAdminDatabaseFixture.PosImageRecoveryCase.Staged);
             using(var replay=await Upload(fixtureId,client,login.Cookie,image,key))
                 Require((await ExpectJsonAsync(replay,200)).GetProperty("url").GetString()==url,
                     "POS image idempotent retry changed the asset.");
@@ -117,6 +119,7 @@ internal sealed partial class WebAdminHttpChecks
 
             using(var saved=await SaveProduct(client,login.Cookie,HttpMethod.Put,root+"/"+fixtureId+scope,Product(url,0)))
                 Require((await ExpectJsonAsync(saved,200)).GetProperty("version").GetInt64()==1,"Product image save version differs.");
+            await database.VerifyPosImageRecoveryAsync(manager,WebAdminDatabaseFixture.PosImageRecoveryCase.Attached);
             await AssertCatalog(url,1);
             Require((await Read(url,client,login.Cookie,200)).AsSpan().SequenceEqual(bytes),"Saved product bytes differed from preview.");
             await Read(url,client,null,404);
@@ -135,6 +138,7 @@ internal sealed partial class WebAdminHttpChecks
             await Read(nextUrl,client,null,404);
             using(var removed=await SaveProduct(client,login.Cookie,HttpMethod.Put,root+"/"+fixtureId+scope,Product(null,2)))
                 Require((await ExpectJsonAsync(removed,200)).GetProperty("version").GetInt64()==3,"Removal version differs.");
+            await database.VerifyPosImageRecoveryAsync(manager,WebAdminDatabaseFixture.PosImageRecoveryCase.Staged);
             await AssertCatalog(null,3);
             await Read(nextUrl,client,login.Cookie,200);
             await database.RevokeOrganizationAsync(manager,org);

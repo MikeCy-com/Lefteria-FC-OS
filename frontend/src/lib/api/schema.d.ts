@@ -10035,20 +10035,55 @@ export interface operations {
                 /** @description One current authorized owner; no implicit or global organization. */
                 organization_id: "lefteria_fc" | "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
             path: {
-                slot: string;
+                slot: "logo" | "stadium";
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Private staged image. Save the club profile to publish this slot. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
             };
         };
     };
@@ -15549,20 +15584,55 @@ export interface operations {
                 /** @description Exact current admin-assigned POS catalog owner; no global or inferred owner. */
                 organization_id: "lefteria_fc" | "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Private staged image. Save the POS product to attach it. POS images remain private. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
             };
         };
     };
@@ -17069,12 +17139,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Existing merchandise and its current image revision. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc" | "lefteria_fc_academy";
+                        products: {
+                            has_override: boolean;
+                            id: string;
+                            image_url: null | string;
+                            imported_image_url: null | string;
+                            name: string;
+                            /** Format: int64 */
+                            version: number;
+                        }[];
+                    };
+                };
             };
         };
     };
@@ -17084,20 +17168,43 @@ export interface operations {
                 /** @description Exact current authorized FC or Academy owner; never a global feed. */
                 organization_id: "lefteria_fc" | "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                "X-Lefteria-Admin": "1";
+            };
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Publish an exact staged variant or restore the original by sending both image fields as null. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    asset_id: null | string;
+                    /** Format: int64 */
+                    expected_version: number;
+                    variant: null | string;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Saved image revision. The override URL is null after restoration. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        has_override: boolean;
+                        image_url: null | string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc" | "lefteria_fc_academy";
+                        product_id: string;
+                        /** Format: int64 */
+                        version: number;
+                    };
+                };
             };
         };
     };
@@ -17107,20 +17214,55 @@ export interface operations {
                 /** @description Exact current authorized FC or Academy owner; never a global feed. */
                 organization_id: "lefteria_fc" | "lefteria_fc_academy";
             };
-            header?: never;
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Private staged image. Save the merchandise image to publish this variant. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
             };
         };
     };

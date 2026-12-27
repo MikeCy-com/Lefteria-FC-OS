@@ -32,3 +32,26 @@ ownership, exact bytes, staged privacy, replay, replacement, unchanged
 prices, cashier/revocation denial and MVP routing. Fresh CI is required.
 The separate public shop image editor remains outstanding. No changes to
 checkout/payment/stock, automatic publication or production deployment.
+
+## Recovery
+
+Removing an image clears the product reference and advances the product
+version. The image bytes remain private, count against the organization
+quota and can still be read by authorized managers. Cancelling an upload
+after staging can also leave a private asset.
+
+Before any downgrade, preserve a database backup and rehearse on an
+isolated restore. Reverse `20261227121000_PosProductManagedImageReferences`
+before `20261227120000_PosProductMediaAccess`. The first refuses a saved
+managed reference. The second refuses any retained POS asset, including
+an unattached draft. On either refusal, keep the schema and data intact,
+restore a matching application version and use a reviewed forward fix.
+Do not delete assets, clear references or reset quota to bypass a guard.
+Reconcile product versions, variants, prices, image bytes, usage and grants
+on the restore before resuming writes.
+
+The disposable WebAdmin POS image check runs the recorded SQL in isolation.
+It checks the empty downgrade and reapply, then expects the specific
+refusals after staging, attachment and removal. Each rehearsal rolls back
+its transaction to preserve grants and migration history. Subsequent
+authenticated reads verify the saved catalog and private image access.

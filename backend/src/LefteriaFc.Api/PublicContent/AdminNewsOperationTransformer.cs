@@ -37,6 +37,8 @@ public sealed class AdminNewsOperationTransformer : IOpenApiOperationTransformer
                     : [JsonValue.Create("lefteria_fc"), JsonValue.Create("lefteria_fc_academy")]
             };
         }
+        if (route.StartsWith("api/admin/website/shop-products", StringComparison.Ordinal))
+            AdminShopProductImageContract.Describe(operation, route);
         return Task.CompletedTask;
     }
 }

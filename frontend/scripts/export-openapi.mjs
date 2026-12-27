@@ -269,6 +269,65 @@ try {
   assert.equal(document.components.schemas.AdminClubUpdateCommand.additionalProperties, false);
   assert.equal(document.components.schemas.AdminClubEditable.additionalProperties, false);
   assert.equal(document.components.schemas.AdminClubEditable.properties.history.maxLength, 100000);
+  const clubUpload = document.paths['/api/admin/club/media/{slot}'].post;
+  assert.deepEqual(clubUpload.security, [{ WebAdmin: [] }]);
+  const requiredClubParam = (name, location) =>
+    clubUpload.parameters.find(p => p.name === name && p.in === location && p.required)?.schema;
+  assert.deepEqual(requiredClubParam('slot', 'path')?.enum, ['logo', 'stadium']);
+  assert.deepEqual(requiredClubParam('organization_id', 'query')?.enum, ['lefteria_fc', 'lefteria_fc_academy']);
+  assert.deepEqual(requiredClubParam('X-Lefteria-Admin', 'header')?.enum, ['1']);
+  assert.equal(requiredClubParam('Idempotency-Key', 'header')?.format, 'uuid');
+  assert.equal(clubUpload.requestBody.required, true);
+  const clubForm = clubUpload.requestBody.content['multipart/form-data'].schema;
+  assert.deepEqual(clubForm.required, ['alt', 'file']);
+  assert.equal(clubForm.properties.alt.maxLength, 500);
+  assert.equal(clubForm.properties.file.format, 'binary');
+  assert.equal(clubForm.additionalProperties, false);
+  const stagedImage = clubUpload.responses['200'].content['application/json'].schema;
+  assert.deepEqual([...stagedImage.required].sort(), ['asset_id', 'content_type', 'height', 'url', 'variant', 'variants', 'width']);
+  assert.equal(stagedImage.properties.asset_id.format, 'uuid');
+  assert.equal(stagedImage.properties.variants.items.properties.bytes.type, 'integer');
+  const posUpload = document.paths['/api/admin/pos/products/{id}/media'].post;
+  assert.deepEqual(posUpload.security, [{ WebAdmin: [] }]);
+  const productId = posUpload.parameters.find(p => p.name === 'id' && p.in === 'path' && p.required);
+  assert.equal(productId?.schema.pattern, '^[A-Za-z0-9_-]{1,80}$');
+  assert.deepEqual(posUpload.parameters.find(p => p.name === 'organization_id' && p.in === 'query' && p.required)?.schema.enum,
+    ['lefteria_fc', 'lefteria_fc_academy']);
+  assert.deepEqual(posUpload.parameters.filter(p => p.in === 'header'), clubUpload.parameters.filter(p => p.in === 'header'));
+  assert.deepEqual(posUpload.requestBody, clubUpload.requestBody);
+  assert.deepEqual(posUpload.responses['200'].content['application/json'].schema, stagedImage);
+  const shopList = document.paths['/api/admin/website/shop-products'].get;
+  const shopSave = document.paths['/api/admin/website/shop-products/{id}/image'].put;
+  const shopUpload = document.paths['/api/admin/website/shop-products/{id}/media'].post;
+  for (const operation of [shopList, shopSave, shopUpload]) {
+    assert.deepEqual(operation.security, [{ WebAdmin: [] }]);
+    assert.deepEqual(operation.parameters.find(p => p.name === 'organization_id' && p.in === 'query' && p.required)?.schema.enum,
+      ['lefteria_fc', 'lefteria_fc_academy']);
+    if (operation !== shopList) {
+      assert.equal(operation.parameters.find(p => p.name === 'id' && p.in === 'path' && p.required)?.schema.maxLength, 128);
+      assert.deepEqual(operation.parameters.find(p => p.name === 'X-Lefteria-Admin' && p.in === 'header' && p.required)?.schema.enum, ['1']);
+    }
+  }
+  assert.deepEqual(shopUpload.parameters.filter(p => p.in === 'header'), clubUpload.parameters.filter(p => p.in === 'header'));
+  assert.deepEqual(shopUpload.requestBody, clubUpload.requestBody);
+  assert.deepEqual(shopUpload.responses['200'].content['application/json'].schema, stagedImage);
+  const shopItem = shopList.responses['200'].content['application/json'].schema.properties.products.items;
+  assert.deepEqual([...shopItem.required].sort(), ['has_override', 'id', 'image_url', 'imported_image_url', 'name', 'version']);
+  assert.equal(shopSave.requestBody.required, true);
+  const imageAction = shopSave.requestBody.content['application/json'].schema;
+  assert.equal(imageAction.additionalProperties, false);
+  assert.deepEqual([...imageAction.required].sort(), ['asset_id', 'expected_version', 'variant']);
+  assert.equal(imageAction.properties.expected_version.maximum, 9007199254740990);
+  assert.equal(imageAction.properties.asset_id.format, 'uuid');
+  assert.equal(imageAction.properties.variant.pattern, '^(original|large|medium|small)$');
+  for (const field of ['asset_id', 'variant']) {
+    assert.deepEqual([...imageAction.properties[field].type].sort(), ['null', 'string']);
+  }
+  assert.equal(imageAction.not.oneOf.length, 2);
+  assert.equal(imageAction.not.oneOf[0].properties.asset_id.type, 'null');
+  assert.equal(imageAction.not.oneOf[1].properties.variant.type, 'null');
+  assert.deepEqual([...shopSave.responses['200'].content['application/json'].schema.required].sort(),
+    ['has_override', 'image_url', 'organization_id', 'product_id', 'version']);
   assert.equal(document.paths['/api/public/site'].get.security, undefined);
   const publicSections = document.paths['/api/public/sections'].get;
   assert.equal(publicSections.security, undefined);

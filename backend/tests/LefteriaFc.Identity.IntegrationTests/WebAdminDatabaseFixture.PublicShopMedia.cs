@@ -2,13 +2,70 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LefteriaFc.Application.PublicContent;
+using LefteriaFc.Infrastructure.Persistence.Migrations;
 using LefteriaFc.Infrastructure.PublicContent;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
 
 internal sealed partial class WebAdminDatabaseFixture
 {
+    public async Task VerifyShopImageRecoveryAsync(Account actor,bool initiallyEmpty)
+    {
+        RequireOwned(actor);
+        var migration=new PublicShopProductMedia();
+        await using var connection=await OwnerAsync();
+        await using var tx=await connection.BeginTransactionAsync();
+        async Task Run(bool down)
+        {
+            foreach(var operation in down?migration.DownOperations:migration.UpOperations)
+            {
+                if(operation is not SqlOperation {SuppressTransaction:false} sql)
+                    throw new InvalidOperationException("Shop image recovery requires transactional migration SQL.");
+                await using var command=new NpgsqlCommand(sql.Sql,connection,tx);
+                await command.ExecuteNonQueryAsync();
+            }
+        }
+        async Task CheckBindings(bool installed)
+        {
+            await using var command=new NpgsqlCommand("""
+                SELECT (to_regclass('media.shop_product_images') IS NOT NULL)=@installed
+                  AND (to_regprocedure('media.read_published_shop_product_asset(uuid,text)') IS NOT NULL)=@installed
+                  AND (to_regprocedure('media.save_shop_product_image(text,text,text,bigint,uuid,text)') IS NOT NULL)=@installed
+                  AND (SELECT pg_get_constraintdef(oid) LIKE '%shop_product%' FROM pg_constraint
+                    WHERE conrelid='media.assets'::regclass AND conname='ck_media_asset_owner')=@installed
+                  AND (pg_get_functiondef('media.stage_asset(text,text,text,uuid,uuid,text,text,text,text[],text[],integer[],integer[],bytea[])'::regprocedure)
+                    LIKE '%shop_product%')=@installed
+                """,connection,tx);
+            command.Parameters.AddWithValue("installed",installed);
+            if(await command.ExecuteScalarAsync() is not true)
+                throw new InvalidOperationException("Unexpected shop image bindings after migration.");
+        }
+        try
+        {
+            if(initiallyEmpty)
+            {
+                await Run(down:true);
+                await CheckBindings(false);
+                await Run(down:false);
+                await CheckBindings(true);
+                // A restored source image retains its revision even without an asset.
+                // Exercise this guard independently of the staged-asset guard.
+                await using var row=new NpgsqlCommand("""
+                    INSERT INTO media.shop_product_images(organization_id,product_id,version)
+                    VALUES('lefteria_fc','shop-fixture-shared',2)
+                    """,connection,tx);
+                await row.ExecuteNonQueryAsync();
+            }
+            try { await Run(down:true); }
+            catch(PostgresException error) when(error.SqlState=="P0001"&&
+                error.MessageText=="Preserve shop product media using audited forward recovery.") { return; }
+            throw new InvalidOperationException("Populated shop media downgrade succeeded.");
+        }
+        finally { await tx.RollbackAsync(); }
+    }
+
     public async Task ImportShopImageSectionsFixtureAsync(ValidatedPublicContentImport basis)
     {
         await using var owner=await OwnerAsync();

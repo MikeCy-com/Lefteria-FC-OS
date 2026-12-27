@@ -67,6 +67,7 @@ internal sealed partial class WebAdminHttpChecks
         try
         {
             await database.ImportShopImageSectionsFixtureAsync(basis);
+            await database.VerifyShopImageRecoveryAsync(manager,initiallyEmpty:true);
             using(var rejected=await GetAsync(deniedEditor,root+scope,editorLogin.Cookie))await ExpectStatusAsync(rejected,403);
             using(var rejected=await Upload(id,client,null,image,requestKey))await ExpectStatusAsync(rejected,401);
             using(var rejected=await Upload(id,other,otherLogin.Cookie,image,requestKey))
@@ -81,6 +82,7 @@ internal sealed partial class WebAdminHttpChecks
                 asset=body.GetProperty("asset_id").GetGuid();
                 Require(url=="/api/media/"+asset.ToString("D")+"/original","Noncanonical merchandise image.");
             }
+            await database.VerifyShopImageRecoveryAsync(manager,initiallyEmpty:false);
             using(var replay=await Upload(id,client,login.Cookie,image,requestKey))
                 Require((await ExpectJsonAsync(replay,200)).GetProperty("url").GetString()==url,"Merchandise upload replay changed asset.");
             var bytes=await Read(url,client,login.Cookie,200);
@@ -92,6 +94,7 @@ internal sealed partial class WebAdminHttpChecks
             await Save(id,other,otherLogin.Cookie,academy,0,asset,"original",422);
             var first=await Save(id,client,login.Cookie,org,0,asset,"original");
             Require(first.GetProperty("version").GetInt64()==1&&first.GetProperty("image_url").GetString()==url,"Image save revision differs.");
+            await database.VerifyShopImageRecoveryAsync(manager,initiallyEmpty:false);
             Require((await Read(url,client,null,200)).AsSpan().SequenceEqual(bytes),"Public merchandise bytes differ from preview.");
             await AssertProduct(org,url);await AssertProduct(academy,original);
             using(var listed=await GetAsync(client,root+scope,login.Cookie))
@@ -113,6 +116,14 @@ internal sealed partial class WebAdminHttpChecks
             await Save(id,client,login.Cookie,org,1,nextAsset,"original");
             await Read(url,client,null,404);await Read(nextUrl,client,null,200);await AssertProduct(org,nextUrl);
             await Save(id,client,login.Cookie,org,2,null,null);
+            await database.VerifyShopImageRecoveryAsync(manager,initiallyEmpty:false);
+            using(var restored=await GetAsync(client,root+scope,login.Cookie))
+            {
+                var body=await ExpectJsonAsync(restored,200);
+                var item=body.GetProperty("products").EnumerateArray().Single(p=>p.GetProperty("id").GetString()==id);
+                Require(item.GetProperty("version").GetInt64()==3&&!item.GetProperty("has_override").GetBoolean()&&
+                    item.GetProperty("image_url").GetString()==original,"Restoring the original lost the image revision.");
+            }
             await Read(nextUrl,client,null,404);await AssertProduct(org,original);
             await Read(nextUrl,client,login.Cookie,200);
             await database.RevokeOrganizationAsync(manager,org);

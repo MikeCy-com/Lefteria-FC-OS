@@ -205,22 +205,28 @@ export function createClubEditorController(options: {
     mediaRequest = controller;
     update({ saving: true, uploadingImage: attempt.field, imageUploadRetry: null, imageUploadError: null, error: null, success: null });
     try {
-      const body = new FormData();
-      body.append('alt', attempt.alt);
-      body.append('file', attempt.file);
       const slot = attempt.field === 'logo_url' ? 'logo' : 'stadium';
-      const url = options.baseUrl.replace(/\/$/, '') + '/api/admin/club/media/' + slot +
-        '?organization_id=' + encodeURIComponent(attempt.organization);
-      const response = await (options.fetch ?? globalThis.fetch)(new Request(url, {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-        headers: { 'X-Lefteria-Admin': '1', 'Idempotency-Key': attempt.key, Accept: 'application/json' }, body
-      }));
+      const { response, data } = await api.POST('/api/admin/club/media/{slot}', {
+        credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        params: {
+          query: { organization_id: attempt.organization }, path: { slot },
+          header: { 'X-Lefteria-Admin': '1', 'Idempotency-Key': attempt.key }
+        },
+        headers: { Accept: 'application/json' },
+        body: { alt: attempt.alt, file: attempt.file },
+        bodySerializer: ({ alt, file }) => {
+          const form = new FormData();
+          form.append('alt', alt);
+          form.append('file', file, attempt.file.name);
+          return form;
+        }
+      });
       if (controller.signal.aborted || !currentImageAttempt(attempt)) return false;
       if (response.status === 401 || response.status === 403) { denied(response.status); return false; }
       if (!response.ok) throw new Error(response.status === 404 ?
         'Το προφίλ συλλόγου δεν βρέθηκε. Ανανεώστε τα στοιχεία.' : websiteMediaUploadError(response.status));
-      const uploaded = parseWebsiteMediaUpload(await response.json());
-      if (controller.signal.aborted || !currentImageAttempt(attempt) || !state.draft || !state.profile) return false;
+      if (!state.draft || !state.profile) return false;
+      const uploaded = parseWebsiteMediaUpload(data);
       if (!uploaded) throw new Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
       const draft = { ...state.draft, [attempt.field]: uploaded.url };
       mediaAttempt = null;
