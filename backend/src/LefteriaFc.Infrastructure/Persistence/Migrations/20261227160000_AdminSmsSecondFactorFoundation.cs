@@ -25,6 +25,21 @@ public sealed class AdminSmsSecondFactorFoundation : Migration
         CREATE UNIQUE INDEX admin_sms_active_phone ON identity.admin_sms_enrollments(phone)
           WHERE revoked_at IS NULL;
 
+        -- Changing the destination requires revoking the old enrollment and
+        -- approving a new ID. An outstanding code can never follow a phone edit.
+        CREATE FUNCTION identity.guard_admin_sms_enrollment()
+        RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $guard$
+        BEGIN
+          IF NEW.id IS DISTINCT FROM OLD.id OR NEW.admin_account_id IS DISTINCT FROM OLD.admin_account_id
+            OR NEW.phone IS DISTINCT FROM OLD.phone OR NEW.approved_at IS DISTINCT FROM OLD.approved_at
+            OR OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at
+          THEN RAISE EXCEPTION 'admin_sms_enrollment_immutable' USING ERRCODE='42501'; END IF;
+          RETURN NEW;
+        END $guard$;
+        CREATE TRIGGER admin_sms_enrollment_immutable BEFORE UPDATE ON identity.admin_sms_enrollments
+          FOR EACH ROW EXECUTE FUNCTION identity.guard_admin_sms_enrollment();
+        REVOKE ALL ON FUNCTION identity.guard_admin_sms_enrollment() FROM PUBLIC;
+
         CREATE TABLE identity.admin_sms_challenges (
           admin_account_id uuid PRIMARY KEY REFERENCES identity.admin_accounts(id) ON DELETE CASCADE,
           enrollment_id uuid NOT NULL REFERENCES identity.admin_sms_enrollments(id) ON DELETE RESTRICT,
@@ -99,10 +114,14 @@ public sealed class AdminSmsSecondFactorFoundation : Migration
         CREATE FUNCTION identity.mark_admin_sms_delivered(_token text)
         RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER
         SET search_path=pg_catalog,pg_temp AS $delivery$
+        DECLARE v_now timestamptz;
         BEGIN
-          UPDATE identity.admin_sms_challenges c SET delivered_at=statement_timestamp()
+          PERFORM 1 FROM identity.admin_sms_challenges c WHERE c.token_digest=_token FOR UPDATE;
+          IF NOT FOUND THEN RETURN false; END IF;
+          v_now:=clock_timestamp();
+          UPDATE identity.admin_sms_challenges c SET delivered_at=v_now
             WHERE c.token_digest=_token AND c.delivered_at IS NULL AND c.consumed_at IS NULL
-              AND c.created_at<=statement_timestamp() AND c.expires_at>statement_timestamp();
+              AND c.created_at<=v_now AND c.expires_at>v_now;
           RETURN FOUND;
         END $delivery$;
 
@@ -179,5 +198,6 @@ public sealed class AdminSmsSecondFactorFoundation : Migration
         DROP TABLE identity.admin_sms_session_evidence;
         DROP TABLE identity.admin_sms_challenges;
         DROP TABLE identity.admin_sms_enrollments;
+        DROP FUNCTION identity.guard_admin_sms_enrollment();
         """);
 }

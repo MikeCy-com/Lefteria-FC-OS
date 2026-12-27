@@ -71,6 +71,7 @@ internal static class TestRunner
             {
                 await TwilioAdapterChecks.ConfiguredRequestAsync();
                 await TwilioAdapterChecks.UnconfiguredDoesNotCallHttpAsync();
+                await WebAdminSmsSecondFactorChecks.RunAsync();
                 Console.WriteLine("PASS isolated Twilio adapter checks; no provider network used.");
                 return 0;
             }
@@ -85,6 +86,7 @@ internal static class TestRunner
         try
         {
             AcademyMvpBoundaryChecks.Run();
+            await WebAdminSmsSecondFactorChecks.RunAsync();
             MediaImageSanitizerChecks.Run();
             await WebsiteMediaMultipartChecks.RunAsync();
             RegistrationPdfChecks.Run();
