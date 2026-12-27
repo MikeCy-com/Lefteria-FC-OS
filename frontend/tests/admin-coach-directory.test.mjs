@@ -40,6 +40,7 @@ test('coach UI uses real scoped pages and invalidates stale owner reads',()=>{
 const photo=read('frontend/src/lib/admin/AdminAcademyCoachPhotoPanel.svelte');
 const photoApi=read('backend/src/LefteriaFc.Api/Audiences/AdminAcademyCoachPhotoEndpoints.cs');
 const photoMigration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227170000_AdminAcademyStaffPrivatePortraits.cs');
+const requestGuards=read('backend/src/LefteriaFc.Api/WebAdmin/WebAdminRequestGuards.cs');
 test('Academy coach portraits use the shared picker and remain private with exact revision and territory checks',()=>{
   assert.doesNotThrow(()=>compile(photo,{filename:'AdminAcademyCoachPhotoPanel.svelte',generate:'server'}));
   assert.match(ui,/AdminAcademyCoachPhotoPanel staffId=\{coach\.id\}/);
@@ -51,6 +52,8 @@ test('Academy coach portraits use the shared picker and remain private with exac
   assert.match(photoApi,/club\.read_admin_academy_staff_portrait/);
   assert.match(photoApi,/club\.write_admin_academy_staff_portrait/);
   assert.match(photoApi,/ContentSecurityPolicy="sandbox"/);
+  assert.match(requestGuards,/academyCoachPhotoUpload/);
+  assert.match(requestGuards,/MobileAvatarLimits\.RequestBytes/);
   assert.doesNotMatch(photoApi,/Results\.Created|\/api\/uploads|media\.read_public/);
   assert.match(photoMigration,/club\.admin_football_allowed/);
   assert.match(photoMigration,/v_count=0 OR NOT v_allowed/);

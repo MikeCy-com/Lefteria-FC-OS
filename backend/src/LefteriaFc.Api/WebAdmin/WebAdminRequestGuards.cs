@@ -78,7 +78,7 @@ public static class WebAdminRequestGuards
                         RegexOptions.CultureInvariant);
                 var academyCoachPhotoUpload = HttpMethods.IsPost(context.Request.Method) &&
                     Regex.IsMatch(context.Request.Path.Value ?? "",
-                        @"\A/api/admin/football/coaches/[A-Za-z0-9_-]{1,128}/photo\z",
+                        @"\A/api/admin/football/coaches/[^/\\\\\x00-\x1F\x7F]{1,128}/photo\z",
                         RegexOptions.CultureInvariant);
                 var approvedPhotoForm = (ownPhotoUpload || drillImageUpload || fanAdImageUpload || websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload || clubImageUpload || posProductImageUpload || shopProductImageUpload || academyGroupPhotoUpload || academyCoachPhotoUpload) &&
                     context.Request.ContentType?.StartsWith(
