@@ -3,6 +3,7 @@
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext, onMount, onDestroy, tick } from 'svelte';
   import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
+  import { createApiClient } from '../../../lib/api/client.ts';
   import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError, managedWebsiteMediaUrl } from '../../../lib/admin/website-media-upload.ts';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -30,6 +31,7 @@
     active: boolean; version: number; variants: Variant[] };
   type Catalog = { organization_id: Organization; categories: Category[]; products: Product[] };
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+  const api = createApiClient({ baseUrl: browser ? window.location.origin : '' });
   const actorId = $derived($auth.session?.user.id);
 
   const assignments = $derived(
@@ -151,6 +153,7 @@
   type ProductImageAttempt = { file: File; key: string; scope: string; id: string; organization: Organization;
     alt: string; previous: string };
   let productMediaAttempt = $state.raw<ProductImageAttempt|null>(null);
+  let stagedProductImage = $state<{ previous: string }|null>(null);
   let productMediaRequest: AbortController|null = null;
   let disposed = false;
 
@@ -166,7 +169,12 @@
   }
   function cancelProductMedia() {
     productMediaRequest?.abort();
-    productMediaAttempt=null;productMediaError='';
+    productMediaAttempt=null;productMediaError='';stagedProductImage=null;
+  }
+  function discardProductImage() {
+    if(productWriting||!stagedProductImage)return;
+    productImage=stagedProductImage.previous;
+    stagedProductImage=null;productImageAlt='';
   }
   onDestroy(()=>{disposed=true;productMediaRequest?.abort();});
   $effect(()=>{
@@ -174,7 +182,7 @@
     if(attempt&&!currentProductMedia(attempt))cancelProductMedia();
   });
   function beginProductMedia(file:File) {
-    if(productWriting||writing||busy||!canEdit||!owner||!catalog||!showProductForm||
+    if(productMediaAttempt||stagedProductImage||productWriting||writing||busy||!canEdit||!owner||!catalog||!showProductForm||
       registerLocked||!editingProductId||productVersion===null||!validWebsiteMediaAlt(productImageAlt)||
       !catalog.products.some(p=>p.id===editingProductId&&p.version===productVersion))return;
     const attempt:ProductImageAttempt={file,key:crypto.randomUUID(),scope:productMediaScope(),
@@ -186,23 +194,30 @@
     const controller=new AbortController();
     productMediaRequest=controller;productWriting=true;uploadingProductImage=true;
     productError=null;productMediaError='';
-    const body=new FormData();
-    body.append('alt',attempt.alt);
-    body.append('file',attempt.file);
     try {
-      const response=await fetch('/api/admin/pos/products/'+encodeURIComponent(attempt.id)+
-        '/media?organization_id='+encodeURIComponent(attempt.organization),{
-        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
-        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':attempt.key,Accept:'application/json'},body
+      const { response, data } = await api.POST('/api/admin/pos/products/{id}/media', {
+        credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        params: {
+          query: { organization_id: attempt.organization }, path: { id: attempt.id },
+          header: { 'X-Lefteria-Admin': '1', 'Idempotency-Key': attempt.key }
+        },
+        headers: { Accept: 'application/json' },
+        body: { alt: attempt.alt, file: attempt.file },
+        bodySerializer: ({ alt, file }) => {
+          const form = new FormData();
+          form.append('alt', alt);
+          form.append('file', file, attempt.file.name);
+          return form;
+        }
       });
       if(controller.signal.aborted||!currentProductMedia(attempt))return;
       if(response.status===401){auth.invalidateSession();cancelProductMedia();return;}
       if(response.status===403){void auth.bootstrap();cancelProductMedia();productError='Η πρόσβαση στο προϊόν άλλαξε.';return;}
       if(!response.ok)throw Error(response.status===404?
         'Το προϊόν δεν βρέθηκε. Ανανεώστε τον κατάλογο.':websiteMediaUploadError(response.status));
-      const uploaded=parseWebsiteMediaUpload(await response.json());
-      if(controller.signal.aborted||!currentProductMedia(attempt))return;
+      const uploaded=parseWebsiteMediaUpload(data);
       if(!uploaded)throw Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      stagedProductImage={previous:attempt.previous};
       productImage=uploaded.url;productMediaAttempt=null;
     } catch(error) {
       if(!controller.signal.aborted&&currentProductMedia(attempt))
@@ -273,7 +288,7 @@
     }));
   }
   async function saveProduct() {
-    if (!browser || !canEdit || !owner || !showProductForm || productWriting || registerLocked ||
+    if (!browser || !canEdit || !owner || !showProductForm || productMediaAttempt || productWriting || registerLocked ||
         !catalog || busy || writing) return;
     const selectedOwner = owner;
     const userId = $auth.session?.user.id;
@@ -306,7 +321,6 @@
       ids.add(variant.id);
       variants.push({id:variant.id,name:variant.name,cost_cents:cost,price_cents:price});
     }
-    cancelProductMedia();
     productWriting = true;
     productError = null;
     try {
@@ -698,18 +712,20 @@
                         </figure>
                       {/if}
                       {#if editingProductId!==null&&productVersion!==null}
-                        <label>Περιγραφή νέας εικόνας
-                          <input maxlength="500" bind:value={productImageAlt} disabled={productWriting}
-                            placeholder="Περιγράψτε το προϊόν"/>
-                        </label>
-                        {#key productMediaScope()}
-                          <ImageFilePicker kind="product"
-                            label={productImage?'Αντικατάσταση εικόνας προϊόντος':'Επιλογή εικόνας προϊόντος'}
-                            acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
-                            disabled={productWriting||writing||busy||registerLocked||!canEdit||!validWebsiteMediaAlt(productImageAlt)}
-                            uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
-                            onConfirm={beginProductMedia}/>
-                        {/key}
+                        {#if !productMediaAttempt && !stagedProductImage}
+                          <label>Περιγραφή νέας εικόνας
+                            <input maxlength="500" bind:value={productImageAlt} disabled={productWriting}
+                              placeholder="Περιγράψτε το προϊόν"/>
+                          </label>
+                          {#key productMediaScope()}
+                            <ImageFilePicker kind="product"
+                              label={productImage?'Αντικατάσταση εικόνας προϊόντος':'Επιλογή εικόνας προϊόντος'}
+                              acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+                              disabled={productWriting||writing||busy||registerLocked||!canEdit||!validWebsiteMediaAlt(productImageAlt)}
+                              uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+                              onConfirm={beginProductMedia}/>
+                          {/key}
+                        {/if}
                         {#if uploadingProductImage}
                           <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
                           <button type="button" class="admin-secondary" onclick={cancelProductMedia}>Ακύρωση μεταφόρτωσης</button>
@@ -718,17 +734,22 @@
                           <div class="admin-pos-form-actions">
                             <button type="button" class="admin-secondary" disabled={productWriting||writing||busy}
                               onclick={()=>productMediaAttempt&&void uploadProductImage(productMediaAttempt)}>Δοκιμή ξανά</button>
-                            <button type="button" class="admin-secondary" onclick={cancelProductMedia}>Ακύρωση</button>
+                            <button type="button" class="admin-secondary" onclick={cancelProductMedia}>Ακύρωση μεταφόρτωσης</button>
                           </div>
+                        {:else if stagedProductImage}
+                          <button type="button" class="admin-secondary" disabled={productWriting}
+                            onclick={discardProductImage}>Απόρριψη νέας εικόνας</button>
+                        {:else if productImage}
+                          <button type="button" class="admin-secondary" disabled={productWriting}
+                            onclick={()=>{cancelProductMedia();productImage='';}}>Αφαίρεση εικόνας</button>
                         {/if}
-                        {#if productImage}<button type="button" class="admin-secondary" disabled={productWriting}
-                          onclick={()=>{cancelProductMedia();productImage='';}}>Αφαίρεση εικόνας</button>{/if}
                       {:else}
                         <ImageResolutionHint kind="product"/>
                         <p class="admin-muted">Αποθηκεύστε πρώτα το νέο προϊόν για να ανεβάσετε την εικόνα του.</p>
                       {/if}
                       <label>Σύνδεσμος εικόνας (προαιρετικός)
-                        <input type="text" maxlength="2048" placeholder="https://" bind:value={productImage} disabled={productWriting}/>
+                        <input type="text" maxlength="2048" placeholder="https://" bind:value={productImage}
+                          disabled={productWriting||!!productMediaAttempt||!!stagedProductImage}/>
                       </label>
                       <p class="admin-muted">Η εικόνα συνδέεται με το προϊόν μόνο μετά την αποθήκευση.</p>
                     </div>
@@ -743,7 +764,7 @@
                     {#each productVariants as variant, index (index)}
                       <div class="admin-pos-variant-row">
                         <label>Κωδικός
-                          <input type="text" required pattern={'[A-Za-z0-9_-]{1,60}'} maxlength="60"
+                          <input type="text" required pattern={'[A-Za-z0-9_\\-]{1,60}'} maxlength="60"
                             bind:value={variant.id} disabled={productWriting}/>
                         </label>
                         <label>Όνομα / μέγεθος
@@ -770,7 +791,7 @@
                       }}>Προσθήκη παραλλαγής</button>
                   </div>
                   <div class="admin-pos-form-actions">
-                    <button type="submit" class="admin-secondary" disabled={productWriting || writing || registerLocked}>{productWriting ? 'Αποθήκευση…' : 'Αποθήκευση προϊόντος'}</button>
+                    <button type="submit" class="admin-secondary" disabled={!!productMediaAttempt || productWriting || writing || registerLocked}>{productWriting ? 'Αποθήκευση…' : 'Αποθήκευση προϊόντος'}</button>
                     <button type="button" class="admin-secondary" disabled={productWriting}
                       onclick={() => {cancelProductMedia();showProductForm=false;productError=null;}}>Ακύρωση</button>
                   </div>
