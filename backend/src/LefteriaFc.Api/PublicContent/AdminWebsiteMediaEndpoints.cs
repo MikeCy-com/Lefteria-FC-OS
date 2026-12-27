@@ -17,7 +17,7 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class AdminWebsiteMediaEndpoints
 {
-    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage }
+    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage, PosProduct }
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
     public static IEndpointRouteBuilder MapAdminWebsiteMedia(this IEndpointRouteBuilder endpoints)
@@ -80,6 +80,11 @@ public static class AdminWebsiteMediaEndpoints
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
         UploadOwned(slot, organization_id, OwnerKind.ClubImage, context, sanitizer, secrets, ct);
 
+    internal static Task<IResult> UploadPosProduct(
+        string id, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(id, organization_id, OwnerKind.PosProduct, context, sanitizer, secrets, ct);
+
     // Select only a fixed owner-specific wrapper, never a caller-supplied routine.
     private static async Task<IResult> UploadOwned(
         string slug, string? organization_id, OwnerKind kind, HttpContext context,
@@ -102,7 +107,11 @@ public static class AdminWebsiteMediaEndpoints
         var sponsorship = kind is OwnerKind.Sponsor or OwnerKind.Partner;
         var sponsorshipKind = kind == OwnerKind.Sponsor ? "sponsor" : "partner";
         var clubImage = kind == OwnerKind.ClubImage;
-        var capability = clubImage ? "settings:write" : sponsorship ? "sponsors:write" : "news:write";
+        var posProduct = kind == OwnerKind.PosProduct;
+        var capability = posProduct ? "shop:write" :
+            clubImage ? "settings:write" : sponsorship ? "sponsors:write" : "news:write";
+        if (posProduct && !Regex.IsMatch(slug, @"\A[A-Za-z0-9_-]{1,80}\z", RegexOptions.CultureInvariant))
+            throw new WebAdminException(400,"invalid_product","Choose an existing product.");
         if (clubImage && slug is not ("logo" or "stadium"))
             throw new WebAdminException(422,"invalid_club_profile","Choose a club crest or stadium image.");
         if (sponsorship && (string.IsNullOrWhiteSpace(slug) || slug.Length > 128 ||
@@ -124,6 +133,20 @@ public static class AdminWebsiteMediaEndpoints
             async (db,tx,_,_) =>
             {
                 if (kind == OwnerKind.WebsitePage) return true;
+                if (posProduct)
+                {
+                    // The restricted admin runtime has no direct POS table grant.
+                    // Reuse the reviewed catalog reader, returning only existence.
+                    await using var productTarget = new NpgsqlCommand("""
+                        SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(
+                          pos.read_admin_catalog(@digest,@org)->'products') p WHERE p->>'id'=@id)
+                        """,db,tx);
+                    productTarget.Parameters.AddWithValue("digest",digest);
+                    productTarget.Parameters.AddWithValue("org",owner);
+                    productTarget.Parameters.AddWithValue("id",slug);
+                    if (await productTarget.ExecuteScalarAsync(ct) is not true) throw MissingOwner(kind);
+                    return true;
+                }
                 if (clubImage)
                 {
                     await using var clubTarget = new NpgsqlCommand("""
@@ -200,6 +223,10 @@ public static class AdminWebsiteMediaEndpoints
                             """,
                         OwnerKind.ClubImage => """
                             SELECT media.stage_club_image_asset(
+                              @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        OwnerKind.PosProduct => """
+                            SELECT media.stage_pos_product_asset(
                               @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
                             """,
                         _ => """
@@ -357,6 +384,7 @@ public static class AdminWebsiteMediaEndpoints
         OwnerKind.NewsArticle => new(404,"news_article_not_found","The published article does not exist."),
         OwnerKind.Sponsor or OwnerKind.Partner => new(404,"sponsorship_not_found","The sponsor or partner does not exist."),
         OwnerKind.ClubImage => new(404,"club_profile_not_found","The public club profile does not exist."),
+        OwnerKind.PosProduct => new(404,"pos_product_not_found","The product does not exist."),
         _ => new(404,"website_page_not_found","The website page was not found.")
     };
 

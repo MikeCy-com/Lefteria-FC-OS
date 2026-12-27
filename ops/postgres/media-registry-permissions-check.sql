@@ -61,7 +61,9 @@ BEGIN
                         'media.stage_sponsorship_asset(text,text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                         'media.read_admin_sponsorship_asset(text,uuid,text)'::regprocedure,
                         'media.stage_club_image_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
-                        'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure)))
+                        'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
+                        'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                        'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure)))
   ) THEN
     RAISE EXCEPTION 'media_registry_unreviewed_function_grant';
   END IF;

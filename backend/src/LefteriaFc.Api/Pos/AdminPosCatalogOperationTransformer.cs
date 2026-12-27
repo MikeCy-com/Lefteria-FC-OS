@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LefteriaFc.Api.PublicContent;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -11,7 +12,8 @@ public sealed class AdminPosCatalogOperationTransformer : IOpenApiOperationTrans
         var route = context.Description.RelativePath?.Split('?')[0].Trim('/');
         if (route is not ("api/admin/pos/catalog" or "api/admin/pos/categories" or
             "api/admin/pos/categories/{id}" or
-            "api/admin/pos/products" or "api/admin/pos/products/{id}") || operation.Parameters is null)
+            "api/admin/pos/products" or "api/admin/pos/products/{id}" or
+            "api/admin/pos/products/{id}/media") || operation.Parameters is null)
             return Task.CompletedTask;
 
         foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>()
@@ -24,6 +26,13 @@ public sealed class AdminPosCatalogOperationTransformer : IOpenApiOperationTrans
                 Type = JsonSchemaType.String,
                 Enum = [JsonValue.Create("lefteria_fc"), JsonValue.Create("lefteria_fc_academy")]
             };
+        }
+        if (route == "api/admin/pos/products/{id}/media" && context.Description.HttpMethod == "POST")
+        {
+            var id = operation.Parameters.OfType<OpenApiParameter>().Single(p => p.Name == "id");
+            id.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^[A-Za-z0-9_-]{1,80}$" };
+            StagedImageUploadContract.Describe(operation,
+                "Private staged image. Save the POS product to attach it. POS images remain private.");
         }
         return Task.CompletedTask;
     }
