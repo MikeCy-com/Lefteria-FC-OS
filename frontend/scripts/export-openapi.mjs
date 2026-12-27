@@ -269,6 +269,24 @@ try {
   assert.equal(document.components.schemas.AdminClubUpdateCommand.additionalProperties, false);
   assert.equal(document.components.schemas.AdminClubEditable.additionalProperties, false);
   assert.equal(document.components.schemas.AdminClubEditable.properties.history.maxLength, 100000);
+  const clubUpload = document.paths['/api/admin/club/media/{slot}'].post;
+  assert.deepEqual(clubUpload.security, [{ WebAdmin: [] }]);
+  const requiredClubParam = (name, location) =>
+    clubUpload.parameters.find(p => p.name === name && p.in === location && p.required)?.schema;
+  assert.deepEqual(requiredClubParam('slot', 'path')?.enum, ['logo', 'stadium']);
+  assert.deepEqual(requiredClubParam('organization_id', 'query')?.enum, ['lefteria_fc', 'lefteria_fc_academy']);
+  assert.deepEqual(requiredClubParam('X-Lefteria-Admin', 'header')?.enum, ['1']);
+  assert.equal(requiredClubParam('Idempotency-Key', 'header')?.format, 'uuid');
+  assert.equal(clubUpload.requestBody.required, true);
+  const clubForm = clubUpload.requestBody.content['multipart/form-data'].schema;
+  assert.deepEqual(clubForm.required, ['alt', 'file']);
+  assert.equal(clubForm.properties.alt.maxLength, 500);
+  assert.equal(clubForm.properties.file.format, 'binary');
+  assert.equal(clubForm.additionalProperties, false);
+  const stagedImage = clubUpload.responses['200'].content['application/json'].schema;
+  assert.deepEqual([...stagedImage.required].sort(), ['asset_id', 'content_type', 'height', 'url', 'variant', 'variants', 'width']);
+  assert.equal(stagedImage.properties.asset_id.format, 'uuid');
+  assert.equal(stagedImage.properties.variants.items.properties.bytes.type, 'integer');
   assert.equal(document.paths['/api/public/site'].get.security, undefined);
   const publicSections = document.paths['/api/public/sections'].get;
   assert.equal(publicSections.security, undefined);

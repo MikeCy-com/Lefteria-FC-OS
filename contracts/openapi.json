@@ -17690,6 +17690,10 @@
             "name": "slot",
             "required": true,
             "schema": {
+              "enum": [
+                "logo",
+                "stadium"
+              ],
               "type": "string"
             }
           },
@@ -17705,11 +17709,133 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Lefteria-Admin",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reuse the same UUID only when retrying the same upload.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "alt": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "alt",
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB.",
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "content_type": {
+                      "type": "string"
+                    },
+                    "height": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "variant": {
+                      "type": "string"
+                    },
+                    "variants": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bytes": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "content_type": {
+                            "type": "string"
+                          },
+                          "height": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "width": {
+                            "format": "int32",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "content_type",
+                          "width",
+                          "height",
+                          "bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "width": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "asset_id",
+                    "url",
+                    "variant",
+                    "content_type",
+                    "width",
+                    "height",
+                    "variants"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Private staged image. Save the club profile to publish this slot."
           }
         },
         "security": [
