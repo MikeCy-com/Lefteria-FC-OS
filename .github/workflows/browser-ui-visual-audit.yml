@@ -56,7 +56,8 @@ jobs:
   fan-community:
     name: Fan community capture and native video playback
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # H264/ffmpeg browser setup and native capture tests exceeded 12 minutes.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
