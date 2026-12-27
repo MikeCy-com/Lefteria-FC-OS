@@ -77,6 +77,10 @@ public static class PublicMediaEndpoints
                 SELECT content_type AS "ContentType",payload AS "Payload",
                        width AS "Width",height AS "Height",sha256 AS "Sha256"
                 FROM media.read_published_club_image_asset({0},{1})
+                UNION ALL
+                SELECT content_type AS "ContentType",payload AS "Payload",
+                       width AS "Width",height AS "Height",sha256 AS "Sha256"
+                FROM media.read_published_shop_product_asset({0},{1})
                 """, assetId, variant).SingleOrDefaultAsync(ct);
         }
         catch (PostgresException error) when (error.SqlState is "42501" or "42883" or "3F000")
@@ -111,6 +115,9 @@ public static class PublicMediaEndpoints
                     UNION ALL
                     SELECT content_type,payload,width,height,sha256
                     FROM media.read_admin_club_image_asset(@digest,@asset,@variant)
+                    UNION ALL
+                    SELECT content_type,payload,width,height,sha256
+                    FROM media.read_admin_shop_product_asset(@digest,@asset,@variant)
                     """ + (access.PosEnabled ? """
                     
                     UNION ALL

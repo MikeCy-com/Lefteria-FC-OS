@@ -12,7 +12,10 @@ public sealed class AdminNewsOperationTransformer : IOpenApiOperationTransformer
         var route = context.Description.RelativePath?.Split('?')[0].Trim('/') ?? "";
         if (route != "api/admin/website/news" &&
             route != "api/admin/website/news/{id}" &&
-            route != "api/admin/website/news/{id}/media" ||
+            route != "api/admin/website/news/{id}/media" &&
+            route != "api/admin/website/shop-products" &&
+            route != "api/admin/website/shop-products/{id}/image" &&
+            route != "api/admin/website/shop-products/{id}/media" ||
             operation.Parameters is null) return Task.CompletedTask;
 
         foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>()

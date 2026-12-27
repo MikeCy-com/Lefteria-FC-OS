@@ -78,7 +78,8 @@ BEGIN
 
   ref:='/api/media/'||asset::text||'/original';
   IF media.save_shop_product_image(digest,org,v_id,0,asset,'original')<>1
-    OR NOT EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(asset,'original') r WHERE r.payload=png)
+    THEN RAISE EXCEPTION 'Initial image revision differs'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(asset,'original') r WHERE r.payload=png)
     OR NOT EXISTS(SELECT 1 FROM media.read_published_shop_product_images(org) p WHERE p.product_id=v_id AND p.image_url=ref)
     OR EXISTS(SELECT 1 FROM media.read_published_shop_product_images(academy))
     OR EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(pos_asset,'original'))
@@ -100,7 +101,8 @@ BEGIN
     IF SQLERRM<>'media_shop_version_conflict' THEN RAISE; END IF;
   END;
   IF media.save_shop_product_image(digest,org,v_id,1,replacement,'original')<>2
-    OR EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(asset,'original'))
+    THEN RAISE EXCEPTION 'Replacement image revision differs'; END IF;
+  IF EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(asset,'original'))
     OR NOT EXISTS(SELECT 1 FROM media.read_published_shop_product_images(org) p WHERE p.product_id=v_id AND p.image_url=next_ref)
   THEN RAISE EXCEPTION 'Replacement did not switch published image'; END IF;
   UPDATE public_sections.snapshots SET documents_count=4 WHERE version=snapshot_version_new;
@@ -108,7 +110,8 @@ BEGIN
     THEN RAISE EXCEPTION 'Unready import served shop photo'; END IF;
   UPDATE public_sections.snapshots SET documents_count=3 WHERE version=snapshot_version_new;
   IF media.save_shop_product_image(digest,org,v_id,2,NULL,NULL)<>3
-    OR EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(replacement,'original'))
+    THEN RAISE EXCEPTION 'Restore image revision differs'; END IF;
+  IF EXISTS(SELECT 1 FROM media.read_published_shop_product_asset(replacement,'original'))
     OR EXISTS(SELECT 1 FROM media.read_published_shop_product_images(org))
   THEN RAISE EXCEPTION 'Restore original image failed'; END IF;
   SELECT p INTO listed FROM jsonb_array_elements(media.read_admin_shop_product_images(digest,org)->'products') p WHERE p->>'id'=v_id;
