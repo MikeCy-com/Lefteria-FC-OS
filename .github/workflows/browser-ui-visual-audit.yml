@@ -56,7 +56,8 @@ jobs:
   fan-community:
     name: Fan community capture and native video playback
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+        # H264/ffmpeg browser setup and native capture tests exceeded 12 minutes.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,9 +93,9 @@ jobs:
   visual-audit:
     name: Browser routes, roles and viewport checks
     runs-on: ubuntu-24.04
-    # The full protected-route, tablet and keyboard suites must all finish.
-    # The 40-minute cap cancelled the last keyboard audit on a passing app run.
-    timeout-minutes: 50
+    # The full protected-route, tablet and keyboard suites run sequentially.
+    # A 50-minute cap repeatedly cancelled final keyboard checks on passing app runs.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
