@@ -48,12 +48,23 @@ latency. The limits intentionally do not assert guaranteed capacity.
 
 ## Edge response headers
 
-The production Caddyfile now emits `X-Content-Type-Options: nosniff`,
+The production Caddyfile retains `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin` and
-`X-Frame-Options: SAMEORIGIN`. These defenses apply at the edge and are
-asserted in CI's real Compose HTTP smoke. Do not add a restrictive
-`Content-Security-Policy` or `Permissions-Policy` without validating all
-SvelteKit, mobile camera/media, admin, payment and external-provider flows.
+`X-Frame-Options: SAMEORIGIN`. The browser-security audit slice adds a
+host-only, one-day HSTS policy on real HTTPS requests, a narrow enforced
+CSP (frame ancestors and base URI), a broader report-only CSP candidate,
+and removal of the Server header. Error responses retain their original
+status and do not cache. Stricter upstream CSP headers are preserved.
+The generated preview uses its existing stricter DENY framing policy;
+HSTS is deliberately not set on the shared preview hostname at port 8443
+because it would affect other ports on that host.
+
+The report-only policy has no external report endpoint and is not an XSS
+prevention claim. Do not promote it to enforced script/media policy or add
+a restrictive Permissions-Policy until SvelteKit hydration, PWA, camera,
+admin, payment and permitted external-provider flows are tested. Do not
+extend HSTS duration or include subdomains/preload without validating all
+affected production TLS hosts. See the [edge-security acceptance notes](BROWSER-EDGE-SECURITY.md).
 
 ## Verification and release gate
 
