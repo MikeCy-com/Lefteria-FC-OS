@@ -5,6 +5,9 @@
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import AcademyDirectoryGroupCard from '../../../lib/public/AcademyDirectoryGroupCard.svelte';
   import { buildAcademyTerritoryDirectory, filterAcademyDirectory } from '../../../lib/public/academy-territory-directory';
+  import { groupChoices, selectGroups } from '../../../lib/public/academy-group-finder';
+  import { academyTrialHref } from '../../../lib/public/enquiry';
+  import type { PublicGroup } from '../../../lib/public/types';
   import { academyGroupLink } from '../../../lib/public/navigation';
   import { personPublicLink } from '../../../lib/public/public-urls';
   import type { PublicSectionPageData } from '../../../lib/public/sections-types';
@@ -16,13 +19,20 @@
   let search = $state('');
   let field = $state<HTMLInputElement>();
   const directory = $derived(buildAcademyTerritoryDirectory(groups));
-  const territory = $derived(filterAcademyDirectory(directory, search));
+  let season = $state(''), age = $state(''), place = $state(''), birthYear = $state('');
+  const choices = $derived(groupChoices(directory));
+  const hasFilters = $derived(Boolean(search.trim() || season || age || place || birthYear));
+  const territory = $derived(selectGroups(filterAcademyDirectory(directory, search), season, age, place, birthYear));
   const resultCount = $derived(territory.unassigned.length + territory.cities.reduce(
     (count, city) => count + city.locations.reduce((n, location) => n + location.groups.length, 0), 0
   ));
   function resetSearch() {
     search = '';
     field?.focus();
+  }
+  function resetFilters() {
+    season = age = place = birthYear = '';
+    resetSearch();
   }
   const publishedGroupIds = $derived(new Set(groups.map(group => group.id)));
   const publicPlayers = $derived((data.sections?.players ?? []).filter(player =>
@@ -34,6 +44,16 @@
     coach.organization_id === 'lefteria_fc_academy' && coach.academy_group_ids.includes(id));
 
 </script>
+
+{#snippet groupCard(group: PublicGroup)}
+  <div class="group-entry">
+    <AcademyDirectoryGroupCard {group} coaches={groupCoaches(group.id)} />
+    <a class="group-trial" href={academyTrialHref(group)} data-testid="group-trial"
+      aria-label={'Ρώτησε για δοκιμαστικά στο τμήμα ' + group.name}>
+      Ρώτησε για δοκιμαστικά <Icon name="arrow" size={17}/>
+    </a>
+  </div>
+{/snippet}
 
 <svelte:head><title>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content="Τα ηλικιακά τμήματα της ακαδημίας Λευτεριά FC, οι χώροι και τα προγράμματα προπονήσεών τους." /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
@@ -51,7 +71,7 @@
         <p class="public-eyebrow" data-section-eyebrow>ΚΑΤΑΛΟΓΟΣ ΤΜΗΜΑΤΩΝ</p>
         <h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2>
       </div>
-      <span role="status" data-testid="group-count">{search.trim() ? resultCount + ' από ' : ''}{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span>
+      <span role="status" data-testid="group-count">{hasFilters ? resultCount + ' από ' : ''}{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span>
     </div>
     {#if groups.length}
       <div class="group-finder" role="search" aria-label="Αναζήτηση τμήματος">
@@ -65,11 +85,48 @@
             <button type="button" aria-label="Καθαρισμός αναζήτησης" onclick={resetSearch}><Icon name="close" size={20}/></button>
           {/if}
         </div>
+        <div class="group-filters">
+          {#if choices.seasons.length}
+            <label>Σεζόν
+              <select bind:value={season} data-testid="group-season">
+                <option value="">Όλες οι σεζόν</option>
+                {#each choices.seasons as label (label)}<option value={label}>{label}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if choices.ages.length}
+            <label>Ηλικιακή κατηγορία
+              <select bind:value={age} data-testid="group-age">
+                <option value="">Όλες οι ηλικίες</option>
+                {#each choices.ages as label (label)}<option value={label}>{label}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if choices.birthYears.length}
+            <label>Έτος γέννησης
+              <select bind:value={birthYear} data-testid="group-birth-year">
+                <option value="">Όλα τα έτη</option>
+                {#each choices.birthYears as year (year)}<option value={year}>{year}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if choices.locations.length}
+            <label>Τοποθεσία προπόνησης
+              <select bind:value={place} data-testid="group-location">
+                <option value="">Όλες οι τοποθεσίες</option>
+                {#each choices.locations as row (row.value)}<option value={row.value}>{row.label}</option>{/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+        {#if hasFilters && resultCount}
+          <button type="button" class="reset-filters" onclick={resetFilters}>Καθαρισμός φίλτρων</button>
+        {/if}
       </div>
       {#if !resultCount}
         <div class="no-groups">
           <p>Δεν βρέθηκε τμήμα για αυτή την αναζήτηση.</p>
-          <button type="button" onclick={resetSearch}>Όλα τα τμήματα <Icon name="arrow" size={17}/></button>
+          <button type="button" onclick={resetFilters}>Όλα τα τμήματα <Icon name="arrow" size={17}/></button>
         </div>
       {/if}
     {/if}
@@ -95,7 +152,7 @@
             </div>
             <div class="academy-cards">
               {#each location.groups as group (group.id)}
-                <AcademyDirectoryGroupCard {group} coaches={groupCoaches(group.id)} />
+                {@render groupCard(group)}
               {/each}
             </div>
           </section>
@@ -108,7 +165,7 @@
         <p>Τα δημοσιευμένα τμήματα εμφανίζονται εδώ μέχρι να αντιστοιχιστούν σε πόλη και τοποθεσία από τη διοίκηση.</p>
         <div class="academy-cards">
           {#each territory.unassigned as group (group.id)}
-            <AcademyDirectoryGroupCard {group} coaches={groupCoaches(group.id)} />
+            {@render groupCard(group)}
           {/each}
         </div>
       </section>
@@ -173,7 +230,7 @@
   .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
   .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
   .group-finder {margin-top:12px}
-  .group-finder label {position:absolute;inset:0 auto 0 12px;display:grid;align-items:center;color:var(--lf-color-accent)}
+  .group-finder label[for="group-search"] {position:absolute;inset:0 auto 0 12px;display:grid;align-items:center;color:var(--lf-color-accent)}
   .no-groups button {display:flex;align-items:center;gap:9px;color:var(--lf-color-accent);font:700 18px var(--club-display)}
   .group-finder > div {position:relative;min-width:0}
   .group-finder input {
@@ -183,11 +240,19 @@
   .group-finder input::-webkit-search-cancel-button {appearance:none}
   .group-finder input:placeholder-shown {padding-inline-end:8px}
   .group-finder button,.no-groups button {cursor:pointer;background:transparent;border:0;min-height:44px}
-  .group-finder button {position:absolute;inset:0 0 0 auto;width:44px;display:grid;place-items:center;color:var(--lf-color-text)}
+  .group-finder > div > button {position:absolute;inset:0 0 0 auto;width:44px;display:grid;place-items:center;color:var(--lf-color-text)}
+  .group-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+  .group-filters:not(:empty) {margin-top:12px}
+  .group-filters label {display:grid;min-width:0;gap:6px;color:var(--lf-color-text);font-weight:700}
+  .group-filters select {width:100%;min-width:0;min-height:44px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);color:var(--lf-color-text);font:inherit;font-weight:400;font-size:16px;padding:8px}
+  .group-finder .reset-filters {color:var(--lf-color-link);font:inherit;text-decoration:underline;padding:0}
+  .group-entry {display:grid;min-width:0;grid-template-rows:1fr auto}
+  .group-trial {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 16px;border:1px solid var(--lf-color-border);color:var(--lf-color-link);font-weight:700}
+  .group-trial:hover {border-color:var(--lf-color-accent)}
   .no-groups {margin-block:20px;line-height:1.55}
   .no-groups p {margin:0}
   .no-groups button {padding:0}
-  .academy-directory :is(button,input,a):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .academy-directory :is(button,input,a,select):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .academy-territory-heading h3 {scroll-margin-block-start:calc(var(--public-header,64px) + 32px)}
   @media(max-width:600px){
     .academy-directory .directory-heading {flex-wrap:wrap;gap:8px}

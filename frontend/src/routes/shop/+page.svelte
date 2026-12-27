@@ -107,7 +107,7 @@
                       {#if typeof ticket.available === 'boolean'}
                         <span class:unavailable={!ticket.available}>{ticket.available ? 'Διαθέσιμο' : 'Μη διαθέσιμο'}</span>
                       {/if}
-                      <a class="store-enquiry" aria-label={'Πληροφορίες εισιτηρίου · ' + ticket.name} href={'/contact?topic=tickets&organization_id=' + ticket.organization_id}>Πληροφορίες εισιτηρίου <Icon name="arrow" size={15} /></a>
+                      <a class="store-enquiry" aria-label={'Πληροφορίες εισιτηρίου · ' + ticket.name} href={'/contact?topic=tickets&organization_id=' + ticket.organization_id + '&ticket_id=' + encodeURIComponent(ticket.id) + '#contact-compose'}>Πληροφορίες εισιτηρίου <Icon name="arrow" size={15} /></a>
                     </div>
                   </article>
                 {:else}
@@ -217,7 +217,7 @@
                           {#if product.delivery_options.length}<p>Τρόποι παράδοσης</p><ul>{#each product.delivery_options as option}<li>{option}</li>{/each}</ul>{/if}
                         </details>
                       {/if}
-                      <a class="store-enquiry" href={'/contact?organization_id='+product.organization_id}
+                      <a class="store-enquiry" href={'/contact?organization_id='+product.organization_id+'&product_id='+encodeURIComponent(product.id)+'#contact-compose'}
                         aria-label={'Πληροφορίες προϊόντος · ' + product.name}>Πληροφορίες προϊόντος <Icon name="arrow" size={16}/></a>
                     </div>
                   </article>

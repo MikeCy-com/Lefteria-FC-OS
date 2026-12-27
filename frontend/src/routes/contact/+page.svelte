@@ -1,13 +1,18 @@
 <script lang="ts">
+  import { goto, refreshAll } from '$app/navigation';
+  import { recipientHref } from '../../lib/public/enquiry';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
-  import Unavailable from '../../lib/public/Unavailable.svelte';
-  import type { PublicPageData } from '../../lib/public/types';
+  import type { PublicPageData, PublicOrganization } from '../../lib/public/types';
   import PublicContactForm from '../../lib/public/PublicContactForm.svelte';
   import { safeContactEmail } from '../../lib/public/contact-email';
 
-  let { data }: { data: PublicPageData & {contactLead:string|null;initialSubject:string} } = $props();
-  const club = $derived(data.site?.club);
+  let { data }: { data: PublicPageData & {contactLead:string|null;initialSubject:string;reference:string|null;referenceUnavailable:boolean} } = $props();
+  const club = $derived(data.available ? data.site?.club : null);
+  async function changeRecipient(organization: PublicOrganization, topic: string) {
+    if (!data.available && data.organization === organization) return refreshAll();
+    await goto(recipientHref(organization, topic), { replace: true, reset: false });
+  }
   const validEmail = $derived(safeContactEmail(club?.email));
 </script>
 
@@ -33,24 +38,16 @@
       <div class="contact-masthead">
         <h1>Επικοινωνία</h1>
         {#if data.contactLead}<p class="contact-lead">{data.contactLead}</p>{/if}
-        <nav class="contact-targets" aria-label="Παραλήπτης μηνύματος">
-          <a href="/contact?team=first_team" aria-current={data.organization === 'lefteria_fc' ? 'page' : undefined}>
-            <PublicIcon name="shield" size={18}/>Σύλλογος
-          </a>
-          <a href="/contact?team=academy" aria-current={data.organization === 'lefteria_fc_academy' ? 'page' : undefined}>
-            <PublicIcon name="academy" size={18}/>Ακαδημία
-          </a>
-          {#if data.available}<a href="#contact-compose"><PublicIcon name="mail" size={18}/>Μήνυμα</a>{/if}
-        </nav>
+        <a class="contact-jump" href="#contact-compose"><PublicIcon name="mail" size={18}/>Στείλτε μήνυμα</a>
       </div>
     </div>
   </section>
 
-  {#if !data.available}
-    <Unavailable />
-  {:else}
-    <section class="contact-original-layout public-section" data-testid="contact-details">
-      <div class="contact-info-column">
+  <section class="contact-original-layout public-section" data-testid="contact-details">
+    <div class="contact-info-column" aria-live="polite">
+      {#if !data.available}
+        <p class="public-empty" role="status">Τα στοιχεία επικοινωνίας δεν είναι προσωρινά διαθέσιμα.</p>
+      {:else}
         <p data-section-eyebrow>Στοιχεία επικοινωνίας</p>
         <h2 data-section-title>{data.organization === 'lefteria_fc_academy' ? 'Πληροφορίες Ακαδημίας' : 'Πληροφορίες συλλόγου'}</h2>
         <div class="contact-info-cards">
@@ -86,17 +83,17 @@
             <PublicIcon name="arrow" size={17} />
           </a>
         </div>
-      </div>
+      {/if}
+    </div>
 
-      <div class="contact-form-column" id="contact-compose" tabindex="-1">
-        <p data-section-eyebrow>{data.organization === 'lefteria_fc_academy' ? 'Προς την Ακαδημία' : 'Προς τον σύλλογο'}</p>
-        <h2 data-section-title>Στείλτε μήνυμα</h2>
-        {#key data.organization}
-          <PublicContactForm organization={data.organization} email={validEmail} initialSubject={data.initialSubject} />
-        {/key}
-      </div>
-    </section>
-  {/if}
+    <div class="contact-form-column" id="contact-compose" tabindex="-1">
+      <p data-section-eyebrow>{data.organization === 'lefteria_fc_academy' ? 'Προς την Ακαδημία' : 'Προς τον σύλλογο'}</p>
+      <h2 data-section-title>Στείλτε μήνυμα</h2>
+      <PublicContactForm organization={data.organization} email={validEmail} initialSubject={data.initialSubject}
+        {changeRecipient} available={data.available} reference={data.reference}
+        referenceUnavailable={data.referenceUnavailable} />
+    </div>
+  </section>
 </PublicShell>
 
 <style>
@@ -112,19 +109,12 @@
     padding-inline:var(--club-page-padding,clamp(16px,4vw,48px));
   }
   .contact-masthead {padding-block:clamp(16px,2vw,28px)}
-  .contact-targets {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
-  .contact-targets a {
-    display:inline-flex;justify-content:center;align-items:center;gap:7px;
-    min-height:46px;padding:8px clamp(10px,2vw,24px);text-decoration:none;font-weight:700;
-    color:var(--lf-color-text);background:var(--lf-color-surface);border:1px solid var(--lf-color-border)
+  .contact-jump {
+    display:inline-flex;align-items:center;gap:7px;min-height:46px;margin-top:8px;
+    font-weight:700;color:var(--lf-color-link);text-underline-offset:3px
   }
-  .contact-targets a[aria-current] {background:var(--lf-color-accent);color:var(--lf-color-on-accent)}
-  .contact-targets a[href^="#"] {background:transparent;color:var(--lf-color-accent);border-color:transparent}
-  .contact-targets a:is(:hover,:focus-visible) {border-color:var(--lf-color-accent)}
+  .contact-jump:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .contact-form-column {scroll-margin-top:calc(var(--public-header,64px) + 18px);min-width:0}
-  @media(max-width:500px){
-    .contact-targets a {flex:auto;padding-inline:8px;font-size:15px}
-  }
   .contact-masthead h1 { margin:0;text-transform:uppercase; }
   :global(.public-site[data-experience="club"]:not([data-global-design])) .contact-masthead h1 { color:var(--lf-color-accent); }
   .contact-lead { max-width:56ch;margin:12px 0 0;color:var(--lf-color-muted); }
@@ -160,7 +150,5 @@
     .contact-info-card p:has(a) {flex:1 1 9rem}
     .contact-info-card > div:not(:has(a)) h3 {width:100%}
     .contact-other-links a {margin-top:0}
-    .contact-targets {gap:8px}
   }
-  @media(max-width:370px) { .contact-targets a :global(svg) {display:none} }
 </style>

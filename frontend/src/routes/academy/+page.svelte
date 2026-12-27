@@ -120,6 +120,7 @@
       <p>Έλα να γνωρίσεις από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
       <div class="academy-enquiry-actions">
         <a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
+        <a href="/academy/groups#groups-heading" data-testid="academy-trial-finder">ΒΡΕΣ ΤΜΗΜΑ ΓΙΑ ΔΟΚΙΜΑΣΤΙΚΑ</a>
         <a href="/contact?organization_id=lefteria_fc_academy&topic=academy">ΡΩΤΗΣΕ ΜΑΣ</a>
       </div>
     </div>

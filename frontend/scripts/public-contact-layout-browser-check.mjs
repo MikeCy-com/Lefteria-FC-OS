@@ -7,17 +7,27 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 
 const club='lefteria_fc',academy='lefteria_fc_academy';
+const group={id:'training',name:'U11',organization_id:academy,public_slug:'blues',age_range:'10–11',
+  city_id:'a',city_slug:'limassol',city:'Limassol',location_id:'n',location_slug:'north',location_name:'North',
+  display_order:1,season:'2026/27'};
+const groups=[group,{...group,id:'second',name:'U14',age_range:'2012–2013',public_slug:'older',season:'2025/26',city_id:null}];
+let unavailable=false;
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
   const owner=url.searchParams.get('organization_id')??club;
   const json=(body,status=200)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
   };
+  if(url.pathname==='/api/public/site'&&unavailable&&owner===club)return json({code:'unavailable'},503);
+  if(url.pathname==='/api/public/sections'&&owner===club)return json({organization_id:owner,
+    products:[{organization_id:owner,id:'shirt/1',name:'Fixture Shirt',price:15,in_stock:true,sizes:[],description:null,image_url:null}],
+    tickets:[{organization_id:owner,id:'game',name:'Home match',price:5,available:true,description:null}],
+    gallery:[],sponsors:[],seasons:[],players:[],staff:[],standings:[],reviews:[]});
   if(url.pathname==='/api/public/site')return json({organization_id:owner,
     club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
       phone:'22000000',email:owner===club?'club@example.test':'academy@example.test'},
-    academy_groups:[],teams:[],fixtures:[],news:[]});
+    academy_groups:owner===academy?groups:[],teams:[],fixtures:[],news:[]});
   if(url.pathname==='/api/public/academy/navigation')return json({organization_id:academy,academy_groups:[]});
   return json({code:'not_found'},404);
 });
@@ -38,7 +48,8 @@ try{
     if(!ready){assert.equal(runtime.exitCode,null,output);await delay(400);}
   }
   assert.ok(ready,output);
-  browser=await chromium.launch();
+  browser=await chromium.launch(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+    ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {});
   for(const width of [390,1440]){
     const page=await browser.newPage({viewport:{width,height:900}});
     let accepted=false;
@@ -143,9 +154,65 @@ try{
         assert.equal(posts.at(-1).subject,entry.subject);
         assert.equal(JSON.stringify(posts.at(-1)).includes('fixture-partner'),false);
       }
+      await page.goto(origin+'/academy/groups',{waitUntil:'networkidle'});
+      const year=page.getByTestId('group-birth-year');
+      await year.selectOption('2013');
+      assert.equal(await page.getByTestId('group-trial').count(),1);
+      assert.match(await page.getByTestId('group-trial').getAttribute('href'),/group=older/);
+      await year.selectOption('');
+      await page.getByTestId('group-season').selectOption('2026/27');
+      await page.getByTestId('group-age').selectOption('10–11');
+      await page.getByTestId('group-location').selectOption('limassol/north');
+      assert.equal(await page.getByTestId('group-trial').count(),1);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      await page.getByTestId('group-trial').click();
+      const reference=formElement.getByTestId('contact-reference');
+      await reference.waitFor();
+      assert.match(await reference.innerText(),/U11.*North/);
+      const recipient=formElement.getByTestId('contact-recipient');
+      assert.equal(await recipient.inputValue(),academy);
+      await formElement.getByTestId('contact-name').fill('Synthetic Parent');
+      await formElement.getByTestId('contact-email').fill('parent@example.test');
+      await formElement.getByTestId('contact-message').fill('Trial question');
+      await formElement.getByRole('checkbox').check();
+      await submit.click();
+      await formElement.getByTestId('contact-received').waitFor();
+      assert.equal(posts.at(-1).subject,'academy');
+      assert.equal(posts.at(-1).organization_id,academy);
+      assert.match(posts.at(-1).message,/U11.*North.*blues[\s\S]+Trial question/);
+      await formElement.getByTestId('contact-name').fill('Synthetic Parent');
+      await formElement.getByTestId('contact-email').fill('parent@example.test');
+      await formElement.getByTestId('contact-subject').selectOption('Γενική Ερώτηση');
+      await formElement.getByTestId('contact-message').fill('Keep this draft');
+      await formElement.getByRole('checkbox').check();
+      unavailable=true;
+      await recipient.selectOption(club);
+      await formElement.getByRole('alert').waitFor();
+      assert.equal(await submit.isEnabled(),false);
+      unavailable=false;
+      await formElement.getByRole('button',{name:'Δοκιμάστε ξανά'}).click();
+      await details.getByRole('link',{name:'club@example.test'}).waitFor();
+      assert.equal(await recipient.inputValue(),club);
+      assert.equal(await reference.count(),0);
+      assert.equal(await formElement.getByTestId('contact-name').inputValue(),'Synthetic Parent');
+      assert.equal(await formElement.getByTestId('contact-email').inputValue(),'parent@example.test');
+      assert.equal(await formElement.getByTestId('contact-message').inputValue(),'Keep this draft');
+      assert.equal(await formElement.getByRole('checkbox').isChecked(),false);
+      assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),{organization_id:club,topic:'general'});
+      await formElement.getByRole('checkbox').check();
+      await submit.click();
+      await formElement.getByTestId('contact-received').waitFor();
+      assert.equal(posts.at(-1).organization_id,club);
+      assert.equal(posts.at(-1).message,'Keep this draft');
+      for(const [query,name] of [['product_id=shirt%2F1','Fixture Shirt'],['topic=tickets&ticket_id=game','Home match']]){
+        await page.goto(origin+'/contact?organization_id='+club+'&'+query,{waitUntil:'networkidle'});
+        assert.ok((await reference.innerText()).includes(name));
+        await reference.getByRole('button').click();
+        await reference.waitFor({state:'detached'});
+      }
     } finally {await page.close();}
   }
-  console.log('Contact layout, generic contact links and both Academy trial enquiry submissions passed at 390px and 1440px.');
+  console.log('Contact layout, recipient switching, draft recovery, shop references and Academy trials passed at 390px and 1440px.');
 }finally{
   await browser?.close();runtime?.kill();
   await new Promise(resolve=>fixture.close(resolve));
