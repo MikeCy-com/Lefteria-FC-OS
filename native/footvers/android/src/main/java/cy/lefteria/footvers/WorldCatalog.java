@@ -1,0 +1,240 @@
+package cy.lefteria.footvers;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import android.os.SystemClock;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Render public inventory and owner state separately. Never keep a location fix in this model. */
+final class WorldCatalog {
+    static final String PATH = ClubApi.AUTH + "/world";
+    static final Locale GREEK = Locale.forLanguageTag("el-CY");
+    private static final DateTimeFormatter LOCAL = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", GREEK);
+    final List<Page> mine = new ArrayList<>(), venues = new ArrayList<>(), ads = new ArrayList<>();
+    final List<Friend> friends = new ArrayList<>();
+    final List<Meeting> meetings = new ArrayList<>();
+    final boolean listings, advertising, invites, sharing;
+    final Clock clock;
+
+    /** Prefer early removal. Charge a full second and the full round-trip to the HTTPS Date. */
+    static final class Clock {
+        private long sent = SystemClock.elapsedRealtime();
+        private long server;
+
+        void begin() { sent = SystemClock.elapsedRealtime(); }
+        void receive(long date) { server = date; }
+        void validate() throws IOException {
+            if (server <= 0 || !fresh()) throw new IOException();
+        }
+        boolean fresh() { return remaining() > 0; }
+        long remaining() { return sent + 25_000L - SystemClock.elapsedRealtime(); }
+        Instant current() {
+            return Instant.ofEpochMilli(server + 1000L + (SystemClock.elapsedRealtime() - sent));
+        }
+        long deadline(Instant target) { return sent + target.toEpochMilli() - server - 1000L; }
+    }
+
+    static WorldCatalog load(String token) throws Exception {
+        Clock clock = new Clock();
+        JSONObject data = ClubApi.world("", null, token, clock);
+        // Returning to the screen must never resume a previous share, even after process death.
+        JSONArray orphans = (JSONArray) data.remove("presence");
+        if (orphans.length() > 5) throw new IOException();
+        for (int i = 0; i < orphans.length(); i++) {
+            revoke(UUID.fromString(orphans.getJSONObject(i).getString("id")), token);
+        }
+        clock.validate();
+        return new WorldCatalog(data, clock);
+    }
+
+    static void revoke(UUID lease, String token) throws Exception {
+        submit("/presence/stop", new JSONObject().put("id", lease.toString()), token);
+    }
+
+    static void submit(String path, JSONObject body, String token) throws Exception {
+        JSONObject result = ClubApi.json(PATH + path, "POST", body, token);
+        if (!result.getBoolean("updated")) throw new ClubApi.Changed();
+    }
+
+    private static void unique(JSONArray items, int max, String field) throws Exception {
+        if (items.length() > max) throw new IOException();
+        HashSet<UUID> seen = new HashSet<>();
+        for (int i = 0; i < items.length(); i++) {
+            if (!seen.add(UUID.fromString(items.getJSONObject(i).getString(field)))) throw new IOException();
+        }
+    }
+
+    private WorldCatalog(JSONObject data, Clock clock) throws Exception {
+        this.clock = clock;
+        listings = data.getBoolean("paid_listings");
+        advertising = data.getBoolean("ads");
+        invites = listings && data.getBoolean("meetups_enabled");
+        sharing = data.getBoolean("presence_enabled");
+        JSONArray businesses = data.getJSONArray("businesses");
+        unique(businesses, 200, "id");
+        Instant now = clock.current();
+        for (int i = 0; i < businesses.length(); i++) {
+            JSONObject item = businesses.getJSONObject(i);
+            Page page = new Page(item, clock);
+            if (item.getBoolean("mine")) mine.add(page);
+            if (listings && page.live("listing", now) != null) venues.add(page);
+            if (advertising && page.live("ad", now) != null) ads.add(page);
+        }
+        JSONArray contacts = data.getJSONArray("friends");
+        unique(contacts, 200, "member_id");
+        if (invites || sharing) for (int i = 0; i < contacts.length(); i++)
+            friends.add(new Friend(contacts.getJSONObject(i)));
+        JSONArray invitations = data.getJSONArray("meetups");
+        unique(invitations, 100, "id");
+        if (invites) for (int i = 0; i < invitations.length(); i++) {
+            Meeting m = new Meeting(invitations.getJSONObject(i));
+            if (m.start.isAfter(now)) meetings.add(m);
+        }
+    }
+
+    static final class Campaign {
+        final UUID id;
+        final String kind, copy, state;
+        final int revision, days;
+        final Integer cents;
+        final Instant expiry;
+        final boolean sponsored;
+
+        Campaign(JSONObject source) throws Exception {
+            id = UUID.fromString(source.getString("id"));
+            kind = source.getString("kind");
+            copy = source.getString("copy");
+            state = source.getString("state");
+            sponsored = source.getBoolean("sponsored");
+            expiry = source.isNull("expires_at") ? null : time(source, "expires_at");
+            days = source.getInt("days");
+            revision = source.getInt("revision");
+            cents = source.isNull("amount_cents") ? null : source.getInt("amount_cents");
+        }
+
+        boolean current(Instant date) {
+            return state.equals("active") && expiry != null && expiry.isAfter(date);
+        }
+
+        boolean open(Instant now) {
+            return state.equals("quoted") || state.equals("pending") || current(now);
+        }
+    }
+
+    static final class Page {
+        final UUID id;
+        final String name, description, address, category, state;
+        final double lat, lon;
+        final int revision;
+        final Clock clock;
+        final List<Campaign> campaigns = new ArrayList<>();
+
+        Page(JSONObject source, Clock clock) throws Exception {
+            this.clock = clock;
+            id = UUID.fromString(source.getString("id"));
+            name = source.getString("name");
+            address = source.getString("address");
+            description = source.getString("description");
+            state = source.getString("state");
+            category = source.getString("category");
+            revision = source.getInt("revision");
+            lat = source.getDouble("latitude");
+            lon = source.getDouble("longitude");
+            if (!coordinates(lat, lon)) throw new IOException();
+            JSONArray rows = source.getJSONArray("campaigns");
+            unique(rows, 30, "id");
+            for (int i = 0; i < rows.length(); i++) campaigns.add(new Campaign(rows.getJSONObject(i)));
+        }
+
+        Campaign live(String kind, Instant at) {
+            return clock.fresh() ? covers(kind, at) : null;
+        }
+
+        Campaign covers(String kind, Instant at) {
+            if (!state.equals("approved")) return null;
+            for (Campaign c : campaigns) {
+                if (kind.equals(c.kind) && c.sponsored && c.current(at)) return c;
+            }
+            return null;
+        }
+    }
+
+    boolean canInvite(UUID venue, UUID friend, Instant start) {
+        Instant now = clock.current();
+        if (!invites || !clock.fresh() || !start.isAfter(now) || start.isAfter(now.plusSeconds(2_592_000))) return false;
+        for (Friend person : friends) if (person.id.equals(friend)) {
+            for (Page page : venues) if (page.id.equals(venue)) return page.live("listing", start) != null;
+        }
+        return false;
+    }
+
+    static final class Friend {
+        final UUID id;
+        final String name;
+
+        Friend(JSONObject item) throws Exception {
+            id = UUID.fromString(item.getString("member_id"));
+            name = item.getString("display_name").trim();
+            if (name.isEmpty() || name.length() > 60) throw new IOException();
+        }
+
+        // A short public member reference disambiguates friends with identical display names.
+        String label() { return name + " · " + id.toString().substring(0, 6); }
+    }
+
+    static final class Meeting {
+        final UUID id;
+        final String location, state;
+        final Friend friend;
+        final Instant start;
+        final boolean incoming;
+        Meeting(JSONObject item) throws Exception {
+            id = UUID.fromString(item.getString("id"));
+            friend = new Friend(item);
+            location = item.getString("business_name") + "\n" + item.getString("address");
+            incoming = item.getBoolean("incoming");
+            start = time(item, "starts_at");
+            state = item.getString("state");
+        }
+    }
+
+    static Instant time(JSONObject source, String key) throws Exception {
+        return OffsetDateTime.parse(source.getString(key)).toInstant();
+    }
+    static String local(Instant date) { return LOCAL.format(date.atZone(ZoneId.systemDefault())); }
+    static boolean coordinates(double lat, double lon) { return Math.abs(lat) <= 90 && Math.abs(lon) <= 180; }
+
+    static String state(String key) {
+        return switch (key) {
+            case "pending" -> "Σε αναμονή";
+            case "approved" -> "Εγκεκριμένη";
+            case "accepted" -> "Επιβεβαιωμένη";
+            case "cancelled" -> "Ακυρώθηκε";
+            case "declined", "rejected" -> "Απορρίφθηκε";
+            case "revoked" -> "Αποσύρθηκε";
+            case "quoted" -> "Προσφορά · αναμονή πληρωμής";
+            case "active" -> "Ενεργή";
+            case "expired" -> "Έληξε";
+            default -> "Μη διαθέσιμη";
+        };
+    }
+
+    static String category(String key) {
+        return switch (key) {
+            case "cafe" -> "Καφέ";
+            case "restaurant" -> "Εστιατόριο";
+            case "sport" -> "Αθλητισμός";
+            default -> "Άλλο";
+        };
+    }
+}

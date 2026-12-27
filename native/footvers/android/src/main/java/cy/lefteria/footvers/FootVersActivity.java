@@ -466,6 +466,7 @@ public final class FootVersActivity extends Activity {
         tool("Ιστορίες", "stories", "stories");
         tool("Δημιουργία", "compose", "posts");
         tool("Μηνύματα", "inbox", "messages");
+        tool("Χάρτης", "world", null);
         tool("Προφίλ", "profile", null);
         root.addView(tools);
         notice = text("", 15, GOLD, Typeface.NORMAL);

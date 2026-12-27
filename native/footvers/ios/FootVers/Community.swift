@@ -30,9 +30,10 @@ func communityNotice(_ error: Error) -> String {
 }
 
 enum MemberPanel: Identifiable {
-    case profile, compose, stories, inbox, share(Post)
+    case profile, compose, stories, inbox, world, share(Post)
     var id: String {
         switch self {
+        case .world: return "Χάρτης"
         case .profile: return "Προφίλ"
         case .compose: return "Δημιουργία"
         case .stories: return "Ιστορίες"
@@ -60,12 +61,13 @@ struct MemberTools: View {
             if settings?.stories == true { action(.stories, "circle.dotted") }
             if settings?.posts == true { action(.compose, "plus.square.fill") }
             if settings?.messages == true { action(.inbox, "bubble.left.and.bubble.right") }
+            action(.world, "map")
             action(.profile, "person.crop.circle")
         }.padding(.horizontal, 8).background(Color.white.opacity(0.06))
     }
 }
 
-private let lostSession = Notification.Name("FootVers.lostActiveSession")
+let lostSession = Notification.Name("FootVers.lostActiveSession")
 
 struct MemberScreen: View {
     @ObservedObject var model: StreamModel
@@ -78,6 +80,7 @@ struct MemberScreen: View {
         NavigationStack {
             Group {
                 switch destination {
+                case .world: WorldScreen(account: model, token: token)
                 case .profile: MyProfile(token: token)
                 case .compose: Creator(token: token)
                 case .stories: Stories(token: token)
@@ -87,7 +90,11 @@ struct MemberScreen: View {
             }
             .navigationTitle(destination.id)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } } }
+            .toolbar {
+                if destination.id != MemberPanel.world.id {
+                    ToolbarItem(placement: .cancellationAction) { Button("Κλείσιμο") { close() } }
+                }
+            }
         }
         .privacySensitive()
         .onReceive(NotificationCenter.default.publisher(for: lostSession)) { _ in

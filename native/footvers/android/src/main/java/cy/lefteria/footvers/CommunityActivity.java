@@ -51,6 +51,7 @@ public final class CommunityActivity extends Activity {
     private static final int PICK_COVER = 426;
     private int pickingCover = -1;
     private Conversations inbox;
+    WorldPresence sharing;
     private File localVideo;
     private VideoView player;
 
@@ -71,6 +72,13 @@ public final class CommunityActivity extends Activity {
             settings = config;
             switch (getIntent().getAction()) {
                 case "profile" -> profile();
+                case "world" -> {
+                    fields.setSaveFromParentEnabled(false);
+                    fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+                    if (Build.VERSION.SDK_INT >= 30)
+                        fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+                    new World(this).open();
+                }
                 case "compose" -> {
                     if (!config.getBoolean("posts")) throw new ClubApi.Denied();
                     editor = new Creator(this);
@@ -182,6 +190,7 @@ public final class CommunityActivity extends Activity {
         confirm.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
     void page(String heading, Runnable parent) {
+        if (sharing != null) sharing.stop();
         generation++;
         busy = false;
         timer.removeCallbacksAndMessages(null);
@@ -237,14 +246,17 @@ public final class CommunityActivity extends Activity {
             }
         });
     }
-    private void failed(Exception error) {
+    void failed(Exception error) {
         if (error instanceof ClubApi.SessionExpired) {
             new SessionVault(this).clear();
             setResult(RESULT_FIRST_USER);
             finish();
         } else if (error instanceof ClubApi.Denied) {
             page("FootVers", null);
-            message("Δεν υπάρχει πρόσβαση αυτή τη στιγμή. Επέστρεψε στη ροή και δοκίμασε ξανά.");
+            if ("world".equals(getIntent().getAction())) {
+                message("Δεν επιτρέπεται η ενέργεια. Για τον χάρτη χρειάζεται εγκεκριμένο προφίλ ενήλικου μέλους.");
+                button("Έλεγχος προφίλ", this::profile);
+            } else message("Δεν υπάρχει πρόσβαση αυτή τη στιγμή. Επέστρεψε στη ροή και δοκίμασε ξανά.");
         } else if (error instanceof ClubApi.Changed) {
             message("Τα στοιχεία άλλαξαν ή το όνομα χρήστη χρησιμοποιείται. Ανανέωσε πριν συνεχίσεις.");
         } else if (error instanceof ClubApi.InputError) {
@@ -399,12 +411,38 @@ public final class CommunityActivity extends Activity {
             if (resultCode == RESULT_OK && data != null) editor.selectFile(data.getData());
         }
     }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == WorldPresence.REQUEST && !isFinishing() && !isDestroyed()) {
+            message(WorldPresence.permitted(this)
+                    ? "Η άδεια δόθηκε. Έλεγξε τον φίλο και τη διάρκεια πριν πατήσεις έναρξη."
+                    : "Η συσκευή δεν έδωσε άδεια. Η κοινοποίηση παραμένει ανενεργή.");
+        }
+    }
+
+    @Override protected void onPause() {
+        if (sharing != null) sharing.leave();
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused && sharing != null) sharing.leave();
+    }
+
+    @android.annotation.TargetApi(29)
+    @Override public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        if (!top && sharing != null) sharing.leave();
+    }
+
     @Override protected void onStop() {
         super.onStop();
         stopPlayback();
         if (pickingCover < 0 && (editor == null || !editor.picking)) { generation++; finish(); }
     }
     @Override protected void onDestroy() {
+        if (sharing != null) sharing.stop();
         generation++;
         stopPlayback();
         if (editor != null) editor.removeFile();

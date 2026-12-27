@@ -1,0 +1,263 @@
+import SwiftUI
+
+struct WorldPages: View {
+    @ObservedObject var store: WorldStore
+    let world: WorldSnapshot
+
+    var body: some View {
+        let now = world.clock.now
+        let mine = world.businesses.filter(\.mine)
+        let adverts = world.adverts(at: now)
+        return Form {
+            if world.listings || world.ads {
+                NewWorldPage(store: store)
+            }
+            if mine.isEmpty {
+                Text(world.listings || world.ads ? "Δεν έχεις καταχωρίσει επιχείρηση." : "Τα νέα αιτήματα προβολής είναι κλειστά.")
+            }
+            ForEach(mine) { page in
+                WorldOwnerPage(store: store, world: world, page: page)
+            }
+            if !adverts.isEmpty {
+                Section("Χορηγούμενες διαφημίσεις") {
+                    ForEach(adverts) { page in
+                        if let campaign = page.live("ad", at: now) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Διαφήμιση · \(page.kind)", systemImage: "megaphone.fill")
+                                    .font(.caption.bold()).foregroundStyle(gold)
+                                Text(page.name).font(.title2.bold())
+                                Text(campaign.copy)
+                                Text(page.address).font(.callout).foregroundStyle(.secondary)
+                                Text(page.description).font(.footnote)
+                                // Ad-only businesses must never become map pins or meeting targets.
+                                if world.meetingsEnabled, page.live("listing", at: now) != nil {
+                                    Button("Συνάντηση εδώ") { store.select(.meet, venue: page.id) }
+                                        .buttonStyle(.borderless).frame(minHeight: 44)
+                                }
+                            }.padding(.vertical, 8)
+                        }
+                    }
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .disabled(store.busy)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await store.refresh() }
+    }
+}
+
+private struct NewWorldPage: View {
+    @ObservedObject var store: WorldStore
+    @State private var draft = BusinessDraft()
+    @State private var expanded = false
+    @State private var confirm = false
+    @State private var id = UUID()
+
+    private struct BusinessDraft: Equatable {
+        var name = ""
+        var address = ""
+        var details = ""
+        var category = "cafe"
+        var lat = ""
+        var lon = ""
+
+        private func coordinate(_ input: String) -> Double? {
+            let value = input.trimmed.replacingOccurrences(of: ",", with: ".")
+            guard value.range(of: #"^-?[0-9]{1,3}(\.[0-9]{1,10})?$"#, options: .regularExpression) != nil else { return nil }
+            return Double(value)
+        }
+        var point: WorldPoint? { WorldPoint(coordinate(lat), coordinate(lon)) }
+        var valid: Bool {
+            WorldText.valid(name, 2, 80) && WorldText.valid(address, 3, 180) &&
+                WorldText.valid(details, 1, 400) && WorldText.categories[category] != nil && point != nil
+        }
+    }
+
+    private func send() async {
+        let request = draft
+        guard request.valid, let point = request.point else { return }
+        let done = await store.write(.business, success: "Η σελίδα υποβλήθηκε για έλεγχο.") { world in
+            guard world.listings || world.ads else { return nil }
+            return ["id": id.uuidString, "name": request.name.trimmed, "category": request.category,
+                    "address": request.address.trimmed, "description": request.details.trimmed,
+                    "latitude": point.latitude, "longitude": point.longitude]
+        }
+        if done { expanded = false; draft = BusinessDraft(); id = UUID() }
+    }
+
+    var body: some View {
+        Section {
+            DisclosureGroup(isExpanded: $expanded) {
+                Text("Δώσε μόνο τα δημόσια στοιχεία του καταστήματος. Η ομάδα του FootVers ελέγχει τη σελίδα πριν ζητήσεις προβολή.")
+                    .font(.footnote)
+                TextField("Επωνυμία · 2–80 χαρακτήρες", text: $draft.name)
+                Picker("Κατηγορία", selection: $draft.category) { WorldCategoryOptions() }
+                TextField("Διεύθυνση · 3–180 χαρακτήρες", text: $draft.address)
+                TextField("Περιγραφή · έως 400 χαρακτήρες", text: $draft.details, axis: .vertical)
+                    .lineLimit(2...5)
+                Text("Συντεταγμένες του καταστήματος σε δεκαδικές μοίρες").font(.callout.bold())
+                TextField("Πλάτος · −90 έως 90", text: $draft.lat).keyboardType(.numbersAndPunctuation)
+                TextField("Μήκος · −180 έως 180", text: $draft.lon).keyboardType(.numbersAndPunctuation)
+                if !draft.lat.isEmpty && !draft.lon.isEmpty && draft.point == nil {
+                    Text("Έλεγξε τις συντεταγμένες του δημόσιου χώρου.").font(.footnote).foregroundStyle(gold)
+                }
+                Button("Υποβολή για έλεγχο") { confirm = true }.disabled(!draft.valid)
+            } label: {
+                Label("Νέα επαγγελματική σελίδα", systemImage: "storefront").frame(minHeight: 44)
+            }
+            .onChange(of: draft) { _, _ in id = UUID() }
+            .alert("Υποβολή της επιχείρησης;", isPresented: $confirm) {
+                Button("Υποβολή") { Task { await send() } }
+                Button("Πίσω", role: .cancel) {}
+            } message: {
+                Text("\(draft.name.trimmed) · \(draft.address.trimmed)\n\(draft.lat)°, \(draft.lon)°\nΗ υποβολή δεν επιφέρει χρέωση.")
+            }
+        } header: {
+            Text("Οι επιχειρήσεις μου")
+        }
+    }
+}
+
+private struct WorldOwnerPage: View {
+    @ObservedObject var store: WorldStore
+    let world: WorldSnapshot
+    let page: WorldBusiness
+    @State private var removal: Removal?
+
+    private struct Removal: Identifiable {
+        let id: UUID
+        let revision: Int
+        let target: String
+        let title: String
+        let cancelsMeetings: Bool
+    }
+
+    private func withdraw(_ request: Removal) async {
+        _ = await store.write(.withdraw, success: "Η απόσυρση επιβεβαιώθηκε.") { latest in
+            guard let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine }) else { return nil }
+            switch request.target {
+            case "business":
+                guard owned.id == request.id, owned.revision == request.revision,
+                      ["pending", "approved"].contains(owned.state) else { return nil }
+            case "campaign":
+                guard owned.state == "approved", owned.campaigns.contains(where: {
+                    $0.id == request.id && $0.revision == request.revision && $0.open(at: latest.clock.now)
+                }) else { return nil }
+            default: return nil
+            }
+            return ["id": request.id.uuidString, "target": request.target, "revision": request.revision]
+        }
+    }
+
+    private func placement(_ campaign: WorldCampaign) -> some View {
+        let open = campaign.open(at: world.clock.now)
+        let key = campaign.state == "active" && !open ? "expired" : campaign.state
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(WorldText.placement(campaign.kind)).font(.headline)
+            Text(campaign.copy)
+            Text("\(WorldText.state(key)) · \(campaign.days) ημέρες").font(.subheadline).foregroundStyle(gold)
+            if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
+                let price = (Double(amount) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
+                Text("Ποσό προσφοράς · \(price)").font(.headline)
+            }
+            if key == "quoted" {
+                Text("Η πληρωμή γίνεται εκτός εφαρμογής. Η προβολή αρχίζει μόνο μετά από επιβεβαίωση του συλλόγου.")
+                    .font(.footnote)
+                Text("Κωδικός αιτήματος").font(.caption.bold())
+                Text(verbatim: campaign.id.uuidString.lowercased()).font(.caption.monospaced()).textSelection(.enabled)
+            }
+            if let expiry = campaign.expires_at {
+                Text("Λήξη · \(WorldText.date(expiry))").font(.footnote)
+            }
+            if key == "active" && !campaign.sponsored {
+                Text("Η προβολή είναι προσωρινά εκτός δημοσίευσης.").font(.footnote)
+            }
+            if page.state == "approved" && open {
+                Button("Απόσυρση προβολής", role: .destructive) {
+                    removal = Removal(id: campaign.id, revision: campaign.revision, target: "campaign",
+                                      title: WorldText.placement(campaign.kind),
+                                      cancelsMeetings: campaign.kind == "listing" && key == "active")
+                }.buttonStyle(.borderless).frame(minHeight: 44)
+            }
+        }.padding(.vertical, 8)
+    }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(page.name).font(.title3.bold())
+                Text(page.address).font(.subheadline)
+                Text(page.description)
+                Text(WorldText.state(page.state)).foregroundStyle(gold)
+            }
+            ForEach(page.campaigns) { placement($0) }
+            if page.state == "approved" {
+                NewWorldCampaign(store: store, world: world, page: page)
+            }
+            if ["approved", "pending"].contains(page.state) {
+                Button("Απόσυρση σελίδας", role: .destructive) {
+                    removal = Removal(id: page.id, revision: page.revision, target: "business",
+                                      title: page.name, cancelsMeetings: true)
+                }
+            }
+        } header: {
+            Text("Δική μου σελίδα · \(page.kind)")
+        }
+        .alert(item: $removal) { change in
+            let warning = change.cancelsMeetings
+                ? "Η απόσυρση ακυρώνει και τις επόμενες συναντήσεις στον χώρο. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
+                : "Η ενέργεια είναι οριστική. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
+            return Alert(title: Text("Απόσυρση · \(change.title);"), message: Text(warning),
+                         primaryButton: .destructive(Text("Απόσυρση")) { Task { await withdraw(change) } },
+                         secondaryButton: .cancel(Text("Πίσω")))
+        }
+    }
+}
+
+private struct NewWorldCampaign: View {
+    @ObservedObject var store: WorldStore
+    let world: WorldSnapshot
+    let page: WorldBusiness
+    @State private var selection = ""
+    @State private var days = 7
+    @State private var copy = ""
+    @State private var id = UUID()
+    @State private var expanded = false
+
+    private var kinds: [String] {
+        ["listing", "ad"].filter { kind in
+            world.supports(kind) && !page.campaigns.contains { $0.kind == kind && $0.open(at: world.clock.now) }
+        }
+    }
+
+    private func send() async {
+        let done = await store.write(.campaign, success: "Το αίτημα προσφοράς καταχωρίστηκε.") { latest in
+            guard let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine && $0.state == "approved" }),
+                  latest.supports(selection), !owned.campaigns.contains(where: { $0.kind == selection && $0.open(at: latest.clock.now) }),
+                  WorldText.valid(copy, 1, 200), (1...90).contains(days) else { return nil }
+            return ["id": id.uuidString, "business_id": page.id.uuidString, "kind": selection,
+                    "copy": copy.trimmed, "days": days]
+        }
+        if done { copy = ""; days = 7; id = UUID(); selection = ""; expanded = false }
+    }
+
+    var body: some View {
+        if !kinds.isEmpty {
+            DisclosureGroup("Αίτημα προσφοράς", isExpanded: $expanded) {
+                Picker("Προβολή", selection: $selection) {
+                    Text("Επίλεξε").tag("")
+                    ForEach(kinds, id: \.self) { key in Text(WorldText.placement(key)).tag(key) }
+                }
+                TextField("Κείμενο έως 200 χαρακτήρες", text: $copy, axis: .vertical).lineLimit(2...4)
+                Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
+                Text("Το αίτημα δεν αποτελεί πληρωμή.").font(.footnote)
+                Button("Ζήτησε προσφορά") { Task { await send() } }
+                    .disabled(!kinds.contains(selection) || !WorldText.valid(copy, 1, 200))
+            }
+            .onChange(of: selection) { _, _ in id = UUID() }
+            .onChange(of: days) { _, _ in id = UUID() }
+            .onChange(of: copy) { _, _ in id = UUID() }
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ FC OS. The SwiftUI and Android projects render their own views and retain a separate fan login. The web browser only opens the OS player consent journey. The club app, administration, player identity and PostgreSQL stay in the OS.
 
-This draft targets both the Apple App Store and Google Play. No native build, signed package, device validation, store submission or public deployment has taken place. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
+This draft targets both the Apple App Store and Google Play. Android debug Java compilation, resource linking and DEX generation have been checked. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
 
 ## Scope of this increment
 
@@ -15,6 +15,9 @@ This draft targets both the Apple App Store and Google Play. No native build, si
 | Δημιουργία | Save a private draft, optionally attach one photo (up to 5 MiB) or one eligible video (up to 50 MiB and 60 seconds), check processing status, revisit recent drafts and delete an owned post or story after confirmation. Publication needs a separate audience choice, confirmation and the OS decision. Both platforms use the system picker without requesting full library access. |
 | Ιστορίες | Create stories, page through active stories, open a fresh revision and reply privately when eligible. Each local deadline is bounded by the OS time remaining and measured with a monotonic clock. |
 | Μηνύματα | Select an eligible contact, page through history, send text or share a public post allowed by the OS. Attachments are opened through the current authorized source. Refresh manually for incoming messages. |
+| Χάρτης | Native venue map with public pins, distance scale, accessible venue details and separate sponsored advertising. Coordinates are plotted locally without street tiles, routes or external map services. Public venues and invitations need no device location permission. |
+| Συναντήσεις | Choose an eligible friend and time at a listed business. The invitation must be in the next 30 days and within the paid listing period. Recipients can accept or decline. Senders can cancel pending invitations and either participant can cancel an accepted meeting. |
+| Επιχειρήσεις | Submit a business page using the public address and venue coordinates. Owners can request a listing or ad, read the EUR quote and campaign state, and withdraw using the latest revision. No card details or charge flow. |
 | Players | The system browser opens the OS authorization page. The OS decides eligibility and requires approval. The club remains signed in. If the browser lacks a current player session it may request sign-in first. |
 | Logout | Revoke the independent tracked fan session through the OS before confirming sign-out. A failed request displays a retry message. The native clients do not log the player out of the OS. |
 
@@ -39,6 +42,22 @@ Prepare the following two files privately on the approved app host. Templates un
 - Publish `assetlinks.json.template` at `/.well-known/assetlinks.json`. Use the SHA-256 fingerprint of the **Play app signing certificate** for store installs. Use a separate hostname for internal signing certificates. The Android manifest claims only `/app/footvers/callback/android`.
 
 Each login uses a fresh state and a random verifier held on the device. Only the S256 challenge, client, club and state reach the consent page. The exact HTTPS callback carries the one-time code and state in its fragment. The pending login expires locally after five minutes and is consumed before exchange. The OS enforces the shorter authorization-code deadline. The iOS Keychain and Android Keystore protect the isolated secrets. No URL receives a bearer token. Rebuilds configured for other origins cannot reuse the original credentials.
+
+## Private location on the map
+
+The [OS panel](../../docs/implementation/footvers-operations.md) controls listings, promotions, invitations and sharing independently. Only the server can authorize an active, reviewed adult profile and return eligible contacts. Both members must permit private contact, follow each other, select one another for a limited time and provide fresh samples. An owner, business or staff role does not provide access to private markers.
+
+1. Open **Χάρτης** while signed into FootVers. Select a named friend, choose the duration and explicitly confirm. Speed starts off. A first system permission grant requires a new deliberate start. There is no background sharing or automatic restart.
+2. The app binds sharing to the selected public member ID and device lease. Only matching fresh samples are displayed. Elapsed-time clocks enforce the earliest of both fixes, the OS expiry and the local consent deadline. The response time budget includes the network trip and HTTP Date precision. A missing time reference prevents activation.
+3. Stop locally before waiting for revocation. Block also stops sharing before the block confirmation. Backgrounding, leaving the view or losing eligibility clears the private view. After an interrupted stop the last accepted sample may remain visible to the other device for up to 30 seconds. On reopening, revoke orphaned device leases without resuming them.
+4. App-switcher protection reduces unintended previews. A participant can still capture another screen. iOS ends sharing when it receives a screenshot notification, which arrives after capture. Do not promise screenshot prevention.
+
+Keep sharing disabled until both apps have been verified with synthetic locations, interruptions, stalled replies, changed system clocks, revoked permission, a blocked member, child accounts, sign-out and relaunch. Check overlapping account sessions and separate API processes before rollout. The API currently holds the latest sample in a single process.
+
+### Source compilation
+
+- In `android`, run `gradle --no-daemon --no-configuration-cache compileDebugJavaWithJavac` with the Android SDK and unconfigured default hosts. This compiles the debug source without a release key or server traffic from the app. A successful compilation does not establish signed bundle or device readiness.
+- In `ios`, use the Swift compiler to parse `FootVers/*.swift` with the iOS 17 target. Full SwiftUI and Core Location type checking requires the Apple SDK. On a macOS runner generate the project with `sh prepare.sh` and compile a simulator build with `xcodebuild -project FootVers.xcodeproj -scheme FootVers -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`.
 
 ## Apple App Store packaging
 

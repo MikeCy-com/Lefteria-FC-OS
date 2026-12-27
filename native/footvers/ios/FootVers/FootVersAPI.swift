@@ -194,6 +194,23 @@ enum API {
     private static func fetch(path: String, method: String, token: String?,
                               body: [String: Any]?, image: Bool, movie: Bool = false,
                               upload: (Data, String)? = nil) async throws -> Data {
+        let response = try await transfer(path: path, method: method, token: token, body: body,
+                                          image: image, movie: movie, upload: upload)
+        return response.data
+    }
+
+    // Private World reads and lease grants need the response clock as well as the body.
+    // Reuse the same origin allowlist, bearer, byte limits and redirect rejection.
+    static func worldResponse(_ route: WorldRoute, token: String, body: [String: Any]? = nil)
+        async throws -> (data: Data, date: String?) {
+        guard (route == .read) == (body == nil) else { throw ClientFailure.invalidInput }
+        return try await transfer(path: auth + "/world" + route.rawValue, method: body == nil ? "GET" : "POST",
+                                  token: token, body: body, image: false, movie: false, upload: nil)
+    }
+
+    private static func transfer(path: String, method: String, token: String?, body: [String: Any]?,
+                                 image: Bool, movie: Bool, upload: (Data, String)?)
+        async throws -> (data: Data, date: String?) {
         guard EnvironmentConfig.configured else { throw ClientFailure.misconfigured }
         // Public projections can include external image URLs. Never contact an arbitrary host.
         let absolute = path.hasPrefix("/") ? EnvironmentConfig.origin + path : path
@@ -203,6 +220,10 @@ enum API {
               token == nil || url.path.hasPrefix("/api/mobile/") else { throw ClientFailure.unavailable }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
+        if path.hasPrefix(auth + "/world") {
+            request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
+            request.timeoutInterval = 10
+        }
         let media = image ? "image/jpeg, image/png, image/webp" : "application/json"
         request.setValue(movie ? "video/mp4" : media, forHTTPHeaderField: "Accept")
         if let upload {
@@ -231,7 +252,7 @@ enum API {
             guard data.count < limit else { throw ClientFailure.unavailable }
             data.append(byte)
         }
-        return data
+        return (data, response.value(forHTTPHeaderField: "Date"))
     }
 }
 

@@ -56,6 +56,47 @@ final class ClubApi {
 
     static byte[] transfer(String path, String method, JSONObject input, String token,
                            boolean image, boolean movie, NativeMedia.Upload upload) throws Exception {
+        return transfer(path, method, input, token, image, movie, upload, null, null);
+    }
+
+    static JSONObject world(String operation, JSONObject body, String token, WorldCatalog.Clock clock) throws Exception {
+        byte[] response = transfer(WorldCatalog.PATH + operation, body == null ? "GET" : "POST", body,
+                token, false, false, null, null, clock);
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
+    /** A foreground share may end while its request is still connecting. */
+    static final class LocationUpload {
+        private volatile boolean closed;
+        private volatile HttpsURLConnection sending;
+        private java.util.function.BooleanSupplier valid;
+
+        void cancel() {
+            closed = true;
+            HttpsURLConnection current = sending;
+            if (current != null) new Thread(() -> {
+                try { current.disconnect(); }
+                catch (RuntimeException ignored) { /* The sender also checks cancellation before writing. */ }
+            }, "FootVersDisconnect").start();
+        }
+
+        private void check() throws IOException {
+            if (closed || valid == null || !valid.getAsBoolean()) throw new IOException();
+        }
+
+        void send(JSONObject sample, String token, java.util.function.BooleanSupplier stillValid) throws Exception {
+            valid = stillValid;
+            try {
+                byte[] data = transfer(WorldCatalog.PATH + "/presence/update", "POST", sample, token,
+                        false, false, null, this, null);
+                if (!new JSONObject(new String(data, StandardCharsets.UTF_8)).getBoolean("updated")) throw new Changed();
+            } finally { valid = null; }
+        }
+    }
+
+    private static byte[] transfer(String path, String method, JSONObject input, String token,
+                                   boolean image, boolean movie, NativeMedia.Upload upload,
+                                   LocationUpload fix, WorldCatalog.Clock clock) throws Exception {
         if (BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
         URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
         if (!"https".equals(uri.getScheme()) || !(BuildConfig.ORIGIN.equals("https://" + uri.getRawAuthority()))
@@ -63,11 +104,12 @@ final class ClubApi {
                 (token != null && !uri.getRawPath().startsWith("/api/mobile/"))) throw new IOException();
         HttpsURLConnection http = (HttpsURLConnection) uri.toURL().openConnection();
         try {
+            if (fix != null) { fix.sending = http; fix.check(); }
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod(method);
             http.setUseCaches(false);
-            http.setConnectTimeout(12_000);
-            http.setReadTimeout(15_000);
+            http.setConnectTimeout(fix == null ? 12_000 : 5_000);
+            http.setReadTimeout(fix == null ? 15_000 : 7_000);
             http.setRequestProperty("Accept", image ? "image/jpeg, image/png, image/webp" : "application/json");
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
             if (movie) http.setRequestProperty("Accept", "video/mp4");
@@ -77,9 +119,13 @@ final class ClubApi {
                 http.setDoOutput(true);
                 byte[] payload = input.toString().getBytes(StandardCharsets.UTF_8);
                 http.setFixedLengthStreamingMode(payload.length);
-                try (OutputStream output = http.getOutputStream()) { output.write(payload); }
+                try (OutputStream output = http.getOutputStream()) {
+                    if (fix != null) fix.check();
+                    output.write(payload);
+                }
             }
             int status = http.getResponseCode();
+            if (clock != null) clock.receive(http.getDate());
             if (status == 401 && token != null) throw new SessionExpired();
             if (status == 403) throw new Denied();
             if (status == 409) throw new Changed();
@@ -101,7 +147,10 @@ final class ClubApi {
                 }
                 return body.toByteArray();
             }
-        } finally { http.disconnect(); }
+        } finally {
+            if (fix != null) fix.sending = null;
+            http.disconnect();
+        }
     }
 
     static JSONObject json(String path, String method, JSONObject body, String token) throws Exception {
