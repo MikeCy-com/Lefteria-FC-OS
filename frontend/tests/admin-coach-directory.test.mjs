@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
 const base=new URL('../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,base),'utf8');
 const sql=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261108160000_AdminCoachDirectory.cs');
@@ -50,7 +51,7 @@ test('Academy coach portraits use the shared picker and remain private with exac
   assert.match(photoApi,/club\.read_admin_academy_staff_portrait/);
   assert.match(photoApi,/club\.write_admin_academy_staff_portrait/);
   assert.match(photoApi,/ContentSecurityPolicy="sandbox"/);
-  assert.doesNotMatch(photoApi,/Results\.Created|/api\/uploads|media\.read_public/);
+  assert.doesNotMatch(photoApi,/Results\.Created|\/api\/uploads|media\.read_public/);
   assert.match(photoMigration,/club\.admin_football_allowed/);
   assert.match(photoMigration,/v_count=0 OR NOT v_allowed/);
   assert.match(photoMigration,/admin\.academy\.staff\.portrait\.update/);
