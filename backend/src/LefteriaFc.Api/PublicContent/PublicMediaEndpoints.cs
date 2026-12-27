@@ -84,6 +84,9 @@ public static class PublicMediaEndpoints
                     """
                     SELECT content_type,payload,width,height,sha256
                     FROM media.read_admin_website_page_asset(@digest,@asset,@variant)
+                    UNION ALL
+                    SELECT content_type,payload,width,height,sha256
+                    FROM media.read_admin_news_draft_asset(@digest,@asset,@variant)
                     """, connection);
                 command.Parameters.AddWithValue("digest", NpgsqlTypes.NpgsqlDbType.Text, secrets.TokenDigest(token));
                 command.Parameters.AddWithValue("asset", NpgsqlTypes.NpgsqlDbType.Uuid, assetId);
