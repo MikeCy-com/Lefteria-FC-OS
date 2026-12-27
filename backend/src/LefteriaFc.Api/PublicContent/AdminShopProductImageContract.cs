@@ -11,11 +11,11 @@ internal static class AdminShopProductImageContract
     {
         if (route == "api/admin/website/shop-products")
         {
-            var item = ObjectSchema(("id", ProductId()), ("name", Text()),
+            var item = ObjectSchema(("id", ImportedProductId()), ("name", Text()),
                 ("imported_image_url", ImageUrl()), ("image_url", ImageUrl()),
                 ("has_override", Flag()), ("version", Version()));
             operation.Responses!["200"] = Response("Existing merchandise and its current image revision.",
-                ObjectSchema(("organization_id", Owner()), ("products", new() { Type = JsonSchemaType.Array, Items = item })));
+                ObjectSchema(("organization_id", Owner()), ("products", new() { Type = JsonSchemaType.Array, MaxItems = 500, Items = item })));
             return;
         }
 
@@ -55,10 +55,15 @@ internal static class AdminShopProductImageContract
         Type = JsonSchemaType.Object,
         Properties = new Dictionary<string, IOpenApiSchema> { [field] = new OpenApiSchema { Type = JsonSchemaType.Null } }
     };
+    private static OpenApiSchema ImportedProductId() => new()
+    {
+        Type = JsonSchemaType.String, MinLength = 1, MaxLength = 128,
+        Pattern = @"^(?!\s)(?![\s\S]*\s$)[^\x00-\x1f\x7f-\x9f]+$"
+    };
     private static OpenApiSchema ProductId() => new()
     {
         Type = JsonSchemaType.String, MinLength = 1, MaxLength = 128,
-        Pattern = @"^(?!\s)(?!.*\s$)[^/\\\x00-\x1f\x7f-\x9f]+$"
+        Pattern = @"^(?!\.{1,2}$)(?!\s)(?![\s\S]*\s$)[^/\\\x00-\x1f\x7f-\x9f]+$"
     };
     private static OpenApiSchema Owner() => new() { Type = JsonSchemaType.String,
         Enum = [JsonValue.Create("lefteria_fc"), JsonValue.Create("lefteria_fc_academy")] };

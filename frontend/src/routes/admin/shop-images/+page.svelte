@@ -9,6 +9,7 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
+  import {publicAppHref} from '../../../lib/mobile/navigation.ts';
   import {publishedMediaUrl} from '../../../lib/admin/published-media.ts';
   import {managedWebsiteMediaUrl,validWebsiteMediaAlt,parseWebsiteMediaUpload,websiteMediaUploadError} from '../../../lib/admin/website-media-upload.ts';
 
@@ -27,6 +28,9 @@
     $auth.session?.user.permissions,allowed.map(o=>o.id)]));
   let owner=$state<Owner|null>(null);
   let rows=$state<Item[]>([]);
+  let unsupported=$state<Item[]>([]);
+  let verifiedOwner=$state<Owner|null>(null);
+  const ownerLabel=$derived(owner==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία');
   let selectedId=$state<string|null>(null);
   let query=$state('');
   let reload=$state(0);
@@ -46,7 +50,8 @@
   const pickerLocked=$derived(!!busy||loading||!!attempt||!!staged||!canWrite);
   const scope=$derived(JSON.stringify([authority,owner,selectedId,selected?.version,reload]));
   const validId=(x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=128&&
-    x.trim()===x&&!/[\/\\\u0000-\u001f\u007f]/.test(x);
+    x.trim()===x&&!/[\u0000-\u001f\u007f-\u009f]/.test(x);
+  const routable=({id}:Item)=>id!=='.'&&id!=='..'&&!/[\/\\]/.test(id);
   function itemValid(x:unknown):x is Item {
     if(!x||typeof x!=='object'||Array.isArray(x))return false;
     const p=x as Partial<Item>;
@@ -60,8 +65,11 @@
     operation?.abort();operation=null;
     busy=null;attempt=null;staged=null;alt='';problem='';notice='';
   }
+  function clearCatalog(){
+    clearSelection();rows=[];unsupported=[];selectedId=null;verifiedOwner=null;
+  }
   function accessChanged(){
-    clearSelection();rows=[];selectedId=null;
+    clearCatalog();
     problem='Η πρόσβαση στον κατάλογο άλλαξε.';
     void auth.bootstrap();
   }
@@ -77,7 +85,7 @@
     void reload;
     const previous=recovery;
     recovery=null;
-    untrack(()=>{clearSelection();rows=[];selectedId=null;loading=false;});
+    untrack(()=>{clearCatalog();loading=false;});
     if(!browser||!organization||!allowed.some(o=>o.id===organization))return;
     const controller=new AbortController();
     loading=true;
@@ -94,10 +102,13 @@
           !data.products.every(itemValid)||new Set(data.products.map(p=>p.id)).size!==data.products.length){
           problem='Η απόκριση προϊόντων δεν επαληθεύτηκε.';return;
         }
-        rows=data.products;
+        // Validate every imported row and all raw IDs before restricting writes to route segments.
+        rows=data.products.filter(routable);
+        unsupported=data.products.filter(p=>!routable(p));
+        verifiedOwner=organization;
         if(previous?.organization===organization&&previous.identity===identity){
           problem=previous.message;
-          if(data.products.some(p=>p.id===previous.id))selectedId=previous.id;
+          if(rows.some(p=>p.id===previous.id))selectedId=previous.id;
         }
       }catch{if(!controller.signal.aborted)problem='Αποτυχία φόρτωσης καταλόγου. Δοκιμάστε ξανά.';}
       finally{if(!controller.signal.aborted)loading=false;}
@@ -152,14 +163,14 @@
       const uploaded=parseWebsiteMediaUpload(data);
       if(!uploaded){problem='Η εικόνα δεν επαληθεύτηκε.';return;}
       staged=uploaded;attempt=null;
-      notice='Η εικόνα μεταφορτώθηκε ιδιωτικά. Αποθηκεύστε τη για να εμφανιστεί στην ιστοσελίδα.';
+      notice=`Η εικόνα μεταφορτώθηκε ιδιωτικά. Αποθηκεύστε τη για να εμφανιστεί στον κατάλογο: ${ownerLabel}.`;
     }catch{if(!controller.signal.aborted&&current(a))problem='Αποτυχία μεταφόρτωσης. Δοκιμάστε ξανά.';}
     finally{if(operation===controller){operation=null;busy=null;}}
   }
   async function save(restore:boolean){
     if(busy||loading||attempt||!canWrite||!owner||!selected||
       (restore?!!staged||!selected.has_override:!staged))return;
-    if(!window.confirm(restore?'Επαναφορά της αρχικής εικόνας στην ιστοσελίδα;':'Αποθήκευση της νέας εικόνας στο δημόσιο κατάστημα;'))return;
+    if(!window.confirm(`${restore?'Επαναφορά της αρχικής εικόνας':'Αποθήκευση της νέας εικόνας'} στον κατάλογο: ${ownerLabel};`))return;
     const currentScope=scope,organization=owner,item=selected,asset=restore?null:staged;
     const controller=new AbortController();operation=controller;busy='save';problem='';notice='';
     let message='Η αποθήκευση δεν επαληθεύτηκε. Ελέγξτε την τρέχουσα εικόνα πριν επαναλάβετε.';
@@ -181,7 +192,7 @@
       rows=rows.map(row=>row.id===item.id?{...row,version:result.version,has_override:!restore,
         image_url:asset?.url??row.imported_image_url}:row);
       staged=null;alt='';
-      notice=restore?'Επαναφέρθηκε η αρχική εικόνα.':'Η νέα εικόνα αποθηκεύτηκε στο δημόσιο κατάστημα.';
+      notice=`${restore?'Επαναφέρθηκε η αρχική εικόνα':'Η νέα εικόνα αποθηκεύτηκε'} στον κατάλογο: ${ownerLabel}.`;
     }catch{
       // The write may already have committed. Re-read before allowing another edit.
       if(!controller.signal.aborted&&currentScope===scope&&canWrite){
@@ -206,7 +217,9 @@
         <p class="admin-eyebrow">ΔΗΜΟΣΙΟ ΚΑΤΑΣΤΗΜΑ</p>
         <h1>Εικόνες ηλεκτρονικού καταστήματος</h1>
         <p class="admin-muted">Αλλαγή φωτογραφιών υπαρχόντων προϊόντων. Οι τιμές, το απόθεμα και ο ιδιωτικός κατάλογος POS δεν αλλάζουν.</p>
-        <a class="admin-secondary" href="/shop?tab=merchandise">Δημόσια προβολή</a>
+        {#if canWrite&&owner&&verifiedOwner===owner&&!loading}
+          <a class="admin-secondary" href={publicAppHref('shop',{organization_id:owner,catalog:'merchandise'})}>Δημόσιος κατάλογος: {ownerLabel}</a>
+        {/if}
       </header>
       {#if canWrite&&owner}
         <div class="admin-panel shop-image-toolbar">
@@ -225,7 +238,8 @@
           <aside class="admin-panel shop-image-directory">
             <label>Αναζήτηση προϊόντος<input type="search" bind:value={query} placeholder="Όνομα προϊόντος"/></label>
             {#if loading}<p role="status">Φόρτωση καταλόγου…</p>
-            {:else if !filtered.length}<p class="admin-muted">Δεν υπάρχουν διαθέσιμα προϊόντα για αυτό το φίλτρο.</p>
+            {:else if verifiedOwner&&!rows.length}<p class="admin-muted">{unsupported.length?'Δεν υπάρχουν προϊόντα με επεξεργάσιμη εικόνα.':'Ο κατάλογος είναι κενός.'}</p>
+            {:else if verifiedOwner&&!filtered.length}<p class="admin-muted">Δεν υπάρχουν διαθέσιμα προϊόντα για αυτό το φίλτρο.</p>
             {:else}
               {#each filtered as item (item.id)}
                 <button type="button" class:selected={item.id===selectedId} class="shop-image-record"
@@ -233,6 +247,10 @@
                   <strong>{item.name}</strong><small>{item.has_override?'Ενημερωμένη εικόνα':'Αρχική εικόνα'}</small>
                 </button>
               {/each}
+            {/if}
+            {#if unsupported.length}
+              <p class="admin-muted">Τα παρακάτω προϊόντα έχουν μη υποστηριζόμενο αναγνωριστικό. Η εικόνα τους δεν μπορεί να αλλάξει εδώ.</p>
+              <ul>{#each unsupported as item (item.id)}<li>{item.name}</li>{/each}</ul>
             {/if}
           </aside>
           <section class="admin-panel shop-image-detail">
@@ -288,6 +306,7 @@
   .shop-image-toolbar,.shop-image-actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
   .shop-image-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}
   .shop-image-directory,.shop-image-detail{display:grid;align-content:start;gap:12px;min-width:0;padding:16px}
+  .shop-image-directory li{overflow-wrap:anywhere}
   .shop-image-toolbar{padding:12px 16px}
   .shop-images label{display:grid;gap:6px;min-width:0}
   .shop-image-record{display:grid;text-align:left;gap:4px;padding:12px;border:1px solid var(--admin-line);background:var(--admin-surface);color:inherit;overflow-wrap:anywhere;min-width:0}

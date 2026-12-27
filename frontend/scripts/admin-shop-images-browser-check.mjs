@@ -13,17 +13,22 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
     try {
       const page = await context.newPage();
       await isolateMediaEditorReload(page);
-      const organization = 'lefteria_fc';
+      const club = 'lefteria_fc', academy = 'lefteria_fc_academy';
+      let organization = club;
+      const label = () => organization === club ? 'Πρώτη ομάδα' : 'Ακαδημία';
       const user = { id: '10000000-0000-4000-8000-000000000001', username: 'fixture-manager',
         name: 'Δοκιμαστικός διαχειριστής', role: 'manager', permissions: ['shop:read', 'shop:write'],
-        organizations: [{ id: organization, name: 'Λευτεριά FC' }] };
-      const product = { id: 'fixture-shirt', name: 'Δοκιμαστική φανέλα', version: 0,
+        organizations: [{ id: club, name: 'Λευτεριά FC' }, { id: academy, name: 'Ακαδημία' }] };
+      let product = { id: 'φανέλα.1', name: 'Δοκιμαστική φανέλα', version: 0,
         has_override: false, image_url: null, imported_image_url: null };
+      const products = { [club]: product, [academy]: { ...product } };
+      const unsupported = ['a/b', 'a\\b', '.', '..'].map((id, i) => ({ ...product, id, name: 'Μόνο ανάγνωση ' + i }));
+      let envelope;
       const root = '/api/admin/website/shop-products';
-      const mediaPath = root + '/' + product.id + '/media';
-      const savePath = root + '/' + product.id + '/image';
+      const mediaPath = root + '/' + encodeURIComponent(product.id) + '/media';
+      const savePath = root + '/' + encodeURIComponent(product.id) + '/image';
       const images = [];
-      for (const [index, color] of ['#227843', '#e7aa3f', '#a53838', '#255082'].entries()) {
+      for (const [index, color] of ['#227843', '#e7aa3f', '#a53838', '#255082', '#7726ab'].entries()) {
         const png = await page.evaluate(fill => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 144;
@@ -60,6 +65,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       });
       page.on('dialog', async dialog => {
         if (dialog.type() !== 'confirm') errors.push(dialog.type());
+        if (!dialog.message().includes(label())) errors.push('Wrong catalog confirmation');
         confirmations++;
         await dialog.accept();
       });
@@ -75,13 +81,16 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
               return route.fulfill({ json: { user, expires_at: '2090-01-01T00:00:00Z' } });
             if (url.pathname === '/api/admin/auth/profile/photo') return sendImage(images[0].bytes);
             const image = images.find(item => item.url === url.pathname);
-            if (image && uploads.some(upload => upload.image === image && !upload.failed)) return sendImage(image.bytes);
+            if (image && uploads.some(upload => upload.image === image && !upload.failed)) {
+              assert.equal(image === images[4] ? academy : club, organization);
+              return sendImage(image.bytes);
+            }
           }
           assert.equal(user.role, 'manager');
           assert.deepEqual([...url.searchParams], [['organization_id', organization]]);
           if (method === 'GET' && url.pathname === root) {
             reads++;
-            return route.fulfill({ json: { organization_id: organization, products: [product] } });
+            return route.fulfill({ json: envelope ?? { organization_id: organization, products: organization === club ? [product, ...unsupported] : [product] } });
           }
           const headers = request.headers();
           assert.equal(headers['x-lefteria-admin'], '1');
@@ -91,7 +100,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
             assert.match(key, /^[0-9a-f-]{36}$/);
             if (index === 3) assert.equal(key, uploads[2].key, 'A retry must reuse the failed attempt');
             else assert.ok(!uploads.some(upload => upload.key === key), 'Fresh attempts require new keys');
-            const image = images[[0, 1, 1, 1, 2, 3][index]];
+            const image = images[[0, 1, 1, 1, 2, 3, 4][index]];
             const form = await new Response(request.postDataBuffer(), { headers }).formData();
             assert.deepEqual([...form.keys()], ['alt', 'file']);
             assert.equal(form.get('alt'), image.alt);
@@ -107,7 +116,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
           assert.equal(method, 'PUT');
           assert.equal(url.pathname, savePath);
           assert.equal(confirmations, writes.length + 1);
-          const image = [images[1], null, images[2], images[3]][writes.length];
+          const image = [images[1], null, images[2], images[3], images[4]][writes.length];
           const body = request.postDataJSON();
           assert.deepEqual(body, { expected_version: product.version, asset_id: image?.asset ?? null,
             variant: image ? 'original' : null });
@@ -127,6 +136,14 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
 
       const editor = page.getByTestId('admin-shop-images');
       const button = name => editor.getByRole('button', { name, exact: true });
+      const catalog = editor.locator('header a');
+      const checkCatalog = async () => {
+        await catalog.waitFor();
+        assert.equal(await catalog.getAttribute('href'), '/app?tab=shop&organization_id=' + organization + '&catalog=merchandise');
+        assert.equal(await catalog.innerText(), 'Δημόσιος κατάλογος: ' + label());
+        assert.equal(await editor.locator('.shop-image-record').count(), 1);
+        assert.equal(await editor.getByText(/^Μόνο ανάγνωση /).count(), organization === club ? 4 : 0);
+      };
       const select = () => editor.getByRole('button', { name: /Δοκιμαστική φανέλα/ }).click();
       const alt = editor.getByLabel('Περιγραφή νέας εικόνας');
       const picker = editor.getByTestId('image-file-picker');
@@ -169,6 +186,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       };
       await page.goto(base + '/admin/shop-images', { waitUntil: 'domcontentloaded' });
       await select();
+      await checkCatalog();
       assert.equal(await input.isDisabled(), true);
       await upload(images[0]);
       await preview(images[0]);
@@ -194,12 +212,13 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       await restore.waitFor();
       await page.reload({ waitUntil: 'domcontentloaded' });
       await select();
+      await checkCatalog();
       await preview(images[1]);
       assert.equal(reads, 2);
       assert.equal(writes.length, 1);
       await capture('saved');
       await restore.click();
-      await editor.getByText('Επαναφέρθηκε η αρχική εικόνα.').waitFor();
+      await editor.getByText('Επαναφέρθηκε η αρχική εικόνα στον κατάλογο: Πρώτη ομάδα.').waitFor();
       assert.equal(await editor.locator('.shop-image-preview img').count(), 0);
       assert.equal(await restore.count(), 0);
       await upload(images[2]);
@@ -218,14 +237,69 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       assert.equal(await save.isDisabled(), true);
       assert.equal(await restore.isEnabled(), true);
       assert.equal(await alt.inputValue(), '');
+      assert.equal(uploads.length, 6);
+      assert.equal(writes.length, 4);
+      const switchTo = async owner => {
+        organization = owner;
+        product = products[owner];
+        await editor.getByRole('combobox').selectOption(owner);
+        await select();
+        await checkCatalog();
+      };
+      await switchTo(academy);
+      assert.equal(await editor.locator('.shop-image-preview img').count(), 0);
+      await upload(images[4]);
+      await preview(images[4]);
+      await locked(true);
+      assert.equal(writes.length, 4);
+      await save.click();
+      await editor.getByText('Η νέα εικόνα αποθηκεύτηκε στον κατάλογο: Ακαδημία.').waitFor();
+      await preview(images[4]);
+      await switchTo(club);
+      await preview(images[3]);
+      assert.equal(products[club].image_url, images[3].url);
+      assert.equal(products[academy].image_url, images[4].url);
+      assert.equal(reads, 6);
+
+      const refresh = async (rows, owner = club) => {
+        envelope = { organization_id: owner, products: rows };
+        const reload = button('Ανανέωση καταλόγου');
+        const response = page.waitForResponse(r => new URL(r.url()).pathname === root);
+        await reload.click();
+        await response;
+        await editor.locator('button:enabled').filter({ hasText: 'Ανανέωση καταλόγου' }).waitFor();
+        assert.equal(await editor.locator('.shop-image-record').count(), 0);
+        assert.equal(await picker.count(), 0);
+        assert.equal(await save.count(), 0);
+        assert.equal(await restore.count(), 0);
+      };
+      await refresh(unsupported);
+      await editor.getByText('Δεν υπάρχουν προϊόντα με επεξεργάσιμη εικόνα.').waitFor();
+      assert.equal(await editor.getByText(/^Μόνο ανάγνωση /).count(), 4);
+      await refresh([]);
+      await editor.getByText('Ο κατάλογος είναι κενός.').waitFor();
+      assert.equal(await editor.getByText(/^Μόνο ανάγνωση /).count(), 0);
+      const bad = unsupported[0];
+      for (const [rows, owner] of [
+        [[product], academy], [[product, bad, bad]], [[product, { ...bad, version: -1 }]],
+        [[product, { ...bad, id: 'a/\x80' }]], [[product, { ...bad, id: 'a/ ' }]],
+        [[product, ...Array.from({ length: 500 }, (_, i) => ({ ...bad, id: 'a/' + i }))]]
+      ]) {
+        await refresh(rows, owner);
+        await editor.getByRole('alert').filter({ hasText: 'δεν επαληθεύτηκε' }).waitFor();
+        assert.equal(await catalog.count(), 0);
+        assert.equal(await editor.getByText(/^Μόνο ανάγνωση /).count(), 0);
+      }
+      const beforeDenial = reads;
       user.role = 'cashier';
       await page.reload({ waitUntil: 'domcontentloaded' });
       await editor.getByRole('alert').filter({ hasText: 'Δεν έχετε πρόσβαση' }).waitFor();
       assert.equal(await picker.count(), 0);
       assert.equal(await save.count(), 0);
-      assert.equal(reads, 4);
-      assert.equal(uploads.length, 6);
-      assert.equal(writes.length, 4);
+      assert.equal(await catalog.count(), 0);
+      assert.equal(reads, beforeDenial);
+      assert.equal(uploads.length, 7);
+      assert.equal(writes.length, 5);
       assert.deepEqual(statuses, [[mediaPath, 503], [mediaPath, 503], [savePath, 409]]);
       assert.deepEqual(errors, []);
       results.push({ viewport, roles: ['manager', 'cashier'], path: new URL(page.url()).pathname,

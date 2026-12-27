@@ -47,3 +47,22 @@ test('only assigned catalog managers receive the public shop image editor link',
   for(const patch of [{role:'cashier'},{role:'editor'},{permissions:['shop:read']},{organizations:[]}])
     assert.equal(visible({...user,...patch}),false);
 });
+test('catalog reads accept imported identifiers but image writes require a single routable segment',()=>{
+  const paths=JSON.parse(read('contracts/openapi.json')).paths;
+  const root='/api/admin/website/shop-products';
+  const schema=op=>op.responses[200].content['application/json'].schema.properties;
+  const products=schema(paths[root].get).products;
+  assert.equal(products.maxItems,500);
+  const raw=products.items.properties.id;
+  const save=paths[root+'/{id}/image'].put;
+  const pathId=op=>op.parameters.find(p=>p.name==='id').schema;
+  const writes=[pathId(save),pathId(paths[root+'/{id}/media'].post),schema(save).product_id];
+  for(const field of [raw,...writes]){
+    assert.equal(field.minLength,1);
+    assert.equal(field.maxLength,128);
+    const pattern=new RegExp(field.pattern);
+    for(const id of ['φανέλα.1','a..b','...'])assert.ok(pattern.test(id));
+    for(const id of ['',' ',' a','a ','a\x00','a\x1f','a\x7f','a\x80','a\x9f'])assert.ok(!pattern.test(id));
+    for(const id of ['a/b','a\\b','.','..'])assert.equal(pattern.test(id),field===raw);
+  }
+});
