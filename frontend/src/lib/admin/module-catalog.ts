@@ -1,5 +1,5 @@
 import type { WebAdminSession } from './controller.ts';
-import { hasAdminPermission } from './permissions.ts';
+import { canOperateFootVers, hasAdminPermission } from './permissions.ts';
 import { canReadPosSiteSales } from './admin-inbox.ts';
 import { canReadClub } from './club-controller.ts';
 import { canViewFirstTeamTrials } from './trials-access.ts';
@@ -10,7 +10,7 @@ export type AdminSectionId = 'marketing' | 'education' | 'app' | 'crm' | 'pos' |
 export interface AdminModule {
   id: string; name: string; description: string;
   status: 'live' | 'planned';
-  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/marketing/contact-inbox' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
+  href?: '/admin/footvers' | '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/marketing/contact-inbox' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
 }
 export interface AdminSection {
   id: AdminSectionId; name: string; description: string; modules: AdminModule[];
@@ -40,6 +40,7 @@ const catalog: readonly Section[] = [
   ] },
   { id: 'app', name: 'Εφαρμογή & Επικοινωνία', description: 'Επικοινωνία Ακαδημίας και Πρώτης Ομάδας με γονείς, παίκτες και μέλη: ομάδες, μηνύματα, ανακοινώσεις και ειδοποιήσεις.', modules: [
     { id: 'communications', name: 'Κέντρο επικοινωνίας εφαρμογής', description: 'Ενοποιημένη εικόνα ανακοινώσεων, ιδιωτικών συνομιλιών, ειδοποιήσεων και συνημμένων με πραγματικές καταστάσεις υλοποίησης.', status: 'live', href: '/admin/communications', scope: 'any', anyPermission: ['teams:write','academy:write'] },
+    { id: 'footvers', name: 'FootVers', description: 'Λειτουργία κοινότητας, ασφάλεια, επιχειρήσεις, διαφημίσεις και χάρτης.', status: 'live', href: '/admin/footvers', scope: 'first-team', anyPermission: ['footvers:manage'] },
     { id: 'fan_network', name: 'Κερκίδα φιλάθλων', description: 'Έλεγχος προφίλ και επικοινωνίας φιλάθλων.', status: 'live', href: '/admin/social', scope: 'first-team', anyPermission: ['users:read'] },
     { id: 'announcements', name: 'Ανακοινώσεις εφαρμογής', description: 'Πρόχειρα, εικόνες και PDF, δημοσίευση ανά ομάδα, αναγνώστες και απόσυρση από την εφαρμογή.', status: 'live', href: '/admin/announcements', scope: 'any', anyPermission: ['teams:write','academy:write'] },
     { id: 'polls', name: 'Δημοσκοπήσεις', description: 'Ερωτήσεις προς μέλη ανά οργανισμό. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά. Η αποθήκευση επιλογών καθαρίζει τις ψήφους της ερώτησης.', status: 'live', href: '/admin/polls', scope: 'any', anyPermission: ['wall:read'] },
@@ -91,6 +92,8 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
   return catalog.flatMap(section => {
     const modules = section.modules.filter(item => {
       if (!assigned) return false;
+      if (item.id === 'footvers') return canOperateFootVers(user);
+      if (user.role === 'footvers_manager') return false;
       if (item.scope === 'academy' && !organizations.includes('lefteria_fc_academy')) return false;
       if (item.scope === 'first-team' && !organizations.includes('lefteria_fc')) return false;
       if (item.id === 'published_fixtures') return user.role==='matchday_editor' &&

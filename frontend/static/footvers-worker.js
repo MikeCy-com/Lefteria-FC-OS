@@ -1,3 +1,16 @@
+// Wake-ups are deliberately payload-free. Never render remote text, a friend's
+// identity, a venue, a position, or a destination supplied by a sender.
+self.addEventListener('push', event => {
+  event.waitUntil(self.registration.showNotification('FootVers', {
+    body:'Υπάρχει νέα δραστηριότητα. Άνοιξε το FootVers.',
+    icon:'/footvers/icon-192.png',tag:'footvers-activity',renotify:false
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url=new URL('/app?tab=home&channel=community&view=world&panel=meet',self.location.origin);
+  event.waitUntil(self.clients.openWindow(url.href));
+});
 // FootVers owns this origin. Never store private screens, callback URLs or API content.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || event.request.mode !== 'navigate') return;

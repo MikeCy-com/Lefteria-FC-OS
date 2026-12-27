@@ -87,6 +87,7 @@ public sealed record OrganizationSelectionSnapshot(MobileIdentityProfile? Identi
 
 public interface IMobileAuthRepository
 {
+    Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) => Task.FromResult(false);
     Task<LegacyFanRegistrationEvidence?> GetLegacyFanRegistrationAsync(PhoneNumber phone, CancellationToken cancellationToken) =>
         Task.FromResult<LegacyFanRegistrationEvidence?>(null);
     Task<MobileAvatarContent?> GetPublicAvatarAsync(string fileName, CancellationToken cancellationToken);
@@ -115,6 +116,7 @@ public interface IMobileAuthRepository
 
 public interface IMobileAuthTransaction : IAsyncDisposable
 {
+    Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) => Task.FromResult(false);
     // Exact imported mobile subject mapping only; no same-phone/native fallback.
     Task<Guid?> ResolveLegacyMobileSubjectAsync(string legacySubject,CancellationToken cancellationToken) =>
         Task.FromResult<Guid?>(null);

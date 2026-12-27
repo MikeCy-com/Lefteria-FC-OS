@@ -6,6 +6,9 @@ public static partial class MobileIdentityEndpoints
 {
     private static void MapFootVers(IEndpointRouteBuilder endpoints)
     {
+        LefteriaFc.Api.WebAdmin.FootVersControlEndpoints.MapFootVersControls(endpoints);
+        LefteriaFc.Api.FootVersWorld.FootVersWorldEndpoints.MapFootVersWorld(endpoints);
+        LefteriaFc.Api.FootVersAlerts.FootVersAlertEndpoints.MapFootVersAlerts(endpoints);
         var group = endpoints.MapGroup("/api/mobile/footvers").WithTags("FootVers");
 
         group.MapGet("/clients/{clientId}", (string clientId, FootVersRegistry registry, HttpContext http) =>

@@ -35,6 +35,8 @@ public sealed partial class MobileAuthService(
     {
         ArgumentNullException.ThrowIfNull(command);
         var phone = ParsePhone(command.Phone);
+        if (context.IsFootVers && !await repository.FootVersRegistrationEnabledAsync(cancellationToken))
+            throw FootVersRegistry.Denied();
         var registration = ValidateRegistration(command);
         await EnforceOtpRequestThrottleAsync(phone, context, cancellationToken);
         var profiles = ValidateProfiles(await repository.GetIdentityProfilesAsync(phone, cancellationToken), phone);
@@ -151,6 +153,15 @@ public sealed partial class MobileAuthService(
                 or OtpVerificationOutcome.TooManyAttempts or OtpVerificationOutcome.AlreadyConsumed;
             await RejectChallengeAsync(transaction, stored.Id, challenge.VerificationCalls,
                 terminal || challenge.IsConsumed, outcome.ToString(), FaultFor(outcome), cancellationToken);
+        }
+
+        // The switch may change between SMS delivery and verification. Lock
+        // the current revision through commit before creating a fan identity.
+        if (context.IsFootVers && (canCreateFan || stored.PendingFan is not null) &&
+            !await transaction.FootVersRegistrationEnabledAsync(cancellationToken))
+        {
+            await RejectChallengeAsync(transaction, stored.Id, challenge.VerificationCalls, true,
+                "footvers_registration_closed", FootVersRegistry.Denied(), cancellationToken);
         }
 
         if (predictedRoles.Count == 0)

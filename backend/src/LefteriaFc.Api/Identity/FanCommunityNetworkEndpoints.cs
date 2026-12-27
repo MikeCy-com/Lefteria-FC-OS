@@ -108,6 +108,7 @@ public static partial class MobileIdentityEndpoints
                 // Both the function identifier and argument names originate in the fixed calls above.
                 cmd.CommandText="SELECT "+function+"(@sid,@generation,@actor,@phone,@role,@expires,"+
                     string.Join(",",extra.Select(field=>"@"+field.Name))+")::text";
+                if (function == "club.fan_network_mail") GuardFootVers(cmd, actor, "messages");
                 var value=await cmd.ExecuteScalarAsync(ct);
                 if(value is null or DBNull)throw new MobileAuthException(MobileAuthFaultKind.NotFound,MobileAuthErrorCode.AccountNotFound,"Member not found.");
                 return JsonSerializer.Deserialize<T>((string)value,CommunityJson)??throw CommunityUnavailable();
@@ -131,6 +132,9 @@ public static partial class MobileIdentityEndpoints
     private static async Task<string> FanModeratorDigest(HttpContext http, WebAdminService service,IWebAdminSecrets secrets,CancellationToken ct)
     {
         http.Response.Headers.CacheControl="private, no-store";
+        if (http.Request.Path.StartsWithSegments("/api/admin/footvers/moderation"))
+            return await FootVersControlEndpoints.OperatorDigest(http, service, secrets,
+                http.Request.Query["organization_id"].ToString(), ct);
         var token=http.Request.Cookies[WebAdminServices.CookieName];
         var session=await service.CurrentAsync(token,ct);
         if(session is null||token is null)throw new WebAdminException(401,"not_authenticated","Sign in again.");

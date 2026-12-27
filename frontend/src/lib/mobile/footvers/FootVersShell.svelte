@@ -13,6 +13,7 @@
 
   const view = $derived(page.url.searchParams.get('view'));
   const selected = $derived(activeTab!=='home' ? activeTab :
+    view==='world'?'world':
     page.url.searchParams.get('channel')==='members' ? 'friends' :
     view==='discover' || view==='friends' || view==='activity' ? view : 'home');
   const route = (view:'discover'|'friends'|'activity') => guest ? '/app/login?fv_view='+view : socialHref(view);
@@ -28,6 +29,9 @@
     <a class="wordmark" href="/app" aria-label="FootVers powered by ΛΕΥΤΕΡΙΑ FC">
       <strong>Foot<span>Vers</span></strong>
       <small>powered by ΛΕΥΤΕΡΙΑ FC</small>
+    </a>
+    <a class="world" href={guest?'/app/login?fv_view=world':'/app?tab=home&channel=community&view=world'} aria-label="Χάρτης, φίλοι και επιχειρήσεις" aria-current={selected==='world'?'page':undefined}>
+      <MobileIcon name="target" size={23}/><span>Χάρτης</span>
     </a>
     <a class="club" aria-label={'Ενότητες · '+client.club_name} href="/app?tab=more" aria-current={selected==='more'?'page':undefined}>
       <MobileIcon name="grid" size={21}/><span>{client.club_name}</span>
@@ -76,7 +80,12 @@
   .wordmark span,:is(nav,header) :is(a,button):is(:hover,[aria-current]){color:var(--lf-accent)}
   header .signin{min-height:44px;padding-inline:.75rem;color:var(--lf-on-accent);background:var(--lf-accent);font-size:.875rem;border-radius:var(--lf-radius)}
   header .signin:hover{background:var(--lf-accent-bright);color:var(--lf-on-accent)}
-  .club span,.extra{display:none}
+  .club span,.world span,.extra{display:none}
+  header .world{color:var(--lf-accent);gap:.375rem}
+  @media(min-width:640px){.world span{display:inline}}
+  @media(max-width:415px){header .club{display:none}.wordmark small{font-size:.625rem}
+    .extra{display:none}header{gap:0;padding-inline:.375rem}.wordmark strong{font-size:1.55rem}}
+  @media(max-width:350px){.wordmark small{font-size:.55rem}header .signin{padding-inline:.4rem}}
   nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--lf-line);
     padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
   nav :is(a,button){flex-direction:column;gap:.25rem;font-size:clamp(.65rem,2.9vw,.8125rem);min-height:var(--app-bottom-bar);color:var(--lf-muted)}

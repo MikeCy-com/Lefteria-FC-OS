@@ -58,6 +58,13 @@ public sealed class WebAdminAuthenticationHandler(IOptionsMonitor<Authentication
     {
         var session = await service.CurrentAsync(Request.Cookies[WebAdminServices.CookieName], Context.RequestAborted);
         if (session is null) return AuthenticateResult.NoResult();
+        // Some authenticated admin pages require only the web session. Keep
+        // this dedicated role away from those pages as well as privileged tools.
+        if (session.User.Role == "footvers_manager" &&
+            (!session.User.Organizations.Any(o => o.Id == "lefteria_fc") ||
+             (!Request.Path.StartsWithSegments("/api/admin/footvers") &&
+              Request.Path != "/api/admin/auth/me" && !Request.Path.StartsWithSegments("/api/admin/auth/profile"))))
+            throw new WebAdminException(403, "footvers_scope_required", "Η πρόσβαση περιορίζεται στο FootVers.");
         Context.Items[typeof(WebAdminSessionDto)] = session;
         var identity = new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, session.User.Id.ToString()), new Claim(ClaimTypes.Name, session.User.Username),

@@ -73,6 +73,7 @@
   import {threadHref} from '../../../lib/mobile/fan-stories.ts';
   import {sharedPostHref} from '../../../lib/mobile/fan-social-text.ts';
   import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
+  import FootVersWorld from '../../../lib/mobile/footvers/FootVersWorld.svelte';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
@@ -433,7 +434,7 @@
       const params=page.url.searchParams,shared=params.get('shared');
       const view=params.get('view');
       if(footVers && guestTab==='home' && params.get('channel')==='community' &&
-         (view==='friends'||view==='discover'||view==='activity')){
+         (view==='world'||view==='friends'||view==='discover'||view==='activity')){
         void goto('/app/login?fv_view='+view,{replace:true});
         return;
       }
@@ -584,6 +585,8 @@
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && !composing && page.url.searchParams.get('view')==='world'}
+        {#key user.id}<FootVersWorld {controller}/>{/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && launch && !composing}
         <section class="app-surface content-card footvers-launch">
           <img width="84" height="84" src="/footvers/icon-192.png" alt=""/>

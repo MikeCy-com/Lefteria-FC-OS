@@ -47,6 +47,9 @@ public final class FootVersActivity extends Activity {
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice;
+    private LinearLayout tools;
+    private JSONObject settings;
+    private String clubName = "τον σύλλογο";
     private Button account, refresh, more;
     private ListView timeline;
     private SessionVault vault;
@@ -59,6 +62,7 @@ public final class FootVersActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        NativeMedia.prepare(this);
         vault = new SessionVault(this);
         layout();
         try { token = vault.restore(); }
@@ -128,6 +132,13 @@ public final class FootVersActivity extends Activity {
     private void updateControls() {
         account.setText(token == null ? "Σύνδεση" : "Έξοδος");
         account.setEnabled(!busy);
+        tools.setVisibility(token == null ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < tools.getChildCount(); i++) {
+            View button = tools.getChildAt(i);
+            String flag = (String) button.getTag();
+            button.setVisibility(flag == null || enabled(flag) ? View.VISIBLE : View.GONE);
+            button.setEnabled(!busy);
+        }
         refresh.setEnabled(!busy);
         more.setEnabled(!busy);
         more.setVisibility(next < 0 ? View.GONE : View.VISIBLE);
@@ -178,6 +189,10 @@ public final class FootVersActivity extends Activity {
             message("Η σύνδεσή σου έληξε. Συνδέσου ξανά.");
         } else if (signingOut) {
             message("Η αποσύνδεση δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
+        } else if (error instanceof ClubApi.Limited) {
+            message("Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα.");
+        } else if (error instanceof ClubApi.InputError) {
+            message("Έλεγξε τα στοιχεία ή τον κωδικό που έδωσες.");
         } else if (error instanceof ClubApi.Denied) {
             reset();
             message("Δεν υπάρχει πρόσβαση σε αυτή την ενέργεια.");
@@ -197,7 +212,16 @@ public final class FootVersActivity extends Activity {
         if (offset < 0) return;
         if (!append) reset();
         final String session = token;
-        perform(() -> tab == 0 ? ClubApi.news() : ClubApi.social(tab == 2, offset, session), page -> {
+        perform(() -> {
+            JSONObject controls;
+            try { controls = ClubApi.settings(); }
+            catch (Exception unavailable) { controls = null; }
+            ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab == 2, offset, session);
+            page.settings = controls;
+            return page;
+        }, page -> {
+            settings = page.settings;
+            if (page.clubName != null) clubName = page.clubName;
             Set<String> seen = new HashSet<>();
             for (ClubApi.Card row : items) seen.add(row.id);
             for (ClubApi.Card card : page.items) if (seen.add(card.id)) items.add(card);
@@ -212,15 +236,66 @@ public final class FootVersActivity extends Activity {
         if (busy) return;
         if (challengedPhone != null) { ask(challengedPhone); return; }
         dialog = new AlertDialog.Builder(this).setTitle("Σύνδεση στο FootVers")
-                .setItems(new String[]{"Συνέχεια με ΛΕΥΤΕΡΙΑ FC", "Φίλαθλος με SMS"}, (d, index) -> {
+                .setItems(enabled("registration")
+                        ? new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS", "Δημιουργία λογαριασμού"}
+                        : new String[]{"Συνέχεια με " + clubName, "Σύνδεση με SMS"}, (d, index) -> {
                     if (index == 0) perform(ClubApi::registration, club -> {
                         String url = vault.begin(club);
                         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
                         catch (Exception error) { vault.cancel(); throw error; }
                     });
+                    else if (index == 2) signup();
                     else ask(null);
                 })
                 .setNegativeButton("Κλείσιμο", null).show();
+    }
+
+    private boolean enabled(String flag) { return settings != null && settings.optBoolean(flag, false); }
+
+    private EditText registrationField(LinearLayout fields, String hint, int max) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setSingleLine();
+        field.setSaveEnabled(false);
+        field.setFilters(new InputFilter[] { new InputFilter.LengthFilter(max) });
+        fields.addView(field);
+        return field;
+    }
+
+    private void signup() {
+        LinearLayout form = group(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(12), dp(20), dp(8));
+        EditText first = registrationField(form, "Όνομα", 100), last = registrationField(form, "Επώνυμο", 100);
+        EditText phone = registrationField(form, "Κινητό τηλέφωνο", 24);
+        phone.setInputType(InputType.TYPE_CLASS_PHONE);
+        EditText birthday = registrationField(form, "Γέννηση · ΕΕΕΕ-ΜΜ-ΗΗ", 10);
+        birthday.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        form.addView(text("Η ημερομηνία γέννησης καθορίζει την πρόσβαση στις λειτουργίες της κοινότητας.", 14, WHITE, Typeface.NORMAL));
+        android.widget.ScrollView content = new android.widget.ScrollView(this);
+        content.addView(form);
+        dialog = new AlertDialog.Builder(this).setTitle("Δημιουργία λογαριασμού")
+                .setView(content).setPositiveButton("Αποστολή SMS", null).setNegativeButton("Ακύρωση", null).show();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = first.getText().toString().trim(), family = last.getText().toString().trim();
+            String number = phone.getText().toString().trim(), date = birthday.getText().toString().trim();
+            if (name.isEmpty()) { first.setError("Συμπλήρωσε το όνομα."); return; }
+            if (family.isEmpty()) { last.setError("Συμπλήρωσε το επώνυμο."); return; }
+            if (number.isEmpty()) { phone.setError("Συμπλήρωσε το κινητό σου."); return; }
+            try {
+                if (java.time.LocalDate.parse(date).isAfter(java.time.LocalDate.now()))
+                    throw new IllegalArgumentException();
+            } catch (RuntimeException invalid) { birthday.setError("Χρησιμοποίησε τη μορφή ΕΕΕΕ-ΜΜ-ΗΗ."); return; }
+            dialog.dismiss();
+            vault.cancel();
+            perform(() -> {
+                ClubApi.registration();
+                ClubApi.require("registration");
+                JSONObject data = new JSONObject().put("first_name", name).put("last_name", family)
+                        .put("name", JSONObject.NULL).put("phone", number).put("birthday", date);
+                return ClubApi.login("register-fan", data).getString("phone");
+            }, normalized -> { challengedPhone = normalized; ask(normalized); });
+        });
     }
 
     private void ask(String phone) {
@@ -295,7 +370,7 @@ public final class FootVersActivity extends Activity {
     }
 
     private void like(ClubApi.Card card) {
-        if (busy || token == null || !items.contains(card)) return;
+        if (busy || token == null || !enabled("posts") || !items.contains(card)) return;
         final String session = token;
         perform(() -> ClubApi.like(card, session), result -> {
             card.liked = result.getBoolean("liked");
@@ -332,6 +407,32 @@ public final class FootVersActivity extends Activity {
         return view;
     }
 
+    private void member(String action, ClubApi.Card card) {
+        if (busy || token == null) return;
+        Intent intent = new Intent(this, CommunityActivity.class).setAction(action);
+        if (card != null) {
+            intent.putExtra("post", card.id).putExtra("revision", card.revision);
+            if ("video".equals(action)) intent.putExtra("path", card.videoPath);
+        }
+        startActivityForResult(intent, 777);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 777 && resultCode == RESULT_FIRST_USER) {
+            revision++;
+            busy = false;
+            resumePrivate = false;
+            failed(new ClubApi.SessionExpired());
+        }
+    }
+    private void tool(String title, String action, String flag) {
+        Button button = button(title, v -> member(action, null));
+        button.setTag(flag);
+        button.setTextSize(13);
+        tools.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
     private void layout() {
         LinearLayout root = group(LinearLayout.VERTICAL);
         root.setBackgroundColor(INK);
@@ -360,6 +461,13 @@ public final class FootVersActivity extends Activity {
         account = button("Σύνδεση", v -> { if (token == null) chooseLogin(); else logout(); });
         top.addView(account);
         root.addView(top);
+        tools = group(LinearLayout.HORIZONTAL);
+        tools.setBackgroundColor(SURFACE);
+        tool("Ιστορίες", "stories", "stories");
+        tool("Δημιουργία", "compose", "posts");
+        tool("Μηνύματα", "inbox", "messages");
+        tool("Προφίλ", "profile", null);
+        root.addView(tools);
         notice = text("", 15, GOLD, Typeface.NORMAL);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         notice.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -431,6 +539,8 @@ public final class FootVersActivity extends Activity {
                 row.addView(body);
             }
             if (card.member) {
+                if (card.videoPath != null) row.addView(button("Αναπαραγωγή βίντεο", v -> member("video", card)));
+                if (card.shareable && enabled("messages")) row.addView(button("Αποστολή σε φίλο", v -> member("share", card)));
                 Button reaction = button("", v -> like(card));
                 label(reaction, card);
                 row.addView(reaction);
@@ -438,6 +548,7 @@ public final class FootVersActivity extends Activity {
             return row;
         }
         private void label(Button reaction, ClubApi.Card card) {
+            reaction.setEnabled(enabled("posts"));
             reaction.setText((card.liked ? "♥ " : "♡ ") + card.likes);
             reaction.setContentDescription((card.liked ? "Αφαίρεση Μου αρέσει, " : "Μου αρέσει, ") + card.likes);
         }

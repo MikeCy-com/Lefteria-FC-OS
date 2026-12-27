@@ -61,6 +61,7 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
   sponsors:{id:'sponsors',title:'Χορηγοί',
     description:'Διαχείριση περιεχομένου και εγκεκριμένων συνεργασιών.',
     area:'marketing'},
+  footvers:{id:'footvers',title:'FootVers',description:'Ρυθμίσεις, κοινότητα, επιχειρήσεις και χάρτης.',area:'app'},
   users:{id:'users',title:'Χρήστες & δικαιώματα',
     description:'Διαχείριση λογαριασμών με τις προστασίες του Super Admin.',
     area:'operations'},
@@ -74,9 +75,10 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
 
 const BY_ROLE:Readonly<Record<string,readonly string[]>>={
   super_admin:['registrations','groups','schedule','drills','hub_editorial','payabl','territories','staff',
-    'users','communications','announcements','leads','pages','news','registers','onboarding'],
+    'users','footvers','communications','announcements','leads','pages','news','registers','onboarding'],
   manager:['registrations','groups','schedule','drills','hub_editorial','territories','staff','communications',
     'announcements','leads','registers','onboarding'],
+  footvers_manager:['footvers'],
   accountant:['payabl','onboarding'],
   cashier:['registers'],
   editor:['news','pages','hub_editorial','sponsors','club'],
@@ -171,6 +173,7 @@ export function adminRoleIntro(role:string):string{
     case 'super_admin':return 'Διοίκηση · έλεγχος πρόσβασης και λειτουργιών σε εξουσιοδοτημένους οργανισμούς.';
     case 'manager':return 'Διαχείριση μόνο των εξουσιοδοτημένων ομάδων, πόλεων και τοποθεσιών σου.';
     case 'accountant':return 'Οικονομική εποπτεία, χωρίς αυτόματη άδεια είσπραξης ή αλλαγής τιμολογίου.';
+    case 'footvers_manager':return 'Διαχείριση του FootVers μόνο για τον εξουσιοδοτημένο σύλλογο.';
     case 'cashier':return 'Πωλήσεις και βάρδιες μόνο στα επιτρεπόμενα ταμεία.';
     case 'editor':return 'Περιεχόμενο και αναθεωρήσεις μόνο στα διαθέσιμα εργαλεία.';
     case 'marketing':return 'Εξουσιοδοτημένα εργαλεία περιεχομένου, χωρίς πρόσβαση σε δεδομένα παιδιών.';

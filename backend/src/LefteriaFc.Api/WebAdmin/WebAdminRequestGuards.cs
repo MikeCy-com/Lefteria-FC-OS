@@ -94,7 +94,8 @@ public static class WebAdminRequestGuards
                 // 100 literal terms x 80 Unicode scalars, including JSON surrogate escapes.
                 // The policy endpoint also validates count, length, categories and optimistic version.
                 var fanContentPolicy = HttpMethods.IsPut(context.Request.Method) &&
-                    string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/social/fan-content/policy", StringComparison.OrdinalIgnoreCase);
+                    (string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/social/fan-content/policy", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/admin/footvers/moderation/policy", StringComparison.OrdinalIgnoreCase));
                 var limit = (websiteMediaUpload || newsMediaUpload || newsArticleMediaUpload || sponsorshipMediaUpload || clubImageUpload || posProductImageUpload) ? MediaImageLimits.RequestBytes :
                     drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
                     (ownPhotoUpload || drillImageUpload || fanAdImageUpload) ? MobileAvatarLimits.RequestBytes :

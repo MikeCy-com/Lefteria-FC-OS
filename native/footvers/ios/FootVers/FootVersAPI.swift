@@ -4,7 +4,7 @@ import Security
 import ImageIO
 
 enum ClientFailure: Error {
-    case unavailable, invalidSession, unauthorised, misconfigured, invalidCallback
+    case unavailable, invalidSession, unauthorised, misconfigured, invalidCallback, conflict, limited, invalidInput
 }
 
 enum EnvironmentConfig {
@@ -66,7 +66,12 @@ struct Post: Decodable, Identifiable {
     struct Video: Decodable { let id: UUID; let state: String }
     let id: UUID
     let body, state: String
-    let is_story: Bool?
+    let revision: Int
+    let audience: String
+    let is_story, story_active: Bool?
+    let story_expires_at: String?
+    struct Signals: Decodable { let can_share: Bool }
+    let signals: Signals?
     let own: Bool
     let author: Author
     let images: [Int]
@@ -87,7 +92,16 @@ struct Login: Decodable { let token: String }
 struct PhoneChallenge: Decodable { let phone: String }
 struct Logout: Decodable { let revoked: Bool }
 
+struct FeatureSettings: Decodable {
+    let registration, posts, stories, messages: Bool
+}
+
 enum API {
+    static let profile = "/api/mobile/fan-community/profile"
+    static let network = "/api/mobile/fan-community/network"
+    static func settings() async throws -> FeatureSettings {
+        try await request(auth + "/settings")
+    }
     static let auth = "/api/mobile/footvers"
     static let social = "/api/mobile/fan-community/social"
     private static let session: URLSession = {
@@ -97,7 +111,7 @@ enum API {
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForResource = 120
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
@@ -128,8 +142,58 @@ enum API {
         return image
     }
 
+    static func playback(_ path: String, token: String) async throws -> Data {
+        guard path.hasPrefix(social + "/posts/"), path.hasSuffix("/content") else { throw ClientFailure.invalidInput }
+        let data = try await fetch(path: path, method: "GET", token: token, body: nil, image: false, movie: true)
+        guard data.count >= 12, data[4..<8] == Data("ftyp".utf8) else { throw ClientFailure.unavailable }
+        return data
+    }
+
+    static func attach(_ selected: Upload, to post: Post, token: String) async throws -> Post {
+        guard post.own && post.state == "draft" && post.audience == "private" &&
+                post.images.isEmpty && post.video == nil else { throw ClientFailure.conflict }
+        let data: Data
+        let path = social + "/posts/\(post.id)"
+        if selected.isMovie {
+            let video: VideoPermission = try await request(social + "/capabilities", token: token)
+            guard video.enabled else { throw ClientFailure.unauthorised }
+            data = try await fetch(path: path + "/video/\(selected.id)?version=\(post.revision)",
+                                   method: "PUT", token: token, body: nil, image: false,
+                                   upload: (selected.bytes, selected.mime))
+        } else {
+            data = try await photo(selected, path: path + "/images/1?version=\(post.revision)", token: token)
+        }
+        let saved = try JSONDecoder().decode(Post.self, from: data)
+        guard saved.id == post.id, saved.own, saved.is_story == post.is_story, saved.audience == "private",
+              (selected.isMovie ? saved.video?.id == selected.id : saved.images.contains(1))
+        else { throw ClientFailure.unavailable }
+        return saved
+    }
+
+    static func changeCover(_ selection: Upload?, profile: Owner, token: String) async throws -> Owner {
+        let path = API.profile + "/cover?version=\(profile.revision)"
+        if let selection {
+            guard profile.can_use_cover else { throw ClientFailure.unauthorised }
+            let data = try await photo(selection, path: path, token: token)
+            return try JSONDecoder().decode(Owner.self, from: data)
+        }
+        guard profile.has_cover else { throw ClientFailure.conflict }
+        return try await request(path, "DELETE", token: token)
+    }
+
+    private static func photo(_ selected: Upload, path: String, token: String) async throws -> Data {
+        guard selected.mime == "image/jpeg" else { throw ClientFailure.invalidInput }
+        let boundary = "FootVers-\(UUID().uuidString)"
+        var encoded = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        encoded.append(selected.bytes)
+        encoded.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return try await fetch(path: path, method: "POST", token: token, body: nil, image: false,
+                               upload: (encoded, "multipart/form-data; boundary=" + boundary))
+    }
+
     private static func fetch(path: String, method: String, token: String?,
-                              body: [String: Any]?, image: Bool) async throws -> Data {
+                              body: [String: Any]?, image: Bool, movie: Bool = false,
+                              upload: (Data, String)? = nil) async throws -> Data {
         guard EnvironmentConfig.configured else { throw ClientFailure.misconfigured }
         // Public projections can include external image URLs. Never contact an arbitrary host.
         let absolute = path.hasPrefix("/") ? EnvironmentConfig.origin + path : path
@@ -139,7 +203,12 @@ enum API {
               token == nil || url.path.hasPrefix("/api/mobile/") else { throw ClientFailure.unavailable }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
-        request.setValue(image ? "image/jpeg, image/png, image/webp" : "application/json", forHTTPHeaderField: "Accept")
+        let media = image ? "image/jpeg, image/png, image/webp" : "application/json"
+        request.setValue(movie ? "video/mp4" : media, forHTTPHeaderField: "Accept")
+        if let upload {
+            request.httpBody = upload.0
+            request.setValue(upload.1, forHTTPHeaderField: "Content-Type")
+        }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -149,9 +218,13 @@ enum API {
         guard let response = result as? HTTPURLResponse else { throw ClientFailure.unavailable }
         if response.statusCode == 401, token != nil { throw ClientFailure.invalidSession }
         if response.statusCode == 403 { throw ClientFailure.unauthorised }
-        let types = image ? (token == nil ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg"]) : ["application/json"]
-        let limit: Int64 = image && token != nil ? 1_048_576 : 5_242_880
-        guard response.statusCode == 200, types.contains(response.mimeType ?? ""),
+        if response.statusCode == 409 { throw ClientFailure.conflict }
+        if response.statusCode == 429 { throw ClientFailure.limited }
+        if [400, 413, 422].contains(response.statusCode) { throw ClientFailure.invalidInput }
+        let types = movie ? ["video/mp4"] : image ? (token == nil ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg"]) : ["application/json"]
+        let limit: Int64 = movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
+        let accepted = response.statusCode == 200 || (upload != nil && method == "PUT" && response.statusCode == 202)
+        guard accepted, types.contains(response.mimeType ?? ""),
               response.expectedContentLength <= limit else { throw ClientFailure.unavailable }
         var data = Data()
         for try await byte in bytes {

@@ -26,7 +26,7 @@ function destination(params:URLSearchParams) {
   if (params.size===2 && params.get('return_tab')==='home' && fanSocialId(ref)) return sharedPostHref(ref);
   const match = requestedMatchSlug(params);
   const view = params.get('fv_view');
-  if (view === 'discover' || view === 'friends' || view === 'activity')
+  if (view === 'world' || view === 'discover' || view === 'friends' || view === 'activity')
     return '/app?tab=home&channel=community&view='+view;
   return mobileAfterLogin(params.get('return_tab'),'fan',true,params.get('return_channel'),
     match ? {slug:match,label:''} : null);

@@ -3,6 +3,7 @@
 services:
   api:
     environment:
+      FootVers__WebPushEnabled: "${FOOTVERS_WEB_PUSH_ENABLED:-false}"
       FootVers__IssuerOrigin: ${PUBLIC_ORIGIN:?Set the verified club app origin}
       FootVers__AppOrigin: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
   web:

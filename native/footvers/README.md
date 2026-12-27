@@ -9,12 +9,18 @@ This draft targets both the Apple App Store and Google Play. No native build, si
 | Surface | Server contract and behavior |
 | --- | --- |
 | Νέα | Public `/app/fan-feed.json` without credentials. Shows news, announcements, photos and events in the server order. The publisher must be in the client's OS-issued `public_organizations` list. A club and channel must have a positive weight in the OS policy. Missing policy leaves the feed unavailable. No paid inventory, store or tracking. |
-| Για εσένα and Ακολουθείς | The server's `/api/mobile/fan-community/social/feed` with `for-you` or `following`. Only published, non-story results are accepted. Refresh, paging, a first image or approved video thumbnail, server-confirmed likes and a confirmed block action are available. |
-| Existing fans | Use only the dedicated FootVers request and verify SMS routes. No club role picker or role switching. |
+| Για εσένα and Ακολουθείς | The server's `/api/mobile/fan-community/social/feed` with `for-you` or `following`. Only published, non-story results are accepted. Refresh, paging, a first image or protected video playback, server-confirmed likes and a confirmed block action are available. |
+| SMS registration and sign-in | Fans can create an account with their name, birth date and mobile number via the dedicated FootVers `register-fan` route. Returning fans use `request-otp`. Both flows use `verify-otp` with the fan role. A verified account can edit its own profile. Listing and communication still depend on OS approval, safety rules and privacy settings. |
+| Προφίλ | View a private profile, replace or remove an eligible cover, edit the display name, handle, city and bio, request or withdraw directory listing and control discoverability, follows and messages. Browse members, request or cancel follows, accept or decline requests and block or unblock accounts. |
+| Δημιουργία | Save a private draft, optionally attach one photo (up to 5 MiB) or one eligible video (up to 50 MiB and 60 seconds), check processing status, revisit recent drafts and delete an owned post or story after confirmation. Publication needs a separate audience choice, confirmation and the OS decision. Both platforms use the system picker without requesting full library access. |
+| Ιστορίες | Create stories, page through active stories, open a fresh revision and reply privately when eligible. Each local deadline is bounded by the OS time remaining and measured with a monotonic clock. |
+| Μηνύματα | Select an eligible contact, page through history, send text or share a public post allowed by the OS. Attachments are opened through the current authorized source. Refresh manually for incoming messages. |
 | Players | The system browser opens the OS authorization page. The OS decides eligibility and requires approval. The club remains signed in. If the browser lacks a current player session it may request sign-in first. |
 | Logout | Revoke the independent tracked fan session through the OS before confirming sign-out. A failed request displays a retry message. The native clients do not log the player out of the OS. |
 
-The initial clients use the deployed issuer's club registration. The server supplies the club ID. There is no client-selected identity provider, organization or arbitrary callback. Onboarding another club requires its own approved issuer, member and content isolation, and matching client registration. No connection to a second club is enabled.
+Both clients load `GET /api/mobile/footvers/settings` for the club before enabling signup, publishing, stories and private messages. They keep these features closed when settings are unavailable. The OS remains the authority for each operation. Protected videos are fetched over authenticated HTTPS, played from app-private temporary storage and discarded when the viewer closes. The apps do not cache conversations for offline use.
+
+The initial clients use the deployed issuer's club registration. The server supplies the club ID, player sign-in label and eligible public organizations. There is no client-selected identity provider, organization or arbitrary callback. Onboarding another club requires its own approved issuer, member and content isolation, and matching client registration. No connection to a second club is enabled.
 
 ## Host configuration and app links
 
@@ -61,7 +67,8 @@ The signed Android App Bundle goes under `build/outputs/bundle/release/`. Releas
 
 ## Outstanding work before distribution
 
-- Extend native parity to new fan registration, video playback, creation, stories, conversations, subscriptions and notifications. The app currently shows cover images only. Keep the OS media and youth safety gates.
+- Extend multiple-image galleries, comments, creator history beyond the first page, subscriptions, notifications and real-time message updates. This increment supports picker-based uploads and manual refresh. Camera capture, background uploads and APNs or FCM delivery remain separate work.
+- Check feature changes while screens are open, SMS signup and recovery, directory consent and withdrawal, contact authorization, rejected or unfinished media, story expiry, failed upload retries and temporary media cleanup after interruptions on both platforms. Keep the OS media and youth safety gates.
 - Implement the end-to-end member/content reporting and moderation response journey, accessible contact and terms, and account deletion controls. Confirm the blocking workflow, age policy, privacy disclosures, age ratings, store data declarations and reviewer access before any public submission.
 - Verify each signed app on physical devices, including cold and warm links, expired and replayed returns, wrong issuer and role, shared family phones, disabled members, retained player sessions, foreground privacy, failed logout, accessibility and offline recovery. Use isolated data and fake services. No test cases were executed in this increment.
 - Validate archives, store artwork, names and identifiers, provisioning, app-link ownership and current store requirements before TestFlight or Play internal distribution. Store uploads and production activation are separate authorized actions.

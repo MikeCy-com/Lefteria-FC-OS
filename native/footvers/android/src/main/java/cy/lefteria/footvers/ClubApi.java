@@ -19,14 +19,25 @@ import java.util.UUID;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Feed only. All audience and publishing decisions remain in the club OS. */
+/** Audience and publishing decisions remain in the club OS. */
 final class ClubApi {
     static final String AUTH = "/api/mobile/footvers";
     static final String SOCIAL = "/api/mobile/fan-community/social";
+    static final String PROFILE = "/api/mobile/fan-community/profile";
+    static final String NETWORK = "/api/mobile/fan-community/network";
+    static JSONObject settings() throws Exception { return json(AUTH + "/settings", "GET", null, null); }
+    static void require(String setting) throws Exception {
+        if (!settings().getBoolean(setting)) throw new Denied();
+    }
+    static final class Changed extends IOException {}
+    static final class InputError extends IOException {}
+    static final class Limited extends IOException {}
     static final class SessionExpired extends IOException {}
     static final class Denied extends IOException {}
     static final class Card {
-        String id, headline, body, cover, authorId;
+        String id, headline, body, cover, authorId, videoPath;
+        int revision;
+        boolean shareable;
         long likes;
         boolean liked;
         boolean member;
@@ -34,10 +45,17 @@ final class ClubApi {
     static final class Page {
         final List<Card> items = new ArrayList<>();
         boolean partial;
+        JSONObject settings;
+        String clubName;
         int next = -1;
     }
 
     private static byte[] read(String path, String method, JSONObject input, String token, boolean image) throws Exception {
+        return transfer(path, method, input, token, image, false, null);
+    }
+
+    static byte[] transfer(String path, String method, JSONObject input, String token,
+                           boolean image, boolean movie, NativeMedia.Upload upload) throws Exception {
         if (BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
         URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
         if (!"https".equals(uri.getScheme()) || !(BuildConfig.ORIGIN.equals("https://" + uri.getRawAuthority()))
@@ -52,6 +70,8 @@ final class ClubApi {
             http.setReadTimeout(15_000);
             http.setRequestProperty("Accept", image ? "image/jpeg, image/png, image/webp" : "application/json");
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
+            if (movie) http.setRequestProperty("Accept", "video/mp4");
+            if (upload != null) upload.write(http);
             if (input != null) {
                 http.setRequestProperty("Content-Type", "application/json");
                 http.setDoOutput(true);
@@ -62,12 +82,16 @@ final class ClubApi {
             int status = http.getResponseCode();
             if (status == 401 && token != null) throw new SessionExpired();
             if (status == 403) throw new Denied();
-            if (status != 200 || http.getContentType() == null) throw new IOException();
+            if (status == 409) throw new Changed();
+            if (status == 429) throw new Limited();
+            if (status == 400 || status == 413 || status == 422) throw new InputError();
+            if (status != 200 && !(status == 202 && upload != null && upload.movie) || http.getContentType() == null)
+                throw new IOException();
             String mime = http.getContentType().split(";")[0].trim();
-            boolean supported = image ? mime.equals("image/jpeg") ||
+            boolean supported = movie ? mime.equals("video/mp4") : image ? mime.equals("image/jpeg") ||
                     (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
                     : mime.equals("application/json");
-            int max = image && token != null ? 1_048_576 : 5_242_880;
+            int max = movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
             if (!supported || http.getContentLengthLong() > max) throw new IOException();
             try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
@@ -80,7 +104,7 @@ final class ClubApi {
         } finally { http.disconnect(); }
     }
 
-    private static JSONObject json(String path, String method, JSONObject body, String token) throws Exception {
+    static JSONObject json(String path, String method, JSONObject body, String token) throws Exception {
         return new JSONObject(new String(read(path, method, body, token, false), StandardCharsets.UTF_8));
     }
     static JSONObject login(String operation, JSONObject body) throws Exception {
@@ -111,7 +135,8 @@ final class ClubApi {
     }
 
     static Page news() throws Exception {
-        JSONArray organizations = client().getJSONArray("public_organizations");
+        JSONObject registration = client();
+        JSONArray organizations = registration.getJSONArray("public_organizations");
         Set<String> allowed = new HashSet<>();
         for (int i = 0; i < organizations.length(); i++) {
             if (organizations.isNull(i) || organizations.getString(i).isEmpty()) throw new IOException();
@@ -119,6 +144,7 @@ final class ClubApi {
         }
         JSONObject feed = json("/app/fan-feed.json", "GET", null, null);
         Page page = new Page();
+        page.clubName = registration.getString("club_name");
         JSONObject mix = feed.optJSONObject("mix");
         page.partial = feed.getBoolean("partial") || mix == null;
         if (mix == null) return page;
@@ -163,6 +189,9 @@ final class ClubApi {
             if (!item.getBoolean("own") && !author.isNull("member_id"))
                 card.authorId = UUID.fromString(author.getString("member_id")).toString();
             card.body = item.getString("body");
+            card.revision = item.getInt("revision");
+            JSONObject signals = item.optJSONObject("signals");
+            card.shareable = "public".equals(item.getString("audience")) && signals != null && signals.optBoolean("can_share");
             card.likes = item.getLong("likes_count");
             card.liked = item.getBoolean("liked");
             String base = SOCIAL + "/posts/" + card.id;
@@ -170,7 +199,9 @@ final class ClubApi {
             JSONObject video = item.optJSONObject("video");
             if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
             else if (video != null && "ready".equals(video.getString("state"))) {
-                card.cover = base + "/video/" + UUID.fromString(video.getString("id")) + "/thumbnail";
+                String movie = base + "/video/" + UUID.fromString(video.getString("id"));
+                card.cover = movie + "/thumbnail";
+                card.videoPath = movie + "/content";
             }
             page.items.add(card);
         }

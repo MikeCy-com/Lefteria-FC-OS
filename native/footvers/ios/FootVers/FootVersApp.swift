@@ -2,7 +2,7 @@ import SwiftUI
 
 private let ink = Color(white: 8 / 255)
 private let surface = Color(white: 18 / 255)
-private let gold = Color(red: 246 / 255, green: 187 / 255, blue: 56 / 255)
+let gold = Color(red: 246 / 255, green: 187 / 255, blue: 56 / 255)
 
 enum Channel: String, CaseIterable {
     case club = "Νέα", community = "Για εσένα", following = "Ακολουθείς"
@@ -18,6 +18,8 @@ final class StreamModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var challenge: String?
     @Published var prompt = false
+    @Published private(set) var clubName = "τον σύλλογο"
+    @Published var features: FeatureSettings?
     @Published var notice: String?
     private var started = false
     private var revision = 0
@@ -35,9 +37,10 @@ final class StreamModel: ObservableObject {
         news = []; posts = []; more = nil
     }
 
-    private func failure(_ error: Error) {
+    func failure(_ error: Error) {
         switch error {
         case ClientFailure.invalidSession:
+            revision += 1; busy = false
             token = nil; clear(); channel = .club
             try? Vault.remove("session")
             notice = "Η σύνδεσή σου έληξε. Συνδέσου ξανά."
@@ -45,6 +48,8 @@ final class StreamModel: ObservableObject {
             notice = "Το FootVers δεν έχει ρυθμιστεί για αυτόν τον σύλλογο."
         case ClientFailure.invalidCallback:
             notice = "Ο σύνδεσμος έληξε ή δεν είναι έγκυρος. Ξεκίνησε ξανά τη σύνδεση."
+        case ClientFailure.invalidInput, ClientFailure.limited, ClientFailure.conflict:
+            notice = communityNotice(error)
         case ClientFailure.unauthorised:
             clear()
             notice = "Δεν υπάρχει πρόσβαση σε αυτή την ενέργεια."
@@ -64,10 +69,14 @@ final class StreamModel: ObservableObject {
         let current = revision
         defer { if current == revision { busy = false } }
         do {
+            let controls = try? await API.settings()
+            guard current == revision else { return }
+            features = controls
             if destination == .club {
                 let registration = try await API.registration()
                 let feed: PublicFeed = try await API.request("/app/fan-feed.json")
                 guard current == revision else { return }
+                clubName = registration.club_name
                 news = feed.editorial(ownedBy: Set(registration.public_organizations))
                 if feed.partial || feed.mix == nil { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
             } else {
@@ -89,7 +98,7 @@ final class StreamModel: ObservableObject {
     }
 
     func like(_ post: Post) async {
-        guard let token, !busy else { return }
+        guard let token, !busy, features?.posts == true else { return }
         let current = revision
         busy = true; notice = nil
         defer { if current == revision { busy = false } }
@@ -132,14 +141,25 @@ final class StreamModel: ObservableObject {
         } catch { failure(error) }
     }
 
-    func startOTP(_ phone: String) async {
+    func startOTP(_ phone: String, registration: [String: String]? = nil) async {
         guard !busy && token == nil else { return }
         busy = true; notice = nil
         defer { busy = false }
         do {
             _ = try await API.registration()
             try Vault.remove("pending")
-            let result: PhoneChallenge = try await API.request(API.auth + "/request-otp", "POST", body: ["phone": phone])
+            var payload: [String: Any] = ["phone": phone]
+            if let registration {
+                let latest = try await API.settings()
+                features = latest
+                guard latest.registration else { throw ClientFailure.unauthorised }
+                payload["first_name"] = registration["first_name"]
+                payload["last_name"] = registration["last_name"]
+                payload["birthday"] = registration["birthday"]
+                payload["name"] = NSNull()
+            }
+            let route = registration == nil ? "/request-otp" : "/register-fan"
+            let result: PhoneChallenge = try await API.request(API.auth + route, "POST", body: payload)
             challenge = result.phone
         } catch { failure(error) }
     }
@@ -189,20 +209,44 @@ private struct AccessSheet: View {
     @ObservedObject var model: StreamModel
     @State private var phone = ""
     @State private var pin = ""
+    @State private var signup = false
+    @State private var first = ""
+    @State private var last = ""
+    @State private var birthday = ""
+    private var registration: [String: String]? {
+        guard signup else { return nil }
+        return ["first_name": first.trimmed, "last_name": last.trimmed, "birthday": birthday]
+    }
+    private var incomplete: Bool {
+        phone.trimmed.isEmpty || signup && (first.trimmed.isEmpty || last.trimmed.isEmpty ||
+            first.utf16.count > 100 || last.utf16.count > 100 || !birthday.isBirthDate)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 if model.challenge == nil {
                     Section {
-                        Button("Συνέχεια με ΛΕΥΤΕΡΙΑ FC") { Task { await model.startPlayer() } }
+                        Button("Συνέχεια με \(model.clubName)") { Task { await model.startPlayer() } }
                     } footer: {
                         Text("Για παίκτες με πρόσβαση στο FootVers. Θα επιβεβαιώσεις τη σύνδεση στον σύλλογο.")
                     }
-                    Section("Σύνδεση φιλάθλου") {
+                    if model.features?.registration == true {
+                        Picker("Φίλαθλος", selection: $signup) {
+                            Text("Σύνδεση").tag(false)
+                            Text("Εγγραφή").tag(true)
+                        }.pickerStyle(.segmented)
+                    }
+                    Section(signup ? "Δημιουργία λογαριασμού" : "Σύνδεση φιλάθλου") {
+                        if signup {
+                            TextField("Όνομα", text: $first).textContentType(.givenName)
+                            TextField("Επώνυμο", text: $last).textContentType(.familyName)
+                            TextField("Γέννηση · ΕΕΕΕ-ΜΜ-ΗΗ", text: $birthday).keyboardType(.numbersAndPunctuation)
+                            Text("Η ημερομηνία γέννησης καθορίζει την πρόσβαση στις λειτουργίες της κοινότητας.").font(.footnote)
+                        }
                         TextField("Κινητό τηλέφωνο", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-                        Button("Αποστολή κωδικού SMS") { Task { await model.startOTP(phone) } }
-                            .disabled(phone.isEmpty)
+                        Button("Αποστολή κωδικού SMS") { Task { await model.startOTP(phone.trimmed, registration: registration) } }
+                            .disabled(incomplete)
                     }
                 } else {
                     Section("Κωδικός SMS") {
@@ -223,7 +267,7 @@ private struct AccessSheet: View {
     }
 }
 
-private struct Cover: View {
+struct Cover: View {
     let path: String
     let token: String?
     @State private var image: CGImage?
@@ -250,6 +294,7 @@ private struct Stream: View {
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
+    @State private var panel: MemberPanel?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -265,6 +310,9 @@ private struct Stream: View {
                     else { Task { await model.logout() } }
                 }.disabled(model.busy).frame(minHeight: 44)
             }.padding(.horizontal).padding(.vertical, 8)
+            if model.token != nil {
+                MemberTools(settings: model.features, selection: $panel).disabled(model.busy)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let notice = model.notice { Text(notice).foregroundStyle(gold) }
@@ -287,7 +335,7 @@ private struct Stream: View {
                                     .accessibilityLabel("Ενέργειες χρήστη").disabled(model.busy)
                                 }
                             }
-                            if let image = post.cover { Cover(path: image, token: model.token) }
+                            if let token = model.token { PostMedia(post: post, token: token) }
                             if !post.body.isEmpty { Text(post.body) }
                             Button {
                                 Task { await model.like(post) }
@@ -295,7 +343,10 @@ private struct Stream: View {
                                 Label("\(post.likes_count)", systemImage: post.liked ? "heart.fill" : "heart")
                                     .frame(minWidth: 48, minHeight: 44)
                             }.accessibilityLabel(post.liked ? "Αφαίρεση Μου αρέσει" : "Μου αρέσει")
-                                .accessibilityValue("\(post.likes_count)").disabled(model.busy)
+                                .accessibilityValue("\(post.likes_count)").disabled(model.busy || model.features?.posts != true)
+                            if post.audience == "public", post.signals?.can_share == true, model.features?.messages == true {
+                                Button("Αποστολή σε φίλο") { panel = .share(post) }.disabled(model.busy)
+                            }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding().background(surface)
                     }
                     if model.busy { ProgressView().frame(maxWidth: .infinity) }
@@ -323,6 +374,13 @@ private struct Stream: View {
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
+        .sheet(item: $panel, onDismiss: {
+            if model.token != nil && phase == .active { Task { await model.open(model.channel) } }
+        }) { destination in
+            if let token = model.token {
+                MemberScreen(model: model, token: token, destination: destination)
+            }
+        }
         .alert(item: $blocking) { post in
             Alert(title: Text("Αποκλεισμός χρήστη"), message: Text(post.author.display_name),
                   primaryButton: .destructive(Text("Αποκλεισμός")) { Task { await model.block(post) } },
@@ -343,5 +401,14 @@ private struct Stream: View {
 
 @main
 struct FootVersApp: App {
+    init() {
+        // Remove interrupted private playback before restoring a session.
+        let files = FileManager.default
+        let paths = try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: nil)
+        for path in paths ?? [] where path.lastPathComponent.hasPrefix("fv-") && path.pathExtension == "mp4" {
+            let name = String(path.deletingPathExtension().lastPathComponent.dropFirst(3))
+            if UUID(uuidString: name) != nil { try? files.removeItem(at: path) }
+        }
+    }
     var body: some Scene { WindowGroup { Stream() } }
 }

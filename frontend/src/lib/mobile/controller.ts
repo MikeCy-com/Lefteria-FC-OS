@@ -432,6 +432,23 @@ export function createMobileAuthController(options: {
         !managementPollOwners(state.organization).includes(organization)))
       throw new ApiFailure(403,'Η δημοσκόπηση δεν είναι διαθέσιμη για αυτόν τον λογαριασμό.');
   }
+  type FootVersOptions={headers:{Authorization:string};redirect:'error';signal:AbortSignal;credentials:'omit'};
+  async function footVersRequest<T>(send:(o:FootVersOptions)=>Promise<{response:Response;data?:T;error?:unknown}>,signal?:AbortSignal):Promise<T>{
+    requireCommunityFan();
+    if(!options.footVers) throw Error('Η ενέργεια είναι διαθέσιμη μόνο στο FootVers.');
+    const actor=state.user?.id,credential=token,operation=revision;
+    const timeout=AbortSignal.timeout(14000);
+    const result=await send({headers:authorization(),redirect:'error',credentials:'omit',
+      signal:signal?AbortSignal.any([signal,timeout]):timeout});
+    if (operation!==revision || credential!==token || state.user?.id!==actor || !state.user?.current_role_available)
+      throw Error('Η σύνδεση άλλαξε.');
+    if (result.response.status===401) endSession('Η σύνδεση έληξε.');
+    if (result.response.status===403) throw Error('Η λειτουργία δεν είναι ενεργή ή το προφίλ σου δεν έχει δικαίωμα πρόσβασης.');
+    if (result.response.status===409) throw Error('Κάτι άλλαξε. Έλεγξε ξανά τη σελίδα, την ώρα και την πρόσκληση.');
+    if (result.response.status===429) throw Error('Περίμενε λίγο πριν δοκιμάσεις ξανά.');
+    return responseData(result);
+  }
+
   function requireCommunityFan(){
     if(state.user?.role!=='fan'||!state.user.current_role_available)throw new Error('Απαιτείται ενεργός λογαριασμός φιλάθλου.');
   }
@@ -1434,6 +1451,28 @@ export function createMobileAuthController(options: {
   return {
     subscribe: store.subscribe,
     getState: () => state,
+    world:{
+      read:(signal?:AbortSignal)=>footVersRequest(o=>api.GET('/api/mobile/footvers/world',o),signal),
+      createBusiness:(body:components['schemas']['FootVersBusinessRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/businesses',{...o,body})),
+      bookCampaign:(body:components['schemas']['FootVersCampaignRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/campaigns',{...o,body})),
+      withdraw:(body:components['schemas']['FootVersWithdrawal'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/withdraw',{...o,body})),
+      invite:(body:components['schemas']['FootVersMeetupRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/meetups',{...o,body})),
+      respond:(body:components['schemas']['FootVersMeetupReply'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/meetups/respond',{...o,body})),
+      start:(body:components['schemas']['FootVersPresenceStart'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/start',{...o,body})),
+      sample:(body:components['schemas']['FootVersPresenceSample'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body})),
+      stop:(body:components['schemas']['FootVersPresenceStop'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
+      alerts:()=>footVersRequest(o=>api.GET('/api/mobile/footvers/alerts',o)),
+      subscribe:(endpoint:string)=>footVersRequest(o=>api.PUT('/api/mobile/footvers/alerts',{...o,body:{endpoint}})),
+      unsubscribe:()=>footVersRequest(o=>api.DELETE('/api/mobile/footvers/alerts',o))
+    },
     async authorizeFootVers(body:import('./footvers/handoff.ts').AuthorizationRequest) {
       const current = state.user, requestRevision = revision;
       if (options.footVers || state.busy || state.status!=='authenticated' || current?.role!=='player' ||

@@ -5,6 +5,7 @@
         android:label="FootVers" android:icon="@mipmap/footvers_launcher"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".CommunityActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".FootVersActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

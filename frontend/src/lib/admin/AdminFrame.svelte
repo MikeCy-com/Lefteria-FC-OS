@@ -230,7 +230,7 @@
       <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
         onOpen={()=>{profileMenu.open=false;}}/>
       {#if showHealth}<AdminHealthCenter onOpen={()=>{profileMenu.open=false;}}/>{/if}
-      <AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>
+      {#if user.role!=='footvers_manager'}<AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>{/if}
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
@@ -242,7 +242,8 @@
           <a href="/admin/profile" data-testid="admin-profile-link">Το προφίλ μου</a>
           <a href="/admin/profile#security">Ασφάλεια & σύνδεση</a>
           <a href="/admin/profile#access" data-testid="admin-my-access-link">Οι αναθέσεις & τα δικαιώματά μου</a>
-          <a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>
+          {#if user.role==='footvers_manager'}<a href="/admin/footvers?section=settings">Ρυθμίσεις FootVers</a>
+          {:else}<a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>{/if}
           <button type="button" disabled={busy} onclick={onLogout} data-testid="admin-logout">Αποσύνδεση</button>
         </div>
       </details>
@@ -266,6 +267,11 @@
       <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
+      {#if liveIds.has('footvers')}
+        <a class="admin-nav-home" href="/admin/footvers" aria-current={active==='footvers'?'page':undefined} data-testid="admin-footvers-link">
+          <img alt="" src="/footvers/icon-192.png" width="22" height="22"/> <span>FootVers</span>
+        </a>
+      {/if}
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations')}
         <details class="admin-nav-disclosure" open={active==='academy-office'||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">

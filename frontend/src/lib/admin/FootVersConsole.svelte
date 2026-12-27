@@ -1,0 +1,187 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
+  import {createApiClient} from '../api/client';
+  import type {AdminAuthController} from './controller';
+  import AdminFanNetworkReview from './AdminFanNetworkReview.svelte';
+  import AdminFanModerationPolicy from './AdminFanModerationPolicy.svelte';
+  import AdminFanContentReview from './AdminFanContentReview.svelte';
+  import FootVersCampaigns from './FootVersCampaigns.svelte';
+  import type {Settings,Business,Review} from '../mobile/footvers/world';
+
+  let {auth,section}:{auth:AdminAuthController;section:string}=$props();
+  const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
+  const tabs={overview:'Επισκόπηση',settings:'Ρυθμίσεις',members:'Μέλη & μηνύματα',content:'Αναρτήσεις & σχόλια',
+    safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης'};
+  const current=$derived(Object.hasOwn(tabs,section)?section:'overview');
+  const keys=[
+    ['registration','Εγγραφές με SMS','Δημιουργία νέου προφίλ χωρίς εγγραφή σε ομάδα.'],
+    ['posts','Αναρτήσεις','Νέες δημοσιεύσεις με τους ισχύοντες ελέγχους περιεχομένου.'],
+    ['stories','Ιστορίες','Στιγμές διάρκειας 24 ωρών με δυνατότητα απάντησης.'],
+    ['messages','Μηνύματα','Χρειάζεται και η ενεργή πολιτική επικοινωνίας των μελών.'],
+    ['ads','Διαφημίσεις','Εμφάνιση πληρωμένης προβολής με σήμανση χορηγού.'],
+    ['paid_listings','Προβολή στον χάρτη','Σημεία επιχειρήσεων με ενεργή πληρωμένη καταχώριση.'],
+    ['meetups','Συναντήσεις','Προσκλήσεις μεταξύ φίλων σε χώρους του χάρτη.'],
+    ['presence','Ζωντανή τοποθεσία','Μόνο ανάμεσα σε ενήλικους φίλους μετά από αμοιβαία επιλογή.'],
+    ['alerts','Ειδοποιήσεις συσκευής','Για μηνύματα και προσκλήσεις. Απαιτείται έγκριση της συσκευής και ενεργή υπηρεσία αποστολής.']
+  ] as const satisfies readonly (readonly [Exclude<keyof Settings,'revision'>,string,string])[];
+  let stored=$state<Settings|null>(null),draft=$state<Settings|null>(null);
+  let businesses=$state<Business[]|null>(null), busy=$state(false), denied=$state(false);
+  let error=$state(''), notice=$state(''), commerceError=$state('');
+  const dirty=$derived(keys.some(([key])=>stored?.[key]!==draft?.[key]));
+  const changed=$derived(keys.filter(([key])=>stored?.[key]!==draft?.[key]));
+  const campaigns=$derived(businesses?.flatMap(b=>b.campaigns)??[]);
+  const params={query:{organization_id:'lefteria_fc'}};
+  const headers={'X-Lefteria-Admin':'1'};
+  const abort=new AbortController();
+  const options={signal:abort.signal,credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,headers};
+  function result<T>(r:{data?:T;response:Response}):T {
+    const status=r.response.status;
+    if(status===401 || status===403){
+      denied=true; stored=null; draft=null; businesses=null;
+      if(status===401) auth.invalidateSession(); else void auth.bootstrap();
+      throw Error('Η πρόσβαση άλλαξε. Συνδέσου ξανά.');
+    }
+    if(status===409) throw Error('Η εγγραφή άλλαξε ή το παραστατικό έχει ήδη χρησιμοποιηθεί. Ανανέωσε τα στοιχεία.');
+    if(status===400 || status===422) throw Error('Έλεγξε τα στοιχεία και τις εξαρτήσεις των ρυθμίσεων.');
+    if(!r.response.ok || !r.data) throw Error('Η υπηρεσία δεν επιβεβαίωσε την ενέργεια.');
+    return r.data;
+  }
+  async function loadCommerce(){
+    commerceError=''; businesses=null;
+    try{
+      const data=result(await api.GET('/api/admin/footvers/world',options));
+      if(!denied && Array.isArray(data.businesses)) businesses=data.businesses;
+    } catch (e){ commerceError=e instanceof Error?e.message:'Αδυναμία φόρτωσης επιχειρήσεων.'; }
+  }
+  async function load(){
+    if (busy || (dirty && !confirm('Να απορριφθούν οι μη αποθηκευμένες ρυθμίσεις;'))) return;
+    busy=true; error='';notice='';draft=null;stored=null;businesses=null;
+    try {
+      const current=result(await api.GET('/api/admin/footvers/settings',{...options,params}));
+      if (!Number.isSafeInteger(current.revision)||keys.some(([k])=>typeof current[k]!=='boolean'))
+        throw Error('Δεν ήταν δυνατή η επαλήθευση των ρυθμίσεων.');
+      stored=current;draft={...current};
+      await loadCommerce();
+    } catch(e){error=e instanceof Error?e.message:'Αδυναμία φόρτωσης.';}
+    finally{busy=false;}
+  }
+  async function save(){
+    if(!draft || !dirty || busy || denied) return;
+    if(!confirm('Αποθήκευση αλλαγών στο FootVers;\n'+changed.map(([k,v])=>v+' · '+(draft?.[k]?'Ενεργό':'Ανενεργό')).join('\n')))return;
+    busy=true;error='';notice='';
+    try{
+      const saved=result(await api.PUT('/api/admin/footvers/settings',{...options,params,body:{...draft}}));
+      if(!stored || saved.revision<=stored.revision || keys.some(([k])=>draft?.[k]!==saved[k]))
+        throw Error('Ανανέωσε τη σελίδα για επιβεβαίωση.');
+      stored=saved;draft={...saved};notice='Οι αλλαγές αποθηκεύτηκαν.';
+    }catch(e){error=e instanceof Error?e.message:'Δεν επιβεβαιώθηκε η αποθήκευση.';}
+    finally{busy=false;}
+  }
+  async function review(body:Review){
+    if(busy || denied) return false;
+    busy=true;error='';notice='';
+    try {
+      const update=result(await api.POST('/api/admin/footvers/world/review',{...options,body}));
+      if (!update.updated) throw Error('Δεν επιβεβαιώθηκε η ενέργεια.');
+      notice='Η απόφαση καταχωρίστηκε.';
+      await loadCommerce();
+      return true;
+    }catch(e){error=e instanceof Error?e.message:'Η απόφαση δεν επιβεβαιώθηκε.';return false;}
+    finally{busy=false;}
+  }
+  beforeNavigate(({cancel})=>{
+    if(!denied && dirty && !confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Θέλεις να φύγεις;')) cancel();
+  });
+  onMount(()=>{void load();return ()=>abort.abort();});
+</script>
+
+<section class="fv-console" data-testid="footvers-admin">
+  <header class="mast">
+    <img src="/footvers/icon-192.png" alt="" width="58" height="58"/>
+    <div><h1>Foot<span>Vers</span></h1><p>powered by ΛΕΥΤΕΡΙΑ FC</p></div>
+    {#if !denied}
+      <button class="admin-secondary" disabled={busy} onclick={()=>void load()}>Ανανέωση</button>
+    {/if}
+  </header>
+  {#if denied}
+    <p class="admin-error" role="alert">Δεν έχεις πλέον πρόσβαση.</p>
+  {:else}
+    <nav aria-label="Διαχείριση FootVers">
+      {#each Object.entries(tabs) as [id,name]}
+        <a aria-current={current===id?'page':undefined} href={'/admin/footvers?section='+id}>{name}</a>
+      {/each}
+    </nav>
+    {#if error}<p class="admin-error" role="alert">{error}</p>{/if}
+    {#if notice}<p class="admin-success" role="status">{notice}</p>{/if}
+    {#if busy}<p role="status">Ενημέρωση στοιχείων…</p>{/if}
+    {#if stored && draft}
+      {#if current==='overview'}
+        <section class="cards">
+          <a href="?section=settings"><small>Ενεργές λειτουργίες</small><strong>{keys.filter(([key])=>stored?.[key]).length} / {keys.length}</strong><span>Ρυθμίσεις →</span></a>
+          <a href="?section=business"><small>Σελίδες προς έλεγχο</small><strong>{businesses?.filter(b=>b.state==='pending').length??'—'}</strong><span>Επιχειρήσεις →</span></a>
+          <a href="?section=campaigns"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση →</span></a>
+          <a href="?section=campaigns"><small>Αναμονή πληρωμής</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών →</span></a>
+        </section>
+        {#if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
+        <h2>Κοινότητα και ασφάλεια</h2>
+        <div class="tasks">
+          <a href="?section=members">Προφίλ και δυνατότητα επικοινωνίας <span>→</span></a>
+          <a href="?section=content">Έλεγχος αναρτήσεων και σχολίων <span>→</span></a>
+          <a href="?section=safety">Λέξεις, φράσεις και φίλτρα <span>→</span></a>
+          {#if $auth.session?.user.role==='super_admin'}
+            <a href="/admin/users">Ανάθεση ρόλου διαχειριστή FootVers <span>→</span></a>
+          {/if}
+        </div>
+      {:else if current==='settings'}
+        <h2>Λειτουργίες εφαρμογής</h2>
+        <p>Οι αλλαγές ισχύουν για το FootVers του συλλόγου. Οι ατομικές επιλογές απορρήτου των μελών παραμένουν σε ισχύ.</p>
+        <div class="switches">
+          {#each keys as [key,title,detail]}
+            <label>
+              <span><b>{title}</b><small>{detail}</small></span>
+              <input aria-label={title} type="checkbox" role="switch" disabled={busy}
+                checked={draft[key]} onchange={e=>{if(draft)draft[key]=e.currentTarget.checked;notice='';}}/>
+            </label>
+          {/each}
+        </div>
+        {#if draft.meetups&&!draft.paid_listings}<p role="alert">Οι συναντήσεις χρειάζονται ενεργή προβολή στον χάρτη.</p>{/if}
+        <footer>
+          <small>{dirty?changed.length+' αλλαγές':'Έκδοση '+stored.revision}</small>
+          <button class="admin-secondary" disabled={busy||!dirty} onclick={()=>{if(stored)draft={...stored};error='';}}>Αναίρεση</button>
+          <button class="admin-primary" disabled={busy||!dirty||(draft.meetups&&!draft.paid_listings)} onclick={()=>void save()}>Αποθήκευση</button>
+        </footer>
+      {:else if current==='members'}<AdminFanNetworkReview footVers/>
+      {:else if current==='safety'}<AdminFanModerationPolicy {auth} footVers/>
+      {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
+      {:else if businesses}
+        {#key current}<FootVersCampaigns {businesses} {busy} {review} campaignsOnly={current==='campaigns'}/>{/key}
+      {:else if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .fv-console{min-width:0;color:var(--admin-text);padding-bottom:2rem}
+  .mast,footer,.tasks a,label{display:flex;align-items:center;gap:1rem}
+  .mast{padding-block:.75rem 1.25rem}.mast h1{font:800 clamp(1.9rem,4vw,2.7rem)/1 var(--admin-display);margin:0}
+  .mast p{margin:.25rem 0 0;font-size:.8rem} .mast button,footer small+button{margin-left:auto}
+  .mast h1 span,.cards a span,.tasks a span{color:var(--admin-gold)}
+  nav{display:flex;gap:1.35rem;overflow:auto;white-space:nowrap;scrollbar-width:thin;border-bottom:1px solid var(--admin-line);margin-bottom:1.3rem}
+  a{color:inherit;text-decoration:none}
+  nav a{padding:.9rem 0;font-weight:650;font-size:.94rem;border-bottom:3px solid transparent;color:var(--admin-muted)}
+  nav a[aria-current],nav a:hover{color:var(--admin-gold);border-color:currentColor}
+  .cards,.switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.8rem}
+  .cards a,label{padding:1.1rem;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+  .cards a{display:grid;gap:.65rem}.cards a:hover,.tasks a:hover{border-color:var(--admin-gold)}
+  .cards strong{font:750 2.2rem/1.1 var(--admin-display)}
+  small,.mast p{color:var(--admin-muted)}
+  .tasks a{padding:1rem 0;justify-content:space-between;border-block-end:1px solid var(--admin-line)}
+  .switches{grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr))}
+  label{justify-content:space-between;cursor:pointer} label small{display:block;margin-top:.35rem;line-height:1.45}
+  label input{flex:0 0 2.8rem;appearance:none;min-height:0;width:2.8rem;height:1.6rem;border-radius:2rem;cursor:pointer;padding:3px;background:var(--admin-border)}
+  label input:before{content:'';display:block;width:1.2rem;height:1.2rem;background:var(--admin-rail);border-radius:100%}
+  label input:checked{background:var(--admin-gold)} label input:checked:before{transform:translateX(1.2rem)}
+  footer{position:sticky;bottom:0;padding:1rem 0;background:var(--admin-canvas);flex-wrap:wrap}
+  @media(max-width:500px){.mast,footer{gap:.5rem}.mast img{width:42px;height:42px}footer small{width:100%}}
+</style>
