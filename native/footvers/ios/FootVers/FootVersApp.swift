@@ -292,6 +292,7 @@ struct Cover: View {
 private struct Stream: View {
     @StateObject private var model = StreamModel()
     @Environment(\.scenePhase) private var phase
+    @State private var launching = true
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
     @State private var panel: MemberPanel?
@@ -372,6 +373,19 @@ private struct Stream: View {
                 }
             }.disabled(model.busy)
         }
+        .disabled(launching)
+        .accessibilityHidden(launching)
+        .overlay {
+            if launching {
+                FootVersLoader()
+                    .task {
+                        // Slow connections return to the ordinary progress view after one loop.
+                        do { try await Task.sleep(for: .milliseconds(4800)) }
+                        catch { return }
+                        launching = false
+                    }
+            }
+        }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
         .sheet(item: $panel, onDismiss: {
@@ -387,10 +401,19 @@ private struct Stream: View {
                   secondaryButton: .cancel(Text("Ακύρωση")))
         }
         .overlay { if phase != .active { ink.ignoresSafeArea() } }
-        .task { await model.launch() }
-        .onOpenURL { url in Task { await model.finish(url: url) } }
+        .task {
+            await model.launch()
+            // A cold player callback can supersede the first feed request.
+            if !model.busy { launching = false }
+        }
+        .onOpenURL { url in
+            Task {
+                await model.finish(url: url)
+                if !model.busy || model.notice != nil { launching = false }
+            }
+        }
         .onChange(of: phase) { _, value in
-            if value == .background { wasBackgrounded = true; blocking = nil; model.background() }
+            if value == .background { launching = false; wasBackgrounded = true; blocking = nil; model.background() }
             if value == .active && wasBackgrounded {
                 wasBackgrounded = false
                 if model.channel != .club { Task { await model.open(model.channel) } }

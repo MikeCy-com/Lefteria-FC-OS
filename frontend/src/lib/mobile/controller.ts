@@ -1517,7 +1517,9 @@ export function createMobileAuthController(options: {
         if (!token) { anonymous(); return; }
         const headers = authorization();
         try {
-          const result = await api.GET('/api/mobile/auth/me', { headers });
+          // A stalled FootVers session check must yield to the existing retry and guest options.
+          const result = await api.GET('/api/mobile/auth/me', options.footVers
+            ? { headers, signal: AbortSignal.timeout(15000) } : { headers });
           if (revision !== operationRevision) return;
           if (!options.footVers && result.response.status === 401) {
             const login = responseData(await api.POST('/api/mobile/auth/exchange-legacy', { headers }));

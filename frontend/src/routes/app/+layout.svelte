@@ -76,18 +76,19 @@
 {/if}
 
 {#if showLaunch && !welcome}
-  <main class="app-launch" data-testid="mobile-app-launch">
+  <main class="app-launch" class:footvers-launch={standalone && !offline} data-testid="mobile-app-launch">
     {#if offline}
       <div role="status">
         <h1>Είσαι εκτός σύνδεσης</h1>
         <p>Μόλις συνδεθείς ξανά, η εφαρμογή θα ανοίξει αυτόματα.</p>
       </div>
+    {:else if standalone}
+      <div role="status" class="supporters" class:animate={launching && firstEntry && isHome}>
+        <img src="/footvers/loader.png" alt="Το FootVers ανοίγει…" width="660" height="660" fetchpriority="high" />
+      </div>
     {:else}
       <div role="status" aria-label="Η εφαρμογή ανοίγει">
-        {#if standalone}
-          <img src="/footvers/icon-192.png" alt="" width="128" height="128" />
-          <strong>FootVers</strong><small>powered by ΛΕΥΤΕΡΙΑ FC</small>
-        {:else if pendingCrestMissing}
+        {#if pendingCrestMissing}
           <p>Η εφαρμογή ανοίγει…</p>
         {:else}
           <!-- Same official artwork, also available if the opening image failed. -->
@@ -117,8 +118,18 @@
     background:#f5c648; color:#111; font:600 .9rem/1.45 system-ui,sans-serif;
   }
   .app-launch img { display:block; width:clamp(112px, 30vw, 160px); height:auto; }
-  .app-launch strong{display:block;color:var(--club-accent);font:800 2.25rem/1 var(--club-font-display)}
-  .app-launch small{display:block;margin-block-start:.5rem;font:500 .875rem var(--club-font-body)}
+  /* Match the black canvas in the supplied artwork, including outside its square frame. */
+  .footvers-launch { background:black; padding:0; }
+  .supporters { position:relative; width:min(84vmin, 330px); }
+  .supporters img { width:100%; aspect-ratio:1; }
+  /* The first frame remains visible while the GIF loads, or if it fails. */
+  @media (prefers-reduced-motion:no-preference) {
+    .supporters.animate::after {
+      content:''; position:absolute; inset:0; background:center / contain no-repeat url('/footvers/loader.gif');
+      animation:finish-supporters 4.8s steps(1, end) forwards;
+    }
+    @keyframes finish-supporters { to { background-image:none; } }
+  }
   .app-launch h1 { margin:0 0 8px; font-size:clamp(1.45rem, 5vw, 2rem); }
   .app-launch p { margin:0; max-width:32ch; color:#d5d5d5; line-height:1.55; }
 </style>

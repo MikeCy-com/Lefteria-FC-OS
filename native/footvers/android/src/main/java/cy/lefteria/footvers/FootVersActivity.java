@@ -58,16 +58,30 @@ public final class FootVersActivity extends Activity {
     private int next = -1;
     private boolean busy, resumePrivate, signingOut;
     private AlertDialog dialog;
+    private View contentAfterLaunch;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         NativeMedia.prepare(this);
         vault = new SessionVault(this);
-        layout();
+        View content = layout();
         try { token = vault.restore(); }
         catch (Exception error) { vault.clear(); }
         if (!received(getIntent())) load(token == null ? 0 : 1, false);
+        // A rejected callback has a message to show immediately. Never cover it.
+        if (state == null && busy) {
+            contentAfterLaunch = content;
+            setContentView(new FootVersLoader(this, photos, this::finishLaunch));
+        } else {
+            setContentView(content);
+        }
+    }
+
+    private void finishLaunch() {
+        if (contentAfterLaunch == null) return;
+        setContentView(contentAfterLaunch);
+        contentAfterLaunch = null;
     }
 
     @Override protected void onNewIntent(Intent incoming) {
@@ -85,6 +99,7 @@ public final class FootVersActivity extends Activity {
         try { body = vault.consume(link); }
         catch (Exception error) {
             message("Η σύνδεση έληξε ή δεν είναι έγκυρη. Ξεκίνησε ξανά.");
+            finishLaunch();
             return true;
         }
         revision++;
@@ -94,6 +109,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        finishLaunch();
         super.onStop();
         if (selected != 0 && token != null) {
             if (dialog != null) dialog.dismiss();
@@ -171,6 +187,8 @@ public final class FootVersActivity extends Activity {
                     try { accepted.apply(result); }
                     catch (Exception error) { failed(error); }
                     updateControls();
+                    // Sign-in can start the first feed request in the same callback.
+                    if (!busy) finishLaunch();
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -178,6 +196,7 @@ public final class FootVersActivity extends Activity {
                     busy = false;
                     failed(error);
                     updateControls();
+                    finishLaunch();
                 });
             }
         });
@@ -433,7 +452,7 @@ public final class FootVersActivity extends Activity {
         tools.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    private void layout() {
+    private View layout() {
         LinearLayout root = group(LinearLayout.VERTICAL);
         root.setBackgroundColor(INK);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -487,8 +506,8 @@ public final class FootVersActivity extends Activity {
             bottom.addView(tabs[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(bottom);
-        setContentView(root);
         updateControls();
+        return root;
     }
 
     private final class Cards extends BaseAdapter {
