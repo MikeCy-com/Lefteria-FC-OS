@@ -39,9 +39,7 @@
             <div class="partners-grid">
               {#each cards as card (`${card.organization}:${card.id}`)}
                 <a class="catalog-card partner-card" href={card.href}>
-                  <div class="partner-photo">
-                    {#if card.image}<PublicImage src={card.image} alt="" />{:else}<PublicIcon name="users" size={32} />{/if}
-                  </div>
+                  {#if card.image}<div class="partner-photo"><PublicImage src={card.image} alt="" /></div>{/if}
                   <div class="partner-copy">
                     <div class="partner-card-badges">
                       <span class="partner-badge">{partnerTypeLabel(card.label)}</span>
@@ -71,8 +69,8 @@
 </section>
 
 <style>
-  .partners-directory { width:100%;margin-inline:auto;padding-inline:clamp(16px,1.67vw,24px);color:var(--lf-color-text);background:var(--lf-color-bg); }
-  .partners-intro,.partners-index { max-width:80rem;margin-inline:auto; }
+  .partners-directory { width:100%;margin-inline:auto;padding-inline:var(--club-page-padding);color:var(--lf-color-text);background:var(--lf-color-bg); }
+  .partners-intro,.partners-index { max-width:var(--club-page-width);margin-inline:auto; }
   .partners-intro { padding-block:clamp(24px,3vw,44px);border-bottom:1px solid var(--lf-color-border); }
   .partners-directory :is(h1,h2,h3),.partner-cta,.partner-badge { font-family:var(--club-display);text-transform:uppercase; }
   .partners-directory :is(h1,h2,h3,p) { margin:0; }
@@ -88,14 +86,20 @@
   .index-heading nav a { display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-inline:12px;background:var(--lf-color-surface);color:var(--lf-color-text);text-decoration:none;font-weight:650; }
   .index-heading nav a[aria-current="page"] { color:var(--lf-color-on-accent);background:var(--lf-color-accent) }
   .index-heading nav a:is(:hover,:focus-visible) {outline:2px solid var(--lf-color-accent);outline-offset:1px}
-  .partners-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.6vw,24px); }
+  .partners-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--club-card-gap); }
   .partners-grid .partner-card { display:flex;min-width:0;flex-direction:column;border:1px solid var(--lf-color-border);overflow:hidden;
     background:var(--lf-color-surface);color:inherit;text-decoration:none;transition:border-color 180ms ease; }
   .partners-grid .partner-card:is(:hover,:focus-visible) { border-color:var(--lf-color-accent); }
   .partner-photo { display:grid;place-items:center;aspect-ratio:2.3;overflow:hidden;color:var(--lf-color-muted); }
   .partner-photo :global(img) { width:100%;height:100%;object-fit:cover;transition:transform 240ms ease; }
-  .partner-photo :global(img[data-fallback="true"]) { visibility:hidden; }
-  .partner-card:is(:hover,:focus-visible) .partner-photo :global(img) {transform:scale(1.025);}
+  .partner-photo:has(:global(img[data-fallback="true"])) {display:none;}
+  .partners-grid .partner-card:not(:has(.partner-photo)),.partners-grid .partner-card:has(:global(img[data-fallback="true"])) {
+    border-block-start:3px solid var(--lf-color-accent);
+  }
+  .partner-copy {min-width:0;overflow-wrap:anywhere}
+  @media(prefers-reduced-motion:no-preference) and (hover:hover) {
+    .partner-card:is(:hover,:focus-visible) .partner-photo :global(img) {transform:scale(1.025);}
+  }
   .partner-copy { display:grid;align-content:start;justify-items:start;gap:12px;padding:clamp(16px,1.6vw,24px); }
   .partner-card-badges { display:flex;flex-wrap:wrap;gap:6px; }
   .partner-scope { color:var(--lf-color-muted); }

@@ -2,6 +2,7 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
   import { matchCalendar } from '../../../lib/public/match-calendar';
+  import MatchCountdown from '../../../lib/public/MatchCountdown.svelte';
   import TeamCrest from '../../../lib/public/TeamCrest.svelte';
   import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
@@ -68,6 +69,7 @@
         </div>
         <div class="match-team"><TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} clubName={data.branding?.name || ''} clubLogo={data.branding?.logo_url} /><h2>{fixture.away_team}</h2><span>ΦΙΛΟΞΕΝΟΥΜΕΝΟΣ</span></div>
       </div>
+      {#if upcoming}<MatchCountdown fixture={{...fixture, kickoff_at:data.kickoffAt}} {now}/>{/if}
       <footer class="match-facts">
         <p><PublicIcon name="calendar" size={17} /><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time></p>
         <p><PublicIcon name="clock" size={17} />{#if clockTime || fixture.match_time}<span>{clockTime || fixture.match_time} <small>ΩΡΑ ΚΥΠΡΟΥ</small></span>{:else}<span class="match-time-pending">Η ώρα θα ανακοινωθεί</span>{/if}</p>
@@ -121,7 +123,11 @@
   .match-scoreboard {border:1px solid var(--lf-color-border);border-block-start:3px solid var(--lf-color-accent);border-radius:var(--club-card-radius);background:var(--lf-color-surface);overflow:hidden}
   .match-scoreboard > header {align-items:center;flex-flow:row wrap;padding:14px clamp(14px,3vw,28px)}
   .match-status {color:var(--lf-color-text);border:1px solid var(--lf-color-border);border-radius:var(--club-button-radius);padding:4px 8px;font-size:.85rem}
-  .match-status.match-live {color:var(--lf-color-accent);border-color:var(--lf-color-accent)}
+  .match-status.match-live {
+    display:inline-flex;align-items:center;gap:8px;
+    color:var(--lf-color-on-accent);background:var(--lf-color-accent);border-color:var(--lf-color-accent);font-weight:700;
+  }
+  .match-status.match-live::before {content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
   .match-app-link {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-block-start:12px;color:var(--lf-color-link);font-weight:700}
   .match-app-link:focus-visible,.match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .competition {display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;font:700 17px/1.2 var(--club-display)}
@@ -142,6 +148,14 @@
     border:1px solid currentColor;border-radius:50%;background:var(--lf-color-surface)
   }
   .match-detail .match-team {min-width:0}
+  .match-detail .match-team h2 {text-wrap:balance;}
+  .match-detail .match-team > span {max-width:100%;overflow-wrap:anywhere;}
+  .match-intro .public-eyebrow {color:var(--lf-color-accent);overflow-wrap:anywhere;}
+  @media(max-width:480px) {
+    .match-detail .match-team > span {font-size:.75rem;letter-spacing:normal;}
+    .match-detail .match-teams {grid-template-columns:minmax(0,1fr) minmax(64px,auto) minmax(0,1fr);}
+    .match-detail .match-score strong {font-size:clamp(1.75rem,8vw,2.25rem);}
+  }
   .match-detail .match-team :global(.public-team-crest) {
     display:grid;place-items:center;margin:auto;width:min(100%,clamp(58px,9vw,100px));height:auto;
     aspect-ratio:1;border:1px solid var(--lf-color-border);border-radius:50%;background:var(--lf-color-bg)

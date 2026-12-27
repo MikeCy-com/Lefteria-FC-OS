@@ -11,8 +11,22 @@
   import type { PublicNews, PublicNewsScope, PublicPageData } from '../../lib/public/types';
   let { data }: { data: PublicPageData & { newsScope: PublicNewsScope; news: PublicNews | null; newsAvailable: boolean; page: number; category: string; editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null } } = $props();
   let compact = $state(false);
-  const categories = ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία'];
   const articles = $derived(data.news?.items ?? []);
+  // Follow the same public categories as the homepage, in the published order.
+  // Older responses only supply the articles on this page.
+  const categories = $derived.by(() => {
+    const choices = new Map<string, number | null>();
+    for (const row of data.news?.categories ?? []) {
+      if (!row?.name?.trim() || row.name.length > 200) continue;
+      const count = Number(row.count);
+      choices.set(row.name, Number.isSafeInteger(count) && count >= 0 ? count : null);
+    }
+    if (!choices.size) {
+      for (const {category} of articles) if (category?.trim() && category.length <= 200) choices.set(category, null);
+    }
+    if (data.category && !choices.has(data.category)) choices.set(data.category, null);
+    return Array.from(choices);
+  });
   const featuredArticle = $derived(data.page === 1 && !data.category
     ? articles.find((article) => article.is_featured)
     : undefined);
@@ -44,13 +58,16 @@
         <a href={newsLink('lefteria_fc', data.category)} aria-current={data.newsScope === 'lefteria_fc' ? 'page' : undefined}>Πρώτη ομάδα</a>
         <a href={newsLink('lefteria_fc_academy', data.category)} aria-current={data.newsScope === 'lefteria_fc_academy' ? 'page' : undefined}>Ακαδημία</a>
       </nav>
+      {#if categories.length}
       <nav class="news-categories" aria-label="Κατηγορίες ειδήσεων">
         <a href={newsLink(data.newsScope)} aria-current={!data.category ? 'page' : undefined}>Όλες οι κατηγορίες</a>
-        {#each categories as category (category)}
-          <a href={newsLink(data.newsScope, category)} aria-current={data.category === category ? 'page' : undefined}>{category}</a>
+        {#each categories as [category, count] (category)}
+          <a href={newsLink(data.newsScope, category)} aria-current={data.category === category ? 'page' : undefined}>
+            {category}{#if count !== null}<small> ({count})</small>{/if}
+          </a>
         {/each}
-        {#if data.category && !categories.includes(data.category)}<a href={newsLink(data.newsScope, data.category)} aria-current="page">{data.category}</a>{/if}
       </nav>
+      {/if}
       {#if data.category || data.newsScope || data.page > 1}
         <a class="news-reset" href={newsLink(null)}><PublicIcon name="close" size={16}/>Καθαρισμός φίλτρων</a>
       {/if}
@@ -104,7 +121,7 @@
       {#if data.page > 1 || (data.news && data.page * 12 < Number(data.news.total))}
         <nav class="public-pagination" aria-label="Σελίδες ειδήσεων">
           {#if data.page > 1}<a href={newsLink(data.newsScope, data.category, data.page - 1)}>← Προηγούμενη</a>{/if}
-          <span aria-current="page">Σελίδα {data.page}</span>
+          <span aria-current="page">Σελίδα {data.page}{#if data.news && Number(data.news.total) > 0 && data.page <= Math.ceil(Number(data.news.total) / 12)} από {Math.ceil(Number(data.news.total) / 12)}{/if}</span>
           {#if data.news && data.page * 12 < Number(data.news.total)}<a href={newsLink(data.newsScope, data.category, data.page + 1)}>Επόμενη →</a>{/if}
         </nav>
       {/if}
@@ -207,7 +224,15 @@
     background:var(--lf-color-accent);color:var(--lf-color-on-accent);border-color:transparent
   }
   .news-index-filters .news-scope a:hover {border-color:var(--lf-color-accent)}
-  .news-index-filters .news-categories {margin-top:8px;gap:2px 10px}
+  .news-index-filters .news-categories {margin-top:8px;gap:4px 12px}
+  .news-categories a {gap:4px;min-width:0}
+  .news-categories small {font-size:.875rem;font-variant-numeric:tabular-nums;color:var(--lf-color-muted)}
+  .news-categories [aria-current] small {color:inherit}
+  .news-feature h2 {text-wrap:balance}
+  @media(prefers-reduced-motion:no-preference) and (hover:hover) {
+    .news-feature-image :global(img:not([data-fallback="true"])) {transition:transform .4s ease}
+    .news-feature a:is(:hover,:focus-visible) .news-feature-image :global(img:not([data-fallback="true"])) {transform:scale(1.035)}
+  }
   .news-index-filters .news-reset {gap:5px;color:var(--lf-color-muted);font-size:15px}
   .news-feature > a:not(:has(.news-feature-image)) {
     background:linear-gradient(110deg,var(--lf-color-surface) 60%,transparent),

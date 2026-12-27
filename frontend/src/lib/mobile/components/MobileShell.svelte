@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
-  import { guestSectionGroups, mobileSectionGroups, sectionLabelFor } from '../section-directory.ts';
+  import { filterSectionGroups, guestSectionGroups, mobileSectionGroups, normalizeSectionQuery, sectionLabelFor } from '../section-directory.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -64,8 +64,21 @@
     return GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab) ? 'more' : null;
   });
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
-  const menuFilter = $derived(normalizedLabel(menuQuery));
-  const matches = $derived([...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter)));
+  const menuFilter = $derived(normalizeSectionQuery(menuQuery));
+  const matches = $derived.by(() => {
+    const allowed = [...tabs, ...desktopTabs];
+    if (!menuFilter) return allowed;
+    const terms = menuFilter.split(/\s+/);
+    const groups = filterSectionGroups(desktopGroups, menuFilter, guest ? undefined : role);
+    const results = new Set(groups.flatMap(group => group.tabs));
+    return allowed.filter(tab => {
+      const label = normalizeSectionQuery(menuLabel(tab) + (tab === 'more' && !guest ? ' Αναζήτηση ενοτήτων' : ''));
+      return results.has(tab) || terms.every(term => label.includes(term));
+    });
+  });
+  const visibleGroups = $derived(desktopGroups.map(group => ({
+    ...group, tabs: group.tabs.filter(tab => matches.includes(tab))
+  })).filter(group => group.tabs.length));
 
   function menuLabel(tab: MobileTab) {
     if (guest && tab === 'more') return 'Σύλλογος';
@@ -73,12 +86,63 @@
     return role === 'coach' && tab === 'squad' ? TAB_NAMES.squad : tabNameFor(tab, role);
   }
 
-  function normalizedLabel(label: string) {
-    return label.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('el-GR').replace(/ς/g, 'σ');
+  async function openMenu(event: MouseEvent) {
+    if (!menuDialog || menuDialog.open || busy) return;
+    if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({preventScroll:true});
+    menuOpen = true;
+    menuDialog.showModal();
+    await tick();
+    if (!menuDialog?.open) return;
+    menuDialog.scrollTop = 0;
+    if (event.detail === 0) {
+      const selected = menuDialog.querySelector<HTMLButtonElement>('[aria-current="page"]') ??
+        menuDialog.querySelector<HTMLButtonElement>('[aria-current="location"]');
+      selected?.focus();
+      selected?.scrollIntoView({block:'nearest'});
+    }
+  }
+
+  function clearSearch(event: MouseEvent) {
+    menuQuery = '';
+    if (event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.parentElement?.querySelector('input')?.focus();
+    }
+  }
+
+  function moveInMenu(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const container = target.closest('.app-drawer, .bottom-nav');
+    if (!container || (container === rail && !window.matchMedia('(min-width:1024px)').matches)) return;
+    const input = target instanceof HTMLInputElement;
+    if (input && !['ArrowUp','ArrowDown'].includes(event.key)) return;
+    if (!input && (!target.matches('[data-menu-item]') || !['ArrowUp','ArrowDown','Home','End','Escape'].includes(event.key))) return;
+    if (event.key === 'Escape') {
+      if (menuFilter || container === rail) {
+        event.preventDefault();
+        event.stopPropagation();
+        menuQuery = '';
+        container.querySelector<HTMLInputElement>('.menu-filter input')?.focus();
+      }
+      return;
+    }
+    const items = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-menu-item]:enabled'));
+    if (!items.length) return;
+    event.preventDefault();
+    const index = items.findIndex(item => item === target);
+    if (event.key === 'ArrowUp' && index === 0) {
+      container.querySelector<HTMLInputElement>('.menu-filter input')?.focus();
+      return;
+    }
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+      event.key === 'ArrowUp' ? (index < 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
+    items[next].focus();
   }
 
   function filterKey(event: KeyboardEvent) {
     if (event.isComposing) return;
+    moveInMenu(event);
     if (event.key === 'Escape' && menuQuery) {
       event.preventDefault();
       event.stopPropagation();
@@ -176,19 +240,24 @@
 {/snippet}
 
 {#snippet filterMenu(compact: boolean)}
-  <label class="menu-filter app-search-frame">
+  <div class="menu-filter app-search-frame">
     <MobileIcon name="search" size={17} />
     <input type="search" autocomplete="off" placeholder="Βρες ενότητα" aria-label="Αναζήτηση στο μενού"
       data-testid={compact ? 'drawer-menu-search' : 'rail-menu-search'} maxlength="60"
       bind:value={menuQuery} onkeydown={filterKey} />
-  </label>
+    {#if menuQuery}
+      <button type="button" class="clear-search" onclick={clearSearch} aria-label="Καθαρισμός αναζήτησης">
+        <MobileIcon name="close" size={17} />
+      </button>
+    {/if}
+  </div>
   {#if menuFilter}
     <p class="filter-results" role="status">{matches.length ? `Αποτελέσματα: ${matches.length}` : 'Δεν βρέθηκε ενότητα.'}</p>
   {/if}
 {/snippet}
 
 {#snippet primaryItem(tab: MobileTab, compact: boolean)}
-  <button type="button" class:active={selectedPrimaryTab === tab}
+  <button type="button" data-menu-item onkeydown={moveInMenu} class:active={selectedPrimaryTab === tab}
     aria-current={selectedPrimaryTab === tab ? (activeTab === tab && !primaryDetail ? 'page' : 'location') : undefined}
     disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)}
     data-testid={compact ? `drawer-tab-${tab}` : `bottom-tab-${tab}`}>
@@ -205,17 +274,30 @@
 {/snippet}
 
 {#snippet sections(compact: boolean)}
-  <div class="section-items">
-    {#each desktopTabs as tab (tab)}
-      {#if matches.includes(tab)}
-      <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
-        onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`${compact ? 'drawer' : 'desktop'}-tab-${tab}`}>
-        <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
-        <span class="nav-label">{menuLabel(tab)}</span>
-      </button>
-      {/if}
-    {/each}
-  </div>
+  {#if !guest && desktopTabs.includes('more') && matches.includes('more')}
+    <button type="button" data-menu-item onkeydown={moveInMenu} class="directory-launch"
+      aria-current={activeTab === 'more' ? 'page' : undefined} disabled={busy}
+      onclick={(event) => void selectTab('more', event.detail === 0)}
+      data-testid={compact ? 'drawer-tab-more' : 'desktop-tab-more'}>
+      <span class="nav-icon"><MobileIcon name="search" size={19}/></span>
+      <span class="nav-label">{compact ? menuLabel('more') : 'Αναζήτηση ενοτήτων'}</span>
+    </button>
+  {/if}
+  {#each visibleGroups as group (group.id)}
+    {@const groupId = id + (compact ? '-drawer-' : '-rail-') + group.id}
+    <section class="rail-group" aria-labelledby={groupId}>
+      <h2 id={groupId}>{group.title}</h2>
+      {#each group.tabs as tab (tab)}
+        <button type="button" data-menu-item onkeydown={moveInMenu}
+          aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
+          onclick={(event) => void selectTab(tab, event.detail === 0)}
+          data-testid={(compact ? 'drawer' : 'desktop') + '-tab-' + tab}>
+          <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
+          <span class="nav-label">{sectionLabelFor(tab, guest ? undefined : role)}</span>
+        </button>
+      {/each}
+    </section>
+  {/each}
 {/snippet}
 
 <div class="lf-mobile-theme mobile-shell" data-mobile-role={guest ? undefined : role} data-mobile-tab={activeTab} data-testid={guest ? "mobile-guest-app" : "mobile-app"} aria-busy={busy}>
@@ -224,7 +306,7 @@
     <div class="header-inner">
       <button type="button" class="header-action menu-trigger" disabled={busy} aria-label="Μενού εφαρμογής"
         aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={`${id}-menu`} data-testid="mobile-menu-toggle"
-        onclick={() => { menuDialog?.showModal(); menuOpen = true; }}>
+        onclick={openMenu}>
         <MobileIcon name="menu" size={24} />
       </button>
       {#if onBack}
@@ -302,11 +384,13 @@
     onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); closeMenu(); } }}
     onclick={event => { if (event.target === menuDialog) closeMenu(); }}>
     <div class="drawer-panel">
-      <button class="header-action drawer-close" type="button" aria-label="Κλείσιμο μενού" onclick={closeMenu}>
-        <MobileIcon name="close" size={22} />
-      </button>
       {@render railBrand()}
-      {@render filterMenu(true)}
+      <div class="drawer-tools">
+        <div>{@render filterMenu(true)}</div>
+        <button class="header-action drawer-close" type="button" aria-label="Κλείσιμο μενού" onclick={closeMenu}>
+          <MobileIcon name="close" size={22} />
+        </button>
+      </div>
       <h2 class="nav-caption" class:filtering={!!menuFilter} id={`${id}-menu-title`}>Κύρια πλοήγηση</h2>
       {#if menuOpen}
         <div class="section-items">
@@ -314,8 +398,7 @@
             {#if matches.includes(tab)}{@render primaryItem(tab, true)}{/if}
           {/each}
         </div>
-        {#if !menuFilter}<p class="nav-caption">Περισσότερα</p>{/if}
-        {@render sections(true)}
+        <div class="section-items">{@render sections(true)}</div>
       {/if}
     </div>
   </dialog>
@@ -341,29 +424,7 @@
     </div>
     {#if desktopTabs.length}
       <div class="desktop-extra-nav" data-testid="desktop-extra-nav">
-        {#if menuFilter}
-          {@render sections(false)}
-        {:else}
-        {#if !guest}
-          <button type="button" class="directory-launch" aria-current={activeTab === 'more' ? 'page' : undefined} disabled={busy}
-            onclick={(event) => void selectTab('more', event.detail === 0)} data-testid="desktop-tab-more">
-            <span class="nav-icon"><MobileIcon name="search" size={19}/></span>
-            <span class="nav-label">Αναζήτηση ενοτήτων</span>
-          </button>
-        {/if}
-        {#each desktopGroups as group (group.id)}
-          <section class="rail-group" aria-labelledby={`${id}-rail-${group.id}`}>
-            <h2 id={`${id}-rail-${group.id}`}>{group.title}</h2>
-            {#each group.tabs as tab (tab)}
-              <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
-                onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
-                <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={19} /></span>
-                <span class="nav-label">{sectionLabelFor(tab, guest ? undefined : role)}</span>
-              </button>
-            {/each}
-          </section>
-        {/each}
-        {/if}
+        {@render sections(false)}
       </div>
     {/if}
     {#if !menuFilter && (guest || role === 'fan' || hasClubContact)}
@@ -444,14 +505,45 @@
     .bottom-items .nav-label { font-size:clamp(12px,3.55vw,14px); }
     .bottom-items .school-label { line-height:1.1; }
   }
-  .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:#080808; }
+  .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:var(--lf-on-accent); }
   .desktop-composer-label { display:none; }
   .desktop-extra-nav, .desktop-website, .rail-heading { display:none; }
   .menu-trigger { border:1px solid var(--lf-line); background:var(--lf-surface); }
   .app-drawer { position:fixed; inset:0 auto 0 0; width:min(340px,90vw); max-width:none; height:100dvh; max-height:none; margin:0; border:0; padding:0; background:var(--lf-bg); color:var(--lf-text); overflow:auto; overscroll-behavior:contain; }
   .app-drawer::backdrop { background:rgb(0 0 0 / .78); }
   .drawer-panel { min-height:100%; padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); }
-  .drawer-close { position:absolute; inset:calc(8px + env(safe-area-inset-top,0px)) 8px auto auto; }
+  .drawer-panel .rail-brand {
+    display:flex;align-items:center;gap:12px;padding:0 4px 8px;text-align:start;font-size:1.25rem;
+  }
+  .drawer-panel .rail-brand img { width:48px;height:48px;flex:none; }
+  .drawer-panel .rail-brand strong { border:0;padding:0; }
+  .drawer-tools {
+    display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;
+    z-index:1;background:var(--lf-bg);padding-block:4px;
+  }
+  .drawer-tools .menu-filter { margin:0; }
+  .drawer-close { border:1px solid var(--lf-line);border-radius:var(--lf-radius); }
+  @media(min-height:440px) {
+    .drawer-tools { position:sticky;top:env(safe-area-inset-top,0px); }
+    .drawer-tools::before { content:'';position:absolute;inset:auto 0 100%;height:env(safe-area-inset-top,0px);background:var(--lf-bg); }
+    .app-drawer { scroll-padding-block-start:calc(104px + env(safe-area-inset-top,0px)); }
+  }
+  .section-items .rail-group {
+    display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:12px;margin-top:8px;
+    border-top:1px solid var(--lf-line);
+  }
+  .section-items .rail-group h2 {
+    margin:0 8px 4px;font:700 .9375rem/1.3 var(--lf-heading);color:var(--lf-accent);overflow-wrap:anywhere;
+  }
+  .section-items .directory-launch {border:1px solid var(--lf-line);margin-block-start:8px;}
+  .section-items button:focus-visible,.bottom-nav button:focus-visible {
+    outline:2px solid currentColor;outline-offset:-3px;
+  }
+  .menu-filter .clear-search {
+    display:grid;place-items:center;flex:0 0 44px;min-height:44px;padding:0;margin-inline-end:-8px;
+    color:var(--lf-text);background:transparent;border:0;cursor:pointer;
+  }
+  .menu-filter input::-webkit-search-cancel-button { display:none; }
   .rail-brand { display:grid; justify-items:center; gap:5px; padding:2px 6px 10px; text-align:center; font:700 var(--lf-workspace-section)/1.12 var(--lf-heading); overflow-wrap:anywhere; }
   .rail-brand img { object-fit:contain; }
   .menu-filter { margin:0 0 6px; color:var(--lf-muted); }
@@ -462,13 +554,12 @@
   .filtering { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .rail-brand strong { border-inline-start:var(--lf-title-mark) solid var(--lf-accent); padding-inline-start:8px; }
   .nav-caption { margin:0 0 6px; padding:14px 8px 4px; border-top:1px solid var(--lf-line); color:var(--lf-muted); font:600 12px/1.3 var(--lf-heading); letter-spacing:.075em; text-transform:uppercase; }
-  .section-items { display:grid; gap:4px; }
-  .section-items + .nav-caption { margin-top:16px; }
-  .section-items button { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 10px; border:0; border-radius:var(--lf-radius); background:transparent; color:var(--lf-text); text-align:start; cursor:pointer; }
+  .section-items { display:grid; grid-template-columns:minmax(0,1fr);gap:4px; }
+  .section-items button { display:flex; align-items:center; gap:12px; min-width:0;min-height:48px; padding:8px 10px; border:0; border-radius:var(--lf-radius); background:transparent; color:var(--lf-text); text-align:start; cursor:pointer; }
   .section-items button:not([aria-current]):hover:not(:disabled) { background:var(--lf-elevated); }
   .section-items button[aria-current='location'] { color:var(--lf-accent); }
   .section-items button[aria-current='page'] { background:var(--lf-accent); color:var(--lf-on-accent); }
-  .section-items .nav-label { white-space:normal; font-size:16px; }
+  .section-items .nav-label { min-width:0;white-space:normal;font-size:16px;color:inherit;line-height:1.25; }
   .section-items .nav-icon { flex:0 0 26px; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
@@ -480,7 +571,14 @@
     .player-post { padding:8px; }
     .player-post span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .brand-lockup { font-size:16px; line-height:1.5; }
-    .brand-role { font-size:12px; }
+    .brand-role { font-size:12px;line-height:1.2;overflow-wrap:anywhere; }
+    .brand-name {line-height:1.15;}
+    .header-inner:has(.back-action) .directory-label { display:none; }
+    .header-inner:has(.back-action) .header-action[data-mobile-directory] {min-width:44px;}
+    .header-actions .notification-count {font-variant-numeric:tabular-nums;min-width:18px;font-size:11px;}
+    .bottom-items .nav-label {text-wrap:balance;}
+    .bottom-items > button.active .nav-icon {border-radius:16px;}
+    .bottom-items > button.active::before {width:32px;height:3px;}
     .brand-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; white-space:normal; overflow-wrap:anywhere; font-size:17px; }
     .header-inner:has(.back-action) { gap:4px; padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px)); }
     .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }
@@ -489,6 +587,10 @@
     [data-mobile-tab='home'] .mobile-content { padding-top:10px; }
   }
   @media(max-width:389px) {
+    .directory-label {display:none;}
+    .header-action[data-mobile-directory] {min-width:44px;}
+    .header-inner:has(.back-action) .brand-name {font-size:15px;}
+    .header-inner:has(.back-action) .brand-role {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
     .header-inner { gap:6px; padding-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px)); }
     .header-actions { gap:0; }
     .brand-name { font-size:16px; }
@@ -521,8 +623,8 @@
     .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
     .desktop-composer-label { display:inline; }
     .desktop-extra-nav { display:grid; flex:none; gap:16px; margin-top:14px; padding-top:14px; border-top:1px solid var(--lf-line); }
-    .rail-group { display:grid; gap:2px; }
-    .rail-group h2 { margin:0 10px 4px; color:var(--lf-muted); font:600 14px/1.3 var(--lf-heading); }
+    .rail-group { display:grid;grid-template-columns:minmax(0,1fr);gap:4px; }
+    .rail-group h2 { margin:0 8px 4px; color:var(--lf-accent);font:700 .9375rem/1.3 var(--lf-heading); }
     .desktop-extra-nav button { display:flex; align-items:center; gap:10px; min-height:44px; min-width:0; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--lf-muted); text-align:start; cursor:pointer; }
     .desktop-extra-nav .nav-label { font-size:15px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
     .desktop-extra-nav button:hover:not(:disabled), .desktop-extra-nav button[aria-current='page'] { background:var(--lf-surface); color:var(--lf-text); }

@@ -59,6 +59,10 @@
     return () => document.removeEventListener('keydown', escape);
   });
   const navigation: [TeamTab, string][] = [['overview','Η ΟΜΑΔΑ'],['roster','ΡΟΣΤΕΡ'],['staff','ΕΠΙΤΕΛΕΙΟ'],['schedule','ΠΡΟΓΡΑΜΜΑ'],['results','ΑΠΟΤΕΛΕΣΜΑΤΑ'],['statistics','ΣΤΑΤΙΣΤΙΚΑ'],['gallery','ΓΚΑΛΕΡΙ'],['venues','ΓΗΠΕΔΑ'],['standings','ΒΑΘΜΟΛΟΓΙΑ']];
+  const tabIcons = {
+    overview:'shield', roster:'users', staff:'user', schedule:'calendar', results:'event',
+    statistics:'target', gallery:'news', venues:'pin', standings:'trophy'
+  } as const;
   const title = $derived(navigation.find(([id]) => id === data.tab)?.[1] ?? 'Η ΟΜΑΔΑ');
   const teamSectionOrder = $derived(data.nativeSectionOrder?.length
     ? data.nativeSectionOrder : ['editorial','team-content','sponsors']);
@@ -192,7 +196,9 @@
       </button>
       {#each navigation as [id,label] (id)}
         <a href={withTeam(tabPath(id))} aria-current={data.tab === id ? 'page' : undefined}
-          onclick={() => sectionsOpen = false}>{label}</a>
+          onclick={() => sectionsOpen = false}>
+          <PublicIcon name={tabIcons[id]} size={18}/><span>{label}</span>
+        </a>
       {/each}
     </nav>
   </section>
@@ -624,6 +630,22 @@
     color:var(--lf-color-on-accent);
   }
   :global(.public-site[data-experience="club"]) .team-heading .team-tabs a:focus-visible {outline-offset:-3px}
+  .team-tabs a :global(svg) { flex:none; }
+  .team-tabs a:not([aria-current]) :global(svg) { color:var(--lf-color-accent); }
+  .team-tabs a:is(:hover,:focus-visible):not([aria-current]) span { text-decoration:underline; text-underline-offset:4px; }
+  @media(min-width:1200px) {
+    :global(.public-site[data-experience="club"]) .team-heading .team-tabs {
+      display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0;overflow:visible;
+    }
+    :global(.public-site[data-experience="club"]) .team-heading .team-tabs a {
+      flex-direction:column;justify-content:center;text-align:center;min-width:0;
+      padding:12px 4px;gap:8px;white-space:normal;overflow-wrap:anywhere;line-height:1.15;
+      font:700 clamp(.875rem,1.08vw,1.125rem)/1.15 var(--club-display);
+    }
+    :global(.public-site[data-experience="club"]) .team-heading .team-tabs a:not([aria-current]):is(:hover,:focus-visible) {
+      background:var(--lf-color-surface);border-block-end-color:var(--lf-color-accent);
+    }
+  }
   .section-toggle {display:none}
   .team-match-tools {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
   .team-match-tools a {display:inline-flex;align-items:center;gap:8px;color:var(--lf-color-accent);font-weight:700;min-height:44px}
@@ -657,6 +679,16 @@
       background:var(--lf-color-surface);color:var(--lf-color-text);
     }
     .team-tabs.enhanced a[aria-current] {grid-area:1/1}
+    .team-tabs a span {min-width:0}
+    @media(min-width:640px) {
+      :global(.public-site[data-experience="club"]) .team-heading .team-tabs:is(.expanded,:not(.enhanced)) {
+        grid-template-columns:repeat(3,minmax(0,1fr));
+      }
+      .team-tabs.enhanced.expanded .section-toggle {grid-column:2 / -1}
+    }
+    @media(max-width:359px) {
+      .team-tabs a :global(svg) {display:none}
+    }
     :global(.public-site[data-experience="club"]) .team-heading .team-tabs.enhanced:not(.expanded) a:not([aria-current]) {display:none}
     .team-tabs .section-toggle:focus-visible {outline-offset:-4px}
     .team-tabs .section-toggle :global(svg) {color:var(--lf-color-accent);flex:none}

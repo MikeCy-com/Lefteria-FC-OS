@@ -1,5 +1,7 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import MatchCountdown from '../../public/MatchCountdown.svelte';
+  import MobileAcademyFinder from './MobileAcademyFinder.svelte';
   import AcademyFamilyCosts from '../../public/AcademyFamilyCosts.svelte';
   import { groupEnquiryHref } from '../../public/academy-enquiries';
   import { currentEnquiry, shopEnquiryHref } from '../shop-enquiry';
@@ -351,6 +353,7 @@
           {@render matchBack()}
           {@render matchMeta(selectedMatch)}
           <h2>{@render scoreboard(selectedMatch)}</h2>
+          <MatchCountdown fixture={{...selectedMatch,kickoff_at:kickoff(selectedMatch)}} {now}/>
           <div class="match-info">
             <div>
               <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time>
@@ -501,28 +504,34 @@
       </details>
     {/if}
     <h2 class="section-title">Τμήματα Ακαδημίας</h2>
-    <div class="cards">
-      {#each view.groups as group (group.id)}
-        <article class="panel team-card">
-          {#if group.banner_url}<PublicImage src={group.banner_url} alt=""/>{/if}
-          <div class="metadata">
-            <h3>{group.name}</h3>
-            {#if group.age_range}<strong>{group.age_range}</strong>{/if}
-          </div>
-          {#if group.description}<p>{group.description}</p>{/if}
-          {#if group.location_name||group.city}<p>{group.location_name||group.city}</p>{/if}
-          {#if group.season}<p>Περίοδος · {group.season}</p>{/if}
-          {#if group.training_schedule}<p class="training"><MobileIcon name="clock" size={18}/>{group.training_schedule}</p>{/if}
-          {#if guest || fan}
-            {@const href=groupEnquiryHref(group,view.schedule,true)}
-            {@const action=view.schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
-            {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={action+' · '+group.name}>
-              {action}<MobileIcon name="arrow" size={17}/>
-            </a>{/if}
-          {/if}
-        </article>
-      {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα τμήματα.')}{/each}
-    </div>
+    {@const schedule = view.schedule}
+    <MobileAcademyFinder groups={view.groups}>
+      {#snippet children(visible)}
+        <div class="cards">
+          {#each visible as group (group.id)}
+            <article class="panel team-card academy-team">
+              {#if group.banner_url}<PublicImage src={group.banner_url} alt=""/>{/if}
+              <div class="metadata">
+                <h3>{group.name}</h3>
+                {#if group.age_range}<strong>{group.age_range}</strong>{/if}
+              </div>
+              {#if group.location_name||group.city||group.season}
+                <p class="group-place">{[group.location_name, group.city !== group.location_name ? group.city : null, group.season].filter(Boolean).join(' · ')}</p>
+              {/if}
+              {#if group.training_schedule}<p class="training"><MobileIcon name="clock" size={18}/>{group.training_schedule}</p>{/if}
+              {#if group.description}<p>{group.description}</p>{/if}
+              {#if guest || fan}
+                {@const href=groupEnquiryHref(group,schedule,true)}
+                {@const action=schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
+                {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={action+' · '+group.name}>
+                  {action}<MobileIcon name="arrow" size={17}/>
+                </a>{/if}
+              {/if}
+            </article>
+          {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα τμήματα.')}{/each}
+        </div>
+      {/snippet}
+    </MobileAcademyFinder>
   {:else if view.kind==='events'}
     <nav class="tabs" aria-label="Εκδηλώσεις">
       {#each ['upcoming','past','all'] as when}
@@ -664,7 +673,12 @@
     display:inline-flex; align-items:center; justify-content:center; gap:8px;
     min-height:44px; padding:8px 16px; font-weight:700; border-radius:var(--lf-radius);
   }
-  .tabs a { flex:0 1 auto; min-height:48px; color:var(--lf-muted); }
+  .tabs a { flex:0 1 auto;min-width:0;min-height:48px; color:var(--lf-muted);text-wrap:balance; }
+  .tabs a:focus-visible,.links a:focus-visible {outline:2px solid currentColor;outline-offset:-4px}
+  .tabs a[aria-current] {font-weight:800;}
+  .tabs.football-tabs { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--lf-line); }
+  .football-tabs a { background:var(--lf-surface);border-radius:0;text-align:center; }
+  .football-tabs a[aria-current] {background:var(--lf-accent);color:var(--lf-on-accent);}
   .tabs a:hover,.links a:not(.action):hover { color:var(--lf-accent-bright); background:var(--lf-elevated); }
   .tabs a[aria-current] { color:var(--lf-text); background:var(--lf-accent-wash); box-shadow:inset 0 -3px var(--lf-accent); }
   .links,.pagination,.metadata,.match-meta,.match-info,.catalog-details,.sizes,address {
@@ -719,6 +733,12 @@
   .match h2 { align-self:center; font-size:clamp(17px,2.4vw,22px); }
   .match-cards a:hover,.news-card:not(.news-lead):hover { border-color:var(--lf-brand-edge); }
   .featured-match,.public-match-detail { grid-column:1/-1; border-top:3px solid var(--lf-accent); background:linear-gradient(120deg,var(--lf-elevated),var(--lf-surface) 70%); }
+  .featured-match .scoreboard,.public-match-detail .scoreboard {
+    background:radial-gradient(circle at center,transparent 46px,var(--lf-line) 47px 48px,transparent 49px),
+      linear-gradient(90deg,transparent calc(50% - 1px),var(--lf-line) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px));
+    min-height:112px;
+  }
+  .team-name {min-width:0;text-wrap:balance}
   .featured-match h2,.public-match-detail h2 { font-size:clamp(19px,3.1vw,36px); }
   .scoreboard { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:clamp(7px,2vw,24px); text-align:center; padding:12px 0; }
   .team-name { display:grid; justify-items:center; gap:10px; }
@@ -735,6 +755,16 @@
   .shirt { color:var(--lf-accent-bright); font:800 22px/1.1 var(--lf-heading); }
   .shop-note,.training { color:var(--lf-muted); font-size:14px; }
   .catalog,.events { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); }
+  .academy-team {display:flex;flex-direction:column;gap:12px;}
+  .academy-team .metadata {align-items:baseline;}
+  .academy-team .metadata h3 {font:700 clamp(1.25rem,2vw,1.625rem)/1.15 var(--lf-heading);text-wrap:balance;}
+  .academy-team .metadata strong {font-variant-numeric:tabular-nums;}
+  .academy-team .training {
+    align-items:flex-start;padding:12px;border:0;border-inline-start:3px solid var(--lf-accent);
+    background:var(--lf-accent-wash);color:var(--lf-text);font-size:.9375rem;font-variant-numeric:tabular-nums;
+  }
+  .academy-team .training :global(svg) {margin-top:2px;color:var(--lf-accent);}
+  .academy-team .group-place {font-size:.9375rem;}
   .academy-costs summary {min-height:44px;padding-block:12px;cursor:pointer;color:var(--lf-accent-bright);font-weight:700}
   .academy-costs summary:focus-visible {outline:2px solid var(--lf-accent);outline-offset:2px}
   .contact-enquiry :global(.contact-reference button) {color:var(--lf-accent-bright)}
@@ -802,8 +832,21 @@
     td,th { padding:12px 6px; }
     th:first-child { padding-left:10px; }
   }
+  @media(max-width:560px) {
+    .tabs.football-tabs {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .football-owner { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-self:stretch; }
+    .football-owner a {justify-content:center;text-align:center;min-width:0;}
+    .news-card:not(.news-lead):has(:global(img)) {
+      grid-template-columns:minmax(80px,28%) minmax(0,1fr);align-content:stretch;
+    }
+    .news-card:not(.news-lead) :global(img) {
+      aspect-ratio:1;max-height:none;align-self:start;margin:12px 0 0 12px;width:calc(100% - 12px);border-radius:var(--lf-radius);
+    }
+    .news-card:not(.news-lead) .news-copy {padding:12px;gap:8px;}
+    .news-card:not(.news-lead) h2 {font:700 1.25rem/1.15 var(--lf-heading);text-wrap:pretty;}
+    .news-card:not(.news-lead) p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;}
+  }
   @media(max-width:440px) {
-    .football-tabs { display:grid; grid-template-columns:1fr 1fr; }
     td,th { padding-inline:4px; }
     .team-name :global(img) { width:40px; }
     .sizes { gap:4px; }

@@ -74,8 +74,8 @@
 </section>
 
 <style>
-  .sponsors-directory{width:100%;margin-inline:auto;padding-inline:clamp(16px,1.67vw,24px);color:var(--lf-color-text)}
-  .sponsors-directory>header,.sponsor-tier,.join-sponsors,.sponsors-empty{max-width:80rem;margin-inline:auto}
+  .sponsors-directory{width:100%;margin-inline:auto;padding-inline:var(--club-page-padding);color:var(--lf-color-text)}
+  .sponsors-directory>header,.sponsor-tier,.join-sponsors,.sponsors-empty{max-width:var(--club-page-width);margin-inline:auto}
   header{padding-block:clamp(24px,3vw,44px);border-bottom:1px solid var(--lf-color-border)}
   .sponsors-directory :is(h1,h2,h3,p){margin:0}
   .sponsors-directory :is(h1,h2,h3){font-family:var(--club-display);text-transform:uppercase;line-height:1.08}
@@ -89,12 +89,18 @@
   nav a:is(:hover,:focus-visible){outline:2px solid var(--lf-color-accent);outline-offset:1px}
   .sponsor-tier{padding-block:20px;border-top:1px solid var(--lf-color-border)}
   .sponsor-tier h2{display:flex;align-items:center;gap:10px;font-size:1.5rem;color:var(--lf-color-accent)}
-  .sponsor-grid{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:16px}
+  .sponsor-grid{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--club-card-gap);margin-top:16px}
   [data-level="gold"] .sponsor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   [data-level="mega"] .sponsor-grid{grid-template-columns:1fr}
   .sponsor-grid .sponsor-card{display:flex;flex-direction:column;min-width:0;color:inherit;text-decoration:none;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);transition:border-color .18s ease}
   .sponsor-logo{height:128px;display:grid;place-items:center;min-width:0;border-bottom:1px solid var(--lf-color-border)}
   .sponsor-logo :global(img){width:70%;height:70%;object-fit:contain}
+  .sponsor-logo:has(:global(img[data-fallback="true"])){display:none}
+  .sponsor-grid .sponsor-card:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .sponsor-grid .sponsor-card:not(:has(.sponsor-logo)) {border-inline-start:3px solid var(--lf-color-accent)}
+  @media (min-width:701px) and (max-width:1200px) {
+    .sponsor-tier .sponsor-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   [data-level="mega"] .sponsor-card{flex-direction:row;align-items:center;border-inline-start:4px solid var(--lf-color-accent)}
   [data-level="mega"] .sponsor-logo{width:clamp(100px,20vw,192px);height:144px;flex-shrink:0;border:0;border-inline-end:1px solid var(--lf-color-border)}
   .sponsor-copy{padding:clamp(16px,2vw,24px);overflow-wrap:anywhere;min-width:0}.sponsor-copy h3{font-size:1.35rem}

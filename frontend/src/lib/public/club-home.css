@@ -36,10 +36,22 @@
 }
 .club-story-label::before {
   content: "";
-  width: var(--club-title-mark);
-  height: 1em;
-  background: var(--lf-color-accent);
+  width: 16px;
+  height: 1.2em;
+  transform: skewX(-18deg);
+  margin-inline-start: 4px;
+  background: linear-gradient(90deg, var(--lf-color-accent) 50%, transparent 50% 70%, var(--lf-color-accent) 70%);
 }
+.story-position {
+  font: 800 1.125rem/1 var(--club-display);
+  color: var(--lf-color-accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid currentColor;
+  margin-inline-end: 4px;
+}
+.story-position span { color:var(--lf-color-text); font-size:.875rem; }
 .club-hero-copy { min-width: 0; max-width: 68%; }
 .public-site[data-experience="club"] .club-hero-copy h1 {
   font: italic 800 clamp(52px, 5.55vw, 88px)/.96 var(--club-display);
@@ -439,15 +451,18 @@
   }
   .club-hero-actions { margin-top: 20px; gap: 8px; }
   .public-site[data-experience="club"] .club-hero-actions .public-button { padding: 10px 12px; min-height: 44px; gap: 10px; font-size: 15px; }
-  .club-hero-controls { min-height: 64px; }
-  .club-hero-control-buttons { gap: 0; }
-  .club-hero-control-buttons .club-slide-select { padding: 0; overflow: hidden; font-size: 0; }
-  .club-hero-control-buttons .club-slide-select::after { bottom: 20px; }
+  .club-hero-controls { min-height: 64px; flex-wrap:wrap; padding-block-end: 12px; }
+  .club-hero-control-buttons { flex: 1 1 auto; justify-content: center; }
+  .home-brand-interval { flex: 1 1 120px; justify-content:center; text-align:center; }
+  .club-hero-control-buttons { gap: 0; min-width: 0; flex-wrap: wrap; }
+  .club-hero-control-buttons .club-slide-select { padding: 0 8px; font-size: .9375rem; }
+  .club-hero-control-buttons .club-slide-select::after { bottom: 4px; }
   .club-hero-control-buttons .club-slide-arrow { padding: 0; }
   .home-brand-interval { font-size: clamp(15px,3.8vw,22px); text-wrap: balance; }
 }
 @media (max-width: 374px) {
-  .club-hero-controls { flex-direction: column; padding-block-end: 14px; }
+  .club-hero-controls { flex-direction: column; padding-block-end: 16px; }
+  .home-brand-interval { flex-basis:auto; }
 }
 
 .club-home-inner {

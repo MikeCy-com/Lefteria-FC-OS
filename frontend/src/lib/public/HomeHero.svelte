@@ -89,7 +89,7 @@
   const score = $derived(fixture && !scheduled ? displayedFinalScore(fixture) : null);
   const countdown = $derived(scheduled && now !== null ? fixtureCountdown(fixture,now) : null);
   const fixtureDate = new Intl.DateTimeFormat('el-GR', { weekday:'long',day:'numeric',month:'long',timeZone:CLUB_TIME_ZONE });
-  function select(next: number) { index = (next + 2) % 2; paused = true; }
+  function select(next: number) { index = (next + backgrounds.length) % backgrounds.length; paused = true; }
   let start: Touch | null = null;
   function startSwipe(event: TouchEvent) {
     const target = event.target as Element;
@@ -125,6 +125,7 @@
     ontouchstart={startSwipe} ontouchend={finishSwipe} ontouchcancel={() => { start = null; }}>
     <div class="club-hero-panel">
     <div class="club-story-label">
+      <span class="story-position" aria-hidden="true">{String(index + 1).padStart(2, '0')}<span> / {String(backgrounds.length).padStart(2, '0')}</span></span>
       {academySlide ? 'ΑΚΑΔΗΜΙΑ' : 'ΠΡΩΤΗ ΟΜΑΔΑ'}
     </div>
     <div class="club-hero-copy" aria-live={running ? 'off' : 'polite'} aria-atomic="true">
