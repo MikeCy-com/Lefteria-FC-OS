@@ -16,6 +16,7 @@ import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
+import { verifyCoachPhotoRefresh } from './admin-coach-photo-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
 import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
 import { resolveVisualAuditScope, assertDrillGraphicsCoverage } from './ui-visual-audit-scope.mjs';
@@ -3230,6 +3231,8 @@ try {
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
+  try {await verifyCoachPhotoRefresh(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Private coach portrait: '+(error.stack??error.message));}
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
   elapsedSeconds.routes = secondsSince(routesStarted);
