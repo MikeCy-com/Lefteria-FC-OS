@@ -17,7 +17,7 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class AdminWebsiteMediaEndpoints
 {
-    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle }
+    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner }
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
     public static IEndpointRouteBuilder MapAdminWebsiteMedia(this IEndpointRouteBuilder endpoints)
@@ -37,6 +37,11 @@ public static class AdminWebsiteMediaEndpoints
             .DisableAntiforgery()
             .WithTags("Website administration")
             .WithName("UploadAdminWebsiteNewsArticleMedia");
+        endpoints.MapPost("/api/admin/website/sponsorships/{kind}/{id}/media", UploadSponsorship)
+            .RequireAuthorization(WebAdminServices.Policy)
+            .DisableAntiforgery()
+            .WithTags("Website administration")
+            .WithName("UploadAdminSponsorshipMedia");
         return endpoints;
     }
 
@@ -54,6 +59,16 @@ public static class AdminWebsiteMediaEndpoints
         string id, string? organization_id, HttpContext context,
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
         UploadOwned(id, organization_id, OwnerKind.NewsArticle, context, sanitizer, secrets, ct);
+
+    private static Task<IResult> UploadSponsorship(
+        string kind, string id, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(id, organization_id, kind switch
+        {
+            "sponsor" => OwnerKind.Sponsor,
+            "partner" => OwnerKind.Partner,
+            _ => throw new WebAdminException(422,"sponsorship_invalid","Choose a sponsor or partner.")
+        }, context, sanitizer, secrets, ct);
 
     // Select only a fixed owner-specific wrapper, never a caller-supplied routine.
     private static async Task<IResult> UploadOwned(
@@ -74,6 +89,12 @@ public static class AdminWebsiteMediaEndpoints
         if (kind == OwnerKind.NewsArticle && (string.IsNullOrWhiteSpace(slug) || slug.Length > 128 ||
             slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
             throw new WebAdminException(400,"invalid_article","Choose an existing published article.");
+        var sponsorship = kind is OwnerKind.Sponsor or OwnerKind.Partner;
+        var sponsorshipKind = kind == OwnerKind.Sponsor ? "sponsor" : "partner";
+        var capability = sponsorship ? "sponsors:write" : "news:write";
+        if (sponsorship && (string.IsNullOrWhiteSpace(slug) || slug.Length > 128 ||
+            slug.Trim() != slug || slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
+            throw new WebAdminException(422,"sponsorship_invalid","Choose an existing sponsor or partner.");
         if (kind == OwnerKind.WebsitePage && (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug)))
             throw new WebAdminException(422,"website_slug_invalid","Invalid page slug.");
         if (!string.Equals(context.Request.Headers["X-Lefteria-Admin"],"1",StringComparison.Ordinal))
@@ -86,10 +107,24 @@ public static class AdminWebsiteMediaEndpoints
             throw new WebAdminException(422,"media_idempotency_key_required","Retry with a new upload request.");
         // Reject out-of-scope actors before bounded multipart parsing/decoding.
         // The staging transaction independently rechecks authorization.
-        await WebsitePageEndpoints.Authorized(context,owner,"news:write",
+        await WebsitePageEndpoints.Authorized(context,owner,capability,
             async (db,tx,_,_) =>
             {
                 if (kind == OwnerKind.WebsitePage) return true;
+                if (sponsorship)
+                {
+                    await using var sponsorshipTarget = new NpgsqlCommand("""
+                        SELECT CASE WHEN EXISTS(SELECT 1 FROM public_content.sponsorship_editorial
+                          WHERE organization_id=@org AND kind=@kind AND item_id=@id AND is_native)
+                          THEN NOT public_content.current_sponsorship_exists(@org,@kind,@id)
+                          ELSE public_content.current_sponsorship_exists(@org,@kind,@id) END
+                        """,db,tx);
+                    sponsorshipTarget.Parameters.AddWithValue("org",owner);
+                    sponsorshipTarget.Parameters.AddWithValue("kind",sponsorshipKind);
+                    sponsorshipTarget.Parameters.AddWithValue("id",slug);
+                    if (await sponsorshipTarget.ExecuteScalarAsync(ct) is not true) throw MissingOwner(kind);
+                    return true;
+                }
                 if (kind == OwnerKind.NewsArticle)
                 {
                     await using var ready = new NpgsqlCommand("""
@@ -120,7 +155,7 @@ public static class AdminWebsiteMediaEndpoints
         {
             image=sanitizer.Sanitize(file.Bytes,file.ContentType,ct);
             var sanitized=image;
-            var assetId=await WebsitePageEndpoints.Authorized(context,owner,"news:write",
+            var assetId=await WebsitePageEndpoints.Authorized(context,owner,capability,
                 async (db,tx,actor,session) =>
                 {
                     await using var command=new NpgsqlCommand(kind switch
@@ -133,6 +168,10 @@ public static class AdminWebsiteMediaEndpoints
                             SELECT media.stage_news_article_asset(
                               @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
                             """,
+                        OwnerKind.Sponsor or OwnerKind.Partner => """
+                            SELECT media.stage_sponsorship_asset(
+                              @digest,@org,@ownerKind,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
                         _ => """
                             SELECT media.stage_website_page_asset(
                               @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
@@ -141,6 +180,7 @@ public static class AdminWebsiteMediaEndpoints
                     command.Parameters.AddWithValue("digest",NpgsqlDbType.Text,digest);
                     command.Parameters.AddWithValue("org",NpgsqlDbType.Text,owner);
                     command.Parameters.AddWithValue("slug",NpgsqlDbType.Text,slug);
+                    if(sponsorship)command.Parameters.AddWithValue("ownerKind",NpgsqlDbType.Text,sponsorshipKind);
                     command.Parameters.AddWithValue("request",NpgsqlDbType.Uuid,requestId);
                     command.Parameters.AddWithValue("alt",NpgsqlDbType.Text,file.Alt);
                     command.Parameters.AddWithValue("variants",NpgsqlDbType.Array|NpgsqlDbType.Text,sanitized.Variants.Select(v=>v.Name).ToArray());
@@ -285,6 +325,7 @@ public static class AdminWebsiteMediaEndpoints
     {
         OwnerKind.NewsDraft => new(404,"news_draft_not_found","This draft is not available."),
         OwnerKind.NewsArticle => new(404,"news_article_not_found","The published article does not exist."),
+        OwnerKind.Sponsor or OwnerKind.Partner => new(404,"sponsorship_not_found","The sponsor or partner does not exist."),
         _ => new(404,"website_page_not_found","The website page was not found.")
     };
 
@@ -293,6 +334,7 @@ public static class AdminWebsiteMediaEndpoints
         "42501" => new(403,"media_access_denied","Your website access changed. Reload and try again."),
         "23503" => MissingOwner(kind),
         "55000" when kind == OwnerKind.NewsArticle => new(503,"public_content_unavailable","Public content is not initialized."),
+        "55000" when kind is OwnerKind.Sponsor or OwnerKind.Partner => new(503,"sponsorship_source_unavailable","Published sponsors are not initialized."),
         "22023" => new(422,"media_image_invalid","The image or its metadata is invalid."),
         "23505" => new(409,"media_upload_conflict","This upload request conflicts with an earlier attempt."),
         "54000" => new(413,"media_quota_exceeded","The image storage limit has been reached."),

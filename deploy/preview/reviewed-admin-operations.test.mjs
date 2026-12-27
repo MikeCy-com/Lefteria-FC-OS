@@ -22,21 +22,23 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,170);
+  assert.equal(guarded.length,171);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,153);
+  assert.equal(reviewed.size,154);
+  assert.ok(reviewed.has('post|/api/admin/website/sponsorships/{kind}/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/website/news/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/website/news-drafts/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/website/pages/{slug}/media'));
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
-      (path==='/api/admin/website/news-drafts/{id}/media' ? path.replace('{id}','draft_'+'a'.repeat(32)) :
+      (path==='/api/admin/website/sponsorships/{kind}/{id}/media' ? path.replace('{kind}','sponsor').replace('{id}','cms-'+'a'.repeat(32)) :
+      path==='/api/admin/website/news-drafts/{id}/media' ? path.replace('{id}','draft_'+'a'.repeat(32)) :
       path.replaceAll('{slot}','1').replaceAll('{kind}','content')
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,170);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,171);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -572,6 +574,21 @@ test('published article upload has one reviewed owner-authenticated POST route',
   assert.equal(permitted('POST','/api/admin/website/news/'+'a'.repeat(129)+'/media'),false);
   const tampered=structuredClone(contract);
   tampered.paths['/api/admin/website/news/{id}/media'].post.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('sponsor and partner uploads are exact owner-authenticated POST routes',()=>{
+  const base='/api/admin/website/sponsorships/';
+  for(const kind of ['sponsor','partner']){
+    const path=base+kind+'/cms-'+'a'.repeat(32)+'/media';
+    assert.equal(permitted('POST',path),true);
+    for(const method of ['GET','HEAD','PUT','PATCH','DELETE','OPTIONS'])assert.equal(permitted(method,path),false);
+    assert.equal(permitted('POST',path+'/extra'),false);
+  }
+  assert.equal(permitted('POST',base+'other/id/media'),false);
+  assert.equal(permitted('POST',base+'sponsor/'+'a'.repeat(129)+'/media'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths['/api/admin/website/sponsorships/{kind}/{id}/media'].post.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });
 

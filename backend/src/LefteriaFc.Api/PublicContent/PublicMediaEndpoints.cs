@@ -66,6 +66,10 @@ public static class PublicMediaEndpoints
                 SELECT content_type AS "ContentType",payload AS "Payload",
                        width AS "Width",height AS "Height",sha256 AS "Sha256"
                 FROM media.read_published_news_asset({0},{1})
+                UNION ALL
+                SELECT content_type AS "ContentType",payload AS "Payload",
+                       width AS "Width",height AS "Height",sha256 AS "Sha256"
+                FROM media.read_published_sponsorship_asset({0},{1})
                 """, assetId, variant).SingleOrDefaultAsync(ct);
         }
         catch (PostgresException error) when (error.SqlState is "42501" or "42883" or "3F000")
@@ -94,6 +98,9 @@ public static class PublicMediaEndpoints
                     UNION ALL
                     SELECT content_type,payload,width,height,sha256
                     FROM media.read_admin_news_article_asset(@digest,@asset,@variant)
+                    UNION ALL
+                    SELECT content_type,payload,width,height,sha256
+                    FROM media.read_admin_sponsorship_asset(@digest,@asset,@variant)
                     """, connection);
                 command.Parameters.AddWithValue("digest", NpgsqlTypes.NpgsqlDbType.Text, secrets.TokenDigest(token));
                 command.Parameters.AddWithValue("asset", NpgsqlTypes.NpgsqlDbType.Uuid, assetId);

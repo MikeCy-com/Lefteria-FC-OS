@@ -81,13 +81,15 @@ REVOKE ALL PRIVILEGES ON SCHEMA public,identity,club,audit,migration,public_cont
 GRANT USAGE ON SCHEMA identity,club,audit,public_content,pos,hub TO :"admin_auth_role";
 -- Reapply the public reader after the initial revokes; admin may use only the two scoped wrappers.
 GRANT USAGE ON SCHEMA media TO :"app_role", :"admin_auth_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_website_page_asset(text,uuid,text),
   media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_news_draft_asset(text,uuid,text),
   media.stage_news_article_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
-  media.read_admin_news_article_asset(text,uuid,text) TO :"admin_auth_role";
+  media.read_admin_news_article_asset(text,uuid,text),
+  media.stage_sponsorship_asset(text,text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
+  media.read_admin_sponsorship_asset(text,uuid,text) TO :"admin_auth_role";
 \ir media-registry-permissions-check.sql
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
@@ -721,6 +723,8 @@ BEGIN
                   'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_article_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_news_article_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_sponsorship_asset(text,text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_sponsorship_asset(text,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,

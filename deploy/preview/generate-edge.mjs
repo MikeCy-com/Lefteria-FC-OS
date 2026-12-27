@@ -219,6 +219,7 @@ export const reviewedAdminEntries = [
   // Native creation can only produce an unpublished, owner-scoped draft.
   ['post','/api/admin/website/sponsorships/native'],
   ['post','/api/admin/website/sponsorships/publication'],
+  ['post','/api/admin/website/sponsorships/{kind}/{id}/media'],
   ['get','/api/admin/website/news'],
   ['get','/api/admin/website/news-drafts'],
   ['post','/api/admin/website/news-drafts'],
@@ -398,6 +399,10 @@ function entryPattern(path,operation) {
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
       if(path==='/api/admin/website/news-drafts/{id}/media'&&parameter==='id')return 'draft_[0-9a-f]{32}';
       if(path==='/api/admin/website/news/{id}/media'&&parameter==='id')return '[^/]{1,128}';
+      if(path==='/api/admin/website/sponsorships/{kind}/{id}/media'){
+        if(parameter==='kind')return '(?:sponsor|partner)';
+        if(parameter==='id')return '[^/]{1,128}';
+      }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
       const social = fanSocialParameter(path, parameter);
       if (social) return social;

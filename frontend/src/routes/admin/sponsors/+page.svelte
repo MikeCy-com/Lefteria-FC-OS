@@ -2,7 +2,9 @@
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
-  import { getContext, tick } from 'svelte';
+  import { getContext, tick, onDestroy } from 'svelte';
+  import ImageFilePicker from '../../../lib/ui/ImageFilePicker.svelte';
+  import { validWebsiteMediaAlt, parseWebsiteMediaUpload, websiteMediaUploadError, managedWebsiteMediaUrl } from '../../../lib/admin/website-media-upload.ts';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
@@ -42,6 +44,13 @@
   let newKind=$state<Kind>('sponsor');
   let newName=$state('');
   let createError=$state('');
+  let imageAlt=$state('');
+  let uploadingMedia=$state(false);
+  let mediaProblem=$state('');
+  type MediaAttempt={file:File;key:string;scope:string;kind:Kind;id:string;alt:string;previousUrl:string|null};
+  let mediaAttempt=$state.raw<MediaAttempt|null>(null);
+  let mediaController:AbortController|null=null;
+  let destroyed=false;
   const selected=$derived(items.find(item=>item.kind+':'+item.item_id===selectedKey)??null);
   const canWrite=$derived(!!organization&&$auth.status==='authenticated'&&!!$auth.session&&
     hasAdminPermission($auth.session.user.permissions,'sponsors:write')&&
@@ -61,7 +70,7 @@
     searchBox?.scrollIntoView({block:'center'});
   }
   const title=$derived(organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα');
-  function resetEditor(){selectedKey=null;draft=null;mediaOpen=false;notice='';error='';}
+  function resetEditor(){cancelMediaUpload();selectedKey=null;draft=null;mediaOpen=false;notice='';error='';imageAlt='';}
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     if(!allowed.some(org=>org.id===organization)){
@@ -125,6 +134,7 @@
     if(saving||item.organization_id!==organization)return;
     if(selectedKey!==item.kind+':'+item.item_id){
       if((dirty||createOpen&&newName.trim())&&!window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
+      cancelMediaUpload();imageAlt='';
       selectedKey=item.kind+':'+item.item_id;
       draft=$state.snapshot(item.draft);
       notice='';error='';mediaOpen=false;createOpen=false;createError='';
@@ -137,7 +147,7 @@
     if(!value)return false;
     return value.name.trim().length>0&&value.name.length<=160&&
       (!value.description||value.description.length<=800)&&
-      (!value.image_url||publishedMediaUrl(value.image_url)!==null)&&
+      (!value.image_url||managedWebsiteMediaUrl(value.image_url)!==null||publishedMediaUrl(value.image_url)!==null)&&
       (!value.website_url||(/^https:\/\//i.test(value.website_url)&&
         publishedMediaUrl(value.website_url)!==null))&&
       Number.isSafeInteger(value.display_order)&&value.display_order>=0&&value.display_order<=10000;
@@ -160,6 +170,7 @@
     return item;
   }
   function accept(item:Item){
+    cancelMediaUpload();imageAlt='';
     items=items.map(existing=>existing.kind===item.kind&&existing.item_id===item.item_id?item:existing);
     selectedKey=item.kind+':'+item.item_id;
     draft=$state.snapshot(item.draft);
@@ -170,7 +181,7 @@
     if(dirty&&!window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
     createOpen=!createOpen;
     createError='';
-    if(createOpen){selectedKey=null;draft=null;newName='';notice='';error='';}
+    if(createOpen){cancelMediaUpload();imageAlt='';selectedKey=null;draft=null;newName='';notice='';error='';}
   }
   async function createNative(){
     if(!canWrite||!organization||saving||newName.trim().length===0||newName.length>160)return;
@@ -194,6 +205,7 @@
         throw Error('Η νέα ιδιωτική εγγραφή δεν επαληθεύτηκε.');
       if(owner!==organization)return;
       items=[payload,...items];tab=kind;query='';selectedKey=kind+':'+payload.item_id;
+      cancelMediaUpload();imageAlt='';
       draft=structuredClone(payload.draft);createOpen=false;newName='';mediaOpen=false;
       notice='Η εγγραφή δημιουργήθηκε ως ιδιωτικό πρόχειρο. Ολοκληρώστε τα στοιχεία και ζητήστε έγκριση δημοσίευσης.';
     }catch(cause){createError=cause instanceof Error?cause.message:'Αποτυχία δημιουργίας.';}
@@ -230,8 +242,66 @@
     if(!canWrite||saving||!draft||!organization||asset.organization_id!==organization)return;
     const url=publishedMediaUrl(asset.url);
     if(!url)return;
-    draft.image_url=url;mediaOpen=false;
+    cancelMediaUpload();draft.image_url=url;mediaOpen=false;
     notice='Η εικόνα επιλέχθηκε. Αποθηκεύστε το πρόχειρο για να διατηρηθεί.';
+  }
+  function mediaScope(){
+    return JSON.stringify([$auth.status,$auth.session?.user.id,$auth.session?.user.role,
+      $auth.session?.user.permissions,$auth.session?.user.organizations.map(o=>o.id),
+      organization,selectedKey,selected?.version,reload,canWrite]);
+  }
+  function currentMediaAttempt(attempt:MediaAttempt){
+    return !destroyed&&mediaAttempt===attempt&&canWrite&&!!draft&&!!selected&&
+      !!organization&&selected.organization_id===organization&&selected.kind===attempt.kind&&
+      selected.item_id===attempt.id&&mediaScope()===attempt.scope&&draft.image_url===attempt.previousUrl&&
+      imageAlt===attempt.alt;
+  }
+  function cancelMediaUpload(){
+    mediaController?.abort();mediaAttempt=null;mediaProblem='';
+  }
+  onDestroy(()=>{destroyed=true;mediaController?.abort();});
+  $effect(()=>{
+    const attempt=mediaAttempt;
+    if(attempt&&!currentMediaAttempt(attempt))cancelMediaUpload();
+  });
+  function beginMediaUpload(file:File){
+    if(saving||loading||!canWrite||!organization||!selected||!draft||
+       selected.organization_id!==organization||!validWebsiteMediaAlt(imageAlt))return;
+    const attempt:MediaAttempt={file,key:crypto.randomUUID(),scope:mediaScope(),
+      kind:selected.kind,id:selected.item_id,alt:imageAlt,previousUrl:draft.image_url};
+    mediaAttempt=attempt;void uploadSponsorshipImage(attempt);
+  }
+  async function uploadSponsorshipImage(attempt:MediaAttempt){
+    if(saving||!currentMediaAttempt(attempt))return;
+    const controller=new AbortController();
+    mediaController=controller;uploadingMedia=true;saving=true;mediaProblem='';error='';notice='';
+    const data=new FormData();
+    data.append('alt',attempt.alt);
+    data.append('file',attempt.file);
+    try{
+      const response=await fetch('/api/admin/website/sponsorships/'+attempt.kind+'/'+encodeURIComponent(attempt.id)+
+        '/media?organization_id='+encodeURIComponent(organization!),{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        headers:{'X-Lefteria-Admin':'1','Idempotency-Key':attempt.key,Accept:'application/json'},body:data
+      });
+      if(controller.signal.aborted||!currentMediaAttempt(attempt))return;
+      if(response.status===401){auth.invalidateSession();cancelMediaUpload();return;}
+      if(response.status===403){void auth.bootstrap();cancelMediaUpload();error='Η πρόσβαση στη συνεργασία άλλαξε.';return;}
+      if(!response.ok)throw Error(response.status===404?
+        'Η συνεργασία δεν βρέθηκε. Ανανεώστε τον κατάλογο.':websiteMediaUploadError(response.status));
+      const uploaded=parseWebsiteMediaUpload(await response.json());
+      if(controller.signal.aborted||!currentMediaAttempt(attempt)||!draft)return;
+      if(!uploaded)throw Error('Η απόκριση μεταφόρτωσης δεν επαληθεύτηκε.');
+      draft.image_url=uploaded.url;mediaAttempt=null;mediaOpen=false;
+      notice='Η εικόνα μεταφορτώθηκε ιδιωτικά. Αποθηκεύστε το πρόχειρο και ζητήστε έγκριση δημοσίευσης.';
+    }catch(cause){
+      if(!controller.signal.aborted&&currentMediaAttempt(attempt))
+        mediaProblem=cause instanceof Error?cause.message:'Η μεταφόρτωση απέτυχε. Δοκιμάστε ξανά.';
+    }finally{
+      if(mediaController===controller){
+        mediaController=null;uploadingMedia=false;saving=false;
+      }
+    }
   }
   let publicPreview = $state<string | null>(null);
   $effect(() => {
@@ -361,11 +431,39 @@
                     <textarea rows="4" maxlength="800" value={draft.description??''}
                       oninput={e=>{if(draft)draft.description=e.currentTarget.value||null;}}
                       disabled={!canWrite||saving}></textarea></label>
-                  <label>{selected.kind==='sponsor'?'URL λογότυπου':'URL εικόνας εξωφύλλου'}
+                  {#if canWrite}
+                    <label>Περιγραφή νέας εικόνας
+                      <input bind:value={imageAlt} maxlength="500" disabled={saving}
+                        placeholder="Περιγράψτε σύντομα την εικόνα"/>
+                    </label>
+                    {#key mediaScope()}
+                      <ImageFilePicker kind={selected.kind==='sponsor'?'logo':'partner'}
+                        label={selected.kind==='sponsor'?'Μεταφόρτωση λογότυπου':'Μεταφόρτωση εικόνας εξωφύλλου'}
+                        acceptedTypes={['image/jpeg','image/png','image/webp']} maxBytes={10*1024*1024}
+                        uploadDetails="JPEG, PNG ή WebP · έως 10 MiB. Προσθέστε πρώτα περιγραφή εικόνας."
+                        disabled={saving||!canWrite||!validWebsiteMediaAlt(imageAlt)}
+                        onConfirm={beginMediaUpload}/>
+                    {/key}
+                    {#if uploadingMedia}
+                      <p role="status">Μεταφόρτωση και βελτιστοποίηση…</p>
+                      <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση μεταφόρτωσης</button>
+                    {:else if mediaProblem&&mediaAttempt}
+                      <p role="alert" class="sponsorship-error">{mediaProblem}</p>
+                      <div class="sponsorship-actions">
+                        <button type="button" class="admin-primary" disabled={saving}
+                          onclick={()=>mediaAttempt&&void uploadSponsorshipImage(mediaAttempt)}>Δοκιμή ξανά</button>
+                        <button type="button" class="admin-secondary" onclick={cancelMediaUpload}>Ακύρωση</button>
+                      </div>
+                    {/if}
+                    {#if draft.image_url}<button type="button" class="admin-secondary" disabled={saving}
+                      onclick={()=>{cancelMediaUpload();if(draft)draft.image_url=null;}}>Αφαίρεση εικόνας</button>{/if}
+                  {:else}
+                    <ImageResolutionHint kind={selected.kind==='sponsor'?'logo':'partner'}/>
+                  {/if}
+                  <label>{selected.kind==='sponsor'?'Σύνδεσμος λογότυπου (προαιρετικός)':'Σύνδεσμος εικόνας εξωφύλλου (προαιρετικός)'}
                     <input type="text" maxlength="2048" placeholder="https://… ή /api/uploads/…"
                       value={draft.image_url??''} oninput={e=>{if(draft)draft.image_url=e.currentTarget.value||null;}}
                       disabled={!canWrite||saving}/></label>
-                  <ImageResolutionHint kind={selected.kind==='sponsor'?'logo':'partner'}/>
                   {#if canWrite}
                     <button class="admin-secondary" type="button" aria-expanded={mediaOpen}
                       disabled={saving} onclick={()=>mediaOpen=!mediaOpen}>
@@ -389,7 +487,7 @@
                   {#if notice}<p role="status" class="sponsorship-notice">{notice}</p>{/if}
                   <div class="sponsorship-actions">
                     {#if canWrite}<button type="submit" class="admin-primary" disabled={saving||!dirty||!validateDraft(draft)}>
-                      {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού πρόχειρου'}
+                      {uploadingMedia?'Μεταφόρτωση…':saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού πρόχειρου'}
                     </button>{/if}
                     {#if canPublish&&selected.version>0}
                       {#if selected.published}
@@ -413,7 +511,7 @@
               </section>
               <section class="admin-panel sponsorship-preview" aria-label="Ιδιωτική προεπισκόπηση">
                 <div class="sponsorship-preview-header"><strong>LIVE PREVIEW</strong><span>Μόνο πρόχειρο · όχι δημόσια αλλαγή</span></div>
-                {#if draft.image_url&&publishedMediaUrl(draft.image_url)}
+                {#if draft.image_url&&(managedWebsiteMediaUrl(draft.image_url)||publishedMediaUrl(draft.image_url))}
                   <div class="sponsorship-preview-image"><PublicImage src={draft.image_url} alt={draft.name}/></div>
                 {/if}
                 <h2>{draft.name}</h2>
@@ -427,7 +525,7 @@
                 <p class="admin-eyebrow">{title}</p>
                 <div class="sponsorship-editor-head">
                   <h2>Επιλέξτε συνεργασία</h2>
-                  <ContextHint label="Περιορισμοί διαχείρισης" context={$auth.session?.user.id} text="Συμβάσεις, οικονομικά, μεταφορτώσεις και διαγραφή δεν έχουν ενεργοποιηθεί."/>
+                  <ContextHint label="Περιορισμοί διαχείρισης" context={$auth.session?.user.id} text="Συμβάσεις, οικονομικά και διαγραφή δεν έχουν ενεργοποιηθεί."/>
                 </div>
                 <p>Αναζητήστε μια επωνυμία για να δείτε τα στοιχεία και την προεπισκόπηση της εγγραφής.</p>
                 {#if canWrite}<p class="admin-muted">Η δημοσίευση γίνεται χωριστά, με αρμοδιότητα Manager ή Super Admin.</p>{/if}
