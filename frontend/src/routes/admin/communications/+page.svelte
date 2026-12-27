@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
@@ -132,16 +133,28 @@
         <details class="admin-task-disclosure">
           <summary>Συνημμένα, συνομιλίες και ειδοποιήσεις</summary>
           <section aria-labelledby="comms-attachments">
-            <h2 id="comms-attachments">Συνημμένα ανακοινώσεων</h2>
-            <p>Προσθέστε μία εικόνα και έως τρία PDF σε κάθε πρόχειρη ανακοίνωση. Μόνο οι παραλήπτες μπορούν να δουν τα αρχεία. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
+            <div class="admin-hint-row">
+              <h2 id="comms-attachments">Συνημμένα ανακοινώσεων</h2>
+              <ContextHint label="Όρια συνημμένων" context={organization??''}
+                text="Προσθέστε μία εικόνα και έως τρία PDF σε κάθε πρόχειρη ανακοίνωση."/>
+            </div>
+            <p>Μόνο οι παραλήπτες βλέπουν τα αρχεία. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
           </section>
           <section aria-labelledby="comms-messages">
-            <h2 id="comms-messages">Συνομιλίες μελών</h2>
-            <p>Τα μέλη συνομιλούν σε ομάδες ή ιδιωτικά με αποδοχή αιτήματος. Καμία προβολή ιδιωτικού ιστορικού τρίτων από τη διαχείριση.</p>
+            <div class="admin-hint-row">
+              <h2 id="comms-messages">Συνομιλίες μελών</h2>
+              <ContextHint label="Τρόποι συνομιλίας" context={organization??''}
+                text="Τα μέλη συνομιλούν σε ομάδες ή ιδιωτικά με αποδοχή αιτήματος."/>
+            </div>
+            <p>Καμία προβολή ιδιωτικού ιστορικού τρίτων από τη διαχείριση.</p>
           </section>
           <section aria-labelledby="comms-notifications">
-            <h2 id="comms-notifications">Ειδοποιήσεις</h2>
-            <p>Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο. Η χειροκίνητη αποστολή και οι επαναλήψεις δεν έχουν ενεργοποιηθεί.</p>
+            <div class="admin-hint-row">
+              <h2 id="comms-notifications">Ειδοποιήσεις</h2>
+              <ContextHint label="Παράδοση Web Push" context={organization??''}
+                text="Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο."/>
+            </div>
+            <p>Η χειροκίνητη αποστολή και οι επαναλήψεις δεν έχουν ενεργοποιηθεί.</p>
             <p>Διαχειριστικό API σε ανάπτυξη για συνομιλίες και ειδοποιήσεις.</p>
           </section>
           <section aria-labelledby="comms-security-heading">
@@ -163,6 +176,7 @@
   .comms-announcements{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   .comms-announcements a{justify-self:start;max-width:100%;overflow-wrap:anywhere}
   .comms-announcements+details{margin-top:12px}
-  details h2{margin:10px 0 4px}
+  details section{padding:10px 14px;border-top:1px solid var(--admin-line)}
+  details h2{margin:0}
   details p{margin:0;color:var(--admin-muted);font-size:.9375rem;line-height:1.5}
 </style>

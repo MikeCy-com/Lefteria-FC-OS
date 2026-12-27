@@ -2,11 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allowedTabs, primaryTabs, desktopSecondaryTabs, tabNameFor } from '../src/lib/mobile/navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
-import { mobileSectionGroups, guestSectionGroups, filterSectionGroups, sectionDestinationCount, sectionLabelFor } from '../src/lib/mobile/section-directory.ts';
+import { mobileSectionGroups, guestSectionGroups, filterSectionGroups, menuTaskMatches, sectionDestinationCount, sectionLabelFor } from '../src/lib/mobile/section-directory.ts';
 
 const roles = ['fan', 'player', 'parent', 'coach', 'management'];
 const tabsOf = groups => groups.flatMap(group => group.tabs);
 const sorted = items => [...items].sort();
+
+test('menu task matches are limited to both the active role and the visible shortcuts', () => {
+  for (const [role, term, tab] of [
+    ['parent', 'ΑΠΟΔΕΙΞΕΙΣ', 'financials'], ['player', 'κουιζ', 'traininghub'],
+    ['management', 'τμήματα', 'teams'], ['coach', 'ανατροφοδοτηση', 'squad'],
+    ['fan', 'Football IQ', 'traininghub']
+  ]) {
+    const visible = [...primaryTabs(role), ...desktopSecondaryTabs(role)];
+    assert.deepEqual(menuTaskMatches(role, visible, term), [tab], role);
+    assert.deepEqual(menuTaskMatches(role, visible.filter(item => item !== tab), term), []);
+  }
+  assert.deepEqual(menuTaskMatches('player', ['financials'], 'πληρωμές'), []);
+  assert.deepEqual(menuTaskMatches('parent', ['matches', 'calendar'], 'αγώνες'), ['matches', 'calendar']);
+});
 
 test('complete finder covers each active-role destination once, including primary destinations', () => {
   for (const role of roles) {
