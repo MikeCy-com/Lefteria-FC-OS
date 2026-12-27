@@ -131,6 +131,15 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       const input = picker.locator('input[type=file]');
       const save = button('Αποθήκευση στην ιστοσελίδα');
       const restore = button('Επαναφορά αρχικής εικόνας');
+      const reloadEditor = async () => {
+        // A layout shift can put the admin link under the pointer. Let SvelteKit's
+        // hover preload finish before a reload cancels it and reports a network failure.
+        await page.mouse.move(0, 0);
+        for (const request of await page.requests()) {
+          if (request.timing().responseEnd === -1) await (await request.response())?.finished();
+        }
+        await page.reload({ waitUntil: 'domcontentloaded' });
+      };
       const capture = async stage => {
         await page.evaluate(() => document.fonts.ready);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2),
@@ -190,7 +199,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       await capture('staged');
       await save.click();
       await restore.waitFor();
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await reloadEditor();
       await select();
       await preview(images[1]);
       assert.equal(reads, 2);
@@ -217,7 +226,7 @@ export async function verifyAdminShopImages(browser, base, artifacts) {
       assert.equal(await restore.isEnabled(), true);
       assert.equal(await alt.inputValue(), '');
       user.role = 'cashier';
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await reloadEditor();
       await editor.getByRole('alert').filter({ hasText: 'Δεν έχετε πρόσβαση' }).waitFor();
       assert.equal(await picker.count(), 0);
       assert.equal(await save.count(), 0);
