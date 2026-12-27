@@ -109,6 +109,9 @@ public sealed class PostgresAdminClubRepository(WebAdminConnections connections,
         { throw DeniedSession(); }
         catch (PostgresException error) when (error.SqlState == "P0001" && error.MessageText == "admin_club_grant_lock_missing")
         { throw new WebAdminException(403, "organization_denied", "This organization is not assigned to the account."); }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation &&
+            error.ConstraintName == "ck_club_media_reference")
+        { throw new WebAdminException(422,"club_media_reference_invalid","Η εικόνα δεν ανήκει σε αυτό το προφίλ ή πεδίο."); }
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.QueryCanceled)
         { throw new WebAdminException(503, "club_update_busy", "Club settings are busy. Reload and try again."); }
     }

@@ -32,7 +32,10 @@ public sealed record AdminClubEditable(string Name, string? GreekName,
             throw Invalid();
     }
     private static bool Text(string? value, int maximum) => value is null || value.Length <= maximum && !value.Contains('\0');
-    private static bool Image(string? value) => string.IsNullOrEmpty(value) || RosterImportValidator.PublicImageUrl(value) &&
+    // Managed references are specific to the exact club profile and slot.
+    private static bool Image(string? value) => string.IsNullOrEmpty(value) ||
+        Regex.IsMatch(value, @"\A/api/media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(original|large|medium|small)\z",
+            RegexOptions.CultureInvariant) || RosterImportValidator.PublicImageUrl(value) &&
         (value.StartsWith('/') || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
     private static bool External(string? value) => string.IsNullOrEmpty(value) || Text(value, 2048) && !value.Any(char.IsControl) && value == value.Trim() &&
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.UserInfo);

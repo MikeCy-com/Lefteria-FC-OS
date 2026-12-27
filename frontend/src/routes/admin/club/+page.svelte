@@ -20,7 +20,7 @@
     if (browser && $auth.status === 'anonymous') void goto('/admin/login', { replace: true });
   });
   beforeNavigate(navigation => {
-    if (!browser || $auth.status !== 'authenticated' || !editor.getState().dirty) return;
+    if (!browser || $auth.status !== 'authenticated' || !(editor.getState().dirty || editor.getState().saving)) return;
     // Section links stay in this form and preserve the draft.
     if (navigation.to && navigation.from && navigation.to.url.pathname === navigation.from.url.pathname &&
         navigation.to.url.search === navigation.from.url.search && !navigation.willUnload) return;
