@@ -207,6 +207,7 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/pos/products'],
   ['put','/api/admin/pos/products/{id}'],
   ['post','/api/admin/pos/products/{id}/media'],
+  ['post','/api/admin/club/media/{slot}'],
   ['get','/api/admin/trials/settings'],
   // Native CMS: only these exact per-organization draft and approval operations.
   ['get','/api/admin/website/pages'],
@@ -221,7 +222,6 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/website/sponsorships/native'],
   ['post','/api/admin/website/sponsorships/publication'],
   ['post','/api/admin/website/sponsorships/{kind}/{id}/media'],
-  ['post','/api/admin/club/media/{slot}'],
   ['get','/api/admin/website/news'],
   ['get','/api/admin/website/news-drafts'],
   ['post','/api/admin/website/news-drafts'],
@@ -733,11 +733,16 @@ export function generateEdge(document, hostname, contractDigest,
     }
 `).join('');
   const defaultCache = privateMobile ? '  vars preview_cache_control no-store\n' : '';
+  // The shared preview hostname uses port 8443. HSTS is host-wide (not
+  // port-scoped), so leave it off here until the whole host is TLS-reviewed.
   const responseHeaders = (indent, cache = 'no-store') => [
     'header {',
     '  X-Frame-Options DENY',
     '  X-Content-Type-Options nosniff',
     '  Referrer-Policy no-referrer',
+    // Append; never replace the application's own restrictive policy.
+    "  +Content-Security-Policy \"frame-ancestors 'none'; base-uri 'self'\"",
+    "  +Content-Security-Policy-Report-Only \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'\"",
     '  X-Robots-Tag "noindex, nofollow, noarchive"',
     `  Cache-Control "${cache}"`,
     '  -Server',

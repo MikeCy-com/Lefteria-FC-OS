@@ -446,12 +446,15 @@ test('error routes apply the same security headers without replacing status or a
   assert.ok(errorRoute, 'Authentication errors need their own header handler.');
   for (const line of [
     'X-Frame-Options DENY', 'X-Content-Type-Options nosniff', 'Referrer-Policy no-referrer',
+    "+Content-Security-Policy \"frame-ancestors 'none'; base-uri 'self'\"",
+    "+Content-Security-Policy-Report-Only \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'\"",
     'X-Robots-Tag "noindex, nofollow, noarchive"', 'Cache-Control "no-store"', '-Server'
   ]) {
     assert.ok(errorRoute.includes(line));
     assert.equal(output.split(line).length - 1, 2, 'Normal and error response headers must agree.');
   }
   assert.ok(errorRoute.includes('respond "" {err.status_code}'));
+  assert.doesNotMatch(output, /Strict-Transport-Security|report-uri|report-to/);
   assert.doesNotMatch(errorRoute, /WWW-Authenticate|err\.(?:message|trace|id)|reverse_proxy|respond[^\n]*200/i);
 });
 
