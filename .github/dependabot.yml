@@ -42,6 +42,8 @@ updates:
       - /ops/drill-video
       - /ops/fan-video
       - /ops/fan-moderation
+      - /deploy/production/images/proxy
+      - /deploy/production/images/postgres
     schedule:
       interval: weekly
     open-pull-requests-limit: 2

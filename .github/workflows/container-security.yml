@@ -7,6 +7,8 @@ on:
       - '.github/workflows/container-security.yml'
       - '.github/dependabot.yml'
       - 'compose.yaml'
+      - 'deploy/production/images/**'
+      - 'deploy/production/check-postgres-runtime-restore-ci.sh'
       - '.env.example'
       - 'global.json'
       - 'backend/Dockerfile'
@@ -22,6 +24,8 @@ on:
       - '.github/workflows/container-security.yml'
       - '.github/dependabot.yml'
       - 'compose.yaml'
+      - 'deploy/production/images/**'
+      - 'deploy/production/check-postgres-runtime-restore-ci.sh'
       - '.env.example'
       - 'global.json'
       - 'backend/Dockerfile'
@@ -81,15 +85,22 @@ jobs:
                 'node --version; test ! -e /usr/local/lib/node_modules/npm; ! command -v npm; ! command -v npx'
               ;;
             proxy|postgres)
-              # Resolve the current Compose image rather than duplicate its
-              # tag here. Only synthetic configuration, never a deployed env.
+              # Build the actual production Compose service, not a separately
+              # patched scanner-only image. No deployed environment or data.
               export MOBILE_SIGNING_KEY="$(openssl rand -base64 32)"
               export MOBILE_OTP_KEY="$(openssl rand -base64 32)"
+              docker compose --env-file .env.example build --pull --no-cache "$SCAN_SERVICE"
               image="$(docker compose --env-file .env.example config --format json |
                 python3 -c 'import json,os,sys; print(json.load(sys.stdin)["services"][os.environ["SCAN_SERVICE"]]["image"])')"
-              [[ "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/@-]+$ ]]
-              docker pull "$image"
+              [[ "$image" == "lefteria-fc-os-$SCAN_SERVICE:local" ]]
               docker tag "$image" "$target"
+              if [[ "$SCAN_SERVICE" == proxy ]]; then
+                docker run --rm --network none --read-only --cap-drop ALL \
+                  --security-opt no-new-privileges --entrypoint /bin/sh "$target" -ec \
+                  'caddy version; ! command -v curl'
+              else
+                bash deploy/production/check-postgres-runtime-restore-ci.sh "$target"
+              fi
               ;;
             *) exit 2 ;;
           esac

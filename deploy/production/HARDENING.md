@@ -48,12 +48,23 @@ latency. The limits intentionally do not assert guaranteed capacity.
 
 ## Edge response headers
 
-The production Caddyfile now emits `X-Content-Type-Options: nosniff`,
+The production Caddyfile retains `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin` and
-`X-Frame-Options: SAMEORIGIN`. These defenses apply at the edge and are
-asserted in CI's real Compose HTTP smoke. Do not add a restrictive
-`Content-Security-Policy` or `Permissions-Policy` without validating all
-SvelteKit, mobile camera/media, admin, payment and external-provider flows.
+`X-Frame-Options: SAMEORIGIN`. The browser-security audit slice adds a
+host-only, one-day HSTS policy on real HTTPS requests, a narrow enforced
+CSP (frame ancestors and base URI), a broader report-only CSP candidate,
+and removal of the Server header. Error responses retain their original
+status and do not cache. Stricter upstream CSP headers are preserved.
+The generated preview uses its existing stricter DENY framing policy;
+HSTS is deliberately not set on the shared preview hostname at port 8443
+because it would affect other ports on that host.
+
+The report-only policy has no external report endpoint and is not an XSS
+prevention claim. Do not promote it to enforced script/media policy or add
+a restrictive Permissions-Policy until SvelteKit hydration, PWA, camera,
+admin, payment and permitted external-provider flows are tested. Do not
+extend HSTS duration or include subdomains/preload without validating all
+affected production TLS hosts. See the [edge-security acceptance notes](BROWSER-EDGE-SECURITY.md).
 
 ## Verification and release gate
 
@@ -80,3 +91,9 @@ Before a human-approved production deployment:
 
 Do **not** enable untested profiles, rotate credentials, modify the live source
 database or switch the main domain automatically as part of this PR.
+
+## Patched runtime-image candidate
+
+The production proxy and database now build from dedicated, restricted Dockerfile contexts using official Caddy 2.11.9 and PostgreSQL 18.7 Alpine images. Signed Alpine package upgrades occur at image-build time, never in the read-only running containers. The proxy removes its unnecessary curl package but retains the official Caddy binary, entrypoint, certificates and all configured capabilities. PostgreSQL retains the official entrypoint, major version, current data-volume layout and all runtime permissions. No live volume has been inspected or migrated.
+
+Explicitly build both local images using `docker compose --env-file <approved-env> build --pull --no-cache proxy postgres` before an independently authorized release; the local tags deliberately use pull_policy: never. Record upstream and built image digests, scan the exact candidate and verify restore/migration on disposable data before production. Existing isolated PostgreSQL 18.6 integration/restore coverage remains; the new scan workflow separately exercises backup/restore on the patched 18.7 candidate. Alpine upgrades cannot repair compiled Go dependencies in Caddy. High/critical scan results remain release blockers and must not be bypassed. The preview's distinct pinned Caddy/database images are unchanged.
