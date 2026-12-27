@@ -287,6 +287,15 @@ try {
   assert.deepEqual([...stagedImage.required].sort(), ['asset_id', 'content_type', 'height', 'url', 'variant', 'variants', 'width']);
   assert.equal(stagedImage.properties.asset_id.format, 'uuid');
   assert.equal(stagedImage.properties.variants.items.properties.bytes.type, 'integer');
+  const posUpload = document.paths['/api/admin/pos/products/{id}/media'].post;
+  assert.deepEqual(posUpload.security, [{ WebAdmin: [] }]);
+  const productId = posUpload.parameters.find(p => p.name === 'id' && p.in === 'path' && p.required);
+  assert.equal(productId?.schema.pattern, '^[A-Za-z0-9_-]{1,80}$');
+  assert.deepEqual(posUpload.parameters.find(p => p.name === 'organization_id' && p.in === 'query' && p.required)?.schema.enum,
+    ['lefteria_fc', 'lefteria_fc_academy']);
+  assert.deepEqual(posUpload.parameters.filter(p => p.in === 'header'), clubUpload.parameters.filter(p => p.in === 'header'));
+  assert.deepEqual(posUpload.requestBody, clubUpload.requestBody);
+  assert.deepEqual(posUpload.responses['200'].content['application/json'].schema, stagedImage);
   assert.equal(document.paths['/api/public/site'].get.security, undefined);
   const publicSections = document.paths['/api/public/sections'].get;
   assert.equal(publicSections.security, undefined);
