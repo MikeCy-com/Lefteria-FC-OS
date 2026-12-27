@@ -360,6 +360,7 @@
           {#if selectedFile}
             <p class="admin-muted" role="status">{selectedFile.name} · {(selectedFile.size/1024/1024).toFixed(2)} MiB</p>
           {/if}
+          {#if selectedFile||profile.has_portrait}
           <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
             {#snippet primary()}
               {#if selectedFile&&error&&!uploading}
@@ -375,6 +376,7 @@
               {/if}
             {/snippet}
           </RecordActions>
+          {/if}
         {/if}
       </div>
       <div class="admin-player-private-fields">
