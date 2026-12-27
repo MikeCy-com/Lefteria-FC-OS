@@ -38,3 +38,9 @@ First approval preserves OFF; replacement preserves the previous setting and cha
 ## Release evidence
 
 Run the disposable operator SQL regression, negative runtime grant tests, full authentication HTTP checks and exact-head CI. Validate concurrent recovery/login, secure operational logging, human review records, and controlled staging before any real enrollment. No live SMS, deployment, actual phone approval, or legacy bypass is authorized by this source change.
+
+## Empty database downgrade
+
+Quiesce sign-in, session creation, preference changes, operator actions and background writers before recovery. Drain in-flight transactions and verify a restorable backup. Use the normal transactional EF downgrade at READ COMMITTED with bounded waits on the migration connection (for example, PostgreSQL options `-c lock_timeout=5s -c statement_timeout=30s`). Each Down takes exclusive table locks before the evidence query so that a writer committing during the wait is visible to the next statement. Keep locks, guard and DDL in the same transaction. On timeout or deadlock abort and roll back the entire transaction, inspect blockers and recheck migration history before retrying with writers stopped. On P0001 retain the evidence and use forward recovery. Never clear evidence to permit a downgrade.
+
+For the race regression use a fresh, empty disposable identity fixture at each revision (operator and foundation separately). Run `dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests -c Release -- --sms-down-fixture "$LEFTERIA_TEST_FIXTURE"`. The writer commits a fictional account and evidence. The test rolls back all downgrade DDL and leaves that evidence for inspection. Discard each fixture after verification. Exercise empty Down/Up and reapply and verify the restricted grants on another clean fixture.

@@ -313,6 +313,11 @@ public sealed class AdminSmsSecondFactorFoundation : Migration
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+        -- Wait for writers before the guard takes its READ COMMITTED snapshot.
+        LOCK TABLE identity.admin_sms_enrollments IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE identity.admin_sms_preferences IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE identity.admin_sms_challenges IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE identity.admin_sms_session_evidence IN ACCESS EXCLUSIVE MODE;
         DO $guard$ BEGIN
           IF EXISTS (SELECT 1 FROM identity.admin_sms_enrollments)
             OR EXISTS (SELECT 1 FROM identity.admin_sms_preferences)

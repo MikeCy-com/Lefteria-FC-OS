@@ -169,6 +169,9 @@ public sealed class AdminSmsEnrollmentOperator : Migration
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+        -- Wait for writers before the guard takes its READ COMMITTED snapshot.
+        LOCK TABLE identity.admin_sms_operator_events IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE identity.admin_sms_operator_reviews IN ACCESS EXCLUSIVE MODE;
         DO $guard$ BEGIN
           IF EXISTS (SELECT 1 FROM identity.admin_sms_operator_events)
             OR EXISTS (SELECT 1 FROM identity.admin_sms_operator_reviews)

@@ -8,6 +8,11 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--sms-down-fixture")
+        {
+            await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
+            return 0;
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();
