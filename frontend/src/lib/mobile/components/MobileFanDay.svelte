@@ -4,9 +4,11 @@
   import {fanCommunityHref,type FanSocialPost} from '../fan-social.ts';
   import type {FanReel} from '../fan-reels.ts';
   import type {MobileAuthController} from '../controller.ts';
+  import MobileFanStoryTray from './MobileFanStoryTray.svelte';
   import MobileIcon from './MobileIcon.svelte';
-  let {controller,viewer=false,pick=null,locked=false,onDisplay}:{
+  let {controller,viewer=false,pick=null,locked=false,onDisplay,onViewing}:{
     controller:MobileAuthController;viewer?:boolean;pick?:string|null;locked?:boolean;
+    onViewing?:(active:boolean)=>void;
     onDisplay?:(item:DayItem|null,post?:FanSocialPost,reel?:FanReel)=>void;
   }=$props();
 
@@ -116,8 +118,10 @@
     </div>
     {#if error}<div class="feedback" role="status">{error}<button type="button" disabled={loading||locked} onclick={()=>void load()}>Ανανέωση</button></div>{/if}
   </section>
-{:else if cards.length}
-  <nav class="strip" aria-label="Στιγμές του τελευταίου 24ώρου">
+{:else}
+  <nav class="strip" aria-label="Ιστορίες και στιγμές του τελευταίου 24ώρου">
+    <MobileFanStoryTray {controller} {onViewing}/>
+    {#if cards.length}
     <a class="start" href={dayHref(cards[0])} aria-label="Άνοιξε τις στιγμές του τελευταίου 24ώρου"><strong>24<span>ω</span></strong><small>Στιγμές</small></a>
     {#each cards as item (dayKey(item))}
       <a href={dayHref(item)} aria-label={label(item)} title={label(item)}>
@@ -132,9 +136,9 @@
         <small>{item.kind==='reel'&&item.organization_id==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ':name(item)}</small>
       </a>
     {/each}
+    {/if}
   </nav>
-{:else if error}
-  <div class="feedback" role="status">{error}<button type="button" onclick={()=>void load()}>Ανανέωση</button></div>
+  {#if error}<div class="feedback" role="status">{error}<button type="button" onclick={()=>void load()}>Ανανέωση</button></div>{/if}
 {/if}
 
 <style>
@@ -145,7 +149,7 @@
   .strip small{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;font-weight:650;line-height:1.2}
   .ring,.start strong{position:relative;display:grid;place-items:center;box-sizing:border-box;width:46px;height:46px;border-radius:50%;border:2px solid var(--lf-accent);background:var(--lf-surface);font:800 19px/1 var(--lf-heading)}
   .ring img{object-fit:cover;border-radius:inherit;width:100%;height:100%;min-width:0;min-height:0;border:2px solid var(--lf-bg);box-sizing:border-box}
-  .start strong{display:flex;justify-content:center;background:var(--lf-accent);color:var(--lf-on-accent);font-size:23px}
+  .start strong{display:flex;justify-content:center;background:var(--lf-accent-wash);color:var(--lf-accent);font-size:23px}
   .start strong span{font-size:14px}
   .start small,.switch a,.feedback button{color:var(--lf-accent)}
   .video{position:absolute;inset:auto -3px -1px auto;display:grid;place-items:center;font-size:9px;line-height:1;background:var(--lf-accent);color:var(--lf-on-accent);width:16px;height:16px;border:2px solid var(--lf-bg);border-radius:50%}

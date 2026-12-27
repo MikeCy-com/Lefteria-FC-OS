@@ -4,6 +4,8 @@
 
 This continues the existing [Feed ranking](fan-feed-ranking.md) and [social distribution](fan-social-distribution.md) work under #485 and #996. It uses the current signed-in fan surface at /app, the existing moderated originals, official reels and public fixture links. No separate social accounts, third-party publishing, tracking, automatic messages or push subscriptions are introduced.
 
+The [fan stories and private sharing](fan-social-stories.md) update adds a separate fan-created story strip and message attachments alongside these highlights.
+
 ## Fan journeys
 
 - In Για εσένα, open a ring under Στιγμές. The last 24 hours are a temporary selection of published posts and official reels. A post remains on its original timeline after it leaves this strip. Step forward or back at your own pace. The viewer reuses profile, follow, comment, like, save, repost and share actions where the source allows them.

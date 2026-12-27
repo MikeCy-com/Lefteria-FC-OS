@@ -70,6 +70,7 @@
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
+  import {threadHref} from '../../../lib/mobile/fan-stories.ts';
   import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
@@ -164,8 +165,10 @@
   const rosterBack=$derived(role==='fan'&&activeTab==='team'?rosterReturnHref(page.url.searchParams):null);
   const communityBack=$derived(role==='fan'&&activeTab==='home'&&page.url.searchParams.get('channel')==='community'&&
     (page.url.searchParams.has('author')||page.url.searchParams.has('official')||page.url.searchParams.has('post')||
-    page.url.searchParams.has('shared')||['mine','friends','discover','connections','tag','saved','reposts','mentions','activity','topics','day'].includes(page.url.searchParams.get('view')??''))?
-    (page.url.searchParams.get('view')==='activity'&&page.url.searchParams.has('post')?'/app?tab=home&channel=community&view=activity':
+    page.url.searchParams.has('shared')||['mine','friends','discover','connections','tag','saved','reposts','mentions','activity','topics','day','mail'].includes(page.url.searchParams.get('view')??''))?
+    (page.url.searchParams.get('view')==='mail'&&fanSocialId(page.url.searchParams.get('member'))?
+      threadHref(page.url.searchParams.get('member')!):
+      page.url.searchParams.get('view')==='activity'&&page.url.searchParams.has('post')?'/app?tab=home&channel=community&view=activity':
       page.url.searchParams.get('view')==='mine'&&!page.url.searchParams.has('write')?'/app?tab=profile':'/app'):null);
   const locationTitle = $derived(rosterBack ? 'Προφίλ παίκτη' : familySettings ? 'Οικογένεια' : parentTeamView ? (parentTeamView.memberId!==null?'Προφίλ παίκτη':'Ομάδα') : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&

@@ -61,7 +61,7 @@
     </button>
   {/if}
   {#if signals?.can_share}
-    <button type="button" class="action" disabled={busy} aria-label="Κοινοποίηση συνδέσμου" title="Κοινοποίηση" onclick={onShare}>
+    <button type="button" class="action" disabled={busy} aria-label="Κοινοποίηση σε φίλο ή άλλη εφαρμογή" title="Κοινοποίηση" onclick={onShare}>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m13 3 9 8-9 8v-4c-4.5 0-8.5 1-11 5C2.5 13 6 8 13 7Z"/></svg>
     </button>
   {/if}

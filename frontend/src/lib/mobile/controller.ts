@@ -11,6 +11,7 @@ import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type Net
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {topicKey} from './fan-social-text.ts';
+import {readStories,readLiveSource,readShareFriends,readReceipt,type ReferenceKind,type StoryItem} from './fan-stories.ts';
 import {activityFilters,readActivity,readActivityThread,readFanDay,readInterests,type ActivityFilter,type TopicAction} from './fan-discovery.ts';
 import {readFanSocialPost,readFanSocialPage,readFanTargetPage,readFanSocialComments,readFanSocialComment,readFanSocialMedia,
   readMentions,readFanChoices,socialViews,type FanChoices,fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
@@ -1709,6 +1710,50 @@ export function createMobileAuthController(options: {
         !('max_video_bytes'in value)||value.max_video_bytes!==50*1024*1024||!('max_video_seconds'in value)||value.max_video_seconds!==60)throw Error('Η διαθεσιμότητα βίντεο δεν επαληθεύτηκε.');
       return {video_upload_enabled:value.video_upload_enabled,max_video_bytes:value.max_video_bytes,max_video_seconds:value.max_video_seconds};
     },
+    async getFanStories(offset:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη σελίδα.');
+      const started=performance.now();
+      return readStories(await chatRequest('/api/mobile/fan-community/social/stories?offset='+offset,'GET',undefined,undefined,'json',signal),offset,started);
+    },
+    async createFanStory(id:string,body:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(id)||body.length>2000)throw Error('Μη έγκυρη ιστορία.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/stories/'+id+'/draft','PUT',{body},undefined,'json',signal));
+      if(!post.own||!post.is_story||post.id!==id||post.state!=='draft'||post.audience!=='private')throw Error('Η ιστορία δεν επιβεβαιώθηκε.');
+      return post;
+    },
+    async getFanStory(item:StoryItem,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(item.id)||!Number.isSafeInteger(item.revision)||item.revision<1)throw Error('Μη έγκυρη ιστορία.');
+      const started=performance.now();
+      const data=await chatRequest('/api/mobile/fan-community/social/stories/'+item.id+'?revision='+item.revision,'GET',undefined,undefined,'json',signal);
+      const source=readLiveSource(data,'story',started);
+      if(source.post.id!==item.id||source.post.revision!==item.revision||source.post.author.member_id!==item.member_id||
+        source.post.own!==item.own)throw Error('Η ιστορία άλλαξε.');
+      return source;
+    },
+    async getShareFriends(query:string,offset:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(query.length>60||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη αναζήτηση.');
+      const args=new URLSearchParams({query:query.trim().replace(/^@/,''),offset:String(offset)});
+      return readShareFriends(await chatRequest('/api/mobile/fan-community/social/share-friends?'+args,'GET',undefined,undefined,'json',signal),offset);
+    },
+    async sendFanReference(kind:ReferenceKind,postId:string,revision:number,member:string,clientId:string,body:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(![member,clientId,postId].every(fanSocialId)||!Number.isSafeInteger(revision)||revision<1||body.length>1000||
+        (kind==='story'&&!body.trim()))throw Error('Μη έγκυρο μήνυμα.');
+      const path=kind==='story'?'stories/'+postId+'/replies':'posts/'+postId+'/messages/'+member;
+      const payload={client_id:clientId,expected_revision:revision,body:body.trim()};
+      return readReceipt(await chatRequest('/api/mobile/fan-community/social/'+path,'POST',payload,undefined,'json',signal),clientId,member);
+    },
+    async getFanMessageSource(member:string,number:number,kind:ReferenceKind,signal?:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(member)||!Number.isSafeInteger(number)||number<1)throw Error('Μη έγκυρο συνημμένο.');
+      const started=performance.now();
+      const path='/api/mobile/fan-community/social/messages/'+number+'/source?memberId='+encodeURIComponent(member);
+      return readLiveSource(await chatRequest(path,'GET',undefined,undefined,'json',signal),kind,started);
+    },
     async getFanSocialChoices(){
       requireCommunityFan();
       return readFanChoices(await chatRequest('/api/mobile/fan-community/social/preferences'));
@@ -1809,7 +1854,7 @@ export function createMobileAuthController(options: {
       if(!socialViews.includes(view)||(view==='tag')!==(tag!==null)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
       const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);if(tag)query.set('tag',tag);
       const result=readFanSocialPage(await chatRequest('/api/mobile/fan-community/social/feed?'+query));
-      if(view==='mine'&&result.items.some(post=>!post.own)||author!==null&&view!=='reposts'&&result.items.some(post=>post.author.member_id!==author)||view==='saved'&&result.items.some(post=>!post.signals?.saved))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
+      if(view!=='mine'&&result.items.some(post=>post.is_story)||view==='mine'&&result.items.some(post=>!post.own)||author!==null&&view!=='reposts'&&result.items.some(post=>post.author.member_id!==author)||view==='saved'&&result.items.some(post=>!post.signals?.saved))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
       if(result.next_offset!==null&&result.next_offset<=offset)throw Error('Η επόμενη σελίδα δεν επαληθεύτηκε.');
       return result;
     },
@@ -1929,12 +1974,14 @@ export function createMobileAuthController(options: {
     async fetchFanMail(member:string,before:number|null=null){
       requireCommunityFan();
       if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
-      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')));
+      const started=performance.now();
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')),started);
     },
     async sendFanMail(member:string,client_id:string,body:string){
       requireCommunityFan();
       if(!networkId(member)||!networkId(client_id))throw new Error('Μη έγκυρο μήνυμα.');
-      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}));
+      const started=performance.now();
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}),started);
     },
     async listFanPosts(tag:string|null,offset=0){
       requireCommunityFan();

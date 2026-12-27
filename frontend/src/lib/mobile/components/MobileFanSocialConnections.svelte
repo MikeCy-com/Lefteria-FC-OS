@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileFanConversations from './MobileFanConversations.svelte';
   import MobileFanTopics from './MobileFanTopics.svelte';
   import {topicHref,topicKey} from '../fan-social-text.ts';
   import {goto} from '$app/navigation';
@@ -94,6 +95,7 @@
       {:else if !query}<p class="hint">Γράψε # και μια λέξη για να βρεις αναρτήσεις.</p>{/if}
     {/if}
     <nav aria-label="Τύπος προφίλ">{#each Object.entries(labels) as [key,label]}<button type="button" aria-pressed={kind===key} disabled={loading} onclick={()=>{kind=key as FanTargetKind|'all';void load();}}>{label}</button>{/each}</nav>{/if}
+  {#if mode==='friends'}<MobileFanConversations {controller}/>{/if}
   <div class="connection-grid">
     {#each rows as row(row.kind+':'+row.id)}<article><div class="avatar">{#if row.avatar_url}<img src={row.avatar_url} alt=""/>{:else}<MobileIcon name={row.kind==='official'?'crest':'user'} size={26}/>{/if}</div>
       <div class="identity"><small>{row.kind==='official'?'Επίσημη σελίδα':row.kind==='player'?'Παίκτης πρώτης ομάδας':'Φίλαθλος'}</small><h3>{row.display_name}</h3>{#if row.handle}<span>@{row.handle}</span>{/if}{#if row.bio}<p>{row.bio}</p>{/if}</div>

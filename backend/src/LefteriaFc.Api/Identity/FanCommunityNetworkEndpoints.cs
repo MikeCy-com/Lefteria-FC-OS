@@ -23,8 +23,9 @@ public sealed record FanNetworkPage(FanNetworkProfile[] Items,int? NextOffset);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FanRelationshipAction(string Action);
 public sealed record FanNetworkChange(bool Updated);
-public sealed record FanMessage(long Number, DateTimeOffset CreatedAt, string Body, bool Outgoing);
-public sealed record FanMessagePage(FanMessage[] Items,long? NextBefore);
+public sealed record FanMessageAttachment(string Kind, bool Available, DateTimeOffset? ExpiresAt);
+public sealed record FanMessage(long Number, DateTimeOffset CreatedAt, string Body, bool Outgoing, FanMessageAttachment? Attachment = null);
+public sealed record FanMessagePage(FanMessage[] Items,long? NextBefore,DateTimeOffset? ServerTime = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FanSendMessage(Guid ClientId,string Body);
 public sealed record FanMessagingPolicy(bool MessagingEnabled,int Version);

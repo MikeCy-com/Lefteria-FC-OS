@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileFanFriendShare from './MobileFanFriendShare.svelte';
   import {onMount} from 'svelte';
   import {sharedPostHref} from '../fan-social-text.ts';
   import type {MobileAuthController} from '../controller.ts';
@@ -9,6 +10,13 @@
   }=$props();
   let dialog:HTMLDialogElement,input:HTMLInputElement;
   let url=$state(''),message=$state(''),busy=$state(false),loading=$state(true),canShare=$state(false);
+  let friends=$state(true),sending=$state(false);
+  function switchTab(direct:boolean){
+    if(busy||sending)return;
+    friends=direct;
+    if(direct)request?.abort();
+    else if(!url)void prepare();
+  }
   let request:AbortController|undefined;
   async function prepare(){
     request?.abort();
@@ -41,12 +49,18 @@
     }finally{busy=false;}
   }
   onMount(()=>{
-    dialog.showModal();void prepare();
-    return()=>{request?.abort();dialog.close();};
+    dialog.showModal();
+    return()=>{request?.abort();dialog?.close();};
   });
 </script>
-<dialog bind:this={dialog} aria-labelledby="share-title" oncancel={event=>{event.preventDefault();onClose();}}>
-  <header><h2 id="share-title">Κοινοποίηση</h2><button aria-label="Κλείσιμο" onclick={onClose}><MobileIcon name="close"/></button></header>
+<dialog bind:this={dialog} aria-labelledby="share-title" oncancel={event=>{event.preventDefault();if(!sending)onClose();}}>
+  <header><h2 id="share-title">Κοινοποίηση</h2><button aria-label="Κλείσιμο" disabled={sending} onclick={onClose}><MobileIcon name="close"/></button></header>
+  <div class="modes" role="group" aria-label="Τρόπος κοινοποίησης">
+    <button type="button" disabled={busy||sending} aria-pressed={friends} onclick={()=>switchTab(true)}><MobileIcon name="messages" size={18}/>Φίλοι</button>
+    <button type="button" disabled={busy||sending} aria-pressed={!friends} onclick={()=>switchTab(false)}>Άλλες εφαρμογές</button>
+  </div>
+  <div hidden={!friends}><MobileFanFriendShare {controller} {post} bind:sending/></div>
+  {#if !friends}
   <p>Μοιράσου τον σύνδεσμο της ανάρτησης. Θα την ανοίξουν μόνο συνδεδεμένοι φίλαθλοι που έχουν πρόσβαση.</p>
   {#if loading}<p role="status">Ετοιμάζουμε τον σύνδεσμο…</p>
   {:else if url}
@@ -58,6 +72,7 @@
     <p>Διάλεξε ένα κοινωνικό δίκτυο ή επικόλλησε τον σύνδεσμο σε μήνυμα ή δημοσίευση.</p>
   {:else}<button onclick={()=>void prepare()}>Δοκίμασε ξανά</button>{/if}
   {#if message}<p role="status">{message}</p>{/if}
+  {/if}
 </dialog>
 <style>
   dialog{width:min(440px,100%);box-sizing:border-box;padding:22px;max-height:90dvh;overflow-y:auto;border:1px solid var(--lf-line);border-top:4px solid var(--lf-accent);background:var(--lf-surface);color:var(--lf-text);border-radius:var(--lf-radius)}
@@ -71,4 +86,7 @@
   p{font-size:14px;line-height:1.55;color:var(--lf-muted)}
   p[role=status]{color:var(--lf-accent)}
   @media(max-width:600px){dialog{position:fixed;inset:auto 0 0;margin:0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}}
+  .modes{display:flex;gap:8px;margin-block:16px;flex-wrap:wrap}
+  .modes button{justify-content:center;flex:auto;font-size:14px;gap:8px}
+  .modes button[aria-pressed=true]{color:var(--lf-accent);background:var(--lf-accent-wash);border-color:currentColor}
 </style>

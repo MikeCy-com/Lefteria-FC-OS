@@ -8,7 +8,8 @@ public sealed record FanSocialModeration(string Status, string[] ReasonCodes, Da
 public sealed record FanSocialPost(Guid Id, string Body, string[] Tags, int Revision, DateTimeOffset CreatedAt,
     DateTimeOffset ChangedAt, string Audience, string State, DateTimeOffset? PublishedAt, bool Own,
     FanSocialAuthor Author, int[] Images, FanSocialVideo? Video, long LikesCount, long CommentsCount, bool Liked,
-    FanSocialModeration? Moderation = null, FanSocialSignals? Signals = null);
+    FanSocialModeration? Moderation = null, FanSocialSignals? Signals = null, bool IsStory = false,
+    DateTimeOffset? StoryExpiresAt = null, bool StoryActive = false);
 public sealed record FanSocialPostPage(FanSocialPost[] Items, int? NextOffset);
 public sealed record FanSocialTarget(string Kind, string Id, string? Handle, string DisplayName, string Bio,
     string? AvatarUrl, string? OrganizationId, Guid? MemberId, string Relationship, bool CanFollow, bool CanMessage);

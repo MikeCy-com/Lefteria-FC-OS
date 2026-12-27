@@ -33,7 +33,7 @@ BEGIN
   END LOOP;
 END $guard$;
 GRANT USAGE ON SCHEMA club TO :"app_role", :"admin_auth_role";
-REVOKE ALL ON club.fan_social_interests,club.fan_social_choices,club.fan_social_marks,club.fan_social_links,club.fan_social_mentions,
+REVOKE ALL ON club.fan_social_message_sources,club.fan_social_interests,club.fan_social_choices,club.fan_social_marks,club.fan_social_links,club.fan_social_mentions,
   club.fan_social_target_follows, club.fan_social_player_links,
   club.fan_social_likes, club.fan_social_comments, club.fan_social_video_jobs,
   club.fan_social_video_sources, club.fan_social_video_results,club.fan_content_checks,
@@ -45,7 +45,7 @@ DECLARE item record; app_name text := current_setting('lefteria.fan_social_app_r
 BEGIN
   FOR item IN SELECT c.oid,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='club' AND c.relname IN ('fan_social_target_follows','fan_social_player_links','fan_social_likes',
-      'fan_social_interests','fan_social_choices','fan_social_marks','fan_social_links','fan_social_mentions',
+      'fan_social_message_sources','fan_social_interests','fan_social_choices','fan_social_marks','fan_social_links','fan_social_mentions',
       'fan_social_comments','fan_social_video_jobs','fan_social_video_sources','fan_social_video_results',
       'fan_content_checks','fan_content_policy_settings','fan_content_claim_receipts','fan_content_late_safety_signals')
   LOOP
@@ -61,6 +61,11 @@ BEGIN
   END LOOP;
 END $revoke$;
 GRANT EXECUTE ON FUNCTION
+  club.fan_social_friends(uuid,bigint,uuid,text,text,timestamptz,text,integer),
+  club.fan_social_stories(uuid,bigint,uuid,text,text,timestamptz,integer),
+  club.fan_social_story(uuid,bigint,uuid,text,text,timestamptz,uuid,integer),
+  club.fan_social_message_source(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint),
+  club.fan_social_send_reference(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,text,text,uuid,integer),
   club.fan_social_my_topics(uuid,bigint,uuid,text,text,timestamptz,integer,text,text),
   club.fan_social_feed_videos(uuid,bigint,uuid,text,text,timestamptz,text,text,integer),
   club.fan_social_day(uuid,bigint,uuid,text,text,timestamptz),

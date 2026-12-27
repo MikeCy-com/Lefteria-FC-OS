@@ -22,7 +22,7 @@ export type FanSocialPost = {
   audience:FanAudience;state:'draft'|'checking'|'pending'|'published'|'rejected';published_at:string|null;own:boolean;
   author:{member_id:string|null;handle:string|null;display_name:string;avatar_url:string|null};
   images:number[];video:FanSocialVideo|null;likes_count:number;comments_count:number;liked:boolean;
-  moderation?:FanSocialModeration|null;signals?:FanSignals|null;
+  is_story?:boolean;story_expires_at?:string|null;story_active?:boolean;moderation?:FanSocialModeration|null;signals?:FanSignals|null;
 };
 export type FanSocialPage = {items:FanSocialPost[];next_offset:number|null};
 export type FanTarget = {kind:FanTargetKind;id:string;handle:string|null;display_name:string;bio:string;avatar_url:string|null;
@@ -78,6 +78,10 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
   if(!(author.member_id===null||fanSocialId(author.member_id))||!nullableText(author.handle,30)||!text(author.display_name,100)||
     !nullableText(author.avatar_url,2048))throw error();
   const signals=moderation?null:readSignals(value.signals);
+  if((value.is_story!=null&&typeof value.is_story!=='boolean')||value.is_story&&signals)throw error();
+  if(value.story_expires_at!=null&&!date(value.story_expires_at)||value.story_active!=null&&typeof value.story_active!=='boolean')throw error();
+  if(value.story_active&&(!value.is_story||value.state!=='published'||!value.story_expires_at))throw error();
+  if(!moderation&&value.is_story&&!value.own&&!value.story_active)throw error();
   if(signals&&(signals.can_repost||signals.can_share||signals.reposted)&&(value.state!=='published'||value.audience!=='public'))throw error();
   let assessment:FanSocialModeration|null=null;
   if(value.moderation!==undefined&&value.moderation!==null){
@@ -100,7 +104,8 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
     video={id:v.id,state:v.state,mime_type:v.mime_type,duration_ms:v.duration_ms as number|null,width:v.width as number|null,height:v.height as number|null,bytes:v.bytes as number|null};
   }
   if(!moderation&&!value.own&&(value.state!=='published'||value.audience==='private'||video&&video.state!=='ready'))throw error();
-  return {id:value.id,body:value.body,tags:[...value.tags] as string[],revision:value.revision,created_at:value.created_at,changed_at:value.changed_at,
+  return {id:value.id,is_story:value.is_story===true,story_active:value.story_active===true,
+    story_expires_at:date(value.story_expires_at)?value.story_expires_at:null,body:value.body,tags:[...value.tags] as string[],revision:value.revision,created_at:value.created_at,changed_at:value.changed_at,
     audience:value.audience,state:value.state,published_at:value.published_at as string|null,own:value.own,
     author:{member_id:author.member_id as string|null,handle:author.handle as string|null,display_name:author.display_name,avatar_url:isFanAvatar(author.avatar_url)?author.avatar_url:null},signals,
     images:[...value.images] as number[],video,likes_count:value.likes_count,comments_count:value.comments_count,liked:value.liked,moderation:assessment};

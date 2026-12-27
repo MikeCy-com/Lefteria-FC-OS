@@ -1,19 +1,20 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
+  import {createStoryHref} from '../fan-stories.ts';
   import type {FanSocialPost} from '../fan-social.ts';
   import MobileIcon from './MobileIcon.svelte';
   let {controller}:{controller:MobileAuthController}=$props();
   const mine='/app?tab=home&channel=community&view=mine';
   const labels={published:'Δημοσιευμένη',draft:'Πρόχειρο',pending:'Σε έλεγχο',checking:'Σε έλεγχο',rejected:'Για διόρθωση'};
-  const tabs=[['all','Όλα'],['video','Βίντεο'],['photo','Φωτογραφίες'],['published','Δημοσιευμένα'],['draft','Πρόχειρα'],['review','Σε έλεγχο']] as const;
+  const tabs=[['all','Όλα'],['stories','Ιστορίες'],['video','Βίντεο'],['photo','Φωτογραφίες'],['published','Δημοσιευμένα'],['draft','Πρόχειρα'],['review','Σε έλεγχο']] as const;
   type Tab=typeof tabs[number][0];
   let tab=$state<Tab>('all'),limit=$state(9);
   let items=$state<FanSocialPost[]>([]),next=$state<number|null>(null);
   let loading=$state(true),failed=$state(false),loadingMore=$state(false);
   let request:AbortController|undefined;
-  const filtered=$derived(items.filter(item=>tab==='all'||(tab==='video'?!!item.video:tab==='photo'?item.images.length>0:
-    tab==='review'?item.state==='checking'||item.state==='pending'||item.state==='rejected':item.state===tab)));
+  const filtered=$derived(items.filter(item=>tab==='all'||(tab==='stories'?item.is_story:tab==='video'?!!item.video:tab==='photo'?item.images.length>0:
+    tab==='review'?item.state==='checking'||item.state==='pending'||item.state==='rejected':item.state===tab&&!(tab==='published'&&item.is_story&&!item.story_active))));
   function clear(){
     request?.abort();
     items=[];next=null;limit=9;loadingMore=false;
@@ -69,6 +70,7 @@
 </script>
 <section aria-label="Πρόσφατες στιγμές" aria-busy={loading}>
   <header><a href={mine}>Οι στιγμές μου <MobileIcon name="arrow" size={18}/></a>
+    <a class="create" href={createStoryHref}><MobileIcon name="clock" size={18}/>Ιστορία</a>
     <a class="create" href={mine+'&write=1'}><MobileIcon name="plus" size={18}/>Νέα στιγμή</a>
   </header>
   {#if loading}<p role="status">Φόρτωση στιγμών…</p>
@@ -81,11 +83,12 @@
     <div class="tiles">
       {#each filtered.slice(0,limit) as item (item.id+':'+item.revision)}
         {@const draft=item.state==='draft'||item.state==='rejected'}
-        <a href={mine+'&post='+item.id+(draft?'&write=1':'')} aria-label={labels[item.state]+' · '+(item.body||new Date(item.created_at).toLocaleDateString('el-CY'))}>
+        <a href={mine+'&post='+item.id+(draft?'&write=1':'')} aria-label={(item.is_story?'Ιστορία · '+(item.state==='published'&&!item.story_active?'Ιδιωτικό αρχείο':labels[item.state]):labels[item.state])+' · '+(item.body||new Date(item.created_at).toLocaleDateString('el-CY'))}>
           <div class="art" use:thumbnail={item}><span>{item.body||'Προβολή'}</span></div>
           <b><MobileIcon name={item.video?'film':item.images.length?'grid':'messages'} size={16}/>
             {#if item.images.length>1}{item.images.length}{/if}</b>
-          <small>{#if item.state==='published'&&item.audience!=='private'}♡ {item.likes_count} · {item.comments_count} σχόλια
+          <small>{#if item.is_story}Ιστορία · {item.state==='published'?(item.story_active?'Ενεργή':'Αρχείο'):labels[item.state]}
+            {:else if item.state==='published'&&item.audience!=='private'}♡ {item.likes_count} · {item.comments_count} σχόλια
             {:else if item.state==='published'}Μόνο εγώ
             {:else}{labels[item.state]}{draft?' ↗':''}{/if}
           </small>
@@ -122,4 +125,5 @@
   span{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:30px 6px 32px;overflow-wrap:anywhere;font:600 16px/1.1 var(--lf-heading)}
   p{color:var(--lf-muted)}
   @media(min-width:850px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+  header{flex-wrap:wrap}
 </style>
