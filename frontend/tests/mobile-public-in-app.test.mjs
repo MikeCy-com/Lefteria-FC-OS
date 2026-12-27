@@ -123,6 +123,14 @@ test('public match routes preserve the fixture ID and render a focused branded m
     assert.doesNotMatch(html,/tab=(?:team|standings)/);
    }
   }
+  for (const status of ['Scheduled','Postponed','Cancelled','Live','Half Time','Completed','Other']){
+    for (const away_score of [1,-1,null,'?']){
+      const selectedMatch={...fixture,status,away_score};
+      const html=render(MobilePublicContent,{props:{tab:'matches',guest:true,view:{...view,matchSelector:'match-2026',selectedMatch}}}).body;
+      assert.equal(html.includes('2 – 1'),away_score===1 && ['Live','Half Time','Completed'].includes(status));
+      assert.doesNotMatch(html,/2 – (?:-1|\?)/);
+    }
+  }
   assert.equal(detail.includes('public-match-link'),false);
   const member=render(MobilePublicContent,{props:{tab:'matches',memberMatch:true,view:{...view,
     matchSelector:'verified-match-2026',selectedMatch:{...fixture,organization_id:'lefteria_fc_academy'}}}}).body;

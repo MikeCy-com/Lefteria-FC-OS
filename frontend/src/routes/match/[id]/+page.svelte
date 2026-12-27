@@ -97,6 +97,12 @@
           {fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
         </a>
       </section>
+    {:else if matchSlug}
+      <!-- The two-parameter entry also works for signed-in calendar members.
+           Guest and Fan views derive Academy scope from the verified lookup. -->
+      <a class="match-app-link" href={publicAppHref('matches',{match:matchSlug})} data-testid="public-match-app-entry">
+        Άνοιγμα αγώνα στην εφαρμογή <PublicIcon name="arrow" size={18}/>
+      </a>
     {/if}
     <MatchHistory {fixture} fixtures={data.site?.fixtures ?? []} />
     {#if back}
@@ -113,7 +119,8 @@
   .match-scoreboard > header {align-items:center;flex-flow:row wrap;padding:14px clamp(14px,3vw,28px)}
   .match-status {color:var(--lf-color-text);border:1px solid var(--lf-color-border);border-radius:var(--club-button-radius);padding:4px 8px;font-size:.85rem}
   .match-status.match-live {color:var(--lf-color-accent);border-color:var(--lf-color-accent)}
-  .match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .match-app-link {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-block-start:12px;color:var(--lf-color-link);font-weight:700}
+  .match-app-link:focus-visible,.match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .competition {display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;font:700 17px/1.2 var(--club-display)}
   .competition :global(svg) {flex:none}
   .match-detail .match-teams {

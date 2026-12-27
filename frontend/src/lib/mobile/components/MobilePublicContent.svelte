@@ -10,7 +10,9 @@
   import {fixtureSegment} from '../../public/public-urls';
   import { potmMonthLabel } from '../../public/potm';
   import { safeContactEmail } from '../../public/contact-email';
-  import { CLUB_TIME_ZONE } from '../../public/fixture-clock';
+  import { CLUB_TIME_ZONE, followSnapshot, kickoffInstant, scheduledPhase } from '../../public/fixture-clock';
+  import { displayedFinalScore } from '../../public/home-match-showcase';
+  import { refreshFootball } from '../../public/refresh-football';
   import MobileIcon from './MobileIcon.svelte';
   import PublicImage from '../../public/PublicImage.svelte';
   import PublicContactForm from '../../public/PublicContactForm.svelte';
@@ -33,6 +35,23 @@
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
   const showingMatch=$derived(view.kind==='football'&&view.matchSelector!==undefined || matchId!==null);
   const matchSection=$derived(selectedMatch?.status==='Completed'?'matches':'fixtures');
+  const kickoffs=$derived(new Map(view.kind==='football'?view.kickoffs?.map(row=>[row.id,row.kickoff_at]):[]));
+  const snapshot=$derived(view.kind==='football'?view.snapshot??null:null);
+  let clockValue=$state<number|null>(null);
+  $effect(()=>followSnapshot(snapshot,value=>clockValue=value));
+  const now=$derived(snapshot===null?null:clockValue??snapshot);
+  const kickoff=(row:PublicFixture)=>kickoffs.get(row.id)??null;
+  function localTime(row:PublicFixture){
+    const instant=kickoffInstant({...row,kickoff_at:kickoff(row)});
+    return instant===null?row.match_time:clock.format(instant);
+  }
+  const invite=$derived(selectedMatch && (selectedMatch.status!=='Scheduled' ||
+    scheduledPhase({...selectedMatch,kickoff_at:kickoff(selectedMatch)},now)==='upcoming'));
+  $effect(()=>{
+    // Never refresh a signed-in ballot or prediction form underneath its user.
+    if(view.kind==='football' && (tab==='fixtures'||tab==='matches') &&
+       !memberMatch && (guest||!showingMatch))return refreshFootball();
+  });
   function matchHref(row:PublicFixture){
     const match=fixtureSegment(row);
     if(!match)return null;
@@ -87,12 +106,13 @@
   {/each}
 {/snippet}
 {#snippet scoreboard(match:PublicFixture)}
+  {@const score=['Completed','Live','Half Time'].includes(match.status)?displayedFinalScore(match):null}
   <span class="scoreboard">
     <span class="team-name">
       {#if match.home_team_logo}<PublicImage src={match.home_team_logo} alt="" />{/if}
       <strong>{match.home_team}</strong>
     </span>
-    <strong class="detail-score">{match.home_score!=null&&match.away_score!=null?match.home_score+' – '+match.away_score:'–'}</strong>
+    <strong class="detail-score">{score?.replace(' : ',' – ')??'–'}</strong>
     <span class="team-name">
       {#if match.away_team_logo}<PublicImage src={match.away_team_logo} alt="" />{/if}
       <strong>{match.away_team}</strong>
@@ -101,8 +121,8 @@
 {/snippet}
 {#snippet matchMeta(match:PublicFixture)}
   <div class="match-meta">
-    <span>{match.competition??'Λευτεριά FC'}</span>
-    <strong class:live={match.status==='Live'||match.status==='Half Time'}>{fixtureStatus(match)}</strong>
+    <span>{match.competition??'ΛΕΥΤΕΡΙΑ FC'}</span>
+    <strong class:live={match.status==='Live'||match.status==='Half Time'}>{fixtureStatus(match,now,kickoff(match))}</strong>
   </div>
 {/snippet}
 {#snippet matchCard(match:PublicFixture,linked:boolean)}
@@ -110,7 +130,7 @@
   <h2>{@render scoreboard(match)}</h2>
   <div class="match-info">
     <div>
-      <time datetime={match.match_date}>{greekDate(match.match_date)}{match.match_time?' · '+match.match_time:''}</time>
+      <time datetime={match.match_date}>{greekDate(match.match_date)}{localTime(match)?' · '+localTime(match):''}</time>
       {#if match.venue}<span>{match.venue}</span>{/if}
     </div>
     {#if linked}<MobileIcon name="arrow" size={19}/>{/if}
@@ -126,9 +146,22 @@
       <h1>{title}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1>
     </header>
   {/if}
+  {#if !memberMatch && !showingMatch && (tab==='matches'||tab==='fixtures') &&
+      (view.kind==='football'||(view.kind==='unavailable'&&view.organization))}
+    <nav class="football-owner" aria-label="Αγώνες ανά τμήμα">
+      <a href={publicAppHref(tab)} aria-current={!academyFootball&&!academyRetry?'true':undefined}>Πρώτη ομάδα</a>
+      <a href={publicAppHref(tab,{organization_id:'lefteria_fc_academy'})} aria-current={academyFootball||academyRetry?'true':undefined}>Ακαδημία</a>
+    </nav>
+  {/if}
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel unavailable" role="status">
       <p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {#if view.kind==='unavailable'&&view.newsReturn}
+        {@const list=view.newsReturn}
+        <a class="back" data-testid="news-return" href={newsPage(list.scope,list.page)}>
+          <MobileIcon name="back" size={18}/>{list.scope?'Νέα · '+ownerName(list.scope):'Όλα τα νέα'}{list.page>1?' · Σελίδα '+list.page:''}
+        </a>
+      {/if}
       {#if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry===null}
         <p>Μη έγκυρη επιλογή καταλόγου.</p>
       {:else if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry}
@@ -273,11 +306,12 @@
               <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time>
               {#if selectedMatch.venue}<span>Γήπεδο · {selectedMatch.venue}</span>{/if}
             </div>
-            {#if selectedMatch.match_time}<strong>Ώρα έναρξης · {selectedMatch.match_time}</strong>{/if}
+            {#if localTime(selectedMatch)}<strong>Ώρα Κύπρου · {localTime(selectedMatch)}</strong>
+            {:else if selectedMatch.status==='Scheduled'}<strong>Η ώρα θα ανακοινωθεί</strong>{/if}
           </div>
         </article>
         {@const slug=fixtureSegment(selectedMatch)}
-        {#if guest && view.matchEntry && slug}
+        {#if guest && view.matchEntry && slug && invite}
           <section class="panel match-engagement">
             <header>
               <p data-section-eyebrow>{view.matchEntry==='mvp'?'ΨΗΦΟΦΟΡΙΑ':'ΠΡΟΒΛΕΨΕΙΣ'}</p>
@@ -290,11 +324,26 @@
                 : 'Οι προβλέψεις έκλεισαν. Συνδέσου ως φίλαθλος για να δεις αν είχες δώσει σκορ.'}</p>
             <a class="action" href={guestMatchLoginHref(slug)} data-testid="guest-match-sign-in">Σύνδεση για τον αγώνα <MobileIcon name="arrow" size={18}/></a>
           </section>
-        {:else if !guest && view.memberEntry}
+        {:else if !guest && view.memberEntry && (!memberMatch || invite)}
           {@render matchActions?.(selectedMatch,view.memberEntry)}
         {/if}
       {:else}
-        <p class="empty" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>
+        <div class="empty" role="status" data-testid="public-match-unavailable">
+          <p>Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>
+          {#if view.retryMatch}
+            <div class="links">
+              {#if !memberMatch}
+                <a class="back" href={footballHref('fixtures')} data-testid="public-match-back">
+                  <MobileIcon name="back" size={18}/> Πρόγραμμα αγώνων
+                </a>
+              {/if}
+              <a class="action" data-sveltekit-reload data-testid="public-match-retry"
+                href={publicAppHref('matches',{match:view.retryMatch,...scopeParams(view.organization??null)})}>
+                <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
+              </a>
+            </div>
+          {/if}
+        </div>
       {/if}
     {:else}
       <div class="cards match-cards">
@@ -494,6 +543,10 @@
   p { line-height:1.55; white-space:pre-line; }
   a { color:inherit; text-decoration:none; }
   .in-app-public :global(svg) { flex-shrink:0; }
+  .football-owner { display:flex; flex-wrap:wrap; gap:4px; justify-self:start; }
+  .football-owner a { display:inline-flex; align-items:center; min-height:44px; padding:6px 12px; font-size:14px; font-weight:700; color:var(--lf-muted); border-radius:var(--lf-radius); }
+  .football-owner a[aria-current] { color:var(--lf-accent-bright); background:var(--lf-accent-wash); }
+  .football-owner a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .tabs { display:flex; background:var(--lf-surface); border:1px solid var(--lf-line); flex-wrap:wrap; }
   .tabs a,.links a,.action,.back,.pagination a,address a {
     display:inline-flex; align-items:center; justify-content:center; gap:8px;

@@ -3,7 +3,7 @@ import {redirect} from '@sveltejs/kit';
 import {publicAppHref,publicNewsContext} from '../../../lib/mobile/navigation';
 import {articlePublicSlug,articleSegment} from '../../../lib/public/content';
 import {loadMobilePublicContent} from '../../../lib/server/mobile-public-content';
-export async function load({url,setHeaders}:{url:URL;setHeaders:(headers:Record<string,string>)=>void}){
+export async function load({url,setHeaders,depends}:{url:URL;depends?:(key:string)=>void;setHeaders:(headers:Record<string,string>)=>void}){
  const publicView=await loadMobilePublicContent(url);
  if(publicView.kind==='article'){
   const article=articleSegment(publicView.article);
@@ -15,6 +15,8 @@ export async function load({url,setHeaders}:{url:URL;setHeaders:(headers:Record<
   }
  }
  const academyAgePathwayEnabled=ACADEMY_MOBILE_AGE_PATHWAY_ENABLED === true;
- if(academyAgePathwayEnabled)setHeaders({'Cache-Control':'private, no-store'});
+ const football=publicView.kind==='football' && (publicView.tab==='matches'||publicView.tab==='fixtures');
+ if(football)depends?.('public:football');
+ if(academyAgePathwayEnabled||football)setHeaders({'Cache-Control':'private, no-store'});
  return {publicView,academyAgePathwayEnabled};
 }

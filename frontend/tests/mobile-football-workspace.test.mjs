@@ -51,6 +51,9 @@ function install(origin) {
 
 test('public football workspace and club screens resolve only published guest destinations', async t => {
   const unexpected = [];
+  const publicReads = [];
+  const kickoff_at='2026-10-25T14:00:00Z';
+  let generated_at='2026-10-25T12:00:00Z';
   let unavailable = false;
   let sectionsUnavailable = false;
   let withdrawn = false;
@@ -58,6 +61,7 @@ test('public football workspace and club screens resolve only published guest de
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://fixture.invalid');
     const owner = url.searchParams.get('organization_id');
+    publicReads.push([url.pathname,owner]);
     if (request.method !== 'GET' || request.headers.cookie || request.headers.authorization ||
       !url.pathname.startsWith('/api/public/')) unexpected.push(url.pathname);
     const send = (payload, status = 200) => {
@@ -67,10 +71,11 @@ test('public football workspace and club screens resolve only published guest de
     if (url.pathname === '/api/public/matches/lookup') {
       if (withdrawn) return send({}, 404);
       const fixture = fixtures.find(row => row.public_slug === url.searchParams.get('selector'));
-      return fixture ? send({ fixture }) : send({}, 404);
+      return fixture ? send({ fixture, kickoff_at }) : send({}, 404);
     }
     if (url.pathname === '/api/public/site') {
-      return unavailable ? send({}, 503) : send({ organization_id: owner, club: null, fixtures, teams: [team], academy_groups: [] });
+      return unavailable ? send({}, 503) : send({ organization_id: owner, club: null, fixtures, teams: [team], academy_groups: [],
+        generated_at,time_zone:'Asia/Nicosia',fixture_clock: fixtures.map(({id})=>({id,kickoff_at})) });
     }
     if (url.pathname === '/api/public/news') {
       const items = newsOwners.map((organization_id, index) => ({
@@ -112,6 +117,65 @@ test('public football workspace and club screens resolve only published guest de
       const upcoming = await guest('fixtures');
       assert.match(upcoming.html, /Next opponent/);
       assert.doesNotMatch(upcoming.html, /Recorded opponent|Junior opponent/);
+    });
+
+    await t.test('owner switch keeps the active section and the server projects only its clock rows', async () => {
+      for (const tab of ['matches','fixtures']) {
+        for (const owner of [club,academy]) {
+          const before=publicReads.length;
+          const {html,view}=await guest(tab,'&organization_id='+owner);
+          assert.deepEqual(publicReads.slice(before),[['/api/public/site',owner]]);
+          const nav=html.match(/<nav[^>]*aria-label="Αγώνες ανά τμήμα"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+          assert.ok(nav?.includes('href="/app?tab='+tab+'"'));
+          assert.ok(nav.includes('href="/app?tab='+tab+'&amp;organization_id='+academy+'"'));
+          assert.equal(nav.match(/aria-current="true"/g)?.length,1);
+          assert.deepEqual(view.kickoffs.map(row=>row.id),fixtures.filter(row=>row.organization_id===owner).map(row=>row.id));
+        }
+      }
+    });
+
+    await t.test('scheduled placeholders, clock loss and elapsed games cannot advertise a prediction', async () => {
+      const initial=generated_at;
+      try {
+        scheduled.home_score=scheduled.away_score=0;
+        for(const [stamp,label] of [[initial,'Προσεχής αγώνας'],[kickoff_at,'Αναμένεται ενημέρωση'],[null,'Προγραμματισμένος']]){
+          generated_at=stamp;
+          const detail=await guest('matches','&match='+scheduled.public_slug);
+          const list=await guest('fixtures');
+          for(const page of [detail,list]){
+            assert.ok(page.html.includes(label));
+            assert.doesNotMatch(page.html,/0\s*–\s*0/);
+          }
+          assert.equal(detail.html.includes('guest-match-sign-in'),stamp===initial);
+          assert.equal(detail.view.memberEntry,'prediction');
+        }
+      } finally {
+        generated_at=initial;
+        scheduled.home_score=scheduled.away_score=null;
+      }
+    });
+
+    await t.test('unavailable news returns to the selected page and retry stays on the exact story',async()=>{
+      for (const all of [true,false]){
+        const query='&article=missing&organization_id='+academy+'&page=4'+(all?'&list_scope=all':'');
+        const {html,view}=await guest('news',query);
+        const back='/app?tab=news'+(all?'':'&amp;organization_id='+academy)+'&amp;page=4';
+        assert.ok(html.includes('data-testid="news-return" href="'+back+'"'));
+        assert.equal(view.retryHref,'/app?tab=news'+query);
+      }
+    });
+
+    await t.test('only a valid missing match may be retried in its original scope',async()=>{
+      const scope='&organization_id='+academy;
+      const {html}=await guest('matches','&match=removed'+scope);
+      assert.match(html,/public-match-retry/);
+      const scopedClub=await guest('matches','&match=removed&organization_id='+club);
+      assert.ok(scopedClub.html.includes('/app?tab=matches&amp;match=removed&amp;organization_id='+club+'"'));
+      assert.ok(html.includes('/app?tab=matches&amp;match=removed&amp;organization_id='+academy));
+      for(const query of ['&match=removed&match=other','&match=bad%2Fpath','&match=removed&organization_id=unknown',
+        '&match=played-fixture'+scope,'&match=removed'+scope+scope]){
+        assert.doesNotMatch((await guest('matches',query)).html,/public-match-retry|public-match-back|guest-match-sign-in/);
+      }
     });
 
     await t.test('verified first-team actions send guests to the exact match, with no private controls', async () => {
@@ -218,6 +282,8 @@ test('public football workspace and club screens resolve only published guest de
       unavailable = true;
       const retry = await guest('fixtures', scope);
       assert.equal(retry.view.kind, 'unavailable');
+      assert.match(retry.html,/Αγώνες ανά τμήμα/);
+      assert.ok(retry.html.includes('href="/app?tab=fixtures"'));
       assert.ok(retry.html.includes('/app?tab=fixtures&amp;organization_id=' + academy));
     });
     assert.deepEqual(unexpected, []);
