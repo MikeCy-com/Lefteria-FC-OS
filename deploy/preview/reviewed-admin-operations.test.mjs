@@ -138,7 +138,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,123);
+  assert.equal(reviewedHiddenAdminEntries.length,126);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -655,4 +655,19 @@ test('private Academy photo routes use exact group IDs and WebAdmin security',()
   const tampered=structuredClone(contract);
   tampered.paths[base+'/{groupId}/photo'].put.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('optional staff SMS entry and own preference routes are explicitly reviewed',async()=>{
+  for(const [method,path] of [
+    ['POST','/api/admin/auth/sms/login'],['POST','/api/admin/auth/sms/verify'],
+    ['GET','/api/admin/auth/profile/sms-2fa'],['POST','/api/admin/auth/profile/sms-2fa/request'],
+    ['POST','/api/admin/auth/profile/sms-2fa/confirm']
+  ]){
+    assert.equal(permitted(method,path),true);
+    assert.equal(permitted(method==='GET'?'POST':'GET',path),false);
+    assert.equal(permitted(method,path+'/other-account'),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/WebAdmin/WebAdminSmsEndpoints.cs');
+  assert.equal(source.match(/\.RequireAuthorization\(WebAdminServices\.Policy\)/g)?.length,3);
+  assert.equal(source.match(/\.ExcludeFromDescription\(\)/g)?.length,5);
 });

@@ -6,6 +6,8 @@
   import {appInstall,type InstallState} from '../../../../lib/mobile/app-install.ts';
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   let username=$state(''),password=$state(''),showPassword=$state(false);
+  let smsCode=$state('');
+  const signingIn=$derived($auth.status==='anonymous'||$auth.status==='sms');
   let installationHelp: { show: () => void } | undefined = $state();
   let installState=$state<InstallState>({installed:false,available:false,busy:false,ios:false,android:false});
   onMount(()=>appInstall.subscribe(state=>installState=state));
@@ -16,6 +18,11 @@
     e.preventDefault();if($auth.busy)return;
     try{await auth.login(username,password,null);}finally{password='';showPassword=false;}
   }
+  async function verifySms(e:SubmitEvent){
+    e.preventDefault();
+    if($auth.busy||!/^[0-9]{6}$/.test(smsCode))return;
+    try{await auth.verifySms(smsCode);}finally{smsCode='';}
+  }
   async function install(){
     const current=installationHelp;
     const result=await appInstall.install();
@@ -24,7 +31,7 @@
   }
 </script>
 <svelte:head><title>Lefteria POS · Ταμείο</title></svelte:head>
-<main class="terminal-shell" class:signing-in={$auth.status==='anonymous'} data-testid="pos-standalone-terminal">
+<main class="terminal-shell" class:signing-in={signingIn} data-testid="pos-standalone-terminal">
   <header class="terminal-header">
     <img src="/os/crest-192.png?v=0204ff8f" width="48" height="48" alt=""/>
     <div><p class="admin-eyebrow">LEFTERIA FC</p><h1>POS · Ταμείο</h1></div>
@@ -42,12 +49,24 @@
     </section>
   {/if}
   {/snippet}
-  {#if $auth.status!=='anonymous'}{@render installation()}{/if}
-  {#if $auth.status==='anonymous'}
+  {#if !signingIn}{@render installation()}{/if}
+  {#if signingIn}
     <section class="admin-panel terminal-login" data-testid="pos-cashier-login">
       <h2>Σύνδεση ταμία</h2>
-      <p class="admin-muted">Χρησιμοποιήστε τα στοιχεία που σας έδωσε ο διαχειριστής.</p>
       {#if $auth.error}<p role="alert" class="admin-error">{$auth.error}</p>{/if}
+      {#if $auth.status==='sms'}
+      <form onsubmit={verifySms} aria-busy={$auth.busy}>
+        <label>Εξαψήφιος κωδικός SMS
+          <input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" aria-describedby="pos-sms-help"
+            required pattern={'[0-9]{6}'} maxlength="6" bind:value={smsCode} disabled={$auth.busy}/>
+        </label>
+        <p id="pos-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</p>
+        <button type="submit" class="admin-primary" disabled={$auth.busy||!/^[0-9]{6}$/.test(smsCode)}>{$auth.busy?'Επιβεβαίωση…':'Επιβεβαίωση'}</button>
+        <button type="button" class="admin-secondary" disabled={$auth.busy}
+          onclick={()=>{smsCode='';auth.cancelSms();}}>Επιστροφή στη σύνδεση</button>
+      </form>
+      {:else}
+      <p class="admin-muted">Χρησιμοποιήστε τα στοιχεία που σας έδωσε ο διαχειριστής.</p>
       <form onsubmit={login} aria-busy={$auth.busy}>
         <label>Όνομα χρήστη <input name="username" bind:value={username} required maxlength="80" autocomplete="username" spellcheck="false" autocapitalize="none" disabled={$auth.busy}/></label>
         <div class="password">
@@ -58,6 +77,7 @@
         </div>
         <button type="submit" class="admin-primary" disabled={$auth.busy}>{$auth.busy?'Σύνδεση…':'Σύνδεση'}</button>
       </form>
+      {/if}
     </section>
     {@render installation()}
   {:else if $auth.status==='authenticated'&&$auth.session?.user.role==='cashier'&&owner}

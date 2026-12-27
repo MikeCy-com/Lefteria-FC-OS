@@ -12,7 +12,7 @@ public sealed record WebAdminLoginCommand(string? Username, string? Password,
 public sealed record WebAdminLoginResult(WebAdminSessionDto Session, string Token)
 { public override string ToString() => "Web administrator login result (token redacted)"; }
 public sealed record WebAdminCredential(Guid Id, string Username, string Name, string Role,
-    string? PasswordHash, bool IsActive, bool InvitePending, bool Otp2faEnabled)
+    string? PasswordHash, bool IsActive, bool InvitePending, bool Otp2faEnabled, bool SmsEnabled = false)
 { public override string ToString() => "Web administrator credential (redacted)"; }
 public sealed record StoredWebAdminSession(Guid Id, WebAdminCredential Account, string CredentialDigest,
     DateTimeOffset ExpiresAt, IReadOnlyList<WebAdminOrganizationDto> Organizations)
