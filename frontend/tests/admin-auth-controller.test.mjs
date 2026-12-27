@@ -207,6 +207,27 @@ test('opted-in technical staff login requires SMS before authentication and keep
   assert.equal(requests.at(-1).cache,'no-store');
 });
 
+test('SMS login offers conditional retry guidance only for temporary SMS unavailability', async () => {
+  for (const [status, code, message] of [
+    [503, 'admin_sms_unavailable', /SMS.*Αν ζητήσατε πρόσφατα κωδικό.*ένα λεπτό.*επικοινωνήστε με τον σύλλογο/],
+    [503, 'admin_auth_unavailable', /υπηρεσία διαχείρισης/],
+    [429, 'login_rate_limited', /Πολλές προσπάθειες/]
+  ]) {
+    const { controller, requests } = setup(({ path }) => path === '/api/admin/auth/login'
+      ? Response.json({ code: 'admin_sms_required' }, { status: 403 })
+      : Response.json({ code, detail: 'Private provider detail' }, { status }));
+    assert.equal(await controller.login('coach-fixture', 'fixture password', null), false);
+    const state = controller.getState();
+    assert.equal(state.status, 'anonymous');
+    assert.equal(state.session, null);
+    assert.equal(state.busy, false);
+    assert.match(state.error, message);
+    assert.doesNotMatch(state.error, /Private provider detail/);
+    assert.equal(await controller.verifySms('123456'), false);
+    assert.deepEqual(requests.map(request => request.path), ['/api/admin/auth/login', '/api/admin/auth/sms/login']);
+  }
+});
+
 test('cancelled optional SMS login cannot redeem its pending token',async()=>{
   const {controller,requests}=setup(({path})=>path==='/api/admin/auth/login'
     ?Response.json({code:'admin_sms_required'},{status:403})

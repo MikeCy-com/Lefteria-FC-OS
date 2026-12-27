@@ -13,6 +13,9 @@ export interface AdminAuthState {
 }
 
 const UNAVAILABLE = 'Η υπηρεσία διαχείρισης δεν είναι διαθέσιμη. Δοκιμάστε ξανά.';
+const SMS_UNAVAILABLE = 'Η επαλήθευση με SMS δεν είναι διαθέσιμη αυτή τη στιγμή. ' +
+  'Αν ζητήσατε πρόσφατα κωδικό, δοκιμάστε ξανά ένα λεπτό μετά το τελευταίο αίτημα. ' +
+  'Αν το πρόβλημα επιμένει, επικοινωνήστε με τον σύλλογο.';
 const EXPIRED = 'Η σύνδεσή σας έληξε. Συνδεθείτε ξανά.';
 const TWO_FACTOR = 'Ο λογαριασμός απαιτεί δεύτερο παράγοντα. Η σύνδεση 2FA δεν είναι ακόμη διαθέσιμη.';
 const mutation = { credentials: 'same-origin' as const, headers: { 'X-Lefteria-Admin': '1', 'Content-Type': 'application/json' } };
@@ -136,6 +139,7 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
       pendingSms = null;
       update({ status: 'anonymous', session: null, error:
         error instanceof AdminApiFailure && error.code === 'two_factor_unavailable' ? TWO_FACTOR :
+        error instanceof AdminApiFailure && error.status === 503 && error.code === 'admin_sms_unavailable' ? SMS_UNAVAILABLE :
         error instanceof AdminApiFailure && error.status === 401 ? 'Λάθος όνομα χρήστη ή κωδικός.' :
         error instanceof AdminApiFailure && error.status === 429 ? 'Πολλές προσπάθειες. Δοκιμάστε ξανά σε λίγο.' : UNAVAILABLE });
       return false;
