@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
   import { publicImages } from '../../../lib/public/images';
@@ -22,6 +23,14 @@
   const directory = $derived(buildAcademyTerritoryDirectory(groups));
   let season = $state(''), age = $state(''), place = $state(''), birthYear = $state('');
   const choices = $derived(groupChoices(directory));
+  const desktopFilters = new MediaQuery('(min-width:768px)', true);
+  const selectedLabels = $derived([season, age, birthYear, choices.locations.find(row => row.value === place)?.label].filter(Boolean));
+  $effect(() => {
+    if (season && !choices.seasons.includes(season)) season = '';
+    if (age && !choices.ages.includes(age)) age = '';
+    if (birthYear && !choices.birthYears.includes(birthYear)) birthYear = '';
+    if (place && !choices.locations.some(row => row.value === place)) place = '';
+  });
   const hasFilters = $derived(Boolean(search.trim() || season || age || place || birthYear));
   const territory = $derived(selectGroups(filterAcademyDirectory(directory, search), season, age, place, birthYear));
   const resultCount = $derived(territory.unassigned.length + territory.cities.reduce(
@@ -89,6 +98,13 @@
             <button type="button" aria-label="Καθαρισμός αναζήτησης" onclick={resetSearch}><Icon name="close" size={20}/></button>
           {/if}
         </div>
+        {#if choices.seasons.length || choices.ages.length || choices.birthYears.length || choices.locations.length}
+        <details class="filter-options" open={desktopFilters.current}>
+          <summary>
+            Φίλτρα τμημάτων
+            {#if selectedLabels.length}<span>{selectedLabels.join(' · ')}</span>{/if}
+            <Icon name="chevron" size={18}/>
+          </summary>
         <div class="group-filters">
           {#if choices.seasons.length}
             <label>Σεζόν
@@ -123,6 +139,8 @@
             </label>
           {/if}
         </div>
+        </details>
+        {/if}
         {#if hasFilters && resultCount}
           <button type="button" class="reset-filters" onclick={resetFilters}>Καθαρισμός φίλτρων</button>
         {/if}
@@ -234,7 +252,18 @@
   .academy-groups-hero-copy h1 span {color:var(--lf-color-accent)}
   .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
   .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
-  .group-finder {margin-top:12px}
+  .group-finder {margin-top:16px}
+  .filter-options {margin-top:8px;border-block-end:1px solid var(--lf-color-border)}
+  .filter-options summary {
+    display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;list-style:none;
+    color:var(--lf-color-text);font:700 1.125rem/1.2 var(--club-display);padding-block:8px;
+  }
+  .filter-options summary::-webkit-details-marker {display:none}
+  .filter-options summary span {color:var(--lf-color-accent);font-size:1rem;overflow-wrap:anywhere}
+  .filter-options summary :global(svg) {margin-inline-start:auto;flex:none;transform:rotate(90deg)}
+  .filter-options[open] summary :global(svg) {transform:rotate(-90deg)}
+  .filter-options summary:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:2px}
+  .filter-options[open] {padding-block-end:16px}
   .group-finder label[for="group-search"] {position:absolute;inset:0 auto 0 12px;display:grid;align-items:center;color:var(--lf-color-accent)}
   .no-groups button {display:flex;align-items:center;gap:9px;color:var(--lf-color-accent);font:700 18px var(--club-display)}
   .group-finder > div {position:relative;min-width:0}

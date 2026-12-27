@@ -36,7 +36,7 @@
     </nav>{/if}
   </header>
   {@render editorial?.()}
-  {#key data.cards}
+  {#key [data.kind, data.scope, data.when, data.eventType].join('/')}
     <CatalogFinder {data}>
       {#snippet children(cards)}
         {#each sponsorGroups(cards) as group (group.key)}

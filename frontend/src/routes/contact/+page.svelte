@@ -109,14 +109,21 @@
   }
   .contact-frame,.contact-original-layout {
     box-sizing:border-box;width:100%;margin-inline:auto;
-    max-width:min(100%,var(--lf-layout-page-max-width,1280px));
+    max-width:min(100%,var(--club-page-width));
     padding-inline:var(--club-page-padding,clamp(16px,4vw,48px));
   }
-  .contact-masthead {padding-block:clamp(16px,2vw,28px)}
-  .contact-jump {
-    display:inline-flex;align-items:center;gap:7px;min-height:46px;margin-top:8px;
-    font-weight:700;color:var(--lf-color-link);text-underline-offset:3px
+  .contact-masthead {display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:12px}
+  @media(min-width:960px) {
+    .contact-masthead {grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:32px}
+    .contact-masthead .contact-jump {grid-area:1/2}
+    .contact-masthead .contact-lead {grid-column:1/-1;margin:0}
   }
+  .contact-jump {
+    display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:12px 16px;
+    font-weight:700;color:var(--lf-color-on-accent);text-decoration:none;
+    background:var(--lf-color-accent);border-radius:var(--club-button-radius)
+  }
+  .contact-jump:hover {text-decoration:underline;text-underline-offset:4px}
   .contact-jump:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .contact-form-column {scroll-margin-top:calc(var(--public-header,64px) + 18px);min-width:0}
   .contact-masthead h1 { margin:0;text-transform:uppercase; }
@@ -140,6 +147,11 @@
   }
   .contact-info-card > .public-empty { grid-column:1 / -1; }
   .contact-icon { display:inline-flex;color:var(--lf-color-accent); }
+  .contact-info-card:focus-within {border-color:var(--lf-color-accent)}
+  .contact-info-card :is(div,p,a) {min-width:0;overflow-wrap:anywhere}
+  @media(min-width:680px) and (max-width:1023px) {
+    .contact-info-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+  }
   .contact-info-card h3 { font:800 1.15rem/1.2 var(--club-display);color:var(--lf-color-text);margin:0 0 6px; }
   .contact-info-card p { margin:0;line-height:1.55;overflow-wrap:anywhere; }
   .contact-info-card a { display:flex;align-items:center;min-height:44px;color:var(--lf-color-text);text-decoration:underline;text-underline-offset:3px; }

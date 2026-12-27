@@ -2,7 +2,7 @@
   import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionHeading from "../../lib/public/PublicSectionHeading.svelte";
   import PublicShell from '../../lib/public/PublicShell.svelte';
-  import PublicImage from '../../lib/public/PublicImage.svelte';
+  import ProductPhoto from '../../lib/public/ProductPhoto.svelte';
   import Icon from '../../lib/public/PublicIcon.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import { formatShopPrice, merchandiseFilter, ticketFilter } from '../../lib/public/shop';
@@ -194,7 +194,9 @@
                 {#each catalog.items as product (product.id)}
                   <article class="store-product" data-testid={'product-' + product.id}>
                     {#if product.image_url}
-                      <div class="store-product-image"><PublicImage src={product.image_url} alt={product.name} /></div>
+                      <div class="store-product-image">
+                        {#key product.image_url}<ProductPhoto src={product.image_url} name={product.name}/>{/key}
+                      </div>
                     {:else}
                       <div class="no-photo"><Icon name="bag" size={32}/>Χωρίς φωτογραφία</div>
                     {/if}
@@ -360,7 +362,14 @@
   .no-photo {display:grid;place-content:center;justify-items:center;gap:12px;aspect-ratio:1;color:var(--store-muted);background:linear-gradient(112deg,transparent 58%,var(--store-line) 58% 60%,transparent 60% 62%,var(--store-line) 62% 64%,transparent 64%),var(--store-ink)}
   .no-photo :global(svg) {color:var(--store-accent)}
   .store-product-image { aspect-ratio:1;overflow:hidden;background:var(--store-text); }
-  .store-product-image :global(img) { display:block;width:100%;height:100%;object-fit:contain; }
+  .store-product:focus-within,.store-product:hover {border-color:var(--store-accent)}
+  .store-product-image {flex:none;width:100%;}
+  @media(min-width:1200px) {
+    .store-masthead {grid-template-columns:minmax(0,1fr) auto;column-gap:24px;align-items:center;}
+    .store-masthead h1 {grid-column:1;}
+    .store-masthead p {grid-column:1 / -1;}
+    .store-tabs {grid-area:2/2;margin:0;}
+  }
   .store-product-copy { display:flex;flex-direction:column;flex:1;padding:clamp(14px,1.5vw,22px); }
   .store-product-copy .store-enquiry { margin-block-start:auto;border-top:1px solid var(--store-line);width:100%;justify-content:space-between; }
   .store-product-copy > :nth-last-child(2) { margin-block-end:10px; }

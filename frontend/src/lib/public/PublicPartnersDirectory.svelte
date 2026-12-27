@@ -32,7 +32,7 @@
         {/each}
       </nav>
     </div>
-    {#key data.cards}
+    {#key [data.kind, data.scope, data.when, data.eventType].join('/')}
       <CatalogFinder {data}>
         {#snippet children(cards)}
           {#if data.cards.length}

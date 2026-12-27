@@ -1,6 +1,8 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
+  import ProductPhoto from '../../public/ProductPhoto.svelte';
   import MatchCountdown from '../../public/MatchCountdown.svelte';
+  import MobileShopFinder from './MobileShopFinder.svelte';
   import MobileAcademyFinder from './MobileAcademyFinder.svelte';
   import AcademyFamilyCosts from '../../public/AcademyFamilyCosts.svelte';
   import { groupEnquiryHref } from '../../public/academy-enquiries';
@@ -445,49 +447,61 @@
     </nav>
     {#if shopScopeLabel}<p data-testid="mobile-shop-scope">Κατάλογος: {shopScopeLabel}</p>{/if}
     <p class="shop-note"><MobileIcon name="bag" size={18}/> Δημοσιευμένος κατάλογος. Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες.</p>
-    <div class="cards catalog">
-      {#if view.catalog.tab==='tickets'}
-        {#each view.catalog.tickets as ticket (ticket.id)}
-          <article class="panel catalog-item ticket">
-            <strong class="category">{ownerName(ticket.organization_id)}</strong>
-            <h2>{ticket.name}</h2>
-            {#if ticket.description}<p>{ticket.description}</p>{/if}
-            <div class="catalog-details">
-              <strong>{formatShopPrice(ticket.price)}</strong>
-              <span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span>
-            </div>
-            {#if guest || fan}
-              {@const href=shopEnquiryHref(ticket,'ticket_id',view.organization)}
-              {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το εισιτήριο ' + ticket.name}>
-                Ρώτησε για το εισιτήριο <MobileIcon name="arrow" size={17}/>
-              </a>{/if}
+    {@const catalog = view.catalog}
+    {@const shopOwnerId = view.organization}
+    {#key (shopOwnerId ?? 'all') + '/' + catalog.tab}
+      <MobileShopFinder {catalog}>
+        {#snippet children(products,tickets,selectedSize)}
+          <div class="cards catalog">
+            {#if catalog.tab==='tickets'}
+              {#each tickets as ticket (ticket.id)}
+                <article class="panel catalog-item ticket">
+                  <strong class="category">{ownerName(ticket.organization_id)}</strong>
+                  <h2>{ticket.name}</h2>
+                  {#if ticket.description}<p>{ticket.description}</p>{/if}
+                  <div class="catalog-details">
+                    <strong>{formatShopPrice(ticket.price)}</strong>
+                    <span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span>
+                  </div>
+                  {#if guest || fan}
+                    {@const href=shopEnquiryHref(ticket,'ticket_id',shopOwnerId)}
+                    {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το εισιτήριο ' + ticket.name}>
+                      Ρώτησε για το εισιτήριο <MobileIcon name="arrow" size={17}/>
+                    </a>{/if}
+                  {/if}
+                </article>
+              {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα εισιτήρια.')}{/each}
+            {:else}
+              {#each products as product (product.id)}
+                <article class="panel catalog-item">
+                  {#if product.image_url}
+                    <div class="product-image">
+                      {#key product.image_url}<ProductPhoto src={product.image_url} name={product.name}/>{/key}
+                    </div>
+                  {/if}
+                  <strong class="category">{ownerName(product.organization_id)}</strong>
+                  <h2>{product.name}</h2>
+                  {#if product.description}<p>{product.description}</p>{/if}
+                  {#if product.sizes.length}
+                    <div class="sizes">Μεγέθη {#each product.sizes as size}<span class:chosen-size={selectedSize === size}>{size}</span>{/each}</div>
+                  {/if}
+                  <div class="catalog-details">
+                    <strong>{formatShopPrice(product.price)}</strong>
+                    <span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span>
+                  </div>
+                  {#if guest || fan}
+                    {@const href=shopEnquiryHref(product,'product_id',shopOwnerId)}
+                    {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το προϊόν ' + product.name}>
+                      Ρώτησε για το προϊόν <MobileIcon name="arrow" size={17}/>
+                    </a>{/if}
+                  {/if}
+                </article>
+              {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα προϊόντα.')}{/each}
             {/if}
-          </article>
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα εισιτήρια.')}{/each}
-      {:else}
-        {#each view.catalog.products as product (product.id)}
-          <article class="panel catalog-item">
-            {#if product.image_url}<PublicImage src={product.image_url} alt={product.name}/>{/if}
-            <strong class="category">{ownerName(product.organization_id)}</strong>
-            <h2>{product.name}</h2>
-            {#if product.description}<p>{product.description}</p>{/if}
-            {#if product.sizes.length}
-              <div class="sizes">Μεγέθη {#each product.sizes as size}<span>{size}</span>{/each}</div>
-            {/if}
-            <div class="catalog-details">
-              <strong>{formatShopPrice(product.price)}</strong>
-              <span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span>
-            </div>
-            {#if guest || fan}
-              {@const href=shopEnquiryHref(product,'product_id',view.organization)}
-              {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το προϊόν ' + product.name}>
-                Ρώτησε για το προϊόν <MobileIcon name="arrow" size={17}/>
-              </a>{/if}
-            {/if}
-          </article>
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα προϊόντα.')}{/each}
-      {/if}
-    </div>
+          </div>
+        {/snippet}
+      </MobileShopFinder>
+    {/key}
   {:else if view.kind==='academy'}
     {#if view.club?.description}<p class="intro">{view.club.description}</p>{/if}
     <nav class="links" aria-label="Ακαδημία">
@@ -774,7 +788,10 @@
   .contact-enquiry :global(.contact-reference) { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-text); }
   .contact-enquiry :global(.contact-reference p) { color:var(--lf-muted); }
   .catalog-item { display:flex; flex-direction:column; }
-  .catalog-item :global(img) { aspect-ratio:4/3; object-fit:contain; background:var(--lf-bg); }
+  .catalog-item .product-image {aspect-ratio:4/3;min-width:0;min-height:0;overflow:hidden;}
+  .catalog-item .product-image :global(img) {object-fit:contain;}
+  .catalog-item .sizes .chosen-size {background:var(--lf-accent);color:var(--lf-on-accent);border-color:transparent}
+  .catalog-item:focus-within {border-color:var(--lf-accent);}
   .catalog-details,.training { padding-top:12px; border-top:1px solid var(--lf-line); }
   .catalog-details { margin-top:auto; }
   .catalog-details strong { font:800 24px/1.1 var(--lf-heading); font-variant-numeric:tabular-nums; }

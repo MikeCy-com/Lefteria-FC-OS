@@ -6,7 +6,8 @@
   --order-muted: var(--lf-color-muted, #c8c8c8);
   display: grid;
   gap: clamp(10px, 2vw, 20px);
-  width: min(100%, 1020px);
+  width: min(100%, var(--club-page-width), 72rem);
+  grid-template-columns:minmax(0,1fr);
   align-content: center;
   margin-inline: auto;
   padding: clamp(16px, 4vw, 48px) var(--club-page-padding,16px);
@@ -26,7 +27,12 @@
 .order-state a svg { flex:none; }
 .order-state-card h2 { margin: 0; font-size:clamp(22px,3.2vw,32px);line-height:1.13;text-wrap:balance;overflow-wrap:anywhere; }
 .order-state-card p { margin: 9px 0 0; max-width:52ch;line-height:1.5;color: var(--order-muted); overflow-wrap: anywhere; }
-.order-state-actions { display:grid;gap:9px; }
+.order-state-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+.order-state-actions a,.order-state-contact {min-width:0;max-width:100%;overflow-wrap:anywhere;text-wrap:balance;}
+.order-state-icon {border-radius:var(--club-card-radius);}
+@media(min-width:900px) {
+  .order-state-actions {border-inline-start:1px solid var(--order-line);padding-inline-start:16px;}
+}
 .order-state-actions a { display:inline-flex;justify-content:space-between;gap:8px;align-items:center;min-height:48px;line-height:1.25;padding:10px 14px;border:1px solid var(--order-line);border-radius:var(--lf-layout-button-radius,0);color:var(--order-text);font-weight:700;text-decoration:none; }
 .order-state-actions a:hover { border-color: var(--order-accent); }
 .order-state-actions .order-state-primary { border-color: var(--order-accent); background: var(--order-accent); color: var(--order-ink); }

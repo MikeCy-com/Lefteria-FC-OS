@@ -96,7 +96,7 @@
         <a href={catalogListHref('seasons','academy')} aria-current={data.scope === 'academy' ? 'page' : undefined}>Ακαδημία</a>
       </nav>
     {/if}
-    {#key data.cards}
+    {#key [data.kind, data.scope, data.when, data.eventType].join('/')}
       <CatalogFinder {data}>
         {#snippet reset()}
           {#if filtered}

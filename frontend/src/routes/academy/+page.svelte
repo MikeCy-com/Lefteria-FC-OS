@@ -23,7 +23,7 @@
   const academyBanner = $derived(academyImages[0] ?? null);
   // Original Academy training and stadium photographs from the club's published site.
   const referenceTrainingPhoto = publicImages.academy;
-  const referenceStadiumPhoto = 'https://images.unsplash.com/photo-1765130729366-b54d7b2c8ea2?auto=format&fit=crop&w=1800&q=85';
+  const referenceStadiumPhoto = publicImages.pitch;
   const stadiumPhoto = $derived(
     (data.site?.club?.organization_id === 'lefteria_fc_academy' && data.site.club.stadium_image_url)
       || referenceStadiumPhoto

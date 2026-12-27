@@ -273,6 +273,16 @@
   color: var(--lf-color-bg);
 }
 .public-site[data-experience="club"] .public-button:disabled { opacity: .55; cursor: not-allowed; }
+.public-site[data-experience="club"] :is(.club-home,.source-about,.academy-philosophy) :is(h2,section)[id],
+.public-site[data-experience="club"] :is(#explore,#academy-fixtures) {
+  scroll-margin-block-start:calc(var(--public-header) + 24px);
+}
+.public-site[data-experience="club"] .public-main :is(.public-empty,.catalog-empty) {
+  overflow-wrap:anywhere;line-height:1.55;text-wrap:pretty;
+}
+.public-site[data-experience="club"] .public-main :is(.public-empty,.catalog-empty) a {
+  display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px;
+}
 
 .public-site[data-experience="club"] :is(.public-page-heading, .catalog-heading):not(.academy-intro):not(.team-heading) {
   min-height: 0;

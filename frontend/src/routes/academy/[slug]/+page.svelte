@@ -29,6 +29,7 @@
     return months.get(key)?.has(fixture.match_date) ? key : '';
   }
   const canonical = $derived(publicCanonicalHref(data.canonicalPath));
+  const groupIcons = {roster:'users',training:'clock',matches:'calendar',results:'event',statistics:'target',gallery:'news'} as const;
   const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
   onMount(()=>{const redirectLegacy=()=>{const old=legacyGroupSection(window.location.hash);if(old&&old!==data.section)window.location.replace(groupPagePath(group,old));};redirectLegacy();window.addEventListener('hashchange',redirectLegacy);return()=>window.removeEventListener('hashchange',redirectLegacy);});
   const socialImage = $derived(publicSocialImage(group.banner_url));
@@ -98,7 +99,7 @@
   <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">
     {#each GROUP_PAGES as [section,label]}
       <a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>
-        {label}{#if data.groupCounts[section] != null} <span>({data.groupCounts[section]})</span>{/if}
+        <Icon name={groupIcons[section]} size={18}/>{label}{#if data.groupCounts[section] != null} <span>({data.groupCounts[section]})</span>{/if}
       </a>
     {/each}
   </nav>
@@ -182,7 +183,7 @@
   :global(.public-site[data-experience="club"]) .group-workspace-hero {
     display:grid;align-items:center;min-height:clamp(224px,22vw,320px);padding:0;
   }
-  .group-workspace-hero .group-hero-copy {width:100%;max-width:var(--lf-layout-page-max-width,1280px);min-width:0;margin-inline:auto;padding:clamp(20px,3vw,42px) var(--club-page-padding)}
+  .group-workspace-hero .group-hero-copy {width:100%;max-width:var(--club-page-width);min-width:0;margin-inline:auto;padding:clamp(20px,3vw,42px) var(--club-page-padding)}
   .group-breadcrumb {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;font-size:.85rem}
   .group-breadcrumb a {display:inline-flex;align-items:center;min-height:44px}
   .group-breadcrumb a,.group-metadata a {color:var(--lf-color-text)}
@@ -197,7 +198,7 @@
   .group-metadata a:focus-visible,.group-tabs a:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:-3px}
   .group-coaches {display:grid;gap:4px}
   .group-coaches :is(a,span) {align-content:center;min-height:28px}
-  .group-coaches a {text-underline-offset:4px}
+  .group-coaches a {display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px}
   .preserve-lines {white-space:pre-line;line-height:1.45}
   @media(max-width:650px){.group-identity{grid-template-columns:minmax(0,1fr)}}
 
@@ -207,12 +208,17 @@
   .group-tabs a[aria-current="page"] {border-color:var(--lf-color-accent);color:var(--lf-color-on-accent);background:var(--lf-color-accent)}
   .group-tabs a[aria-current="page"] span {color:inherit}
   .group-tabs a[aria-current="page"]:focus-visible {outline-color:var(--lf-color-on-accent)}
-  .group-tabs a {padding:8px 3px;overflow-wrap:anywhere;line-height:1.2}
+  .group-tabs a {padding:8px 4px;overflow-wrap:anywhere;line-height:1.2;min-width:0;font-family:var(--club-display);font-weight:700}
+  .group-tabs a :global(svg) {flex:none;margin-inline-end:4px;}
+  .group-tabs a:not([aria-current]) :global(svg) {color:var(--lf-color-accent);}
+  @media(max-width:1120px) {
+    .group-tabs a :global(svg) {display:none}
+  }
   .group-tabs a:hover:not([aria-current]) {border-color:var(--lf-color-accent)}
   .group-tabs a span {color:var(--lf-color-muted);font-size:.8em}
   @media(max-width:820px) {
     .group-tabs {grid-template-columns:repeat(3,minmax(0,1fr));padding:0 6px}
-    .group-tabs a {font-size:clamp(12px,3.55vw,15px)}
+    .group-tabs a {font-size:clamp(14px,3.85vw,16px)}
     .group-workspace-hero .group-hero-copy {padding-block:12px 20px}
     .group-breadcrumb {margin-bottom:8px}
     .group-identity {gap:12px}

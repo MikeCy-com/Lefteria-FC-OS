@@ -6,6 +6,7 @@
   import Icon from './PublicIcon.svelte';
   import type { PublicIconName } from './icon-types';
   import PublicImage from './PublicImage.svelte';
+  import AcademyCover from './AcademyCover.svelte';
   import SiteSearch from './SiteSearch.svelte';
   import { lockPageScroll } from './dialog-scroll';
   let { club, groups = [], teams = [], websiteNavigation = publicNavigation, organization = 'lefteria_fc' }: { club: PublicClub | null; groups?: PublicGroup[]; teams?: PublicTeam[]; websiteNavigation?: readonly PublicNavigationItem[]; organization?: PublicOrganization } = $props();
@@ -188,6 +189,7 @@
         </button>
         <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
           <div class="club-menu-heading section-banner" data-section={item.id}>
+            {#if item.id === 'academy' && railCategory === item.id}<AcademyCover {groups} compact/>{/if}
             <h2 class="public-menu-title"><span lang="el">ΛΕΥΤΕΡΙΑ FC</span>{item.label}</h2>
             <button type="button" class="public-icon-button" onclick={closeRail} aria-label="Κλείσιμο υπομενού"><Icon name="close" size={18} /></button>
           </div>
@@ -319,7 +321,10 @@
       var(--cover, repeating-linear-gradient(-55deg,var(--lf-color-border) 0 24px,transparent 24px 44px)) center / cover;
     border-bottom: 3px solid var(--lf-color-accent);
   }
-  .section-banner[data-section="academy"] { --cover:url('/club/academy-training.webp'); }
+  .section-banner[data-section="academy"] {
+    position:relative; isolation:isolate;
+    --cover-shade:linear-gradient(90deg,var(--lf-color-bg),transparent 125%),linear-gradient(0deg,var(--lf-color-bg),transparent);
+  }
   .section-banner[data-section="club"] { --cover:url('/club/sideline-background.webp'); }
   .section-banner button { align-self:start; background:var(--lf-color-bg); border:1px solid var(--lf-color-border); }
   .section-banner h2.public-menu-title { display:block; font-style:italic; }

@@ -46,10 +46,14 @@
   const jumpTargets = {
     news: { href: '#club-news-heading', label: 'Νέα', icon: 'news' },
     'match-center': { href: '#home-match-centre-title', label: 'Αγωνιστική δράση', icon: 'calendar' },
-    standings: { href: '#home-standings-title', label: 'Βαθμολογία', icon: 'trophy' }
+    standings: { href: '#home-standings-title', label: 'Βαθμολογία', icon: 'trophy' },
+    birthdays: { href: '#home-birthday-heading', label: 'Γενέθλια', icon: 'heart' },
+    'player-of-the-month': { href: '#home-potm-title', label: 'Παίκτης του μήνα', icon: 'star' },
+    'academy-spotlight': { href: '#home-academy-title', label: 'Ακαδημία', icon: 'academy' }
   } as const;
   const sectionLinks = $derived(homeSections.flatMap(key =>
-    key === 'news' || key === 'match-center' || key === 'standings' ? [jumpTargets[key]] : []
+    key === 'news' || key === 'match-center' || key === 'standings' || key === 'birthdays' ||
+    key === 'player-of-the-month' || (key === 'academy-spotlight' && data.available) ? [jumpTargets[key]] : []
   ));
   const centreIndex = $derived(homeSections.indexOf('match-center'));
   const standingsBesideMatches = $derived(centreIndex >= 0 && homeSections[centreIndex + 1] === 'standings');

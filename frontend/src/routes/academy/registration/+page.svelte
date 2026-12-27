@@ -441,7 +441,10 @@
           <p>{data.editorialLead ?? 'Συμπληρώστε τη φόρμα για να αιτηθείτε την εγγραφή του αθλητή στην ακαδημία.'}</p>
         </header>
         <div class="registration-progress">
-          <p id="registration-progress" data-testid="registration-progress">Βήμα {currentStep} από {steps.length}</p>
+          <p id="registration-progress" data-testid="registration-progress">
+            Βήμα {currentStep} από {steps.length}
+            <span class="step-context">{steps[currentStep - 1]?.detail}</span>
+          </p>
           <ol class="registration-steps" aria-label="Βήματα εγγραφής" data-testid="step-indicator">
             {#each steps as step,index (step.label)}
               <li aria-current={currentStep===index+1?'step':undefined} class:completed={currentStep>index+1}>
@@ -746,6 +749,9 @@
     display:flex;align-items:center;gap:12px;margin:0 0 10px;
     color:var(--public-gold);font:700 15px/1.3 var(--club-display);
   }
+  .registration-progress .step-context {color:var(--lf-color-muted);font-weight:500;min-width:0;overflow-wrap:anywhere}
+  @media(min-width:1200px) {.registration-progress .step-context {display:none}}
+  @media(max-width:1199px) {.registration-progress p {flex-wrap:wrap;gap:4px 12px}}
   .academy-registration .registration-steps {margin:0;padding:0;gap:4px}
   .academy-registration .registration-steps li {display:block;min-width:0}
   .academy-registration .registration-steps li::after {display:none}
@@ -763,7 +769,7 @@
     font-size:17px;font-variant-numeric:tabular-nums;
   }
   .registration-progress [aria-current] .registration-step {
-    background:var(--public-gold);color:var(--lf-color-bg);border-color:var(--public-gold);
+    background:var(--public-gold);color:var(--lf-color-on-accent);border-color:var(--public-gold);
   }
   .registration-progress .completed .registration-step {
     color:var(--public-gold);border-color:currentColor;cursor:pointer;

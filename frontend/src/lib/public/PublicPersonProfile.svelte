@@ -302,9 +302,9 @@
   :global(.public-site) .player-content {
     box-sizing: border-box;
     width: 100%;
-    max-width: 1120px;
+    max-width: var(--club-page-width);
     margin-inline: auto;
-    padding-inline: 16px;
+    padding-inline: var(--club-page-padding);
   }
   .person-breadcrumbs {
     display: flex;
@@ -332,7 +332,7 @@
   }
   .player-hero-inner {
     display: grid;
-    grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 280px);
+    grid-template-columns: minmax(0, min(25%,340px)) minmax(0, 1fr) minmax(0, min(26%,340px));
     align-items: center;
     gap: clamp(24px, 3vw, 42px);
     padding-block: clamp(24px, 4vw, 48px);
@@ -364,7 +364,17 @@
     padding: 0;
     overflow: visible;
   }
-  .player-nameplate { display: flex; align-items: flex-start; gap: 12px; max-width: 100%; }
+  .player-nameplate {
+    display:flex;align-items:flex-start;gap:12px;min-width:0;max-width:100%;
+    --public-title-size:clamp(2rem,3.8vw,4.5rem);
+  }
+  .player-nameplate h1 {min-width:0;overflow-wrap:anywhere}
+  .player-hero-facts dd,.person-breadcrumbs [aria-current] {overflow-wrap:anywhere}
+  .player-record .record-actions {flex-wrap:wrap}
+  .player-record .record-actions :is(a,button) {min-height:44px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+  @media(min-width:851px) and (max-width:1199px) {
+    .player-nameplate {flex-direction:column;gap:8px;--public-title-size:clamp(1.875rem,3vw,2.75rem);}
+  }
   :global(.public-site) .player-profile-hero .person-number {
     position: static;
     color: var(--public-gold);
@@ -450,6 +460,10 @@
     text-decoration: none;
   }
   .player-sections a:is(:hover,:focus-visible) {background:var(--lf-color-surface)}
+  .player-sections a[aria-current] {
+    color:var(--lf-color-accent);border-block-end-color:currentColor;
+    background:color-mix(in srgb,var(--lf-color-accent) 8%,var(--lf-color-bg));
+  }
   :global(.public-site) .player-content { padding-block: 36px 64px; }
   .player-content section[id].profile-panel {scroll-margin-block-start:calc(var(--public-header,64px) + 68px)}
   .player-content .person-facts {
@@ -504,6 +518,8 @@
   .staff-hero .person-role {display:inline-block;background:var(--lf-color-accent);color:var(--lf-color-on-accent);font-weight:700;padding:6px 12px}
   .staff-meta {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
   .staff-hero .staff-meta p {margin:0}
+  .staff-meta {overflow-wrap:anywhere}
+  .staff-hero .person-identity h1 {text-wrap:balance;}
   .staff-hero .staff-country {color:var(--lf-color-muted)}
   .staff-hero .person-portrait {width:100%;height:clamp(190px,24vw,310px);display:grid;place-items:center;overflow:hidden;padding:0}
   .staff-hero .person-portrait :global(img) {width:100%;height:100%;min-height:0;object-fit:contain}
@@ -566,7 +582,7 @@
     }
     :global(.public-site) .player-profile-hero .person-portrait { width: 100%; height: auto; aspect-ratio: 3 / 4; }
     :global(.public-site) .player-profile-hero .person-identity { align-items: start; }
-    .player-nameplate { display: grid; gap: 4px; }
+    .player-nameplate {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;--public-title-size:clamp(1.5625rem,6.7vw,2.4375rem);}
     :global(.public-site) .player-profile-hero .person-number { font-size: 1.9rem; }
     :global(.public-site) .player-profile-hero .person-identity h1 { font-size: clamp(25px,6.7vw,39px); }
     .player-hero-facts { margin-block-start: 12px; gap: 8px 12px; }
