@@ -74,6 +74,11 @@ jobs:
             web)
               docker buildx build --load --pull --target runtime \
                 --file frontend/Dockerfile --tag "$target" frontend
+              # A runtime package-manager regression must not quietly restore
+              # the unnecessary npm dependency tree. No app data or network.
+              docker run --rm --network none --read-only --cap-drop ALL \
+                --security-opt no-new-privileges --entrypoint /bin/sh "$target" -ec \
+                'node --version; test ! -e /usr/local/lib/node_modules/npm; ! command -v npm; ! command -v npx'
               ;;
             proxy|postgres)
               # Resolve the current Compose image rather than duplicate its
