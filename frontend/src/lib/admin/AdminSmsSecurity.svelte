@@ -111,7 +111,7 @@
       <form class="admin-self-form" onsubmit={confirm} aria-busy={busy}>
         <label for="own-sms-code">Εξαψήφιος κωδικός SMS</label>
         <input id="own-sms-code" type="text" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]{6}" maxlength="6" required bind:value={code} disabled={busy}/>
+          pattern={'[0-9]{6}'} maxlength="6" required bind:value={code} disabled={busy}/>
         <small class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Μετά την αλλαγή θα αποσυνδεθείτε από όλες τις συσκευές.</small>
         <button type="submit" class="admin-primary" disabled={busy||!/^[0-9]{6}$/.test(code)}>
           {busy?'Επιβεβαίωση…':'ΕΠΙΒΕΒΑΙΩΣΗ ΑΛΛΑΓΗΣ'}

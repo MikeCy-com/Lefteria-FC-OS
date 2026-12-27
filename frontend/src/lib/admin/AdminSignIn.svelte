@@ -46,7 +46,7 @@
           <p>Στείλαμε έναν κωδικό SMS στον εγκεκριμένο αριθμό του λογαριασμού σας.</p>
           <label for="admin-sms-code">Εξαψήφιος κωδικός SMS</label>
           <input id="admin-sms-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
-            required pattern="[0-9]{6}" maxlength="6" bind:value={smsCode} disabled={busy}
+            required pattern={'[0-9]{6}'} maxlength="6" bind:value={smsCode} disabled={busy}
             aria-describedby="admin-sms-help" data-testid="admin-sms-code" />
           <small id="admin-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</small>
           <button type="submit" class="admin-primary" disabled={busy || !/^[0-9]{6}$/.test(smsCode)}>

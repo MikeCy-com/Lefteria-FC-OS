@@ -76,6 +76,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Enabled web-admin runtime health requires separate locked role and current granted operations", EnabledAdminReadinessAsync),
         ("Web-admin opaque secure cookie and digest-backed 24-hour/30/60/90-day sessions", CookieAndLifetimesAsync),
         ("Web-admin exact credentials, uniform failures and unavailable two-factor fail closed", CredentialFailuresAsync),
+        ("Technical staff SMS opt-in defaults off and requires real session-bound verification", OptionalSmsSecondFactorAsync),
         ("Web-admin mutation origins, JSON types, methods and bounded streamed bodies", RequestBoundaryAsync),
         ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
