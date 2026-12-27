@@ -1,3 +1,4 @@
+import { publicationChanged } from '../public/publication-updates';
 import { writable } from 'svelte/store';
 import { createApiClient } from '../api/client.ts';
 import type { components } from '../api/schema';
@@ -286,6 +287,7 @@ export function createClubEditorController(options: {
       if (result.response.status === 404) { update({ error: 'Το προφίλ δεν υπάρχει πλέον. Οι αλλαγές σας δεν αποθηκεύτηκαν.' }); return false; }
       if (!result.response.ok) throw new Error('Save unavailable.');
       const profile = readProfile(result.data, organization);
+      publicationChanged();
       update({ profile, draft: draftFrom(profile), editing: false, dirty: false, conflict: false, success: 'Οι αλλαγές αποθηκεύτηκαν.' }); return true;
     } catch { if (current === revision) update({ error: 'Η αποθήκευση δεν επιβεβαιώθηκε. Οι αλλαγές σας παραμένουν στη φόρμα.' }); return false; }
     finally { if (current === revision) update({ saving: false }); }

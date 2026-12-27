@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {followPublications} from '../public/publication-updates';
   import NativeLayoutHandles from './NativeLayoutHandles.svelte';
   import { paintRouteSnapshot, readRouteSnapshot, type RouteSnapshot } from './website-route-snapshot';
   import WebsitePageBlocks from '../public/WebsitePageBlocks.svelte';
@@ -93,8 +94,10 @@
     window.addEventListener('pageshow',resume);
     window.addEventListener('offline',hide);
     window.addEventListener('online',resume);
+    const stopUpdates=followPublications(read);
     read();
     return ()=>{
+      stopUpdates();
       stopped=true;
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',hide);

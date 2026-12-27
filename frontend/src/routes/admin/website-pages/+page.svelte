@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {publicationChanged} from '../../../lib/public/publication-updates';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { getContext, tick, onDestroy } from 'svelte';
@@ -784,7 +785,7 @@
       const page=await mutate('/api/admin/website/pages/'+encodeURIComponent(slug)+
         '/publication?organization_id='+organization,
         {expected_version:selected.version,publish},'POST');
-      accept(page);notice=publish?'Η σελίδα δημοσιεύτηκε.':'Η δημόσια σελίδα αποσύρθηκε.';
+      accept(page);publicationChanged();notice=publish?'Η σελίδα δημοσιεύτηκε.':'Η δημόσια σελίδα αποσύρθηκε.';
     } catch(e){problem=e instanceof Error?e.message:'Η δημοσίευση απέτυχε.';}
     finally{saving=false;}
   }

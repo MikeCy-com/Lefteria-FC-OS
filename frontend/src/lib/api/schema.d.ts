@@ -1106,6 +1106,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/football/first-team-profiles/{teamId}/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadFirstTeamDescriptionPublication"];
+        put: operations["DecideFirstTeamDescriptionPublication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/football/groups": {
         parameters: {
             query?: never;
@@ -6291,6 +6307,29 @@ export interface components {
          * @description One raw MP4, WebM or QuickTime source, at most 50 MiB; quarantined until isolated decoding succeeds.
          */
         FanVideoUploadBody: Blob;
+        FirstTeamDescriptionDecision: {
+            /** Format: int64 */
+            expected_approval: null | number | string;
+            /** Format: int64 */
+            expected_revision: null | number | string;
+            public_name: null | string;
+            public_slug: null | string;
+            publish: null | boolean;
+        };
+        FirstTeamDescriptionState: {
+            /** Format: int64 */
+            approval_revision: number | string;
+            approved: boolean;
+            mapped: boolean;
+            organization_id: string;
+            /** Format: int64 */
+            profile_revision: number | string;
+            public_description: null | string;
+            public_name: null | string;
+            public_slug: null | string;
+            team_id: string;
+            visible: boolean;
+        };
         FirstTeamTrialAdminError: {
             code: string;
         };
@@ -12257,6 +12296,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReadFirstTeamDescriptionPublication: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstTeamDescriptionState"];
+                };
+            };
+        };
+    };
+    DecideFirstTeamDescriptionPublication: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstTeamDescriptionDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstTeamDescriptionState"];
+                };
             };
         };
     };

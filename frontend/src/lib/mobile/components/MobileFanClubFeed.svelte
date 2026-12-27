@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {readingInterrupted,watchActiveView} from '../../active-view';
   import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { greekDate } from '../../public/content.ts';
@@ -122,10 +123,24 @@
     if(pending&&pendingKey===selectedKey)return;
     void loadFeed();
   }
-  async function loadFeed(anchor:ReturnAnchor|null=null) {
+  // Keep the first visible card in place when new releases precede it.
+  // Never scroll a reader away from the top or jump to a withdrawn card.
+  function visibleCard(){
+    if(!feedViewport || selectedKey)return null;
+    const host=scrollHost(feedViewport);
+    if(host.scrollTop<1)return null;
+    const top=hostTop(host);
+    const card=Array.from(feedViewport.querySelectorAll<HTMLElement>('[data-publication-key]')).find(el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.bottom>top && rect.top<top+host.clientHeight;
+    });
+    if(!card)return null;
+    return {host,card,offset:card.getBoundingClientRect().top-top};
+  }
+  async function loadFeed(anchor:ReturnAnchor|null=null,passive?:AbortSignal) {
     pending?.abort();
     const requestedKey=selectedKey,requestedRoute=routeKey,requestedGuest=guest,requestedController=controller;
-    const isCurrent=()=>!request.signal.aborted&&pending===request&&requestedKey===selectedKey&&requestedRoute===routeKey&&requestedGuest===guest&&requestedController===controller;
+    const isCurrent=()=>!request.signal.aborted&&!passive?.aborted&&pending===request&&requestedKey===selectedKey&&requestedRoute===routeKey&&requestedGuest===guest&&requestedController===controller;
     if(isSponsorKey(requestedKey)&&(pageSuspended||document.visibilityState!=='visible'||navigator.onLine===false)){
       invalidateSponsor();
       if(navigator.onLine===false){loading=false;failed=true;}
@@ -133,11 +148,11 @@
     }
     const request = new AbortController();
     pending = request;latestRead=request;pendingKey=requestedKey;
-    loading = true;
-    failed = false;
+    if(!passive){loading = true;failed = false;}
     let restore=false;
+    const signal=passive?AbortSignal.any([passive,request.signal]):request.signal;
     try {
-      const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal:request.signal });
+      const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal });
       if (!result.ok) throw new Error('Publications unavailable');
       const data: FanPublishingFeed = await result.json();
       if (isCurrent()) {
@@ -148,7 +163,20 @@
           restore=data.partial===false&&index>=0;
           limit=restore?Math.min(items.length,Math.max(8,anchor.limit,index+1)):8;
         }
+        if(passive && (readingInterrupted()||document.hidden||pageSuspended))return;
+        const pin=passive ? visibleCard() : null;
+        if(pin){
+          const index=data.items.filter(row=>!filter||row.kind===filter)
+            .findIndex(item=>publicationKey(item)===pin.card.dataset.publicationKey);
+          if(index>=limit)limit=index+1;
+        }
+        failed=false;
         feed=data;loadedKey=requestedKey;loadedRoute=requestedRoute;
+        if(pin){
+          await tick();
+          if(isCurrent() && pin.card.isConnected && pin.host.isConnected)
+            pin.host.scrollTop+=pin.card.getBoundingClientRect().top-hostTop(pin.host)-pin.offset;
+        }
       }
     } catch {
       if (isCurrent()){failed=true;if(anchor)limit=8;}
@@ -170,6 +198,12 @@
   });
   onMount(() => {
     let active=true;
+    const stop=watchActiveView(async signal=>{
+      // The unfiltered signed-in stream contains live ballots. Leave these,
+      // media playback and navigation requests to their own lifecycle.
+      if(pending||pageSuspended||loading||(!guest&&!filter&&!selectedKey))return;
+      await loadFeed(null,signal);
+    },true);
     void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     now=Date.now();
     const timer=setInterval(()=>now=Date.now(),30000);
@@ -181,7 +215,7 @@
     window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);
     window.addEventListener('online',resumeSponsor);window.addEventListener('offline',offline);
     return () => {
-      active=false;clearInterval(timer);pending?.abort();
+      active=false;stop();clearInterval(timer);pending?.abort();
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);
       window.removeEventListener('online',resumeSponsor);window.removeEventListener('offline',offline);

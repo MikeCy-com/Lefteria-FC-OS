@@ -1,3 +1,4 @@
+import { followPublications } from './publication-updates';
 import { readingInterrupted } from '../active-view';
 
 // Register only on read-only public routes. Keep filters, focus and selected
@@ -90,6 +91,7 @@ export function watchPublicFootball(observer?: HomeObserver) {
     if (event.persisted || suspended) resume();
   }
   if (document.hidden || !navigator.onLine) suspend(false);
+  const stopUpdates=followPublications(()=>void refresh(true));
   const timer = window.setInterval(resume, 60_000);
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('pagehide', hide);
@@ -99,6 +101,7 @@ export function watchPublicFootball(observer?: HomeObserver) {
   window.addEventListener('focus', resume);
   function stop() {
     stopped = true;
+    stopUpdates();
     window.clearInterval(timer);
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('pagehide', hide);

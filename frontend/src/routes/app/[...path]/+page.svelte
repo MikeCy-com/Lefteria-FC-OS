@@ -259,7 +259,7 @@
     void read(session.signal);
     const stop=watchActiveView(async signal=>{
       if(activeTab==='home'&&!composing&&!readingInterrupted())await read(signal);
-    });
+    },true);
     return()=>{session.abort();stop();};
   });
   const mobileClubName=$derived(publicClubBrand?.name ??

@@ -1,3 +1,5 @@
+import {followPublications} from './public/publication-updates';
+
 export function readingInterrupted() {
   return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [data-pause-refresh="true"], input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus')
     || Array.from(document.querySelectorAll('video,audio')).some(media => media instanceof HTMLMediaElement && !media.paused && !media.ended);
@@ -5,7 +7,7 @@ export function readingInterrupted() {
 
 // Listen only while the owning screen is mounted. A focus/online burst
 // produces one read. A suspended request can never supply the next view.
-export function watchActiveView(read: (signal: AbortSignal) => Promise<unknown>) {
+export function watchActiveView(read: (signal: AbortSignal) => Promise<unknown>, publicUpdates=false) {
   let active: AbortController | undefined;
   let last = -Infinity;
   function cancel() {
@@ -22,6 +24,7 @@ export function watchActiveView(read: (signal: AbortSignal) => Promise<unknown>)
   }
   function visible() { if (document.hidden) cancel(); else void resume(); }
   function restored(event: PageTransitionEvent) { if (event.persisted) void resume(); }
+  const stopUpdates=publicUpdates?followPublications(()=>{last=-Infinity;void resume();}):undefined;
   const timer = window.setInterval(resume, 60_000);
   document.addEventListener('visibilitychange', visible);
   window.addEventListener('focus', resume);
@@ -31,6 +34,7 @@ export function watchActiveView(read: (signal: AbortSignal) => Promise<unknown>)
   window.addEventListener('pageshow', restored);
   return () => {
     cancel();
+    stopUpdates?.();
     window.clearInterval(timer);
     document.removeEventListener('visibilitychange', visible);
     window.removeEventListener('focus', resume);

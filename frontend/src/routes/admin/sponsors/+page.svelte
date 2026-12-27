@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {publicationChanged} from '../../../lib/public/publication-updates';
   import { page } from '$app/state';
   import { requestedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
@@ -234,6 +235,7 @@
       const row=await mutate('/publication',{kind:selected.kind,item_id:selected.item_id,
         expected_version:selected.version,publish:publishNext});
       accept(row);
+      publicationChanged();
       notice=publishNext?'Το εγκεκριμένο περιεχόμενο δημοσιεύτηκε.':
         selected.is_native?'Η νέα εγγραφή αποσύρθηκε από την ιστοσελίδα. Το ιδιωτικό πρόχειρο διατηρήθηκε.':
         'Οι αλλαγές αποσύρθηκαν. Εμφανίζονται τα αρχικά εισαγμένα στοιχεία.';

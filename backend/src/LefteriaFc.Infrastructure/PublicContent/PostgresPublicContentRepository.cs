@@ -125,8 +125,15 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases",legacy_available AS "LegacyAvailable"
             FROM public_content.published_team_routes WHERE organization_id={0}
             """, organizationId).ToDictionaryAsync(row=>row.Id,token);
+        var descriptions = organizationId == "lefteria_fc" && teamRoutes.Count > 0
+            ? await ReadApprovedDescriptionsAsync(token) : null;
         var teams = Read<PublicTeam>(PublicContentKinds.Team).Select(team =>
         {
+            // Profile text cannot grant visibility, create a team, replace its
+            // approved banner, or change the level used by match actions.
+            if (descriptions is not null && team.OrganizationId == organizationId &&
+                teamRoutes.ContainsKey(team.Id) && descriptions.TryGetValue(team.Id, out var description))
+                team = team with { Description = description };
             return teamRoutes.TryGetValue(team.Id,out var route)
                 ? team with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases,PublicLegacyIdAvailable=route.LegacyAvailable }
                 : team;
@@ -329,6 +336,31 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         public string OrganizationId { get; init; } = "";
         public string ArticleId { get; init; } = "";
         public string CanonicalSlug { get; init; } = "";
+    }
+
+    private sealed record ApprovedTeamDescription(string Id, string Description);
+
+    private async Task<Dictionary<string,string>?> ReadApprovedDescriptionsAsync(CancellationToken token)
+    {
+        // During a rolling upgrade the optional reader or its role grant can
+        // still be absent. Keep the existing public import in that case.
+        var transaction = database.Database.CurrentTransaction!;
+        const string point = "approved_team_descriptions";
+        await transaction.CreateSavepointAsync(point, token);
+        try
+        {
+            var rows = await database.Database.SqlQueryRaw<ApprovedTeamDescription>("""
+                SELECT team_id AS "Id",description AS "Description" FROM club.read_public_first_team_descriptions()
+                """).ToDictionaryAsync(row=>row.Id,row=>row.Description,StringComparer.Ordinal,token);
+            await transaction.ReleaseSavepointAsync(point, token);
+            return rows;
+        }
+        catch (PostgresException ex) when (ex.SqlState is "42883" or "42501" or "3F000")
+        {
+            await transaction.RollbackToSavepointAsync(point, token);
+            await transaction.ReleaseSavepointAsync(point, token);
+            return null;
+        }
     }
 
     private sealed class TeamRoute

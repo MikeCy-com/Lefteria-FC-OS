@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {publicationChanged} from '../public/publication-updates';
   import PublishedMediaBrowser from './PublishedMediaBrowser.svelte';
 
   type Group={id:string;name:string;kind:'team'|'academy_group';active_players:number};
@@ -136,7 +137,10 @@
       const raw:unknown=await response.json();
       if(!valid(raw,id)||raw.revision!==revision+1)
         throw Error('Μη επαληθευμένη ενημέρωση τμήματος.');
-      record=raw;populate(raw);saved='Οι πληροφορίες του τμήματος αποθηκεύτηκαν.';
+      record=raw;populate(raw);
+      if(raw.is_public)publicationChanged();
+      saved=raw.is_public?'Τα δημόσια στοιχεία του τμήματος ενημερώθηκαν για την ιστοσελίδα και την εφαρμογή.':
+        'Οι πληροφορίες αποθηκεύτηκαν. Το τμήμα παραμένει εκτός του δημόσιου καταλόγου.';
     }catch(e){
       if(id===selected&&actor===actorId)
         error=e instanceof Error?e.message:'Σφάλμα αποθήκευσης.';
@@ -165,7 +169,8 @@
       if(!valid(raw,id)||raw.revision!==revision+1||raw.is_public!==next)
         throw Error('Μη επαληθευμένη αλλαγή δημοσίευσης.');
       record=raw;populate(raw);
-      saved=next?'Το τμήμα δημοσιεύτηκε στην ιστοσελίδα.':
+      publicationChanged();
+      saved=next?'Το τμήμα δημοσιεύτηκε στην ιστοσελίδα και την εφαρμογή.':
         'Το τμήμα αποσύρθηκε από τον δημόσιο κατάλογο.';
     }catch(e){
       if(id===selected&&actor===actorId)
@@ -199,8 +204,9 @@
       <label>Προπονητής (όνομα εμφάνισης)
         <input type="text" maxlength="120" bind:value={coachName} disabled={saving}/>
       </label>
-      <label>Πρόγραμμα προπονήσεων
+      <label>Δημόσιο ωράριο προπονήσεων
         <textarea rows="3" maxlength="500" bind:value={trainingSchedule} disabled={saving}/>
+        <small>Στα δημοσιευμένα τμήματα το ωράριο εμφανίζεται στην ιστοσελίδα και στην εφαρμογή. Για μεμονωμένες αλλαγές και ακυρώσεις χρησιμοποίησε το ημερολόγιο του τμήματος.</small>
       </label>
       <label>Περιγραφή
         <textarea rows="4" maxlength="2000" bind:value={description} disabled={saving}/>

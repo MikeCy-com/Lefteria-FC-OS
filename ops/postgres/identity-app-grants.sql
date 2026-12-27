@@ -181,6 +181,28 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON identity.otp_challenges TO :"app_role";
 GRANT SELECT, INSERT ON identity.auth_rate_buckets TO :"app_role";
 GRANT UPDATE (tokens, updated_at) ON identity.auth_rate_buckets TO :"app_role";
 GRANT INSERT ON audit.security_events TO :"app_role";
+-- Only active, individually approved First Team descriptions are readable.
+REVOKE ALL ON TABLE club.team_description_approvals,club.first_team_profiles FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)
+  FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.read_public_first_team_descriptions() FROM PUBLIC, :"app_role";
+DO $description_reader_guard$
+DECLARE runtime_role text:=current_setting('lefteria.runtime_role');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid='club.read_public_first_team_descriptions()'::regprocedure
+      AND prosecdef AND provolatile='s' AND proretset AND prorettype='record'::regtype
+      AND proargnames=ARRAY['team_id','description']::text[]
+      AND EXISTS (SELECT 1 FROM unnest(proconfig) c WHERE replace(c,' ','')='search_path=pg_catalog,pg_temp'))
+    OR EXISTS (SELECT 1 FROM pg_class WHERE oid IN ('club.team_description_approvals'::regclass,
+        'club.first_team_profiles'::regclass) AND (NOT relrowsecurity
+        OR has_any_column_privilege(runtime_role,oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(runtime_role,oid,'DELETE,TRUNCATE,TRIGGER')))
+    OR has_function_privilege(runtime_role,
+        'club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)','EXECUTE')
+  THEN RAISE EXCEPTION 'First Team public description boundary invalid'; END IF;
+END $description_reader_guard$;
+GRANT EXECUTE ON FUNCTION club.read_public_first_team_descriptions() TO :"app_role";
+
 -- Canonical Academy group directory: a manager-controlled, allowlisted
 -- public projection. This is the sole runtime path to admin group names
 -- and edited public metadata; the underlying profile table stays private.

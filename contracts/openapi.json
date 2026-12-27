@@ -5725,6 +5725,120 @@
         "format": "binary",
         "type": "string"
       },
+      "FirstTeamDescriptionDecision": {
+        "properties": {
+          "expected_approval": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "expected_revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "public_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publish": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "expected_revision",
+          "expected_approval",
+          "publish",
+          "public_slug",
+          "public_name"
+        ],
+        "type": "object"
+      },
+      "FirstTeamDescriptionState": {
+        "properties": {
+          "approval_revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "mapped": {
+            "type": "boolean"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "profile_revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "public_description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "organization_id",
+          "team_id",
+          "profile_revision",
+          "approval_revision",
+          "approved",
+          "visible",
+          "mapped",
+          "public_slug",
+          "public_name",
+          "public_description"
+        ],
+        "type": "object"
+      },
       "FirstTeamTrialAdminError": {
         "properties": {
           "code": {
@@ -21265,6 +21379,100 @@
         },
         "responses": {
           "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Football administration"
+        ]
+      }
+    },
+    "/api/admin/football/first-team-profiles/{teamId}/publication": {
+      "get": {
+        "operationId": "ReadFirstTeamDescriptionPublication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "teamId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstTeamDescriptionState"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Football administration"
+        ]
+      },
+      "put": {
+        "operationId": "DecideFirstTeamDescriptionPublication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "teamId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstTeamDescriptionDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstTeamDescriptionState"
+                }
+              }
+            },
             "description": "OK"
           }
         },
