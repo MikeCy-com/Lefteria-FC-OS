@@ -113,16 +113,16 @@ public static class AdminWebsiteMediaEndpoints
                 if (kind == OwnerKind.WebsitePage) return true;
                 if (sponsorship)
                 {
-                    await using var target = new NpgsqlCommand("""
+                    await using var sponsorshipTarget = new NpgsqlCommand("""
                         SELECT CASE WHEN EXISTS(SELECT 1 FROM public_content.sponsorship_editorial
                           WHERE organization_id=@org AND kind=@kind AND item_id=@id AND is_native)
                           THEN NOT public_content.current_sponsorship_exists(@org,@kind,@id)
                           ELSE public_content.current_sponsorship_exists(@org,@kind,@id) END
                         """,db,tx);
-                    target.Parameters.AddWithValue("org",owner);
-                    target.Parameters.AddWithValue("kind",sponsorshipKind);
-                    target.Parameters.AddWithValue("id",slug);
-                    if (await target.ExecuteScalarAsync(ct) is not true) throw MissingOwner(kind);
+                    sponsorshipTarget.Parameters.AddWithValue("org",owner);
+                    sponsorshipTarget.Parameters.AddWithValue("kind",sponsorshipKind);
+                    sponsorshipTarget.Parameters.AddWithValue("id",slug);
+                    if (await sponsorshipTarget.ExecuteScalarAsync(ct) is not true) throw MissingOwner(kind);
                     return true;
                 }
                 if (kind == OwnerKind.NewsArticle)

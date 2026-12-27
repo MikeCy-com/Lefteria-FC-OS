@@ -45,7 +45,7 @@ test('admin Svelte screen is real, scope-controlled and distinguishes draft vs a
   assert.match(page,/if\(response.status===409\)/);
   assert.match(page,/\/publication/);
   assert.match(page,/PublishedMediaBrowser/);
-  assert.doesNotMatch(page,/\{@html\}|innerHTML|localStorage|FormData/);
+  assert.doesNotMatch(page,/\{@html\}|innerHTML|localStorage/);
 });
 test('API always checks current source identity, exact admin owner and manager publication rights',()=>{
   const api=read('backend/src/LefteriaFc.Api/PublicContent/AdminSponsorshipEndpoints.cs');
@@ -128,6 +128,29 @@ test('native record creation never permits a supplied source ID or anonymous pub
   assert.match(ui,/if\(!validRow\(payload,owner\)\|\|!payload.is_native/);
   assert.match(ui,/selected.is_native\?/);
   assert.match(ui,/createOpen/);
-  assert.doesNotMatch(ui,/\{@html\}|innerHTML|localStorage|FormData/);
+  assert.doesNotMatch(ui,/\{@html\}|innerHTML|localStorage/);
   assert.doesNotThrow(()=>compile(ui,{filename:'admin/sponsors/+page.svelte',generate:'server'}));
+});
+
+test('direct sponsor and partner image selection is private, scoped and separate from approval',()=>{
+  const page=read('frontend/src/routes/admin/sponsors/+page.svelte');
+  const api=read('backend/src/LefteriaFc.Api/PublicContent/AdminWebsiteMediaEndpoints.cs');
+  const media=read('backend/src/LefteriaFc.Api/PublicContent/PublicMediaEndpoints.cs');
+  const sql=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227100000_SponsorshipMediaAccess.cs');
+  assert.match(page,/<ImageFilePicker kind=\{selected.kind==='sponsor'\?'logo':'partner'\}/);
+  assert.match(page,/data\.append\('alt',attempt\.alt\)/);
+  assert.match(page,/data\.append\('file',attempt\.file\)/);
+  assert.match(page,/'Idempotency-Key':attempt\.key/);
+  assert.match(page,/controller\.signal\.aborted\|\|!currentMediaAttempt\(attempt\)/);
+  assert.match(page,/selected\.kind===attempt\.kind/);
+  assert.match(page,/draft\.image_url=uploaded\.url/);
+  assert.match(page,/managedWebsiteMediaUrl\(value.image_url\)/);
+  assert.match(page,/Αποθηκεύστε το πρόχειρο και ζητήστε έγκριση δημοσίευσης/);
+  assert.match(api,/MapPost\("\/api\/admin\/website\/sponsorships\/\{kind\}\/\{id\}\/media", UploadSponsorship\)/);
+  assert.match(api,/media\.stage_sponsorship_asset/);
+  assert.match(api,/sponsorship \? "sponsors:write" : "news:write"/);
+  assert.match(media,/media\.read_published_sponsorship_asset/);
+  assert.match(sql,/a\.owner_kind=NEW\.kind AND a\.owner_id=NEW\.item_id/);
+  assert.match(sql,/public_content\.read_published_sponsorship\(a\.organization_id\)/);
+  assert.doesNotThrow(()=>compile(page,{filename:'admin/sponsors/+page.svelte',generate:'server'}));
 });
