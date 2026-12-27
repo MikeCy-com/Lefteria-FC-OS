@@ -1,10 +1,12 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {matchTopic,topicHref} from '../fan-social-text.ts';
   import {greekDate} from '../../public/content.ts';
   import {publicAppHref} from '../navigation.ts';
   import type {ClubHomePreview} from '../club-home.ts';
   import MobileIcon from './MobileIcon.svelte';
   let {match,member=false}:{match:NonNullable<ClubHomePreview['next']>;member?:boolean}=$props();
+  const topic=$derived(member?matchTopic(match.slug):null);
   let now=$state(0);
   const remaining=$derived(match.status==='Scheduled'&&match.kickoff&&now&&match.kickoff>now
     ?Math.ceil((match.kickoff-now)/60000):null);
@@ -33,6 +35,7 @@
     <a class="open" href={match.slug?publicAppHref('matches',{match:match.slug}):publicAppHref('fixtures')}>Όλα για τον αγώνα <MobileIcon name="arrow" size={18}/></a>
     {#if member}
       <nav aria-label="Συμμετοχή φιλάθλου">
+        {#if topic}<a href={topicHref(topic)}><MobileIcon name="messages" size={18}/>Συζήτηση αγώνα</a>{/if}
         <a href="/app?tab=predict"><MobileIcon name="target" size={18}/>Πρόβλεψη</a>
         <a href="/app?tab=potm"><MobileIcon name="star" size={18}/>Ψηφοφορία</a>
       </nav>

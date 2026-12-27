@@ -62,19 +62,21 @@ export function guestMix(input:PublicInput,session:MixSession,pinned:string[]){
 
 type SocialInput=PublicInput&{posts:FanSocialPost[];reels:FanReel[];view:FanSocialView;author?:string|null;
   official?:PublicOrganization|null;followedOfficials?:string[];advertisements?:FanAdvertisement[];organicOrder?:string[];
-  session?:MixSession;selected?:string|null;pollOwners?:string[]};
+  scopedVideos?:boolean;session?:MixSession;selected?:string|null;pollOwners?:string[]};
 
 export function rankOrganic(input:SocialInput):Organic[]{
   const {posts,view,author,official}=input;
   const creators=official?[]:posts.filter(post=>!author||view==='reposts'||post.author.member_id===author)
     .map(post=>({key:'creator:'+post.id,kind:'creator' as const,post}));
-  if((view!=='for-you'&&view!=='following')||author)return creators;
+  const topics=view==='topics'||view==='tag';
+  if((view!=='for-you'&&view!=='following'&&!topics)||author)return creators;
   const allowed=(owner:PublicOrganization)=>official?owner===official:view!=='following'||!!input.followedOfficials?.includes(owner);
   const mixed=view==='for-you'&&!official;
-  const rows:Organic[]=[...creators,...editorial(input,allowed,mixed)];
-  for(const reel of input.reels)if(allowed(reel.organization_id))rows.push({key:'reel:'+reel.id,kind:'reel',reel});
+  const rows:Organic[]=topics?[...creators]:[...creators,...editorial(input,allowed,mixed)];
+  // The scoped endpoint also includes matching followed hashtags on unfollowed official pages.
+  for(const reel of input.reels)if((input.scopedVideos&&!official)||(!topics&&allowed(reel.organization_id)))rows.push({key:'reel:'+reel.id,kind:'reel',reel});
   for(const owner of owners){
-    if(allowed(owner)&&input.pollOwners?.includes(owner))rows.push({key:'polls:'+owner,kind:'polls',owner});
+    if(!topics&&allowed(owner)&&input.pollOwners?.includes(owner))rows.push({key:'polls:'+owner,kind:'polls',owner});
   }
   const pinned=input.organicOrder?.length?input.organicOrder:input.selected?['creator:'+input.selected]:[];
   // A direct official page and Following remain independent of discovery weights.

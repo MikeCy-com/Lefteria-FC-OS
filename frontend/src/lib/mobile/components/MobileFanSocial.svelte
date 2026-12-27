@@ -1,6 +1,10 @@
 <script lang="ts">
   import '../feed-stage.css';
-  import {topicKey} from '../fan-social-text.ts';
+  import {matchTopic,topicKey} from '../fan-social-text.ts';
+  import MobileFanDay from './MobileFanDay.svelte';
+  import MobileFanTopics from './MobileFanTopics.svelte';
+  import MobileFanActivity from './MobileFanActivity.svelte';
+  import type {DayItem} from '../fan-discovery.ts';
   import MobileSocialActions from './MobileSocialActions.svelte';
   import MobileFanShareSheet from './MobileFanShareSheet.svelte';
   import MobileSocialText from './MobileSocialText.svelte';
@@ -34,15 +38,21 @@
   let {controller,params,preview=null,onNavigate}:{controller:MobileAuthController;params:Pick<URLSearchParams,'get'>;preview?:ClubHomePreview|null;onNavigate:(href:string)=>void|Promise<void>}=$props();
   const mode=$derived(params.get('shared')!==null?'for-you':params.get('view')??'for-you');
   const shared=$derived(params.get('shared'));
+  const day=$derived(mode==='day');
+  const activity=$derived(mode==='activity');
+  const activityList=$derived(activity&&params.get('post')===null);
   const view=$derived<FanSocialView>(shared!==null?'for-you':
-    mode==='mine'||mode==='following'||mode==='saved'||mode==='reposts'||mode==='mentions'||mode==='tag'?mode:'for-you');
+    mode==='mine'||mode==='following'||mode==='saved'||mode==='reposts'||mode==='mentions'||mode==='tag'||mode==='topics'?mode:'for-you');
   const topic=$derived(view==='tag'?topicKey(params.get('tag')):null);
-  const collection=$derived(view==='tag'||view==='saved'||view==='reposts'||view==='mentions'||shared!==null);
-  const collectionTitle=$derived(shared!==null?'Κοινοποιημένη ανάρτηση':view==='saved'?'Αποθηκευμένα':
+  const fixture=$derived(topic?[preview?.next,preview?.scheduled].find(row=>row?.slug&&matchTopic(row.slug)===topic):undefined);
+  const collection=$derived(day||activity||view==='topics'||view==='tag'||view==='saved'||view==='reposts'||view==='mentions'||shared!==null);
+  const collectionTitle=$derived(fixture?'Κερκίδα αγώνα':day?'24 ώρες':activity?'Δραστηριότητα':view==='topics'?'Τα θέματά μου':shared!==null?'Κοινοποιημένη ανάρτηση':view==='saved'?'Αποθηκευμένα':
     view==='mentions'?'Αναφορές σε εμένα':view==='reposts'?'Αναδημοσιεύσεις':topic?'#'+params.get('tag'):'Feed');
   const connectionMode=$derived(mode==='discover'||mode==='friends'||mode==='connections'?mode:null);
-  const author=$derived(shared===null&&(view==='for-you'||view==='reposts')&&fanSocialId(params.get('author'))?params.get('author'):null);
+  const author=$derived(!day&&!activity&&shared===null&&(view==='for-you'||view==='reposts')&&fanSocialId(params.get('author'))?params.get('author'):null);
   const official=$derived(collection||author?null:params.get('official')==='lefteria_fc_academy'?'lefteria_fc_academy':params.get('official')==='lefteria_fc'?'lefteria_fc':null);
+  const showDay=$derived(!collection&&!connectionMode&&!author&&!official&&view==='for-you'&&!params.get('post'));
+  let currentDay=$state<DayItem|null>(null),dayVersion=$state(0);
   let posts=$state<FanSocialPost[]>([]),reels=$state<FanReel[]>([]),publications=$state<FanPublication[]>([]),officials=$state<string[]>([]);
   let loading=$state(true),loadingMore=$state(false),next=$state<number|null>(null),limit=$state(8),error=$state(''),publicError=$state(''),notice=$state(''),busy=$state('');
   let composer=$state(false),editPost=$state<FanSocialPost|null>(null),comments=$state<string|null>(null),confirmDelete=$state<string|null>(null),member=$state<NetworkMember|null>(null),viewport=$state<HTMLElement>();
@@ -53,13 +63,16 @@
   let session=$state<MixSession>({seed:0,policy:null});
   const profileTabs=[['all','Όλα'],['video','Βίντεο'],['photo','Φωτογραφίες'],['text','Κείμενα']] as const;
   let mediaTab=$state<typeof profileTabs[number][0]>('all');
-  const personal=$derived(!!author||view==='mine');
+  const personal=$derived(!!author||view==='mine'||view==='saved');
   const profilePosts=$derived(!personal||mediaTab==='all'?posts:posts.filter(post=>
     mediaTab===(post.video?'video':post.images.length?'photo':'text')));
   let ballots=$state<Record<string,ClubPoll[]>>({});
-  const organic=$derived(rankOrganic({posts:profilePosts,publications,reels,preview,view:shared!==null?'saved':view,author,official,followedOfficials:officials,
-    organicOrder:order,session,selected:params.get('post'),pollOwners:Object.keys(ballots)}));
-  const cards=$derived(withPlacements(organic,{view,author,official,followedOfficials:officials,advertisements,organicOrder:order,session}));
+  const organic=$derived(rankOrganic({posts:profilePosts,publications,reels,preview,view:shared!==null||activity?'saved':view,author,official,followedOfficials:officials,
+    scopedVideos:!official,organicOrder:order,session,selected:params.get('post'),pollOwners:Object.keys(ballots)}));
+  const cards=$derived(day?[
+    ...posts.map(post=>({kind:'creator' as const,key:'creator:'+post.id,post})),
+    ...reels.map(reel=>({kind:'reel' as const,key:'reel:'+reel.id,reel}))
+  ]:withPlacements(organic,{view,author,official,followedOfficials:officials,advertisements,organicOrder:order,session}));
   const shown=$derived(cards.slice(0,limit));
   function freezeVisible(){
     if(!loading&&!personal)order=shown.filter(card=>card.kind!=='advertisement').map(card=>card.key);
@@ -90,7 +103,17 @@
     const timeout=setTimeout(()=>notice='',3600);
     return()=>clearTimeout(timeout);
   });
+  function displayDay(item:DayItem|null,post?:FanSocialPost,reel?:FanReel){
+    if(!day)return;
+    if(!item||item.id!==currentDay?.id){
+      loadVersion++;comments=null;reelComments=null;likingReel=null;confirmDelete=null;
+      sharing=null;notice='';error='';
+    }
+    currentDay=item;posts=post?[post]:[];reels=reel?[reel]:[];loading=false;
+  }
   function ownLibrary(item:FanSocialPost){
+    if(day)return item.state==='published'&&item.id===currentDay?.id&&item.revision===currentDay?.revision;
+    if(activity)return item.state==='published'&&item.id===params.get('post')&&String(item.revision)===params.get('version');
     return (view!=='saved'||!!item.signals?.saved)&&(view!=='reposts'||!!author||!!item.signals?.reposted)&&
       (view!=='tag'||item.tags.some(tag=>topicKey(tag)===topic));
   }
@@ -190,12 +213,27 @@
     ballots=data;
   }
   async function load(){
+    if(day){displayDay(null);dayVersion++;return;}
+    if(activityList)return;
     confirmDelete=null;reelComments=null;likingReel=null;
     limit=8;
     if(viewport)viewport.scrollTop=0;
     const revision=++loadVersion;loading=true;ballots={};reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
     adVersion++;adRequest?.abort();adRequest=null;adLease=null;adError='';scheduleAdDeadline();
     sharing=null;notice='';
+    if(showDay&&revision>1)dayVersion++;
+    if(activity){
+      posts=[];next=null;
+      try{
+        const id=params.get('post');
+        if(!fanSocialId(id))throw Error();
+        const post=await controller.getFanSocialPost(id);
+        if(!ownLibrary(post)||post.audience==='private')throw Error();
+        if(alive&&revision===loadVersion)posts=[post];
+      }catch{if(alive&&revision===loadVersion)error='Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη.';}
+      finally{if(alive&&revision===loadVersion)loading=false;}
+      return;
+    }
     if(shared!==null){
       posts=[];next=null;
       try{
@@ -213,7 +251,7 @@
     const result=await Promise.allSettled([
       controller.getFanSocialFeed(view,0,author,topic),
       includeOfficial?fetch('/app/fan-feed.json',{credentials:'omit',cache:'no-store',signal:abort.signal}).then(async response=>{if(!response.ok)throw Error('public');return await response.json() as FanPublishingFeed;}):Promise.resolve(null),
-      includeOfficial?controller.getFanReels():Promise.resolve(null),
+      includeOfficial||view==='tag'||view==='topics'?(official?controller.getFanReels():controller.getFanFeedVideos(view,topic)):Promise.resolve(null),
       includeOfficial&&view==='following'?controller.getFanSocialTargets('official','following'):Promise.resolve(null),
       author?controller.findFanMembers('member','',author):Promise.resolve(null)
     ]);
@@ -226,8 +264,8 @@
     if(followed.status==='fulfilled')officials=followed.value?.items.filter(row=>row.relationship==='active').map(row=>row.id)??[];
     else{officials=[];error='Οι σελίδες που ακολουθείς δεν φορτώθηκαν. Ανανέωσε τη ροή.';}
     const policy=session.policy;
-    if(!official&&((view==='following'&&!officials.length)||(view==='for-you'&&policy&&
-      owners.every(owner=>!policy.scopes[owner].club_share||!policy.scopes[owner].reels))))reelCursor=null;
+    if(!official&&view==='for-you'&&policy&&
+      owners.every(owner=>!policy.scopes[owner].club_share||!policy.scopes[owner].reels))reelCursor=null;
     if(includeOfficial)void loadBallots(revision);
     member=identity.status==='fulfilled'?identity.value?.items.find(row=>row.member_id===author)??null:null;
     if(author&&!member)error='Το προφίλ δεν είναι διαθέσιμο.';
@@ -267,7 +305,7 @@
     try{
       const [social,clips]=await Promise.allSettled([
         cursor===null?Promise.resolve(null):controller.getFanSocialFeed(view,cursor,author,topic),
-        clipsAt===null?Promise.resolve(null):controller.getFanReels(clipsAt)
+        clipsAt===null?Promise.resolve(null):official?controller.getFanReels(clipsAt):controller.getFanFeedVideos(view,topic,clipsAt)
       ]);
       if(!alive||revision!==loadVersion||originalNext!==next||originalClip!==reelCursor)return;
       retainSlide();freezeVisible();
@@ -291,7 +329,11 @@
     else notice='Μια ανάρτηση δεν είναι πλέον διαθέσιμη.';
   }
   function saved(post:FanSocialPost){
-    if(!ownLibrary(post)){posts=posts.filter(row=>row.id!==post.id);return;}
+    if(!ownLibrary(post)){
+      if((activity||day)&&posts.some(item=>item.id===post.id))unavailable(post.id);
+      else posts=posts.filter(row=>row.id!==post.id);
+      return;
+    }
     posts=posts.some(row=>row.id===post.id)?posts.map(row=>row.id===post.id?post:row):view==='mine'?[post,...posts]:posts;
   }
   async function refreshPost(id:string){
@@ -362,7 +404,9 @@
     if(viewport.scrollTop+viewport.clientHeight>=viewport.scrollHeight-Math.max(160,viewport.clientHeight*1.25))void more();
   }
   onMount(()=>{
-    alive=true;if(!connectionMode)void load();
+    alive=true;
+    if(day||activityList||connectionMode)return()=>{alive=false;loadVersion++;};
+    void load();
     let checking=false;
     const check=async()=>{
       if(document.hidden||checking||!viewport||busy||loading)return;
@@ -371,7 +415,14 @@
       const ids=composer?[]:Array.from(viewport.querySelectorAll<HTMLElement>('[data-post-id]')).filter(node=>{const box=node.getBoundingClientRect();return box.bottom>top&&box.top<bottom;}).slice(0,2).map(node=>node.dataset.postId!);
       checking=true;try{await Promise.allSettled([refreshAdvertisements(),...ids.map(refreshPost)]);}finally{checking=false;}
     };
-    const visibility=()=>{adVersion++;adRequest?.abort();adRequest=null;adLease=null;scheduleAdDeadline();if(!document.hidden){void refreshAdvertisements();void check();}};
+    const visibility=()=>{
+      adVersion++;adRequest?.abort();adRequest=null;adLease=null;scheduleAdDeadline();
+      if(activity||view==='topics'||view==='tag'){
+        if(document.hidden){
+          loadVersion++;request?.abort();posts=[];next=null;comments=null;sharing=null;confirmDelete=null;
+        }else void load();
+      }else if(!document.hidden){void refreshAdvertisements();void check();}
+    };
     document.addEventListener('visibilitychange',visibility);const timer=setInterval(check,25000);
     return()=>{alive=false;loadVersion++;request?.abort();adVersion++;adRequest?.abort();clearTimeout(adDeadlineTimer);clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
   });
@@ -382,6 +433,8 @@
     <a class:chosen={!connectionMode&&!collection&&!author&&!official&&view==='for-you'} href={href()}><MobileIcon name="home"/>Για εσένα</a><a class:chosen={!connectionMode&&view==='following'} href={href('following')}><MobileIcon name="users"/>Ακολουθείς</a>
     <a class:chosen={mode==='discover'} href={href('discover')}><MobileIcon name="search"/>Ανακάλυψε</a><a class:chosen={mode==='friends'} href={href('friends')}><MobileIcon name="messages"/>Φίλοι & μηνύματα</a>
     <a class:chosen={view==='mine'} href={href('mine')}><MobileIcon name="grid"/>Οι στιγμές μου</a><a href="/app?tab=profile"><MobileIcon name="user"/>Το προφίλ μου</a>
+    <a class:chosen={activity} href={href('activity')}><MobileIcon name="bell"/>Δραστηριότητα</a>
+    <a class:chosen={view==='topics'} href={href('topics')}><MobileIcon name="search"/>Τα θέματά μου</a>
     <a class:chosen={view==='saved'} href={href('saved')}><MobileIcon name="star"/>Αποθηκευμένα</a>
     <a class:chosen={view==='mentions'} href={href('mentions')}><MobileIcon name="messages"/>Αναφορές</a>
     <a class:chosen={view==='reposts'} href={href('reposts')}><MobileIcon name="refresh"/>Αναδημοσιεύσεις</a>
@@ -389,14 +442,48 @@
     <small class="rail-note">Η δική σου γωνιά για την ομάδα, τις στιγμές και τους ανθρώπους της.</small>
   </aside>
   <div class="community-main">
-    <header class="community-top"><div><h1>{connectionMode?'Η κοινότητά μας':author||official?title:collection?collectionTitle:'Feed'}</h1></div><div class="top-actions"><a href="/app?tab=profile" aria-label="Το προφίλ μου"><MobileIcon name="user"/></a><a href={href('discover')} aria-label="Αναζήτηση κοινότητας"><MobileIcon name="search"/></a><a href={href('friends')} aria-label="Φίλοι και μηνύματα"><MobileIcon name="messages"/></a>{#if !connectionMode}<button aria-label="Ανανέωση ροής" disabled={loading} onclick={()=>void load()}><MobileIcon name="refresh" size={18}/></button>{/if}</div></header>
-    <nav class="feed-tabs" aria-label="Ροή κοινότητας"><a aria-current={!connectionMode&&!collection&&!author&&!official&&view==='for-you'?'page':undefined} href={href()}>Για εσένα</a><a aria-current={!connectionMode&&view==='following'?'page':undefined} href={href('following')}>Ακολουθείς</a><a href={publicAppHref('team')}>Παίκτες</a><a aria-current={mode==='friends'?'page':undefined} href={href('friends')}>Φίλοι</a><a aria-current={view==='mine'?'page':undefined} href={href('mine')}>Οι στιγμές μου</a>
+    <header class="community-top">
+      <div><h1>{connectionMode?'Κοινότητα':author||official?title:collection?collectionTitle:'Feed'}</h1></div>
+      <div class="top-actions">
+        <a class="profile-shortcut" href="/app?tab=profile" aria-label="Το προφίλ μου"><MobileIcon name="user"/></a>
+        <a href={href('discover')} aria-label="Αναζήτηση κοινότητας"><MobileIcon name="search"/></a>
+        <a href={href('activity')} aria-current={activity?'page':undefined} aria-label="Δραστηριότητα"><MobileIcon name="bell"/></a>
+        <a href={href('friends')} aria-label="Φίλοι και μηνύματα"><MobileIcon name="messages"/></a>
+        {#if !connectionMode&&!activityList&&!day}<button aria-label="Ανανέωση ροής" disabled={loading||!!busy} onclick={()=>void load()}><MobileIcon name="refresh" size={18}/></button>{/if}
+      </div>
+    </header>
+    <nav class="feed-tabs" aria-label="Ροή κοινότητας"><a aria-current={!connectionMode&&!collection&&!author&&!official&&view==='for-you'?'page':undefined} href={href()}>Για εσένα</a><a aria-current={!connectionMode&&view==='following'?'page':undefined} href={href('following')}>Ακολουθείς</a>
+      <a aria-current={view==='topics'?'page':undefined} href={href('topics')}>Θέματα</a>
+      <a aria-current={activity?'page':undefined} href={href('activity')}>Δραστηριότητα</a>
+      <a href="/app?tab=profile">Προφίλ</a>
+      <a href={publicAppHref('team')}>Παίκτες</a><a aria-current={mode==='friends'?'page':undefined} href={href('friends')}>Φίλοι</a><a aria-current={view==='mine'?'page':undefined} href={href('mine')}>Οι στιγμές μου</a>
       <a aria-current={view==='saved'?'page':undefined} href={href('saved')}>Αποθηκευμένα</a>
       <a aria-current={view==='mentions'?'page':undefined} href={href('mentions')}>Αναφορές</a>
       <a aria-current={view==='reposts'?'page':undefined} href={href('reposts')}>Αναδημοσιεύσεις</a>
     </nav>
-    {#if connectionMode}<MobileFanSocialConnections {controller} mode={connectionMode==='connections'?'following':connectionMode} initialQuery={params.get('q')??''}/>
+    {#if activityList}<MobileFanActivity {controller}/>
+    {:else if connectionMode}<MobileFanSocialConnections {controller} mode={connectionMode==='connections'?'following':connectionMode} initialQuery={params.get('q')??''}/>
     {:else}
+      {#if day||showDay}
+        {#key dayVersion}
+          <MobileFanDay {controller} viewer={day} pick={day?params.get('pick'):null}
+            locked={mutedMedia||!!busy||!!likingReel} onDisplay={displayDay}/>
+        {/key}
+      {/if}
+      {#if activity}
+        <a class="activity-back" href={href('activity')}><MobileIcon name="back" size={18}/>Όλη η δραστηριότητα</a>
+      {/if}
+      {#if fixture?.slug}
+        <a class="fixture-thread" href={publicAppHref('matches',{match:fixture.slug})}>
+          <MobileIcon name="crest" size={32}/>
+          <span><strong>{fixture.home} <b>{fixture.score??'–'}</b> {fixture.away}</strong>
+            <small>{fixture.status==='Scheduled'?date(fixture.date):fixture.status==='Live'?'Ζωντανά':'Ημίχρονο'} · #{topic}</small></span>
+          <MobileIcon name="arrow" size={20}/>
+        </a>
+      {/if}
+      {#if topic||view==='topics'}
+        <MobileFanTopics {controller} {topic} onChange={()=>void load()} onCompose={()=>openComposer(null)}/>
+      {/if}
       {#if author&&member}<div class="creator-profile"><div class="creator-avatar">
         {#if authorImage}<img src={authorImage} alt=""/>{:else}{member.display_name.trim().charAt(0)}{/if}
       </div><div><h2>{member.display_name}</h2><span>@{member.handle}</span><p>{member.bio}</p></div><div class="creator-actions">{#if member.allows_follows||member.relationship!=='none'}<button disabled={!!busy} onclick={()=>void followMember()}>{member.relationship==='active'?'Ακολουθείς ✓':member.relationship==='pending'?'Ακύρωση αιτήματος':'Ακολούθησε'}</button>{/if}{#if member.can_message}<a href={'/app?tab=home&channel=members&view=thread&member='+member.member_id}>Μήνυμα</a>{/if}<a href={'/app?tab=home&channel=members&view=member&member='+member.member_id}>Σύνδεση & ορατότητα</a></div></div>{/if}
@@ -416,6 +503,7 @@
       {/if}
       {#if error||publicError||adError}<div class="feed-warning" role="status"><p>{error||publicError||adError}</p><button disabled={loading} onclick={()=>void load()}>Ανανέωση</button>{#if error}<a href="/app?tab=home&channel=members&view=settings">Το προφίλ της κοινότητας</a>{/if}</div>{/if}
       {#if notice}<div class="feed-notice" role="status">{notice}<button aria-label="Κλείσιμο ενημέρωσης" onclick={()=>notice=''}><MobileIcon name="close" size={16}/></button></div>{/if}
+      {#if !day||cards.length}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable feed supports native keyboard scrolling.) -->
       <section class="feed-viewport club-stage" bind:this={viewport} use:feedStage={true} onscroll={reveal} aria-label="Δημοσιεύσεις κοινότητας" tabindex="0">
         {#if loading&&!cards.length}<div class="feed-empty" role="status"><MobileIcon name="crest" size={36}/><p>Η κερκίδα ετοιμάζεται…</p></div>{/if}
@@ -473,7 +561,14 @@
           {:else if card.kind==='reel'}{@const reel=card.reel}
             <article data-feed-item class="feed-card official-reel" data-testid="fan-reel-preview"><header class="card-author"><a href={href()+'&official='+reel.organization_id}><span class="avatar official"><MobileIcon name="crest"/></span><span><strong>{ownerName(reel.organization_id)} ✓</strong><small>Επίσημο βίντεο · {date(reel.published_at)}</small></span></a></header>
               <div class="official-video">{#if reel.provider==='direct'}<MobileReelVideo src={reel.media_url} title={reel.title} active={!mutedMedia}/>{:else}<a href={'/app?tab=home&channel=reels&reel='+reel.id}><MobileIcon name="film" size={50}/><strong>{reel.title}</strong><span>Πάτησε για προβολή βίντεο</span></a>{/if}</div>
-              <a class="reel-caption" data-testid="fan-reel-open" href={'/app?tab=home&channel=reels&reel='+reel.id}><span><h2>{reel.title}</h2><p>{reel.caption}</p></span><MobileIcon name="arrow"/></a>
+              <div class="reel-caption">
+                <div>
+                  <h2><MobileSocialText body={reel.title}/></h2>
+                  {#if reel.caption}<p><MobileSocialText body={reel.caption}/></p>{/if}
+                </div>
+                <a class="reel-open" data-testid="fan-reel-open" aria-label={'Άνοιγμα βίντεο · '+reel.title}
+                  href={'/app?tab=home&channel=reels&reel='+reel.id}><MobileIcon name="arrow"/></a>
+              </div>
               <div class="reel-actions">
                 <button type="button" disabled={!!likingReel} class:liked={reel.liked} aria-pressed={reel.liked} aria-label={'Μου αρέσει · '+reel.likes_count} onclick={()=>void changeReel(reel.id,!reel.liked)}>
                   <strong aria-hidden="true">{reel.liked?'♥':'♡'}</strong> {reel.likes_count}
@@ -494,12 +589,14 @@
             <button type="button" onclick={()=>mediaTab='all'}>Όλες οι αναρτήσεις</button></div>
         {:else if !loading&&!cards.length&&!error&&collection}
           <div class="feed-empty"><MobileIcon name="crest" size={40}/>
-            <h2>{view==='saved'?'Δεν έχεις αποθηκεύσει αναρτήσεις.':view==='mentions'?'Δεν υπάρχουν ακόμη αναφορές.':view==='reposts'?'Δεν υπάρχουν αναδημοσιεύσεις.':'Δεν υπάρχουν διαθέσιμες αναρτήσεις.'}</h2>
-            <a href={href()}>Επιστροφή στο Feed</a>
+            <h2>{view==='topics'?'Δεν υπάρχουν νέες αναρτήσεις για τα θέματά σου.':view==='saved'?'Δεν έχεις αποθηκεύσει αναρτήσεις.':view==='mentions'?'Δεν υπάρχουν ακόμη αναφορές.':view==='reposts'?'Δεν υπάρχουν αναδημοσιεύσεις.':'Δεν υπάρχουν διαθέσιμες αναρτήσεις.'}</h2>
+            {#if view==='topics'||view==='tag'}<a href={href('discover')}>Ανακάλυψε θέματα</a>
+            {:else}<a href={href()}>Επιστροφή στο Feed</a>{/if}
           </div>
         {:else if !loading&&!cards.length&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
         {#if hasMore}<button class="load-more" disabled={loading||loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
       </section>
+      {/if}
     {/if}
   </div>
   <aside class="community-side"><div class="side-card"><span class="eyebrow">Η ΔΙΚΗ ΣΟΥ ΦΩΝΗ</span><h2>Πιο κοντά<br/>στην ομάδα.</h2><p>Μοιράσου μια στιγμή. Βρες τους φίλους σου. Ζήσε κάθε αγώνα μαζί μας.</p><a href={href('discover')}>Βρες την κοινότητα <MobileIcon name="arrow" size={18}/></a></div><nav><a href="/app?tab=predict"><MobileIcon name="target"/>Προβλέψεις αγώνων</a><a href="/app?tab=potm"><MobileIcon name="star"/>Ο παίκτης του αγώνα</a><a href="/app?tab=home&channel=reels"><MobileIcon name="film"/>Όλα τα βίντεο συλλόγου</a><a href={href('connections')}><MobileIcon name="users"/>Οι συνδέσεις μου</a><a href="/app?tab=home&channel=mine"><MobileIcon name="book"/>Ιδιωτικό αρχείο αναρτήσεων</a></nav><p>Λευτεριά FC<br/><span>Η ομάδα μας. Η ιστορία μας.</span></p></aside>
@@ -517,7 +614,7 @@
   <MobileFanShareSheet {controller} post={selected} onClose={()=>sharing=null}
     onUnavailable={()=>{notice='Η κοινοποίηση δεν είναι διαθέσιμη.';void refreshPost(selected.id);}}/>
 {/if}
-{#if composer}<MobileFanSocialComposer {controller} initial={editPost} onClose={closeComposer} onSaved={saved}/>{/if}
+{#if composer}<MobileFanSocialComposer {controller} initial={editPost} initialTopic={editPost?null:topic} onClose={closeComposer} onSaved={saved}/>{/if}
 {#if comments}
   {@const targetPost=posts.find(row=>row.id===comments)}
   <MobileFanSocialComments {controller} postId={comments} mentionsFirst={view==='mentions'&&!!myReference&&!targetPost?.signals?.mentions.some(row=>row.member_id===myReference)} onClose={()=>comments=null} onChanged={()=>comments&&void refreshPost(comments)} onUnavailable={()=>comments&&unavailable(comments)}/>{/if}
@@ -529,6 +626,16 @@
   @media(max-width:767px){.community{width:100%}.community-top{padding:4px 0 10px}.community-top h1{font-size:var(--lf-page-title)}.top-actions{gap:0}.top-actions a,.top-actions button{min-width:44px;padding:6px;border:0;background:transparent}.feed-tabs{gap:18px;margin-bottom:10px}.feed-tabs a{font-size:12px;min-height:40px}.feed-viewport{--slide-height:max(24rem,calc(100dvh - 16rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));block-size:var(--slide-height);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;gap:12px;border-radius:12px;overscroll-behavior-y:contain}.feed-card{height:var(--slide-height);scroll-snap-align:start;scroll-snap-stop:normal;border-radius:12px}.creator-card,.official-reel{display:flex;flex-direction:column}.card-author{padding:10px 12px;flex:none}.card-author strong{font-size:12px}.creator-media,.official-video{flex:1;min-height:0;height:auto}.creator-media :global(.social-media){min-height:0}.creator-caption{padding:8px 12px;flex:none;max-height:40%;overflow-y:auto}.creator-caption>p{font-size:12px;line-height:1.4}.text-moment{flex:1;min-height:0;padding:24px;overflow:auto}.text-moment>p{font-size:30px}.reel-caption{padding:12px;flex:none}.reel-caption h2{font-size:24px}.reel-caption p{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.feed-polls{scroll-snap-align:start}.feed-empty{margin-top:10px}.feed-warning{font-size:10px;padding:8px;margin-bottom:8px}.feed-warning button{min-height:32px}.mine-intro{margin-bottom:10px}.mine-intro p{font-size:10px}.creator-profile{padding:12px 0;margin-bottom:10px}.creator-profile h2{font-size:26px}}
   @media(prefers-reduced-motion:reduce){.feed-viewport{scroll-snap-type:none}}
   .community-top{padding:0;gap:8px}
+  .community-top>div:first-child{min-width:0}
+  .community-top h1{max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+  .top-actions a[aria-current]{color:var(--lf-accent)}
+  .fixture-thread{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:12px 16px;margin-bottom:8px;background:linear-gradient(112deg,var(--lf-accent-wash),transparent),var(--lf-surface);border-inline-start:3px solid var(--lf-accent);color:var(--lf-text);text-decoration:none}
+  .fixture-thread strong{font:800 21px/1.1 var(--lf-heading);overflow-wrap:anywhere}
+  .fixture-thread b,.fixture-thread :global(svg){color:var(--lf-accent)}
+  .fixture-thread small{font-size:12px;margin-top:4px;display:block;color:var(--lf-muted);overflow-wrap:anywhere}
+  .activity-back{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--lf-accent);font-size:14px;font-weight:700;text-decoration:none}
+  .feed-tabs{scrollbar-width:none;overscroll-behavior-x:contain}
+  @media(max-width:420px){.community-top .top-actions .profile-shortcut{display:none}.community-top .top-actions{gap:0}.community-top .top-actions a,.community-top .top-actions button{box-sizing:border-box;padding:4px}.community-top>div:first-child h1{font-size:21px}}
   .community-top h1{font-size:var(--lf-workspace-title);margin:0;overflow-wrap:anywhere}
   .feed-tabs{margin-bottom:8px}
   .feed-tabs a{min-height:44px}
@@ -584,6 +691,8 @@
   }
   .club-stage .feed-polls{overflow-y:auto;display:grid;align-content:safe center;background:var(--lf-surface);padding:16px}
   .official-reel{position:relative}
+  .reel-open{display:grid;place-items:center;min-height:44px;min-width:44px;color:var(--lf-accent)}
+  .reel-caption>div{min-width:0;overflow-wrap:anywhere}
   .reel-actions{display:flex;justify-content:space-evenly;flex:none;gap:8px}
   .reel-actions button{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--lf-text);background:transparent;border:0;min-width:48px;min-height:44px;font:700 14px/1 var(--lf-heading);font-variant-numeric:tabular-nums;cursor:pointer}
   .reel-actions button.liked{color:var(--lf-accent);border-color:currentColor}

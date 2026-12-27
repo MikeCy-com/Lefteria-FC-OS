@@ -10,6 +10,7 @@ public static partial class MobileIdentityEndpoints
         var group = endpoints.MapGroup("/api/mobile/fan-community/social")
             .RequireAuthorization(IdentityServices.Policy).WithTags("Fan social community");
         MapDistribution(group);
+        MapFanDiscovery(group);
         group.MapGet("/posts/{postId:guid}", (Guid postId, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
             Execute(() => SocialPosts<FanSocialPost>(db, MobilePrincipal.Read(http.User), "read", postId, ct: ct), http))
             .WithName("ReadFanSocialPost").Produces<FanSocialPost>().WithMobileErrors();

@@ -193,6 +193,8 @@
         <h3>Η δραστηριότητά μου</h3>
         {#if profile}<MobileFanMoments {controller}/>{/if}
         <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
+          <a href="/app?tab=home&channel=community&view=activity"><MobileIcon name="bell" size={18}/>Δραστηριότητα</a>
+          <a href="/app?tab=home&channel=community&view=topics"><MobileIcon name="search" size={18}/>Τα θέματά μου</a>
           <a href="/app?tab=home&channel=community&view=saved"><MobileIcon name="star" size={18}/>Αποθηκευμένα</a>
           <a href="/app?tab=home&channel=community&view=mentions"><MobileIcon name="messages" size={18}/>Αναφορές σε εμένα</a>
           <a href="/app?tab=home&channel=community&view=reposts"><MobileIcon name="refresh" size={18}/>Αναδημοσιεύσεις</a>

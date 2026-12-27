@@ -2,6 +2,8 @@
 
 ## Draft #1055
 
+See [Fan discovery, daily highlights and conversations](fan-social-discovery.md) for topic controls, the 24-hour selection, activity and the follow-up migration.
+
 This source update continues the fan Feed and profile work in #485 and #996. Existing social posts already supplied a moderated body, tags, likes and threaded comments. The post projection had an empty avatar field and sharing used a raw post URL. The new implementation uses the same content, membership, upload, network and moderation boundaries.
 
 ## Everyday use

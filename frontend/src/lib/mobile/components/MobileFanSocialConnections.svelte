@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileFanTopics from './MobileFanTopics.svelte';
   import {topicHref,topicKey} from '../fan-social-text.ts';
   import {goto} from '$app/navigation';
   import {publishedPlayerHref} from '../published-player.ts';
@@ -62,14 +63,21 @@
     try{await controller.changeFanSocialFollow(row.kind,row.id,row.relationship==='none'?'follow':'unfollow');if(alive)await load();}
     catch(cause){if(alive)error=cause instanceof Error?cause.message:'Η ακολούθηση δεν επιβεβαιώθηκε.';}finally{if(alive)busy='';}}
   onMount(()=>{
-    alive=true;void load();if(mode==='discover')void loadTopics();
-    return()=>{alive=false;revision++;topicsRequest?.abort();};
+    function refresh(){
+      if(mode!=='discover')return;
+      topicsRequest?.abort();topics=[];
+      if(!document.hidden)void loadTopics();
+    }
+    alive=true;void load();refresh();
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{alive=false;revision++;topicsRequest?.abort();document.removeEventListener('visibilitychange',refresh);};
   });
 </script>
 <section class="connections" data-testid="fan-social-connections">
   <header><span>Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</span><h2>{mode==='friends'?'Οι φίλοι σου':mode==='following'?'Ακολουθείς':'Βρες την κερκίδα σου'}</h2><p>{mode==='friends'?'Φίλοι είναι τα μέλη με τα οποία ακολουθείτε ο ένας τον άλλο.':'Επίσημες σελίδες, φίλαθλοι και δημόσια προφίλ παικτών.'}</p></header>
   {#if mode!=='friends'}<form onsubmit={event=>{event.preventDefault();void load();}}><label><MobileIcon name="search" size={18}/><input bind:value={query} maxlength="64" placeholder={mode==='discover'?'Όνομα, @μέλος ή #θέμα':'Όνομα ή όνομα χρήστη'} aria-label="Αναζήτηση κοινότητας"/></label><button disabled={loading}>Αναζήτηση</button></form>
     {#if mode==='discover'}
+      {#if !query.trim()}<MobileFanTopics {controller} discover onChange={()=>void loadTopics()}/>{/if}
       {#if !query.trim()&&topics.length}
         <section class="topics" aria-label="Δημοφιλή θέματα">
           <h3>Στην κερκίδα αυτή την εβδομάδα</h3>

@@ -1,9 +1,15 @@
+import {validRosterSlug} from '../public/public-urls.ts';
 import {fanCreatorHref,type FanMention} from './fan-social.ts';
 
 const validTag=/^[a-z0-9_α-ωάέήίόύώϊϋΐΰ]{1,64}$/u;
 export function topicKey(input:string|null){
   const key=(input??'').trim().replace(/^#/,'').normalize('NFC').toLowerCase().replaceAll('ς','σ');
   return validTag.test(key)?key:null;
+}
+// Map the canonical public URL reversibly. Never use a roster ID, a participant name or a guessed fixture.
+export function matchTopic(slug?:string){
+  if(!validRosterSlug(slug))return null;
+  return topicKey('match_'+slug.replaceAll('-','_'));
 }
 export function topicHref(tag:string){
   return '/app?'+new URLSearchParams({tab:'home',channel:'community',view:'tag',tag});

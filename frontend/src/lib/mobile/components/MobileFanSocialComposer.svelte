@@ -8,8 +8,8 @@
   import type {MobileAuthController} from '../controller.ts';
   import {fanSocialFileError,FAN_VIDEO_SECONDS,type FanAudience,type FanSocialPost} from '../fan-social.ts';
   import {startFanCapture,type FanCapture} from '../fan-media-capture.ts';
-  let {controller,initial=null,onClose,onSaved}:{controller:MobileAuthController;initial?:FanSocialPost|null;onClose:()=>void;onSaved:(post:FanSocialPost)=>void}=$props();
-  let dialog=$state<HTMLDialogElement>(),camera=$state<HTMLVideoElement>(),body=$state(untrack(()=>initial?.body??'')),audience=$state<FanAudience>(untrack(()=>initial?.audience??'private'));
+  let {controller,initial=null,initialTopic=null,onClose,onSaved}:{controller:MobileAuthController;initialTopic?:string|null;initial?:FanSocialPost|null;onClose:()=>void;onSaved:(post:FanSocialPost)=>void}=$props();
+  let dialog=$state<HTMLDialogElement>(),camera=$state<HTMLVideoElement>(),body=$state(untrack(()=>initial?.body??(initialTopic?'#'+initialTopic+' ':''))),audience=$state<FanAudience>(untrack(()=>initial?.audience??'private'));
   let post=$state<FanSocialPost|null>(untrack(()=>initial)),files=$state<File[]>([]),previews=$state<string[]>([]),busy=$state(false),step=$state(''),error=$state('');
   let capture=$state<FanCapture|null>(null),photoStream=$state<MediaStream|null>(null),openingCamera=$state(false),seconds=$state(0),microphone=$state(true),facing=$state<'user'|'environment'>('environment');
   let videoEnabled=$state<boolean|null>(null);
