@@ -131,6 +131,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("POS product image uploads remain private and preserve complete versioned catalog writes", PosProductMediaHttpAsync),
         ("Public merchandise image overrides preserve imported price, inventory and exact owner", PublicShopMediaHttpAsync),
         ("Academy group photographs remain private and follow exact location authority and revision", AcademyGroupPhotoHttpAsync),
+        ("Academy coach portraits remain private, sanitized, territory-scoped and revision-bound", AcademyCoachPrivatePhotoHttpAsync),
         ("Admin audiences derive live FC/Academy membership counts without exposing child data", AdminAudienceDirectoryAsync),
         ("Admin assistant accepts only a bounded staff vocabulary", AdminAssistantIntentAsync),
         ("Admin team/group POST creates one audited canonical group and honors current owner and role", AdminGroupCreateAsync),

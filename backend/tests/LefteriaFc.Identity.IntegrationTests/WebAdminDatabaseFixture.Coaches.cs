@@ -77,6 +77,7 @@ internal sealed partial class WebAdminDatabaseFixture
             var n=await cmd.ExecuteNonQueryAsync();
             if(n!=count)throw new InvalidOperationException("Unexpected fixture coach cleanup.");
         }
+        await Delete("DELETE FROM club.academy_staff_private_profiles WHERE staff_id=@coach",1);
         await Delete("DELETE FROM club.academy_group_coaches WHERE staff_id=@coach",1);
         // A coach linked as designated head may gain an explicit staff-group
         // row when a manager saves the otherwise unchanged group. Both
