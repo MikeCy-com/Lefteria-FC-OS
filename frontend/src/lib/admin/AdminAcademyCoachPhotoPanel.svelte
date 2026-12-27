@@ -2,9 +2,7 @@
   import {onDestroy} from 'svelte';
   import ImageFilePicker from '../ui/ImageFilePicker.svelte';
 
-  let {staffId,actorId,onExpired,onRevoked}:{
-    staffId:string;actorId:string;onExpired:()=>void;onRevoked:()=>void
-  }=$props();
+  let {staffId,actorId}:{staffId:string;actorId:string}=$props();
   const endpoint=$derived('/api/admin/football/coaches/'+encodeURIComponent(staffId)+'/photo?organization_id=lefteria_fc_academy');
   let open=$state(false),loaded=$state(false),loading=$state(false),busy=$state(false);
   let revision=$state(0),hasPhoto=$state(false),photoUrl=$state<string|null>(null);
@@ -18,7 +16,9 @@
   function accessChanged(response:Response){
     if(response.status!==401&&response.status!==403)return false;
     clearPhoto();selectedFile=null;
-    if(response.status===401)onExpired();else onRevoked();
+    problem=response.status===401
+      ?'Η σύνδεση έληξε. Συνδεθείτε ξανά.'
+      :'Η πρόσβαση σε αυτή τη φωτογραφία ή στο τμήμα δεν είναι πλέον διαθέσιμη.';
     return true;
   }
   function current(controller:AbortController,id:string,actor:string){
