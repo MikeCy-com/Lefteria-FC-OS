@@ -11622,8 +11622,8 @@ export interface operations {
     };
     UploadAdminAcademyGroupPhoto: {
         parameters: {
-            query?: {
-                organization_id?: string;
+            query: {
+                organization_id: "lefteria_fc_academy";
             };
             header?: never;
             path: {
@@ -11644,8 +11644,8 @@ export interface operations {
     };
     ReadAdminAcademyGroupPhoto: {
         parameters: {
-            query?: {
-                organization_id?: string;
+            query: {
+                organization_id: "lefteria_fc_academy";
             };
             header?: never;
             path: {
@@ -11666,8 +11666,8 @@ export interface operations {
     };
     SaveAdminAcademyGroupPhoto: {
         parameters: {
-            query?: {
-                organization_id?: string;
+            query: {
+                organization_id: "lefteria_fc_academy";
             };
             header?: never;
             path: {

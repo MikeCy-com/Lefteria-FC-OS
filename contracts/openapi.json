@@ -20001,8 +20001,13 @@
             "in": "query",
             "name": "organization_id",
             "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
               "type": "string"
-            }
+            },
+            "required": true,
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
           }
         ],
         "responses": {
@@ -20036,8 +20041,13 @@
             "in": "query",
             "name": "organization_id",
             "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
               "type": "string"
-            }
+            },
+            "required": true,
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
           }
         ],
         "responses": {
@@ -20069,8 +20079,13 @@
             "in": "query",
             "name": "organization_id",
             "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
               "type": "string"
-            }
+            },
+            "required": true,
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request."
           }
         ],
         "responses": {

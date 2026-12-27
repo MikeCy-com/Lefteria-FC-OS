@@ -42,6 +42,10 @@ test('the three exact routes remain protected in the API contract',()=>{
   const root='/api/admin/football/academy-group-profiles/{groupId}';
   assert.deepEqual(Object.keys(paths[root+'/media']),['post']);
   assert.deepEqual(Object.keys(paths[root+'/photo']),['get','put']);
-  for(const op of [paths[root+'/media'].post,paths[root+'/photo'].get,paths[root+'/photo'].put])
+  for(const op of [paths[root+'/media'].post,paths[root+'/photo'].get,paths[root+'/photo'].put]){
     assert.deepEqual(op.security,[{WebAdmin:[]}]);
+    const owner=op.parameters.find(p=>p.in==='query'&&p.name==='organization_id');
+    assert.equal(owner.required,true);
+    assert.deepEqual(owner.schema.enum,['lefteria_fc_academy']);
+  }
 });
