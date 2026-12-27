@@ -45,6 +45,11 @@ BEGIN
     OR has_any_column_privilege(admin_name,usage_table,'SELECT,INSERT,UPDATE,REFERENCES') THEN
     RAISE EXCEPTION 'media_registry_runtime_direct_access';
   END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='media.shop_product_images'::regclass)
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY[mobile_name,admin_name]) r(role_name)
+      WHERE has_table_privilege(r.role_name,'media.shop_product_images','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(r.role_name,'media.shop_product_images','SELECT,INSERT,UPDATE,REFERENCES'))
+  THEN RAISE EXCEPTION 'media_shop_product_direct_access'; END IF;
   -- Check both required grants and denials; do not allow any other media routine.
   IF EXISTS (
     SELECT 1 FROM pg_proc p
