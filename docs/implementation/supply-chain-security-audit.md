@@ -24,3 +24,13 @@ At inspection, the rewrite repository is private; main was reported unprotected 
 Validate workflow syntax, verify the first exact-head scan's four results (or record actual failure findings), and verify that no credentials, production data, provider calls, image publication or deployment occur. Independent review and authorized source merge are separate. Do not declare the supply-chain finding or release gates closed until actual evidence exists.
 
 References: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference and https://github.com/anchore/scan-action/releases/tag/v7.4.2.
+
+## First scan evidence and targeted remediation
+
+Run 52084125343 at 1ff1ad3ecf6cbb60392bf1c5f977cadb43a856ab:
+- API: passed the configured high/critical threshold.
+- Web: failed (32 high-severity package/advisory match rows; not necessarily distinct CVEs). The reported npm tar and promzard packages are absent from the application's 95-entry npm lockfile; the final Node image includes a global npm toolchain. Remove global npm/npx in the runtime stage only, update signed Alpine packages, assert absence in the actual disposable final image, and repeat the same strict scan. Retain npm in the build stage and all lockfile/build tests.
+- Caddy: failed (51 high/critical package/advisory rows), including critical zlib CVE-2026-4738, high libssl/libcrypto/BusyBox/curl and Go module findings. Some reported findings have no fix version in the scanner database. A signed patched upstream or reviewed reproducible build and new scan are required; do not suppress the findings or assume apk upgrades fix compiled Go modules.
+- PostgreSQL: failed (10 high/critical package/advisory rows), including critical krb5-libs CVE-2026-155441 and BusyBox. The scanner reports patched package versions. Select a verified patched upstream or reviewed image build retaining the official entrypoint, current major version, persistence, least-privilege boundary, migration and restore behavior. Re-test and rescan before deployment.
+
+These results describe CI-built or pulled image IDs only, not the live system. The remediation of the web runtime is a source change, not a confirmed clean scan. The remaining proxy and database findings are explicit blockers; no unreviewed image pin, package exception, severity downgrade or deployment.
