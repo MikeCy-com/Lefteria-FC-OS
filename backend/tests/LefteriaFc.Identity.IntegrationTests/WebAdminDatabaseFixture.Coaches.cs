@@ -77,7 +77,13 @@ internal sealed partial class WebAdminDatabaseFixture
             var n=await cmd.ExecuteNonQueryAsync();
             if(n!=count)throw new InvalidOperationException("Unexpected fixture coach cleanup.");
         }
-        await Delete("DELETE FROM club.academy_staff_private_profiles WHERE staff_id=@coach",1);
+        await using(var photoCleanup=new NpgsqlCommand(
+            "DELETE FROM club.academy_staff_private_profiles WHERE staff_id=@coach",con,tx))
+        {
+            photoCleanup.Parameters.AddWithValue("coach",fixture.Coach1);
+            if(await photoCleanup.ExecuteNonQueryAsync() is <0 or >1)
+                throw new InvalidOperationException("Unexpected synthetic coach photo cleanup.");
+        }
         await Delete("DELETE FROM club.academy_group_coaches WHERE staff_id=@coach",1);
         // A coach linked as designated head may gain an explicit staff-group
         // row when a manager saves the otherwise unchanged group. Both
