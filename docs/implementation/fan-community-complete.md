@@ -1,5 +1,7 @@
 # Fan community implementation — owner request, 19 December 2026
 
+See [Fan posts, discovery and sharing](fan-social-distribution.md) for hashtags, mentions, reposts, saves and protected share links.
+
 See [Feed ranking and operator controls](fan-feed-ranking.md) for the draft continuation in #1055.
 
 ## Published continuation — PR #983

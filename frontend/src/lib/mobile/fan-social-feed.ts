@@ -66,9 +66,9 @@ type SocialInput=PublicInput&{posts:FanSocialPost[];reels:FanReel[];view:FanSoci
 
 export function rankOrganic(input:SocialInput):Organic[]{
   const {posts,view,author,official}=input;
-  const creators=official?[]:posts.filter(post=>!author||post.author.member_id===author)
+  const creators=official?[]:posts.filter(post=>!author||view==='reposts'||post.author.member_id===author)
     .map(post=>({key:'creator:'+post.id,kind:'creator' as const,post}));
-  if(view==='mine'||author)return creators;
+  if((view!=='for-you'&&view!=='following')||author)return creators;
   const allowed=(owner:PublicOrganization)=>official?owner===official:view!=='following'||!!input.followedOfficials?.includes(owner);
   const mixed=view==='for-you'&&!official;
   const rows:Organic[]=[...creators,...editorial(input,allowed,mixed)];
@@ -92,7 +92,7 @@ function organicSource(row:Organic){
 }
 
 export function withPlacements(organic:Organic[],input:Pick<SocialInput,'view'|'author'|'official'|'session'|'advertisements'|'organicOrder'|'followedOfficials'>):FanFeedCard[]{
-  if(input.official||input.author||input.view==='mine'||!input.advertisements?.length)return organic;
+  if(input.official||input.author||(input.view!=='for-you'&&input.view!=='following')||!input.advertisements?.length)return organic;
   const policy=input.session?.policy;
   if(input.session&&!policy)return organic;
   const fixed=new Set(input.organicOrder);

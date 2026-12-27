@@ -1,5 +1,9 @@
 <script lang="ts">
   import '../feed-stage.css';
+  import {topicKey} from '../fan-social-text.ts';
+  import MobileSocialActions from './MobileSocialActions.svelte';
+  import MobileFanShareSheet from './MobileFanShareSheet.svelte';
+  import MobileSocialText from './MobileSocialText.svelte';
   import {feedStage} from '../feed-stage.ts';
   import MobileFeedFixture from './MobileFeedFixture.svelte';
   import MobileFeedPublication from './MobileFeedPublication.svelte';
@@ -28,11 +32,17 @@
   import MobileFanAdvertisement from './MobileFanAdvertisement.svelte';
 
   let {controller,params,preview=null,onNavigate}:{controller:MobileAuthController;params:Pick<URLSearchParams,'get'>;preview?:ClubHomePreview|null;onNavigate:(href:string)=>void|Promise<void>}=$props();
-  const mode=$derived(params.get('view')??'for-you');
-  const view=$derived<FanSocialView>(mode==='mine'||mode==='following'?mode:'for-you');
+  const mode=$derived(params.get('shared')!==null?'for-you':params.get('view')??'for-you');
+  const shared=$derived(params.get('shared'));
+  const view=$derived<FanSocialView>(shared!==null?'for-you':
+    mode==='mine'||mode==='following'||mode==='saved'||mode==='reposts'||mode==='mentions'||mode==='tag'?mode:'for-you');
+  const topic=$derived(view==='tag'?topicKey(params.get('tag')):null);
+  const collection=$derived(view==='tag'||view==='saved'||view==='reposts'||view==='mentions'||shared!==null);
+  const collectionTitle=$derived(shared!==null?'Κοινοποιημένη ανάρτηση':view==='saved'?'Αποθηκευμένα':
+    view==='mentions'?'Αναφορές σε εμένα':view==='reposts'?'Αναδημοσιεύσεις':topic?'#'+params.get('tag'):'Feed');
   const connectionMode=$derived(mode==='discover'||mode==='friends'||mode==='connections'?mode:null);
-  const author=$derived(fanSocialId(params.get('author'))?params.get('author'):null);
-  const official=$derived(params.get('official')==='lefteria_fc_academy'?'lefteria_fc_academy':params.get('official')==='lefteria_fc'?'lefteria_fc':null);
+  const author=$derived(shared===null&&(view==='for-you'||view==='reposts')&&fanSocialId(params.get('author'))?params.get('author'):null);
+  const official=$derived(collection||author?null:params.get('official')==='lefteria_fc_academy'?'lefteria_fc_academy':params.get('official')==='lefteria_fc'?'lefteria_fc':null);
   let posts=$state<FanSocialPost[]>([]),reels=$state<FanReel[]>([]),publications=$state<FanPublication[]>([]),officials=$state<string[]>([]);
   let loading=$state(true),loadingMore=$state(false),next=$state<number|null>(null),limit=$state(8),error=$state(''),publicError=$state(''),notice=$state(''),busy=$state('');
   let composer=$state(false),editPost=$state<FanSocialPost|null>(null),comments=$state<string|null>(null),confirmDelete=$state<string|null>(null),member=$state<NetworkMember|null>(null),viewport=$state<HTMLElement>();
@@ -47,7 +57,7 @@
   const profilePosts=$derived(!personal||mediaTab==='all'?posts:posts.filter(post=>
     mediaTab===(post.video?'video':post.images.length?'photo':'text')));
   let ballots=$state<Record<string,ClubPoll[]>>({});
-  const organic=$derived(rankOrganic({posts:profilePosts,publications,reels,preview,view,author,official,followedOfficials:officials,
+  const organic=$derived(rankOrganic({posts:profilePosts,publications,reels,preview,view:shared!==null?'saved':view,author,official,followedOfficials:officials,
     organicOrder:order,session,selected:params.get('post'),pollOwners:Object.keys(ballots)}));
   const cards=$derived(withPlacements(organic,{view,author,official,followedOfficials:officials,advertisements,organicOrder:order,session}));
   const shown=$derived(cards.slice(0,limit));
@@ -63,7 +73,27 @@
   const title=$derived(author?member?.display_name??'Δημοσιεύσεις μέλους':official?(official==='lefteria_fc'?'Λευτεριά FC':'Ακαδημία Λευτεριάς'):view==='mine'?'Οι στιγμές μου':view==='following'?'Ακολουθείς':'Για εσένα');
   const authorImage=$derived(author?posts.find(post=>post.author.member_id===author&&post.author.avatar_url)?.author.avatar_url:null);
   let reelComments=$state<string|null>(null),likingReel=$state<string|null>(null);
-  const mutedMedia=$derived(composer||!!comments||!!confirmDelete||!!reelComments);
+  let sharing=$state<FanSocialPost|null>(null);
+  const mutedMedia=$derived(composer||!!comments||!!confirmDelete||!!reelComments||!!sharing);
+  $effect(()=>{
+    const selected=sharing;
+    if(!selected)return;
+    const source=posts.find(row=>row.id===selected.id);
+    if(!source?.signals?.can_share||source.revision!==selected.revision){
+      sharing=null;notice='Αυτή η κοινοποίηση δεν είναι πλέον διαθέσιμη.';
+    }
+  });
+  let mutation=0;
+  let myReference=$state<string|null>(null);
+  $effect(()=>{
+    if(!notice)return;
+    const timeout=setTimeout(()=>notice='',3600);
+    return()=>clearTimeout(timeout);
+  });
+  function ownLibrary(item:FanSocialPost){
+    return (view!=='saved'||!!item.signals?.saved)&&(view!=='reposts'||!!author||!!item.signals?.reposted)&&
+      (view!=='tag'||item.tags.some(tag=>topicKey(tag)===topic));
+  }
   function hideReel(id:string,cause?:unknown){
     if(!alive)return;
     const status=cause&&typeof cause==='object'&&'status' in cause?cause.status:404;
@@ -132,7 +162,7 @@
     if(deadline!==null)adDeadlineTimer=setTimeout(()=>{if(alive)scheduleAdDeadline();},Math.max(1,deadline-adClock));
   }
   async function refreshAdvertisements(){
-    if(adRequest||connectionMode||author||view==='mine'||official)return;
+    if(adRequest||connectionMode||collection||author||view==='mine'||official)return;
     const current=++adVersion,abort=new AbortController(),started=performance.now();adRequest=abort;
     const timeout=setTimeout(()=>abort.abort(),15000);
     try{const page=await controller.getFanAdvertisements(abort.signal);if(alive&&current===adVersion){freezeVisible();adLease=leaseFanAdvertisements(page,started,performance.now());adError='';scheduleAdDeadline();}}
@@ -165,10 +195,23 @@
     if(viewport)viewport.scrollTop=0;
     const revision=++loadVersion;loading=true;ballots={};reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
     adVersion++;adRequest?.abort();adRequest=null;adLease=null;adError='';scheduleAdDeadline();
-    const includeOfficial=!author&&view!=='mine';
+    sharing=null;notice='';
+    if(shared!==null){
+      posts=[];next=null;
+      try{
+        const post=await controller.resolveFanShare(shared);
+        if(alive&&revision===loadVersion)posts=[post];
+      }catch{if(alive&&revision===loadVersion)error='Η κοινοποίηση δεν είναι πλέον διαθέσιμη ή δεν έχεις πρόσβαση.';}
+      finally{if(alive&&revision===loadVersion)loading=false;}
+      return;
+    }
+    if(view==='mentions'){
+      void controller.getFanNetworkOwner().then(info=>{if(alive&&revision===loadVersion)myReference=info.reference;}).catch(()=>{});
+    }
+    const includeOfficial=!collection&&!author&&view!=='mine';
     void refreshAdvertisements();
     const result=await Promise.allSettled([
-      controller.getFanSocialFeed(view,0,author),
+      controller.getFanSocialFeed(view,0,author,topic),
       includeOfficial?fetch('/app/fan-feed.json',{credentials:'omit',cache:'no-store',signal:abort.signal}).then(async response=>{if(!response.ok)throw Error('public');return await response.json() as FanPublishingFeed;}):Promise.resolve(null),
       includeOfficial?controller.getFanReels():Promise.resolve(null),
       includeOfficial&&view==='following'?controller.getFanSocialTargets('official','following'):Promise.resolve(null),
@@ -189,14 +232,14 @@
     member=identity.status==='fulfilled'?identity.value?.items.find(row=>row.member_id===author)??null:null;
     if(author&&!member)error='Το προφίλ δεν είναι διαθέσιμο.';
     const selected=params.get('post');
-    if(selected&&fanSocialId(selected)&&params.get('write')!=='1'&&view!=='following'){
+    if(!collection&&selected&&fanSocialId(selected)&&params.get('write')!=='1'&&view!=='following'){
       try{const post=await controller.getFanSocialPost(selected);if(alive&&revision===loadVersion&&!official&&(view!=='mine'||post.own)&&(!author||post.author.member_id===author)){
           posts=[post,...posts.filter(row=>row.id!==post.id)];
         }}
       catch(cause){if(alive&&revision===loadVersion)error=fail(cause);}
     }
     if(!alive||revision!==loadVersion)return;loading=false;
-    if(params.get('write')==='1'&&!composer){
+    if(!collection&&params.get('write')==='1'&&!composer){
       const id=params.get('post'),editRevision=editorVersion;
       const current=()=>alive&&revision===loadVersion&&editRevision===editorVersion&&!composer&&params.get('write')==='1'&&params.get('post')===id;
       if(id&&fanSocialId(id)){
@@ -223,7 +266,7 @@
     loadingMore=true;error='';
     try{
       const [social,clips]=await Promise.allSettled([
-        cursor===null?Promise.resolve(null):controller.getFanSocialFeed(view,cursor,author),
+        cursor===null?Promise.resolve(null):controller.getFanSocialFeed(view,cursor,author,topic),
         clipsAt===null?Promise.resolve(null):controller.getFanReels(clipsAt)
       ]);
       if(!alive||revision!==loadVersion||originalNext!==next||originalClip!==reelCursor)return;
@@ -241,16 +284,77 @@
       limit+=8;
     }finally{if(alive&&revision===loadVersion)loadingMore=false;}
   }
-  function unavailable(id:string){posts=posts.filter(row=>row.id!==id);if(comments===id)comments=null;notice='Μια ανάρτηση δεν είναι πλέον διαθέσιμη.';}
-  function saved(post:FanSocialPost){posts=posts.some(row=>row.id===post.id)?posts.map(row=>row.id===post.id?post:row):view==='mine'?[post,...posts]:posts;}
-  async function refreshPost(id:string){try{const post=await controller.getFanSocialPost(id);if(alive)saved(post);}catch(cause){if(alive&&cause&&typeof cause==='object'&&'status'in cause&&(cause.status===404||cause.status===403||cause.status===401))unavailable(id);}}
-  async function like(post:FanSocialPost){if(busy)return;busy=post.id;error='';try{const result=await controller.setFanSocialLike(post.id,!post.liked);if(alive)saved({...post,...result});}catch(cause){if(alive)error=fail(cause);}finally{if(alive)busy='';}}
-  async function remove(post:FanSocialPost){if(busy||loading||!post.own||!pendingDeletion(post))return;busy=post.id;error='';try{await controller.removeFanSocialPost(post.id,post.revision);if(alive){posts=posts.filter(row=>row.id!==post.id);confirmDelete=null;notice='Η ανάρτηση διαγράφηκε.';}}catch(cause){if(alive)error=fail(cause);}finally{if(alive)busy='';}}
-  async function share(post:FanSocialPost){
-    const url=new URL('/app?tab=home&channel=community&post='+post.id,location.origin).href;
-    try{if(navigator.share)await navigator.share({title:'Μια στιγμή από τη Λευτεριά',url});else{await navigator.clipboard.writeText(url);notice='Ο σύνδεσμος αντιγράφηκε. Η πρόσβαση παραμένει όπως την επέλεξε ο δημιουργός.';}}catch(cause){if(!(cause instanceof DOMException&&cause.name==='AbortError'))notice='Η κοινοποίηση δεν είναι διαθέσιμη σε αυτόν τον φυλλομετρητή.';}
+  function unavailable(id:string){
+    posts=posts.filter(row=>row.id!==id);
+    if(comments===id)comments=null;
+    if(shared!==null)error='Η κοινοποίηση δεν είναι πλέον διαθέσιμη ή δεν έχεις πρόσβαση.';
+    else notice='Μια ανάρτηση δεν είναι πλέον διαθέσιμη.';
   }
-  async function followMember(){if(!member||busy||!confirmFollowChange(member.relationship))return;busy=member.member_id;try{await controller.changeFanSocialFollow('fan',member.member_id,member.relationship==='none'?'follow':'unfollow');if(alive){const page=await controller.findFanMembers('member','',member.member_id);if(alive)member=page.items[0]??null;}}catch(cause){if(alive)error=fail(cause);}finally{if(alive)busy='';}}
+  function saved(post:FanSocialPost){
+    if(!ownLibrary(post)){posts=posts.filter(row=>row.id!==post.id);return;}
+    posts=posts.some(row=>row.id===post.id)?posts.map(row=>row.id===post.id?post:row):view==='mine'?[post,...posts]:posts;
+  }
+  async function refreshPost(id:string){
+    const revision=loadVersion,version=mutation;
+    try{
+      const post=shared===null?await controller.getFanSocialPost(id):await controller.resolveFanShare(shared);
+      if(alive&&revision===loadVersion&&version===mutation&&post.id===id){
+        if(post.state!=='published'&&view!=='mine')unavailable(id);
+        else saved(post);
+      }
+    }catch(cause){
+      if(alive&&revision===loadVersion&&cause&&typeof cause==='object'&&'status' in cause&&
+        (cause.status===404||cause.status===403||cause.status===401))unavailable(id);
+    }
+  }
+  async function interact(post:FanSocialPost,kind:'like'|'repost'|'save'){
+    if(busy||loading||post.state!=='published')return;
+    if(kind!=='like'&&!post.signals)return;
+    const ticket=loadVersion;mutation++;busy=post.id;error='';notice='';
+    try{
+      if(kind==='like'){
+        const result=await controller.setFanSocialLike(post.id,!post.liked);
+        if(alive&&ticket===loadVersion)posts=posts.map(row=>row.id===post.id?{...row,...result}:row);
+      }else{
+        const next=!(kind==='save'?post.signals?.saved:post.signals?.reposted);
+        const updated=await controller.setFanPostMark(post.id,post.revision,kind,next);
+        if(!alive||ticket!==loadVersion)return;
+        saved(updated);
+        notice=kind==='save'?(next?'Αποθηκεύτηκε μόνο για εσένα.':'Αφαιρέθηκε από τα αποθηκευμένα.'):
+          (next?'Αναδημοσιεύτηκε στο προφίλ σου.':'Η αναδημοσίευση αναιρέθηκε.');
+      }
+    }catch(cause){
+      if(!alive||ticket!==loadVersion)return;
+      const code=cause&&typeof cause==='object'&&'status'in cause?cause.status:null;
+      if(code===404||code===409||code===403)await refreshPost(post.id);
+      error=fail(cause);
+    }finally{if(alive){mutation++;busy='';}}
+  }
+  async function remove(post:FanSocialPost){if(busy||loading||!post.own||!pendingDeletion(post))return;busy=post.id;error='';try{await controller.removeFanSocialPost(post.id,post.revision);if(alive){posts=posts.filter(row=>row.id!==post.id);confirmDelete=null;notice='Η ανάρτηση διαγράφηκε.';}}catch(cause){if(alive)error=fail(cause);}finally{if(alive)busy='';}}
+  async function followMember(target=member?.member_id,relationship=member?.relationship){
+    if(!target||!relationship||busy||loading||!confirmFollowChange(relationship))return;
+    const ticket=loadVersion;mutation++;busy=target;error='';notice='';
+    try{
+      await controller.changeFanSocialFollow('fan',target,relationship==='none'?'follow':'unfollow');
+      if(!alive||ticket!==loadVersion)return;
+      const page=await controller.findFanMembers('member','',target);
+      if(!alive||ticket!==loadVersion)return;
+      const current=page.items.find(row=>row.member_id===target);
+      if(!current){await load();return;}
+      if(member?.member_id===target)member=current;
+      posts=posts.map(row=>row.author.member_id===target&&row.signals?
+        {...row,signals:{...row.signals,relationship:current.relationship,can_follow:current.allows_follows}}:row);
+      if(relationship==='active'&&current.relationship==='none')await load();
+      notice=current.relationship==='pending'?'Το αίτημα στάλθηκε.':current.relationship==='active'?'Ακολουθείς αυτό το προφίλ.':
+        relationship==='pending'?'Το αίτημα ακυρώθηκε.':'Δεν ακολουθείς πλέον αυτό το προφίλ.';
+    }catch(cause){
+      if(alive&&ticket===loadVersion){
+        const source=posts.find(item=>item.author.member_id===target);
+        if(source)await refreshPost(source.id);
+        error=fail(cause);
+      }
+    }finally{if(alive){mutation++;busy='';}}
+  }
   function openComposer(post:FanSocialPost|null){editorVersion++;editPost=post;composer=true;}
   function closeComposer(){editorVersion++;composer=false;editPost=null;if(params.get('write')==='1')void onNavigate(href('mine'));}
   function reveal(){
@@ -261,7 +365,7 @@
     alive=true;if(!connectionMode)void load();
     let checking=false;
     const check=async()=>{
-      if(document.hidden||checking||!viewport)return;
+      if(document.hidden||checking||!viewport||busy||loading)return;
       scheduleAdDeadline();
       const bounds=viewport.getBoundingClientRect(),top=Math.max(bounds.top,0),bottom=Math.min(bounds.bottom,innerHeight);
       const ids=composer?[]:Array.from(viewport.querySelectorAll<HTMLElement>('[data-post-id]')).filter(node=>{const box=node.getBoundingClientRect();return box.bottom>top&&box.top<bottom;}).slice(0,2).map(node=>node.dataset.postId!);
@@ -275,21 +379,34 @@
 
 <section class="community" data-testid="fan-social-home">
   <aside class="community-rail" aria-label="Η κοινότητά σου"><div class="rail-brand"><MobileIcon name="crest" size={32}/><span>ΜΙΑ ΟΜΑΔΑ.<br/><strong>ΜΙΑ ΚΕΡΚΙΔΑ.</strong></span></div>
-    <a class:chosen={!connectionMode&&view==='for-you'} href={href()}><MobileIcon name="home"/>Για εσένα</a><a class:chosen={!connectionMode&&view==='following'} href={href('following')}><MobileIcon name="users"/>Ακολουθείς</a>
+    <a class:chosen={!connectionMode&&!collection&&!author&&!official&&view==='for-you'} href={href()}><MobileIcon name="home"/>Για εσένα</a><a class:chosen={!connectionMode&&view==='following'} href={href('following')}><MobileIcon name="users"/>Ακολουθείς</a>
     <a class:chosen={mode==='discover'} href={href('discover')}><MobileIcon name="search"/>Ανακάλυψε</a><a class:chosen={mode==='friends'} href={href('friends')}><MobileIcon name="messages"/>Φίλοι & μηνύματα</a>
     <a class:chosen={view==='mine'} href={href('mine')}><MobileIcon name="grid"/>Οι στιγμές μου</a><a href="/app?tab=profile"><MobileIcon name="user"/>Το προφίλ μου</a>
+    <a class:chosen={view==='saved'} href={href('saved')}><MobileIcon name="star"/>Αποθηκευμένα</a>
+    <a class:chosen={view==='mentions'} href={href('mentions')}><MobileIcon name="messages"/>Αναφορές</a>
+    <a class:chosen={view==='reposts'} href={href('reposts')}><MobileIcon name="refresh"/>Αναδημοσιεύσεις</a>
     <a class="create" href={href('mine')+'&write=1'}><MobileIcon name="plus"/>Νέα στιγμή</a><a class="rail-shop" href={publicAppHref('shop',{catalog:'merchandise'})}><MobileIcon name="bag"/><span>Φόρεσε την ομάδα σου<small>Το επίσημο κατάστημα</small></span><MobileIcon name="arrow" size={17}/></a>
     <small class="rail-note">Η δική σου γωνιά για την ομάδα, τις στιγμές και τους ανθρώπους της.</small>
   </aside>
   <div class="community-main">
-    <header class="community-top"><div><h1>{connectionMode?'Η κοινότητά μας':author||official?title:'Feed'}</h1></div><div class="top-actions"><a href="/app?tab=profile" aria-label="Το προφίλ μου"><MobileIcon name="user"/></a><a href={href('discover')} aria-label="Αναζήτηση κοινότητας"><MobileIcon name="search"/></a><a href={href('friends')} aria-label="Φίλοι και μηνύματα"><MobileIcon name="messages"/></a>{#if !connectionMode}<button aria-label="Ανανέωση ροής" disabled={loading} onclick={()=>void load()}><MobileIcon name="refresh" size={18}/></button>{/if}</div></header>
-    <nav class="feed-tabs" aria-label="Ροή κοινότητας"><a aria-current={!connectionMode&&view==='for-you'?'page':undefined} href={href()}>Για εσένα</a><a aria-current={!connectionMode&&view==='following'?'page':undefined} href={href('following')}>Ακολουθείς</a><a href={publicAppHref('team')}>Παίκτες</a><a aria-current={mode==='friends'?'page':undefined} href={href('friends')}>Φίλοι</a><a aria-current={view==='mine'?'page':undefined} href={href('mine')}>Οι στιγμές μου</a></nav>
+    <header class="community-top"><div><h1>{connectionMode?'Η κοινότητά μας':author||official?title:collection?collectionTitle:'Feed'}</h1></div><div class="top-actions"><a href="/app?tab=profile" aria-label="Το προφίλ μου"><MobileIcon name="user"/></a><a href={href('discover')} aria-label="Αναζήτηση κοινότητας"><MobileIcon name="search"/></a><a href={href('friends')} aria-label="Φίλοι και μηνύματα"><MobileIcon name="messages"/></a>{#if !connectionMode}<button aria-label="Ανανέωση ροής" disabled={loading} onclick={()=>void load()}><MobileIcon name="refresh" size={18}/></button>{/if}</div></header>
+    <nav class="feed-tabs" aria-label="Ροή κοινότητας"><a aria-current={!connectionMode&&!collection&&!author&&!official&&view==='for-you'?'page':undefined} href={href()}>Για εσένα</a><a aria-current={!connectionMode&&view==='following'?'page':undefined} href={href('following')}>Ακολουθείς</a><a href={publicAppHref('team')}>Παίκτες</a><a aria-current={mode==='friends'?'page':undefined} href={href('friends')}>Φίλοι</a><a aria-current={view==='mine'?'page':undefined} href={href('mine')}>Οι στιγμές μου</a>
+      <a aria-current={view==='saved'?'page':undefined} href={href('saved')}>Αποθηκευμένα</a>
+      <a aria-current={view==='mentions'?'page':undefined} href={href('mentions')}>Αναφορές</a>
+      <a aria-current={view==='reposts'?'page':undefined} href={href('reposts')}>Αναδημοσιεύσεις</a>
+    </nav>
     {#if connectionMode}<MobileFanSocialConnections {controller} mode={connectionMode==='connections'?'following':connectionMode} initialQuery={params.get('q')??''}/>
     {:else}
       {#if author&&member}<div class="creator-profile"><div class="creator-avatar">
         {#if authorImage}<img src={authorImage} alt=""/>{:else}{member.display_name.trim().charAt(0)}{/if}
       </div><div><h2>{member.display_name}</h2><span>@{member.handle}</span><p>{member.bio}</p></div><div class="creator-actions">{#if member.allows_follows||member.relationship!=='none'}<button disabled={!!busy} onclick={()=>void followMember()}>{member.relationship==='active'?'Ακολουθείς ✓':member.relationship==='pending'?'Ακύρωση αιτήματος':'Ακολούθησε'}</button>{/if}{#if member.can_message}<a href={'/app?tab=home&channel=members&view=thread&member='+member.member_id}>Μήνυμα</a>{/if}<a href={'/app?tab=home&channel=members&view=member&member='+member.member_id}>Σύνδεση & ορατότητα</a></div></div>{/if}
       {#if view==='mine'}<div class="mine-intro"><p>Τα πρόχειρά σου παραμένουν ιδιωτικά. Επίλεξε κοινό και δημοσίευσε ό,τι θέλεις να μοιραστείς.</p><a href={href('mine')+'&write=1'}><MobileIcon name="plus" size={18}/>Νέα στιγμή</a></div>{/if}
+      {#if author&&member}
+        <nav class="profile-tabs" aria-label="Αναρτήσεις προφίλ">
+          <a aria-current={view!=='reposts'?'page':undefined} href={fanCreatorHref(author)}>Αναρτήσεις</a>
+          <a aria-current={view==='reposts'?'page':undefined} href={fanCreatorHref(author)+'&view=reposts'}>Αναδημοσιεύσεις</a>
+        </nav>
+      {/if}
       {#if personal&&!loading}
         <nav class="profile-tabs" aria-label="Μορφή δημοσίευσης">
           {#each profileTabs as [key,label]}
@@ -305,31 +422,50 @@
         {#each shown as card,index(card.key)}
           {#if card.kind==='creator'}{@const post=card.post}
             <article data-feed-item class="feed-card creator-card" class:has-media={!!post.video||!!post.images.length} data-testid="fan-social-post" data-post-id={post.id}>
-              <header class="card-author"><a href={post.own?'/app?tab=profile':post.author.member_id?fanCreatorHref(post.author.member_id):href()}><span class="avatar">{#if post.author.avatar_url}<img src={post.author.avatar_url} alt=""/>{:else}<MobileIcon name="user" size={20}/>{/if}</span><span><strong>{post.author.display_name}</strong><small>{post.author.handle?'@'+post.author.handle:'Φίλαθλος'} · {date(post.created_at)}</small></span></a>{#if post.own}<span class="post-state">{stateName[post.state]}<small>{audienceName[post.audience]}</small></span>{/if}</header>
-              {#if post.video||post.images.length}<div class="creator-media"><MobileFanSocialMedia {controller} {post} active={!mutedMedia} onUnavailable={()=>unavailable(post.id)}
-                onLike={post.state==='published'&&!post.liked&&!busy?()=>void like(post):undefined}/></div>{:else}<div class="text-moment"><MobileIcon name="crest" size={32}/><p>{post.body}</p></div>{/if}
-              <footer class="creator-caption">{#if (post.video||post.images.length)&&post.body}<p>{post.body}</p>{/if}{#if post.tags.length}<div class="post-tags">{#each post.tags as tag}<span>#{tag.replace(/^#/,'')}</span>{/each}</div>{/if}
-              </footer>
-              <div class="post-actions" class:edge={post.state==='published'&&(!!post.video||!!post.images.length)}>
-                {#if post.state==='published'}
-                  <button class:liked={post.liked} disabled={!!busy} aria-pressed={post.liked}
-                    aria-label={'Μου αρέσει · '+post.likes_count} onclick={()=>void like(post)}>
-                    <span aria-hidden="true">{post.liked?'♥':'♡'}</span>{post.likes_count}
-                  </button>
-                  <button aria-label={'Σχόλια · '+post.comments_count} onclick={()=>comments=post.id}>
-                    <MobileIcon name="messages" size={21}/>{post.comments_count}
-                  </button>
-                  <button aria-label="Κοινοποίηση συνδέσμου" onclick={()=>void share(post)}><MobileIcon name="arrow" size={20}/></button>
-                {/if}
-                  {#if post.own}
+              <header class="card-author">
+                <div class="author-details">
+                  {#if view==='mentions'&&myReference}
+                    {#if post.signals?.mentions.some(row=>row.member_id===myReference)}
+                      <span class="via">Σε ανέφεραν στην ανάρτηση</span>
+                    {:else}
+                      <button class="via mention-comment" onclick={()=>comments=post.id}>Σε ανέφεραν σε σχόλιο →</button>
+                    {/if}
+                  {:else if post.signals?.reposted_by&&view!=='reposts'&&!author}
+                    {@const via=post.signals.reposted_by}
+                    <a class="via" href={fanCreatorHref(via.member_id)}>↻ Αναδημοσίευση από @{via.handle}</a>
+                  {:else if post.signals?.reposted&&!author}
+                    <a class="via" href={href('reposts')}>↻ Το αναδημοσίευσες</a>
+                  {/if}
+                  <a href={post.own?'/app?tab=profile':post.author.member_id?fanCreatorHref(post.author.member_id):href()}>
+                    <strong>{post.author.display_name}</strong>
+                    <small>{post.author.handle?'@'+post.author.handle:'Φίλαθλος'} · {date(post.created_at)}</small>
+                  </a>
+                </div>
+                {#if post.own}
+                  <span class="post-state">{stateName[post.state]}<small>{audienceName[post.audience]}</small></span>
                     <RecordActions label="Δική μου ανάρτηση" context={$controller.user?.id+':'+$controller.user?.role+':'+post.id+':'+post.revision+':'+post.state} disabled={loading||!!busy||!!confirmDelete}>
                       {#snippet more()}
                         <button type="button" disabled={!!busy} onclick={()=>openComposer(post)}>Επεξεργασία ανάρτησης</button>
                         <button type="button" data-danger disabled={!!busy} onclick={()=>confirmDelete=deletionKey($controller.user?.id,post)}>Διαγραφή ανάρτησης</button>
                       {/snippet}
                     </RecordActions>
-                  {/if}
-              </div>
+                {/if}
+              </header>
+              {#if post.video||post.images.length}
+                <div class="creator-media">
+                  <MobileFanSocialMedia {controller} {post} active={!mutedMedia} onUnavailable={()=>unavailable(post.id)}
+                    onLike={post.state==='published'&&!post.liked&&!busy?()=>void interact(post,'like'):undefined}/>
+                </div>
+                {#if post.body}<footer class="creator-caption"><p><MobileSocialText body={post.body} mentions={post.signals?.mentions}/></p></footer>{/if}
+              {:else}
+                <div class="text-moment"><MobileIcon name="crest" size={32}/><p><MobileSocialText body={post.body} mentions={post.signals?.mentions}/></p></div>
+              {/if}
+              {#if post.state==='published'}
+                <MobileSocialActions {post} busy={loading||!!busy} onLike={()=>void interact(post,'like')}
+                  onComments={()=>comments=post.id} onMark={kind=>void interact(post,kind)}
+                  onFollow={()=>void followMember(post.author.member_id??undefined,post.signals?.relationship)}
+                  onShare={()=>sharing=post}/>
+              {/if}
               {#if post.own&&pendingDeletion(post)}<div class="delete-confirm" role="alert"><strong>Διαγραφή αυτής της ανάρτησης;</strong><p>Η ανάρτηση και το περιεχόμενό της θα αφαιρεθούν.</p><div><button disabled={!!busy} onclick={()=>confirmDelete=null}>Ακύρωση</button><button disabled={!!busy} onclick={()=>void remove(post)}>Διαγραφή ανάρτησης</button></div></div>{/if}
             </article>
           {:else if card.kind==='advertisement'}
@@ -356,6 +492,11 @@
         {#if !loading&&personal&&mediaTab!=='all'&&!cards.length&&!error}
           <div class="feed-empty" role="status"><p>{next!==null?'Δεν βρέθηκε αυτή η μορφή στις πρόσφατες αναρτήσεις.':'Δεν υπάρχουν ακόμη αναρτήσεις αυτής της μορφής.'}</p>
             <button type="button" onclick={()=>mediaTab='all'}>Όλες οι αναρτήσεις</button></div>
+        {:else if !loading&&!cards.length&&!error&&collection}
+          <div class="feed-empty"><MobileIcon name="crest" size={40}/>
+            <h2>{view==='saved'?'Δεν έχεις αποθηκεύσει αναρτήσεις.':view==='mentions'?'Δεν υπάρχουν ακόμη αναφορές.':view==='reposts'?'Δεν υπάρχουν αναδημοσιεύσεις.':'Δεν υπάρχουν διαθέσιμες αναρτήσεις.'}</h2>
+            <a href={href()}>Επιστροφή στο Feed</a>
+          </div>
         {:else if !loading&&!cards.length&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
         {#if hasMore}<button class="load-more" disabled={loading||loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
       </section>
@@ -371,14 +512,21 @@
       onChanged={()=>void changeReel(reelId)}/>
   {/key}
 {/if}
+{#if sharing}
+  {@const selected=sharing}
+  <MobileFanShareSheet {controller} post={selected} onClose={()=>sharing=null}
+    onUnavailable={()=>{notice='Η κοινοποίηση δεν είναι διαθέσιμη.';void refreshPost(selected.id);}}/>
+{/if}
 {#if composer}<MobileFanSocialComposer {controller} initial={editPost} onClose={closeComposer} onSaved={saved}/>{/if}
-{#if comments}<MobileFanSocialComments {controller} postId={comments} onClose={()=>comments=null} onChanged={()=>comments&&void refreshPost(comments)} onUnavailable={()=>comments&&unavailable(comments)}/>{/if}
+{#if comments}
+  {@const targetPost=posts.find(row=>row.id===comments)}
+  <MobileFanSocialComments {controller} postId={comments} mentionsFirst={view==='mentions'&&!!myReference&&!targetPost?.signals?.mentions.some(row=>row.member_id===myReference)} onClose={()=>comments=null} onChanged={()=>comments&&void refreshPost(comments)} onUnavailable={()=>comments&&unavailable(comments)}/>{/if}
 
 <style>
-  .community{display:grid;grid-template-columns:190px minmax(0,620px) minmax(180px,230px);gap:24px;width:min(100%,1120px);margin:auto;color:var(--lf-text);grid-column:1/-1}.community-main{min-width:0}.community-rail,.community-side{align-self:start;position:sticky;top:24px}.community-rail{display:grid;gap:4px;padding-top:12px}.rail-brand{display:flex;align-items:center;gap:10px;padding:0 6px 24px;color:var(--lf-accent)}.rail-brand span{font:600 19px/1.1 var(--lf-heading)}.rail-brand strong{color:var(--lf-text);font-weight:800}.community a{text-decoration:none;color:inherit}.community-rail>a,.community-side nav a{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:var(--lf-radius);font-size:13px;font-weight:600}.community-rail>a.chosen{color:var(--lf-accent);background:var(--lf-accent-wash)}.community-rail>a.create{margin-top:16px;background:var(--lf-accent);color:var(--lf-on-accent);justify-content:center}.rail-shop{margin-top:24px;border:1px solid var(--lf-line)}.rail-shop small{display:block;color:var(--lf-muted);font-size:10px;margin-top:3px}.rail-note{font-size:11px;line-height:1.6;color:var(--lf-muted);padding:16px 10px}.community-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 16px}.eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--lf-accent)}h1{font:800 var(--lf-page-title)/1.1 var(--lf-heading);margin:4px 0 0}.top-actions{display:flex;gap:4px}.top-actions a,.top-actions button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px}.feed-tabs{display:flex;gap:20px;overflow-x:auto;border-bottom:1px solid var(--lf-line);margin-bottom:14px}.feed-tabs a{flex:none;min-height:46px;align-content:center;border-bottom:2px solid transparent;font-size:13px;font-weight:700;color:var(--lf-muted)}.feed-tabs a[aria-current]{color:var(--lf-text);border-color:var(--lf-accent)}button{min-height:44px;padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:default}.feed-viewport{display:flex;flex-direction:column;gap:16px;outline-offset:3px}.feed-card{position:relative;flex:none;min-width:0;overflow:hidden;border:1px solid var(--lf-line);border-radius:14px;background:var(--lf-surface)}.card-author{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px}.card-author>a{display:flex;align-items:center;gap:10px;min-width:0}.card-author strong{display:block;font-size:13px;overflow-wrap:anywhere}.card-author small{display:block;font-size:10px;color:var(--lf-muted);margin-top:3px}.avatar{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;border:1px solid var(--lf-line);background:var(--lf-bg);overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover}.avatar.official{color:var(--lf-accent);border-color:var(--lf-brand-edge)}.post-state{font-size:10px;color:var(--lf-accent);text-align:right}.post-state small{font-size:9px}.creator-media,.official-video{height:clamp(280px,58dvh,580px);min-height:0;background:var(--lf-bg)}.text-moment{display:grid;align-content:center;justify-items:center;min-height:300px;padding:32px;background:radial-gradient(ellipse at top, var(--lf-accent-wash),transparent 80%)}.text-moment>p{font:700 clamp(24px,4vw,36px)/1.2 var(--lf-heading);white-space:pre-wrap;overflow-wrap:anywhere;width:100%;text-align:center}.text-moment :global(svg){color:var(--lf-accent);opacity:.7}.creator-caption{padding:10px 16px 12px}.creator-caption>p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}.post-tags{display:flex;flex-wrap:wrap;gap:8px;color:var(--lf-accent);font-size:12px}.post-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.post-actions>button{display:flex;align-items:center;gap:6px;border:0;background:none;font-size:12px;padding:8px}.post-actions>button>span{font-size:29px;line-height:1}.post-actions .liked{color:var(--lf-accent)}.post-actions :global([data-record-actions]){margin-inline-start:auto}.delete-confirm{position:absolute;inset:auto 0 0;z-index:3;padding:24px;background:var(--lf-bg);border-top:2px solid var(--lf-accent)}.delete-confirm p{font-size:13px}.delete-confirm>div{display:flex;gap:10px}.official-video>a{display:grid;height:100%;place-content:center;justify-items:center;gap:20px;padding:24px;text-align:center;background:radial-gradient(ellipse at top,var(--lf-accent-wash),transparent 80%)}.official-video :global(svg){color:var(--lf-accent)}.official-video strong{font:700 32px/1.1 var(--lf-heading)}.official-video span{font-size:12px;color:var(--lf-muted)}.reel-caption{display:flex;align-items:center;justify-content:space-between;padding:18px;gap:12px}.reel-caption h2{font:800 clamp(24px,3vw,32px)/1.08 var(--lf-heading);margin:0;overflow-wrap:anywhere}.reel-caption p{font-size:12px;line-height:1.5;margin:6px 0;color:var(--lf-muted)}.reel-caption small{font-size:11px;color:var(--lf-accent)}.reel-caption> :global(svg){flex:none;color:var(--lf-accent)}.feed-polls:empty{display:none}.load-more{width:100%;margin-bottom:16px}.feed-empty{display:grid;place-content:center;justify-items:center;gap:10px;padding:24px 12px;text-align:center;border:1px dashed var(--lf-line);background:var(--lf-surface)}.feed-empty h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:0}.feed-empty p{max-width:28rem;color:var(--lf-muted);font-size:13px;line-height:1.6;margin:0}.feed-empty>a{min-height:44px;padding:10px 16px;background:var(--lf-accent);color:var(--lf-on-accent);border-radius:var(--lf-radius);font-size:13px;font-weight:700}.feed-empty :global(svg){color:var(--lf-accent)}.feed-warning,.feed-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);font-size:11px;background:var(--lf-surface)}.feed-warning p{margin:0;flex:1}.feed-warning button,.feed-notice button{min-height:36px;font-size:11px}.feed-warning a{color:var(--lf-accent)}.feed-notice button{margin-left:auto}.mine-intro{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}.mine-intro p{font-size:12px;line-height:1.5;color:var(--lf-muted);margin:0}.mine-intro>a{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;color:var(--lf-accent);font-size:12px}.creator-profile{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:20px 0;border-bottom:1px solid var(--lf-line);margin-bottom:16px}.creator-profile h2{font:700 30px/1 var(--lf-heading);margin:0 0 6px}.creator-profile p,.creator-profile span{font-size:12px;color:var(--lf-muted);margin:4px 0}.creator-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--lf-surface);color:var(--lf-accent)}.creator-actions{display:flex;gap:10px;flex-wrap:wrap;width:100%;font-size:12px}.creator-actions a{min-height:44px;align-content:center;color:var(--lf-accent)}.community-side{padding-top:18px}.side-card{padding:24px 18px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:linear-gradient(145deg,var(--lf-accent-wash),transparent)}.side-card h2{font:800 36px/.95 var(--lf-heading);margin:16px 0}.side-card p{font-size:12px;color:var(--lf-muted);line-height:1.6}.side-card a{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-top:16px;font-size:12px;font-weight:700;color:var(--lf-accent)}.community-side nav{display:grid;gap:4px;margin-top:20px}.community-side nav a{font-size:11px;font-weight:400;padding-inline:0;color:var(--lf-muted)}.community-side nav :global(svg){color:var(--lf-accent);width:18px}.community-side>p{font:700 16px/1.4 var(--lf-heading);margin-top:28px}.community-side>p span{font:400 10px/1.5 var(--lf-body);color:var(--lf-muted)}
+  .community{display:grid;grid-template-columns:190px minmax(0,620px) minmax(180px,230px);gap:24px;width:min(100%,1120px);margin:auto;color:var(--lf-text);grid-column:1/-1}.community-main{min-width:0}.community-rail,.community-side{align-self:start;position:sticky;top:24px}.community-rail{display:grid;gap:4px;padding-top:12px}.rail-brand{display:flex;align-items:center;gap:10px;padding:0 6px 24px;color:var(--lf-accent)}.rail-brand span{font:600 19px/1.1 var(--lf-heading)}.rail-brand strong{color:var(--lf-text);font-weight:800}.community a{text-decoration:none;color:inherit}.community-rail>a,.community-side nav a{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:var(--lf-radius);font-size:13px;font-weight:600}.community-rail>a.chosen{color:var(--lf-accent);background:var(--lf-accent-wash)}.community-rail>a.create{margin-top:16px;background:var(--lf-accent);color:var(--lf-on-accent);justify-content:center}.rail-shop{margin-top:24px;border:1px solid var(--lf-line)}.rail-shop small{display:block;color:var(--lf-muted);font-size:10px;margin-top:3px}.rail-note{font-size:11px;line-height:1.6;color:var(--lf-muted);padding:16px 10px}.community-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 16px}.eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--lf-accent)}h1{font:800 var(--lf-page-title)/1.1 var(--lf-heading);margin:4px 0 0}.top-actions{display:flex;gap:4px}.top-actions a,.top-actions button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px}.feed-tabs{display:flex;gap:20px;overflow-x:auto;border-bottom:1px solid var(--lf-line);margin-bottom:14px}.feed-tabs a{flex:none;min-height:46px;align-content:center;border-bottom:2px solid transparent;font-size:13px;font-weight:700;color:var(--lf-muted)}.feed-tabs a[aria-current]{color:var(--lf-text);border-color:var(--lf-accent)}button{min-height:44px;padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:default}.feed-viewport{display:flex;flex-direction:column;gap:16px;outline-offset:3px}.feed-card{position:relative;flex:none;min-width:0;overflow:hidden;border:1px solid var(--lf-line);border-radius:14px;background:var(--lf-surface)}.card-author{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px}.card-author>a{display:flex;align-items:center;gap:10px;min-width:0}.card-author strong{display:block;font-size:13px;overflow-wrap:anywhere}.card-author small{display:block;font-size:10px;color:var(--lf-muted);margin-top:3px}.avatar{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;border:1px solid var(--lf-line);background:var(--lf-bg);overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover}.avatar.official{color:var(--lf-accent);border-color:var(--lf-brand-edge)}.post-state{font-size:10px;color:var(--lf-accent);text-align:right}.post-state small{font-size:9px}.creator-media,.official-video{height:clamp(280px,58dvh,580px);min-height:0;background:var(--lf-bg)}.text-moment{display:grid;align-content:center;justify-items:center;min-height:300px;padding:32px;background:radial-gradient(ellipse at top, var(--lf-accent-wash),transparent 80%)}.text-moment>p{font:700 clamp(24px,4vw,36px)/1.2 var(--lf-heading);white-space:pre-wrap;overflow-wrap:anywhere;width:100%;text-align:center}.text-moment :global(svg){color:var(--lf-accent);opacity:.7}.creator-caption{padding:10px 16px 12px}.creator-caption>p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}.delete-confirm{position:absolute;inset:auto 0 0;z-index:3;padding:24px;background:var(--lf-bg);border-top:2px solid var(--lf-accent)}.delete-confirm p{font-size:13px}.delete-confirm>div{display:flex;gap:10px}.official-video>a{display:grid;height:100%;place-content:center;justify-items:center;gap:20px;padding:24px;text-align:center;background:radial-gradient(ellipse at top,var(--lf-accent-wash),transparent 80%)}.official-video :global(svg){color:var(--lf-accent)}.official-video strong{font:700 32px/1.1 var(--lf-heading)}.official-video span{font-size:12px;color:var(--lf-muted)}.reel-caption{display:flex;align-items:center;justify-content:space-between;padding:18px;gap:12px}.reel-caption h2{font:800 clamp(24px,3vw,32px)/1.08 var(--lf-heading);margin:0;overflow-wrap:anywhere}.reel-caption p{font-size:12px;line-height:1.5;margin:6px 0;color:var(--lf-muted)}.reel-caption small{font-size:11px;color:var(--lf-accent)}.reel-caption> :global(svg){flex:none;color:var(--lf-accent)}.feed-polls:empty{display:none}.load-more{width:100%;margin-bottom:16px}.feed-empty{display:grid;place-content:center;justify-items:center;gap:10px;padding:24px 12px;text-align:center;border:1px dashed var(--lf-line);background:var(--lf-surface)}.feed-empty h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:0}.feed-empty p{max-width:28rem;color:var(--lf-muted);font-size:13px;line-height:1.6;margin:0}.feed-empty>a{min-height:44px;padding:10px 16px;background:var(--lf-accent);color:var(--lf-on-accent);border-radius:var(--lf-radius);font-size:13px;font-weight:700}.feed-empty :global(svg){color:var(--lf-accent)}.feed-warning,.feed-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);font-size:11px;background:var(--lf-surface)}.feed-warning p{margin:0;flex:1}.feed-warning button,.feed-notice button{min-height:36px;font-size:11px}.feed-warning a{color:var(--lf-accent)}.feed-notice button{margin-left:auto}.mine-intro{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}.mine-intro p{font-size:12px;line-height:1.5;color:var(--lf-muted);margin:0}.mine-intro>a{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;color:var(--lf-accent);font-size:12px}.creator-profile{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:20px 0;border-bottom:1px solid var(--lf-line);margin-bottom:16px}.creator-profile h2{font:700 30px/1 var(--lf-heading);margin:0 0 6px}.creator-profile p,.creator-profile span{font-size:12px;color:var(--lf-muted);margin:4px 0}.creator-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--lf-surface);color:var(--lf-accent)}.creator-actions{display:flex;gap:10px;flex-wrap:wrap;width:100%;font-size:12px}.creator-actions a{min-height:44px;align-content:center;color:var(--lf-accent)}.community-side{padding-top:18px}.side-card{padding:24px 18px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:linear-gradient(145deg,var(--lf-accent-wash),transparent)}.side-card h2{font:800 36px/.95 var(--lf-heading);margin:16px 0}.side-card p{font-size:12px;color:var(--lf-muted);line-height:1.6}.side-card a{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-top:16px;font-size:12px;font-weight:700;color:var(--lf-accent)}.community-side nav{display:grid;gap:4px;margin-top:20px}.community-side nav a{font-size:11px;font-weight:400;padding-inline:0;color:var(--lf-muted)}.community-side nav :global(svg){color:var(--lf-accent);width:18px}.community-side>p{font:700 16px/1.4 var(--lf-heading);margin-top:28px}.community-side>p span{font:400 10px/1.5 var(--lf-body);color:var(--lf-muted)}
   @media(max-width:1250px){.community{grid-template-columns:170px minmax(0,620px);justify-content:center;gap:20px}.community-side{display:none}}
   @media(max-width:1023px){.community{grid-template-columns:minmax(0,680px);gap:0;max-width:680px}.community-rail{display:none}}
-  @media(max-width:767px){.community{width:100%}.community-top{padding:4px 0 10px}.community-top h1{font-size:var(--lf-page-title)}.top-actions{gap:0}.top-actions a,.top-actions button{min-width:44px;padding:6px;border:0;background:transparent}.feed-tabs{gap:18px;margin-bottom:10px}.feed-tabs a{font-size:12px;min-height:40px}.feed-viewport{--slide-height:max(24rem,calc(100dvh - 16rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));block-size:var(--slide-height);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;gap:12px;border-radius:12px;overscroll-behavior-y:contain}.feed-card{height:var(--slide-height);scroll-snap-align:start;scroll-snap-stop:normal;border-radius:12px}.creator-card,.official-reel{display:flex;flex-direction:column}.card-author{padding:10px 12px;flex:none}.card-author strong{font-size:12px}.creator-media,.official-video{flex:1;min-height:0;height:auto}.creator-media :global(.social-media){min-height:0}.creator-caption{padding:8px 12px;flex:none;max-height:40%;overflow-y:auto}.creator-caption>p{font-size:12px;line-height:1.4}.post-actions>button{min-height:40px}.text-moment{flex:1;min-height:0;padding:24px;overflow:auto}.text-moment>p{font-size:30px}.reel-caption{padding:12px;flex:none}.reel-caption h2{font-size:24px}.reel-caption p{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.feed-polls{scroll-snap-align:start}.feed-empty{margin-top:10px}.feed-warning{font-size:10px;padding:8px;margin-bottom:8px}.feed-warning button{min-height:32px}.mine-intro{margin-bottom:10px}.mine-intro p{font-size:10px}.creator-profile{padding:12px 0;margin-bottom:10px}.creator-profile h2{font-size:26px}}
+  @media(max-width:767px){.community{width:100%}.community-top{padding:4px 0 10px}.community-top h1{font-size:var(--lf-page-title)}.top-actions{gap:0}.top-actions a,.top-actions button{min-width:44px;padding:6px;border:0;background:transparent}.feed-tabs{gap:18px;margin-bottom:10px}.feed-tabs a{font-size:12px;min-height:40px}.feed-viewport{--slide-height:max(24rem,calc(100dvh - 16rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));block-size:var(--slide-height);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;gap:12px;border-radius:12px;overscroll-behavior-y:contain}.feed-card{height:var(--slide-height);scroll-snap-align:start;scroll-snap-stop:normal;border-radius:12px}.creator-card,.official-reel{display:flex;flex-direction:column}.card-author{padding:10px 12px;flex:none}.card-author strong{font-size:12px}.creator-media,.official-video{flex:1;min-height:0;height:auto}.creator-media :global(.social-media){min-height:0}.creator-caption{padding:8px 12px;flex:none;max-height:40%;overflow-y:auto}.creator-caption>p{font-size:12px;line-height:1.4}.text-moment{flex:1;min-height:0;padding:24px;overflow:auto}.text-moment>p{font-size:30px}.reel-caption{padding:12px;flex:none}.reel-caption h2{font-size:24px}.reel-caption p{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.feed-polls{scroll-snap-align:start}.feed-empty{margin-top:10px}.feed-warning{font-size:10px;padding:8px;margin-bottom:8px}.feed-warning button{min-height:32px}.mine-intro{margin-bottom:10px}.mine-intro p{font-size:10px}.creator-profile{padding:12px 0;margin-bottom:10px}.creator-profile h2{font-size:26px}}
   @media(prefers-reduced-motion:reduce){.feed-viewport{scroll-snap-type:none}}
   .community-top{padding:0;gap:8px}
   .community-top h1{font-size:var(--lf-workspace-title);margin:0;overflow-wrap:anywhere}
@@ -391,8 +539,8 @@
   .club-stage .text-moment{flex:1;min-height:0;overflow:auto}
   .club-stage .creator-caption,.club-stage .reel-caption{max-height:38%;overflow-y:auto;flex:none}
   .club-stage .card-author{flex:none}
-  .club-stage .post-actions>button{min-width:44px;min-height:44px}
-  .club-stage .post-actions .liked{color:var(--lf-accent)}
+  
+  
   .club-stage .load-more{min-height:48px}
   @media(max-width:767px){
     .community-main{min-width:0}
@@ -407,14 +555,32 @@
   .creator-profile .creator-actions{align-items:center;gap:12px}
   .creator-actions button{min-height:44px;background:var(--lf-accent);color:var(--lf-on-accent);border:0;padding:8px 16px;font-weight:700}
   .creator-profile .creator-actions a{font-size:14px}
-  .club-stage .creator-card>.post-actions{display:flex;align-items:center;justify-content:space-evenly;flex:none;margin:0;padding:4px 12px;gap:8px}
-  .club-stage .creator-card>.post-actions:empty,.club-stage .creator-caption:empty{display:none}
-  .club-stage .creator-card>.post-actions>button{display:flex;align-items:center;gap:6px;justify-content:center;min-height:44px;min-width:44px}
-  @media(min-height:660px) and (min-width:340px){
-    .club-stage .creator-card>.post-actions.edge{position:absolute;inset:auto 10px 24% auto;padding:0;gap:8px;display:grid;justify-items:center;border:0;z-index:1}
-    .club-stage .creator-card>.edge>button{display:flex;flex-direction:column;gap:2px;min-height:48px;min-width:48px;padding:5px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:color-mix(in srgb,var(--lf-bg) 80%,transparent);color:var(--lf-text);font-size:12px;line-height:1.1;font-variant-numeric:tabular-nums}
-    .club-stage .creator-card>.edge>button.liked{color:var(--lf-accent);border-color:var(--lf-accent)}
-    .club-stage .creator-card:has(.edge) .creator-caption{padding-inline-end:74px;max-height:23%}
+  .club-stage .creator-card{container:moment / size;isolation:isolate}
+  .creator-card>.card-author{flex-shrink:0;gap:8px;min-height:44px;background:var(--lf-surface);border-bottom:1px solid var(--lf-line)}
+  .author-details{display:flex;flex-direction:column;flex:1;min-width:0;gap:3px}
+  .author-details a{display:block;color:inherit;text-decoration:none}
+  .author-details .via{font-weight:700;font-size:12px;line-height:1.28;color:var(--lf-accent);overflow-wrap:anywhere}
+  .author-details .mention-comment{background:none;border:0;text-align:start;padding:5px 0 8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .author-details strong,.author-details small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .author-details strong{font:750 19px/1.1 var(--lf-heading)}
+  .author-details small{font-size:12px;line-height:1.25;color:var(--lf-muted)}
+  .creator-card .post-state{flex:none}
+  .club-stage .text-moment{align-content:safe center;padding:clamp(16px,5vw,32px)}
+  .text-moment>p{margin-block:12px}
+  .community-main{position:relative}
+  .community-main .feed-notice{position:absolute;inset:auto 12px 12px;z-index:5;min-height:48px;box-sizing:border-box;box-shadow:0 6px 24px color-mix(in srgb,var(--lf-bg) 52%,transparent);background:var(--lf-surface);border-inline-start:3px solid var(--lf-accent)}
+  .community-main .feed-notice button{min-width:44px;min-height:44px}
+  .profile-tabs a{display:flex;align-items:center;font:700 17px/1.1 var(--lf-heading);border-bottom:3px solid transparent;color:var(--lf-muted);min-height:44px;text-decoration:none}
+  .profile-tabs a[aria-current]{border-color:currentColor;color:var(--lf-accent)}
+  @container moment (min-height:480px) and (min-width:315px){
+    .club-stage .creator-caption{padding-inline-end:78px;max-height:24%}
+    .club-stage .text-moment{padding-inline-end:80px}
+    .creator-card .card-author{padding-block:8px}
+  }
+  @container moment (max-height:479px){
+    .creator-card .card-author{padding-block:5px}
+    .club-stage .creator-caption{max-height:23%;padding-block:4px}
+    .club-stage .creator-caption>p{font-size:13px;margin:0}
   }
   .club-stage .feed-polls{overflow-y:auto;display:grid;align-content:safe center;background:var(--lf-surface);padding:16px}
   .official-reel{position:relative}

@@ -8,6 +8,17 @@
   const isVideo=$derived(!!post.video);
   const photoIndex=$derived(Math.min(photo,Math.max(0,post.images.length-1)));
   const postId=$derived(post.id),revision=$derived(post.revision),videoId=$derived(post.video?.id),videoState=$derived(post.video?.state),slot=$derived(post.images[photoIndex]);
+  let waitingForLike=$state(false),heart=$state(false);
+  $effect(()=>{
+    if(!waitingForLike)return;
+    if(post.liked&&active&&onscreen&&visible){
+      heart=true;
+      const timer=setTimeout(()=>{heart=false;waitingForLike=false;},650);
+      return()=>{clearTimeout(timer);heart=false;};
+    }
+    const timer=setTimeout(()=>waitingForLike=false,3000);
+    return()=>clearTimeout(timer);
+  });
   let tap:{time:number;x:number;y:number;slot:number}|null=null;
   function tapPhoto(event:PointerEvent){
     if(!onLike||!event.isPrimary||event.button!==0||!active||!onscreen)return;
@@ -16,7 +27,7 @@
     tap={time:now,x:event.clientX,y:event.clientY,slot:photoIndex};
     if(previous&&previous.slot===photoIndex&&now-previous.time<310&&
        Math.hypot(previous.x-event.clientX,previous.y-event.clientY)<24){
-      tap=null;
+      tap=null;waitingForLike=true;
       onLike();
     }
   }
@@ -76,6 +87,7 @@
   {:else if loading}<div class="media-status" role="status">Φόρτωση {isVideo?'βίντεο':'φωτογραφίας'}…</div>
   {:else if error}<div class="media-status"><p role="alert">{error}</p><button onclick={()=>retry++}>Δοκίμασε ξανά</button></div>
   {/if}
+  {#if heart&&url&&!isVideo}<span class="like-heart" aria-hidden="true">♥</span>{/if}
   {#if !isVideo&&post.images.length>1}<nav class="photos" aria-label="Φωτογραφίες ανάρτησης">
     <button disabled={photoIndex===0} aria-label="Προηγούμενη φωτογραφία" onclick={()=>photo=photoIndex-1}>‹</button><span aria-live="polite">{photoIndex+1} / {post.images.length}</span>
     <button disabled={photoIndex>=post.images.length-1} aria-label="Επόμενη φωτογραφία" onclick={()=>photo=photoIndex+1}>›</button>
@@ -95,4 +107,9 @@
   .album img{touch-action:pan-y pinch-zoom}
   .social-media{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
   .photos span{border-bottom:2px solid var(--lf-accent);font-variant-numeric:tabular-nums}
+  .like-heart{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--lf-accent);font-size:clamp(72px,16vw,120px);line-height:1;text-shadow:0 2px 12px var(--lf-bg)}
+  @media(prefers-reduced-motion:no-preference){
+    .like-heart{animation:like-heart .65s ease-out both}
+    @keyframes like-heart{0%{opacity:0;transform:scale(.6) rotate(-8deg)}34%{opacity:1;transform:scale(1.08)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}
+  }
 </style>

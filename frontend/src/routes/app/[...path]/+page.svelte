@@ -70,6 +70,7 @@
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
+  import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
@@ -163,7 +164,7 @@
   const rosterBack=$derived(role==='fan'&&activeTab==='team'?rosterReturnHref(page.url.searchParams):null);
   const communityBack=$derived(role==='fan'&&activeTab==='home'&&page.url.searchParams.get('channel')==='community'&&
     (page.url.searchParams.has('author')||page.url.searchParams.has('official')||page.url.searchParams.has('post')||
-    ['mine','friends','discover','connections'].includes(page.url.searchParams.get('view')??''))?
+    page.url.searchParams.has('shared')||['mine','friends','discover','connections','tag','saved','reposts','mentions'].includes(page.url.searchParams.get('view')??''))?
     (page.url.searchParams.get('view')==='mine'&&!page.url.searchParams.has('write')?'/app?tab=profile':'/app'):null);
   const locationTitle = $derived(rosterBack ? 'Προφίλ παίκτη' : familySettings ? 'Οικογένεια' : parentTeamView ? (parentTeamView.memberId!==null?'Προφίλ παίκτη':'Ομάδα') : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
@@ -394,8 +395,12 @@
   }
   let signingOut = $state(false);
   $effect(() => {
-    if (browser && !signingOut && $controller.status === 'anonymous' && (!isGuestPublicTab(guestTab) || guestMemberChannel))
-      void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
+    if (browser && !signingOut && $controller.status === 'anonymous') {
+      const params=page.url.searchParams,shared=params.get('shared');
+      if(guestTab==='home'&&params.get('channel')==='community'&&params.getAll('shared').length===1&&fanSocialId(shared)){
+        void goto('/app/login?'+new URLSearchParams({return_tab:'home',return_share:shared}),{replace:true});
+      }else if(!isGuestPublicTab(guestTab)||guestMemberChannel)void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
+    }
   });
   $effect(() => { void role; composing = false; });
   async function showPlayerPostInfo(open: boolean) {

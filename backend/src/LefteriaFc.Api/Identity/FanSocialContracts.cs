@@ -8,7 +8,7 @@ public sealed record FanSocialModeration(string Status, string[] ReasonCodes, Da
 public sealed record FanSocialPost(Guid Id, string Body, string[] Tags, int Revision, DateTimeOffset CreatedAt,
     DateTimeOffset ChangedAt, string Audience, string State, DateTimeOffset? PublishedAt, bool Own,
     FanSocialAuthor Author, int[] Images, FanSocialVideo? Video, long LikesCount, long CommentsCount, bool Liked,
-    FanSocialModeration? Moderation = null);
+    FanSocialModeration? Moderation = null, FanSocialSignals? Signals = null);
 public sealed record FanSocialPostPage(FanSocialPost[] Items, int? NextOffset);
 public sealed record FanSocialTarget(string Kind, string Id, string? Handle, string DisplayName, string Bio,
     string? AvatarUrl, string? OrganizationId, Guid? MemberId, string Relationship, bool CanFollow, bool CanMessage);
@@ -16,7 +16,7 @@ public sealed record FanSocialTargetPage(FanSocialTarget[] Items, int? NextOffse
 public sealed record FanSocialPlayerLink(string PlayerId, string Name, bool Linked);
 public sealed record FanSocialPlayerLinkPage(FanSocialPlayerLink[] Items);
 public sealed record FanSocialComment(Guid Id, Guid? ParentId, string Body, string AuthorName, bool Own,
-    string State, DateTimeOffset CreatedAt, Guid? PostId = null);
+    string State, DateTimeOffset CreatedAt, Guid? PostId = null, FanSocialMention[]? Mentions = null);
 public sealed record FanSocialCommentPage(FanSocialComment[] Items, int? NextOffset);
 public sealed record FanSocialLike(bool Liked, long LikesCount);
 public sealed record FanSocialCapabilities(bool VideoUploadEnabled, long MaxVideoBytes, int MaxVideoSeconds);

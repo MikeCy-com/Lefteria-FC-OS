@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MobileFanCaption from './MobileFanCaption.svelte';
+  import {captionLimits} from '../fan-social-text.ts';
   import {onMount,untrack} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import MobileIcon from './MobileIcon.svelte';
@@ -155,7 +157,7 @@
     catch(cause){if(alive){step='';error=failure(cause);await refreshConflict(cause);}}finally{if(alive){busy=false;watchStatus(true);}}
   }
   async function save(publish=false){
-    if(busy||capture||photoStream||openingCamera||!hasContent)return;
+    if(busy||capture||photoStream||openingCamera||!hasContent||captionLimits(body))return;
     busy=true;error='';stopStatusWatch();upload=new AbortController();const request=upload;
     try{
       step='Αποθήκευση λεζάντας…';
@@ -232,7 +234,7 @@
         <div class="camera-preferences"><label><input type="checkbox" bind:checked={microphone} disabled={busy||!!capture||!!photoStream||openingCamera}/>Με ήχο</label>
           <label>Κάμερα<select bind:value={facing} disabled={busy||!!capture||!!photoStream||openingCamera}><option value="environment">Πίσω</option><option value="user">Μπροστά</option></select></label></div>
       </section>
-      <section class="post-details"><label for="social-caption">Η λεζάντα σου</label><textarea id="social-caption" bind:value={body} rows="4" maxlength="2000" placeholder="Το γκολ, η ομάδα, η στιγμή σου… #Λευτεριά" disabled={busy}></textarea><small>{body.length}/2000</small>
+      <section class="post-details"><MobileFanCaption {controller} bind:body disabled={busy}/>
         <label for="social-audience">Ποιος θα το βλέπει;</label><select id="social-audience" bind:value={audience} disabled={busy}>
           <option value="private">Μόνο εγώ · πρόχειρο</option><option value="followers">Οι ακόλουθοί μου</option><option value="friends">Φίλοι · ακολουθούμε ο ένας τον άλλο</option><option value="public">Όλη η κοινότητα</option></select>
         <p class="publication-note">{audience==='private'?'Το περιεχόμενο παραμένει ιδιωτικό.':mediaPresent||safetyHold?'Η υποβολή θα παραμείνει ιδιωτική μέχρι να υπάρχει ο απαιτούμενος έλεγχος ασφάλειας.':'Το κείμενο θα δημοσιευτεί στο κοινό που επέλεξες μετά τον απαιτούμενο έλεγχο. Μέχρι τότε παραμένει ιδιωτικό.'}</p>
@@ -248,8 +250,8 @@
       </section>
     </div>
     <footer>{#if busy}<button onclick={()=>upload?.abort()}>Ακύρωση ανεβάσματος</button>{/if}
-      <button disabled={busy||!hasContent||!!capture||!!photoStream||openingCamera} onclick={()=>void save(false)}>Αποθήκευση προχείρου</button>
-      <button class="primary" disabled={!canPublish||!hasContent||!!capture||!!photoStream||openingCamera} onclick={()=>void save(true)}>{audience==='private'?'Αποθήκευση μόνο για εμένα':'Δημοσίευση'}<MobileIcon name="arrow" size={18}/></button></footer>
+      <button disabled={busy||!hasContent||!!captionLimits(body)||!!capture||!!photoStream||openingCamera} onclick={()=>void save(false)}>Αποθήκευση προχείρου</button>
+      <button class="primary" disabled={!canPublish||!hasContent||!!captionLimits(body)||!!capture||!!photoStream||openingCamera} onclick={()=>void save(true)}>{audience==='private'?'Αποθήκευση μόνο για εμένα':'Δημοσίευση'}<MobileIcon name="arrow" size={18}/></button></footer>
   {/if}
 </dialog>
 <style>
@@ -260,11 +262,11 @@
   .composer-content{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;padding:24px}.capture-panel{min-width:0}.post-details{display:flex;flex-direction:column;gap:12px}
   .capture-empty{display:grid;gap:12px;justify-items:center;align-content:center;min-height:280px;padding:24px;border:1px dashed var(--lf-brand-edge);border-radius:12px;background:var(--lf-surface);text-align:center}
   .capture-empty :global(svg){color:var(--lf-accent)}.capture-empty h3{font:700 26px/1.1 var(--lf-heading)}.capture-empty p,.publication-note{font-size:13px;color:var(--lf-muted);line-height:1.5}
-  button,.upload,select,textarea{box-sizing:border-box;min-height:44px;max-width:100%;padding:10px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit}
+  button,.upload,select{box-sizing:border-box;min-height:44px;max-width:100%;padding:10px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit}
   button,.upload{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600}.primary{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
   .media-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.upload{position:relative;overflow:hidden}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.upload:focus-within{outline:2px solid var(--lf-accent)}
   .camera-preferences{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:12px}.camera-preferences label{display:flex;align-items:center;gap:8px}.camera-preferences input{width:18px;height:18px}
-  textarea{min-height:130px;resize:vertical}.post-details>small{align-self:flex-end;color:var(--lf-muted);font-size:11px}.post-details>a{color:var(--lf-accent);font-size:12px;min-height:44px;align-content:center}
+  .post-details>small{align-self:flex-end;color:var(--lf-muted);font-size:11px}.post-details>a{color:var(--lf-accent);font-size:12px;min-height:44px;align-content:center}
   .saved-state{display:grid;gap:8px;padding:12px;border-left:3px solid var(--lf-accent);background:var(--lf-surface);font-size:13px}.saved-state span{color:var(--lf-muted)}
   .selected-media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:380px;overflow:hidden;border-radius:12px;background:var(--lf-bg)}.selected-media img{width:100%;height:180px;object-fit:contain}.video-preview{display:block}.selected-media video,.camera{display:block;width:100%;max-height:380px;background:var(--lf-bg);object-fit:contain}
   .record-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px}footer{justify-content:flex-end;flex-wrap:wrap;border-bottom:0;border-top:1px solid var(--lf-line)}.confirm{padding:24px}.confirm p{margin:12px 0;color:var(--lf-muted)}.confirm button{margin-right:8px}.error{color:var(--lf-accent-bright)}

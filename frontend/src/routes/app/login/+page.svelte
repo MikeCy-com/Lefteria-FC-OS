@@ -4,6 +4,8 @@
   import { page } from '$app/state';
   import { mobileAfterLogin, readMobileTab, readFanMemberChannel, type GuestMatchReturn } from '../../../lib/mobile/guest-navigation.ts';
   import { browser } from '$app/env';
+  import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
+  import {sharedPostHref} from '../../../lib/mobile/fan-social-text.ts';
   import MobileLogin from '../../../lib/mobile/components/MobileLogin.svelte';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
@@ -20,8 +22,12 @@
     ? null : readMobileTab(page.url.searchParams.get('return_tab')));
   const returnChannel = $derived(returnTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('return_channel')) : null);
   $effect(() => {
-    if (browser && $controller.status === 'authenticated' && $controller.user)
-      void goto(mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, returnChannel, data.matchReturn), { replace: true, refreshAll: !!data.matchReturn });
+    if (browser && $controller.status === 'authenticated' && $controller.user){
+      const params=page.url.searchParams,reference=params.get('return_share');
+      const shared=params.size===2&&returnTab==='home'&&fanSocialId(reference)&&
+        $controller.user.role==='fan'&&$controller.user.current_role_available?sharedPostHref(reference):null;
+      void goto(shared??mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, returnChannel, data.matchReturn), { replace: true, refreshAll: !!data.matchReturn });
+    }
   });
   $effect(() => { if (confirmedPhone) phone = confirmedPhone; });
   onMount(() => {

@@ -3,6 +3,7 @@
   import {TAB_NAMES} from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
   import MobileFanPlayerLinks from './MobileFanPlayerLinks.svelte';
+  import MobileSocialChoices from './MobileSocialChoices.svelte';
   import MobileFanMoments from './MobileFanMoments.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -192,6 +193,9 @@
         <h3>Η δραστηριότητά μου</h3>
         {#if profile}<MobileFanMoments {controller}/>{/if}
         <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
+          <a href="/app?tab=home&channel=community&view=saved"><MobileIcon name="star" size={18}/>Αποθηκευμένα</a>
+          <a href="/app?tab=home&channel=community&view=mentions"><MobileIcon name="messages" size={18}/>Αναφορές σε εμένα</a>
+          <a href="/app?tab=home&channel=community&view=reposts"><MobileIcon name="refresh" size={18}/>Αναδημοσιεύσεις</a>
           <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
           <a href="/app?tab=home&channel=community"><MobileIcon name="home" size={18}/>Feed</a>
           <a href="/app?tab=home&channel=community&view=friends"><MobileIcon name="users" size={18}/>Φίλοι &amp; συνομιλίες</a>
@@ -201,6 +205,7 @@
           <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
           <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
         </nav>
+        {#if profile}<MobileSocialChoices {controller}/>{/if}
         <a class="network-settings"  href="/app?tab=home&channel=members&view=settings"><MobileIcon name="shield" size={18}/>Ορατότητα &amp; επικοινωνία</a>
       </div>
     {/if}

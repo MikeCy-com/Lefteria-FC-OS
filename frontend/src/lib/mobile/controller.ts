@@ -10,8 +10,9 @@ import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
+import {topicKey} from './fan-social-text.ts';
 import {readFanSocialPost,readFanSocialPage,readFanTargetPage,readFanSocialComments,readFanSocialComment,readFanSocialMedia,
-  fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
+  readMentions,readFanChoices,socialViews,type FanChoices,fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
 import {readFanAdvertisementPage,fanAdImagePath,fanAdInteger} from './fan-advertisements.ts';
 import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
@@ -1707,12 +1708,59 @@ export function createMobileAuthController(options: {
         !('max_video_bytes'in value)||value.max_video_bytes!==50*1024*1024||!('max_video_seconds'in value)||value.max_video_seconds!==60)throw Error('Η διαθεσιμότητα βίντεο δεν επαληθεύτηκε.');
       return {video_upload_enabled:value.video_upload_enabled,max_video_bytes:value.max_video_bytes,max_video_seconds:value.max_video_seconds};
     },
-    async getFanSocialFeed(view:FanSocialView='for-you',offset=0,author:string|null=null){
+    async getFanSocialChoices(){
       requireCommunityFan();
-      if(!['for-you','following','mine'].includes(view)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
-      const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);
+      return readFanChoices(await chatRequest('/api/mobile/fan-community/social/preferences'));
+    },
+    async saveFanSocialChoices(value:FanChoices){
+      requireCommunityFan();
+      const {revision,mentions,reposts,sharing,portrait}=readFanChoices(value);
+      return readFanChoices(await chatRequest('/api/mobile/fan-community/social/preferences','PUT',
+        {expected_revision:revision,mentions,reposts,sharing,portrait}));
+    },
+    async getFanTopics(signal:AbortSignal){
+      requireCommunityFan();
+      const page=await chatRequest('/api/mobile/fan-community/social/topics','GET',undefined,undefined,'json',signal);
+      if(!page||typeof page!=='object'||!('tags'in page)||!Array.isArray(page.tags)||page.tags.length>8||
+        page.tags.some(tag=>typeof tag!=='string'||topicKey(tag)!==tag)||new Set(page.tags).size!==page.tags.length)
+        throw Error('Μη έγκυρα θέματα.');
+      return page.tags as string[];
+    },
+    async suggestFanMentions(query:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(!/^[a-z0-9][a-z0-9_.-]{1,29}$/.test(query))return [];
+      const value=await chatRequest('/api/mobile/fan-community/social/mentions?'+new URLSearchParams({query}),'GET',undefined,undefined,'json',signal);
+      if(!value||typeof value!=='object'||!('items' in value))throw Error('Μη έγκυρη πρόταση.');
+      return readMentions(value.items).filter(item=>item.handle.startsWith(query));
+    },
+    async setFanPostMark(id:string,revision:number,kind:'save'|'repost',enabled:boolean){
+      requireCommunityFan();
+      if(!fanSocialId(id)||!['save','repost'].includes(kind)||!Number.isSafeInteger(revision)||revision<1)throw Error('Μη έγκυρη ανάρτηση.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/'+kind,'PUT',{expected_revision:revision,enabled}));
+      if(post.id!==id||post.revision!==revision||!post.signals||(kind==='save'?post.signals.saved:post.signals.reposted)!==enabled)
+        throw Error('Η ενέργεια δεν επιβεβαιώθηκε.');
+      return post;
+    },
+    async getFanShareReference(id:string,revision:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(id)||!Number.isSafeInteger(revision)||revision<1)throw Error('Μη έγκυρη ανάρτηση.');
+      const value=await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/share','PUT',{expected_revision:revision},undefined,'json',signal);
+      if(!value||typeof value!=='object'||!('reference' in value)||!fanSocialId(value.reference))throw Error('Μη έγκυρος σύνδεσμος.');
+      return value.reference;
+    },
+    async resolveFanShare(reference:string){
+      requireCommunityFan();
+      if(!fanSocialId(reference))throw Error('Ο σύνδεσμος δεν είναι διαθέσιμος.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/shared?'+new URLSearchParams({reference})));
+      if(post.state!=='published'||post.audience!=='public')throw Error('Μη διαθέσιμη ανάρτηση.');
+      return post;
+    },
+    async getFanSocialFeed(view:FanSocialView='for-you',offset=0,author:string|null=null,tag:string|null=null){
+      requireCommunityFan();
+      if(!socialViews.includes(view)||(view==='tag')!==(tag!==null)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
+      const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);if(tag)query.set('tag',tag);
       const result=readFanSocialPage(await chatRequest('/api/mobile/fan-community/social/feed?'+query));
-      if(view==='mine'&&result.items.some(post=>!post.own)||author!==null&&result.items.some(post=>post.author.member_id!==author))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
+      if(view==='mine'&&result.items.some(post=>!post.own)||author!==null&&view!=='reposts'&&result.items.some(post=>post.author.member_id!==author)||view==='saved'&&result.items.some(post=>!post.signals?.saved))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
       if(result.next_offset!==null&&result.next_offset<=offset)throw Error('Η επόμενη σελίδα δεν επαληθεύτηκε.');
       return result;
     },
@@ -1780,9 +1828,9 @@ export function createMobileAuthController(options: {
       requireCommunityFan();if(!fanSocialId(id))throw Error('Μη έγκυρη ανάρτηση.');
       return readReelLike(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/like','PUT',{liked}),liked);
     },
-    async getFanSocialComments(id:string,offset=0){
+    async getFanSocialComments(id:string,offset=0,mentions=false){
       requireCommunityFan();if(!fanSocialId(id)||!Number.isInteger(offset)||offset<0)throw Error('Μη έγκυρα σχόλια.');
-      const page=readFanSocialComments(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/comments?offset='+offset));
+      const page=readFanSocialComments(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/comments?offset='+offset+(mentions?'&mentions=true':'')));
       if(page.next_offset!==null&&page.next_offset<=offset)throw Error('Η επόμενη σελίδα σχολίων δεν επαληθεύτηκε.');return page;
     },
     async saveFanSocialComment(postId:string,id:string,body:string,parent_id:string|null=null){

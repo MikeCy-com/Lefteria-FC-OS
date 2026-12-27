@@ -6,7 +6,14 @@ export const FAN_IMAGE_OUTPUT_BYTES = 1024 * 1024;
 export const FAN_VIDEO_SECONDS = 60;
 export const fanAudiences = ['private', 'followers', 'friends', 'public'] as const;
 export type FanAudience = typeof fanAudiences[number];
-export type FanSocialView = 'for-you' | 'following' | 'mine';
+export const socialViews=['for-you','following','mine','saved','reposts','mentions','tag'] as const;
+export type FanSocialView=typeof socialViews[number];
+export type FanMention={member_id:string;handle:string};
+export type FanSignals={
+  mentions:FanMention[];relationship:'none'|'pending'|'active';can_follow:boolean;can_repost:boolean;can_share:boolean;
+  reposted:boolean;reposts_count:number;reposted_by:FanMention|null;saved:boolean;
+};
+export type FanChoices={revision:number;mentions:boolean;reposts:boolean;sharing:boolean;portrait:boolean;portrait_available:boolean};
 export type FanTargetKind = 'fan' | 'official' | 'player';
 export type FanSocialVideo = {id:string;state:'quarantined'|'processing'|'ready'|'rejected';mime_type:string|null;duration_ms:number|null;width:number|null;height:number|null;bytes:number|null};
 export type FanSocialModeration = {status:'queued'|'processing'|'retry'|'unavailable'|'clean'|'flagged';reason_codes:string[];checked_at:string|null};
@@ -15,13 +22,13 @@ export type FanSocialPost = {
   audience:FanAudience;state:'draft'|'checking'|'pending'|'published'|'rejected';published_at:string|null;own:boolean;
   author:{member_id:string|null;handle:string|null;display_name:string;avatar_url:string|null};
   images:number[];video:FanSocialVideo|null;likes_count:number;comments_count:number;liked:boolean;
-  moderation?:FanSocialModeration|null;
+  moderation?:FanSocialModeration|null;signals?:FanSignals|null;
 };
 export type FanSocialPage = {items:FanSocialPost[];next_offset:number|null};
 export type FanTarget = {kind:FanTargetKind;id:string;handle:string|null;display_name:string;bio:string;avatar_url:string|null;
   organization_id:string|null;member_id:string|null;relationship:'none'|'pending'|'active';can_follow:boolean;can_message:boolean};
 export type FanTargetPage = {items:FanTarget[];next_offset:number|null};
-export type FanSocialComment = {id:string;parent_id:string|null;body:string;author_name:string;own:boolean;state:'pending'|'approved'|'removed';created_at:string;post_id?:string};
+export type FanSocialComment = {mentions?:FanMention[];id:string;parent_id:string|null;body:string;author_name:string;own:boolean;state:'pending'|'approved'|'removed';created_at:string;post_id?:string};
 export type FanSocialComments = {items:FanSocialComment[];next_offset:number|null};
 export const fanSocialId=(value:unknown):value is string=>typeof value==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);
 const isRecord=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -31,6 +38,33 @@ const nullableText=(value:unknown,max:number)=>value===null||text(value,max);
 const date=(value:unknown):value is string=>typeof value==='string'&&Number.isFinite(Date.parse(value));
 const enumValue=<T extends string>(value:unknown,values:readonly T[]):value is T=>typeof value==='string'&&values.includes(value as T);
 const error=()=>new Error('Η απάντηση της κοινότητας δεν επαληθεύτηκε.');
+
+export function readMentions(input:unknown):FanMention[]{
+  if(!Array.isArray(input)||input.length>10)throw error();
+  return input.map(value=>{
+    if(!isRecord(value)||!fanSocialId(value.member_id)||typeof value.handle!=='string'||
+      !/^[a-z0-9][a-z0-9_.-]{1,28}[a-z0-9]$/.test(value.handle))throw error();
+    return {member_id:value.member_id,handle:value.handle};
+  });
+}
+function readSignals(input:unknown):FanSignals|null{
+  if(input==null)return null;
+  if(!isRecord(input)||!enumValue(input.relationship,['none','pending','active'] as const)||
+    typeof input.can_share!=='boolean'||typeof input.can_follow!=='boolean'||typeof input.can_repost!=='boolean'||
+    typeof input.reposted!=='boolean'||typeof input.saved!=='boolean'||!integer(input.reposts_count))throw error();
+  return {mentions:readMentions(input.mentions),relationship:input.relationship,can_follow:input.can_follow,
+    can_repost:input.can_repost,can_share:input.can_share,reposted:input.reposted,reposts_count:input.reposts_count,
+    reposted_by:input.reposted_by==null?null:readMentions([input.reposted_by])[0],saved:input.saved};
+}
+export function readFanChoices(value:unknown):FanChoices{
+  if(!isRecord(value)||!integer(value.revision)||typeof value.mentions!=='boolean'||typeof value.reposts!=='boolean'||
+     typeof value.sharing!=='boolean'||typeof value.portrait!=='boolean'||typeof value.portrait_available!=='boolean'||
+     (value.portrait&&!value.portrait_available))throw error();
+  return {revision:value.revision,mentions:value.mentions,reposts:value.reposts,sharing:value.sharing,
+    portrait:value.portrait,portrait_available:value.portrait_available};
+}
+export const isFanAvatar=(value:unknown):value is string=>typeof value==='string'&&
+  /^\/api\/uploads\/avatars\/[0-9a-f]{32}_[0-9a-f]{64}\.jpg$/.test(value);
 
 export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost {
   if(!isRecord(value)||!fanSocialId(value.id)||!text(value.body,2000)||!integer(value.revision,1)||
@@ -43,6 +77,8 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
   const author=value.author;
   if(!(author.member_id===null||fanSocialId(author.member_id))||!nullableText(author.handle,30)||!text(author.display_name,100)||
     !nullableText(author.avatar_url,2048))throw error();
+  const signals=moderation?null:readSignals(value.signals);
+  if(signals&&(signals.can_repost||signals.can_share||signals.reposted)&&(value.state!=='published'||value.audience!=='public'))throw error();
   let assessment:FanSocialModeration|null=null;
   if(value.moderation!==undefined&&value.moderation!==null){
     const m=value.moderation;
@@ -66,7 +102,7 @@ export function readFanSocialPost(value:unknown,moderation=false):FanSocialPost 
   if(!moderation&&!value.own&&(value.state!=='published'||value.audience==='private'||video&&video.state!=='ready'))throw error();
   return {id:value.id,body:value.body,tags:[...value.tags] as string[],revision:value.revision,created_at:value.created_at,changed_at:value.changed_at,
     audience:value.audience,state:value.state,published_at:value.published_at as string|null,own:value.own,
-    author:{member_id:author.member_id as string|null,handle:author.handle as string|null,display_name:author.display_name,avatar_url:author.avatar_url as string|null},
+    author:{member_id:author.member_id as string|null,handle:author.handle as string|null,display_name:author.display_name,avatar_url:isFanAvatar(author.avatar_url)?author.avatar_url:null},signals,
     images:[...value.images] as number[],video,likes_count:value.likes_count,comments_count:value.comments_count,liked:value.liked,moderation:assessment};
 }
 function page<T>(value:unknown,read:(item:unknown)=>T):{items:T[];next_offset:number|null}{
@@ -87,8 +123,8 @@ export const readFanTargetPage=(value:unknown)=>page(value,readFanTarget);
 export function readFanSocialComment(value:unknown,moderation=false):FanSocialComment {
   if(!isRecord(value)||!fanSocialId(value.id)||!(value.parent_id===null||fanSocialId(value.parent_id))||!text(value.body,1000)||
     !text(value.author_name,100)||typeof value.own!=='boolean'||!enumValue(value.state,['pending','approved','removed'] as const)||
-    !date(value.created_at)||(value.post_id!==undefined&&!fanSocialId(value.post_id))||!moderation&&!value.own&&value.state!=='approved')throw error();
-  return value as FanSocialComment;
+    !date(value.created_at)||(value.post_id!=null&&!fanSocialId(value.post_id))||!moderation&&!value.own&&value.state!=='approved')throw error();
+  return {...value,mentions:moderation||value.mentions==null?[]:readMentions(value.mentions)} as FanSocialComment;
 }
 export const readFanSocialComments=(value:unknown,moderation=false)=>page(value,item=>readFanSocialComment(item,moderation));
 export function fanSocialFileError(file:Pick<File,'type'|'size'>):string|null {
