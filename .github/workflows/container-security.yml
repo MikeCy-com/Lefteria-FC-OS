@@ -82,7 +82,14 @@ jobs:
               # the unnecessary npm dependency tree. No app data or network.
               docker run --rm --network none --read-only --cap-drop ALL \
                 --security-opt no-new-privileges --entrypoint /bin/sh "$target" -ec \
-                'node --version; test ! -e /usr/local/lib/node_modules/npm; ! command -v npm; ! command -v npx'
+                'node --version
+                 test ! -e /usr/local/lib/node_modules/npm
+                 for tool in npm npx; do
+                   if command -v "$tool" >/dev/null; then
+                     echo "Unexpected runtime command: $tool" >&2
+                     exit 1
+                   fi
+                 done'
               ;;
             proxy|postgres)
               # Build the actual production Compose service, not a separately
@@ -103,12 +110,24 @@ jobs:
                 docker run --rm --network none --read-only --tmpfs /tmp:size=16m \
                   --cap-drop ALL --security-opt no-new-privileges \
                   --entrypoint /bin/sh "$target" -ec \
-                  'caddy version; test "$(id -u)" = 1000; \
-                   test -r /etc/ssl/certs/ca-certificates.crt; test -r /etc/mime.types; \
-                   test "$(stat -c %u /data)" = 1000; test "$(stat -c %u /config)" = 1000; \
-                   test -s /usr/share/caddy/buildinfo.txt; \
-                   ! grep -q "github.com/go-jose/go-jose/v3" /usr/share/caddy/buildinfo.txt; \
-                   ! command -v curl'
+                  'caddy version
+                   test "$(id -u)" = 1000
+                   test -r /etc/ssl/certs/ca-certificates.crt
+                   test -r /etc/mime.types
+                   test "$(stat -c %u /data)" = 1000
+                   test "$(stat -c %u /config)" = 1000
+                   test -s /usr/share/caddy/buildinfo.txt
+                   # Only grep status 1 proves the module is absent.
+                   if grep -F "github.com/go-jose/go-jose/v3" /usr/share/caddy/buildinfo.txt >/dev/null; then
+                     echo "Unexpected go-jose/v3 in Caddy build metadata" >&2
+                     exit 1
+                   else
+                     test "$?" -eq 1
+                   fi
+                   if command -v curl >/dev/null; then
+                     echo "Unexpected runtime command: curl" >&2
+                     exit 1
+                   fi'
               else
                 bash deploy/production/check-postgres-runtime-restore-ci.sh "$target"
               fi
