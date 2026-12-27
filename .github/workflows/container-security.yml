@@ -1,0 +1,103 @@
+name: Runtime container security
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/container-security.yml'
+      - '.github/dependabot.yml'
+      - 'compose.yaml'
+      - '.env.example'
+      - 'global.json'
+      - 'backend/Dockerfile'
+      - 'backend/Directory.Build.props'
+      - 'backend/**/*.csproj'
+      - 'backend/**/packages.lock.json'
+      - 'frontend/Dockerfile'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/container-security.yml'
+      - '.github/dependabot.yml'
+      - 'compose.yaml'
+      - '.env.example'
+      - 'global.json'
+      - 'backend/Dockerfile'
+      - 'backend/Directory.Build.props'
+      - 'backend/**/*.csproj'
+      - 'backend/**/packages.lock.json'
+      - 'frontend/Dockerfile'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-container-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime-scan:
+    name: Vulnerability scan (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, web, proxy, postgres]
+    steps:
+      - name: Check out the exact proposed tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build or resolve disposable runtime image
+        shell: bash
+        env:
+          SCAN_SERVICE: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          target="lefteria-security-$SCAN_SERVICE:ci"
+          case "$SCAN_SERVICE" in
+            api)
+              # Same reviewed disposable build entitlement as Rewrite build.
+              # No runtime host networking, secret args, push or deployment.
+              docker buildx build --load --allow=network.host --network host --pull \
+                --target runtime --file backend/Dockerfile --tag "$target" backend
+              ;;
+            web)
+              docker buildx build --load --pull --target runtime \
+                --file frontend/Dockerfile --tag "$target" frontend
+              ;;
+            proxy|postgres)
+              # Resolve the current Compose image rather than duplicate its
+              # tag here. Only synthetic configuration, never a deployed env.
+              export MOBILE_SIGNING_KEY="$(openssl rand -base64 32)"
+              export MOBILE_OTP_KEY="$(openssl rand -base64 32)"
+              image="$(docker compose --env-file .env.example config --format json |
+                python3 -c 'import json,os,sys; print(json.load(sys.stdin)["services"][os.environ["SCAN_SERVICE"]]["image"])')"
+              [[ "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/@-]+$ ]]
+              docker pull "$image"
+              docker tag "$image" "$target"
+              ;;
+            *) exit 2 ;;
+          esac
+          # Record the exact local image identity; a moving tag is not a
+          # claim that this is the image already deployed on any server.
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$target"
+
+      - name: Scan actual local runtime image with Grype
+        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          image: lefteria-security-${{ matrix.service }}:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: false
+          cache-db: false
+          output-format: table
