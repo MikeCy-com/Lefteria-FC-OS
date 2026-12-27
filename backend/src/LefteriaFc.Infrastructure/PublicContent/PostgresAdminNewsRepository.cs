@@ -169,6 +169,9 @@ public sealed class PostgresAdminNewsRepository(WebAdminConnections connections,
         { throw DeniedSession(); }
         catch (PostgresException e) when (e.SqlState == "P0001" && e.MessageText == "admin_club_grant_lock_missing")
         { throw new WebAdminException(403, "organization_denied", "This organization is not assigned to the account."); }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.CheckViolation &&
+            e.ConstraintName == "ck_news_article_media_reference")
+        { throw new WebAdminException(422,"news_article_media_reference_invalid","Η εικόνα δεν ανήκει σε αυτό το άρθρο ή δεν είναι διαθέσιμη."); }
         catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.DeadlockDetected or
             PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.SerializationFailure or
             PostgresErrorCodes.QueryCanceled)

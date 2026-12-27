@@ -17,6 +17,7 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class AdminWebsiteMediaEndpoints
 {
+    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle }
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
     public static IEndpointRouteBuilder MapAdminWebsiteMedia(this IEndpointRouteBuilder endpoints)
@@ -31,23 +32,32 @@ public static class AdminWebsiteMediaEndpoints
             .DisableAntiforgery()
             .WithTags("Website administration")
             .WithName("UploadAdminWebsiteNewsDraftMedia");
+        endpoints.MapPost("/api/admin/website/news/{id}/media", UploadNewsArticle)
+            .RequireAuthorization(WebAdminServices.Policy)
+            .DisableAntiforgery()
+            .WithTags("Website administration")
+            .WithName("UploadAdminWebsiteNewsArticleMedia");
         return endpoints;
     }
 
     private static Task<IResult> Upload(
         string slug, string? organization_id, HttpContext context,
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
-        UploadOwned(slug, organization_id, false, context, sanitizer, secrets, ct);
+        UploadOwned(slug, organization_id, OwnerKind.WebsitePage, context, sanitizer, secrets, ct);
 
     private static Task<IResult> UploadNewsDraft(
         string id, string? organization_id, HttpContext context,
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
-        UploadOwned(id, organization_id, true, context, sanitizer, secrets, ct);
+        UploadOwned(id, organization_id, OwnerKind.NewsDraft, context, sanitizer, secrets, ct);
 
-    // Share the bounded sanitizer and storage response; select only one of
-    // two fixed owner-specific SQL wrappers, never a caller-supplied routine.
+    private static Task<IResult> UploadNewsArticle(
+        string id, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(id, organization_id, OwnerKind.NewsArticle, context, sanitizer, secrets, ct);
+
+    // Select only a fixed owner-specific wrapper, never a caller-supplied routine.
     private static async Task<IResult> UploadOwned(
-        string slug, string? organization_id, bool newsDraft, HttpContext context,
+        string slug, string? organization_id, OwnerKind kind, HttpContext context,
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct)
     {
         NoStore(context);
@@ -57,14 +67,14 @@ public static class AdminWebsiteMediaEndpoints
             "lefteria_fc_academy" => "lefteria_fc_academy",
             _ => throw new WebAdminException(400,"website_organization_invalid","Choose a valid website.")
         };
-        if (newsDraft)
-        {
-            if (context.Request.Query["organization_id"].Count != 1)
-                throw new WebAdminException(400,"invalid_organization","Choose one organization.");
-            if (!Regex.IsMatch(slug, @"\Adraft_[0-9a-f]{32}\z", RegexOptions.CultureInvariant))
-                throw new WebAdminException(422,"invalid_news_draft","Invalid news draft.");
-        }
-        else if (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug))
+        if (kind != OwnerKind.WebsitePage && context.Request.Query["organization_id"].Count != 1)
+            throw new WebAdminException(400,"invalid_organization","Choose one organization.");
+        if (kind == OwnerKind.NewsDraft && !Regex.IsMatch(slug, @"\Adraft_[0-9a-f]{32}\z", RegexOptions.CultureInvariant))
+            throw new WebAdminException(422,"invalid_news_draft","Invalid news draft.");
+        if (kind == OwnerKind.NewsArticle && (string.IsNullOrWhiteSpace(slug) || slug.Length > 128 ||
+            slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
+            throw new WebAdminException(400,"invalid_article","Choose an existing published article.");
+        if (kind == OwnerKind.WebsitePage && (slug.Length is < 2 or > 80 || !SlugPattern.IsMatch(slug)))
             throw new WebAdminException(422,"website_slug_invalid","Invalid page slug.");
         if (!string.Equals(context.Request.Headers["X-Lefteria-Admin"],"1",StringComparison.Ordinal))
             throw new WebAdminException(403,"admin_request_guard","Reload the admin workspace and try again.");
@@ -79,14 +89,29 @@ public static class AdminWebsiteMediaEndpoints
         await WebsitePageEndpoints.Authorized(context,owner,"news:write",
             async (db,tx,_,_) =>
             {
-                if (!newsDraft) return true;
+                if (kind == OwnerKind.WebsitePage) return true;
+                if (kind == OwnerKind.NewsArticle)
+                {
+                    await using var ready = new NpgsqlCommand("""
+                        SELECT EXISTS(SELECT 1 FROM public_content.import_state s
+                          WHERE s.id='initial' AND s.documents_count=(SELECT count(*) FROM public_content.documents))
+                        """,db,tx);
+                    if (await ready.ExecuteScalarAsync(ct) is not true)
+                        throw new WebAdminException(503,"public_content_unavailable","Public content is not initialized.");
+                }
                 await using var target = new NpgsqlCommand(
-                    "SELECT EXISTS(SELECT 1 FROM public_content.news_drafts WHERE organization_id=@org AND id=@id)",
-                    db,tx);
+                    kind == OwnerKind.NewsDraft
+                    ? "SELECT EXISTS(SELECT 1 FROM public_content.news_drafts WHERE organization_id=@org AND id=@id)"
+                    : """
+                        SELECT EXISTS(SELECT 1 FROM public_content.documents d
+                          WHERE d.kind='news' AND d.organization_id=@org AND d.id=@id
+                            AND EXISTS(SELECT 1 FROM public_content.published_news_routes r
+                              WHERE r.organization_id=d.organization_id AND r.article_id=d.id AND r.alias=r.canonical_slug))
+                        """,db,tx);
                 target.Parameters.AddWithValue("org",owner);
                 target.Parameters.AddWithValue("id",slug);
                 if (await target.ExecuteScalarAsync(ct) is not true)
-                    throw new WebAdminException(404,"news_draft_not_found","This draft is not available.");
+                    throw MissingOwner(kind);
                 return true;
             },ct);
         var file=await ReadSingleImageAsync(context.Request,ct);
@@ -98,13 +123,21 @@ public static class AdminWebsiteMediaEndpoints
             var assetId=await WebsitePageEndpoints.Authorized(context,owner,"news:write",
                 async (db,tx,actor,session) =>
                 {
-                    await using var command=new NpgsqlCommand(newsDraft ? """
-                        SELECT media.stage_news_draft_asset(
-                          @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
-                        """ : """
-                        SELECT media.stage_website_page_asset(
-                          @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
-                        """,db,tx);
+                    await using var command=new NpgsqlCommand(kind switch
+                    {
+                        OwnerKind.NewsDraft => """
+                            SELECT media.stage_news_draft_asset(
+                              @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        OwnerKind.NewsArticle => """
+                            SELECT media.stage_news_article_asset(
+                              @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        _ => """
+                            SELECT media.stage_website_page_asset(
+                              @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """
+                    },db,tx);
                     command.Parameters.AddWithValue("digest",NpgsqlDbType.Text,digest);
                     command.Parameters.AddWithValue("org",NpgsqlDbType.Text,owner);
                     command.Parameters.AddWithValue("slug",NpgsqlDbType.Text,slug);
@@ -121,7 +154,7 @@ public static class AdminWebsiteMediaEndpoints
                             ? id
                             : throw new WebAdminException(503,"media_storage_unavailable","Image storage is unavailable.");
                     }
-                    catch(PostgresException error) { throw SqlError(error,newsDraft); }
+                    catch(PostgresException error) { throw SqlError(error,kind); }
                 },ct);
 
             var preferred=sanitized.Variants.FirstOrDefault(v=>v.Name=="large") ?? sanitized.Variants[0];
@@ -146,7 +179,7 @@ public static class AdminWebsiteMediaEndpoints
                 _ => new WebAdminException(503,"media_processing_unavailable","Image processing is temporarily unavailable.")
             };
         }
-        catch(PostgresException error) { throw SqlError(error,newsDraft); }
+        catch(PostgresException error) { throw SqlError(error,kind); }
         finally
         {
             CryptographicOperations.ZeroMemory(file.Bytes);
@@ -248,11 +281,18 @@ public static class AdminWebsiteMediaEndpoints
     private static WebAdminException InvalidForm() =>
         new(422,"media_upload_form_invalid","Select exactly one image file.");
 
-    private static WebAdminException SqlError(PostgresException error,bool newsDraft) => error.SqlState switch
+    private static WebAdminException MissingOwner(OwnerKind kind) => kind switch
+    {
+        OwnerKind.NewsDraft => new(404,"news_draft_not_found","This draft is not available."),
+        OwnerKind.NewsArticle => new(404,"news_article_not_found","The published article does not exist."),
+        _ => new(404,"website_page_not_found","The website page was not found.")
+    };
+
+    private static WebAdminException SqlError(PostgresException error,OwnerKind kind) => error.SqlState switch
     {
         "42501" => new(403,"media_access_denied","Your website access changed. Reload and try again."),
-        "23503" when newsDraft => new(404,"news_draft_not_found","This draft is not available."),
-        "23503" => new(404,"website_page_not_found","The website page was not found."),
+        "23503" => MissingOwner(kind),
+        "55000" when kind == OwnerKind.NewsArticle => new(503,"public_content_unavailable","Public content is not initialized."),
         "22023" => new(422,"media_image_invalid","The image or its metadata is invalid."),
         "23505" => new(409,"media_upload_conflict","This upload request conflicts with an earlier attempt."),
         "54000" => new(413,"media_quota_exceeded","The image storage limit has been reached."),
