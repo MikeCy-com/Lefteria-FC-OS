@@ -193,6 +193,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/academy/registration-pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadAcademyRegistrationPricing"];
+        put?: never;
+        post: operations["PublishAcademyRegistrationPricing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/academy/training": {
         parameters: {
             query?: never;
@@ -4940,6 +4956,23 @@ export interface components {
             expected_status: null | string;
             next_status: null | string;
         };
+        AcademyPricingChange: {
+            confirm_exception: boolean;
+            expected_version: string;
+            /** Format: int32 */
+            kit: number | string;
+            monthly: (number | string)[];
+            /** Format: int32 */
+            printing: number | string;
+            /** Format: int32 */
+            registration: number | string;
+            /** Format: uuid */
+            request_id: string;
+        };
+        AcademyPricingView: {
+            quotes: components["schemas"]["AcademyRegistrationQuote"][];
+            version: string;
+        };
         AcademyRegistrationAdditionalPlayer: {
             allergies_details?: string;
             conditions_details?: string;
@@ -7607,6 +7640,8 @@ export interface components {
             /** Format: date */
             match_date: string;
             match_time: null | string;
+            /** Format: date-time */
+            mvp_closes_at?: null | string;
             organization_id: string;
             public_slug?: null | string;
             public_slug_aliases?: null | string[];
@@ -7914,6 +7949,7 @@ export interface components {
             results: components["schemas"]["PublicSectionPotmCandidate"][];
             /** Format: int32 */
             total_votes: number | string;
+            voting_open?: boolean;
         };
         PublicSectionPotmCandidate: {
             image_url: null | string;
@@ -8409,9 +8445,25 @@ export interface components {
             min_height: number | string;
             width: string;
         };
+        WebsiteHeroWindow: {
+            /** Format: date */
+            ends_on: string;
+            /** Format: int32 */
+            phone_x: number | string;
+            /** Format: int32 */
+            phone_y: number | string;
+            /** Format: date */
+            starts_on: string;
+        };
+        WebsiteMatchReport: {
+            article_slug: string;
+            fixture_slug: string;
+        };
         WebsiteNativeSectionLayout: {
+            match_report?: null | components["schemas"]["WebsiteMatchReport"];
             placements: components["schemas"]["WebsiteNativeSectionPlacement"][];
             shop_window?: null | components["schemas"]["WebsiteShopWindow"];
+            sponsor_window?: null | components["schemas"]["WebsiteSponsorWindow"];
             /** Format: int32 */
             version: number | string;
         };
@@ -8421,6 +8473,7 @@ export interface components {
         };
         WebsitePageContent: {
             blocks: components["schemas"]["WebsiteBlock"][];
+            hero_window?: null | components["schemas"]["WebsiteHeroWindow"];
             layout?: null | components["schemas"]["WebsitePageLayout"];
             /** Format: int32 */
             menu_order: number | string;
@@ -8455,6 +8508,9 @@ export interface components {
         WebsitePageRecord: {
             draft: components["schemas"]["WebsitePageContent"];
             organization_id: string;
+            /** Format: date-time */
+            previous_layout_at?: null | string;
+            previous_placements?: null | components["schemas"]["WebsiteNativeSectionPlacement"][];
             published: null | components["schemas"]["WebsitePageContent"];
             /** Format: date-time */
             published_at: null | string;
@@ -8469,10 +8525,22 @@ export interface components {
             expected_version: number | string;
             page: components["schemas"]["WebsitePageContent"];
         };
+        WebsitePublicCreative: {
+            audience: string;
+            key: string;
+        };
         WebsiteShopWindow: {
             artwork: string;
             /** Format: date */
             ends_on: string;
+            product?: null | components["schemas"]["WebsitePublicCreative"];
+            /** Format: date */
+            starts_on: string;
+        };
+        WebsiteSponsorWindow: {
+            /** Format: date */
+            ends_on: string;
+            sponsor: components["schemas"]["WebsitePublicCreative"];
             /** Format: date */
             starts_on: string;
         };
@@ -8807,6 +8875,127 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadAcademyRegistrationPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademyPricingView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublishAcademyRegistrationPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcademyPricingChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademyPricingView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

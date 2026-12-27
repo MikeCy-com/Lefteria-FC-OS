@@ -1,3 +1,4 @@
+import { fixtureHistoryHref, readFixtureQuery } from '../../lib/public/fixture-history';
 import {redirect} from '@sveltejs/kit';
 import {clubRouteSegment,registeredRosterSlug} from '../../lib/public/public-urls';
 import {publishedClubTeams} from '../../lib/public/team-scope';
@@ -36,7 +37,12 @@ export async function load({ url, parent, depends }: {
         const query=new URLSearchParams();
         if(url.pathname!=='/team/standings'&&team.tab!=='overview')query.set('tab',team.tab);
         query.set('team',slug);
-        redirect(registeredRosterSlug('team',selected)?301:307,url.pathname+'?'+query);
+        let path = url.pathname + '?' + query;
+        if (team.tab === 'schedule' || team.tab === 'results') {
+          const {filters, page} = readFixtureQuery(url.searchParams);
+          path = fixtureHistoryHref(path, filters, page);
+        }
+        redirect(registeredRosterSlug('team',selected)?301:307,path);
       }
     }
   }

@@ -8,7 +8,7 @@
   import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
-  import { fanMatchEntryKind } from '../../../lib/public/fan-match-entry';
+  import { fanMatchEntryKind, openMatchBallot } from '../../../lib/public/fan-match-entry';
   import { publicAppHref } from '../../../lib/mobile/navigation';
   import { displayedFinalScore } from '../../../lib/public/home-match-showcase';
   import { CLUB_TIME_ZONE, kickoffInstant, snapshotInstant, followSnapshot, scheduledPhase } from '../../../lib/public/fixture-clock';
@@ -36,6 +36,7 @@
   const hasScore = $derived(['Completed', 'Live', 'Half Time'].includes(fixture.status) && displayedFinalScore(fixture) !== null);
   const fanEntry = $derived(fixture.status === 'Scheduled' && !upcoming ? null : fanMatchEntryKind(fixture, data.site?.teams ?? []));
   const calendar = $derived(upcoming ? matchCalendar(fixture, data.kickoffAt, data.site) : null);
+  const voting = $derived(openMatchBallot(fixture, data.site?.teams ?? [], now));
   const matchSlug = $derived(fixtureSegment(fixture));
   onMount(refreshFootball);
 </script>
@@ -80,12 +81,17 @@
         {/if}
       </footer>
     </article>
+    {#if fixture.status === 'Completed' && data.report && data.report.fixture === fixture.id}
+      <a class="match-app-link" data-testid="match-report" href={data.report.href}>Ρεπορτάζ αγώνα <PublicIcon name="arrow" size={18}/></a>
+    {/if}
     {#if fanEntry && matchSlug}
       <section class="match-fan-entry" aria-labelledby="match-fan-title">
         <div>
           <p data-section-eyebrow>{fanEntry === 'mvp' ? 'Ψηφοφορία' : 'Παιχνίδι φιλάθλων'}</p>
           <h2 id="match-fan-title" data-section-title>{fanEntry === 'mvp' ? 'Παίκτης του αγώνα' : 'Πρόβλεψη σκορ'}</h2>
-          {#if fanEntry === 'mvp'}
+          {#if voting}
+            <p class="match-fan-info">Η ψηφοφορία είναι ανοιχτή. Διάλεξε τον παίκτη του αγώνα στην εφαρμογή.</p>
+          {:else if fanEntry === 'mvp'}
             <p class="match-fan-info">Στην εφαρμογή μπορείς να ψηφίσεις όσο η ψηφοφορία είναι ανοιχτή ή να δεις το αποτέλεσμα όταν ανακοινωθεί.</p>
           {:else if fixture.status === 'Scheduled'}
             <p class="match-fan-info">Οι φίλαθλοι δίνουν την πρόβλεψή τους για το τελικό σκορ πριν από τη σέντρα.</p>
@@ -94,7 +100,7 @@
           {/if}
         </div>
         <a class="public-button" href={publicAppHref('matches', {match: matchSlug})} data-testid="public-match-fan-entry">
-          {fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
+          {voting ? 'Ψήφισε στην εφαρμογή' : fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
         </a>
       </section>
     {:else if matchSlug}

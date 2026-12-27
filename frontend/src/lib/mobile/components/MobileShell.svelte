@@ -57,7 +57,11 @@
   const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));
   const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
-  const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
+  const selectedPrimaryTab = $derived.by(() => {
+    if (!guest) return contextualBottomTabFor(activeTab, role);
+    if (contextualBottomTabFor(activeTab, 'fan') === 'matches') return 'matches';
+    return GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab) ? 'more' : null;
+  });
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
   const menuFilter = $derived(normalizedLabel(menuQuery));
   const matches = $derived([...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter)));

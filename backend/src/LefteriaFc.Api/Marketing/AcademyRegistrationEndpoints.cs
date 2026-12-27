@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using LefteriaFc.Application.Marketing;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Infrastructure.Persistence;
+using LefteriaFc.Infrastructure.Marketing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -38,16 +39,28 @@ public static class AcademyRegistrationEndpoints
             .Accepts<AcademyRegistrationRequest>("application/json")
             .Produces(202).Produces(400).Produces(403).Produces(409).Produces(413)
             .Produces(422).Produces(429).Produces(503);
+        app.MapAcademyRegistrationPricing();
         app.MapAcademyPublicRegistrationDocuments();
         return app;
     }
 
     // Published estimates contain no registration data or activation state.
-    private static IResult GetQuotes(HttpContext context, IConfiguration config)
+    private static async Task<IResult> GetQuotes(HttpContext context, IConfiguration config,
+        LefteriaDbContext database, CancellationToken ct)
     {
         context.Response.Headers.CacheControl = "private, no-store";
-        var pricing = AcademyRegistrationPricing.Read(config["AcademyRegistration:PricingJson"]);
-        return pricing is null ? Unavailable() : Results.Ok(pricing.AllQuotes());
+        try
+        {
+            var cs = database.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(cs)) return Unavailable();
+            await using var connection = new NpgsqlConnection(cs);
+            await connection.OpenAsync(ct);
+            var pricing = await AcademyRegistrationPriceStore.CurrentAsync(connection, null,
+                config["AcademyRegistration:PricingJson"], ct);
+            return pricing is null ? Unavailable() : Results.Ok(pricing.AllQuotes());
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+        { return Unavailable(); }
     }
 
     public static async Task<IResult> SubmitAsync(
@@ -128,11 +141,6 @@ public static class AcademyRegistrationEndpoints
                 return Failure(422,"invalid_family_registration");
         }
 
-        var pricing = AcademyRegistrationPricing.Read(config["AcademyRegistration:PricingJson"]);
-        if (pricing is null) return Unavailable();
-        var quote = pricing.Quote(children.Count);
-        if (!pricing.Matches(body.QuoteVersion, quote)) return Failure(409,"quote_changed");
-
         // Parent signs once. Each child has their own encrypted private evidence,
         // receipt and pending registration. One DB transaction prevents partial
         // registration if any sibling fails validation or durable throttling.
@@ -146,6 +154,11 @@ public static class AcademyRegistrationEndpoints
             await using var connection=new NpgsqlConnection(cs);
             await connection.OpenAsync(cancellationToken);
             await using var transaction=await connection.BeginTransactionAsync(cancellationToken);
+            var pricing = await AcademyRegistrationPriceStore.CurrentAsync(connection, transaction,
+                config["AcademyRegistration:PricingJson"], cancellationToken);
+            if (pricing is null) return Unavailable();
+            var quote = pricing.Quote(children.Count);
+            if (!pricing.Matches(body.QuoteVersion, quote)) return Failure(409,"quote_changed");
             foreach(var child in children)
             {
                 if (!DateOnly.TryParseExact(child.PlayerDob,"yyyy-MM-dd",

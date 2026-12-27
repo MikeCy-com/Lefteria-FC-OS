@@ -90,7 +90,7 @@
   }
 </script>
 <section class="activity app-surface" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
-  <header><h2 id="activity-title">Μη αναγνωσμένες ενημερώσεις</h2>
+  <header><h2 id="activity-title" tabindex="-1">Μη αναγνωσμένες ενημερώσεις</h2>
     <button class="refresh" type="button" disabled={busy||!available} onclick={()=>void load(filter,0)} aria-label="Ανανέωση ενημερώσεων"><MobileIcon name="refresh" size={18}/></button>
   </header>
   <div class="filters" class:limited={!privateAllowed} role="group" aria-label="Φίλτρο ενημερώσεων">

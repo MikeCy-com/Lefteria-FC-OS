@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getContext, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
   import { mobileTabIcon } from '../../../lib/mobile/components/mobile-tab-icon.ts';
@@ -31,10 +31,11 @@
   import MobileMemberActions from '../../../lib/mobile/components/MobileMemberActions.svelte';
   import MobileInvitationActions from '../../../lib/mobile/components/MobileInvitationActions.svelte';
   import MobileNotificationActivity from '../../../lib/mobile/components/MobileNotificationActivity.svelte';
-  import {activityDestination,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
+  import {activityDestination,validActivityPage,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
   import MobileGroupUnreadActions from '../../../lib/mobile/components/MobileGroupUnreadActions.svelte';
   import {canOpenPrivateChat,privateChatMode} from '../../../lib/mobile/invitation-actions.ts';
-  import type {AppNotification} from '../../../lib/mobile/notification-inbox.ts';
+  import { publicCardReturn } from '../../../lib/mobile/public-card-return.ts';
+  import {validAppNotification,type AppNotification} from '../../../lib/mobile/notification-inbox.ts';
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
@@ -120,7 +121,7 @@
     url.searchParams.set(key,value);
     const scope=(page.state as MobileHistoryState).mobileBackScope;
     const hasOrigin=!!scope && scope===backScope;
-    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope} : {},persistState:hasOrigin});
+    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope,fromNotifications:(page.state as MobileHistoryState).fromNotifications} : {},persistState:hasOrigin});
   }
   async function selectCalendarChild(playerId: string) {
     if(role!=='parent' || !$controller.calendar?.players.some(player=>player.id===playerId)) return;
@@ -140,7 +141,7 @@
     directorySearch?.focus();
   }
   type ChatMode = 'groups' | 'private';
-  type MobileHistoryState = { mobileBackScope?: string; chatDirectory?: ChatMode };
+  type MobileHistoryState = { mobileBackScope?: string; chatDirectory?: ChatMode; fromNotifications?: boolean };
   const backScope = $derived(user?.current_role_available && role
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
     : undefined);
@@ -166,13 +167,29 @@
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
   const fanPublicationBack = $derived(role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
-  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !primaryTabs(role).includes(activeTab)));
+  const fromNotifications=$derived(!!backScope && (page.state as MobileHistoryState).mobileBackScope===backScope &&
+    (page.state as MobileHistoryState).fromNotifications===true);
+  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
+  const cardReturn=publicCardReturn();
+  const readingScope=$derived(backScope??($controller.status==='anonymous'?'guest':''));
+  $effect(()=>{
+    void readingScope;
+    return ()=>cardReturn.clear();
+  });
+  beforeNavigate(({from,to})=>{
+    if(from && to && readingScope)cardReturn.leave(from.url,to.url,readingScope);
+    else cardReturn.clear();
+  });
   afterNavigate(({from,to})=>{
+    if(from && to && readingScope)cardReturn.arrive(from.url,to.url,readingScope);
+    if(from && to && activeTab==='notifications' && role && tabFromLocation(from.url,role)!=='notifications'){
+      document.querySelector<HTMLElement>('#activity-title')?.focus({preventScroll:true});
+    }
     if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
     if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
       document.querySelector<HTMLElement>('[data-chat-list-heading]')?.focus({preventScroll:true});
@@ -269,7 +286,8 @@
   }
   async function navigateFromApp(href: string, chatDirectory?: ChatMode) {
     if (href === page.url.pathname + page.url.search) return;
-    const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory };
+    const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory,
+      fromNotifications: activeTab==='notifications' && !!notificationScope && notificationScope===backScope };
     await goto(href, { reset: true, state, persistState: !!backScope });
   }
   async function goBack(fallback = '/app') {
@@ -286,10 +304,14 @@
     return goBack(tab ? '/app?tab=' + tab : '/app?tab=home&channel=mine');
   }
   async function openActivity(item:NotificationActivity){
-    if(!notificationScope||item.kind==='private_message'&&!canOpenPrivateChat(role))return;
+    if(!notificationScope || activeTab!=='notifications' || !role ||
+      !validActivityPage({items:[item],next_offset:null},'all',0,canOpenPrivateChat(role),
+        role==='management'?$controller.organization?.organization_id:null))return;
     await navigateFromApp(activityDestination(item));
   }
   async function openNotification(notice:AppNotification){
+    if(!notificationScope || activeTab!=='notifications' || !validAppNotification(notice) ||
+       (role==='management' && notice.organization_id!==$controller.organization?.organization_id))return;
     const query=new URLSearchParams({tab:'announcements',
       organization_id:notice.organization_id,
       group:notice.group_id,notice:notice.announcement_id});
@@ -321,6 +343,7 @@
   }
   async function closeChatRecord(outcome?:'invite-sent'){
     const state=page.state as MobileHistoryState;
+    if(fromNotifications)return goBack('/app?tab=notifications');
     const cancelledGroupInvite=outcome!=='invite-sent' && state.chatDirectory==='groups'
       && chatMode==='private' && page.url.searchParams.get('compose')==='invite';
     if(backScope && state.mobileBackScope===backScope && (state.chatDirectory===chatMode || cancelledGroupInvite)){
@@ -372,7 +395,7 @@
   }
 </script>
 
-<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}

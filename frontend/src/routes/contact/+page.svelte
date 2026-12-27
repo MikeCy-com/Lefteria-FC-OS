@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import { goto, refreshAll } from '$app/navigation';
   import { recipientHref } from '../../lib/public/enquiry';
   import PublicShell from '../../lib/public/PublicShell.svelte';
@@ -32,7 +33,7 @@
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
 
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading contact-page-heading" data-testid="contact-page">
     <div class="contact-frame">
       <div class="contact-masthead">
@@ -43,6 +44,7 @@
     </div>
   </section>
 
+  <NativeRouteSections region="canonical-contact-sections" owner={data.organization}>
   <section class="contact-original-layout public-section" data-testid="contact-details">
     <div class="contact-info-column" aria-live="polite">
       {#if !data.available}
@@ -94,6 +96,7 @@
         referenceUnavailable={data.referenceUnavailable} />
     </div>
   </section>
+  </NativeRouteSections>
 </PublicShell>
 
 <style>

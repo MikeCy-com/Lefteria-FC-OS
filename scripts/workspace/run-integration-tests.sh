@@ -40,7 +40,7 @@ for f in founding-admin-checks.sql first-team-live-match-authority-checks.sql ac
   official-fan-reels-checks.sql private-potm-ballot-checks.sql fan-match-engagement-checks.sql fan-social-checks.sql fan-content-checks.sql fan-advertising-checks.sql \
   pos-location-ledger-checks.sql pos-cashier-ledger-checks.sql pos-site-isolation-checks.sql hub-recipient-learning-checks.sql hub-player-classroom-checks.sql hub-player-learning-position-checks.sql hub-training-auto-release-checks.sql hub-classroom-curriculum-checks.sql hub-training-pilot-readiness-checks.sql hub-fan-overview-checks.sql academy-attendance-checks.sql \
   academy-attendance-lifecycle-checks.sql academy-training-plans-checks.sql academy-training-plans-lifecycle-checks.sql central-academy-drills-checks.sql academy-training-drill-builder-checks.sql \
-  player-birthday-lifecycle-checks.sql academy-crm-inbox-checks.sql academy-registration-intake-security-checks.sql \
+  player-birthday-lifecycle-checks.sql academy-crm-inbox-checks.sql academy-registration-intake-security-checks.sql academy-registration-pricing-checks.sql \
   academy-office-checks.sql academy-enrollment-checks.sql payabl-callback-state-checks.sql payabl-training-fee-checks.sql general-charge-private-ledger-checks.sql \
   admin-academy-profile-boundary.sql admin-first-team-profile-boundary.sql admin-profiled-group-create-boundary.sql guardian-permission-boundary.sql; do
   run "sql:$f" sql "$f"

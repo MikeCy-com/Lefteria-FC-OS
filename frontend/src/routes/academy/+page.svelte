@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import { onMount } from 'svelte';
   import { refreshFootball } from '../../lib/public/refresh-football';
   import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
@@ -75,7 +76,7 @@
   <meta name="twitter:description" content="Γνωρίστε την Ακαδημία ΛΕΥΤΕΡΙΑ FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
     <EditorialPhoto src={academyBanner} fallback={publicImages.hero} class="academy-hero-image" eager />
     <div class="academy-intro-copy">
@@ -103,6 +104,9 @@
     </div>
     <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={26} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
+  <NativeRouteSections region="canonical-academy-sections" owner="lefteria_fc_academy">
+    {#snippet children(section)}
+      {#if section==='academy-stats'}
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
     <div class="academy-section-heading">
       <p class="public-eyebrow" data-section-eyebrow>ΣΤΑΤΙΣΤΙΚΑ</p>
@@ -116,6 +120,7 @@
     </div>
     {#if !academyStats}<p class="public-empty">Τα επίσημα στατιστικά της Ακαδημίας δεν έχουν δημοσιευτεί ακόμη.</p>{/if}
   </section>
+      {:else if section==='academy-enquiry'}
   <section class="academy-enquiry public-section" aria-labelledby="academy-enquiry-heading" data-testid="academy-enquiry-section">
     <div class="academy-enquiry-intro">
       <p class="public-eyebrow" data-section-eyebrow>ΕΝΔΙΑΦΕΡΕΣΑΙ;</p>
@@ -131,7 +136,9 @@
       <PublicContactForm organization="lefteria_fc_academy" initialSubject="Εγγραφή Ακαδημίας" email={data.site?.club?.email} academyTrial />
     </div>
   </section>
+      {:else if section==='academy-sponsors'}
   <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
+      {:else if section==='academy-reviews'}
   {#if summary}
     <section class="public-section academy-public-reviews" data-testid="academy-public-reviews"
       aria-labelledby="academy-reviews-heading">
@@ -163,6 +170,7 @@
       </div>
     </section>
   {/if}
+      {:else if section==='academy-program'}
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
     <div>
       <p class="public-eyebrow" data-section-eyebrow>ΠΟΔΟΣΦΑΙΡΙΚΗ ΑΝΑΠΤΥΞΗ</p>
@@ -178,6 +186,7 @@
     </div>
   </section>
   
+      {:else if section==='academy-groups'}
   <section class="academy-age-groups public-section" id="groups" aria-labelledby="academy-groups-title" data-testid="academy-age-groups">
     {#snippet ageCard(group: PublicGroup)}
       <article class="academy-age-card">
@@ -249,6 +258,7 @@
     {/if}
   </section>
 
+      {:else if section==='academy-story'}
   <div class="academy-editorial-bands">
   <section class="academy-philosophy public-section" aria-labelledby="academy-philosophy-title" data-testid="academy-development-philosophy">
     <div class="academy-philosophy-copy"><p class="public-eyebrow" data-section-eyebrow>ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
@@ -276,6 +286,7 @@
 
   </div>
 
+      {:else if section==='academy-fixtures'}
   {#if !data.available}
     <div id="academy-fixtures" class="public-section"><Unavailable /></div>
   {:else}
@@ -291,6 +302,9 @@
       {/if}
     </section>
   {/if}
+      {/if}
+    {/snippet}
+  </NativeRouteSections>
 </PublicShell>
 
 

@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using System.Text.Json;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Infrastructure.Persistence;
@@ -149,7 +150,23 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             // as the public roster. Native and imported counts never combine.
             var nativeJson = await database.Database.SqlQueryRaw<string>(
                 "SELECT public_sections.read_native_potm({0})::text AS \"Value\"", month).SingleAsync(token);
-            potm = SelectNativePotm(nativeJson, month, players, potm);
+            potm = SelectNativePotm(nativeJson, month, players, potm) with { VotingOpen = false };
+            if (potm.Id == "native-pending:" + month)
+            {
+                await transaction.CreateSavepointAsync("optional_potm_window", token);
+                try
+                {
+                    var open = await database.Database.SqlQueryRaw<bool>(
+                        "SELECT public_sections.potm_open_for_month({0}) AS \"Value\"", month).SingleAsync(token);
+                    potm = potm with { VotingOpen = open };
+                }
+                catch (PostgresException ex) when (ex.SqlState is "42883" or "42501" or "3F000")
+                {
+                    // During a rolling upgrade the original pending state remains neutral.
+                    await transaction.RollbackToSavepointAsync("optional_potm_window", token);
+                }
+                await transaction.ReleaseSavepointAsync("optional_potm_window", token);
+            }
         }
 
         var catalogJson = await database.Database.SqlQueryRaw<string>(

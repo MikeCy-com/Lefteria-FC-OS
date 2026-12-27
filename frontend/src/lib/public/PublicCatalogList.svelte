@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from './NativeRouteSections.svelte';
   import PublicShell from './PublicShell.svelte';
   import CatalogFinder from './CatalogFinder.svelte';
   import PublicEventCard from './PublicEventCard.svelte';
@@ -23,7 +24,7 @@
   const title = $derived(partnerHeading ? partnerHeading.lead+' '+partnerHeading.accent : catalogTitles[data.kind]);
 </script>
 <svelte:head><title>{title} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={partnerHeading?.description ?? descriptions[data.kind]} /></svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections={data.kind==='events'} site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   {#if data.kind === 'partners'}
     <PublicPartnersDirectory {data} />
   {:else if data.kind==='sponsors'}
@@ -52,6 +53,7 @@
         <button class="public-button" type="submit">Εφαρμογή φίλτρων</button>
       </form>
     {/snippet}
+  <NativeRouteSections region={data.kind==='events'?'canonical-events-sections':null} owner={data.organization}>
     {#if data.kind === 'events'}
       <details class="event-options" data-testid="event-options">
         <summary>
@@ -134,6 +136,7 @@
         {/snippet}
       </CatalogFinder>
     {/key}
+  </NativeRouteSections>
   </section>
   {/if}
 </PublicShell>

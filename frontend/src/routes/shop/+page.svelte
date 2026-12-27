@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionHeading from "../../lib/public/PublicSectionHeading.svelte";
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
@@ -42,7 +43,7 @@
   <meta name="description" content="Επίσημα προϊόντα και εισιτήρια της Λευτεριάς FC και της Ακαδημίας." />
 </svelte:head>
 
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>
   <div class="club-store" data-testid="shop-page">
     <header class="store-masthead" aria-labelledby="shop-title">
       <a class="store-back" href="/"><Icon name="back" size={16} /> Αρχική</a>
@@ -56,6 +57,7 @@
       </nav>
     </header>
 
+  <NativeRouteSections region="canonical-shop-sections" owner="lefteria_fc">
     <div class="store-content" data-collection={data.tab}>
       {#if !data.catalogAvailable}
         <Unavailable />
@@ -240,6 +242,7 @@
         </div>
       {/if}
     </div>
+  </NativeRouteSections>
   </div>
 </PublicShell>
 

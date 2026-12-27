@@ -95,7 +95,7 @@ test('homepage and every First Team tab use their published native module order'
   assert.match(teamPage,/@render teamContent\(\)/);
   assert.match(teamPage,/@render teamEditorial\(\)/);
   assert.match(teamPage,/@render teamSponsors\(\)/);
-  assert.equal(Object.keys(NATIVE_SECTION_CATALOG).length,10);
+  assert.equal(Object.keys(NATIVE_SECTION_CATALOG).length,15);
   for(const section of ['roster','next-match','results','standings','statistics','staff'])
     assert.match(teamPage,new RegExp('data-testid="team-overview-'+section+'"'),
       'The First Team overview keeps its ' + section + ' preview inside Team.');

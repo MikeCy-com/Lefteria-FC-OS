@@ -3,6 +3,7 @@
     id: string;
     label: string;
     required: boolean;
+    movable?: boolean;
     enabled: boolean;
   };
 
@@ -10,17 +11,25 @@
     sections: NativeSectionPlacement[];
     writable: boolean;
     canReadMatches?: boolean;
+    sourceLinks?: Partial<Record<string,string>>;
     onToggle: (id: string, enabled: boolean) => void;
     onReorder: (from: number, to: number) => void;
   };
 
   const sources: Record<string,string> = {
+    'academy-stats':'Δημοσιευμένα στατιστικά', 'academy-enquiry':'Εγγραφές και επικοινωνία',
+    'academy-sponsors':'Χορηγοί Ακαδημίας', 'academy-reviews':'Δημοσιευμένες κριτικές',
+    'academy-program':'Τμήματα και σεζόν', 'academy-groups':'Διαχείριση τμημάτων',
+    'academy-story':'Πληροφορίες Ακαδημίας', 'academy-fixtures':'Αγώνες Ακαδημίας',
+    'contact-content':'Στοιχεία συλλόγου', 'shop-content':'Δημοσιευμένος κατάλογος',
+    'news-content':'Δημοσιευμένα άρθρα', 'events-content':'Ημερολόγιο εκδηλώσεων',
     hero:'Αρχική και αγώνες', news:'Δημοσιευμένα άρθρα', 'match-center':'Διαχείριση αγώνων',
     standings:'Βαθμολογία διοργάνωσης', 'team-content':'Στοιχεία ομάδας και αγώνων',
     sponsors:'Χορηγοί', birthdays:'Γενέθλια με συγκατάθεση', 'player-of-the-month':'Ψηφοφορία',
     'academy-spotlight':'Ακαδημία', reviews:'Δημοσιευμένες κριτικές', 'sideline-promo':'Καμπάνια καταστήματος'
   };
-  let { sections, writable, canReadMatches=false, onToggle, onReorder }: Props = $props();
+  let { sections, writable, canReadMatches=false, sourceLinks={}, onToggle, onReorder }: Props = $props();
+  const fixed = (section:NativeSectionPlacement) => section.required && !section.movable;
   let dragging = $state<number | null>(null);
   let dropTarget = $state<number | null>(null);
 
@@ -51,7 +60,7 @@
     const reordered = [...sections];
     const [item] = reordered.splice(from, 1);
     reordered.splice(to, 0, item);
-    return reordered.every((section, index) => !sections[index]?.required || section.id === sections[index].id);
+    return reordered.every((section, index) => !fixed(sections[index]) || section.id === sections[index].id);
   }
 
   function finishDrag() {
@@ -96,11 +105,11 @@
           <button
             class="native-section-grip"
             type="button"
-            draggable={!section.required}
+            draggable={!fixed(section)}
             ondragstart={event => startDrag(event, index)}
             ondragend={finishDrag}
-            aria-label={section.required ? section.label + ' · σταθερή θέση' : 'Σύρετε για μετακίνηση: ' + section.label}
-            title={section.required ? 'Η βασική ενότητα διατηρεί τη θέση της' : 'Σύρετε για μετακίνηση'}
+            aria-label={fixed(section) ? section.label + ' · σταθερή θέση' : 'Σύρετε για μετακίνηση: ' + section.label}
+            title={fixed(section) ? 'Η βασική ενότητα διατηρεί τη θέση της' : 'Σύρετε για μετακίνηση'}
           >⠿</button>
         {:else}
           <span class="native-section-grip is-static" aria-hidden="true">⠿</span>
@@ -110,6 +119,8 @@
           <strong>{section.label}</strong>
           {#if canReadMatches && (section.id==='match-center'||section.id==='hero')}
             <a href="/admin/matches?organization_id=lefteria_fc">{sources[section.id]} ↗</a>
+          {:else if sourceLinks[section.id]}
+            <a href={sourceLinks[section.id]}>{sources[section.id]} ↗</a>
           {:else}
             <small>{sources[section.id] ?? 'Διαχείριση ιστοσελίδας'}</small>
           {/if}
@@ -120,9 +131,9 @@
           <div class="native-section-tools">
             <div class="native-section-reorder" role="group" aria-label={'Σειρά ενότητας: ' + section.label}>
               <button type="button" aria-label={'Μετακίνηση ' + section.label + ' πάνω'} title="Πάνω"
-                disabled={section.required || index === 0 || sections[index - 1]?.required} onclick={() => onReorder(index, index - 1)}>↑</button>
+                disabled={!canReorder(index,index-1)} onclick={() => onReorder(index, index - 1)}>↑</button>
               <button type="button" aria-label={'Μετακίνηση ' + section.label + ' κάτω'} title="Κάτω"
-                disabled={section.required || index === sections.length - 1 || sections[index + 1]?.required} onclick={() => onReorder(index, index + 1)}>↓</button>
+                disabled={!canReorder(index,index+1)} onclick={() => onReorder(index, index + 1)}>↓</button>
             </div>
             <label class="native-section-toggle" class:locked={section.required}>
               <input

@@ -79,6 +79,8 @@ const entryOperations = [
 // method, path, mandatory parameters and WebAdmin security is rechecked
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
+  ['get','/api/admin/academy/registration-pricing'],
+  ['post','/api/admin/academy/registration-pricing'],
   ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
   ['post','/api/admin/fan-reels/{id}/publication'],['get','/api/admin/fan-reels/{id}/comments'],
   ['post','/api/admin/fan-reels/{id}/comments/{comment}'],

@@ -13,6 +13,11 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import { adminSectionsFor } from '../../../lib/admin/module-catalog.ts';
+  import PublicCreativePicker from '../../../lib/admin/PublicCreativePicker.svelte';
+  import MatchReportPicker from '../../../lib/admin/MatchReportPicker.svelte';
+  import HeroImagePreview from '../../../lib/admin/HeroImagePreview.svelte';
+  import WebsiteHealth from '../../../lib/admin/WebsiteHealth.svelte';
+  import {validHeroImage} from '../../../lib/public/homepage-editorial.ts';
   import PublishedMediaBrowser from '../../../lib/admin/PublishedMediaBrowser.svelte';
   import { publishedMediaUrl, type PublishedMediaAsset } from '../../../lib/admin/published-media.ts';
   import { duplicateWebsiteBlock, moveWebsiteBlock } from '../../../lib/admin/website-block-editor.ts';
@@ -21,6 +26,7 @@
   import WebsiteGlobalDesignEditor from '../../../lib/admin/WebsiteGlobalDesignEditor.svelte';
   import WebsiteNavigationEditor from '../../../lib/admin/WebsiteNavigationEditor.svelte';
   import NativeRoutePreview from '../../../lib/admin/NativeRoutePreview.svelte';
+  import { previousNativeLayout } from '../../../lib/public/website-pages';
   import NativeSectionCanvas from '../../../lib/admin/NativeSectionCanvas.svelte';
   import {parseNavigationDesign} from '../../../lib/public/navigation-design.ts';
   import {DEFAULT_GLOBAL_DESIGN,globalDesignCssVars,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
@@ -124,6 +130,23 @@
         : destination.href.includes('organization_id=lefteria_fc')
           ? user.organizations.some(org=>org.id==='lefteria_fc') : true));
   });
+  const sourceLinks = $derived.by(()=>{
+    const links:Record<string,string>={};
+    if(!organization||!$auth.session?.user.organizations.some(row=>row.id===organization))return links;
+    const defaultOwner=$auth.session.user.organizations.find(row=>row.id==='lefteria_fc'||row.id==='lefteria_fc_academy')?.id;
+    for(const page of visibleCanonicalPages){
+      if(page.module==='groups'&&organization==='lefteria_fc_academy'&&page.href.endsWith('='+organization)){
+        for(const id of ['academy-groups','academy-program','academy-fixtures'])links[id]=page.href;
+      }
+      // These destination modules initialize to the session's first owner.
+      // Avoid sending a multi-organisation editor to an unrelated workspace.
+      if(defaultOwner!==organization)continue;
+      if(page.module==='news')links.news=links['news-content']=page.href;
+      if(page.module==='club')links['contact-content']=page.href;
+      if(page.module==='sponsors')links.sponsors=links['academy-sponsors']=page.href;
+    }
+    return links;
+  });
   const canWrite = $derived(!!organization && $auth.status==='authenticated' && !!$auth.session &&
     hasAdminPermission($auth.session.user.permissions,'news:write') &&
     $auth.session.user.organizations.some(o=>o.id===organization));
@@ -141,6 +164,7 @@
   const isNativeRegion = $derived(organization!==null && nativeEditorialOwnerAllowed(slug,organization));
   const maxBlocks = $derived(isNativeRegion ? 12 : 40);
   const nativeSectionDefinitions = $derived(NATIVE_SECTION_CATALOG[slug as NativeEditorialRegion] ?? []);
+  const previousLayout = $derived(previousNativeLayout(selected,organization,slug,draft.native_sections));
   const nativeSectionRows = $derived.by(()=>{
     const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
     if(!layout)return [];
@@ -401,6 +425,26 @@
     if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
     draft.native_sections={...layout,version:1,placements};
   }
+  function setHeroImage(enabled:boolean){
+    if (!isHero || !canWrite || saving || creating) return;
+    cancelMediaUpload();
+    mediaPickerIndex=null;
+    draft.blocks=draft.blocks.slice(0,2);
+    if(enabled){
+      draft.hero_window={starts_on:'',ends_on:'',phone_x:50,phone_y:42};
+      draft.blocks.push({type:'image',text:'',url:null});
+    }else delete draft.hero_window;
+  }
+  function mayEditImage(index:number){
+    return !isLockedRegion || (isHero && !!draft.hero_window && index===2);
+  }
+  function setSponsorWindow(enabled:boolean){
+    if (!canWrite || saving || !organization || !nativeEditorialOwnerAllowed(slug,organization) ||
+      !['canonical-home-sections','canonical-academy-sections'].includes(slug)) return;
+    const layout=resolveNativeSectionLayout(slug,draft.native_sections);
+    if(layout) draft.native_sections={...layout,sponsor_window:enabled?
+      {starts_on:'',ends_on:'',sponsor:{audience:'all_ages',key:''}}:null};
+  }
   function setShopWindow(enabled:boolean){
     if (!canWrite || saving || slug!=='canonical-home-sections' || organization!=='lefteria_fc') return;
     const layout=resolveNativeSectionLayout('canonical-home-sections',draft.native_sections);
@@ -506,7 +550,7 @@
       organization,slug,selected?.version,retry]);
   }
   function sameMediaAttempt(attempt:MediaAttempt){
-    return canWrite&&!creating&&!isLockedRegion&&!!selected&&selected.slug===slug&&
+    return canWrite&&!creating&&mayEditImage(attempt.index)&&!!selected&&selected.slug===slug&&
       mediaScope()===attempt.scope&&draft.blocks[attempt.index]===attempt.block&&
       attempt.block.type==='image'&&attempt.block.text===attempt.alt&&attempt.block.url===attempt.url;
   }
@@ -521,7 +565,7 @@
   });
   function beginMediaUpload(index:number,file:File){
     const block=draft.blocks[index];
-    if(saving||!canWrite||creating||isLockedRegion||!selected||!organization||
+    if(saving||!canWrite||creating||!mayEditImage(index)||!selected||!organization||
        block?.type!=='image'||!validWebsiteMediaAlt(block.text))return;
     const attempt:MediaAttempt={file,key:crypto.randomUUID(),index,scope:mediaScope(),
       block,alt:block.text,url:block.url};
@@ -563,8 +607,8 @@
   }
   function usePublishedImage(asset:PublishedMediaAsset) {
     const index=mediaPickerIndex;
-    if(!canWrite || saving || isLockedRegion || !organization || asset.organization_id!==organization ||
-       index===null || draft.blocks[index]?.type!=='image')return;
+    if(!canWrite || saving || index===null || !mayEditImage(index) || !organization || asset.organization_id!==organization ||
+       draft.blocks[index]?.type!=='image')return;
     const url=publishedMediaUrl(asset.url);
     if(!url)return;
     draft.blocks[index].url=url;
@@ -634,7 +678,7 @@
       draft.blocks[0].text.split('·').length!==3 ||
       draft.blocks[0].text.split('·').some(word=>!word.trim()||word.length>60)))return false;
     if(isHero && (draft.menu_parent!=='hidden' || draft.menu_order!==0 ||
-       draft.blocks.length!==2 || draft.blocks[0].type!=='heading' ||
+       !validHeroImage(draft) || draft.blocks[0].type!=='heading' ||
        draft.blocks[1].type!=='paragraph' || draft.blocks[0].text.length>180 ||
        draft.blocks[1].text.length>500 || draft.blocks[0].text.split('\n').length>3))return false;
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length<2 || slug.length>80 ||
@@ -717,6 +761,12 @@
           </label></div>{/if}
       </header>
       {#if permitted.length}
+        {#if organization && permitted.some(owner=>owner.id===organization) && !loading && !listProblem}
+          {#key JSON.stringify([$auth.session.user.id,organization])}
+            <WebsiteHealth {organization} {records} user={$auth.session.user}
+              onOpen={canWrite && !saving ? openPage : undefined} />
+          {/key}
+        {/if}
         <button type="button" class="cms-library-toggle admin-secondary" aria-controls="cms-page-library"
           aria-expanded={libraryOpen} onclick={()=>libraryOpen=!libraryOpen}>Σελίδες &amp; εργαλεία <span aria-hidden="true">{libraryOpen?'−':'+'}</span></button>
         <div class="cms-grid">
@@ -957,7 +1007,26 @@
                       <p class="admin-muted">Αποθηκεύστε το ιδιωτικό πρόχειρο και δημοσιεύστε για να εφαρμοστεί η αλλαγή. Τα δεδομένα και οι προστατευμένες φόρμες δεν επηρεάζονται.</p>
                     </fieldset>
                   {/if}
-                  {#if isHero}<p class="admin-muted">Η αλλαγή αφορά μόνο το κείμενο της κεντρικής εικόνας στην αρχική σελίδα. Καρουζέλ, εικόνες, επόμενος αγώνας και σύνδεσμοι μένουν δυναμικοί. Απαιτείται ξεχωριστή έγκριση και δημοσίευση.</p>{/if}
+                  {#if isHero && organization}
+                    <fieldset disabled={!canWrite||saving||creating} data-testid="hero-image-window">
+                      <legend>Κεντρική εικόνα αρχικής</legend>
+                      <label><input type="checkbox" checked={!!draft.hero_window}
+                        onchange={event=>setHeroImage(event.currentTarget.checked)}/> Προγραμματισμένη εικόνα</label>
+                      {#if creating}<p>Αποθηκεύστε πρώτα το κείμενο για να ανεβάσετε εικόνα.</p>{/if}
+                      {#if draft.hero_window}
+                        <p>Προσθέστε την εικόνα παρακάτω. Η προβολή ξεκινά μετά τη δημοσίευση, στις επιλεγμένες ημέρες (ώρα Κύπρου).</p>
+                        <label>Από<input required type="date" bind:value={draft.hero_window.starts_on}/></label>
+                        <label>Έως και<input required min={draft.hero_window.starts_on} type="date" bind:value={draft.hero_window.ends_on}/></label>
+                        <label>Εστίαση στο κινητό · οριζόντια {draft.hero_window.phone_x}%
+                          <input type="range" min="0" max="100" step="1" bind:value={draft.hero_window.phone_x}/></label>
+                        <label>Κατακόρυφα {draft.hero_window.phone_y}%
+                          <input type="range" min="0" max="100" step="1" bind:value={draft.hero_window.phone_y}/></label>
+                      {/if}
+                    </fieldset>
+                    {#if draft.hero_window}
+                      <HeroImagePreview owner={organization} settings={draft.hero_window} image={draft.blocks[2]?.url??null}/>
+                    {/if}
+                  {/if}
                   {#if isSpotlight}<p class="admin-muted">Η αλλαγή αφορά μόνο τον τρίπτυχο τίτλο (τρεις λέξεις ή φράσεις χωρισμένες με ·) και την περιγραφή της προβολής Ακαδημίας στην αρχική σελίδα. Εικόνα, κουμπί και πραγματικός αριθμός τμημάτων διατηρούνται. Δημοσίευση μόνο μετά την έγκριση.</p>{/if}
                   <label>Σύντομη περιγραφή <textarea rows="2" maxlength="500" bind:value={draft.summary} disabled={!canWrite || saving}></textarea></label>
                   <div class="cms-field-grid">
@@ -982,10 +1051,31 @@
                       disabled={!canWrite||saving}/>
                   {:else}
                   {#if nativeSectionDefinitions.length}
-                    <NativeSectionCanvas sections={nativeSectionRows} writable={canWrite&&!saving}
+                    <NativeSectionCanvas sections={nativeSectionRows} {sourceLinks} writable={canWrite&&!saving}
                       canReadMatches={organization==='lefteria_fc' && !!$auth.session && hasAdminPermission($auth.session.user.permissions, 'teams:read') && $auth.session.user.organizations.some(row => row.id==='lefteria_fc')}
                       onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
+                    {#if (slug==='canonical-home-sections' && organization==='lefteria_fc') || (slug==='canonical-academy-sections' && organization==='lefteria_fc_academy')}
+                      <fieldset disabled={!canWrite||saving} data-testid="sponsor-window">
+                        <legend>Χορηγός στην αρχική · {organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</legend>
+                        <label><input type="checkbox" checked={!!draft.native_sections?.sponsor_window}
+                          onchange={event=>setSponsorWindow(event.currentTarget.checked)}/> Προβολή ενός χορηγού για συγκεκριμένη περίοδο</label>
+                        {#if draft.native_sections?.sponsor_window}
+                          <div class="cms-field-grid">
+                            <label>Από<input required type="date" bind:value={draft.native_sections.sponsor_window.starts_on}/></label>
+                            <label>Έως και<input required type="date" min={draft.native_sections.sponsor_window.starts_on} bind:value={draft.native_sections.sponsor_window.ends_on}/></label>
+                          </div>
+                          <PublicCreativePicker owner={organization} kind="sponsor" approved={draft.native_sections.sponsor_window.sponsor.key}
+                            change={key=>{if(canWrite && !saving && draft.native_sections?.sponsor_window)draft.native_sections.sponsor_window.sponsor.key=key;}}/>
+                          <p>Εκτός περιόδου η συγκεκριμένη ζώνη κρύβεται. Για επαναφορά όλων των χορηγών απενεργοποιήστε την επιλογή.</p>
+                        {/if}
+                      </fieldset>
+                    {/if}
                     {#if slug==='canonical-home-sections' && organization==='lefteria_fc'}
+                      <MatchReportPicker current={draft.native_sections?.match_report} disabled={!canWrite||saving}
+                        change={value=>{
+                          const layout=resolveNativeSectionLayout('canonical-home-sections',draft.native_sections);
+                          if(layout&&canWrite&&!saving)draft.native_sections={...layout,match_report:value};
+                        }}/>
                       <fieldset disabled={!canWrite||saving} data-testid="shop-window">
                         <legend>Προβολή καταστήματος στην αρχική</legend>
                         <label><input type="checkbox" checked={!!draft.native_sections?.shop_window}
@@ -994,11 +1084,22 @@
                           <div class="cms-field-grid">
                             <label>Από<input required type="date" bind:value={draft.native_sections.shop_window.starts_on}/></label>
                             <label>Έως και<input required type="date" min={draft.native_sections.shop_window.starts_on} bind:value={draft.native_sections.shop_window.ends_on}/></label>
-                            <label>Εικόνα<select bind:value={draft.native_sections.shop_window.artwork}>
+                            <label>Εικόνα<select value={draft.native_sections.shop_window.artwork}
+                              onchange={event=>{
+                                const shop=draft.native_sections?.shop_window;
+                                if(!shop||saving||!canWrite)return;
+                                shop.artwork=event.currentTarget.value as typeof shop.artwork;
+                                shop.product=shop.artwork==='product'?{audience:'all_ages',key:''}:null;
+                              }}>
                               <option value="sideline">Sideline Society</option>
                               <option value="catalog">Δημοσιευμένη εικόνα καταστήματος</option>
+                              <option value="product">Συγκεκριμένο προϊόν</option>
                             </select></label>
                           </div>
+                          {#if draft.native_sections.shop_window.artwork==='product'}
+                            <PublicCreativePicker owner={organization} kind="product" approved={draft.native_sections.shop_window.product?.key??''}
+                              change={key=>{if(canWrite && !saving && draft.native_sections?.shop_window?.product)draft.native_sections.shop_window.product.key=key;}}/>
+                          {/if}
                           <p>Ισχύουν οι ημερομηνίες Κύπρου. Εκτός περιόδου η ενότητα κρύβεται. Η προεπισκόπηση δείχνει την τρέχουσα δημοσιευμένη εικόνα.</p>
                         {/if}
                       </fieldset>
@@ -1008,6 +1109,12 @@
                         const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,selected?.published?.native_sections);
                         if(layout) draft.native_sections=structuredClone($state.snapshot(layout));
                       }}>Επαναφορά δημοσιευμένης διάταξης στο πρόχειρο</button>
+                    {/if}
+                    {#if canWrite && previousLayout && selected?.previous_layout_at}
+                      <button type="button" data-testid="restore-previous-layout" disabled={saving} onclick={() => {
+                        if(canWrite && !saving && previousLayout) draft.native_sections=structuredClone($state.snapshot(previousLayout));
+                      }}>Επαναφορά προηγούμενης διάταξης ({new Date(selected.previous_layout_at).toLocaleString('el-GR',{timeZone:'Asia/Nicosia'})}) στο πρόχειρο</button>
+                      <p>Αλλάζουν μόνο η σειρά και η ορατότητα των ενοτήτων. Ελέγξτε την προεπισκόπηση και αποθηκεύστε το πρόχειρο. Η δημοσίευση γίνεται ξεχωριστά.</p>
                     {/if}
                   {/if}
                   <div class="cms-block-heading">
@@ -1070,7 +1177,7 @@
                             </select>
                           </label>
                         {/if}
-                        {#if block.type==='image' && canWrite && !isLockedRegion}
+                        {#if block.type==='image' && canWrite && mayEditImage(index)}
                           {#if creating || !selected}
                             <ImageResolutionHint kind={websiteImageRecommendation(block.layout?.width)}/>
                             <p class="admin-muted">Αποθηκεύστε πρώτα τη νέα σελίδα με έγκυρο περιεχόμενο. Στη συνέχεια μπορείτε να ανεβάσετε εικόνες στο ιδιωτικό πρόχειρο.</p>
@@ -1095,13 +1202,13 @@
                             {/if}
                           {/if}
                         {/if}
-                        {#if block.type==='image' || block.type==='button'}
+                        {#if (block.type==='image' && !isHero) || block.type==='button'}
                           <label>{block.type==='image'?'Σύνδεσμος εικόνας (προαιρετική εναλλακτική)':'Προορισμός κουμπιού'}
                             <input type="text" maxlength="2048" placeholder="https://… ή /…" value={block.url ?? ''}
                               oninput={e=>draft.blocks[index].url=e.currentTarget.value} disabled={!canWrite || saving}/>
                           </label>
                         {/if}
-                        {#if block.type==='image' && canWrite && !isLockedRegion}
+                        {#if block.type==='image' && canWrite && mayEditImage(index)}
                           <button type="button" class="cms-media-open" disabled={saving}
                             aria-expanded={mediaPickerIndex===index} aria-controls="cms-published-media"
                             onclick={()=>mediaPickerIndex=mediaPickerIndex===index?null:index}>
@@ -1113,7 +1220,7 @@
                     {/each}
                   </div>
                   {/if}
-                  {#if mediaPickerIndex!==null && organization && canWrite && !isLockedRegion &&
+                  {#if mediaPickerIndex!==null && organization && canWrite && mayEditImage(mediaPickerIndex) &&
                     draft.blocks[mediaPickerIndex]?.type==='image'}
                     <section class="cms-media-chooser" id="cms-published-media" aria-label="Επιλογή δημοσιευμένης εικόνας">
                       <h3>Επιλογή δημόσιας εικόνας · {organization==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</h3>

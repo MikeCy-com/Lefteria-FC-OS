@@ -1,5 +1,6 @@
 <script lang="ts">
   import { refreshFootball } from '../../lib/public/refresh-football';
+  import { fixtureHistoryHref } from '../../lib/public/fixture-history';
   import { searchKey } from '../../lib/public/fixture-month';
   import { positionLabel } from '../../lib/player-position';
   import { displayedFinalScore } from '../../lib/public/home-match-showcase';
@@ -24,7 +25,7 @@
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from '../../lib/public/website-pages';
   let { data }: { data: TeamPageData & {editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null;nativeSectionOrder:string[]} } = $props();
-  let search = $state(''); let position = $state(''); let cupOnly = $state(false);
+  let search = $state(''); let position = $state(''); const cupOnly = $derived(data.fixturePage?.filters.cupOnly ?? false);
   let metric = $state<StatKey>('goals');
   let ascending = $state(false);
   let playerSearch = $state<HTMLInputElement>();
@@ -42,7 +43,6 @@
     void data.selectedTeamId;
     void data.tab;
     sectionsOpen = false;
-    cupOnly = false;
     metric = 'goals';
     ascending = false;
     search = '';
@@ -88,6 +88,13 @@
   };
   const selectableTeams=$derived(clubTeams.filter(team=>withTeam('/team',team.id)!==undefined));
   const tabPath=(tab:TeamTab)=>tab==='overview'?'/team':tab==='standings'?'/team/standings':'/team?tab='+tab;
+  const fixtureBase = $derived(withTeam(tabPath(data.tab)) ?? tabPath(data.tab));
+  async function toggleCup() {
+    if (!data.fixturePage) return;
+    const { goto } = await import('$app/navigation');
+    const filters = { ...data.fixturePage.filters, cupOnly: !cupOnly, month: '', day: '' };
+    await goto(fixtureHistoryHref(fixtureBase, filters), { reset: false });
+  }
   function profileInTeam(kind: 'player' | 'staff', row: Parameters<typeof personPublicLink>[1]) {
     const path = personPublicLink(kind,row);
     return path ? withTeam(path) : undefined;
@@ -97,8 +104,7 @@
   const fixtures = $derived((data.site?.fixtures ?? []).filter(item =>
     item.organization_id === 'lefteria_fc' && matchesTeam(item.team_id) &&
     (data.tab === 'results' ? item.status === 'Completed'
-      : data.tab === 'schedule' ? item.status !== 'Completed' : true) &&
-    (!isMatchView || !cupOnly || /(?:κύπελλ|κυπελλ|cup)/i.test(item.competition ?? ''))));
+      : data.tab === 'schedule' ? item.status !== 'Completed' : true)));
   const players = $derived((data.sections?.players ?? []).filter(row =>
     row.organization_id === 'lefteria_fc' && matchesTeam(row.team_id) &&
     (data.selectedTeamId !== null || row.team_type === 'First Team')));
@@ -299,7 +305,7 @@
         {/if}
       </div>
     {/if}
-    {#if isMatchView}
+    {#if isMatchView && data.fixturePage}
       {#if data.fixtureHistoryComplete === false}
         <p role="status" data-testid="fixture-history-partial">Το πλήρες αρχείο αγώνων δεν είναι διαθέσιμο. Εμφανίζονται οι διαθέσιμοι αγώνες.</p>
       {/if}
@@ -309,15 +315,16 @@
           {data.tab === 'results' ? 'Πρόγραμμα' : 'Αποτελέσματα'} <PublicIcon name="arrow" size={16}/>
         </a>
         <button type="button" class="public-button public-button-outline" aria-pressed={cupOnly}
-          onclick={() => cupOnly = !cupOnly} data-testid="match-cup-filter"><PublicIcon name="trophy" size={18}/> Αγώνες κυπέλλου</button>
+          onclick={toggleCup} data-testid="match-cup-filter"><PublicIcon name="trophy" size={18}/> Αγώνες κυπέλλου</button>
       </div>
       {#if data.tab === 'schedule'}
+        {@const fixtures = data.fixturePage.upcoming}
         <PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}
           site={data.site} team={selectedTeam} currentSeason={currentSeason?.name} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/if}
       {#key JSON.stringify([data.tab,data.selectedTeamId,cupOnly])}
-        <PublicMatchScheduleTable {fixtures} {kickoffById} now={currentTime} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
+        <PublicMatchScheduleTable {fixtures} history={data.fixturePage} base={fixtureBase} {kickoffById} now={currentTime} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/key}
     {:else if data.tab === 'roster' || data.tab === 'statistics'}

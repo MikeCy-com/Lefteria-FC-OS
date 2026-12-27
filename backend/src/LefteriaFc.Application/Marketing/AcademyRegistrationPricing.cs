@@ -22,20 +22,48 @@ public sealed class AcademyRegistrationPricing
         new(new Rates([60, 100, 150, 200, 250], 20, 140, 10));
 
     private readonly Rates rates;
-    private AcademyRegistrationPricing(Rates rates) => this.rates = rates;
+    private readonly int revision;
+    private AcademyRegistrationPricing(Rates rates, int revision = 0)
+    {
+        this.rates = rates;
+        this.revision = revision;
+    }
+
+    // Before the first staff publication the editor must also detect a reload of
+    // any configured family tier. Published revisions protect against A → B → A.
+    public string Version => revision > 0 ? FormattableString.Invariant($"db-{revision}") :
+        "initial-" + string.Join("-", rates.Monthly.Append(rates.Registration).Append(rates.Kit)
+            .Append(rates.Printing).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static bool Valid(int amount) => amount is >= 0 and <= 100_000;
+    private static bool Valid(Rates? value) => value?.Monthly is { Length: 5 } && value.Monthly.All(Valid)
+        && Valid(value.Registration) && Valid(value.Kit) && Valid(value.Printing);
+
+    public static bool CanPublish(AcademyPricingChange change)
+    {
+        if (change.RequestId == Guid.Empty || change.ExpectedVersion is not {Length: > 0 and <= 100} ||
+            !Valid(new Rates(change.Monthly, change.Registration, change.Kit, change.Printing))) return false;
+        // A waived item or a lower total for more siblings requires a deliberate
+        // Academy-wide exception. No individual applicant or private reason is recorded.
+        return change.ConfirmException || (change.Registration > 0 && change.Kit > 0 && change.Printing > 0
+            && change.Monthly[0] > 0 && change.Monthly.SequenceEqual(change.Monthly.Order()));
+    }
+
+    public static AcademyRegistrationPricing? Published(int revision, string? json)
+    {
+        if (revision <= 0 || json is null || Read(json) is not { } parsed) return null;
+        return new(parsed.rates, revision);
+    }
+
 
     public static AcademyRegistrationPricing? Read(string? setting)
     {
         if (setting is null) return Default;
         if (setting.Length > 1024) return null;
-        static bool Valid(int amount) => amount is >= 0 and <= 100_000;
         try
         {
             var value = JsonSerializer.Deserialize<Rates>(setting, Strict);
-            if (value?.Monthly is not { Length: 5 } || !value.Monthly.All(Valid) ||
-                !Valid(value.Registration) || !Valid(value.Kit) || !Valid(value.Printing))
-                return null;
-            return new(value);
+            return Valid(value) ? new(value!) : null;
         }
         catch (JsonException) { return null; }
     }
@@ -51,6 +79,7 @@ public sealed class AcademyRegistrationPricing
         // A public change detector, never proof of payment or authorization.
         var version = FormattableString.Invariant(
             $"v1-{players}-{monthly}-{rates.Registration}-{rates.Kit}-{rates.Printing}");
+        if (revision > 0) version = Version + "-" + version;
         return new(version, players, monthly, rates.Registration, rates.Kit, rates.Printing,
             registration, kit, printing, monthly + registration + kit + printing);
     }
@@ -67,3 +96,9 @@ public sealed record AcademyRegistrationQuote(
     string Version, int Players, int MonthlyEur, int RegistrationFeeEur, int KitFeeEur,
     int PrintingFeeEur, int RegistrationTotalEur, int KitTotalEur, int PrintingTotalEur,
     int InitialTotalEur);
+
+
+public sealed record AcademyPricingChange(Guid RequestId, string ExpectedVersion, int[] Monthly,
+    int Registration, int Kit, int Printing, bool ConfirmException);
+
+public sealed record AcademyPricingView(string Version, AcademyRegistrationQuote[] Quotes);

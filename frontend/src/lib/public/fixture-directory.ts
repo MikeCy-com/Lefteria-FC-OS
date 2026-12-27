@@ -1,4 +1,7 @@
-import { validMatchDate, snapshotInstant } from './fixture-clock.ts';
+import { calendarMonths, matchesFixture, searchKey } from './fixture-month.ts';
+import { readFixtureQuery, type FixturePage } from './fixture-history.ts';
+import { displayedFinalScore } from './home-match-showcase.ts';
+import { validMatchDate, snapshotInstant, upcomingPublicFixtures } from './fixture-clock.ts';
 import { matchesPublicClubTeam } from './team-scope.ts';
 import type { PublicSite } from './types';
 import type { PublicSections } from './sections-types';
@@ -69,6 +72,9 @@ export function clubFixtureDirectory(site: PublicSite, sections: PublicSections 
     ['ready','empty'].includes(modules[0].status) && Number(modules[0].quarantined_count ?? 0) === 0;
   const directory = new Map<string, PublicFixture>();
   const instants = new Map<string, string | null>();
+  const seasonLabels = new Map<string, string>();
+  const publishedSeasons = new Map((feed?.seasons ?? []).filter(row => row.organization_id === owner)
+    .map(row => [row.id, row.name]));
   const known = new Set<string>();
   const conflicts = new Set<string>();
   const belongs = (row: PublicFixture) => !row.academy_group_id && validMatchDate(row.match_date) &&
@@ -79,6 +85,7 @@ export function clubFixtureDirectory(site: PublicSite, sections: PublicSections 
       conflicts.add(row.id);
       directory.delete(row.id);
       instants.delete(row.id);
+      seasonLabels.delete(row.id);
       continue;
     }
     known.add(row.id);
@@ -87,6 +94,9 @@ export function clubFixtureDirectory(site: PublicSite, sections: PublicSections 
     if (!match || !belongs(match)) continue;
     directory.set(match.id, match);
     instants.set(match.id, row.kickoff_at ?? null);
+    const season = (row.recorded_season_id && publishedSeasons.get(row.recorded_season_id)?.trim())
+      || row.recorded_season?.trim() || row.season?.trim();
+    if (season) seasonLabels.set(match.id, season);
   }
   if (!complete) {
     const clock = new Map(site.fixture_clock?.map(row => [row.id, row.kickoff_at]));
@@ -99,8 +109,85 @@ export function clubFixtureDirectory(site: PublicSite, sections: PublicSections 
   }
   const timestamp = feed && snapshotInstant(feed) !== null ? feed : site;
   return {
-    fixtureHistoryComplete: complete && !conflicts.size,
+    fixtureHistoryComplete: complete && !conflicts.size, seasonLabels,
     site: { ...site, generated_at: timestamp.generated_at, time_zone: timestamp.time_zone,
       fixtures: [...directory.values()], fixture_clock: [...instants].map(([id,kickoff_at]) => ({ id, kickoff_at })) }
   };
+}
+
+export const fixturePageSize = 12;
+
+// Older site-window rows do not carry a season. Preserve the existing
+// July–June period for these only, after checking published season fields.
+function legacyPeriod(day: string) {
+  const start = Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) < 7 ? 1 : 0);
+  return start + '/' + String((start + 1) % 100).padStart(2, '0');
+}
+
+function compactSite(site: PublicSite, fixtures: PublicFixture[], upcoming: PublicFixture[] = []) {
+  const visible = new Set([...fixtures, ...upcoming].map(row => row.id));
+  return { ...site, fixtures, fixture_clock: site.fixture_clock?.filter(row => visible.has(row.id)) ?? [] };
+}
+
+// This projection runs in the team loader, never against a browser page of
+// rows. The compact API window is consulted only by clubFixtureDirectory.
+export function teamFixtureProjection(directory: ReturnType<typeof clubFixtureDirectory>,
+  view: 'overview' | 'schedule' | 'results', params: URLSearchParams) {
+  const { site, seasonLabels, fixtureHistoryComplete } = directory;
+  const { filters, page: requestedPage } = readFixtureQuery(params);
+  const schedule = view !== 'results';
+  const matches = site.fixtures.filter(row => (row.status !== 'Completed') === schedule);
+  const cupMatches = view === 'schedule' && filters.cupOnly
+    ? matches.filter(isCup) : matches;
+  const now = site.generated_at && site.time_zone
+    ? snapshotInstant({ generated_at: site.generated_at, time_zone: site.time_zone }) : null;
+  const instants = new Map(site.fixture_clock?.map(row => [row.id, row.kickoff_at]));
+  // The next-match panel always uses the next published kickoffs, even when
+  // viewing an older calendar page. Keep one reserve for a kickoff between refreshes.
+  const upcoming = schedule ? upcomingPublicFixtures(cupMatches.map(row =>
+    ({ ...row, kickoff_at: instants.get(row.id) ?? null })), now).slice(0, 5) : [];
+  if (view === 'overview') {
+    const results = site.fixtures.filter(row => row.status === 'Completed')
+      .sort((a,b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id));
+    const recent = results.slice(0, 4);
+    const scored = results.find(row => displayedFinalScore(row) !== null);
+    if (scored && !recent.includes(scored)) recent.push(scored);
+    return { fixtureHistoryComplete, site: compactSite(site, [...recent, ...upcoming]) };
+  }
+  const period = (row: PublicFixture) => seasonLabels.get(row.id) ?? legacyPeriod(row.match_date);
+  const competition = (row: PublicFixture) => row.competition?.trim() ?? '';
+  const competitions = [...new Set(matches.map(competition).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'el-GR'));
+  const seasons = [...new Set(matches.map(period))].sort((a,b) => b.localeCompare(a, 'el-GR', { numeric: true }));
+  const term = searchKey(filters.query);
+  const filtered = matches.filter(row => (!filters.cupOnly || isCup(row))
+    && (!filters.competition || competition(row) === filters.competition)
+    && (!filters.season || period(row) === filters.season)
+    && matchesFixture(row, term));
+  const months = filters.calendar ? calendarMonths(filtered) : new Map<string, Map<string, number>>();
+  const options = [...months.keys()].sort();
+  const wanted = filters.month || filters.day.slice(0, 7);
+  filters.month = months.has(wanted) ? wanted : (schedule ? options[0] : options.at(-1)) ?? '';
+  const index = options.indexOf(filters.month);
+  const days = months.get(filters.month);
+  if (!days?.has(filters.day)) filters.day = '';
+  const visible = days ? filtered.filter(row => filters.day
+    ? row.match_date === filters.day : days.has(row.match_date)) : filtered;
+  const direction = schedule ? 1 : -1;
+  visible.sort((a,b) => direction * (a.match_date.localeCompare(b.match_date)
+    || (a.match_time ?? '').localeCompare(b.match_time ?? '')) || a.id.localeCompare(b.id));
+  const pageCount = Math.max(1, Math.ceil(visible.length / fixturePageSize));
+  const page = Math.min(requestedPage, pageCount);
+  const offset = (page - 1) * fixturePageSize;
+  const fixturePage: FixturePage = {
+    filters, competitions, seasons, total: matches.length, matched: filtered.length,
+    visible: visible.length, page, pageCount, offset, upcoming,
+    previousMonth: options[index - 1] ?? null, nextMonth: options[index + 1] ?? null,
+    dayCounts: Object.fromEntries(days ?? [])
+  };
+  return { fixtureHistoryComplete, fixturePage,
+    site: compactSite(site, visible.slice(offset, offset + fixturePageSize), upcoming) };
+}
+
+function isCup(row: PublicFixture) {
+  return /κυπελλ|cup/.test(searchKey(row.competition ?? ''));
 }

@@ -22,9 +22,9 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,173);
+  assert.equal(guarded.length,175);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,156);
+  assert.equal(reviewed.size,158);
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
   assert.ok(reviewed.has('post|/api/admin/website/sponsorships/{kind}/{id}/media'));
@@ -41,9 +41,17 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,173);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,175);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('Academy fee editor allows exact authenticated read and publish routes only',()=>{
+  const path='/api/admin/academy/registration-pricing';
+  for(const method of ['GET','POST']) {
+    assert.equal(permitted(method,path),true);
+    assert.equal(permitted(method,path+'/other'),false);
+  }
+  for(const method of ['PUT','DELETE','PATCH']) assert.equal(permitted(method,path),false);
 });
 test('family report publication uses only the reviewed coach backend routes',()=>{
   for(const [method,path] of [

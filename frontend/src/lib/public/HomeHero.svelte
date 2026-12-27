@@ -5,15 +5,19 @@
   import { displayedFinalScore, featuredMatches } from './home-match-showcase';
   import { fixtureStatus } from './content';
   import { followSnapshot, clubDay, CLUB_TIME_ZONE, upcomingPublicFixtures, fixtureCountdown, snapshotInstant } from './fixture-clock';
+  import { activeHeroImage } from './homepage-editorial';
   import { firstTeamHeroBanner } from './first-team-hero';
   import { publicImages } from './images';
-  import { fixturePublicLink } from './public-urls';
+  import { openMatchBallot } from './fan-match-entry';
+  import { publicAppHref } from '../mobile/navigation';
+  import { fixturePublicLink, fixtureSegment } from './public-urls';
   import { defaultPublicClubTeam, matchesPublicClubTeam, publishedClubTeams } from './team-scope';
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
   import EditorialPhoto from './EditorialPhoto.svelte';
-  let { site, groups = [], academyEditorial = null, teamEditorial = null }: {
+  let { site, report = null, groups = [], academyEditorial = null, teamEditorial = null }: {
     site: PublicSite | null;
+    report?: {fixture:string;href:string} | null;
     groups?: import('./types').PublicGroup[];
     academyEditorial?: WebsitePageContent | null; teamEditorial?: WebsitePageContent | null
   } = $props();
@@ -35,10 +39,7 @@
   const defaultMotto = $derived(!homeMotto || /^one team[\s·•.,–—-]+one dream[.!]?$/i.test(homeMotto));
   const academySlide = $derived(index === 0);
   const academyBanner = $derived(groups.find(group => group.organization_id === 'lefteria_fc_academy' && group.banner_url)?.banner_url ?? null);
-  const backgrounds = $derived([
-    { src: academyBanner, fallback: publicImages.hero },
-    { src: firstTeamBanner || club?.stadium_image_url, fallback: publicImages.pitch }
-  ]);
+
   const running = $derived(ready && !paused && !hovered && !focused && visible && !hidden);
   const slideDuration = 6500;
   $effect(() => {
@@ -53,6 +54,20 @@
   const snapshot = $derived(site?.generated_at && site.time_zone ? { generated_at: site.generated_at, time_zone: site.time_zone } : null);
   const now = $derived(snapshotInstant(snapshot) === null ? null : clock ?? snapshotInstant(snapshot));
   $effect(() => followSnapshot(snapshotInstant(snapshot), value => clock = value));
+  const publicationDay=$derived(now===null?null:clubDay(now));
+  const backgrounds=$derived.by(()=>{
+    const academy=activeHeroImage(academyEditorial,publicationDay);
+    const team=activeHeroImage(teamEditorial,publicationDay);
+    const defaults = [
+      { src: academyBanner, fallback: publicImages.hero },
+      { src: firstTeamBanner || club?.stadium_image_url, fallback: publicImages.pitch }
+    ];
+    return [academy,team].map((image,slide) => ({
+      src: image?.url ?? defaults[slide].src,
+      fallback: image && defaults[slide].src || defaults[slide].fallback,
+      position: image?.position
+    }));
+  });
   const clubTeams = $derived(publishedClubTeams(site?.teams));
   const defaultTeamId = $derived(defaultPublicClubTeam(clubTeams)?.id ?? null);
   const fixtureRows = $derived(site?.fixtures.filter(row => row.organization_id === 'lefteria_fc' && !row.academy_group_id &&
@@ -141,7 +156,7 @@
     </div>
     <div class="club-hero-media" aria-hidden="true">
       {#each backgrounds as image, position}
-        <div class="club-hero-image" class:is-active={index === position} data-testid={`hero-slide-background-${position}`}>
+        <div class="club-hero-image" style:--hero-phone-position={image.position} class:is-active={index === position} data-testid={`hero-slide-background-${position}`}>
           <EditorialPhoto src={image.src} fallback={image.fallback} eager={position === 0} />
         </div>
       {/each}
@@ -211,6 +226,13 @@
             </div>
           {:else if !fixture.match_time && scheduled}
             <p class="fixture-time-pending">Η ώρα θα ανακοινωθεί</p>
+          {/if}
+          {@const ballotSlug = openMatchBallot(fixture,site?.teams??[],now) ? fixtureSegment(fixture) : null}
+          {#if ballotSlug || (fixture.status === 'Completed' && report?.fixture === fixture.id)}
+            <div class="club-result-links">
+              {#if report && report.fixture === fixture.id}<a data-testid="hero-match-report" href={report.href}>Ρεπορτάζ αγώνα</a>{/if}
+              {#if ballotSlug}<a data-testid="hero-match-vote" href={publicAppHref('matches',{match:ballotSlug})}>Ψήφισε τον MVP</a>{/if}
+            </div>
           {/if}
           <a href={matchHref ?? '/team?tab=schedule'} class="public-button public-fixture-details" data-testid="hero-fixture-details">{matchHref && (matchday || !scheduled) ? 'Κέντρο αγώνα' : matchHref ? 'Λεπτομέρειες αγώνα' : 'Πρόγραμμα αγώνων'} <Icon name="arrow" size={18} /></a>
         {:else}

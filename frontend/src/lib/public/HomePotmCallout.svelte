@@ -7,6 +7,7 @@
 
   let { potm, available = true }: { potm: PublicHomePotm; available?: boolean } = $props();
   const month = $derived(potmMonthLabel(potm.monthKey));
+  const voting = $derived(available && potm.status === 'not-published' && potm.votingOpen === true);
   const candidate = $derived(potm.status === 'published' ? potm.candidates[0] : null);
 </script>
 
@@ -18,9 +19,9 @@
       <span><small>ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</small><strong>{candidate.name}</strong>{#if candidate.position}<small>{candidate.position}</small>{/if}</span>
     </a>
   {:else}
-    <p class="potm-state" role="status">{potm.status === 'unavailable' || !available ? 'Τα αποτελέσματα δεν είναι προσωρινά διαθέσιμα.' : 'Δες στην εφαρμογή πότε ανοίγει η ψηφοφορία.'}</p>
+    <p class="potm-state" role="status">{potm.status === 'unavailable' || !available ? 'Τα αποτελέσματα δεν είναι προσωρινά διαθέσιμα.' : voting ? 'Η ψηφοφορία για τον παίκτη του μήνα είναι ανοιχτή.' : 'Δες στην εφαρμογή πότε ανοίγει η ψηφοφορία.'}</p>
   {/if}
-  <a class="potm-link" href={candidate ? '/vote' : '/app?tab=potm'}>{candidate ? 'ΔΕΣ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΔΕΣ ΤΗΝ ΕΦΑΡΜΟΓΗ'} <Icon name="arrow" size={18}/></a>
+  <a class="potm-link" href={candidate ? '/vote' : '/app?tab=potm'}>{candidate ? 'ΔΕΣ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : voting ? 'ΨΗΦΙΣΕ ΣΤΗΝ ΕΦΑΡΜΟΓΗ' : 'ΔΕΣ ΤΗΝ ΕΦΑΡΜΟΓΗ'} <Icon name="arrow" size={18}/></a>
 </section>
 
 <style>

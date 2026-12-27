@@ -3,7 +3,7 @@ import { readWebsitePages } from '../lib/server/website-pages';
 // Public navigation renders on the server, including SEO/crawlable new links.
 // Admin and private app routes never request public CMS content.
 export async function load({url,depends}: {url: URL; depends?: (id:'public:football')=>void}) {
-  if(url.pathname==='/') depends?.('public:football');
+  if(url.pathname==='/'||url.pathname.startsWith('/match/')) depends?.('public:football');
   if (/^\/(admin|app|api)(\/|$)/.test(url.pathname))
     return {websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
   const [firstTeam, academy] = await Promise.all([

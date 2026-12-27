@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import NewsCards from '../../lib/public/NewsCards.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
@@ -34,7 +35,7 @@
   <meta name="twitter:description" content="Διαβάστε τα τελευταία δημοσιευμένα νέα και τις ανακοινώσεις της πρώτης ομάδας και της Ακαδημίας Λευτεριά FC." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading news-index-heading">
     <h1>Νέα <span>&amp; ανακοινώσεις</span></h1>
     <div class="news-index-filters">
@@ -55,7 +56,10 @@
       {/if}
     </div>
   </section>
-  {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []} editorial/></section>{/if}
+  <NativeRouteSections region="canonical-news-sections" owner={data.organization}>
+    {#snippet editorial()}
+    {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []} editorial/></section>{/if}
+    {/snippet}
   {#if !data.newsAvailable}
     <Unavailable />
   {:else}
@@ -106,6 +110,7 @@
       {/if}
     </section>
   {/if}
+  </NativeRouteSections>
 </PublicShell>
 
 <style>

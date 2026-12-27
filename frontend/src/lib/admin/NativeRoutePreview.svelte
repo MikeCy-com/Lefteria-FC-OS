@@ -31,7 +31,8 @@
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       if (target !== frame || route !== path) return;
       const doc = target.contentDocument;
-      const source = page.querySelector('.public-site[data-organization="lefteria_fc"]');
+      const source = page.querySelector('.public-site');
+      if (source?.getAttribute('data-organization') !== owner) throw new Error();
       const home = region === 'canonical-home-sections';
       if (!doc || !source || !order || !blocks?.firstElementChild) throw new Error();
       doc.body.inert = true;
@@ -52,19 +53,32 @@
           doc.head.append(link);
         }
       }
+      // Keep form geometry and labels visible without importing submit targets,
+      // field values or editable inputs into the comparison document.
+      for (const form of source.querySelectorAll('form')) {
+        const box = page.createElement('div');
+        box.className = form.className;
+        box.append(...form.childNodes);
+        form.replaceWith(box);
+      }
       const allowed = new Set(('div span p section article aside nav main header footer h1 h2 h3 h4 h5 h6 ' +
         'a button label img picture figure figcaption ul ol li dl dt dd b strong em i small time br hr ' +
+        'details summary fieldset legend input select option textarea ' +
         'table caption thead tbody tfoot tr th td svg g path rect circle line polyline polygon title').split(' '));
       for (const node of [source,...source.querySelectorAll('*')]) {
         if (!allowed.has(node.localName)) { node.remove(); continue; }
+        if (node.localName==='input' && node.getAttribute('type')==='hidden') { node.remove(); continue; }
+        if (node.localName==='textarea') node.textContent='';
         for (const attr of Array.from(node.attributes)) {
+          if (node.localName==='input' && attr.name==='type' && /^(?:checkbox|radio|text|number|email|tel|date|search)$/.test(attr.value)) continue;
           if (node.localName==='img' && attr.name==='src' && /^(?:\/(?!\/)|https:\/\/)/i.test(attr.value)) continue;
           if (!/^(?:id|class|style|lang|alt|width|height|role|hidden|viewBox|d|fill|stroke|colspan|rowspan|aria-[\w-]+|data-[\w-]+)$/.test(attr.name))
             node.removeAttribute(attr.name);
         }
       }
       doc.body.replaceChildren(doc.importNode(source, true));
-      const root = doc.querySelector(home ? '.club-home-inner' : '#public-main');
+      const root = doc.querySelector(home ? '.club-home-inner' : region.startsWith('canonical-team-')
+        ? '#public-main' : '[data-native-flow="'+region+'"]');
       if (!root) throw new Error();
       missing = [];
       if (!published) {
@@ -78,7 +92,8 @@
         if (draft.blocks.length) {
           const section = nodes.get('editorial') ?? doc.createElement('section');
           section.dataset.nativeSection = 'editorial';
-          if (!home) section.classList.add('public-section', 'team-cms-region');
+          if (region.startsWith('canonical-team-')) section.classList.add('public-section', 'team-cms-region');
+          if (region==='canonical-news-sections') section.classList.add('public-section', 'news-cms-region');
           section.replaceChildren(doc.importNode(blocks.firstElementChild, true));
           nodes.set('editorial', section);
         } else nodes.delete('editorial');
@@ -106,7 +121,7 @@
   }
 </script>
 
-{#if path && order && owner === 'lefteria_fc'}
+{#if path && order}
   <div class="preview-tools">
     <button type="button" aria-pressed={!published} onclick={() => show(false)}>Πρόχειρο</button>
     <button type="button" aria-pressed={published} onclick={() => show(true)}>Δημοσιευμένη σελίδα</button>

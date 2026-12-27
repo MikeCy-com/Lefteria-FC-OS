@@ -109,6 +109,7 @@
   let quotes = $state(untrack(() => data.quotes));
   const quote = $derived(quotes?.[playerCount - 1]);
   let quoteChanged = $state(false);
+  let earlierQuote = $state.raw<typeof quote>(undefined);
   function resetTerms() {
     form.consent_financial = false;
     clearSignature();
@@ -116,13 +117,15 @@
   }
   async function refreshQuotes(stale = false) {
     const previous = quote?.version;
+    const displayed = quote;
     try {
       await invalidate('academy:registration-pricing');
       quotes = data.quotes;
     } catch { quotes = null; }
     if (stale || !quote || quote.version !== previous) {
       resetTerms();
-      quoteChanged = stale || !!previous;
+      if (displayed) earlierQuote = displayed;
+      quoteChanged = stale || !!previous || !!earlierQuote;
       return false;
     }
     return true;
@@ -257,6 +260,7 @@
           return;
         }
         quoteChanged=false;
+        earlierQuote=undefined;
       } finally {pending=false;}
     }
     errors={};
@@ -382,7 +386,13 @@
   <section class="registration-costs" data-testid="registration-fee-summary" aria-label="Ανάλυση εκτιμώμενων χρεώσεων" aria-live="polite">
     {#if quote}
       {#if quoteChanged && currentStep===4}
-        <p role="alert" data-testid="registration-quote-changed">Οι χρεώσεις έχουν αλλάξει. Ελέγξτε τα νέα ποσά, αποδεχτείτε ξανά τους οικονομικούς όρους και υπογράψτε εκ νέου.</p>
+        <p role="alert" data-testid="registration-quote-changed">Ο τιμοκατάλογος ενημερώθηκε.
+          {#if earlierQuote && earlierQuote.players===quote.players}
+            Μηνιαία συνδρομή από €{earlierQuote.monthly_eur} σε €{quote.monthly_eur}.
+            Αρχικό σύνολο από €{earlierQuote.initial_total_eur} σε €{quote.initial_total_eur}.
+          {/if}
+          Ελέγξτε τις χρεώσεις, αποδεχτείτε ξανά τους οικονομικούς όρους και υπογράψτε εκ νέου.
+        </p>
       {/if}
       <h3>Εκτίμηση κόστους · {playerCount} {playerCount===1?'παίκτης':'παίκτες'}</h3>
       <div><span>Μηνιαία συνδρομή οικογένειας</span><strong>€{quote.monthly_eur}</strong></div>

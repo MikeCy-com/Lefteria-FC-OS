@@ -2,6 +2,8 @@ import { INTERNAL_API_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
+import { homepagePlacements } from '../public/website-campaigns';
+import type { WebsiteNavigationData } from '../public/website-pages';
 import { publishedHomeSponsors } from '../public/home-sponsors';
 import { publishedCurrentSeason } from '../public/current-season';
 import { previewTable } from '../public/team-tables';
@@ -85,7 +87,7 @@ export async function requestNews(organization: PublicNewsScope, offset: number,
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
-async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
+export async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news/{id}', { params: { path: { id }, ...(organization ? { query: { organization_id: organization } } : {}) } });
     return { value: result.data ?? null, status: result.response.status };
@@ -133,11 +135,12 @@ type HomepageSections = {
   reviews: PublicReview[];
   standings: PublicSections['standings'];
   productImage: string | null;
+  product?: PublicHomeData['featuredProduct'];
   potm: PublicHomeData['homePotm'];
   available: boolean;
 };
 
-async function requestHomepageSections(organization: PublicOrganization): Promise<HomepageSections> {
+async function requestHomepageSections(organization: PublicOrganization, cms?:Promise<WebsiteNavigationData|undefined>): Promise<HomepageSections> {
   try {
     const result = await publicApi().GET('/api/public/sections', {
       params: { query: { organization_id: organization } }
@@ -145,14 +148,19 @@ async function requestHomepageSections(organization: PublicOrganization): Promis
     if (result.response.status !== 200 || result.data?.organization_id !== organization)
       return { sponsors: [], reviews: [], standings: [], productImage: null, potm: projectPotm(null), available: false };
     const data = result.data;
+    const pages = await cms;
+    const slug = organization === 'lefteria_fc' ? 'canonical-home-sections' : 'canonical-academy-sections';
+    const layout = pages?.[organization]?.find(row => row.organization_id === organization && row.slug === slug)?.page.native_sections;
+    const placement = await homepagePlacements(data, organization, layout, publishedHomeSponsors(data, organization));
     return {
-      sponsors: publishedHomeSponsors(data, organization),
+      sponsors: placement.sponsors,
+      product: placement.product,
       reviews: data.reviews ?? [],
       standings: organization === 'lefteria_fc' ? previewTable(
         data.standings.filter(row => row.organization_id === organization),
         null, publishedCurrentSeason(data.seasons, organization)?.name
       )?.rows ?? [] : [],
-      productImage: organization === 'lefteria_fc' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
+      productImage: organization === 'lefteria_fc' && layout?.shop_window?.artwork !== 'product' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
       potm: organization === 'lefteria_fc' ? projectPotm(data) : projectPotm(null),
       available: true
     };
@@ -206,15 +214,15 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   }
 }
 
-export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
+export async function loadPublicHome(url: URL, cms?:Promise<WebsiteNavigationData|undefined>): Promise<PublicHomeData> {
   // Request one page of summary cards and category counts for the full published feed.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
   const [site, news, firstTeamSections, academySections, birthdayResult] = await Promise.all([
     loadPublicSite(url),
     requestNews(null, 0, '', 3, true),
-    requestHomepageSections('lefteria_fc'),
-    requestHomepageSections('lefteria_fc_academy'),
+    requestHomepageSections('lefteria_fc', cms),
+    requestHomepageSections('lefteria_fc_academy', cms),
     homepageBirthdays()
   ]);
   return {
@@ -227,6 +235,7 @@ export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
     reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews),
     homeStandings: firstTeamSections.standings,
     homeProductImage: firstTeamSections.productImage,
+    featuredProduct: firstTeamSections.product ?? null,
     homePotm: firstTeamSections.potm,
     birthdays: birthdayResult.birthdays,
     birthdaysAvailable: birthdayResult.available,

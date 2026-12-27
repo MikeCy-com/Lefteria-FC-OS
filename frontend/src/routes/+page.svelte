@@ -64,7 +64,7 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <div class="club-home" data-testid="home-page">
-    <HomeHero site={data.site} groups={data.navigationGroups} {academyEditorial} {teamEditorial} />
+    <HomeHero site={data.site} report={data.report} groups={data.navigationGroups} {academyEditorial} {teamEditorial} />
     <div class="club-home-inner">
       {#each homeSections as section (section)}
         {#if section==='destinations'}
@@ -81,6 +81,12 @@
         {:else if section==='sideline-promo'}
           {#if promotion==='sideline'}
             <div data-native-section="sideline-promo"><SidelineBanner /></div>
+          {:else if promotion==='product' && data.featuredProduct}
+            <a data-native-section="sideline-promo" class="home-catalog-promo"
+              href={'/shop?tab=merchandise&q='+encodeURIComponent(data.featuredProduct.name.slice(0,80))}>
+              <img src={data.featuredProduct.image} alt="" loading="lazy" />
+              <span>{data.featuredProduct.name} · Δες το στο κατάστημα ↗</span>
+            </a>
           {:else if promotion==='catalog' && data.homeProductImage}
             <a data-native-section="sideline-promo" class="home-catalog-promo" href="/shop?tab=merchandise">
               <img src={data.homeProductImage} alt="" loading="lazy" />

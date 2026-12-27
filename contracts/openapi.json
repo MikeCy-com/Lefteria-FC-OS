@@ -42,6 +42,83 @@
         ],
         "type": "object"
       },
+      "AcademyPricingChange": {
+        "properties": {
+          "confirm_exception": {
+            "type": "boolean"
+          },
+          "expected_version": {
+            "type": "string"
+          },
+          "kit": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "monthly": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "printing": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "registration": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_version",
+          "monthly",
+          "registration",
+          "kit",
+          "printing",
+          "confirm_exception"
+        ],
+        "type": "object"
+      },
+      "AcademyPricingView": {
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/AcademyRegistrationQuote"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "quotes"
+        ],
+        "type": "object"
+      },
       "AcademyRegistrationAdditionalPlayer": {
         "properties": {
           "allergies_details": {
@@ -11416,6 +11493,13 @@
               "string"
             ]
           },
+          "mvp_closes_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "organization_id": {
             "type": "string"
           },
@@ -13005,6 +13089,9 @@
               "integer",
               "string"
             ]
+          },
+          "voting_open": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -15320,9 +15407,71 @@
         ],
         "type": "object"
       },
+      "WebsiteHeroWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "phone_x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "phone_y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_on",
+          "ends_on",
+          "phone_x",
+          "phone_y"
+        ],
+        "type": "object"
+      },
+      "WebsiteMatchReport": {
+        "additionalProperties": false,
+        "properties": {
+          "article_slug": {
+            "type": "string"
+          },
+          "fixture_slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixture_slug",
+          "article_slug"
+        ],
+        "type": "object"
+      },
       "WebsiteNativeSectionLayout": {
         "additionalProperties": false,
         "properties": {
+          "match_report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteMatchReport"
+              }
+            ]
+          },
           "placements": {
             "items": {
               "$ref": "#/components/schemas/WebsiteNativeSectionPlacement"
@@ -15336,6 +15485,16 @@
               },
               {
                 "$ref": "#/components/schemas/WebsiteShopWindow"
+              }
+            ]
+          },
+          "sponsor_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteSponsorWindow"
               }
             ]
           },
@@ -15378,6 +15537,16 @@
               "$ref": "#/components/schemas/WebsiteBlock"
             },
             "type": "array"
+          },
+          "hero_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsiteHeroWindow"
+              }
+            ]
           },
           "layout": {
             "oneOf": [
@@ -15530,6 +15699,22 @@
           "organization_id": {
             "type": "string"
           },
+          "previous_layout_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previous_placements": {
+            "items": {
+              "$ref": "#/components/schemas/WebsiteNativeSectionPlacement"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "published": {
             "oneOf": [
               {
@@ -15595,6 +15780,22 @@
         ],
         "type": "object"
       },
+      "WebsitePublicCreative": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "audience",
+          "key"
+        ],
+        "type": "object"
+      },
       "WebsiteShopWindow": {
         "additionalProperties": false,
         "properties": {
@@ -15605,6 +15806,16 @@
             "format": "date",
             "type": "string"
           },
+          "product": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebsitePublicCreative"
+              }
+            ]
+          },
           "starts_on": {
             "format": "date",
             "type": "string"
@@ -15614,6 +15825,28 @@
           "starts_on",
           "ends_on",
           "artwork"
+        ],
+        "type": "object"
+      },
+      "WebsiteSponsorWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "sponsor": {
+            "$ref": "#/components/schemas/WebsitePublicCreative"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_on",
+          "ends_on",
+          "sponsor"
         ],
         "type": "object"
       }
@@ -16121,6 +16354,97 @@
         ],
         "tags": [
           "Academy office"
+        ]
+      }
+    },
+    "/api/admin/academy/registration-pricing": {
+      "get": {
+        "operationId": "ReadAcademyRegistrationPricing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyPricingView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy registration"
+        ]
+      },
+      "post": {
+        "operationId": "PublishAcademyRegistrationPricing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcademyPricingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyPricingView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy registration"
         ]
       }
     },

@@ -142,7 +142,9 @@
 
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
   {#if view.kind!=='article'}
-    <header class="app-workspace-heading" class:shell-title={title===TAB_NAMES[tab] && !academyFootball && !academyRetry && !shopScopeLabel}>
+    <header class="app-workspace-heading" class:shell-title={!showingMatch && ((view.kind==='football' && (tab==='fixtures'||tab==='matches')) ||
+      (view.kind==='unavailable' && (tab==='fixtures'||tab==='matches') && !!view.organization) ||
+      view.kind==='news' || (title===TAB_NAMES[tab] && !academyFootball && !academyRetry && !shopScopeLabel))}>
       <h1>{title}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1>
     </header>
   {/if}
@@ -183,7 +185,7 @@
         {@const lead=index===0&&view.page===1}
         {@const href=publicAppHref('news',{article:articleSegment(article),organization_id:article.organization_id,
           ...(view.page>1?{page:String(view.page)}:{}),...(!view.scope?{list_scope:'all'}:{})})}
-        <a class="panel news-card" class:news-lead={lead} {href} data-testid="mobile-public-article-link">
+        <a class="panel news-card" class:news-lead={lead} {href} data-testid="mobile-public-article-link" data-mobile-public-card>
           {#if article.image_url}<PublicImage src={article.image_url} alt="" eager={lead}/>{/if}
           <div class="news-copy">
             <div class="metadata">
@@ -350,7 +352,7 @@
         {#each matches as match (match.id)}
           {@const href=matchHref(match)}
           {#if href}
-            <a class="panel match" class:featured-match={match===featuredMatch} {href} data-testid="public-match-link">
+            <a class="panel match" class:featured-match={match===featuredMatch} {href} data-testid="public-match-link" data-mobile-public-card>
               {@render matchCard(match,true)}
             </a>
           {:else}
@@ -546,7 +548,7 @@
   .football-owner { display:flex; flex-wrap:wrap; gap:4px; justify-self:start; }
   .football-owner a { display:inline-flex; align-items:center; min-height:44px; padding:6px 12px; font-size:14px; font-weight:700; color:var(--lf-muted); border-radius:var(--lf-radius); }
   .football-owner a[aria-current] { color:var(--lf-accent-bright); background:var(--lf-accent-wash); }
-  .football-owner a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
+  [data-mobile-public-card]:focus-visible,.football-owner a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .tabs { display:flex; background:var(--lf-surface); border:1px solid var(--lf-line); flex-wrap:wrap; }
   .tabs a,.links a,.action,.back,.pagination a,address a {
     display:inline-flex; align-items:center; justify-content:center; gap:8px;

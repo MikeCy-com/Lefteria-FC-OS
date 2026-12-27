@@ -60,7 +60,9 @@ test('family registration preserves per-child medical details and mandatory prin
   assert.match(api,/quote.KitFeeEur/);
   assert.match(api,/AcademyRegistrationPdf.Render\(child,id,policy,quote,/);
   assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') > 0);
-  assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') < api.indexOf('BeginTransactionAsync'));
+  assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') > api.indexOf('BeginTransactionAsync'));
+  assert.ok(api.indexOf('pricing.Matches(body.QuoteVersion, quote)') < api.indexOf('submit_public_registration_with_upload'));
+  assert.match(api,/CurrentAsync\(connection, transaction,/);
   assert.match(api,/OfficialKitMandatory=true,PrintingMandatory=true/);
   assert.match(api,/BeginTransactionAsync/);
   assert.match(api,/CommitAsync/);

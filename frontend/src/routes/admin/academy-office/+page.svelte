@@ -11,6 +11,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import AcademyRegistrationPricing from '../../../lib/admin/AcademyRegistrationPricing.svelte';
   import AcademyGuardianProofReview from '../../../lib/admin/AcademyGuardianProofReview.svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
@@ -325,6 +326,9 @@
       <AdminCrmWorkspaceNav user={$auth.session.user} active="registrations"/>
       {#if $auth.session.user.role !== 'super_admin'}
         <p class="admin-muted registration-scope">Βλέπεις μόνο τις αιτήσεις που καταχώρισες. Οι νέες δημόσιες αιτήσεις είναι διαθέσιμες μόνο στον Super Admin.</p>
+      {/if}
+      {#if $auth.session.user.role === 'super_admin' && canEnroll}
+        {#key $auth.session.user.id}<AcademyRegistrationPricing/>{/key}
       {/if}
       <nav class="admin-workspace-tabs" aria-label="Εγγραφές Ακαδημίας">
         <button class="admin-secondary" aria-pressed={tab === 'registrations'} disabled={busy}

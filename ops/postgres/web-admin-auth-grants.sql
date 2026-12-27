@@ -946,6 +946,11 @@ REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) TO :"admin_auth_role";
+-- Academy registration fee publication is independent of billing and intake.
+REVOKE ALL ON TABLE academy_pricing.current_revision,academy_pricing.cards FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION academy_pricing.current_card() FROM PUBLIC, :"admin_auth_role";
+GRANT USAGE ON SCHEMA academy_pricing TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean) TO :"admin_auth_role";
 COMMIT;
 -- Keep the existing app/admin provisioning entry point complete. The fan
 -- bindings run in their own guarded transaction and never grant worker access.

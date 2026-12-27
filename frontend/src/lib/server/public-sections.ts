@@ -1,4 +1,4 @@
-import { clubFixtureDirectory } from '../public/fixture-directory';
+import { clubFixtureDirectory, teamFixtureProjection } from '../public/fixture-directory';
 import { error } from '@sveltejs/kit';
 import * as privateEnv from '$app/env/private';
 import { loadPublicSite, publicApi } from './public-content';
@@ -40,10 +40,12 @@ export async function loadTeamPage(url: URL): Promise<TeamPageData> {
     error(404, 'Η ομάδα δεν βρέθηκε.');
   const firstTeam = defaultPublicClubTeam(teams);
   const selectedTeamId = requestedTeam?.id ?? firstTeam?.id ?? null;
-  const history = data.site && ['overview', 'schedule', 'results'].includes(tab)
-    ? clubFixtureDirectory(data.site, data.sections, selectedTeamId, teams.length) : {};
-  // Never send the full multi-team archive to the browser a second time.
-  const sections = data.sections && { ...data.sections, fixtures: [] };
+  const history = data.site && (tab === 'overview' || tab === 'schedule' || tab === 'results')
+    ? teamFixtureProjection(clubFixtureDirectory(data.site, data.sections, selectedTeamId, teams.length),
+        tab, url.searchParams) : {};
+  // The archive section contains nested fixture copies. Only the standalone
+  // archive route consumes it, never serialize it alongside a team page.
+  const sections = data.sections && { ...data.sections, fixtures: [], archived_seasons: [] };
   return { ...data, sections, ...history, tab, selectedTeamId };
 }
 

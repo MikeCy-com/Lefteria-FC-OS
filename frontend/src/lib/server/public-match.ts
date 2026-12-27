@@ -3,7 +3,7 @@ import { loadPublicSite, publicApi } from './public-content';
 import { fixtureSegment } from '../public/public-urls';
 import type { PublicFixture, PublicPageData } from '../public/types';
 
-export type PublicMatchData = PublicPageData & { fixture: PublicFixture; kickoffAt: string | null };
+export type PublicMatchData = PublicPageData & { report?:{fixture:string;href:string}|null; fixture: PublicFixture; kickoffAt: string | null };
 
 export async function lookupPublicMatch(selector:string):Promise<{fixture:PublicFixture;kickoffAt:string|null}>{
   if (!selector || selector.length > 400 || /[\u0000-\u001f\u007f/\\]/.test(selector)) error(404,'Ο αγώνας δεν βρέθηκε.');

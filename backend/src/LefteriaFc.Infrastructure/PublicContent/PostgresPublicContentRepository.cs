@@ -115,6 +115,12 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             fixtures = fixtures.Select(row => fixtureRoutes.TryGetValue(row.Id, out var route) && route.Matches(row)
                 ? row with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases } : row).ToArray();
         }
+        if (matchRoutesAt is { } snapshot && organizationId == "lefteria_fc")
+        {
+            // Only today's finals can be featured on the home screen.
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(snapshot,TimeZoneInfo.FindSystemTimeZoneById("Asia/Nicosia")).DateTime);
+            fixtures = await WithBallotWindows(fixtures.ToArray(), day, token);
+        }
         var teamRoutes = await database.Database.SqlQueryRaw<TeamRoute>("""
             SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases",legacy_available AS "LegacyAvailable"
             FROM public_content.published_team_routes WHERE organization_id={0}
@@ -198,8 +204,37 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         if (selected.Length==0 && ValidId(historicalId))
             selected=all.Where(item=>item.Fixture.Id==historicalId &&
                 selector[..separator]==LegacyMatchTitle(item.Fixture)).ToArray();
+        var matches = selected.Select(item=>item.Fixture with { MvpClosesAt=null }).ToArray();
+        if (matches.Length == 1) matches = await WithBallotWindows(matches, null, token);
         await transaction.CommitAsync(token);
-        return selected.Select(item=>item.Fixture).ToArray();
+        return matches;
+    }
+
+    private sealed record BallotWindow(string Id, DateTimeOffset? Closing);
+    private async Task<PublicFixture[]> WithBallotWindows(PublicFixture[] rows, DateOnly? day, CancellationToken token)
+    {
+        var ids = rows.Where(row => row.OrganizationId=="lefteria_fc" && row.AcademyGroupId is null &&
+                row.Status=="Completed" && row.PublicSlug is not null && (day is null || row.MatchDate==day))
+            .Select(row=>row.Id).Distinct().ToArray();
+        var windows = new Dictionary<string,DateTimeOffset?>();
+        if (ids.Length > 0)
+        {
+            await database.Database.ExecuteSqlRawAsync("SAVEPOINT public_ballot_windows",token);
+            try
+            {
+                windows = await database.Database.SqlQueryRaw<BallotWindow>("""
+                    SELECT id AS "Id",public_content.published_mvp_deadline(id) AS "Closing" FROM unnest(@ids) AS f(id)
+                    """,new NpgsqlParameter<string[]>("ids",ids)).ToDictionaryAsync(row=>row.Id,row=>row.Closing,token);
+                await database.Database.ExecuteSqlRawAsync("RELEASE SAVEPOINT public_ballot_windows",token);
+            }
+            catch (PostgresException) when (!token.IsCancellationRequested)
+            {
+                // A missing grant during rollout must not hide a published result.
+                await database.Database.ExecuteSqlRawAsync("ROLLBACK TO SAVEPOINT public_ballot_windows",token);
+                windows.Clear();
+            }
+        }
+        return rows.Select(row=>row with {MvpClosesAt=windows.GetValueOrDefault(row.Id)}).ToArray();
     }
 
     private static string LegacyMatchTitle(PublicFixture row)

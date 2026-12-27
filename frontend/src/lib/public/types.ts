@@ -18,6 +18,7 @@ export type PublicHomePotm = {
   snapshotAt: string | null;
   totalVotes: number | null;
   candidates: { id: string; name: string; number: number; position: string | null; imageUrl: string | null; votes: number | null }[];
+  votingOpen?:boolean;
   source?: 'native-closed';
 };
 /** Published sponsor mark. The homepage must not carry the rest of a sections payload. */
@@ -40,8 +41,10 @@ export type PublicHomeData = PublicPageData & {
   reviews: PublicReview[];
   homeStandings: PublicSectionStanding[];
   homeProductImage: string | null;
+  featuredProduct?: {name:string;image:string}|null;
   homePotm: PublicHomePotm;
   birthdays: HomeBirthday[];
   birthdaysAvailable: boolean;
   homeFootballAvailable: boolean;
+  report?:{fixture:string;href:string}|null;
 };

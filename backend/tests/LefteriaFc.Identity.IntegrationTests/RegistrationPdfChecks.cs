@@ -29,6 +29,22 @@ internal static class RegistrationPdfChecks
             !updated.Matches(two.Version, two) || updated.Matches(null, two) ||
             updated.Matches(quotes[1].Version, two) || updated.Matches(updated.Quote(1).Version, two))
             throw new InvalidOperationException("Accepted stale terms or miscalculated a custom family quote.");
+        var card = new AcademyPricingChange(Guid.NewGuid(), original.Version, [60,100,150,200,250],20,140,10,false);
+        if (!AcademyRegistrationPricing.CanPublish(card) ||
+            AcademyRegistrationPricing.CanPublish(card with { Monthly = [60,59,80,100,110] }) ||
+            AcademyRegistrationPricing.CanPublish(card with { Printing = 0 }) ||
+            !AcademyRegistrationPricing.CanPublish(card with { Printing = 0, ConfirmException = true }) ||
+            AcademyRegistrationPricing.CanPublish(card with { Kit = -1, ConfirmException = true }) ||
+            AcademyRegistrationPricing.CanPublish(card with { Monthly = [60,100] }) ||
+            AcademyRegistrationPricing.CanPublish(card with { RequestId = Guid.Empty }))
+            throw new InvalidOperationException("Invalid registration pricing publication policy.");
+        const string same = """{"monthly":[60,100,150,200,250],"registration":20,"kit":140,"printing":10}""";
+        var first = AcademyRegistrationPricing.Published(1,same)!;
+        var restored = AcademyRegistrationPricing.Published(3,same)!;
+        if (first.Matches(null,first.Quote(1)) || first.Matches(original.Quote(1).Version,first.Quote(1))
+            || restored.Matches(first.Quote(1).Version,restored.Quote(1))
+            || first.Version != "db-1" || first.Quote(2).InitialTotalEur != 440)
+            throw new InvalidOperationException("Stale public pricing accepted after publication or recovery.");
         return updated.Quote(1);
     }
 

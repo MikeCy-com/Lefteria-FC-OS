@@ -802,6 +802,8 @@ GRANT EXECUTE ON FUNCTION club.fan_match_engagement(uuid,bigint,uuid,text,text,t
 -- Public native POTM aggregates contain no voter rows and are closed-period only.
 REVOKE ALL ON FUNCTION public_sections.read_native_potm(text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION public_sections.read_native_potm(text) TO :"app_role";
+REVOKE ALL ON FUNCTION public_sections.potm_open_for_month(text),public_content.published_mvp_deadline(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public_sections.potm_open_for_month(text),public_content.published_mvp_deadline(text) TO :"app_role";
 -- Match workspaces expose only guarded operations, never raw history tables.
 REVOKE ALL ON TABLE club.match_workspaces,club.match_workspace_revisions FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.require_mobile_match_host(uuid,text,text,timestamptz,text),
@@ -1102,4 +1104,9 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar_history(text,tex
 REVOKE ALL ON FUNCTION hub.admin_training_school_player_calendar_history(text,text,integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"app_role";
+-- Academy registration fee publication is independent of billing and intake.
+REVOKE ALL ON TABLE academy_pricing.current_revision,academy_pricing.cards FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean) FROM PUBLIC, :"app_role";
+GRANT USAGE ON SCHEMA academy_pricing TO :"app_role";
+GRANT EXECUTE ON FUNCTION academy_pricing.current_card() TO :"app_role";
 COMMIT;
