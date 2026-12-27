@@ -288,7 +288,7 @@
     uploading=true;error='';notice='';
     try{
       let options:RequestInit;
-      if(remove)options={method:'DELETE',headers:{'X-Lefteria-Admin':'1'}};
+      if(remove)options={method:'DELETE',headers:{'X-Lefteria-Admin':'1','Content-Type':'application/json'},body:JSON.stringify({})};
       else {
         const body=new FormData();
         body.append('file',selectedFile!);

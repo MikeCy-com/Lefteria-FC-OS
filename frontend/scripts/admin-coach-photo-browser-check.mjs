@@ -5,7 +5,8 @@ import path from 'node:path';
 export async function verifyCoachPhotoRefresh(browser,base,artifacts){
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const owner='lefteria_fc_academy';
-  const coach={id:'fixture-coach',name:'Δοκιμή',job_role:'Head Coach',group_ids:[]};
+  const group={id:'fixture-group',name:'U12',kind:'academy_group',active_players:0};
+  const coach={id:'fixture-coach',name:'Δοκιμή',job_role:'Head Coach',group_ids:[group.id]};
   const results=[];
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
     const context=await browser.newContext({viewport,locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -32,7 +33,7 @@ export async function verifyCoachPhotoRefresh(browser,base,artifacts){
           id:'fixture-manager',username:'fixture',name:'Δοκιμή',role:'manager',permissions:['academy:write','academy:read'],
           organizations:[{id:owner,name:'Lefteria FC Academy'}]},expires_at:'2090-01-01T00:00:00Z'});
         if(url.pathname==='/api/admin/auth/profile/photo')return send(404,{});
-        if(url.pathname==='/api/admin/football/audiences')return send(200,{organization_id:owner,ready:true,groups:[]});
+        if(url.pathname==='/api/admin/football/audiences')return send(200,{organization_id:owner,ready:true,groups:[group]});
         if(url.pathname==='/api/admin/football/coaches')return send(200,{organization_id:owner,ready:true,
           offset:0,limit:20,total:1,coaches:[coach]});
         if(url.pathname==='/api/admin/football/coaches/'+coach.id+'/photo'&&url.searchParams.get('organization_id')===owner){

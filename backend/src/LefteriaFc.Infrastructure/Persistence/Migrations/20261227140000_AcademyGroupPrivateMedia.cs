@@ -167,6 +167,8 @@ public sealed class AcademyGroupPrivateMedia : Migration
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+        -- Block staging and selection changes until the downgrade commits.
+        LOCK TABLE media.assets,media.academy_group_photos IN ACCESS EXCLUSIVE MODE;
         DO $guard$
         BEGIN
           IF EXISTS(SELECT 1 FROM media.academy_group_photos)

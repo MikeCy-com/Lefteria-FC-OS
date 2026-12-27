@@ -29,3 +29,24 @@ The Academy gallery is not enabled for public publication by this delivery. A gr
 5. immediate withdrawal/revocation handling and private retention/deletion rules.
 
 Until those controls exist, new Academy images remain private to authorized staff. No automatic publication or AI-generated child imagery is enabled.
+
+## Migration recovery
+
+The group and coach migrations allow downgrade only while their storage is
+empty. The group guard checks every group photo revision and every
+`academy_group` asset, including unselected drafts and replaced images.
+The coach guard checks every private profile. Removing a photograph leaves a
+revision row, which still blocks downgrade. Each guard locks the affected
+tables before checking them and keeps the locks until the transaction ends.
+
+If either guard refuses a downgrade, stop. Keep the migration history, private
+bytes and removal revisions intact. Restore a verified backup into an isolated
+environment and rehearse a corrective forward migration. Compare revisions,
+asset and variant references, byte hashes, storage usage and migration history
+against the backup. Reapply the restricted runtime grants and verify anonymous
+and out-of-scope denial before any separately approved rollout.
+
+The disposable WebAdmin integration tests run the recorded migration operations
+inside transactions that roll back. They check empty downgrade and reapply,
+then verify refusal for retained photos, standalone group drafts and removal
+revisions. The tests use synthetic staff and groups.

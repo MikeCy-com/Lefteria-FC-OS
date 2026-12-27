@@ -31,6 +31,7 @@ test('private portrait upload stays primary and removal requires a confirmed exi
   assert.match(actions,/\{#snippet primary\(\)\}[\s\S]*?admin-player-upload-private-photo[\s\S]*?\{\/snippet\}/);
   assert.match(actions,/\{#snippet more\(\)\}\s*\{#if profile\?\.has_portrait&&allowWrite\}\s*<button type="button" data-danger [^\n]*changePortrait\(true\)/);
   assert.match(profile,/if\(remove&&!window\.confirm\([^\n]*\)\)return/);
+  assert.match(profile,/if\(remove\)options=\{method:'DELETE',headers:\{'X-Lefteria-Admin':'1','Content-Type':'application\/json'\},body:JSON\.stringify\(\{\}\)\}/);
 });
 test('Player 360 preserves one selected identity and the existing protected workflows',()=>{
   for(const [name,source] of [['roster',roster],['records',records]])

@@ -139,6 +139,13 @@ public sealed class AdminAcademyStaffPrivatePortraits : Migration
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+      LOCK TABLE club.academy_staff_private_profiles IN ACCESS EXCLUSIVE MODE;
+      DO $guard$
+      BEGIN
+        -- A removed portrait still carries its revision and editor history.
+        IF EXISTS(SELECT 1 FROM club.academy_staff_private_profiles)
+        THEN RAISE EXCEPTION 'academy_staff_portrait_downgrade_would_lose_data'; END IF;
+      END $guard$;
       DROP FUNCTION club.write_admin_academy_staff_portrait(text,text,integer,bytea);
       DROP FUNCTION club.read_admin_academy_staff_portrait(text,text);
       DROP FUNCTION club.authorize_admin_academy_staff_portrait(text,text,boolean);

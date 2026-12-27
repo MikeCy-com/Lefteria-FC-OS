@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LefteriaFc.Infrastructure.Persistence.Migrations;
 using SkiaSharp;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -53,6 +54,7 @@ internal sealed partial class WebAdminHttpChecks
         }
         try
         {
+            await database.VerifyEmptyAcademyPhotoRecoveryAsync(audience,manager);
             using(var rejected=await anonymous.GetAsync(root+id+"/photo"+scope))
                 await ExpectStatusAsync(rejected,401);
             using(var denied=await GetAsync(client,root+audience.Group1+"/photo"+scope,login.Cookie))
@@ -77,6 +79,7 @@ internal sealed partial class WebAdminHttpChecks
                 asset=body.GetProperty("asset_id").GetGuid();variant=body.GetProperty("variant").GetString()!;
                 Require(url=="/api/media/"+asset.ToString("D")+"/"+variant,"Noncanonical photo preview.");
             }
+            await database.VerifyRetainedAcademyPhotoAsync(new AcademyGroupPrivateMedia());
             using(var replay=await Upload(id,client,login.Cookie,image,key))
                 Require((await ExpectJsonAsync(replay,200)).GetProperty("url").GetString()==url,"Upload retry changed asset.");
             var bytes=await Read(url,client,login.Cookie,200);
@@ -84,6 +87,7 @@ internal sealed partial class WebAdminHttpChecks
             await Read(url,anonymous,null,404);await Read(url,other,otherLogin.Cookie,404);
             var first=await Save(0,asset,variant);
             Require(first.GetProperty("revision").GetInt64()==1&&first.GetProperty("asset_id").GetGuid()==asset,"Photo selection differs.");
+            await database.VerifyRetainedAcademyPhotoAsync(new AcademyGroupPrivateMedia());
             await Read(url,anonymous,null,404);
             Require((await Read(url,client,login.Cookie,200)).AsSpan().SequenceEqual(bytes),"Saved photo differs from staging.");
             string nextUrl;Guid nextAsset;string nextVariant;
