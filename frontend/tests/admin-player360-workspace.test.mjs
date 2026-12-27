@@ -24,6 +24,10 @@ test('private portrait upload stays primary and removal requires a confirmed exi
   const profile=read('AdminPlayerPrivateProfilePanel.svelte');
   const actions=profile.match(/<RecordActions label=\{'Ενέργειες φωτογραφίας:[\s\S]*?<\/RecordActions>/)?.[0];
   assert.ok(actions);
+  assert.match(profile,/<ImageFilePicker kind="portrait"/);
+  assert.match(profile,/onConfirm=\{file=>\{selectedFile=file;void changePortrait\(\);\}\}/);
+  assert.match(profile,/maxBytes=\{5\*1024\*1024\}/);
+  assert.match(profile,/800 × 1000 px/);
   assert.match(actions,/\{#snippet primary\(\)\}[\s\S]*?admin-player-upload-private-photo[\s\S]*?\{\/snippet\}/);
   assert.match(actions,/\{#snippet more\(\)\}\s*\{#if profile\?\.has_portrait&&allowWrite\}\s*<button type="button" data-danger [^\n]*changePortrait\(true\)/);
   assert.match(profile,/if\(remove&&!window\.confirm\([^\n]*\)\)return/);

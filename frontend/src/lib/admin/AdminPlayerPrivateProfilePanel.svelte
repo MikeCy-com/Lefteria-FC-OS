@@ -1,5 +1,6 @@
 <script lang="ts">
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
+  import ImageFilePicker from '../ui/ImageFilePicker.svelte';
   import AdminStatTile from './AdminStatTile.svelte';
   import {browser} from '$app/env';
   import IconAction from '../public/IconAction.svelte';
@@ -350,19 +351,23 @@
           {/if}
         </div>
         {#if allowWrite}
-          <label>Ανέβασμα φωτογραφίας
-            <input type="file" accept="image/jpeg,image/png,image/gif,image/webp"
-              disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact}
-              onchange={event=>selectedFile=event.currentTarget.files?.[0]??null}/>
-          </label>
-          <ImageResolutionHint kind="portrait" uploadDetails="JPEG, PNG, WebP ή GIF έως 5 MiB. Η φωτογραφία παραμένει ιδιωτική."/>
-          <div class="admin-muted">JPEG · έως 5 MB <ContextHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
+          <ImageFilePicker kind="portrait" label="Ανέβασμα ιδιωτικής φωτογραφίας"
+            acceptedTypes={['image/jpeg','image/png','image/gif','image/webp']} maxBytes={5*1024*1024}
+            disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact||loading}
+            uploadDetails="JPEG, PNG, GIF ή WebP · έως 5 MiB. Προτιμήστε κατακόρυφο πορτρέτο 800 × 1000 px. Η φωτογραφία παραμένει ιδιωτική και αφαιρούνται τα EXIF."
+            onConfirm={file=>{selectedFile=file;void changePortrait();}}/>
+          <div class="admin-muted">Η φωτογραφία είναι ορατή μόνο σε εξουσιοδοτημένο προσωπικό. <ContextHint label="Φωτογραφία" text="Το αρχείο απολυμαίνεται και αποθηκεύεται ιδιωτικά σε JPEG χωρίς μεταδεδομένα EXIF. Δεν δημιουργείται δημόσιο URL."/></div>
+          {#if selectedFile}
+            <p class="admin-muted" role="status">{selectedFile.name} · {(selectedFile.size/1024/1024).toFixed(2)} MiB</p>
+          {/if}
           <RecordActions label={'Ενέργειες φωτογραφίας: '+playerName} context={JSON.stringify([actorId,'lefteria_fc_academy',playerId,allowWrite,profile.revision,profile.has_portrait])}>
             {#snippet primary()}
-              <button type="button" class="admin-secondary" disabled={officialEditBusy||!canUpload||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
-                data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
-                {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
-              </button>
+              {#if selectedFile&&error&&!uploading}
+                <button type="button" class="admin-secondary" disabled={officialEditBusy||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
+                  data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
+                  Επανάληψη μεταφόρτωσης
+                </button>
+              {/if}
             {/snippet}
             {#snippet more()}
               {#if profile?.has_portrait&&allowWrite}
