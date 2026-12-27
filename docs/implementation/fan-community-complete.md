@@ -1,5 +1,7 @@
 # Fan community implementation — owner request, 19 December 2026
 
+See [Feed ranking and operator controls](fan-feed-ranking.md) for the draft continuation in #1055.
+
 ## Published continuation — PR #983
 
 The owner approved publication of the recovered implementation on 19 December

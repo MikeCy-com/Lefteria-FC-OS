@@ -190,6 +190,7 @@
     {#if !editing}
       <div class="links">
         <h3>Η δραστηριότητά μου</h3>
+        {#if profile}<MobileFanMoments {controller}/>{/if}
         <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
           <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
           <a href="/app?tab=home&channel=community"><MobileIcon name="home" size={18}/>Feed</a>
@@ -205,7 +206,6 @@
     {/if}
     {#if profile&&!editing}
       <MobileFanPlayerLinks {controller}/>
-      <MobileFanMoments {controller}/>
     {/if}
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}

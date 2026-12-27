@@ -1,5 +1,7 @@
 <script lang="ts">
   import '../feed-stage.css';
+  import {guestMix} from '../fan-social-feed.ts';
+  import {freshMix,type MixSession} from '../fan-feed-mix.ts';
   import {feedStage} from '../feed-stage.ts';
   import MobileFeedFixture from './MobileFeedFixture.svelte';
   import MobileFeedPublication from './MobileFeedPublication.svelte';
@@ -27,13 +29,15 @@
   let failed = $state(false);
   let loading = $state(true);
   let limit = $state(8);
+  let discovery=$state<MixSession>({seed:0,policy:null});
+  let locked=$state<string[]>([]);
   let query = $state('');
   const upcoming = $derived([preview?.next, preview?.scheduled].filter(item => item !== undefined)
     .filter((match,index,list)=>list.findIndex(other=>other.slug===match.slug&&other.date===match.date)===index));
   function revealNearBottom(event: Event) {
     if(loading||failed||loadedRoute!==routeKey)return;
     const view = event.currentTarget;
-    if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<filtered.length)
+    if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<listSize)
       limit+=8;
   }
   let pending: AbortController | null = null;
@@ -56,7 +60,9 @@
     publicProductFacts(selected.priceEur,selected.inStock,selected.sizes):null);
   const euro=new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'});
   const stage = $derived(guest && !filter && !selectedKey);
+  const guestCards=$derived(stage?guestMix({publications:feed?.items??[],preview:preview??null},discovery,locked):[]);
   const filtered = $derived((feed?.items ?? []).filter(item => filter ? item.kind === filter : !guest || item.kind!=='sponsor'));
+  const listSize=$derived(stage?guestCards.length:filtered.length);
 
   function memberHref(channel: FanMemberChannel) {
     return guest ? guestLoginHref('home', channel) : '/app?' + new URLSearchParams({ tab: 'home', channel });
@@ -165,7 +171,12 @@
         }
         if(passive && (readingInterrupted()||document.hidden||pageSuspended))return;
         const pin=passive ? visibleCard() : null;
-        if(pin){
+        if(stage){
+          locked=passive?guestCards.slice(0,limit).map(card=>card.key):[];
+          discovery=passive?{seed:discovery.seed,policy:data.mix??null}:freshMix(data.mix??null);
+          if(!passive){limit=8;if(feedViewport)feedViewport.scrollTop=0;}
+        }
+        if(pin&&!stage){
           const index=data.items.filter(row=>!filter||row.kind===filter)
             .findIndex(item=>publicationKey(item)===pin.card.dataset.publicationKey);
           if(index>=limit)limit=index+1;
@@ -204,7 +215,7 @@
       if(pending||pageSuspended||loading||(!guest&&!filter&&!selectedKey))return;
       await loadFeed(null,signal);
     },true);
-    void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
+    if(!guest)void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     const visibility=()=>{if(document.visibilityState==='visible')resumeSponsor();else invalidateSponsor();};
     const pagehide=()=>{pageSuspended=true;invalidateSponsor();};
     const pageshow=(event:PageTransitionEvent)=>{const resumed=pageSuspended||event.persisted;pageSuspended=false;if(resumed)resumeSponsor();};
@@ -298,14 +309,14 @@
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable feed supports keyboard paging.) -->
     <section class="feed-viewport" class:club-stage={stage} use:feedStage={stage} tabindex="0" bind:this={feedViewport} aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
-      {#if !filter && latestReel}
+      {#if !guest && !filter && latestReel}
         <article class="publication reel-teaser" data-testid="fan-reel-preview">
           {#if latestReel.provider==='direct'}<div class="teaser-media"><MobileReelVideo src={latestReel.media_url} title={latestReel.title}/></div>{/if}
           <a href={'/app?tab=home&channel=reels&reel='+encodeURIComponent(latestReel.id)}><span>Βίντεο συλλόγου</span><strong>{latestReel.title}</strong>
             <span>Προβολή βίντεο <MobileIcon name="arrow" size={20}/></span></a>
         </article>
       {/if}
-      {#if !filter && !(guest && failed)}
+      {#if !filter && !stage && !(guest && failed)}
         {#each upcoming as match}
           <MobileFeedFixture {match} member={!guest&&!!controller}/>
         {/each}
@@ -318,10 +329,14 @@
       {:else}
         {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
         {#if stage}
-          {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
-            <MobileFeedPublication {item} href={detailHref(item)} eager={index===0}/>
+          {#each guestCards.slice(0,limit) as card,index (card.key)}
+            {#if card.kind==='publication'}
+              <MobileFeedPublication item={card.publication} href={detailHref(card.publication)} eager={index===0}/>
+            {:else}
+              <MobileFeedFixture match={card.match} member={false}/>
+            {/if}
           {:else}
-            {#if !feed?.partial&&!upcoming.length}<p role="status">Δεν υπάρχουν ακόμη δημόσιες αναρτήσεις.</p>{/if}
+            {#if !feed?.partial}<p role="status">Δεν υπάρχουν ακόμη δημόσιες αναρτήσεις.</p>{/if}
           {/each}
         {:else}
         <div class="stream">
@@ -350,7 +365,7 @@
         </div>
         {/if}
         {#if filtered.length<2}{@render feedPolls()}{/if}
-        {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
+        {#if listSize>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>

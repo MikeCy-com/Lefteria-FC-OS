@@ -1570,6 +1570,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/marketing/fan-feed-placements/mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadFanMix"];
+        put: operations["SaveFanMix"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/marketing/fan-feed-placements/mix/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublishFanMix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/marketing/fan-feed-placements/sources": {
         parameters: {
             query?: never;
@@ -4799,6 +4831,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/fan-feed-mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublishedFanMix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/matches/lookup": {
         parameters: {
             query?: never;
@@ -5971,6 +6019,31 @@ export interface components {
             expected_version: number | string;
             review_categories: string[];
         };
+        FanFeedRules: {
+            /** Format: int32 */
+            ad_gap: number | string;
+            ads_enabled: boolean;
+            /** Format: int32 */
+            club_share: number | string;
+            /** Format: int32 */
+            events: number | string;
+            /** Format: int32 */
+            fixtures: number | string;
+            /** Format: int32 */
+            freshness: number | string;
+            /** Format: int32 */
+            photos: number | string;
+            /** Format: int32 */
+            polls: number | string;
+            /** Format: int32 */
+            products: number | string;
+            /** Format: int32 */
+            reels: number | string;
+            /** Format: int32 */
+            stories: number | string;
+            /** Format: int32 */
+            variety: number | string;
+        };
         FanMatchBallot: {
             /** Format: date-time */
             closes_at: null | string;
@@ -6017,6 +6090,35 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             expected_version: number | string;
+        };
+        FanMixPage: {
+            defaults?: components["schemas"]["FanFeedRules"];
+            items: components["schemas"]["FanMixScope"][];
+            /** Format: date-time */
+            server_time: string;
+        };
+        FanMixSave: {
+            draft: components["schemas"]["FanFeedRules"];
+            /** Format: int32 */
+            expected_revision: number | string;
+        };
+        FanMixScope: {
+            organization_id: string;
+            /** Format: int32 */
+            revision: number | string;
+            rules: components["schemas"]["FanFeedRules"];
+        };
+        FanMixStatus: {
+            defaults?: components["schemas"]["FanFeedRules"];
+            draft: null | components["schemas"]["FanFeedRules"];
+            organization_id: string;
+            published: null | components["schemas"]["FanFeedRules"];
+            /** Format: date-time */
+            published_at: null | string;
+            /** Format: int32 */
+            published_revision: null | number | string;
+            /** Format: int32 */
+            revision: number | string;
         };
         FanNetworkChange: {
             updated: boolean;
@@ -14655,6 +14757,181 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadFanMix: {
+        parameters: {
+            query: {
+                /** @description One current authorized FC or Academy owner; no implicit/global advertising scope. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanMixStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SaveFanMix: {
+        parameters: {
+            query: {
+                /** @description One current authorized FC or Academy owner; no implicit/global advertising scope. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FanMixSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanMixStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublishFanMix: {
+        parameters: {
+            query: {
+                /** @description One current authorized FC or Academy owner; no implicit/global advertising scope. */
+                organization_id: "lefteria_fc" | "lefteria_fc_academy";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FanAdPublication"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanMixStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32213,6 +32490,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicContentError"];
                 };
+            };
+        };
+    };
+    PublishedFanMix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanMixPage"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

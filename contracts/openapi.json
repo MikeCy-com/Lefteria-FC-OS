@@ -4308,6 +4308,117 @@
         ],
         "type": "object"
       },
+      "FanFeedRules": {
+        "additionalProperties": false,
+        "properties": {
+          "ad_gap": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "ads_enabled": {
+            "type": "boolean"
+          },
+          "club_share": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "events": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "fixtures": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "freshness": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "photos": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "polls": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "products": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "reels": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "stories": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "variety": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "reels",
+          "stories",
+          "photos",
+          "events",
+          "products",
+          "fixtures",
+          "polls",
+          "freshness",
+          "variety",
+          "club_share",
+          "ad_gap",
+          "ads_enabled"
+        ],
+        "type": "object"
+      },
       "FanMatchBallot": {
         "properties": {
           "closes_at": {
@@ -4506,6 +4617,136 @@
         "required": [
           "enabled",
           "expected_version"
+        ],
+        "type": "object"
+      },
+      "FanMixPage": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/FanFeedRules"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FanMixScope"
+            },
+            "type": "array"
+          },
+          "server_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_time",
+          "items"
+        ],
+        "type": "object"
+      },
+      "FanMixSave": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/FanFeedRules"
+          },
+          "expected_revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "expected_revision",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "FanMixScope": {
+        "properties": {
+          "organization_id": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FanFeedRules"
+          }
+        },
+        "required": [
+          "organization_id",
+          "revision",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "FanMixStatus": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/FanFeedRules"
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FanFeedRules"
+              }
+            ]
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "published": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FanFeedRules"
+              }
+            ]
+          },
+          "published_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "published_revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "organization_id",
+          "revision",
+          "draft",
+          "published",
+          "published_revision",
+          "published_at"
         ],
         "type": "object"
       },
@@ -24041,6 +24282,186 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Fan feed advertising"
+        ]
+      }
+    },
+    "/api/admin/marketing/fan-feed-placements/mix": {
+      "get": {
+        "operationId": "ReadFanMix",
+        "parameters": [
+          {
+            "description": "One current authorized FC or Academy owner; no implicit/global advertising scope.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc",
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanMixStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Fan feed advertising"
+        ]
+      },
+      "put": {
+        "operationId": "SaveFanMix",
+        "parameters": [
+          {
+            "description": "One current authorized FC or Academy owner; no implicit/global advertising scope.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc",
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FanMixSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanMixStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Fan feed advertising"
+        ]
+      }
+    },
+    "/api/admin/marketing/fan-feed-placements/mix/publication": {
+      "post": {
+        "operationId": "PublishFanMix",
+        "parameters": [
+          {
+            "description": "One current authorized FC or Academy owner; no implicit/global advertising scope.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc",
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FanAdPublication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanMixStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -46915,6 +47336,29 @@
         ]
       }
     },
+    "/api/public/fan-feed-mix": {
+      "get": {
+        "operationId": "PublishedFanMix",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanMixPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public content"
+        ]
+      }
+    },
     "/api/public/matches/lookup": {
       "get": {
         "operationId": "LookupPublicMatch",
@@ -47435,6 +47879,9 @@
     },
     {
       "name": "Mobile profile"
+    },
+    {
+      "name": "Public content"
     },
     {
       "name": "Mobile fan engagement"

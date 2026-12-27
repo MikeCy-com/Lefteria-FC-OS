@@ -339,7 +339,7 @@
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
       <header class="sponsorship-header admin-workspace-intro">
         <h1 class="admin-repeat-title">Χορηγοί & συνεργάτες</h1>
-        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
+        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-feed-mix">Ρυθμίσεις Feed ↓</a> <a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>
       {#if allowed.length&&organization}
         <section class="sponsorship-target">

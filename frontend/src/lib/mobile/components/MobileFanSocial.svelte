@@ -3,11 +3,13 @@
   import {feedStage} from '../feed-stage.ts';
   import MobileFeedFixture from './MobileFeedFixture.svelte';
   import MobileFeedPublication from './MobileFeedPublication.svelte';
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
+  import {isPollList,type ClubPoll} from '../../engagement/polls.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {ClubHomePreview} from '../club-home.ts';
   import {fanCreatorHref,fanSocialId,type FanSocialPost,type FanSocialView} from '../fan-social.ts';
-  import {mixFanFeed} from '../fan-social-feed.ts';
+  import {rankOrganic,withPlacements} from '../fan-social-feed.ts';
+  import {freshMix,type MixSession,owners} from '../fan-feed-mix.ts';
   import {confirmFollowChange,deletionKey} from '../fan-action-guards.ts';
   import {leaseFanAdvertisements,liveFanAdvertisements,fanAdvertisementDeadline,type FanAdLease} from '../fan-advertisements.ts';
   import type {FanReel} from '../fan-reels.ts';
@@ -22,6 +24,7 @@
   import MobileFanSocialComposer from './MobileFanSocialComposer.svelte';
   import MobileFanSocialComments from './MobileFanSocialComments.svelte';
   import MobileFanSocialConnections from './MobileFanSocialConnections.svelte';
+  import MobileReelComments from './MobileReelComments.svelte';
   import MobileFanAdvertisement from './MobileFanAdvertisement.svelte';
 
   let {controller,params,preview=null,onNavigate}:{controller:MobileAuthController;params:Pick<URLSearchParams,'get'>;preview?:ClubHomePreview|null;onNavigate:(href:string)=>void|Promise<void>}=$props();
@@ -37,8 +40,20 @@
   let adLease=$state<FanAdLease|null>(null),adClock=$state(0),adError=$state('');
   let adRequest:AbortController|null=null,adVersion=0,adDeadlineTimer:ReturnType<typeof setTimeout>|undefined;
   const advertisements=$derived(liveFanAdvertisements(adLease,adClock));
-  const cards=$derived(mixFanFeed({posts,publications,reels,preview,view,author,official,followedOfficials:officials,advertisements,organicOrder:order}));
+  let session=$state<MixSession>({seed:0,policy:null});
+  const profileTabs=[['all','Όλα'],['video','Βίντεο'],['photo','Φωτογραφίες'],['text','Κείμενα']] as const;
+  let mediaTab=$state<typeof profileTabs[number][0]>('all');
+  const personal=$derived(!!author||view==='mine');
+  const profilePosts=$derived(!personal||mediaTab==='all'?posts:posts.filter(post=>
+    mediaTab===(post.video?'video':post.images.length?'photo':'text')));
+  let ballots=$state<Record<string,ClubPoll[]>>({});
+  const organic=$derived(rankOrganic({posts:profilePosts,publications,reels,preview,view,author,official,followedOfficials:officials,
+    organicOrder:order,session,selected:params.get('post'),pollOwners:Object.keys(ballots)}));
+  const cards=$derived(withPlacements(organic,{view,author,official,followedOfficials:officials,advertisements,organicOrder:order,session}));
   const shown=$derived(cards.slice(0,limit));
+  function freezeVisible(){
+    if(!loading&&!personal)order=shown.filter(card=>card.kind!=='advertisement').map(card=>card.key);
+  }
   function pendingDeletion(post:FanSocialPost){
     return !!confirmDelete&&confirmDelete===deletionKey($controller.user?.id,post);
   }
@@ -47,7 +62,35 @@
   });
   const title=$derived(author?member?.display_name??'Δημοσιεύσεις μέλους':official?(official==='lefteria_fc'?'Λευτεριά FC':'Ακαδημία Λευτεριάς'):view==='mine'?'Οι στιγμές μου':view==='following'?'Ακολουθείς':'Για εσένα');
   const authorImage=$derived(author?posts.find(post=>post.author.member_id===author&&post.author.avatar_url)?.author.avatar_url:null);
-  const mutedMedia=$derived(composer||!!comments||!!confirmDelete);
+  let reelComments=$state<string|null>(null),likingReel=$state<string|null>(null);
+  const mutedMedia=$derived(composer||!!comments||!!confirmDelete||!!reelComments);
+  function hideReel(id:string,cause?:unknown){
+    if(!alive)return;
+    const status=cause&&typeof cause==='object'&&'status' in cause?cause.status:404;
+    if(status===401||status===403){
+      reels=[];reelCursor=null;reelComments=null;adLease=null;
+      error='Απαιτείται ενεργή πρόσβαση φιλάθλου.';
+    }else if(status===404){
+      reels=reels.filter(row=>row.id!==id);
+      if(reelComments===id)reelComments=null;
+      if(adLease)adLease={...adLease,items:adLease.items.filter(row=>row.creative.source_kind!=='reel'||row.creative.source_id!==id)};
+      notice='Το βίντεο δεν είναι πλέον διαθέσιμο.';
+    }else error=fail(cause);
+  }
+  async function changeReel(id:string,liked?:boolean){
+    const ticket=loadVersion;
+    if(liked!==undefined){
+      if(likingReel)return;
+      likingReel=id;
+    }
+    try{
+      const change=liked===undefined?await controller.getFanReel(id):await controller.setReelLike(id,liked);
+      if(alive&&ticket===loadVersion&&(liked!==undefined||id===reelComments)){
+        reels=reels.map(row=>row.id===id?{...row,...change}:row);
+      }
+    }catch(cause){if(alive&&ticket===loadVersion)hideReel(id,cause);}
+    finally{if(ticket===loadVersion&&liked!==undefined)likingReel=null;}
+  }
   function href(nextView='for-you'){return '/app?'+new URLSearchParams({tab:'home',channel:'community',view:nextView});}
   function publicationHref(item:FanPublication){
     if(item.kind==='story'||item.kind==='announcement')return publicAppHref('news',{article:item.articleSlug??item.id,organization_id:item.owner});
@@ -63,7 +106,26 @@
     const status=cause&&typeof cause==='object'&&'status'in cause?cause.status:null;
     return status===409?'Η ανάρτηση άλλαξε. Ανανέωσε για να συνεχίσεις.':status===403?'Ολοκλήρωσε τον έλεγχο του προφίλ σου για συμμετοχή στην κοινότητα.':status===429?'Δοκίμασε ξανά σε λίγο.':'Η ενέργεια δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';
   }
+  // A renewed or expired placement may insert or remove a slide before the
+  // reader. Preserve the active node, but let user scrolling and navigation win.
+  function retainSlide(){
+    const host=viewport,ticket=loadVersion;
+    if(loading||!host||document.hidden||host.scrollTop<1)return;
+    const top=host.getBoundingClientRect().top,scroll=host.scrollTop;
+    const card=Array.from(host.querySelectorAll<HTMLElement>('[data-feed-item]')).find(row=>{
+      const bounds=row.getBoundingClientRect();
+      return bounds.bottom>top+host.clientHeight/2&&bounds.top<=top+host.clientHeight/2;
+    });
+    if(!card)return;
+    const offset=card.getBoundingClientRect().top-top;
+    void tick().then(()=>{
+      if(!alive||ticket!==loadVersion||!card.isConnected||host!==viewport||Math.abs(host.scrollTop-scroll)>2)return;
+      const delta=card.getBoundingClientRect().top-host.getBoundingClientRect().top-offset;
+      if(Math.abs(delta)>1)host.scrollTop+=delta;
+    });
+  }
   function scheduleAdDeadline(){
+    retainSlide();
     clearTimeout(adDeadlineTimer);adClock=performance.now();
     if(adLease&&adClock>=adLease.deadline)adLease=null;
     const deadline=fanAdvertisementDeadline(adLease,adClock);
@@ -73,14 +135,35 @@
     if(adRequest||connectionMode||author||view==='mine'||official)return;
     const current=++adVersion,abort=new AbortController(),started=performance.now();adRequest=abort;
     const timeout=setTimeout(()=>abort.abort(),15000);
-    try{const page=await controller.getFanAdvertisements(abort.signal);if(alive&&current===adVersion){adLease=leaseFanAdvertisements(page,started,performance.now());adError='';scheduleAdDeadline();}}
+    try{const page=await controller.getFanAdvertisements(abort.signal);if(alive&&current===adVersion){freezeVisible();adLease=leaseFanAdvertisements(page,started,performance.now());adError='';scheduleAdDeadline();}}
     catch(cause){if(alive&&current===adVersion){adLease=null;adError='Οι ενημερώσεις συνεργασιών δεν είναι προσωρινά διαθέσιμες.';scheduleAdDeadline();}}
     finally{clearTimeout(timeout);if(current===adVersion)adRequest=null;}
   }
   function unavailableAdvertisement(id:string){if(adLease)adLease={...adLease,items:adLease.items.filter(row=>row.id!==id)};scheduleAdDeadline();}
+  async function loadBallots(ticket:number){
+    const eligible=owners.filter(owner=>{
+      if(official)return owner===official;
+      if(view==='following')return officials.includes(owner);
+      const rules=session.policy?.scopes[owner];
+      return !rules||!!(rules.club_share&&rules.polls);
+    });
+    const data:Record<string,ClubPoll[]>={};
+    await Promise.allSettled(eligible.map(async owner=>{
+      const response=await controller.getPolls(owner);
+      if(!isPollList(response,owner))return;
+      const active=response.filter(poll=>poll.is_active&&(!poll.expires_at||Date.parse(poll.expires_at)>(session.policy?.asOf??Date.now())));
+      if(active.length)data[owner]=active;
+    }));
+    if(!alive||ticket!==loadVersion)return;
+    if(viewport&&viewport.scrollTop>0)freezeVisible();
+    else if(!loading&&!order.length&&shown.length)order=[shown[0].key];
+    ballots=data;
+  }
   async function load(){
-    confirmDelete=null;
-    const revision=++loadVersion;loading=true;reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
+    confirmDelete=null;reelComments=null;likingReel=null;
+    limit=8;
+    if(viewport)viewport.scrollTop=0;
+    const revision=++loadVersion;loading=true;ballots={};reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
     adVersion++;adRequest?.abort();adRequest=null;adLease=null;adError='';scheduleAdDeadline();
     const includeOfficial=!author&&view!=='mine';
     void refreshAdvertisements();
@@ -93,15 +176,20 @@
     ]);
     if(!alive||revision!==loadVersion)return;
     const [social,published,clips,followed,identity]=result;
+    session=freshMix(published.status==='fulfilled'?published.value?.mix??null:null);
     if(social.status==='fulfilled'){posts=official?[]:social.value.items;next=official?null:social.value.next_offset;}else{posts=[];next=null;error=fail(social.reason);}
     if(published.status==='fulfilled'){publications=published.value?.items??[];if(published.value?.partial)publicError='Μερικές δημοσιεύσεις του συλλόγου δεν είναι διαθέσιμες.';}else{publications=[];publicError='Οι δημοσιεύσεις του συλλόγου δεν φορτώθηκαν.';}
     if(clips.status==='fulfilled'){reels=clips.value?.items??[];reelCursor=clips.value?.next_offset??null;}else{reels=[];publicError=publicError||'Τα βίντεο του συλλόγου δεν φορτώθηκαν.';}
     if(followed.status==='fulfilled')officials=followed.value?.items.filter(row=>row.relationship==='active').map(row=>row.id)??[];
     else{officials=[];error='Οι σελίδες που ακολουθείς δεν φορτώθηκαν. Ανανέωσε τη ροή.';}
+    const policy=session.policy;
+    if(!official&&((view==='following'&&!officials.length)||(view==='for-you'&&policy&&
+      owners.every(owner=>!policy.scopes[owner].club_share||!policy.scopes[owner].reels))))reelCursor=null;
+    if(includeOfficial)void loadBallots(revision);
     member=identity.status==='fulfilled'?identity.value?.items.find(row=>row.member_id===author)??null:null;
     if(author&&!member)error='Το προφίλ δεν είναι διαθέσιμο.';
     const selected=params.get('post');
-    if(selected&&fanSocialId(selected)&&params.get('write')!=='1'){
+    if(selected&&fanSocialId(selected)&&params.get('write')!=='1'&&view!=='following'){
       try{const post=await controller.getFanSocialPost(selected);if(alive&&revision===loadVersion&&!official&&(view!=='mine'||post.own)&&(!author||post.author.member_id===author)){
           posts=[post,...posts.filter(row=>row.id!==post.id)];
         }}
@@ -139,7 +227,7 @@
         clipsAt===null?Promise.resolve(null):controller.getFanReels(clipsAt)
       ]);
       if(!alive||revision!==loadVersion||originalNext!==next||originalClip!==reelCursor)return;
-      order=shown.filter(card=>card.kind!=='advertisement').map(card=>card.key);
+      retainSlide();freezeVisible();
       if(social.status==='fulfilled'&&social.value){
         const ids=new Set(posts.map(row=>row.id));
         posts=[...posts,...social.value.items.filter(row=>!ids.has(row.id))];
@@ -148,7 +236,7 @@
       if(clips.status==='fulfilled'&&clips.value){
         const ids=new Set(reels.map(row=>row.id));
         reels=[...reels,...clips.value.items.filter(row=>!ids.has(row.id))];
-        reelCursor=clips.value.next_offset;
+        reelCursor=clips.value.next_offset!==null&&clips.value.next_offset>(clipsAt??0)?clips.value.next_offset:null;
       }else if(clips.status==='rejected')error=fail(clips.reason);
       limit+=8;
     }finally{if(alive&&revision===loadVersion)loadingMore=false;}
@@ -202,6 +290,13 @@
         {#if authorImage}<img src={authorImage} alt=""/>{:else}{member.display_name.trim().charAt(0)}{/if}
       </div><div><h2>{member.display_name}</h2><span>@{member.handle}</span><p>{member.bio}</p></div><div class="creator-actions">{#if member.allows_follows||member.relationship!=='none'}<button disabled={!!busy} onclick={()=>void followMember()}>{member.relationship==='active'?'Ακολουθείς ✓':member.relationship==='pending'?'Ακύρωση αιτήματος':'Ακολούθησε'}</button>{/if}{#if member.can_message}<a href={'/app?tab=home&channel=members&view=thread&member='+member.member_id}>Μήνυμα</a>{/if}<a href={'/app?tab=home&channel=members&view=member&member='+member.member_id}>Σύνδεση & ορατότητα</a></div></div>{/if}
       {#if view==='mine'}<div class="mine-intro"><p>Τα πρόχειρά σου παραμένουν ιδιωτικά. Επίλεξε κοινό και δημοσίευσε ό,τι θέλεις να μοιραστείς.</p><a href={href('mine')+'&write=1'}><MobileIcon name="plus" size={18}/>Νέα στιγμή</a></div>{/if}
+      {#if personal&&!loading}
+        <nav class="profile-tabs" aria-label="Μορφή δημοσίευσης">
+          {#each profileTabs as [key,label]}
+            <button type="button" aria-pressed={mediaTab===key} onclick={()=>{mediaTab=key;limit=8;if(viewport)viewport.scrollTop=0;}}>{label}</button>
+          {/each}
+        </nav>
+      {/if}
       {#if error||publicError||adError}<div class="feed-warning" role="status"><p>{error||publicError||adError}</p><button disabled={loading} onclick={()=>void load()}>Ανανέωση</button>{#if error}<a href="/app?tab=home&channel=members&view=settings">Το προφίλ της κοινότητας</a>{/if}</div>{/if}
       {#if notice}<div class="feed-notice" role="status">{notice}<button aria-label="Κλείσιμο ενημέρωσης" onclick={()=>notice=''}><MobileIcon name="close" size={16}/></button></div>{/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable feed supports native keyboard scrolling.) -->
@@ -242,20 +337,40 @@
           {:else if card.kind==='reel'}{@const reel=card.reel}
             <article data-feed-item class="feed-card official-reel" data-testid="fan-reel-preview"><header class="card-author"><a href={href()+'&official='+reel.organization_id}><span class="avatar official"><MobileIcon name="crest"/></span><span><strong>{ownerName(reel.organization_id)} ✓</strong><small>Επίσημο βίντεο · {date(reel.published_at)}</small></span></a></header>
               <div class="official-video">{#if reel.provider==='direct'}<MobileReelVideo src={reel.media_url} title={reel.title} active={!mutedMedia}/>{:else}<a href={'/app?tab=home&channel=reels&reel='+reel.id}><MobileIcon name="film" size={50}/><strong>{reel.title}</strong><span>Πάτησε για προβολή βίντεο</span></a>{/if}</div>
-              <a class="reel-caption" data-testid="fan-reel-open" href={'/app?tab=home&channel=reels&reel='+reel.id}><span><h2>{reel.title}</h2><p>{reel.caption}</p><small>♡ {reel.likes_count} · {reel.comments_count} σχόλια</small></span><MobileIcon name="arrow"/></a></article>
+              <a class="reel-caption" data-testid="fan-reel-open" href={'/app?tab=home&channel=reels&reel='+reel.id}><span><h2>{reel.title}</h2><p>{reel.caption}</p></span><MobileIcon name="arrow"/></a>
+              <div class="reel-actions">
+                <button type="button" disabled={!!likingReel} class:liked={reel.liked} aria-pressed={reel.liked} aria-label={'Μου αρέσει · '+reel.likes_count} onclick={()=>void changeReel(reel.id,!reel.liked)}>
+                  <strong aria-hidden="true">{reel.liked?'♥':'♡'}</strong> {reel.likes_count}
+                </button>
+                <button type="button" aria-label={'Σχόλια · '+reel.comments_count} onclick={()=>reelComments=reel.id}>
+                  <MobileIcon name="messages" size={20}/> {reel.comments_count}
+                </button>
+              </div>
+            </article>
           {:else if card.kind==='publication'}{@const item=card.publication}
             <MobileFeedPublication {item} href={publicationHref(item)} eager={index===0}/>
           {:else if card.kind==='match'}{@const match=card.match}
             <MobileFeedFixture {match} member/>
-          {:else}<div class="feed-polls"><MobilePolls {controller} inFeed organization={card.owner} title={card.owner==='lefteria_fc'?'Η γνώμη της κερκίδας':'Η φωνή της Ακαδημίας'}/></div>{/if}
+          {:else}<div data-feed-item class="feed-polls"><MobilePolls {controller} inFeed initialPolls={ballots[card.owner]} organization={card.owner} title={card.owner==='lefteria_fc'?'Η γνώμη της κερκίδας':'Η φωνή της Ακαδημίας'}/></div>{/if}
         {/each}
-        {#if !loading&&!cards.some(card=>card.kind!=='polls')&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
+        {#if !loading&&personal&&mediaTab!=='all'&&!cards.length&&!error}
+          <div class="feed-empty" role="status"><p>{next!==null?'Δεν βρέθηκε αυτή η μορφή στις πρόσφατες αναρτήσεις.':'Δεν υπάρχουν ακόμη αναρτήσεις αυτής της μορφής.'}</p>
+            <button type="button" onclick={()=>mediaTab='all'}>Όλες οι αναρτήσεις</button></div>
+        {:else if !loading&&!cards.length&&!error}<div class="feed-empty"><MobileIcon name="users" size={42}/><h2>{view==='following'?'Φτιάξε τη δική σου κερκίδα':view==='mine'?'Κράτησε την πρώτη σου στιγμή':'Η κοινότητα ξεκινά εδώ'}</h2><p>{view==='following'?'Ακολούθησε τις επίσημες σελίδες, φίλους και παίκτες για να βλέπεις τις δημοσιεύσεις τους.':view==='mine'?'Δημιούργησε μια ανάρτηση με βίντεο, φωτογραφίες ή ένα μήνυμα.':'Οι δημοσιεύσεις της κοινότητας εμφανίζονται εδώ.'}</p><a href={view==='mine'?href('mine')+'&write=1':href('discover')}>{view==='mine'?'Δημιουργία ανάρτησης':'Ανακάλυψε προφίλ'}</a></div>{/if}
         {#if hasMore}<button class="load-more" disabled={loading||loadingMore} onclick={()=>void more()}>{loadingMore?'Φόρτωση…':'Περισσότερες στιγμές'}</button>{/if}
       </section>
     {/if}
   </div>
   <aside class="community-side"><div class="side-card"><span class="eyebrow">Η ΔΙΚΗ ΣΟΥ ΦΩΝΗ</span><h2>Πιο κοντά<br/>στην ομάδα.</h2><p>Μοιράσου μια στιγμή. Βρες τους φίλους σου. Ζήσε κάθε αγώνα μαζί μας.</p><a href={href('discover')}>Βρες την κοινότητα <MobileIcon name="arrow" size={18}/></a></div><nav><a href="/app?tab=predict"><MobileIcon name="target"/>Προβλέψεις αγώνων</a><a href="/app?tab=potm"><MobileIcon name="star"/>Ο παίκτης του αγώνα</a><a href="/app?tab=home&channel=reels"><MobileIcon name="film"/>Όλα τα βίντεο συλλόγου</a><a href={href('connections')}><MobileIcon name="users"/>Οι συνδέσεις μου</a><a href="/app?tab=home&channel=mine"><MobileIcon name="book"/>Ιδιωτικό αρχείο αναρτήσεων</a></nav><p>Λευτεριά FC<br/><span>Η ομάδα μας. Η ιστορία μας.</span></p></aside>
 </section>
+{#if reelComments}
+  {@const reelId=reelComments}
+  {#key reelId}
+    <MobileReelComments id={reelId} {controller} onClose={()=>{if(reelComments===reelId)reelComments=null;}}
+      onWithdrawn={()=>{if(reelComments===reelId)hideReel(reelId);}} onDenied={cause=>{if(reelComments===reelId)hideReel(reelId,cause);}}
+      onChanged={()=>void changeReel(reelId)}/>
+  {/key}
+{/if}
 {#if composer}<MobileFanSocialComposer {controller} initial={editPost} onClose={closeComposer} onSaved={saved}/>{/if}
 {#if comments}<MobileFanSocialComments {controller} postId={comments} onClose={()=>comments=null} onChanged={()=>comments&&void refreshPost(comments)} onUnavailable={()=>comments&&unavailable(comments)}/>{/if}
 
@@ -301,4 +416,18 @@
     .club-stage .creator-card>.edge>button.liked{color:var(--lf-accent);border-color:var(--lf-accent)}
     .club-stage .creator-card:has(.edge) .creator-caption{padding-inline-end:74px;max-height:23%}
   }
+  .club-stage .feed-polls{overflow-y:auto;display:grid;align-content:safe center;background:var(--lf-surface);padding:16px}
+  .official-reel{position:relative}
+  .reel-actions{display:flex;justify-content:space-evenly;flex:none;gap:8px}
+  .reel-actions button{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--lf-text);background:transparent;border:0;min-width:48px;min-height:44px;font:700 14px/1 var(--lf-heading);font-variant-numeric:tabular-nums;cursor:pointer}
+  .reel-actions button.liked{color:var(--lf-accent);border-color:currentColor}
+  .reel-actions strong{font-size:23px}
+  @media(min-height:660px) and (min-width:340px){
+    .reel-actions{position:absolute;right:10px;bottom:30%;flex-direction:column}
+    .reel-actions button{min-height:52px;flex-direction:column;background:color-mix(in srgb,var(--lf-bg) 80%,transparent);border:1px solid var(--lf-line);border-radius:var(--lf-radius);padding:5px;gap:2px}
+    .club-stage .reel-caption{max-height:24%}
+  }
+  .profile-tabs{display:flex;gap:14px;overflow-x:auto;border-bottom:1px solid var(--lf-line);margin-block:0 12px}
+  .profile-tabs button{min-height:44px;background:transparent;white-space:nowrap;color:var(--lf-muted);font:700 17px/1.1 var(--lf-heading);border:0;border-bottom:3px solid transparent;padding:0 4px;cursor:pointer}
+  .profile-tabs button[aria-pressed=true]{color:var(--lf-accent);border-color:currentColor}
 </style>
