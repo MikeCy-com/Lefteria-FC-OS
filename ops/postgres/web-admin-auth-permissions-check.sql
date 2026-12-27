@@ -602,6 +602,12 @@ BEGIN
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
+                  'identity.admin_sms_required(uuid)'::regprocedure,
+                  'identity.admin_sms_session_allowed(uuid,uuid)'::regprocedure,
+                  'identity.read_admin_own_sms_setting(text)'::regprocedure,
+                  'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'::regprocedure,
+                  'identity.mark_admin_sms_delivered(text)'::regprocedure,
+                  'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'::regprocedure,
                   'identity.write_admin_own_name(text,text,text)'::regprocedure,
                   'identity.write_admin_own_password(text,text,text)'::regprocedure,
                   'identity.read_admin_own_contact_email(text)'::regprocedure,
@@ -778,6 +784,25 @@ BEGIN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 
+  -- SMS functions are available only to the dedicated web-admin role.
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_required(uuid)',
+    'identity.admin_sms_session_allowed(uuid,uuid)',
+    'identity.read_admin_own_sms_setting(text)',
+    'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)',
+    'identity.mark_admin_sms_delivered(text)',
+    'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'] LOOP
+    IF NOT has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE') THEN
+      RAISE EXCEPTION 'Unexpected SMS function authority'; END IF;
+  END LOOP;
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_enrollments','identity.admin_sms_preferences',
+    'identity.admin_sms_challenges','identity.admin_sms_session_evidence'] LOOP
+    IF has_any_column_privilege(current_user,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_any_column_privilege(mobile_name,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_table_privilege(current_user,target,'DELETE,TRUNCATE,TRIGGER')
+      OR has_table_privilege(mobile_name,target,'DELETE,TRUNCATE,TRIGGER') THEN
+      RAISE EXCEPTION 'Direct SMS table authority was granted'; END IF;
+  END LOOP;
   PERFORM id,username,display_name,role,is_active,invite_pending,otp2fa_enabled,password_hash FROM identity.admin_accounts LIMIT 1;
   PERFORM admin_account_id,organization_id FROM identity.admin_organization_grants LIMIT 1;
   PERFORM id,name FROM club.organizations LIMIT 1;

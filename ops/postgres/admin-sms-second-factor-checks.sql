@@ -32,13 +32,13 @@ BEGIN
   IF identity.admin_sms_required(fixture_admin) THEN RAISE EXCEPTION 'New staff account defaulted ON'; END IF;
   INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
   VALUES (plain_session,plain_token,fixture_admin,credential,clock_timestamp(),clock_timestamp()+interval '1 hour');
-  SET CONSTRAINTS admin_sms_session_proof_required IMMEDIATE;
-  SET CONSTRAINTS admin_sms_session_proof_required DEFERRED;
+  SET CONSTRAINTS identity.admin_sms_session_proof_required IMMEDIATE;
+  SET CONSTRAINTS identity.admin_sms_session_proof_required DEFERRED;
   IF NOT EXISTS(SELECT 1 FROM identity.read_admin_own_sms_setting(plain_token) WHERE NOT enabled AND NOT phone_approved)
   THEN RAISE EXCEPTION 'Default OFF status incorrect'; END IF;
   IF identity.issue_admin_sms_challenge(fixture_admin,fixture_hash,'coach',challenge,code,credential,client,1,'enable',plain_token) IS NOT NULL
   THEN RAISE EXCEPTION 'SMS issued without approved enrollment'; END IF;
-  INSERT INTO identity.admin_sms_enrollments(id,admin_account_id,phone) VALUES (fixture_enrollment,fixture_admin,fixture_phone);
+  INSERT INTO identity.admin_sms_enrollments(id,admin_account_id,phone,approved_at) VALUES (fixture_enrollment,fixture_admin,fixture_phone,statement_timestamp()-interval '1 second');
   IF identity.admin_sms_required(fixture_admin) OR NOT EXISTS(
     SELECT 1 FROM identity.read_admin_own_sms_setting(plain_token) WHERE NOT enabled AND phone_approved)
   THEN RAISE EXCEPTION 'Phone approval incorrectly enabled SMS'; END IF;
@@ -77,10 +77,10 @@ BEGIN
   BEGIN
     INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
     VALUES(gen_random_uuid(),repeat('2',64),fixture_admin,credential,clock_timestamp(),clock_timestamp()+interval '1 hour');
-    SET CONSTRAINTS admin_sms_session_proof_required IMMEDIATE;
+    SET CONSTRAINTS identity.admin_sms_session_proof_required IMMEDIATE;
     RAISE EXCEPTION 'Password-only session committed after opt-in';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  SET CONSTRAINTS admin_sms_session_proof_required DEFERRED;
+  SET CONSTRAINTS identity.admin_sms_session_proof_required DEFERRED;
 
   UPDATE identity.admin_sms_challenges SET created_at=statement_timestamp()-interval '61 seconds',
     expires_at=statement_timestamp()+interval '239 seconds' WHERE admin_account_id=fixture_admin;
@@ -109,8 +109,8 @@ BEGIN
   UPDATE identity.admin_accounts SET password_hash=fixture_hash WHERE id=fixture_admin;
   IF NOT identity.complete_admin_sms_challenge(challenge,code,client,'login',sms_session,sms_token,NULL)
   THEN RAISE EXCEPTION 'Valid SMS login failed'; END IF;
-  SET CONSTRAINTS admin_sms_session_proof_required IMMEDIATE;
-  SET CONSTRAINTS admin_sms_session_proof_required DEFERRED;
+  SET CONSTRAINTS identity.admin_sms_session_proof_required IMMEDIATE;
+  SET CONSTRAINTS identity.admin_sms_session_proof_required DEFERRED;
   IF NOT identity.admin_sms_session_allowed(sms_session,fixture_admin)
     OR NOT EXISTS(SELECT 1 FROM identity.read_admin_own_sms_setting(sms_token) WHERE enabled AND phone_approved)
   THEN RAISE EXCEPTION 'SMS login evidence was not accepted'; END IF;

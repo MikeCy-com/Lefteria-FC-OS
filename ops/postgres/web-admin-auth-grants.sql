@@ -356,6 +356,22 @@ REVOKE ALL ON FUNCTION identity.lock_admin_login_account(uuid,text,text)
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.lock_admin_login_account(uuid,text,text)
   TO :"admin_auth_role";
+-- Optional staff SMS factor; only the web-admin boundary may call these routines.
+REVOKE ALL ON identity.admin_sms_enrollments,identity.admin_sms_preferences,identity.admin_sms_challenges,
+  identity.admin_sms_session_evidence FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION identity.admin_sms_required(uuid),
+  identity.admin_sms_session_allowed(uuid,uuid),
+  identity.read_admin_own_sms_setting(text),
+  identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text),
+  identity.mark_admin_sms_delivered(text),
+  identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text),
+  identity.guard_admin_sms_session_insert(),identity.guard_admin_sms_enrollment() FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION identity.admin_sms_required(uuid),
+  identity.admin_sms_session_allowed(uuid,uuid),
+  identity.read_admin_own_sms_setting(text),
+  identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text),
+  identity.mark_admin_sms_delivered(text),
+  identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text) TO :"admin_auth_role";
 -- The verified current admin account may change only its own display name
 -- or rotate its own password through audited account/session-locked routines.
 -- Raw UPDATE of identity.admin_accounts is prohibited for both runtimes.
@@ -766,6 +782,12 @@ BEGIN
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
+                  'identity.admin_sms_required(uuid)'::regprocedure,
+                  'identity.admin_sms_session_allowed(uuid,uuid)'::regprocedure,
+                  'identity.read_admin_own_sms_setting(text)'::regprocedure,
+                  'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'::regprocedure,
+                  'identity.mark_admin_sms_delivered(text)'::regprocedure,
+                  'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'::regprocedure,
                    'identity.write_admin_own_name(text,text,text)'::regprocedure,
                    'identity.write_admin_own_password(text,text,text)'::regprocedure,
                    'identity.read_admin_own_contact_email(text)'::regprocedure,
