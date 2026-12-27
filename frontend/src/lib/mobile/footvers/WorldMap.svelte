@@ -2,8 +2,8 @@
   import type {Business,Presence} from './world';
   import {category} from './world';
   import MobileIcon from '../components/MobileIcon.svelte';
-  let {venues,peers,select,pick,me}:{
-    venues:Business[];peers:Presence[];select:(id:string)=>void;
+  let {venues,peers,select,pick,me,sharing=false}:{
+    venues:Business[];peers:Presence[];select:(id:string)=>void;sharing?:boolean;
     pick?:(lat:number,lon:number)=>void;me?:{latitude:number;longitude:number}|null
   }=$props();
   // Coordinates use Web Mercator. Only public venues can auto-centre an
@@ -28,7 +28,7 @@
   const top=(lat:number)=>(py(lat)-y)*scale+height/2;
   const visible=(lon:number,lat:number)=>left(lon)>0&&left(lon)<width&&top(lat)>0&&top(lat)<height;
   const tiles=$derived.by(()=>{
-    if(!streets || tracking || failed || !width || !height) return [];
+    if(sharing || !streets || tracking || failed || !width || !height) return [];
     const startX=x*scale-width/2,startY=y*scale-height/2,n=2**z;
     const items=[];
     for(let i=Math.floor(startX/256);i<=Math.floor((startX+width)/256);i++)
@@ -39,6 +39,7 @@
   $effect(()=>{
     if(first && venues.length && !pick) focusVenue(venues[0]);
     if(tracking && !focus)tracking='';
+    if(sharing)streets=false;
   });
   export function focusVenue(b:Business) {
     drag=null;tracking='';first=false;publicX=px(Number(b.longitude));publicY=py(Number(b.latitude));z=15;
@@ -49,6 +50,8 @@
     drag=null;streets=false;first=false;tracking=p.id;z=15;
   }
   function toggleStreets(){
+    // A modal browser prompt can block the timers that must expire a marker.
+    if(sharing)return;
     if(streets){streets=false;return;}
     if(!confirm('Για την προβολή δρόμων το OpenStreetMap θα λάβει τη διεύθυνση IP σου και την περιοχή του χάρτη που βλέπεις. Συνέχεια;'))return;
     if(venues.length&&!pick) focusVenue(venues[0]);
@@ -131,7 +134,8 @@
   {/if}
 </div>
 <div class="map-actions">
-  <button type="button" class="secondary" onclick={toggleStreets}>{streets?'Απόκρυψη δρόμων':'Εμφάνιση δρόμων'}</button>
+  {#if sharing}<small>Η προβολή δρόμων απενεργοποιείται όσο μοιράζεσαι τη θέση σου.</small>
+  {:else}<button type="button" class="secondary" onclick={toggleStreets}>{streets?'Απόκρυψη δρόμων':'Εμφάνιση δρόμων'}</button>{/if}
   {#if pick}<button type="button" class="secondary" onclick={()=>place(latOf(y),x*360-180)}>Επιλογή κέντρου</button>{/if}
   {#if focus}<button type="button" class="secondary" onclick={()=>tracking=''}>Επιστροφή στους χώρους</button>
   {:else}<small>{latOf(publicY).toFixed(4)}° · {(publicX*360-180).toFixed(4)}°</small>{/if}

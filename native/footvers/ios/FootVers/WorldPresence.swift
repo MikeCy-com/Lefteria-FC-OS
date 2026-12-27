@@ -189,7 +189,9 @@ final class WorldPresence: NSObject, ObservableObject, CLLocationManagerDelegate
         if active.consent.speed, fix.speedAccuracy >= 0, fix.speed.isFinite, (0...400).contains(fix.speed * 3.6) {
             payload["speed_kph"] = Int((fix.speed * 3.6).rounded())
         }
-        let until = min(active.until, active.clock.deadline(fix.timestamp.addingTimeInterval(30)))
+        // A slightly future-dated fix cannot extend the local display window.
+        let until = min(active.until, now.advanced(by: .seconds(30)),
+                        active.clock.deadline(fix.timestamp.addingTimeInterval(30)))
         let ticket = cycle
         lastSent = now
         sending = Task { @MainActor [weak self] in

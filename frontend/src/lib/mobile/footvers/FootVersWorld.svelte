@@ -180,7 +180,9 @@
       if(epoch!==generation)return;
       const {latitude,longitude,speed}=fix.coords;
       const stamp=fix.timestamp;
-      const remaining=Math.min(session.until,deadline(session.clock,stamp+30000));
+      // Even a future-dated device reading gets at most 30 seconds from
+      // the start of this one-shot request on the local monotonic clock.
+      const remaining=Math.min(session.until,lastFix+30000,deadline(session.clock,stamp+30000));
       if(!valid(session)||!Number.isFinite(stamp)||stamp<requested||stamp>serverNow(session.clock)+3000||
         remaining<=performance.now()||!(Math.abs(latitude)<=90 && Math.abs(longitude)<=180)){
         failed();return;
@@ -319,7 +321,7 @@
     {/each}
   {:else}
     <div class="split"><div>
-      <WorldMap bind:this={map} venues={visible} {peers} {me} select={id=>void choose(id)}/>
+      <WorldMap bind:this={map} venues={visible} {peers} {me} sharing={active!==null} select={id=>void choose(id)}/>
       {#if selected}
         <article id="venue-card"><small>Χορηγούμενο · {category(selected.category)}</small>
           <h2>{selected.name}</h2><p>{selected.address}</p><p>{selected.description}</p>
