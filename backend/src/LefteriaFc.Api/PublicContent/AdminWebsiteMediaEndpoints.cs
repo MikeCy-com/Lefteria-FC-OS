@@ -17,7 +17,7 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class AdminWebsiteMediaEndpoints
 {
-    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage, PosProduct, ShopProduct }
+    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage, PosProduct, ShopProduct, AcademyGroupPhoto }
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
     public static IEndpointRouteBuilder MapAdminWebsiteMedia(this IEndpointRouteBuilder endpoints)
@@ -90,6 +90,11 @@ public static class AdminWebsiteMediaEndpoints
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
         UploadOwned(id, organization_id, OwnerKind.ShopProduct, context, sanitizer, secrets, ct);
 
+    internal static Task<IResult> UploadAcademyGroupPhoto(
+        string groupId, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(groupId, organization_id, OwnerKind.AcademyGroupPhoto, context, sanitizer, secrets, ct);
+
     // Select only a fixed owner-specific wrapper, never a caller-supplied routine.
     private static async Task<IResult> UploadOwned(
         string slug, string? organization_id, OwnerKind kind, HttpContext context,
@@ -114,7 +119,11 @@ public static class AdminWebsiteMediaEndpoints
         var clubImage = kind == OwnerKind.ClubImage;
         var posProduct = kind == OwnerKind.PosProduct;
         var shopProduct = kind == OwnerKind.ShopProduct;
-        var capability = posProduct ? "shop:write" : shopProduct ? "shop:write" :
+        var academyGroupPhoto = kind == OwnerKind.AcademyGroupPhoto;
+        if (academyGroupPhoto && (owner != "lefteria_fc_academy" ||
+            !Regex.IsMatch(slug, @"\A[A-Za-z0-9_-]{1,128}\z", RegexOptions.CultureInvariant)))
+            throw new WebAdminException(400,"academy_group_photo_invalid","Choose one Academy group.");
+        var capability = academyGroupPhoto ? "academy:write" : posProduct ? "shop:write" : shopProduct ? "shop:write" :
             clubImage ? "settings:write" : sponsorship ? "sponsors:write" : "news:write";
         if (shopProduct && (string.IsNullOrWhiteSpace(slug) || slug.Length>128 ||
             slug.Trim()!=slug || slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
@@ -142,6 +151,19 @@ public static class AdminWebsiteMediaEndpoints
             async (db,tx,_,_) =>
             {
                 if (kind == OwnerKind.WebsitePage) return true;
+                if (academyGroupPhoto)
+                {
+                    await using var targetPhoto = new NpgsqlCommand(
+                        "SELECT media.read_admin_academy_group_photo(@digest,@id)::text",db,tx);
+                    targetPhoto.Parameters.AddWithValue("digest",digest);
+                    targetPhoto.Parameters.AddWithValue("id",slug);
+                    try
+                    {
+                        if (await targetPhoto.ExecuteScalarAsync(ct) is not string) throw MissingOwner(kind);
+                    }
+                    catch(PostgresException error) { throw SqlError(error,kind); }
+                    return true;
+                }
                 if (shopProduct)
                 {
                     await using var shopTarget = new NpgsqlCommand("""
@@ -253,6 +275,10 @@ public static class AdminWebsiteMediaEndpoints
                         OwnerKind.PosProduct => """
                             SELECT media.stage_pos_product_asset(
                               @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        OwnerKind.AcademyGroupPhoto => """
+                            SELECT media.stage_academy_group_photo(
+                              @digest,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
                             """,
                         OwnerKind.ShopProduct => """
                             SELECT media.stage_shop_product_asset(
@@ -415,6 +441,7 @@ public static class AdminWebsiteMediaEndpoints
         OwnerKind.ClubImage => new(404,"club_profile_not_found","The public club profile does not exist."),
         OwnerKind.PosProduct => new(404,"pos_product_not_found","The product does not exist."),
         OwnerKind.ShopProduct => new(404,"shop_product_not_found","The public merchandise item does not exist."),
+        OwnerKind.AcademyGroupPhoto => new(404,"academy_group_photo_not_found","The Academy group is unavailable."),
         _ => new(404,"website_page_not_found","The website page was not found.")
     };
 
