@@ -80,6 +80,9 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
   let sectionsUnavailable = false;
   const requests=[];
   const server=createServer((request,response)=>{
+    // Synchronous SSR compilation can outlive an idle loopback socket under load.
+    // Use a fresh connection per request without changing the loader's deadlines.
+    response.setHeader('Connection','close');
     const url=new URL(request.url,'http://fixture.test');
     requests.push({url,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
