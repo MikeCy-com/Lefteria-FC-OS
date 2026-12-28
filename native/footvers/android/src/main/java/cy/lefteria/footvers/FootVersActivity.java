@@ -786,7 +786,7 @@ public final class FootVersActivity extends Activity {
                     || !items.contains(card) || card.revision != post.revision) return;
             // A removal shifts every following offset. Never continue paging the old collection.
             if (!receipt.post.belongs(channel)) { load(channel); return; }
-            if (Arrays.equals(receipt.slots, card.slots)) receipt.photo = card.photo;
+            receipt.retainPosition(card);
             items.set(items.indexOf(card), receipt);
             adapter.notifyDataSetChanged();
             if (mark == Mark.SAVE)

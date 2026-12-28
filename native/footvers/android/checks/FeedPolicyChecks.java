@@ -88,6 +88,33 @@ public final class FeedPolicyChecks {
         expect(!sameView(scope, scope, SAVED, SAVED, "first", null));
     }
 
+    private static void laterPageReceipts() throws IOException {
+        // A clip has no photo slots. Saving or reposting it must keep the original page for playback.
+        MediaPosition clip = new MediaPosition();
+        clip.sourceOffset = next(0, 20, 20);
+        for (Mark mark : new Mark[]{SAVE, REPOST}) {
+            Post marked = post(mark == SAVE, mark == REPOST, true);
+            expect(post(false, false, true).confirms(marked, mark, true) && marked.belongs(FOR_YOU));
+            MediaPosition receipt = new MediaPosition();
+            receipt.retainPosition(clip);
+            expect(receipt.sourceOffset == 20 && receipt.photo == 0);
+            MediaPosition refreshed = new MediaPosition();
+            refreshed.retainPosition(receipt);
+            expect(refreshed.sourceOffset == 20);
+        }
+        MediaPosition album = new MediaPosition();
+        album.sourceOffset = 20;
+        album.slots = new int[]{4, 2};
+        album.photo = 1;
+        MediaPosition receipt = new MediaPosition();
+        receipt.slots = new int[]{4, 2};
+        receipt.retainPosition(album);
+        expect(receipt.sourceOffset == 20 && receipt.photo == 1);
+        receipt.slots = new int[]{2, 4};
+        receipt.retainPosition(album);
+        expect(receipt.sourceOffset == 20 && receipt.photo == 0);
+    }
+
     private static void paging() throws IOException {
         Paging pages = new Paging();
         expect(!pages.nearEnd(0, 0));
@@ -116,6 +143,7 @@ public final class FeedPolicyChecks {
     public static void main(String[] args) throws IOException {
         collections();
         receipts();
+        laterPageReceipts();
         paging();
         Object[] photos = {4, 1, 3};
         expect(Arrays.equals(slots(photos), new int[]{4, 1, 3}));

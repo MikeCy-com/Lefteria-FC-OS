@@ -47,13 +47,11 @@ final class ClubApi {
         ReportReason(String code, String label) { this.code = code; this.label = label; }
     }
     enum ReportResult { ACCEPTED, STALE, UNCONFIRMED }
-    static final class Card {
+    static final class Card extends FeedPolicy.MediaPosition {
         String id, headline, body, cover, authorId, videoPath;
-        int revision, sourceOffset;
+        int revision;
         boolean shareable, photosUnavailable;
         FeedPolicy.Post post;
-        int[] slots = new int[0];
-        int photo;
 
         String image() {
             return slots.length == 0 ? cover : SOCIAL + "/posts/" + id + "/images/" + slots[photo];
@@ -415,7 +413,7 @@ final class ClubApi {
         Card reply = current(selected.id, selected.revision, token);
         if (!reply.clip() || !selected.post.sameRevision(reply.post)
                 || !reply.videoPath.equals(selected.videoPath)) throw new Changed();
-        reply.sourceOffset = selected.sourceOffset;
+        reply.retainPosition(selected);
         return reply;
     }
 

@@ -1,6 +1,7 @@
 package cy.lefteria.footvers;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Objects;
 
 /** Pure rules shared by feed decoding, controls and server receipt checks. */
@@ -72,6 +73,17 @@ final class FeedPolicy {
         boolean confirms(Post reply, Mark mark, boolean enable) {
             return regular && sameRevision(reply)
                     && Boolean.valueOf(enable).equals(mark == Mark.SAVE ? reply.saved : reply.reposted);
+        }
+    }
+
+    /** Local navigation state is absent from both mark receipts and single-post refreshes. */
+    static class MediaPosition {
+        int sourceOffset, photo;
+        int[] slots = new int[0];
+
+        final void retainPosition(MediaPosition previous) {
+            sourceOffset = previous.sourceOffset;
+            photo = Arrays.equals(slots, previous.slots) ? previous.photo : 0;
         }
     }
 
