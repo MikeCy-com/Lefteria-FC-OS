@@ -49,7 +49,7 @@ final class ClubApi {
     enum ReportResult { ACCEPTED, STALE, UNCONFIRMED }
     static final class Card {
         String id, headline, body, cover, authorId, videoPath;
-        int revision;
+        int revision, sourceOffset;
         boolean shareable, photosUnavailable;
         FeedPolicy.Post post;
         int[] slots = new int[0];
@@ -69,6 +69,7 @@ final class ClubApi {
             return member && regularPost && revision > 0 && ("public".equals(audience)
                     || "friends".equals(audience) || "followers".equals(audience));
         }
+        boolean clip() { return DiscoveryPolicy.clip(post, videoPath, slots.length, photosUnavailable); }
         boolean reportable() { return !own && discussion(); }
     }
     static final class Page {
@@ -186,7 +187,9 @@ final class ClubApi {
             if (status == 403 || status == 404 && (path.startsWith(AUTH + "/profile-page")
                     || path.equals(AUTH + "/pages"))) throw new Denied();
             boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
-            if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread"))) throw new Denied();
+            if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread")
+                    || path.startsWith(NETWORK + "/members/") && path.contains("/messages")
+                    || path.startsWith(SOCIAL + "/posts/") && "GET".equals(method))) throw new Denied();
             if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/")
                     && (path.endsWith("/reports") || path.endsWith("/save") || path.endsWith("/repost"))))
                 throw new Changed();
@@ -377,18 +380,43 @@ final class ClubApi {
     }
 
     static Page social(int tab, int offset, String token) throws Exception {
-        if (token == null || token.isEmpty()) throw new Denied();
+        return social(tab, offset, token, null, null);
+    }
+
+    static Page social(int tab, int offset, String token, String tag, UUID author) throws Exception {
+        if (token == null || token.isEmpty() || (tab == FeedPolicy.TAG) != (tag != null)
+                || tag != null && !tag.equals(DiscoveryPolicy.tag(tag))
+                || author != null && tab != FeedPolicy.FOR_YOU) throw new Denied();
         String view = FeedPolicy.view(tab);
-        JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset, "GET", null, token);
+        FeedPolicy.next(offset, 0, null);
+        String query = tag != null ? "&tag=" + android.net.Uri.encode(tag) : author == null ? "" : "&author=" + author;
+        JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset + query, "GET", null, token);
         Page page = new Page();
         JSONArray items = feed.getJSONArray("items");
         page.next = FeedPolicy.next(offset, items.length(), feed.isNull("next_offset") ? null : feed.get("next_offset"));
         for (int i = 0; i < items.length(); i++) {
             Card card = socialCard(items.getJSONObject(i));
-            if (!card.post.belongs(tab)) throw new Changed();
+            if (!card.post.belongs(tab) || author != null && !DiscoveryPolicy.author(card.post, author))
+                throw new Changed();
+            card.sourceOffset = offset;
             page.items.add(card);
         }
         return page;
+    }
+
+    static Card current(String post, int revision, String token) throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        Card reply = socialCard(json(SOCIAL + "/posts/" + PostComments.uuid(post), "GET", null, token));
+        if (!reply.post.regular || !reply.id.equals(post) || reply.revision != revision) throw new Changed();
+        return reply;
+    }
+
+    static Card currentClip(Card selected, String token) throws Exception {
+        Card reply = current(selected.id, selected.revision, token);
+        if (!reply.clip() || !selected.post.sameRevision(reply.post)
+                || !reply.videoPath.equals(selected.videoPath)) throw new Changed();
+        reply.sourceOffset = selected.sourceOffset;
+        return reply;
     }
 
     static Card mark(FeedPolicy.Post post, FeedPolicy.Mark mark, boolean enable, boolean posts, String token)

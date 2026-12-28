@@ -1,14 +1,22 @@
 package cy.lefteria.footvers;
 
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** Server-issued contacts, expiring references and explicit private sends. */
@@ -19,6 +27,8 @@ final class Conversations {
     int revision;
     private String previous, filter = "";
     private UUID attempt;
+    private DiscoveryPolicy.Attempt pending;
+    private Runnable backToMember;
     Conversations(CommunityActivity page) { this.page = page; }
 
     private UUID identify(String fingerprint) {
@@ -34,13 +44,15 @@ final class Conversations {
         UUID client = identify(key + "|" + member + "|" + version + "|" + body);
         page.run(() -> {
             ClubApi.require("messages");
-            if (deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
+            if (!page.sameAccount() || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
             JSONObject data = new JSONObject().put("client_id", client.toString())
                     .put("expected_revision", version).put("body", body);
             return ClubApi.json(ClubApi.SOCIAL + path, "POST", data, page.token);
         }, reply -> {
-            if (reply.getLong("number") < 1 || !member.toString().equals(reply.getString("member_id"))
-                    || !client.toString().equals(reply.getString("client_id"))) throw new ClubApi.Changed();
+            if (!page.sameAccount()) { page.finish(); return; }
+            DiscoveryPolicy.sequence(reply.get("number"), 0, 0);
+            if (!member.toString().equals(reply.opt("member_id")) || !client.toString().equals(reply.opt("client_id")))
+                throw new ClubApi.Changed();
             previous = null;
             complete.run();
         });
@@ -95,8 +107,9 @@ final class Conversations {
                 page.paragraph(row.getString("display_name"));
                 if (!row.getString("bio").isEmpty()) page.paragraph(row.getString("bio"));
                 page.button("Ποδοσφαιρική κάρτα", () -> new ProfilePages(page).peer(member, label, reload));
-                if (row.getBoolean("can_message") && page.settings.getBoolean("messages")) {
-                    page.button("Μήνυμα", () -> thread(member, label, 0));
+                if (Boolean.TRUE.equals(row.opt("can_message")) && Boolean.TRUE.equals(page.settings.opt("messages"))) {
+                    String handle = row.getString("handle");
+                    page.button("Μήνυμα", () -> new Conversations(page).contact(member, handle, reload));
                 }
                 if ("pending".equals(row.getString("inbound"))) {
                     relation(member, label, "accept", "Αποδοχή", reload);
@@ -116,31 +129,66 @@ final class Conversations {
         });
     }
 
+    private JSONObject eligible(String query, int offset) throws Exception {
+        ClubApi.require("messages");
+        if (!page.sameAccount()) throw new ClubApi.Denied();
+        return ClubApi.json(ClubApi.SOCIAL + "/share-friends?offset=" + offset + "&query="
+                + android.net.Uri.encode(query), "GET", null, page.token);
+    }
+
+    // A profile link is only a search hint. Only an enabled picker row can open a conversation.
+    void contact(UUID member, String handle, Runnable back) {
+        backToMember = back;
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin("Μηνύματα", back, back);
+        screen.request(() -> eligible(handle, 0), reply -> {
+            if (!Boolean.TRUE.equals(reply.opt("enabled"))) throw new ClubApi.Denied();
+            JSONArray rows = reply.getJSONArray("items");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject friend = rows.getJSONObject(i);
+                if (member.equals(PostComments.uuid(friend.get("member_id"))) && handle.equals(friend.opt("handle"))) {
+                    thread(member, friend.getString("name") + " · @" + handle, 0, "");
+                    return;
+                }
+            }
+            throw new ClubApi.Denied();
+        });
+    }
+
     void friends(int offset) {
-        page.page(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", backToPost);
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", backToPost, () -> friends(0));
         EditText search = page.input("Όνομα ή όνομα χρήστη", filter, 60);
         page.button("Αναζήτηση", () -> {
             filter = search.getText().toString().trim();
             friends(0);
         });
         page.paragraph("Για ιδιωτικά μηνύματα χρειάζεται αμοιβαία ακολούθηση και συναίνεση.");
-        String query = android.net.Uri.encode(filter);
-        page.run(() -> {
-            ClubApi.require("messages");
-            return ClubApi.json(ClubApi.SOCIAL + "/share-friends?offset=" + offset + "&query=" + query,
-                    "GET", null, page.token);
-        }, reply -> {
-            if (!reply.getBoolean("enabled")) { page.paragraph("Τα μηνύματα δεν είναι διαθέσιμα."); return; }
+        String query = filter;
+        screen.request(() -> eligible(query, offset), reply -> {
+            if (!Boolean.TRUE.equals(reply.opt("enabled"))) { page.paragraph("Τα μηνύματα δεν είναι διαθέσιμα."); return; }
             JSONArray items = reply.getJSONArray("items");
             if (items.length() == 0) page.paragraph("Δεν βρέθηκαν διαθέσιμοι φίλοι.");
             for (int i = 0; i < items.length(); i++) {
                 JSONObject friend = items.getJSONObject(i);
-                UUID member = UUID.fromString(friend.getString("member_id"));
+                UUID member = PostComments.uuid(friend.get("member_id"));
                 String label = friend.getString("name") + " · @" + friend.getString("handle");
-                page.button(label, () -> {
-                    if (post == null) thread(member, label, 0);
+                String recent = "";
+                if (post == null && !friend.isNull("last_message_at") && friend.opt("outgoing") instanceof Boolean outgoing) {
+                    String kind = switch (friend.optString("last_kind", "")) {
+                        case "story" -> "Απάντηση σε ιστορία";
+                        case "post" -> "Κοινοποίηση";
+                        default -> "Μήνυμα";
+                    };
+                    recent = "\n" + (outgoing ? "Εσύ · " : "") + kind + " · "
+                            + PostComments.DATE.format(OffsetDateTime.parse(friend.getString("last_message_at")));
+                }
+                Button conversation = page.action(label + recent, () -> {
+                    if (post == null) thread(member, label, 0, "");
                     else share(member, label);
                 });
+                conversation.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                page.fields.addView(conversation, -1, -2);
             }
             if (offset > 0) page.button("Προηγούμενοι", () -> friends(offset - 20));
             if (offset < 10_000 && reply.optInt("next_offset", -1) == offset + 20)
@@ -149,15 +197,13 @@ final class Conversations {
     }
 
     private void share(UUID member, String label) {
-        page.page("Αποστολή σε φίλο", () -> friends(0));
-        page.paragraph(label);
-        page.run(() -> ClubApi.json(ClubApi.SOCIAL + "/posts/" + post, "GET", null, page.token), source -> {
-            if (!post.toString().equals(source.getString("id")) || source.getInt("revision") != revision
-                    || !"published".equals(source.getString("state")) || source.optBoolean("is_story")
-                    || !"public".equals(source.getString("audience")) || !source.getJSONObject("signals").getBoolean("can_share"))
-                throw new ClubApi.Denied();
-            page.paragraph(source.getJSONObject("author").getString("display_name"));
-            page.paragraph(source.getString("body"));
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin("Αποστολή σε φίλο", () -> friends(0), () -> friends(0));
+        screen.request(() -> ClubApi.current(post.toString(), revision, page.token), source -> {
+            if (!source.shareable) throw new ClubApi.Denied();
+            page.paragraph(label);
+            page.paragraph(source.headline);
+            page.paragraph(source.body);
             EditText note = page.input("Σχόλιο (προαιρετικό)", "", 1000);
             String path = "/posts/" + post + "/messages/" + member;
             page.button("Αποστολή στον χρήστη " + label, () ->
@@ -167,54 +213,151 @@ final class Conversations {
                 }));
         });
     }
-    private void thread(UUID member, String label, long before) {
-        page.page(label, () -> friends(0));
-        String endpoint = ClubApi.NETWORK + "/members/" + member + "/messages";
-        page.button("Ανανέωση", () -> thread(member, label, 0));
-        page.run(() -> {
-            ClubApi.require("messages");
-            return ClubApi.json(endpoint + (before > 0 ? "?before=" + before : ""), "GET", null, page.token);
-        }, result -> history(member, label, endpoint, result));
-    }
-    private void history(UUID member, String label, String path, JSONObject data) throws Exception {
-        page.page(label, () -> friends(0));
-        long before = data.optLong("next_before", 0);
-        if (before > 0) page.button("Παλαιότερα μηνύματα", () -> thread(member, label, before));
-        JSONArray notes = data.getJSONArray("items");
-        if (notes.length() == 0) page.paragraph("Ξεκίνα τη συνομιλία.");
-        for (int i = 0; i < notes.length(); i++) {
-            JSONObject item = notes.getJSONObject(i);
-            String body = item.getString("body");
-            long number = item.getLong("number");
-            page.fields.addView(page.label(item.getBoolean("outgoing") ? "Εσύ" : label, 14, CommunityActivity.GOLD));
-            JSONObject attachment = item.optJSONObject("attachment");
-            if (attachment != null) {
-                String kind = attachment.getString("kind");
-                if (attachment.getBoolean("available") && ("story".equals(kind) || "post".equals(kind)) && number > 0) {
-                    page.button("story".equals(kind) ? "Ιστορία" : "Ανάρτηση", () ->
-                            open("/messages/" + number + "/source?memberId=" + member,
-                                  "story".equals(kind), null, () -> thread(member, label, 0)));
-                } else page.paragraph("Μη διαθέσιμο συνημμένο");
-            }
-            if (!body.isEmpty()) page.paragraph(body);
+    private static final class Note {
+        final long number;
+        final String text, date, kind;
+        final boolean outgoing, available;
+
+        Note(JSONObject row, long previous, long before) throws Exception {
+            number = DiscoveryPolicy.sequence(row.get("number"), previous, before);
+            if (!(row.get("outgoing") instanceof Boolean sent) || !(row.get("body") instanceof String body)
+                    || !row.has("attachment")) throw new ClubApi.Changed();
+            text = body;
+            outgoing = sent;
+            date = PostComments.DATE.format(OffsetDateTime.parse(row.getString("created_at")));
+            JSONObject attachment = row.isNull("attachment") ? null : row.getJSONObject("attachment");
+            kind = attachment == null ? null : attachment.getString("kind");
+            available = attachment != null && Boolean.TRUE.equals(attachment.opt("available"))
+                    && ("post".equals(kind) || "story".equals(kind));
         }
-        EditText draft = page.input("Ιδιωτικό μήνυμα", "", 1000);
-        page.button("Αποστολή", () -> {
-            String text = draft.getText().toString().trim();
-            if (text.isEmpty()) { draft.setError("Γράψε ένα μήνυμα."); return; }
-            UUID client = identify("text|" + member + "|" + text);
-            page.run(() -> {
-                ClubApi.require("messages");
-                return ClubApi.json(path, "POST", new JSONObject().put("client_id", client.toString())
-                        .put("body", text), page.token);
-            }, result -> {
-                previous = null;
-                history(member, label, path, result);
-                page.message("Το μήνυμα στάλθηκε.");
-            });
+    }
+
+    private static final class History {
+        final List<Note> notes = new ArrayList<>();
+        long latest, older;
+
+        History(JSONObject data, long before) throws Exception {
+            JSONArray rows = data.getJSONArray("items");
+            if (rows.length() > 30) throw new ClubApi.Changed();
+            for (int i = 0; i < rows.length(); i++) {
+                Note note = new Note(rows.getJSONObject(i), latest, before);
+                notes.add(note);
+                latest = note.number;
+            }
+            if (!data.isNull("next_before")) {
+                older = DiscoveryPolicy.sequence(data.get("next_before"), 0, before);
+                if (notes.size() != 30 || older != notes.get(0).number) throw new ClubApi.Changed();
+            }
+        }
+
+        boolean confirms(DiscoveryPolicy.Attempt sent) {
+            for (Note note : notes) {
+                if (DiscoveryPolicy.sent(sent.watermark, note.number, note.outgoing, note.kind != null,
+                        note.text, sent.body)) return true;
+            }
+            return false;
+        }
+    }
+
+    private void thread(UUID member, String label, long before, String draft) {
+        Runnable parent = backToMember == null ? () -> friends(0) : backToMember;
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0, draft));
+        String endpoint = ClubApi.NETWORK + "/members/" + member + "/messages";
+        screen.request(() -> {
+            ClubApi.require("messages");
+            JSONObject data = ClubApi.json(endpoint + (before > 0 ? "?before=" + before : ""), "GET", null, page.token);
+            return new History(data, before);
+        }, result -> history(member, label, endpoint, result, before, draft, parent));
+    }
+
+    private void history(UUID member, String label, String path, History data, long before, String draft,
+                         Runnable parent) {
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin("Συνομιλία", parent, () -> thread(member, label, 0, draft));
+        screen.heading(page.fields, label, CommunityActivity.WHITE);
+        EditText search = page.input("Αναζήτηση σε αυτή τη σελίδα", "", 80);
+        TextView matches = page.label("", 14, CommunityActivity.GOLD);
+        matches.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        matches.setVisibility(View.GONE);
+        page.fields.addView(matches);
+        LinearLayout messages = new LinearLayout(page);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        page.fields.addView(messages, -1, -2);
+        if (data.notes.isEmpty()) page.paragraph("Ξεκίνα τη συνομιλία.");
+        EditText composer = page.input("Ιδιωτικό μήνυμα", draft, 1000);
+        composer.setMaxLines(5);
+        composer.setSelection(draft.length());
+        composer.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        Runnable latest = () -> thread(member, label, 0, composer.getText().toString());
+        if (data.older > 0) {
+            page.fields.addView(page.action("Παλαιότερα μηνύματα",
+                    () -> thread(member, label, data.older, composer.getText().toString())), page.fields.indexOfChild(messages));
+        }
+        for (Note note : data.notes) bubble(messages, note, member, label, latest);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable value) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                String query = DiscoveryPolicy.fold(value.toString().trim());
+                int found = 0;
+                for (int i = 0; i < data.notes.size(); i++) {
+                    boolean show = DiscoveryPolicy.fold(data.notes.get(i).text).contains(query);
+                    messages.getChildAt(i).setVisibility(show ? View.VISIBLE : View.GONE);
+                    if (show) found++;
+                }
+                matches.setText(found == 0 ? "Κανένα αποτέλεσμα σε αυτή τη σελίδα." : "Αποτελέσματα · " + found);
+                matches.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+            }
         });
-        page.button("Ανανέωση", () -> thread(member, label, 0));
-        page.scroll.post(() -> page.scroll.fullScroll(View.FOCUS_DOWN));
+        if (before == 0) {
+            screen.primary(page.fields, "Αποστολή", () -> {
+                String text = composer.getText().toString().trim();
+                if (text.isEmpty()) { composer.setError("Γράψε ένα μήνυμα."); return; }
+                pending = DiscoveryPolicy.Attempt.begin(pending, member, text, data.latest);
+                DiscoveryPolicy.Attempt sent = pending;
+                screen.retryWith(() -> thread(member, label, 0, text));
+                screen.request(() -> {
+                    ClubApi.require("messages");
+                    if (!page.sameAccount()) throw new ClubApi.Denied();
+                    JSONObject payload = new JSONObject().put("client_id", sent.id.toString()).put("body", text);
+                    return new History(ClubApi.json(path, "POST", payload, page.token), 0);
+                }, result -> {
+                    if (pending != sent || !result.confirms(sent)) throw new ClubApi.Changed();
+                    pending = null;
+                    history(member, label, path, result, 0, "", parent);
+                    page.message("Το μήνυμα στάλθηκε.");
+                });
+            });
+        } else composer.setEnabled(false);
+        page.button(before == 0 ? "Ανανέωση" : "Νεότερα μηνύματα", latest);
+        if (before == 0) page.scroll.post(() -> {
+            if (messages.isAttachedToWindow()) page.scroll.fullScroll(View.FOCUS_DOWN);
+        });
+    }
+
+    private void bubble(LinearLayout messages, Note note, UUID member, String label, Runnable latest) {
+        LinearLayout bubble = page.column();
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(note.outgoing ? 0xff402f10 : 0xff202024);
+        background.setCornerRadius(page.dp(18));
+        bubble.setBackground(background);
+        TextView header = page.label((note.outgoing ? "Εσύ" : label) + " · " + note.date, 13,
+                note.outgoing ? CommunityActivity.GOLD : 0xffc7c7ce);
+        bubble.addView(header);
+        if (note.kind != null) {
+            boolean story = "story".equals(note.kind);
+            if (note.available) bubble.addView(page.action(story ? "Ιστορία" : "Ανάρτηση", () ->
+                    open("/messages/" + note.number + "/source?memberId=" + member, story, null, latest)));
+            else bubble.addView(page.label("Μη διαθέσιμο συνημμένο", 14, 0xffc7c7ce));
+        }
+        if (!note.text.isEmpty()) bubble.addView(page.label(note.text, 16, CommunityActivity.WHITE));
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
+        space.topMargin = page.dp(8);
+        space.gravity = note.outgoing ? Gravity.END : Gravity.START;
+        if (note.outgoing) space.setMarginStart(page.dp(34));
+        else space.setMarginEnd(page.dp(34));
+        messages.addView(bubble, space);
     }
 
     private long end(String server, String expires, long start) {
@@ -272,7 +415,7 @@ final class Conversations {
                 if (!row.getBoolean("story_active") || !row.getString("story_expires_at").equals(source.getString("expires_at")))
                     throw new ClubApi.Denied();
                 long deadline = end(source.getString("server_time"), source.getString("expires_at"), start);
-                if (deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
+                if (!page.sameAccount() || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Denied();
                 page.timer.postDelayed(() -> {
                     page.page("Ιστορία", back);
                     page.paragraph("Η ιστορία έληξε.");

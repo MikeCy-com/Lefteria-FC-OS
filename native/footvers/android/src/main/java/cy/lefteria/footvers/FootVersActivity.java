@@ -47,6 +47,8 @@ import java.util.concurrent.TimeUnit;
 import static cy.lefteria.footvers.FeedPolicy.Mark;
 import static cy.lefteria.footvers.FeedPolicy.REPOSTS;
 import static cy.lefteria.footvers.FeedPolicy.SAVED;
+import static cy.lefteria.footvers.FeedPolicy.TAG;
+import static cy.lefteria.footvers.FeedPolicy.TOPICS;
 
 /** Native, read-through FootVers client. The OS is the only content and account authority. */
 public final class FootVersActivity extends Activity {
@@ -72,7 +74,8 @@ public final class FootVersActivity extends Activity {
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice, collectionTitle;
-    private LinearLayout arena;
+    private LinearLayout arena, explore;
+    private Button videos, discover, messages;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
     private Button account, menu, more, retry;
@@ -82,7 +85,7 @@ public final class FootVersActivity extends Activity {
     private boolean resumed, feedPresented;
     private ListView timeline;
     private SessionVault vault;
-    private String token, challengedPhone;
+    private String token, challengedPhone, currentTag;
     private int selected, revision;
     private boolean busy, resumePrivate, signingOut;
     private AlertDialog dialog, changeDialog, menuDialog;
@@ -171,7 +174,7 @@ public final class FootVersActivity extends Activity {
         alerts.close();
         FootVersMessagingService.silence(this);
         stopRestore();
-        token = null; settings = null; selected = 0;
+        token = null; settings = null; selected = 0; currentTag = null;
         reset();
         retry.setVisibility(View.VISIBLE);
         message("Μπήκες ως επισκέπτης. Μπορείς να δοκιμάσεις ξανά.");
@@ -311,8 +314,19 @@ public final class FootVersActivity extends Activity {
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
         refresh.setEnabled(!busy);
         retry.setEnabled(!busy);
-        collectionTitle.setVisibility(selected == SAVED || selected == REPOSTS ? View.VISIBLE : View.GONE);
-        collectionTitle.setText(selected == SAVED ? "Αποθηκευμένα" : "Αναδημοσιεύσεις");
+        explore.setVisibility(token != null ? View.VISIBLE : View.GONE);
+        discover.setEnabled(!busy);
+        videos.setEnabled(!busy);
+        messages.setVisibility(enabled("messages") ? View.VISIBLE : View.GONE);
+        messages.setEnabled(!busy);
+        collectionTitle.setVisibility(selected >= SAVED ? View.VISIBLE : View.GONE);
+        collectionTitle.setText(switch (selected) {
+            case SAVED -> "Αποθηκευμένα";
+            case REPOSTS -> "Αναδημοσιεύσεις";
+            case TOPICS -> "Θέματα που ακολουθείς";
+            case TAG -> "#" + currentTag;
+            default -> "";
+        });
         if (token != null)
             retry.setVisibility(selected != 0 && !busy && !feedPresented ? View.VISIBLE : View.GONE);
         updatePaging();
@@ -374,7 +388,7 @@ public final class FootVersActivity extends Activity {
         if (error instanceof ClubApi.SessionExpired) {
             alerts.close();
             FootVersMessagingService.silence(this);
-            vault.clear(); token = null; selected = 0; reset();
+            vault.clear(); token = null; selected = 0; currentTag = null; reset();
             message("Η σύνδεσή σου έληξε. Συνδέσου ξανά.");
         } else if (signingOut) {
             message("Η αποσύνδεση δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
@@ -400,13 +414,14 @@ public final class FootVersActivity extends Activity {
         if (busy) return;
         if (tab != 0 && token == null) { chooseLogin(); return; }
         selected = tab;
+        if (tab != TAG) currentTag = null;
         reset();
-        final String session = token;
+        final String session = token, tag = currentTag;
         perform(() -> {
             JSONObject controls;
             try { controls = ClubApi.settings(); }
             catch (Exception unavailable) { controls = null; }
-            ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab, 0, session);
+            ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab, 0, session, tag, null);
             page.settings = controls;
             return page;
         }, this::display);
@@ -427,7 +442,7 @@ public final class FootVersActivity extends Activity {
         if (!resumed || busy || token == null || selected == 0 || !feedPresented || pendingPage != null
                 || paging.next < 0 || menuDialog != null || (dialog != null && dialog.isShowing())) return;
         int channel = selected, offset = paging.next, generation = revision;
-        String session = token;
+        String session = token, tag = currentTag;
         Object scope = feedScope;
         paging.request();
         pendingPage = pages.submit(() -> {
@@ -435,7 +450,7 @@ public final class FootVersActivity extends Activity {
             Exception failure = null;
             try {
                 if (scope != feedScope || !session.equals(vault.restore())) throw new ClubApi.Denied();
-                result = ClubApi.social(channel, offset, session);
+                result = ClubApi.social(channel, offset, session, tag, null);
                 if (!session.equals(vault.restore())) throw new ClubApi.Denied();
             } catch (Exception error) { failure = error; }
             final ClubApi.Page page = result;
@@ -485,6 +500,8 @@ public final class FootVersActivity extends Activity {
         else showSponsored();
         if (page.partial) message("Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή.");
         else if (items.isEmpty()) message(switch (selected) {
+            case TOPICS -> "Δεν υπάρχουν ακόμη αναρτήσεις για τα θέματα που ακολουθείς. Βρες κι άλλα στην Εξερεύνηση.";
+            case TAG -> "Δεν βρέθηκαν διαθέσιμες αναρτήσεις με αυτό το θέμα.";
             case SAVED -> "Δεν έχεις αποθηκεύσει αναρτήσεις. Πάτησε τον σελιδοδείκτη σε μια ανάρτηση για να τη βρεις εδώ.";
             case REPOSTS -> "Εδώ θα βρεις τις αναρτήσεις που αναδημοσίευσες και παραμένουν διαθέσιμες.";
             default -> "Δεν υπάρχουν ακόμη αναρτήσεις εδώ.";
@@ -649,6 +666,7 @@ public final class FootVersActivity extends Activity {
         alerts.close();
         FootVersMessagingService.silence(this);
         selected = 0;
+        currentTag = null;
         reset();
         signingOut = true;
         String session = token;
@@ -830,15 +848,29 @@ public final class FootVersActivity extends Activity {
         return view;
     }
 
+    private void clips() {
+        if (busy || token == null) return;
+        int source = selected == TOPICS || selected == FeedPolicy.FOLLOWING ? selected : FeedPolicy.FOR_YOU;
+        startActivityForResult(new Intent(this, VideoFeedActivity.class).putExtra("channel", source), 777);
+    }
+
     private void member(String action, ClubApi.Card card) {
         if (busy || token == null) return;
         if (card != null && !items.contains(card)) return;
+        if ("video".equals(action)) {
+            if (card == null || !card.clip()) return;
+            if (selected == FeedPolicy.FOR_YOU || selected == FeedPolicy.FOLLOWING || selected == TOPICS) {
+                startActivityForResult(VideoFeedActivity.select(this, selected, card), 777);
+                return;
+            }
+        }
         if ("comments".equals(action) && (card == null || !card.discussion())) return;
         if ("share".equals(action) && (card == null || !card.shareable || !enabled("messages"))) return;
         Intent intent = new Intent(this, CommunityActivity.class).setAction(action);
         if (card != null) {
             intent.putExtra("post", card.id).putExtra("revision", card.revision);
             if ("video".equals(action)) intent.putExtra("path", card.videoPath);
+            if ("author".equals(action)) intent.putExtra("author", card.authorId);
         }
         startActivityForResult(intent, 777);
     }
@@ -850,7 +882,18 @@ public final class FootVersActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 777 && resultCode == RESULT_FIRST_USER) {
+        if (requestCode == 777 && resultCode == RESULT_OK && data != null && token != null) {
+            int target = data.getIntExtra("channel", -1);
+            String tag = data.getStringExtra("tag");
+            if (target != TOPICS && target != TAG || (target == TAG) != (tag != null)
+                    || tag != null && !tag.equals(DiscoveryPolicy.tag(tag))) return;
+            // onStart may have already queued a reload of the previous private channel.
+            revision++;
+            busy = false;
+            resumePrivate = false;
+            currentTag = tag;
+            load(target);
+        } else if (requestCode == 777 && resultCode == RESULT_FIRST_USER) {
             revision++;
             busy = false;
             resumePrivate = false;
@@ -939,6 +982,9 @@ public final class FootVersActivity extends Activity {
         });
         if (token != null) {
             section(rows, "Κοινότητα");
+            menuRow(rows, "Εξερεύνηση", null, () -> member("discover", null));
+            menuRow(rows, "Βίντεο", null, this::clips);
+            collectionRow(rows, TOPICS, "Θέματα που ακολουθείς");
             menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
             menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
             menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
@@ -1042,6 +1088,18 @@ public final class FootVersActivity extends Activity {
         sponsored = new SponsoredSpot(this, () -> resumed && !busy && menuDialog == null && selected == 1 && token != null
                 && enabled("ads"), business -> startActivityForResult(new Intent(this, CommunityActivity.class)
                         .setAction("pages").putExtra("business", business.toString()), 777));
+        explore = group(LinearLayout.HORIZONTAL);
+        explore.setBackgroundColor(SURFACE);
+        videos = button("▶  Βίντεο", v -> clips());
+        videos.setContentDescription("Βίντεο σε πλήρη οθόνη");
+        discover = button("Εξερεύνηση", v -> member("discover", null));
+        messages = button("Μηνύματα", v -> member("inbox", null));
+        for (Button entry : new Button[]{videos, discover, messages}) {
+            entry.setTextSize(14);
+            entry.setTypeface(Typeface.DEFAULT_BOLD);
+            explore.addView(entry, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        header.addView(explore, -1, -2);
         header.addView(sponsored, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
@@ -1157,6 +1215,15 @@ public final class FootVersActivity extends Activity {
             LinearLayout heading = group(HORIZONTAL);
             TextView title = text(card.headline, 18, card.member ? GOLD : WHITE, Typeface.BOLD);
             title.setAccessibilityHeading(true);
+            if (card.discussion() && (card.own || card.authorId != null)) {
+                title.setEnabled(true);
+                title.setFocusable(true);
+                title.setMinHeight(dp(48));
+                title.setGravity(Gravity.CENTER_VERTICAL);
+                title.setText(card.headline + "  ›");
+                title.setContentDescription("Προφίλ · " + card.headline);
+                title.setOnClickListener(v -> member(card.own ? "profile" : "author", card));
+            }
             heading.addView(title, new LayoutParams(0, -2, 1));
             if (card.authorId != null || card.reportable()) {
                 Button options = button("•••", v -> options(card));
@@ -1185,7 +1252,7 @@ public final class FootVersActivity extends Activity {
                 addView(body);
             }
             if (!card.member) return;
-            if (card.videoPath != null) addView(button("Αναπαραγωγή βίντεο", v -> member("video", card)));
+            if (card.clip()) addView(button("Αναπαραγωγή βίντεο", v -> member("video", card)));
             LinearLayout actions = group(HORIZONTAL);
             reaction = button("", v -> like(card));
             reaction.setSingleLine(true);

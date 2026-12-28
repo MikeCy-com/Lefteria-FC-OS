@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** Pure rules shared by feed decoding, controls and server receipt checks. */
 final class FeedPolicy {
-    static final int FOR_YOU = 1, FOLLOWING = 2, SAVED = 3, REPOSTS = 4;
+    static final int FOR_YOU = 1, FOLLOWING = 2, SAVED = 3, REPOSTS = 4, TOPICS = 5, TAG = 6;
     private static final int PAGE_SIZE = 20, LAST_OFFSET = 10_000;
 
     static String view(int tab) throws IOException {
@@ -14,6 +14,8 @@ final class FeedPolicy {
             case FOLLOWING -> "following";
             case SAVED -> "saved";
             case REPOSTS -> "reposts";
+            case TOPICS -> "topics";
+            case TAG -> "tag";
             default -> throw new IOException();
         };
     }
@@ -47,6 +49,7 @@ final class FeedPolicy {
         }
 
         boolean belongs(int tab) {
+            if (tab == TOPICS || tab == TAG) return regular;
             if (tab == SAVED) return regular && Boolean.TRUE.equals(saved);
             if (tab == REPOSTS) return regular && !own && "public".equals(audience) && Boolean.TRUE.equals(reposted);
             return tab == FOR_YOU || tab == FOLLOWING;

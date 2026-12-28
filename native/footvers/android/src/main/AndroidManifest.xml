@@ -29,6 +29,7 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <activity android:name=".VideoFeedActivity" android:exported="false"/>
         <activity android:name=".CommunityActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".FootVersActivity" android:exported="true" android:launchMode="singleTask"
             android:theme="@style/FootVersStartup">

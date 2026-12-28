@@ -73,6 +73,8 @@ final class ProfilePages {
         });
     }
 
+    void retryWith(Runnable reload) { retry = reload; }
+
     void unavailable(Exception failure) {
         if (!page.sameAccount()) { page.finish(); return; }
         begin(title, back, retry);
@@ -129,7 +131,7 @@ final class ProfilePages {
         return value;
     }
 
-    private static final class Card {
+    static final class Card {
         final String source;
         final boolean dedicated, visible;
         final int revision, position, foot, theme, number;
@@ -146,8 +148,9 @@ final class ProfilePages {
                 default -> throw new IOException();
             };
             visible = flag(data, "visible");
+            revision = count(data, "revision");
             if (member != null) {
-                if (!source.equals("private") || !data.isNull("paid_until") || dedicated != visible)
+                if (!DiscoveryPolicy.peerProjection(source, dedicated, visible, revision, !data.isNull("paid_until")))
                     throw new IOException();
             } else if (dedicated) {
                 if (source.equals("paid")) {
@@ -157,8 +160,7 @@ final class ProfilePages {
                     if (deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Changed();
                 } else if (!source.equals("player")) throw new IOException();
             } else if (!source.equals("basic") || visible) throw new IOException();
-            revision = count(data, "revision");
-            if (member != null && dedicated != (revision > 0) || visible && revision == 0) throw new IOException();
+            if (visible && revision == 0) throw new IOException();
             position = dedicated ? option(POSITIONS, data.get("position")) : 0;
             foot = dedicated ? option(FEET, data.get("foot")) : 0;
             theme = dedicated ? option(THEMES, data.get("theme")) : 0;
@@ -168,6 +170,10 @@ final class ProfilePages {
     }
 
     void owner() { card(null, null, null, false, null); }
+
+    void author(UUID member, UUID post, int revision) {
+        new MemberProfile(page, member, post, revision, null).open();
+    }
 
     void peer(UUID member, String handle, Runnable parent) {
         card(member, handle, parent, false, null);
@@ -200,6 +206,8 @@ final class ProfilePages {
             }
             if (!editing) {
                 if (own) page.profileLinks();
+                else primary(page.fields, "Προφίλ και αναρτήσεις", () ->
+                        new MemberProfile(page, member, null, 0, reload).open());
                 page.button("Ανανέωση", reload);
             }
             monitor(data, member, reload);
@@ -242,7 +250,7 @@ final class ProfilePages {
         }, 60_000L);
     }
 
-    private void preview(Card data, String handle) {
+    void preview(Card data, String handle) {
         int accent = ACCENTS[data.theme];
         LinearLayout card = panel(accent);
         card.addView(page.label(own ? "Ενισχυμένο προφίλ" : handle, 16, accent));

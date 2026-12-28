@@ -31,7 +31,8 @@ public final class FeedPolicyChecks {
         expect(view(SAVED).equals("saved"));
         expect(view(REPOSTS).equals("reposts"));
         rejects(() -> view(0));
-        rejects(() -> view(5));
+        expect(view(TOPICS).equals("topics") && view(TAG).equals("tag"));
+        rejects(() -> view(7));
         Post fresh = post(false, false, true), marked = post(true, true, true);
         expect(fresh.belongs(FOR_YOU) && fresh.belongs(FOLLOWING));
         expect(!fresh.belongs(SAVED) && !fresh.belongs(REPOSTS));

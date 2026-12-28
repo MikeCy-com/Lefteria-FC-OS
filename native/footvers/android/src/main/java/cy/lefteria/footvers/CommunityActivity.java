@@ -74,17 +74,18 @@ public final class CommunityActivity extends Activity {
     }
 
     private void open() {
-        loadingProfileRoot = "pages".equals(getIntent().getAction()) || "profile".equals(getIntent().getAction());
+        loadingProfileRoot = "pages".equals(getIntent().getAction()) || "profile".equals(getIntent().getAction())
+                || "discover".equals(getIntent().getAction()) || "author".equals(getIntent().getAction());
         run(ClubApi::settings, config -> {
             loadingProfileRoot = false;
             settings = config;
             switch (getIntent().getAction()) {
-                case "profile", "pages", "activity", "comments", "world", "scans", "predictions" -> {
-                    fields.setSaveFromParentEnabled(false);
-                    fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-                    if (Build.VERSION.SDK_INT >= 30)
-                        fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+                case "profile", "pages", "discover", "author", "activity", "comments", "world", "scans", "predictions" -> {
                     if ("profile".equals(getIntent().getAction())) profile();
+                    else if ("discover".equals(getIntent().getAction())) new Discovery(this).open();
+                    else if ("author".equals(getIntent().getAction())) new ProfilePages(this).author(
+                            PostComments.uuid(getIntent().getStringExtra("author")),
+                            PostComments.uuid(getIntent().getStringExtra("post")), getIntent().getIntExtra("revision", -1));
                     else if ("pages".equals(getIntent().getAction())) {
                         String business = getIntent().getStringExtra("business");
                         getIntent().removeExtra("business");
@@ -116,8 +117,15 @@ public final class CommunityActivity extends Activity {
                     inbox.friends(0);
                 }
                 case "video" -> {
-                    page("Βίντεο", null);
-                    movie(getIntent().getStringExtra("path"));
+                    ProfilePages screen = new ProfilePages(this);
+                    screen.begin("Βίντεο", null, this::open);
+                    String path = getIntent().getStringExtra("path");
+                    String post = getIntent().getStringExtra("post");
+                    int revision = getIntent().getIntExtra("revision", -1);
+                    screen.request(() -> ClubApi.current(post, revision, token), row -> {
+                        if (!row.clip() || !row.videoPath.equals(path)) throw new ClubApi.Changed();
+                        movie(path, () -> ClubApi.currentClip(row, token));
+                    });
                 }
                 default -> finish();
             }
@@ -151,6 +159,10 @@ public final class CommunityActivity extends Activity {
         root.addView(notice);
         scroll = new ScrollView(this);
         fields = column();
+        fields.setSaveFromParentEnabled(false);
+        fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 30)
+            fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         scroll.addView(fields);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
@@ -309,7 +321,7 @@ public final class CommunityActivity extends Activity {
             } else message("Δεν λάβαμε επιβεβαίωση. Έλεγξε τις εκκρεμείς λήψεις πριν δοκιμάσεις ξανά.");
             return;
         }
-        if (loadingProfileRoot) {
+        if (loadingProfileRoot && !(error instanceof ClubApi.SessionExpired)) {
             loadingProfileRoot = false;
             page("FootVers", null);
             message("Δεν ήταν δυνατή η φόρτωση. Έλεγξε τη σύνδεσή σου.");
