@@ -15,11 +15,12 @@ import sys
 import mapbox_earcut
 import numpy as np
 import osmium
-from shapely import make_valid
+from shapely import STRtree, make_valid, union_all
 from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.polygon import orient
 
 import materials as mat
+import relief
 import streets
 
 LAT, LON, NORTH, EAST, R = 34.7013, 33.023, 110940., 91620., 700.
@@ -59,14 +60,17 @@ class Scene:
         self.parks = []
         self.lots = []
         self.stands = []
+        self.markings = []
+        self.transit = []
         self.light_feet = []
         self.frontages = []
 
-    def triangle(self, a, b, c, rgb, tex=None):
-        for (x, y, z), (u, v) in zip((a, b, c), tex or (mat.WHITE,)*3, strict=True):
+    def triangle(self, a, b, c, rgb, tex=None, colours=None):
+        for (x, y, z), (u, v), paint in zip((a, b, c), tex or (mat.WHITE,)*3,
+                                            colours or (rgb,)*3, strict=True):
             if not (-R <= x <= R and -R <= y <= R and -2 <= z <= 160):
                 raise ValueError('vertex outside district')
-            self.payload.extend(VERTEX.pack(x, y, z, *rgb, 255))
+            self.payload.extend(VERTEX.pack(x, y, z, *paint, 255))
             self.uv.extend(struct.pack('<HH', round(u * 65535 / mat.SIZE), round(v * 65535 / mat.SIZE)))
         if len(self.payload) > LIMIT * VERTEX.size:
             raise ValueError('district exceeds mobile budget')
@@ -108,17 +112,25 @@ class Scene:
         if w >= 4:
             self.lights.pavement(road, w)
             self.surface(road.buffer(w/2+1.12, cap_style=3, join_style=3), z-.08, 'ADB2BB')
-        self.surface(road.buffer(w/2, cap_style=3, join_style=3), z,
-                     '555967' if w >= 7 else '5F636D' if w >= 4 else '9C998D')
+        self.surface(road.buffer(w/2, cap_style=3, join_style=3), z if w >= 4 else z-.035,
+                     '555967' if w >= 4 else '9C998D')
         if w >= 7:
-            # Keep edge lines off the intersection mouth where another road
-            # joins. Preserve road width and centre lines from the extract.
+            self.markings.append((road,w,z))
+
+    def stripes(self):
+        # Exclude intersecting carriageways at the same grade. Painting
+        # through a slip road left crossed chevrons in the middle of the lane.
+        corridors = [road.buffer(w/2+.24, cap_style=3) for road,w,_ in self.markings]
+        tree = STRtree(corridors)
+        for index,(road,w,z) in enumerate(self.markings):
+            other = union_all([corridors[i] for i in tree.query(corridors[index])
+                               if i != index and self.markings[i][2] == z])
             if road.length > w+1:
                 from shapely.ops import substring
                 middle = substring(road, w/2, road.length-w/2)
                 for t in (w/2-.35, .35-w/2):
                     edge = middle.offset_curve(t, join_style=3)
-                    self.surface(edge.buffer(.087, cap_style=2, join_style=3), z+.04, 'E5CF9D')
+                    self.surface(edge.buffer(.087, cap_style=2, join_style=3).difference(other), z+.04, 'E5CF9D')
             # Keep the stroke rhythm in real metres, including high curvature.
             for start in range(1, min(3000, int(road.length)), 7):
                 end = min(start+3.1,road.length)
@@ -126,7 +138,7 @@ class Scene:
                     break
                 x,y = road.interpolate(start).coords[0]
                 u,v = road.interpolate(end).coords[0]
-                if max(map(abs,(x,y,u,v))) < R-1:
+                if max(map(abs,(x,y,u,v))) < R-1 and not other.intersects(LineString([(x,y),(u,v)])):
                     nx,ny = .115*(v-y)/(end-start), .115*(x-u)/(end-start)
                     corners=[(x+nx,y+ny),(u+nx,v+ny),(u-nx,v-ny),(x-nx,y-ny)]
                     self.quad(*[(m,n,z+.06) for m,n in corners],colour('F4F4ED'),
@@ -180,9 +192,14 @@ class Scene:
                     for j in range(0,floors,2):
                         lo,hi = j*h/floors, min(floors,j+2)*h/floors
                         if distance >= 2.45 and tags.get('building') != 'roof':
-                            face = mat.FACES[(way+i+int(distance))%4]
+                            # Offset the glazing pattern by floor and turn
+                            # alternate bays to avoid repeating the same lights.
+                            face = mat.FACES[(way+i+int(distance)+j//2)%4]
+                            span = min(1,round(bays/cols)/6)
+                            start = (way+i+j)%3 * (1.-span)/2
+                            edge = (start,start+span) if (i+j//2)%2 else (start+span,start)
                             self.panel((a,b,lo),(c,d,lo),(c,d,hi),(a,b,hi), tint, face,
-                                       0,min(1,round(bays/cols)/6),0,min(1,(floors-j)/2))
+                                       *edge,0,min(1,(floors-j)/2))
                             self.stats['facade_panels'] += 1
                         else:
                             self.quad((a,b,lo),(c,d,lo),(c,d,hi),(a,b,hi),colour('B2ACAC',.76+.22*normal))
@@ -248,6 +265,10 @@ class Scene:
             for j in range(rows):
                 t,u = j/rows,(j+1)/rows
                 z,w = 1.4+t*(h-1.4),1.4+u*(h-1.4)
+                if i%8 == 4 and 10 <= j < 15:
+                    if j == 10:
+                        streets.passage(self,left,right,z,1.4+.75*(h-1.4)-.24)
+                    continue
                 stair = i%8 == 0 or j in (0,10)
                 if stair:
                     strip(t,z,u,z,'B6A594')
@@ -415,21 +436,26 @@ class Scene:
                 self.lots.append(poly)
 
     def output(self, timestamp, digest, path):
+        self.stripes()
         streets.furnish(self)
         n = len(self.payload)//VERTEX.size
         if self.stats['centre_pitch'] != 1 or self.stats['grandstands'] != 2:
             raise ValueError('landmark footprints have changed, review before rebuilding')
+        relief.shade(self.payload)
         data = HEADER.pack(b'FVW1',n,LAT,LON,NORTH,EAST,R)+self.payload
         atlas = self.lights.bake(self.payload)
+        panorama = mat.sky_panorama()
         uvs = struct.pack('<4sI', b'FVU1', n) + self.uv
         if len(uvs) != 8 + n*4:
             raise ValueError('texture coordinate count')
-        record = dict(atlas_sha256=hashlib.sha256(atlas).hexdigest(),
+        record = dict(sky_sha256=hashlib.sha256(panorama).hexdigest(),
+                      atlas_sha256=hashlib.sha256(atlas).hexdigest(),
                       uv_sha256=hashlib.sha256(uvs).hexdigest(),timestamp=timestamp, extract_sha256=digest, mesh_sha256=hashlib.sha256(data).hexdigest(),
                       vertices=n, **self.stats)
         path.mkdir(parents=True,exist_ok=True)
         (path/'limassol.fvu').write_bytes(uvs)
         (path/'limassol.jpg').write_bytes(atlas)
+        (path/'sky.jpg').write_bytes(panorama)
         (path/'limassol.fvw').write_bytes(data)
         (path.parent/'provenance.json').write_text(json.dumps(record,indent=2,sort_keys=True)+'\n')
         print(record)
@@ -457,6 +483,19 @@ class BuildingsAndStreets(osmium.SimpleHandler):
         self.scene.add(w.id,dict(t),path)
 
 
+def transit(source):
+    # Read only public transport and crossing points. The mobile bundle
+    # stores no stop names, timetables, external IDs or pedestrian reports.
+    controls = osmium.filter.TagFilter(('highway','bus_stop'), ('highway','crossing'),
+                                        ('highway','traffic_signals'))
+    for node in osmium.FileProcessor(source, osmium.osm.NODE).with_filter(controls):
+        if not node.location.valid():
+            continue
+        x,y = (node.location.lon-LON)*EAST, (node.location.lat-LAT)*NORTH
+        if max(abs(x),abs(y)) < R-20:
+            yield x,y,node.tags.get('highway'),node.tags.get('crossing')
+
+
 def build(source, destination):
     with open(source,'rb') as f:
         digest=hashlib.file_digest(f,'sha256').hexdigest()
@@ -465,6 +504,7 @@ def build(source, destination):
     reader.close()
     extract=BuildingsAndStreets()
     extract.apply_file(source,locations=True)
+    extract.scene.transit = list(transit(source))
     extract.scene.output(timestamp,digest,destination)
 
 

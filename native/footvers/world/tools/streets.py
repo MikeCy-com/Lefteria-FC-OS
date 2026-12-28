@@ -166,6 +166,28 @@ def dugout(scene, at, x):
     beam(scene,p(-4.1,36.62,2.63),p(4.1,36.62,2.63),.10,(253,191,58))
 
 
+def passage(scene, left, right, floor, ceiling):
+    """Recessed access from the mid-height concourse to the seating bank."""
+    front, rear = .50, .75
+    scene.quad(left(front,floor),right(front,floor),right(rear,floor),left(rear,floor),
+               (114,107,99))
+    scene.quad(left(rear,floor),right(rear,floor),right(rear,ceiling),left(rear,ceiling),
+               (12,16,23))
+    for edge in (left,right):
+        scene.quad(edge(front,floor),edge(rear,floor),edge(rear,ceiling+.24),edge(front,ceiling+.24),
+                   (102,105,109))
+        beam(scene,edge(front,ceiling+.32),edge(rear,ceiling+.32),.072,(252,192,60))
+        beam(scene,edge(front,floor),edge(front,ceiling+.25),.068,(221,218,206))
+        beam(scene,edge(front,floor+.94),edge(rear,floor+.94),.055,(241,175,35))
+    scene.quad(left(front,ceiling+.24),right(front,ceiling+.24),
+               right(rear,ceiling+.24),left(rear,ceiling+.24),(166,165,164))
+    scene.quad(left(front,ceiling-.2),right(front,ceiling-.2),
+               right(front,ceiling+.24),left(front,ceiling+.24),(36,39,45))
+    beam(scene,left(front,ceiling-.2),right(front,ceiling-.2),.052,(255,250,231))
+    beam(scene,left(front,ceiling+.32),right(front,ceiling+.32),.071,(253,192,57))
+    scene.stats['seating_passages'] += 1
+
+
 def stadium(scene, at):
     competition(scene, at)
     # Four steel light masts. Luminaires face the turf and have their own backs.
@@ -201,9 +223,23 @@ def stadium(scene, at):
         def place(a,b,z):
             return (*at(a,b),z)
         for a in range(-48,48,3):
-            scene.quad(place(a,s*36,.47),place(a+2.94,s*36,.47),
-                       place(a+2.94,s*36,1.42),place(a,s*36,1.42),
-                       (255,200,53) if (a//12)%2 else (44,49,60))
+            # A static club-neutral ribbon. Face the identity toward the pitch.
+            lo, hi = (a,a+2.94) if s > 0 else (a+2.94,a)
+            scene.panel(place(lo,s*36,.47),place(hi,s*36,.47),
+                        place(hi,s*36,1.42),place(lo,s*36,1.42),
+                        (255,255,255),mat.RIBBON if a%9 else mat.ARROWS)
+            # A separate back and top keep the lettering from appearing
+            # mirrored to spectators on the other side of a pitch-side sign.
+            back = s*36.115
+            scene.quad(place(lo,back,.45),place(hi,back,.45),place(hi,back,1.43),
+                       place(lo,back,1.43),(52,59,68))
+            scene.quad(place(lo,back,1.43),place(hi,back,1.43),place(hi,s*36,1.42),
+                       place(lo,s*36,1.42),(168,171,174))
+            for z in (.47,1.27):
+                beam(scene,place(lo,back,z),place(hi,back,z),.025,(95,100,102))
+            for side in (a+.24, a+2.7):
+                beam(scene,place(side,back,1.31),place(side,s*36.58,.27),.045,(115,121,125))
+            scene.stats['ribbon_panels'] += 1
         if s>0:
             for x in (-14,14):
                 dugout(scene, at, x)
@@ -255,37 +291,48 @@ def tree(scene, x, y, rng):
     width = rng.uniform(.26,.41)*h
     scene.stats['trees'] += 1
     base = rng.choice([(58,88,49),(39,75,60),(70,86,52),(66,91,67),(41,68,61)])
-    # Irregular crowns with a warm rim facing the light.
-    # More silhouette variation up close, without perturbing placement.
-    high = math.hypot(x+11,y+39) < 280
-    n=9 if high else 7
-    ring=[]
-    # Preserve the seven base samples so nearby vegetation and cars keep
-    # their positions when the near canopy gains two extra branches.
-    samples = [(rng.uniform(.73,1.18), rng.uniform(.47,.67)) for _ in range(7)]
-    rises = [rng.uniform(.71,.95) for _ in samples]
-    if high:
-        samples.extend([(.91,.55),(.78,.63)])
-        rises.extend([.72,.89])
-    for j,(scale,level) in enumerate(samples):
-        a=j*2*math.pi/n
-        radius=width*scale
-        ring.append((x+math.cos(a)*radius,y+math.sin(a)*radius,h*level))
-    shoulder = [(x+(a-x)*.74,y+(b-y)*.74,h*t) for (a,b,_),t in zip(ring,rises,strict=True)]
-    scene.lights.shadow([(a-h*.39,b+h*.32) for a,b,_ in ring],90)
-    if math.hypot(x+11,y+39) < 275 and scene.stats['trees']%5 == 0:
+    # Keep placement of subsequent props stable across detail levels.
+    for _ in range(21):
+        rng.random()
+    distance = math.hypot(x+11,y+39)
+    if distance < 275 and scene.stats['trees']%5 == 0:
         palm(scene, x, y, h+2.6, h)
         return
-    beam(scene,(x,y,.11),(x,y,.60*h),.125,(90,72,48))
-    for j, a in enumerate(ring):
-        b=ring[j-1]
-        light=1+.42*math.cos(2*math.pi*j/n+.34)
-        scene.triangle((x,y,h*.36),a,b,tint(base,light*.55))
-        uv = lambda i,v: mat.tile(mat.LEAVES,(i+1)/n,v)
-        scene.quad(b,a,shoulder[j],shoulder[j-1],tint(base,light*1.56),
-                   (uv(j-1,1),uv(j,1),uv(j,.4),uv(j-1,.4)))
-        scene.triangle((x,y,h),shoulder[j-1],shoulder[j],tint(base,light*1.88),
-                       (uv(j-.5,0),uv(j-1,.4),uv(j,.4)))
+    local = random.Random(scene.stats['trees'])
+    turn = local.uniform(0.,2*math.pi)
+    beam(scene,(x,y,.11),(x,y,.64*h),.125,(90,72,48))
+    # Overlap small irregular leaf clusters, keeping a continuous projection
+    # onto each tuft. The previous narrow wedge UVs pinched at the treetop.
+    count = 5 if distance < 211 else 3
+    for branch in range(count):
+        theta = turn + branch*2*math.pi/(count-1)
+        radius = width*(.74 if branch else .77)
+        offset = 0 if branch == 0 else width*local.uniform(.5,.75)
+        cx,cy = x+offset*math.cos(theta),y+offset*math.sin(theta)
+        cz = h*(.815 if not branch else local.uniform(.54,.72))
+        stretch = h*(.22 if branch else .19)
+        core = (cx, cy, cz-stretch)
+        crown = (cx+radius*.12, cy, cz+stretch)
+        ring = []
+        for j in range(5):
+            phi = theta+2*math.pi*j/5
+            size = radius*local.uniform(.75,1.08)
+            ring.append((cx+size*math.cos(phi),cy+size*math.sin(phi),
+                         cz+stretch*local.uniform(-.42,.42)))
+        def uv(point):
+            return mat.tile(mat.LEAVES,.5+.44*(point[0]-cx)/radius,
+                            .5+.44*(point[1]-cy)/radius)
+        sun = 1. if branch == 0 else .83+.28*math.cos(theta+.34)
+        # Share the same tint across adjacent facets. Diffuse scatter under
+        # each cluster is cooler, with a warmer crown and a broken outline.
+        colours = [tint(base, sun*(1.46+.33*math.cos(theta+2*math.pi*j/5+.34)))
+                   for j in range(len(ring))]
+        for j,a in enumerate(ring):
+            b = ring[j-1]
+            for tip, levels in ((core,.64),(crown,1.97 if branch else 2.21)):
+                scene.triangle(tip,a,b,base,(uv(tip),uv(a),uv(b)),
+                               (tint(base, sun*levels),colours[j],colours[j-1]))
+        scene.stats['leaf_clusters'] += 1
 
 
 def car(scene, origin, direction, body, z):
@@ -304,7 +351,7 @@ def car(scene, origin, direction, body, z):
         scene.quad(p(-1.6,s*.84,.76),p(1.39,s*.84,.76),p(.54,s*.73,1.31),
                    p(-1.06,s*.73,1.31),(33,46,57))
         for i in (-1.35,1.35):
-            if z > .18:
+            if z > .18 and math.hypot(x+11,y+39) < 390:
                 # The road lanes are much closer to the street camera than
                 # the parked rows. Add a tyre silhouette and hub only here.
                 wheel = [p(i+.35*math.cos(a),s*.924,.32+.34*math.sin(a))
@@ -356,6 +403,69 @@ def parking(scene, rng):
                 car(scene,at(a,b)[:2],(-dy,dx),body,.14)
 
 
+def transit(scene, obstacles):
+    """Align the street furniture with the road under each mapped stop or crossing."""
+    roads = [(path,width) for path,width,_ in scene.roads if width >= 4]
+    paths = STRtree([road for road,_ in roads])
+    footprints = []
+    for x,y,kind,crossing in scene.transit:
+        point = Point(x,y)
+        road,width = roads[paths.nearest(point)]
+        t = road.project(point)
+        centre = road.interpolate(t)
+        x0,y0 = centre.coords[0]
+        dx,dy = np.subtract(road.interpolate(min(t+1,road.length)).coords[0],
+                            road.interpolate(max(0,t-1)).coords[0])
+        length = math.hypot(dx,dy)
+        if length < .1 or point.distance(centre) > width/2+6:
+            continue
+        dx,dy = dx/length,dy/length
+        if (x-x0)*dy > (y-y0)*dx:
+            dx,dy = -dx,-dy
+
+        def p(a,b,z):
+            return x0+a*dx-b*dy,y0+a*dy+b*dx,z
+
+        if kind == 'crossing':
+            if crossing not in ('marked','traffic_signals','uncontrolled') or point.distance(centre)>1.5:
+                continue
+            for lane in np.arange(.4-width/2,width/2-.65,.87):
+                scene.quad(p(-1.55,lane,.32),p(1.55,lane,.32),p(1.55,lane+.45,.32),
+                           p(-1.55,lane+.45,.32),(222,219,201))
+            scene.stats['crosswalks']+=1
+        elif kind == 'traffic_signals':
+            # Static, unlit lenses carry no live traffic instructions.
+            b = width/2+.75
+            beam(scene,p(0,b,.1),p(0,b,3.8),.079,(77,86,88))
+            block(scene,p(0,b,0)[:2],(dx,dy),.32,.48,2.7,3.87,(54,57,65),(32,34,41))
+            for z,c in ((2.91,(36,67,62)),(3.28,(101,85,44)),(3.65,(102,49,41))):
+                scene.quad(p(-.17,b-.15,z-.14),p(-.17,b+.15,z-.14),
+                           p(-.17,b+.15,z+.14),p(-.17,b-.15,z+.14),c)
+            scene.stats['signal_poles']+=1
+        else:
+            b = max(width/2+1.57,point.distance(centre))
+            footprint = Polygon([p(i,b+j,0)[:2] for i,j in
+                                 ((-2,-.91),(2,-.91),(2,.91),(-2,.91))])
+            if (len(obstacles.query(footprint,predicate='intersects'))
+                    or any(footprint.intersects(other) for other in footprints)):
+                continue
+            footprints.append(footprint)
+            block(scene,p(0,b,0)[:2],(dx,dy),4,1.82,.05,.22,(173,170,165),(130,125,124))
+            for edge in (-1.75,0,1.75):
+                beam(scene,p(edge,b+.55,.22),p(edge,b+.55,2.84),.063,(58,65,68))
+            scene.quad(p(-1.7,b+.62,.49),p(1.7,b+.62,.49),p(1.7,b+.62,2.62),
+                       p(-1.7,b+.62,2.62),(83,104,121))
+            block(scene,p(0,b,0)[:2],(dx,dy),3.97,1.8,2.72,2.87,(197,203,205),(52,56,66))
+            scene.quad(p(-1.97,b-.91,2.65),p(1.97,b-.91,2.65),p(1.97,b-.91,2.76),
+                       p(-1.97,b-.91,2.76),(255,201,60))
+            block(scene,p(0,b+.21,0)[:2],(dx,dy),2.96,.5,.61,.74,(194,139,79),(113,74,55))
+            for leg in (-1.21,1.21):
+                beam(scene,p(leg,b+.21,.22),p(leg,b+.21,.66),.091,(55,63,70))
+            scene.lights.pool(p(0,b,0)[:2],2.7,188)
+            scene.stats['stop_shelters']+=1
+    return footprints
+
+
 def furnish(scene):
     rng = random.Random(1381)
     for foot in scene.light_feet:
@@ -366,6 +476,8 @@ def furnish(scene):
     # and roadways when distributing illustrative trees around mapped parks.
     masks=scene.keep_out+scene.lots+[road.buffer(width/2+.6) for road,width,_ in scene.roads]
     index=STRtree(masks)
+    stops = transit(scene,index)
+    index = STRtree(masks+stops)
     balconies(scene, index)
     used=set()
     def plant(point):

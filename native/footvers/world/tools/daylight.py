@@ -7,6 +7,7 @@ never sample the stadium shadows.
 """
 import cv2 as cv
 import numpy as np
+from relief import SUN
 
 
 def casters(payload):
@@ -21,7 +22,7 @@ def silhouette(faces, origin, axis, span, dimensions, receiver, border):
     width, height = dimensions
     pixels = np.array((width, height)) - 2*border
     local = faces[:, :, :2].astype('float64') - origin
-    local += (faces[:, :, 2:] - receiver) * [-1.76, .64]
+    local += (faces[:, :, 2:] - receiver) * SUN
     matrix = np.array([axis, (-axis[1], axis[0])])
     xy = local @ matrix.T
     uv = (xy / span + .5) * pixels + border

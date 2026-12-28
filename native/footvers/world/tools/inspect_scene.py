@@ -47,14 +47,19 @@ def validate():
     image = cv.imdecode(np.frombuffer(atlas, np.uint8), cv.IMREAD_COLOR)
     if image is None or image.shape != (4096,4096,3):
         raise ValueError('expected 4096x4096 RGB')
-    return payload, uv[8:], image
+    panorama = (ROOT / 'assets/sky.jpg').read_bytes()
+    sky = cv.imdecode(np.frombuffer(panorama, np.uint8), cv.IMREAD_COLOR)
+    if (sky is None or sky.shape != (1024,2048,3)
+            or hashlib.sha256(panorama).hexdigest() != source['sky_sha256']):
+        raise ValueError('bad district sky')
+    return payload, uv[8:], image, sky
 
 
 def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     """Render bottom-up RGB in memory. An optional lateral baseline supports camera QA."""
     if read_depth and samples:
         raise ValueError('depth inspection requires single-sample rendering')
-    payload, uv, atlas = resource
+    payload, uv, atlas, sky = resource
     import moderngl
     import numpy as np
     height = width * 9 // 16
@@ -97,6 +102,18 @@ def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     elif view_name == 'grandstand':
         eye = focus + np.array([-51.,-96.,68.])
         focus += np.array([14.,6.,2.])
+    elif view_name == 'touchline':
+        eye = focus + np.array([-41.,-36.,10.])
+        focus += np.array([4.,14.,6.])
+    elif view_name == 'home':
+        eye = focus + np.array([68.,24.,32.])
+        focus += np.array([-16.,-15.,3.])
+    elif view_name == 'turnstile':
+        eye = focus + np.array([-28.,-74.,22.])
+        focus += np.array([6.,15.,6.])
+    elif view_name == 'crossing':
+        eye = np.array([-144.,148.,22.])
+        focus = np.array([-170.,216.,3.])
     elif view_name == 'sideline':
         eye = focus + np.array([-39.,-39.,24.])
         focus += np.array([3.,14.,3.])
@@ -136,6 +153,32 @@ def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     gl.enable(moderngl.DEPTH_TEST)
     scene.clear(.76,.815,.85)
     mesh.render(moderngl.TRIANGLES)
+    # Same unit rays as the phone camera. Fill uncovered samples at the
+    # far plane so neither the measured depth nor the district changes.
+    backdrop = gl.program(vertex_shader="""#version 330
+        uniform mat3 rays;
+        in vec2 ndc;
+        out vec3 direction;
+        void main(){ direction=rays*vec3(ndc,1.); gl_Position=vec4(ndc,1.,1.); }
+    """,fragment_shader="""#version 330
+        in vec3 direction;
+        uniform sampler2D sky;
+        out vec4 result;
+        void main(){
+            vec3 d=normalize(direction);
+            vec2 uv=vec2(0.5+atan(d.x,d.y)*0.15915494,0.5-asin(clamp(d.z,-1.,1.))*0.31830989);
+            result=texture(sky,uv);
+        }
+    """)
+    background = gl.texture((2048,1024),3,sky[:,:,::-1].tobytes())
+    background.repeat_y = False
+    background.use(1)
+    backdrop['sky'].value = 1
+    rays = np.array([right/projection[0,0],view[1,:3]/projection[1,1],forward])
+    backdrop['rays'].write(rays.astype('f4').tobytes())
+    corners = gl.buffer(np.asarray([-1,-1,3,-1,-1,3],dtype='f4').tobytes())
+    gl.depth_func = '<='
+    gl.vertex_array(backdrop, [(corners,'2f','ndc')]).render(moderngl.TRIANGLES)
     image=scene
     if samples:
         image=gl.simple_framebuffer((width,height))
@@ -169,7 +212,7 @@ if __name__ == '__main__':
     args=argparse.ArgumentParser()
     args.add_argument('--png',type=Path)
     args.add_argument('--width',type=int,choices=[1024,3840],default=3840)
-    args.add_argument('--view',choices=['stadium','district','terrace','street','grandstand','avenue','sideline','boulevard'],
+    args.add_argument('--view',choices=['stadium','district','terrace','street','grandstand','avenue','sideline','boulevard','turnstile','crossing','touchline','home'],
                       default='stadium')
     options=args.parse_args()
     mesh=validate()
