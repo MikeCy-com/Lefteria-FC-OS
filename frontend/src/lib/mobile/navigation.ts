@@ -237,7 +237,7 @@ export function desktopSecondaryTabs(role: MobileRole): readonly MobileTab[] {
 // Hash-only jumps keep the same form mounted. For a document unload the
 // browser supplies the prompt after cancellation, so never show a second one.
 export function protectSchoolAnswers(
-  navigation: Pick<import('@sveltejs/kit').BeforeNavigate, 'from' | 'to' | 'willUnload' | 'type' | 'cancel'>,
+  navigation: import('$app/navigation').BeforeNavigate,
   mayDiscard: () => boolean
 ) {
   const from = navigation.from?.url, to = navigation.to?.url;
