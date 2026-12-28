@@ -134,11 +134,41 @@ struct DiscoveryChecks {
         precondition(!receipt.confirms(attempt: attempt.id, recipient: UUID()))
     }
 
-    static func main() throws {
+    @MainActor static func playback() async {
+        let playback = PlaybackLease()
+        var stops: [String] = []
+        var pending: Task<Bool, Never>?
+        let first = playback.claim {
+            stops.append("pending")
+            pending?.cancel()
+        }
+        pending = Task { @MainActor in
+            // A transfer can still return bytes after cancellation.
+            await Task.yield()
+            return playback.owns(first)
+        }
+        let second = playback.claim { stops.append("inline") }
+        precondition(pending?.isCancelled == true && stops == ["pending"])
+        let mayPlay = await pending!.value
+        precondition(!mayPlay && playback.owns(second))
+        playback.release(first)
+        precondition(playback.owns(second) && stops == ["pending"])
+        let screen = playback.claim { stops.append("screen") }
+        precondition(!playback.owns(second) && playback.owns(screen))
+        precondition(stops == ["pending", "inline"])
+        playback.release(second)
+        playback.release(screen)
+        playback.release(screen)
+        precondition(!playback.owns(screen) && !playback.owns(nil))
+        precondition(stops == ["pending", "inline", "screen"])
+    }
+
+    static func main() async throws {
+        await playback()
         topics()
         clips()
         profiles()
         try messages()
-        print("FootVers · Discovery, clip eligibility and paging, author filtering, message receipts passed.")
+        print("FootVers · Discovery, exclusive playback, clip eligibility and paging, author filtering, message receipts passed.")
     }
 }

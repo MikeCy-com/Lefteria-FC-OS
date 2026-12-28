@@ -41,6 +41,7 @@ struct ClipFeed: View {
     @State private var changing = false
     @State private var notice: String?
     @State private var post: Post?
+    @State private var lease: UUID?
     @State private var player: AVQueuePlayer?
     @State private var loop: AVPlayerLooper?
     @State private var file: URL?
@@ -63,14 +64,15 @@ struct ClipFeed: View {
         shown && phase == .active && panel == nil && model.token == token && !token.isEmpty && model.feedID == feedID
     }
     private func live(_ request: UUID) -> Bool {
-        request == generation && active && !Task.isCancelled
+        request == generation && active && PlaybackLease.shared.owns(lease) && !Task.isCancelled
     }
     private var selected: ClipReference? {
         pages.references.indices.contains(position) ? pages.references[position] : nil
     }
     private var hasNext: Bool { position + 1 < pages.references.count || pages.next != nil }
 
-    private func release() {
+    private func clearPlayback() {
+        lease = nil
         player?.pause()
         loop?.disableLooping()
         player?.removeAllItems()
@@ -81,7 +83,7 @@ struct ClipFeed: View {
 
     private func reset() {
         generation = UUID()
-        release()
+        PlaybackLease.shared.release(lease)
         paused = false; changing = false; failed = false; loading = false; reporting = false; notice = nil
     }
 
@@ -436,7 +438,16 @@ struct ClipFeed: View {
         }
         .onAppear { shown = true; reset() }
         .task(id: generation) { [generation] in
-            guard !failed else { return }
+            guard !failed, active, self.generation == generation, !Task.isCancelled else { return }
+            lease = PlaybackLease.shared.claim {
+                clearPlayback()
+                // An external handoff invalidates this task. Wait for explicit
+                // retry instead of automatically reclaiming another player's lease.
+                if self.generation == generation {
+                    reset()
+                    failed = true
+                }
+            }
             await load(generation)
         }
         .onChange(of: channel) { _, _ in pages = ClipPages(); position = 0; reset() }

@@ -27,6 +27,34 @@ struct TopicPreferences: Decodable, Equatable {
     }
 }
 
+// Every inline surface and the full-screen player share one grant. Replace
+// the owner before running cleanup, so a late disappearance from a previous
+// row cannot stop its successor. All handoffs happen on the main actor.
+@MainActor
+final class PlaybackLease {
+    static let shared = PlaybackLease()
+    private var owner: (id: UUID, stop: @MainActor () -> Void)?
+
+    func claim(stop: @escaping @MainActor () -> Void) -> UUID {
+        let previous = owner
+        let id = UUID()
+        owner = (id, stop)
+        previous?.stop()
+        return id
+    }
+
+    func owns(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return owner?.id == id
+    }
+
+    func release(_ id: UUID?) {
+        guard let current = owner, current.id == id else { return }
+        owner = nil
+        current.stop()
+    }
+}
+
 struct ClipReference: Equatable {
     let id, video: UUID
     let version: Int

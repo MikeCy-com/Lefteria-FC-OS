@@ -44,11 +44,13 @@ struct Upload: Transferable {
     }
 }
 
+@MainActor
 struct PostMedia: View {
     let post: Post
     let token: String
     var authorizePlayback: (@MainActor () async throws -> Void)? = nil
     var allowPlayback = true
+    @State private var lease: UUID?
     @State private var movie: AVPlayer?
     @State private var local: URL?
     @State private var request: Task<Void, Never>?
@@ -56,6 +58,11 @@ struct PostMedia: View {
     @Environment(\.scenePhase) private var phase
 
     private func stop() {
+        PlaybackLease.shared.release(lease)
+    }
+
+    private func clearPlayback() {
+        lease = nil
         request?.cancel(); request = nil
         movie?.pause(); movie?.replaceCurrentItem(with: nil); movie = nil
         if let local { try? FileManager.default.removeItem(at: local) }
@@ -63,27 +70,39 @@ struct PostMedia: View {
     }
 
     private func load(_ video: Post.Video) {
-        guard allowPlayback, phase == .active else { return }
-        stop(); failed = false
+        guard allowPlayback, phase == .active, !token.isEmpty else { return }
+        let selection = PlaybackLease.shared.claim(stop: clearPlayback)
+        lease = selection
+        failed = false
         let path = API.social + "/posts/\(post.id)/video/\(video.id)/content"
         request = Task { @MainActor in
             do {
+                try check(selection)
                 try await authorizePlayback?()
-                try Task.checkCancellation()
+                try check(selection)
                 let content = try await API.playback(path, token: token)
-                try Task.checkCancellation()
+                try check(selection)
                 try await authorizePlayback?()
-                try Task.checkCancellation()
+                try check(selection)
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("fv-\(UUID()).mp4")
-                try content.write(to: url, options: [.atomic, .completeFileProtection])
                 local = url
+                try content.write(to: url, options: [.atomic, .completeFileProtection])
                 let video = AVPlayer(url: url)
                 video.allowsExternalPlayback = false
                 movie = video
                 video.play()
-            } catch { if !Task.isCancelled { failed = true } }
-            if !Task.isCancelled { request = nil }
+                request = nil
+            } catch {
+                guard PlaybackLease.shared.owns(selection) else { return }
+                failed = !Task.isCancelled
+                PlaybackLease.shared.release(selection)
+            }
         }
+    }
+
+    private func check(_ selection: UUID) throws {
+        guard lease == selection, PlaybackLease.shared.owns(selection), allowPlayback,
+              phase == .active, !Task.isCancelled else { throw CancellationError() }
     }
 
     var body: some View {
@@ -100,6 +119,11 @@ struct PostMedia: View {
                 if failed { Text("Το βίντεο δεν είναι διαθέσιμο.") }
             }
         }
+        .onChange(of: token) { _, _ in stop() }
+        .onChange(of: post.id) { _, _ in stop() }
+        .onChange(of: post.revision) { _, _ in stop() }
+        .onChange(of: post.video?.id) { _, _ in stop() }
+        .onChange(of: post.video?.state) { _, _ in stop() }
         .onChange(of: allowPlayback) { _, allowed in if !allowed { stop() } }
         .onChange(of: phase) { _, value in if value != .active { stop() } }
         .onDisappear { stop() }
