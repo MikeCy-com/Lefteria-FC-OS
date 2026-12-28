@@ -120,6 +120,7 @@ final class StreamModel: ObservableObject {
         switch error {
         case ClientFailure.invalidSession:
             revision += 1; busy = false
+            FootVersAlertDelegate.disableLocally()
             token = nil; clear(); channel = .club
             try? Vault.remove("session")
             notice = "Η σύνδεσή σου έληξε. Συνδέσου ξανά."
@@ -332,6 +333,20 @@ final class StreamModel: ObservableObject {
             if request.path == API.auth + "/exchange", request.body["club_id"] != client.clubID {
                 throw ClientFailure.invalidCallback
             }
+            if let previous = request.previous {
+                // A five-second guest fallback can still have a valid saved session.
+                // Fence its device registration before accepting a new identity.
+                let saved: String? = try Vault.get("session")
+                guard saved == previous else { throw ClientFailure.conflict }
+                FootVersAlertDelegate.disableLocally()
+                do {
+                    _ = try await API.removeAlerts(token: previous)
+                } catch ClientFailure.invalidSession {
+                    // An expired session cannot authorize removal or receive new
+                    // alerts. Continue the approved exchange only on this 401.
+                }
+                guard current == revision else { return }
+            }
             let result: Login = try await API.request(request.path, "POST", body: request.body)
             guard current == revision else { return }
             guard !result.token.isEmpty else { throw ClientFailure.unavailable }
@@ -355,6 +370,7 @@ final class StreamModel: ObservableObject {
         do {
             let result: Logout = try await API.request("/api/mobile/auth/training-session/logout", "POST", token: token)
             guard result.revoked else { throw ClientFailure.unavailable }
+            FootVersAlertDelegate.disableLocally()
             try Vault.remove("session")
             self.token = nil
             busy = false
@@ -397,6 +413,7 @@ private struct AccessSheet: View {
                 if model.confirmingChange {
                     Section("Υπάρχει αποθηκευμένη σύνδεση") {
                         Text("Η νέα σύνδεση θα αντικαταστήσει την αποθηκευμένη σύνδεση σε αυτή τη συσκευή.")
+                        Text("Πρώτα θα διακοπούν οι ειδοποιήσεις της προηγούμενης σύνδεσης, ακόμη κι αν η νέα σύνδεση αποτύχει.")
                         Button("Αντικατάσταση σύνδεσης") { Task { await model.approveChange() } }
                         Button("Διατήρηση σύνδεσης", role: .cancel) {
                             model.resetLogin(); model.prompt = false
@@ -540,7 +557,9 @@ private struct ReportSheet: View {
 }
 
 private struct Stream: View {
+    let notifications: FootVersAlertDelegate
     @StateObject private var model = StreamModel()
+    @State private var alertsOpen = false
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
@@ -580,6 +599,13 @@ private struct Stream: View {
                             .frame(minHeight: 44).disabled(model.busy)
                     }
                     if model.token != nil {
+                        Button { alertsOpen = true } label: {
+                            HStack {
+                                Label("Ειδοποιήσεις συσκευής", systemImage: "bell.badge")
+                                Spacer()
+                                Image(systemName: "chevron.right").accessibilityHidden(true)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.disabled(model.busy)
                         Button { panel = .predictions } label: {
                             HStack {
                                 Label("Προβλέψεις σκορ", systemImage: "soccerball")
@@ -662,6 +688,12 @@ private struct Stream: View {
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
+        .sheet(isPresented: $alertsOpen) {
+            if let token = model.token {
+                NativeAlertPreferences(model: model, token: token, notifications: notifications)
+            }
+        }
+        .onChange(of: model.token) { _, _ in alertsOpen = false }
         .sheet(item: $model.reportTarget) { target in
             ReportSheet(model: model, target: target).id(target.id)
         }
@@ -692,6 +724,7 @@ private struct Stream: View {
 
 @main
 struct FootVersApp: App {
+    @UIApplicationDelegateAdaptor(FootVersAlertDelegate.self) private var notifications
     init() {
         // Remove interrupted private playback before restoring a session.
         let files = FileManager.default
@@ -701,5 +734,5 @@ struct FootVersApp: App {
             if UUID(uuidString: name) != nil { try? files.removeItem(at: path) }
         }
     }
-    var body: some Scene { WindowGroup { Stream() } }
+    var body: some Scene { WindowGroup { Stream(notifications: notifications) } }
 }

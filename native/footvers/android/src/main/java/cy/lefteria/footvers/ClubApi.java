@@ -131,8 +131,10 @@ final class ClubApi {
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod(method);
             http.setUseCaches(false);
-            http.setConnectTimeout(fix == null ? 12_000 : 5_000);
-            http.setReadTimeout(fix == null ? 15_000 : 7_000);
+            // A data-only FCM wakeup must revalidate consent within its short execution window.
+            boolean alerts = path.equals(AUTH + "/alerts");
+            http.setConnectTimeout(alerts ? 3_000 : fix == null ? 12_000 : 5_000);
+            http.setReadTimeout(alerts ? 4_000 : fix == null ? 15_000 : 7_000);
             http.setRequestProperty("Accept", image ? "image/jpeg, image/png, image/webp" : "application/json");
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
             if (movie) http.setRequestProperty("Accept", "video/mp4");
@@ -168,7 +170,7 @@ final class ClubApi {
             boolean supported = movie ? mime.equals("video/mp4") : image ? mime.equals("image/jpeg") ||
                     (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
                     : mime.equals("application/json");
-            int max = movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
+            int max = alerts ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
             if (!supported || http.getContentLengthLong() > max) throw new IOException();
             try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
@@ -224,6 +226,44 @@ final class ClubApi {
     static void logout(String token) throws Exception {
         if (!json("/api/mobile/auth/training-session/logout", "POST", null, token).getBoolean("revoked"))
             throw new IOException();
+    }
+    static final class AlertChoices {
+        final boolean available, messages, meetups;
+        final String revision;
+
+        private AlertChoices(JSONObject response) throws Exception {
+            // A non-null key identifies the retired browser service.
+            available = Boolean.TRUE.equals(response.get("available")) && response.isNull("public_key");
+            messages = Boolean.TRUE.equals(response.get("messages"));
+            meetups = Boolean.TRUE.equals(response.get("meetups"));
+            revision = response.getString("revision");
+            if (!(response.get("available") instanceof Boolean) || !(response.get("messages") instanceof Boolean)
+                    || !(response.get("meetups") instanceof Boolean)
+                    || !Boolean.valueOf(messages || meetups).equals(response.get("subscribed"))
+                    || !UUID.fromString(revision).toString().equals(revision)
+                    || revision.equals("00000000-0000-0000-0000-000000000000")) throw new IOException();
+        }
+    }
+
+    static AlertChoices alerts(String session) throws Exception {
+        return new AlertChoices(json(AUTH + "/alerts", "GET", null, session));
+    }
+
+    static AlertChoices enableAlerts(String session, String registration, String revision,
+                                     boolean messages, boolean meetups) throws Exception {
+        if (!(messages || meetups) || !registration.matches("[A-Za-z0-9_:-]{32,1800}")) throw new InputError();
+        JSONObject input = new JSONObject().put("endpoint", "android:" + registration).put("revision", revision)
+                .put("messages", messages).put("meetups", meetups);
+        AlertChoices result = new AlertChoices(json(AUTH + "/alerts", "PUT", input, session));
+        if (!result.available || result.messages != messages || result.meetups != meetups
+                || revision.equals(result.revision)) throw new Changed();
+        return result;
+    }
+
+    static AlertChoices disableAlerts(String session) throws Exception {
+        AlertChoices result = new AlertChoices(json(AUTH + "/alerts", "DELETE", null, session));
+        if (result.messages || result.meetups) throw new Changed();
+        return result;
     }
     static boolean block(Card card, String token) throws Exception {
         return json("/api/mobile/fan-community/network/members/" + card.authorId + "/relationships",

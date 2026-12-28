@@ -61,7 +61,8 @@ public final class FootVersActivity extends Activity {
     private LinearLayout tools, arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more, retry, activity, predictions;
+    private Button account, refresh, more, retry, activity, predictions, notifications;
+    private NativeAlerts alerts;
     private ListView timeline;
     private SessionVault vault;
     private String token, challengedPhone;
@@ -78,6 +79,7 @@ public final class FootVersActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         NativeMedia.prepare(this);
         vault = new SessionVault(this);
+        alerts = new NativeAlerts(this, requests, () -> token, () -> failed(new ClubApi.SessionExpired()));
         View content = layout();
         if (!received(getIntent())) restore(end);
         // A player callback is an interactive exchange, outside the startup budget.
@@ -150,6 +152,8 @@ public final class FootVersActivity extends Activity {
 
     private void useGuest() {
         revision++;
+        alerts.close();
+        FootVersMessagingService.silence(this);
         stopRestore();
         token = null; settings = null; selected = 0;
         reset();
@@ -188,6 +192,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        alerts.close();
         if (startup != null) useGuest();
         if (changeDialog != null && changeDialog.isShowing()) {
             // Do not keep an unexchanged code in a background confirmation.
@@ -213,6 +218,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        alerts.close();
         reportScope = null;
         revision++;
         if (dialog != null) dialog.dismiss();
@@ -239,6 +245,8 @@ public final class FootVersActivity extends Activity {
         account.setEnabled(!busy);
         activity.setVisibility(token == null ? View.GONE : View.VISIBLE);
         activity.setEnabled(!busy);
+        notifications.setVisibility(token == null ? View.GONE : View.VISIBLE);
+        notifications.setEnabled(!busy);
         predictions.setVisibility(token == null ? View.GONE : View.VISIBLE);
         predictions.setEnabled(!busy);
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
@@ -299,6 +307,8 @@ public final class FootVersActivity extends Activity {
 
     private void failed(Exception error) {
         if (error instanceof ClubApi.SessionExpired) {
+            alerts.close();
+            FootVersMessagingService.silence(this);
             vault.clear(); token = null; selected = 0; reset();
             message("Η σύνδεσή σου έληξε. Συνδέσου ξανά.");
         } else if (signingOut) {
@@ -477,10 +487,16 @@ public final class FootVersActivity extends Activity {
     }
 
     private void exchange(String operation, JSONObject body, String previous) {
+        FootVersMessagingService.silence(this);
         perform(() -> {
             // An SMS challenge or player callback can outlive the original registration read.
             String club = ClubApi.registration();
             if ("exchange".equals(operation) && !club.equals(body.opt("club_id"))) throw new ClubApi.Denied();
+            if (previous != null) {
+                if (!previous.equals(vault.restore())) throw new ClubApi.Changed();
+                try { ClubApi.disableAlerts(previous); }
+                catch (ClubApi.SessionExpired expired) { /* Already ineligible for delivery. */ }
+            }
             return ClubApi.login(operation, body).getString("token");
         }, credential -> {
             if (!java.util.Objects.equals(previous, vault.restore())) { useGuest(); return; }
@@ -493,6 +509,8 @@ public final class FootVersActivity extends Activity {
     }
 
     private void logout() {
+        alerts.close();
+        FootVersMessagingService.silence(this);
         selected = 0;
         reset();
         signingOut = true;
@@ -626,6 +644,11 @@ public final class FootVersActivity extends Activity {
         startActivityForResult(intent, 777);
     }
 
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        alerts.permissionResult(code, permissions, results);
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 777 && resultCode == RESULT_FIRST_USER) {
@@ -712,6 +735,8 @@ public final class FootVersActivity extends Activity {
         memberLinks.addView(activity, new LinearLayout.LayoutParams(0, -2, 1));
         memberLinks.addView(predictions, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(memberLinks, -1, -2);
+        notifications = button("Ειδοποιήσεις", v -> { if (!busy && token != null) alerts.open(token); });
+        header.addView(notifications, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
         timeline.setItemsCanFocus(true);

@@ -2,7 +2,7 @@
 
 FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ FC OS. The SwiftUI and Android projects render their own views and retain a separate fan login. The web browser only opens the OS player consent journey. The club app, administration, player identity and PostgreSQL stay in the OS.
 
-This draft targets both the Apple App Store and Google Play. Android debug Java compilation, resource linking and DEX generation have been checked. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
+This draft targets both the Apple App Store and Google Play. The Android debug project can be assembled without a release key. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
 
 ## Installed icon and logo
 
@@ -10,27 +10,26 @@ Use the [emblem without text](artwork/emblem.webp) for the installed phone icon.
 
 The [shared exports](../../frontend/static/footvers) are checked in. Run `sh native/footvers/artwork/export.sh` from the repository root with ImageMagick 7 only when replacing the artwork. Normal builds need no image tools.
 
-- iOS uses the opaque 1024 px emblem in AppIcon. The Apple web shortcut uses the 180 px emblem.
+- iOS uses the opaque 1024 px emblem in AppIcon.
 - Android uses the 512 px emblem with a 25% inset on each side of the adaptive foreground. Keep the black background so a circular mask preserves the outer green details.
-- The web manifest offers the regular emblem and a separate maskable image with a 336 px emblem centered on a 512 px canvas. The favicon and web activity notifications use the 192 px emblem.
 
 Before distribution, check new installs and upgrades on iPhone, iPad and Android, including circular and rounded-square launchers. Confirm that the icon has no lettering, the logo includes the word FootVers, and account controls remain reachable at large text sizes.
 
 ## Startup artwork
 
-The three FootVers clients share the owner's original 660 × 660 [supporters animation](../../frontend/static/footvers/loader.gif) and its [first frame](../../frontend/static/footvers/loader.png). Keep both in the shared directory. The Android Gradle artwork task and iOS preparation script package them locally. Launcher icons and the club app stay separate.
+Both native clients share the owner's original 660 × 660 [supporters animation](../../frontend/static/footvers/loader.gif) and its [first frame](../../frontend/static/footvers/loader.png). Keep both in the shared directory. The Android Gradle artwork task and iOS preparation script package them locally. Launcher icons and the club app stay separate.
 
 The iOS launch screen and Android 12+ system splash use the still. The app plays the GIF on black during the initial load and skips motion when the system requests it. No successful request, empty result or error waits for the animation.
 
-A five-second budget bounds automatic startup. On expiry the native clients leave the private feed, show the guest controls and offer a retry. The registered standalone web app counts navigation time before hydration towards the same budget. It opens public guest content after a delayed session check and offers another check. Explicit sign-in and player confirmation stay separate. A timeout does not erase the saved session. The web client still requires a delivered document and valid server registration. Neither the network nor the OS splash screen can be given a five-second delivery guarantee.
+A five-second budget bounds automatic startup. On expiry the native clients leave the private feed, show the guest controls and offer a retry. Explicit sign-in and player confirmation stay separate. A timeout does not erase the saved session. Neither the network nor the OS splash screen can be given a five-second delivery guarantee.
 
 Before distribution, verify portrait and landscape cold starts on both platforms, reduced motion, early completion, a stalled connection, valid and rejected player callbacks and backgrounding during load. Check that refresh and navigation never replay the intro.
 
 ## Stadium and map
 
-Open **3D** in the standalone web header or **Νέα** in either native app. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The web view supports drag, arrow keys and zoom, and skips its camera arrival with reduced motion. A device without WebGL can still open the flat map. The native clients use their own drawing APIs. No headset or motion permissions are needed.
+Open **Νέα** in either native app. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The native clients use their own drawing APIs. No headset or motion permissions are needed.
 
-The map can switch between perspective and flat views. Real markers remain subject to the existing access checks. Use 2D for exact placement. The web street layer is separate and opt-in. Opening the stadium never enables a location lease.
+The map can switch between perspective and flat views. Real markers remain subject to the existing access checks. Use 2D for exact placement. Opening the stadium never enables a location lease.
 
 ## Scope of this increment
 
@@ -78,7 +77,7 @@ Both platforms validate the registered club, callback, issuer and public sources
 
 ## First-team score predictions
 
-Open **Προβλέψεις** from the signed-in feed. The same OS account holds the current prediction on web, iPhone and Android. The published first-team schedule uses Cyprus time. The OS decides when predictions close. There is no stake, purchase or prize.
+Open **Προβλέψεις** from the signed-in feed. The same OS account holds the current prediction on iPhone and Android. The published first-team schedule uses Cyprus time. The OS decides when predictions close. There is no stake, purchase or prize.
 
 - Pick a fixture and choose 0–20 goals for each team. A new 0–0 still needs an explicit save. The stored score is separate from changes in the editor. A subsequent accepted save for the same match replaces the earlier prediction.
 - If a save is unconfirmed, reload before editing again. Closing or backgrounding the view discards unsaved changes. An in-flight save can still reach the OS. An unavailable fixture may have left the upcoming list.
@@ -111,9 +110,19 @@ The [OS panel](../../docs/implementation/footvers-operations.md) controls listin
 
 Keep sharing disabled until both apps have been verified with synthetic locations, interruptions, stalled replies, changed system clocks, revoked permission, a blocked member, child accounts, sign-out and relaunch. Check overlapping account sessions and separate API processes before rollout. The API currently holds the latest sample in a single process.
 
+### Device notifications
+
+A signed-in fan can open **Ειδοποιήσεις** to review saved choices, enable messages or meetup invitations independently, or stop both. Opening this screen never prompts for permission. Each save requires an explicit selection. The app shows saved server preferences separately because they cannot establish current phone permission, token freshness or delivery. During a pause the stop action is still available. If the server cannot confirm removal, retry before changing accounts.
+
+- **iOS** uses the development entitlement and sandbox token tag for Debug, production for Release. Enable the push capability on the approved app ID and match the provisioning profile before signing. Permission is requested on save. A late delegate callback cannot rebind the next session. A registration timeout may require relaunching the app and saving again.
+- **Android** uses Firebase Messaging with automatic initialization and analytics disabled. The repository has no Firebase project configuration. A future approved build must supply the package-matched Firebase Android resources externally, including `google_app_id`, `google_api_key`, `gcm_defaultSenderId` and `project_id`. Keep provider authorization on the server. A generic data message must pass the local permission, sender, saved revision and current OS session checks before the app shows an alert.
+- Save again after a token change. No automatic transfer between identities, browser subscriptions or installations. A five-second guest fallback preserves the saved session. Confirming a replacement first attempts to remove that session’s alert registration. Signing out revokes the tracked session. Previously handed-off notices may already have reached the phone.
+
+Use the [OS delivery and rollback checklist](../../docs/implementation/footvers-operations.md#native-device-alerts) before enabling either transport. Approval for native notifications is independent of paid placement and location sharing.
+
 ### Source compilation
 
-- In `android`, run `gradle --no-daemon --no-configuration-cache compileDebugJavaWithJavac` with the Android SDK and unconfigured default hosts. This compiles the debug source without a release key or server traffic from the app. A successful compilation does not establish signed bundle or device readiness.
+- In `android`, run `gradle --no-daemon --no-configuration-cache assembleDebug` with the Android SDK and unconfigured default hosts. On a credential-free build worker, set `androidComponents.finalizeDsl { it.buildTypes.debug.signingConfig = null }` through a local Gradle init script. Inspect the resulting APK with AAPT2 for package ID, launcher and merged permissions. A successful compilation does not establish signed bundle or device readiness.
 - In `ios`, use the Swift compiler to parse `FootVers/*.swift` with the iOS 17 target. Full SwiftUI and Core Location type checking requires the Apple SDK. On a macOS runner generate the project with `sh prepare.sh` and compile a simulator build with `xcodebuild -project FootVers.xcodeproj -scheme FootVers -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`.
 
 ## Apple App Store packaging
@@ -144,7 +153,7 @@ The signed Android App Bundle goes under `build/outputs/bundle/release/`. Releas
 ## Outstanding work before distribution
 
 - Verify comments on both devices with isolated accounts. Cover pending visibility, blocks, revoked access, posting disabled, mentions and page changes, failed replies and removal during review. A retry in the same editor with unchanged text and parent uses the same comment UUID. Only HTTP 204 confirms deletion. Backgrounding or closing discards local draft state. An in-flight submission may still finish. Refresh before resubmitting after reopening. The OS checks post visibility at request time. Regular comments use the post ID and do not pin a revision.
-- Verify focused activity on both devices, including removal after selection, malformed pages, lost acknowledgements, account changes, revoked access, posting controls and pending moderation. Extend multiple-image galleries, clickable mentions, creator history beyond the first page, subscriptions, notifications and real-time message updates. This increment supports picker-based uploads and manual refresh. Camera capture, background uploads and APNs or FCM delivery remain separate work.
+- Verify focused activity on both devices, including removal after selection, malformed pages, lost acknowledgements, account changes, revoked access, posting controls and pending moderation. Extend multiple-image galleries, clickable mentions, creator history beyond the first page, subscriptions, notifications and real-time message updates. This increment supports picker-based uploads and manual refresh. Camera capture, background uploads and validation of native delivery remain separate work.
 - Check feature changes while screens are open, SMS signup and recovery, directory consent and withdrawal, contact authorization, rejected or unfinished media, story expiry, failed upload retries and temporary media cleanup after interruptions on both platforms. Keep the OS media and youth safety gates.
 - Keep reporting inactive pending the [urgent case workflow](../../docs/implementation/footvers-operations.md#fan-reports). Verify on both platforms with synthetic posts across both feeds, hidden author IDs, blocked relationships, lost access, changed revisions, duplicate sends, rate limits, interrupted replies and session changes. Check that cancelling sends nothing, switching accounts clears the sheet and neither reporting nor blocking triggers the other. Requests already sent may complete after backgrounding.
 - Extend reporting to members, stories, comments, messages and ads. Complete moderation follow-up, accessible contact and terms, and account deletion controls. Confirm the blocking workflow, age policy, privacy disclosures, age ratings, store data declarations and reviewer access before any public submission.

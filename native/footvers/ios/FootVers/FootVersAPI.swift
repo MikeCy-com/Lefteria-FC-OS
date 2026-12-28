@@ -118,6 +118,18 @@ struct Like: Decodable { let liked: Bool; let likes_count: Int }
 struct Login: Decodable { let token: String }
 struct PhoneChallenge: Decodable { let phone: String }
 struct Logout: Decodable { let revoked: Bool }
+struct AlertChoices: Decodable {
+    let subscribed, messages, meetups: Bool
+    let revision: UUID
+    private let enabled: Bool
+    private let publicKey: String?
+    // A server advertising a browser key cannot accept an APNs subscription.
+    var available: Bool { enabled && publicKey == nil }
+    private enum CodingKeys: String, CodingKey {
+        case subscribed, messages, meetups, revision
+        case enabled = "available", publicKey = "public_key"
+    }
+}
 
 enum PostReportReason: String, CaseIterable {
     case childSafety = "child_safety"
@@ -162,6 +174,34 @@ enum API {
 
     static func registration() async throws -> Registration {
         try await request(auth + "/clients/ios")
+    }
+
+    static func alertChoices(token: String) async throws -> AlertChoices {
+        let choices: AlertChoices = try await request(auth + "/alerts", token: token)
+        guard choices.subscribed == (choices.messages || choices.meetups) else { throw ClientFailure.unavailable }
+        return choices
+    }
+
+    static func saveAlerts(token: String, device: Data, revision: UUID,
+                           messages: Bool, meetups: Bool) async throws -> AlertChoices {
+        guard (16...128).contains(device.count), messages || meetups else { throw ClientFailure.invalidInput }
+        #if FOOTVERS_APNS_SANDBOX
+        let prefix = "ios-sandbox:"
+        #else
+        let prefix = "ios:"
+        #endif
+        let endpoint = prefix + device.map { String(format: "%02x", $0) }.joined()
+        let result: AlertChoices = try await request(auth + "/alerts", "PUT", token: token,
+            body: ["endpoint": endpoint, "revision": revision.uuidString, "messages": messages, "meetups": meetups])
+        guard result.subscribed, result.messages == messages, result.meetups == meetups,
+              result.revision != revision else { throw ClientFailure.unavailable }
+        return result
+    }
+
+    static func removeAlerts(token: String) async throws -> AlertChoices {
+        let result: AlertChoices = try await request(auth + "/alerts", "DELETE", token: token)
+        guard !result.subscribed, !result.meetups, !result.messages else { throw ClientFailure.unavailable }
+        return result
     }
 
     static func request<T: Decodable>(_ path: String, _ method: String = "GET",
@@ -273,7 +313,7 @@ enum API {
               token == nil || url.path.hasPrefix("/api/mobile/") else { throw ClientFailure.unavailable }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
-        if path.hasPrefix(auth + "/world") {
+        if path.hasPrefix(auth + "/world") || path == auth + "/alerts" {
             request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
             request.timeoutInterval = 10
         }

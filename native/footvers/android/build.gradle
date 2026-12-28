@@ -1,5 +1,9 @@
 plugins { id 'com.android.application' version '8.13.2' }
 
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
+}
+
 def host = providers.gradleProperty('footversHost').orElse('app.unconfigured.invalid').get()
 def issuer = providers.gradleProperty('footversIssuer').orElse('issuer.unconfigured.invalid').get()
 if (host == issuer || [host, issuer].any { !(it ==~ /[a-z0-9][a-z0-9.-]*\.[a-z]+/) }) {
