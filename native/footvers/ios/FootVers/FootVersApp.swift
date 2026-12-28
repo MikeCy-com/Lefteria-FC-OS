@@ -25,6 +25,7 @@ final class StreamModel: ObservableObject {
     var more: Int? { paging.next }
     @Published private(set) var token: String?
     @Published private(set) var channel = Channel.club
+    @Published private(set) var topic: String?
     @Published private(set) var busy = false
     @Published private(set) var challenge: String?
     @Published var prompt = false
@@ -129,7 +130,7 @@ final class StreamModel: ObservableObject {
         case ClientFailure.invalidSession:
             revision += 1; busy = false
             FootVersAlertDelegate.disableLocally()
-            token = nil; clear(); channel = .club
+            token = nil; clear(); channel = .club; topic = nil
             try? Vault.remove("session")
             notice = "Η σύνδεσή σου έληξε. Συνδέσου ξανά."
         case ClientFailure.misconfigured:
@@ -146,10 +147,13 @@ final class StreamModel: ObservableObject {
         }
     }
 
-    func open(_ destination: Channel) async {
+    func open(_ destination: Channel, tag: String? = nil) async {
         guard !busy else { return }
         if destination != .club && token == nil { prompt = true; return }
+        let nextTag = destination == .tag ? (tag ?? topic) : nil
+        guard destination != .tag || destination.path(offset: 0, tag: nextTag) != nil else { return }
         clear()
+        topic = nextTag
         channel = destination
         notice = nil; busy = true
         revision += 1
@@ -175,7 +179,7 @@ final class StreamModel: ObservableObject {
             if feed.partial { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
         } else {
             guard let session, !session.isEmpty else { throw ClientFailure.unavailable }
-            guard let path = destination.path(offset: 0) else { throw ClientFailure.invalidInput }
+            guard let path = destination.path(offset: 0, tag: topic) else { throw ClientFailure.invalidInput }
             let feed: SocialFeed = try await API.request(API.social + path, token: session)
             guard current == revision else { return }
             guard let added = paging.additions(feed, to: posts, channel: destination, offset: 0) else {
@@ -190,7 +194,7 @@ final class StreamModel: ObservableObject {
     func nextPage(near id: UUID? = nil, in source: UUID) {
         guard !busy, pageTask == nil, source == feedID, let token, !token.isEmpty, reportTarget == nil,
               let offset = paging.takeOffset(near: id, posts: posts),
-              let path = channel.path(offset: offset) else { return }
+              let path = channel.path(offset: offset, tag: topic) else { return }
         let current = revision
         let destination = channel
         loadingMore = true; notice = nil
@@ -444,7 +448,7 @@ final class StreamModel: ObservableObject {
 
     func logout() async {
         guard let token, !busy else { return }
-        busy = true; notice = nil; clear(); channel = .club
+        busy = true; notice = nil; clear(); channel = .club; topic = nil
         do {
             let result: Logout = try await API.request("/api/mobile/auth/training-session/logout", "POST", token: token)
             guard result.revoked else { throw ClientFailure.unavailable }
@@ -643,6 +647,11 @@ private struct Stream: View {
     @StateObject private var model = StreamModel()
     @StateObject private var updates = AppStoreUpdates(bundleID: "cy.lefteria.footvers", key: "FootVersAppStoreID")
     @State private var alertsOpen = false
+    @State private var exploring = false
+    @State private var clipLaunch: ClipLaunch?
+    private var videosOpen: Bool { clipLaunch != nil }
+    @State private var pendingTopic: String?
+    @State private var pendingChannel: Channel?
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var confirmation: FeedConfirmation?
@@ -652,7 +661,7 @@ private struct Stream: View {
 
     private var readyForUpdates: Bool {
         phase == .active && !model.launching && !model.busy && !model.prompt && !model.confirmingChange &&
-            model.challenge == nil && model.reportTarget == nil && !alertsOpen && confirmation == nil && panel == nil
+            model.challenge == nil && model.reportTarget == nil && !exploring && !videosOpen && !alertsOpen && confirmation == nil && panel == nil
     }
 
     private func showMenu() {
@@ -716,7 +725,7 @@ private struct Stream: View {
     @ViewBuilder private var sponsored: some View {
         if let token = model.token, model.channel == .community, !model.launching, model.features?.ads == true {
             SponsoredFeedCard(account: model, token: token, menuCovered: menu != nil,
-                unobscured: panel == nil && !alertsOpen && confirmation == nil && model.reportTarget == nil && !model.prompt) {
+                unobscured: panel == nil && !exploring && !videosOpen && !alertsOpen && confirmation == nil && model.reportTarget == nil && !model.prompt) {
                     panel = .business($0)
                 }.id(model.feedID)
         }
@@ -732,6 +741,12 @@ private struct Stream: View {
                            if model.token != nil { panel = .activity }
                        }, world: {
                            if model.token != nil && readyForUpdates && menu == nil { panel = .world }
+                       }, discover: {
+                           if model.token != nil && readyForUpdates { exploring = true }
+                       }, videos: {
+                           if model.token != nil && readyForUpdates && menu == nil {
+                               clipLaunch = ClipLaunch(feedID: model.feedID, channel: model.channel)
+                           }
                        }, menu: showMenu)
                 .disabled(model.busy || menu != nil)
             if let collection = model.channel.collection {
@@ -739,6 +754,12 @@ private struct Stream: View {
                     .font(.headline).foregroundStyle(gold)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .accessibilityAddTraits(.isHeader)
+            }
+            if model.channel == .topics || model.channel == .tag {
+                Button { exploring = true } label: {
+                    Label(model.topic.map { "#"+$0 } ?? "Τα θέματά μου", systemImage: "number")
+                        .font(.headline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
+                }.disabled(model.busy)
             }
             Divider()
             ScrollView {
@@ -768,7 +789,13 @@ private struct Stream: View {
                     ForEach(model.posts) { post in
                         let source = model.feedID
                         FeedCard(model: model, post: post, feedID: source,
-                                 panel: { panel = $0 }, confirm: { confirmation = $0 })
+                                 allowPlayback: !videosOpen && !exploring && panel == nil && !alertsOpen &&
+                                     menu == nil && confirmation == nil && model.reportTarget == nil,
+                                 openClip: { reference in
+                                     guard model.token != nil, source == model.feedID, readyForUpdates, menu == nil else { return }
+                                     clipLaunch = ClipLaunch(feedID: source, channel: model.channel, selected: reference,
+                                                             loaded: model.posts, next: model.more)
+                                 }, panel: { panel = $0 }, confirm: { confirmation = $0 })
                             .id([source, post.id])
                             .onAppear {
                                 guard readyForUpdates, menu == nil, model.more != nil else { return }
@@ -823,13 +850,39 @@ private struct Stream: View {
         }
         .onChange(of: readyForUpdates) { _, ready in if !ready { cancelMenu() } }
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
+        .sheet(isPresented: $exploring, onDismiss: {
+            let destination = pendingChannel ?? model.channel
+            let tag = pendingTopic
+            pendingTopic = nil; pendingChannel = nil
+            if model.token != nil && phase == .active { Task { await model.open(destination, tag: tag) } }
+        }) {
+            if let token = model.token {
+                TopicBrowser(model: model, token: token) { tag in
+                    guard phase == .active, model.token == token else { return }
+                    pendingChannel = tag == nil ? .topics : .tag
+                    pendingTopic = tag
+                    exploring = false
+                }
+            }
+        }
+        .onChange(of: model.feedID) { _, source in
+            if let launch = clipLaunch, launch.feedID != source { clipLaunch = nil }
+        }
+        .fullScreenCover(item: $clipLaunch, onDismiss: {
+            if model.token != nil && phase == .active { Task { await model.open(model.channel) } }
+        }) { launch in
+            if let token = model.token, launch.feedID == model.feedID {
+                ClipFeed(model: model, token: token, launch: launch).id(launch.id)
+            }
+        }
         .sheet(isPresented: $alertsOpen) {
             if let token = model.token {
                 NativeAlertPreferences(model: model, token: token, notifications: notifications)
             }
         }
         .onChange(of: model.token) { _, _ in
-            alertsOpen = false
+            alertsOpen = false; exploring = false; clipLaunch = nil
+            pendingTopic = nil; pendingChannel = nil
             confirmation = nil
             cancelMenu()
         }
@@ -869,7 +922,9 @@ private struct Stream: View {
         .task { model.launch() }
         .onOpenURL(perform: receive)
         .onChange(of: phase) { _, value in
-            if value == .background { wasBackgrounded = true; confirmation = nil; model.background() }
+            if value == .background {
+                wasBackgrounded = true; confirmation = nil; clipLaunch = nil; model.background()
+            }
             if value == .active && wasBackgrounded {
                 wasBackgrounded = false
                 if model.channel != .club { Task { await model.open(model.channel) } }

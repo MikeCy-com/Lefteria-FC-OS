@@ -13,6 +13,8 @@ struct FeedCard: View {
     @ObservedObject var model: StreamModel
     let post: Post
     let feedID: UUID
+    let allowPlayback: Bool
+    let openClip: (ClipReference) -> Void
     let panel: (MemberPanel) -> Void
     let confirm: (FeedConfirmation) -> Void
     @Environment(\.scenePhase) private var phase
@@ -33,7 +35,17 @@ struct FeedCard: View {
 
     private var author: some View {
         HStack {
-            Text(post.author.display_name).font(.headline).foregroundStyle(gold)
+            if post.own || post.author.member_id != nil {
+                Button {
+                    if post.own { panel(.profile) }
+                    else if let member = post.author.member_id { panel(.author(member)) }
+                } label: {
+                    Label(post.author.display_name, systemImage: "person.crop.circle")
+                        .font(.headline).multilineTextAlignment(.leading).frame(minHeight: 44)
+                }.accessibilityHint("Προβολή προφίλ").disabled(model.busy)
+            } else {
+                Text(post.author.display_name).font(.headline).foregroundStyle(gold)
+            }
             Spacer()
             if !post.own && (post.reportable || post.author.member_id != nil) {
                 Menu {
@@ -92,14 +104,44 @@ struct FeedCard: View {
         }.font(.title3).buttonStyle(.plain).disabled(model.busy)
     }
 
+    private func verify(_ ref: ClipReference, token: String) async throws {
+        guard allowPlayback, phase == .active, model.token == token, model.feedID == feedID,
+              model.posts.contains(where: ref.matches) else { throw ClientFailure.unauthorised }
+        let current: Post = try await API.request(API.social + ref.detail, token: token)
+        guard model.token == token, model.feedID == feedID, ref.matches(current),
+              model.posts.contains(where: ref.matches) else { throw ClientFailure.unauthorised }
+    }
+
+    private func preview(_ ref: ClipReference, path: String, token: String) -> some View {
+        Button {
+            guard allowPlayback, phase == .active, model.token == token, feedID == model.feedID else { return }
+            openClip(ref)
+        } label: {
+            Cover(path: path, token: token).frame(maxWidth: .infinity, minHeight: 160)
+                .overlay {
+                    Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+                        .frame(width: 56, height: 56).background(.black.opacity(0.65), in: Circle())
+                }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("Αναπαραγωγή σε πλήρη οθόνη · \(post.author.display_name)")
+            .disabled(!allowPlayback || model.busy)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             author
             if let token = model.token {
                 if let album = FeedAlbum(post) {
                     FeedPhotos(album: album, token: token).id(album)
+                } else if let clip = ClipReference(post), let cover = post.cover {
+                    if ClipPages.channels.contains(model.channel) {
+                        preview(clip, path: cover, token: token).id(post.revision)
+                    } else {
+                        PostMedia(post: post, token: token, authorizePlayback: { try await verify(clip, token: token) },
+                                  allowPlayback: allowPlayback).id(post.revision)
+                    }
                 } else if post.images.isEmpty {
-                    PostMedia(post: post, token: token).id(post.revision)
+                    PostMedia(post: post, token: token, allowPlayback: allowPlayback).id(post.revision)
                 } else {
                     Text("Οι φωτογραφίες δεν είναι διαθέσιμες.").foregroundStyle(.secondary)
                 }
@@ -115,7 +157,7 @@ struct FeedCard: View {
 
 // One selected slot owns one cancellable image request and its retry state.
 // Changing feed, revision, slot or attempt removes the previous view entirely.
-private struct FeedPhotos: View {
+struct FeedPhotos: View {
     let album: FeedAlbum
     let token: String
     @State private var index = 0

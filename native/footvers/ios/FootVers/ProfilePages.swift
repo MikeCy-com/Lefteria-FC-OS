@@ -557,3 +557,140 @@ struct CommunityPages: View {
         .modifier(FreshPage(data: data, token: token, read: read))
     }
 }
+
+// The network directory, football card and timeline have separate visibility
+// checks. Nothing from a feed card can substitute for any of the three reads.
+@MainActor
+struct AuthorProfile: View {
+    private struct Snapshot {
+        let person: Member
+        let card: FootballProfile
+        let posts: [Post]
+        let more: Int?
+        let friend: Friend?
+    }
+
+    let token: String
+    let member: UUID
+    @EnvironmentObject private var account: StreamModel
+    @StateObject private var data = PageResource<Snapshot>()
+    @State private var offset = 0
+    @State private var filter = ProfileFilter.all
+    @State private var recipient: Friend?
+    @State private var discussion: UUID?
+
+    private func read() async throws -> PageSnapshot<Snapshot> {
+        let start = ContinuousClock.now
+        let selected = offset
+        let path = API.network + "/members?view=member&member=\(member)&offset=0"
+        let list: Members = try await API.request(path, token: token)
+        try Task.checkCancellation()
+        guard account.token == token, selected == offset else { throw CancellationError() }
+        guard list.items.count == 1, list.next_offset == nil, let person = list.items.first, person.id == member,
+              !person.display_name.trimmed.isEmpty, !person.handle.isEmpty else { throw ClientFailure.unauthorised }
+        let card = try await FootballProfile.fetch(token: token, member: member)
+        try Task.checkCancellation()
+        guard account.token == token, selected == offset else { throw CancellationError() }
+        let feed: SocialFeed = try await API.request(
+            API.social + "/feed?view=for-you&author=\(member)&offset=\(selected)", token: token)
+        guard feed.items.count <= 20, Set(feed.items.map(\.id)).count == feed.items.count,
+              feed.items.allSatisfy({ ProfileFilter.all.shows($0, member: member) }),
+              feed.next_offset == nil || (feed.items.count == 20 && selected <= 9980 && feed.next_offset == selected + 20)
+        else { throw ClientFailure.unavailable }
+        var friend: Friend?
+        try Task.checkCancellation()
+        guard account.token == token, selected == offset else { throw CancellationError() }
+        if person.mutualMessaging && account.features?.messages == true {
+            var query = URLComponents()
+            query.path = API.social + "/share-friends"
+            query.queryItems = [URLQueryItem(name: "offset", value: "0"), URLQueryItem(name: "query", value: person.handle)]
+            if let url = query.string {
+                do {
+                    let page: FriendPage = try await API.request(url, token: token)
+                    if page.valid(at: 0) { friend = page.items.first { $0.id == member && $0.handle == person.handle } }
+                } catch ClientFailure.invalidSession { throw ClientFailure.invalidSession }
+                catch { friend = nil }
+            }
+        }
+        try Task.checkCancellation()
+        guard account.token == token, selected == offset else { throw CancellationError() }
+        let result = Snapshot(person: person, card: card.value, posts: feed.items, more: feed.next_offset, friend: friend)
+        return PageSnapshot(value: result, until: min(card.until, start.advanced(by: .seconds(60))))
+    }
+
+    private func page(_ index: Int) {
+        guard !data.busy, index >= 0, index == data.value?.more || index == offset - 20 else { return }
+        offset = index
+        Task { await data.run(read) }
+    }
+
+    private func refreshClip(_ post: Post) async throws {
+        guard let reference = ClipReference(post), reference.member == member,
+              data.value?.posts.contains(where: reference.matches) == true, account.token == token
+        else { throw ClientFailure.unauthorised }
+        let current: Post = try await API.request(API.social + reference.detail, token: token)
+        guard account.token == token, reference.matches(current), data.value?.posts.contains(where: reference.matches) == true
+        else { throw ClientFailure.unauthorised }
+    }
+
+    @ViewBuilder private func timeline(_ value: Snapshot) -> some View {
+        let visible = value.posts.filter { filter.shows($0, member: member) }
+        let person = value.person
+        FootballCardFace(name: person.display_name, handle: person.handle,
+                         page: value.card.visible && value.card.dedicated ? value.card : nil)
+        if !person.bio.isEmpty { Text(person.bio) }
+        if let friend = value.friend {
+            Button { recipient = friend } label: {
+                Label("Μήνυμα", systemImage: "bubble.left.fill").frame(minHeight: 44)
+            }
+        }
+        Picker("Αναρτήσεις", selection: $filter) {
+            ForEach(ProfileFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.pickerStyle(.segmented)
+        Text("Αναρτήσεις σε αυτή τη σελίδα · \(visible.count) από \(value.posts.count)")
+            .font(.subheadline).foregroundStyle(.secondary)
+        if visible.isEmpty { Text("Δεν υπάρχουν αναρτήσεις σε αυτή την κατηγορία.") }
+        ForEach(visible) { post in
+            VStack(alignment: .leading, spacing: 10) {
+                if let album = FeedAlbum(post) {
+                    FeedPhotos(album: album, token: token).id(album)
+                } else if ClipReference(post) != nil {
+                    PostMedia(post: post, token: token, authorizePlayback: { try await refreshClip(post) })
+                        .id(post.revision)
+                }
+                if !post.body.isEmpty { Text(post.body) }
+                HStack {
+                    Label("\(post.likes_count)", systemImage: "heart.fill").foregroundStyle(gold)
+                    Spacer()
+                    Button("Σχόλια") { discussion = post.id }.frame(minHeight: 44)
+                }
+            }.padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        }
+        HStack {
+            if offset > 0 { Button("Προηγούμενα") { page(offset - 20) } }
+            Spacer()
+            if let next = value.more { Button("Επόμενα") { page(next) } }
+        }.frame(minHeight: 44)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if let value = data.value { timeline(value) }
+                if data.busy { ProgressView() }
+                if let notice = data.notice {
+                    Text(notice)
+                    Button("Δοκίμασε ξανά") { Task { await data.run(read) } }
+                }
+            }.padding()
+        }
+        .refreshable { await data.run(read) }
+        .navigationDestination(item: $recipient) { friend in
+            Conversation(token: token, friend: friend, sharing: nil)
+        }
+        .navigationDestination(item: $discussion) { post in
+            PostComments(account: account, token: token, postID: post).navigationTitle("Σχόλια")
+        }
+        .modifier(FreshPage(data: data, token: token, read: read))
+    }
+}

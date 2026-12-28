@@ -140,7 +140,7 @@ struct MemberTools: View {
 
 struct FeedHeader: View {
     let signedIn, canPost: Bool
-    let signIn, compose, activity, world, menu: () -> Void
+    let signIn, compose, activity, world, discover, videos, menu: () -> Void
 
     private var branding: some View {
         HStack(spacing: 4) {
@@ -170,7 +170,6 @@ struct FeedHeader: View {
             branding
             Spacer(minLength: 0)
             if signedIn {
-                icon("Λεμεσός · Χάρτης 3D", "map.fill", world)
                 if canPost { icon("Δημιουργία ανάρτησης", "plus.square", compose) }
                 icon("Δραστηριότητα", "bell", activity)
             } else {
@@ -197,6 +196,24 @@ struct FeedHeader: View {
             .accessibilityHint("Επιλογές λογαριασμού και έλεγχος για ενημέρωση")
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
+        if signedIn {
+            HStack(spacing: 4) {
+                shortcut("Εξερεύνηση", "magnifyingglass", discover)
+                shortcut("Βίντεο", "play.rectangle.fill", videos)
+                shortcut("Χάρτης 3D", "map.fill", world)
+            }.padding(.horizontal, 8)
+        }
+    }
+
+    private func shortcut(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                Label(label, systemImage: icon).fixedSize()
+                Text(label).fixedSize()
+                Image(systemName: icon)
+            }.font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }.accessibilityLabel(label)
     }
 }
 

@@ -37,6 +37,20 @@ Signed-in fans can tap the bookmark below a post and return through **Μενού
 
 On a photo post, swipe sideways or use the previous and next buttons. The counter shows the position within the album. A three-photo post with slots 1, 3 and 4 opens slot 3 as its second photo. Retry applies to the selected photo. The app checks the requested slot and current feed before displaying the result.
 
+### Discovery and short videos
+
+Open **Εξερεύνηση** to find a Greek or Latin hashtag, see popular topics or change personal choices. The two lists in `/social/my-topics` support up to 50 entries each. Follow, mute or clear one tag at a time. Both clients check the revision and the full returned lists. Refresh after a conflict. The OS uses those explicit choices for `view=topics`, `view=following` and tag results. Mute excludes recommendations with that topic. Visiting a specific member or a saved item still uses its own audience rules. The clients do not send watch histories or location signals to rank clips.
+
+Open **Βίντεο** or tap an eligible video in **Για εσένα**, **Ακολουθείς** or **Θέματα**. Swipe up or down, or use the labelled controls. Playback starts muted and loops until paused or the viewer moves on. In portrait the actions sit to the right of the video. A compact layout keeps controls available in smaller windows. Like, bookmark, discuss, send to a friend or report when eligible.
+
+Only a published regular post carrying a ready native video can enter this viewer. It checks up to three successive feed pages for clips before offering an explicit continuation. The viewer fetches media for the selected item only, checks the post revision, author and media identity again around transfer and periodically rechecks access. Leaving playback releases the player and its temporary media. The external video catalogue, advertising delivery and story lifecycle stay separate.
+
+### Member profiles and messages
+
+Tap an eligible author to read their current public identity and bio. The directory lookup, football card and `/social/feed?view=for-you&author=…` enforce independent permissions. A valid Basic projection still allows a permitted timeline. Hidden football details stay hidden. **Όλες**, **Φωτογραφίες** and **Βίντεο** filter the current page. Counts describe only that page.
+
+Use **Μηνύματα** to search eligible friends, refresh, load older messages and send text or an authorized post. The server requires current mutual access and enabled messaging. A retry in the same conversation reuses its client identifier. Text delivery returns a thread page, so check for a newer outgoing text match. A shared post returns an explicit receipt tied to the recipient and attempt. These checks do not imply that the recipient has read a message. The inbox uses manual refresh.
+
 ### Feed checks
 
 The portable checks run from the project root without a login or network connection.
@@ -44,12 +58,20 @@ The portable checks run from the project root without a login or network connect
 ```sh
 out=$(mktemp -d)
 (cd native/footvers/android && \
-  javac --release 17 -d "$out" src/main/java/cy/lefteria/footvers/FeedPolicy.java checks/FeedPolicyChecks.java && \
-  java -cp "$out" cy.lefteria.footvers.FeedPolicyChecks)
+  p=src/main/java/cy/lefteria/footvers && \
+  javac --release 17 -d "$out" "$p/FeedPolicy.java" "$p/DiscoveryPolicy.java" \
+    checks/FeedPolicyChecks.java checks/DiscoveryPolicyChecks.java && \
+  java -cp "$out" cy.lefteria.footvers.FeedPolicyChecks && \
+  java -cp "$out" cy.lefteria.footvers.DiscoveryPolicyChecks)
 (cd native/footvers/ios && \
   swiftc -swift-version 5 FootVers/FeedData.swift checks/FeedChecks.swift -o "$out/check-feed" && \
-  "$out/check-feed")
+  "$out/check-feed" && \
+  swiftc -swift-version 5 FootVers/FeedData.swift FootVers/DiscoveryData.swift \
+    checks/DiscoveryChecks.swift -o "$out/check-discovery" && \
+  "$out/check-discovery")
 ```
+
+Before release, verify both phones in portrait and landscape with large text and screen readers. Follow and mute a tag on different devices. Try a three-page gap, rapid swipes, a withdrawn video and a background interruption. Confirm one audible player at most, recovery after a failed transfer and cleanup after leaving. Check hidden and visible cards against the same author timeline. Repeat a send after losing the response, refresh, then block the peer and verify the conversation closes.
 
 On a test device, use two disposable fan accounts. Save 22 posts, remove one from the first page, then scroll through all 21 remaining posts. Check that the item that moved to the first page appears exactly once. Cancel a repost, confirm another, disable new posting and undo the repost. Check that a followers-only post cannot be reposted. Block its author, refresh the list and verify the post has disappeared. Repeat while switching accounts or sending the app to the background during a slow request. Test the photo counter, retry, vertical scrolling and action labels at large text sizes with VoiceOver and TalkBack.
 

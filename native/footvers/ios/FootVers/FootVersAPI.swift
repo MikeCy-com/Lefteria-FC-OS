@@ -339,6 +339,9 @@ enum API {
         if response.statusCode == 404 && path.hasPrefix(auth + "/profile-page?member_id=") {
             throw ClientFailure.unauthorised
         }
+        if response.statusCode == 404 && path.hasPrefix(network + "/members/") && path.contains("/messages") {
+            throw ClientFailure.unauthorised
+        }
         if response.statusCode == 404 && path.hasPrefix(social + "/activity/thread") { throw ClientFailure.conflict }
         if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
             throw ClientFailure.unauthorised

@@ -31,6 +31,7 @@ struct SocialFeed: Decodable { let items: [Post]; let next_offset: Int? }
 enum Channel: String {
     case club = "Νέα", community = "Για εσένα", following = "Ακολουθείς"
     case saved = "Αποθηκευμένα", reposts = "Αναδημοσιεύσεις"
+    case topics = "Θέματα", tag = "Εξερεύνηση"
 
     static let tabs: [Channel] = [.club, .community, .following]
 
@@ -46,12 +47,14 @@ enum Channel: String {
         switch self {
         case .saved: return "Πάτησε τον σελιδοδείκτη σε μια ανάρτηση για να τη βρεις εδώ."
         case .reposts: return "Εδώ θα βρεις τις αναρτήσεις που αναδημοσιεύεις."
+        case .topics: return "Ακολούθησε θέματα στην Εξερεύνηση για να βλέπεις εδώ τις αναρτήσεις τους."
+        case .tag: return "Δεν υπάρχουν διαθέσιμες αναρτήσεις για αυτό το θέμα."
         default: return "Δεν υπάρχουν ακόμη αναρτήσεις εδώ."
         }
     }
 
-    func path(offset: Int) -> String? {
-        guard (0...10_000).contains(offset) else { return nil }
+    func path(offset: Int, tag: String? = nil) -> String? {
+        guard (0...10_000).contains(offset), (self == .tag) == (tag != nil) else { return nil }
         let view: String
         switch self {
         case .club: return nil
@@ -59,14 +62,32 @@ enum Channel: String {
         case .following: view = "following"
         case .saved: view = "saved"
         case .reposts: view = "reposts"
+        case .topics: view = "topics"
+        case .tag:
+            guard let tag, Self.topic(tag) == tag else { return nil }
+            var query = URLComponents()
+            query.path = "/feed"
+            query.queryItems = [URLQueryItem(name: "view", value: "tag"), URLQueryItem(name: "offset", value: String(offset)),
+                                URLQueryItem(name: "tag", value: tag)]
+            return query.string
         }
         return "/feed?view=\(view)&offset=\(offset)"
+    }
+
+    // Match the database's NFC normalization and final-sigma folding.
+    static func topic(_ input: String) -> String? {
+        var tag = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if tag.hasPrefix("#") { tag.removeFirst() }
+        tag = tag.precomposedStringWithCanonicalMapping.lowercased().replacingOccurrences(of: "ς", with: "σ")
+        guard tag.range(of: #"\A[a-z0-9_α-ωάέήίόύώϊϋΐΰ]{1,64}\z"#, options: .regularExpression) != nil else { return nil }
+        return tag
     }
 
     func accepts(_ post: Post) -> Bool {
         guard self != .club, post.state == "published", post.is_story != true, post.revision > 0,
               ["public", "friends", "followers"].contains(post.audience) else { return false }
         // Older feeds may omit story metadata. Never use those rows as marked items.
+        if self == .topics || self == .tag { return post.regularPost }
         guard let collection else { return true }
         return post.regularPost && collection.state(of: post) == true &&
             (collection != .repost || (!post.own && post.audience == "public"))

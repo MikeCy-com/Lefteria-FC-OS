@@ -1,0 +1,144 @@
+import Foundation
+
+// Compile with FootVers/{FeedData,DiscoveryData}.swift. No network or private media.
+@main
+struct DiscoveryChecks {
+    static let member = UUID()
+    static let postID = UUID()
+    static let ready = Post.Video(id: UUID(), state: "ready")
+    static let zero = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    static func row(_ id: UUID = postID, author: UUID? = member, revision: Int = 1, story: Bool? = false,
+                    audience: String = "friends", state: String = "published", own: Bool = false,
+                    images: [Int] = [], video: Post.Video? = ready) -> Post {
+        Post(id: id, body: "⚽", state: state, revision: revision, audience: audience,
+             is_story: story, story_active: nil, story_expires_at: nil, signals: nil,
+             own: own, author: .init(display_name: "Δοκιμή", member_id: author),
+             images: images, video: video, liked: false, likes_count: 0)
+    }
+
+    static func topics() {
+        precondition(Channel.topic(" #ΛΕΜΕΣΟΣ ") == "λεμεσοσ")
+        precondition(Channel.topic("Α\u{301}λφα_2") == "άλφα_2")
+        precondition(Channel.topic("Football_24") == "football_24")
+        precondition(Channel.topic(String(repeating: "α", count: 64)) != nil)
+        for tag in ["", "#", "a&offset=0", "##goal", "δύο λέξεις", "a\nb", String(repeating: "a", count: 65)] {
+            precondition(Channel.topic(tag) == nil)
+        }
+        let url = Channel.tag.path(offset: 20, tag: "μπάλα")
+        let parts = URLComponents(string: url!)
+        precondition(parts?.queryItems?.map(\.value) == ["tag", "20", "μπάλα"])
+        precondition(Channel.tag.path(offset: 0) == nil)
+        precondition(Channel.tag.path(offset: 0, tag: "x&view=saved") == nil)
+        precondition(Channel.topics.path(offset: 0) == "/feed?view=topics&offset=0")
+        precondition(Channel.topics.path(offset: 0, tag: "fan") == nil)
+        precondition(!Channel.topics.accepts(row(story: nil)) && !Channel.tag.accepts(row(story: true)))
+        precondition(TopicList(tags: ["x", "y"]).valid)
+        precondition(!TopicList(tags: Array(repeating: "x", count: 2)).valid)
+        precondition(!TopicList(tags: (0...8).map(String.init)).valid)
+        let current = TopicPreferences(revision: 4, followed: ["one", "two"], muted: ["three"])
+        let follow = current.applying(.follow, to: "three")
+        precondition(follow == TopicPreferences(revision: 5, followed: ["three", "one", "two"], muted: []))
+        precondition(follow != current)
+        let muted = follow?.applying(.mute, to: "two")
+        precondition(muted == TopicPreferences(revision: 6, followed: ["three", "one"], muted: ["two"]))
+        precondition(muted?.applying(.clear, to: "two") == TopicPreferences(revision: 7, followed: ["three", "one"], muted: []))
+        let full = TopicPreferences(revision: 1, followed: (0..<50).map(String.init), muted: [])
+        precondition(full.valid && full.applying(.follow, to: "extra") == nil)
+        precondition(!TopicPreferences(revision: 0, followed: ["a"], muted: ["a"]).valid)
+        precondition(TopicPreferences(revision: Int(Int32.max), followed: [], muted: []).applying(.follow, to: "a") == nil)
+        precondition(current.applying(.mute, to: "a/b") == nil)
+    }
+
+    static func clips() {
+        let reference = ClipReference(row())!
+        precondition(reference.content == "/posts/\(postID)/video/\(ready.id)/content")
+        precondition(reference.matches(row()))
+        for changed in [row(UUID()), row(revision: 2), row(author: UUID()), row(own: true),
+                        row(audience: "public"), row(video: .init(id: UUID(), state: "ready"))] {
+            precondition(!reference.matches(changed))
+        }
+        let invalid = [row(zero), row(author: zero), row(video: .init(id: zero, state: "ready")),
+                       row(video: .init(id: UUID(), state: "processing")), row(video: nil), row(images: [1]),
+                       row(state: "draft"), row(revision: 0), row(story: true), row(story: nil), row(audience: "private")]
+        for item in invalid {
+            precondition(ClipReference(item) == nil && !reference.matches(item))
+        }
+        precondition(ClipPages.channels == [.community, .following, .topics] && ClipPages.scanLimit == 3)
+        let source = UUID()
+        let loaded = [row(UUID()), row(UUID(), video: nil), row()]
+        let launch = ClipLaunch(feedID: source, channel: .following, selected: reference, loaded: loaded, next: 20)!
+        precondition(launch.channel == .following && launch.feedID == source)
+        precondition(launch.position == 1 && launch.pages.references[launch.position] == reference)
+        precondition(launch.pages.next == 20 && launch.pages.references.count == 2)
+        for channel in [Channel.club, .saved, .reposts, .tag] {
+            precondition(ClipLaunch(feedID: source, channel: channel, selected: reference, loaded: loaded, next: nil) == nil)
+        }
+        for stale in [[row(revision: 2)], [row(author: UUID())], [row(story: true)], [row(), row()]] {
+            precondition(ClipLaunch(feedID: source, channel: .topics, selected: reference, loaded: stale, next: nil) == nil)
+        }
+        precondition(ClipLaunch(feedID: source, channel: .community, selected: reference, loaded: loaded, next: 21) == nil)
+        precondition(ClipLaunch(feedID: source, channel: .topics).pages.next == 0)
+        precondition(ClipLaunch(feedID: source, channel: .club).channel == .community)
+        var pages = ClipPages()
+        let text = (0..<20).map { _ in row(UUID(), video: nil) }
+        precondition(!pages.append(.init(items: text, next_offset: 21), offset: 0))
+        precondition(!pages.append(.init(items: [row()], next_offset: 20), offset: 0))
+        precondition(!pages.append(.init(items: text + [row()], next_offset: nil), offset: 0))
+        for offset in [0,20,40] {
+            precondition(pages.append(.init(items: text, next_offset: offset + 20), offset: offset))
+        }
+        precondition(pages.next == 60 && pages.references.isEmpty)
+        precondition(!pages.append(.init(items: [row()], next_offset: nil), offset: 40))
+        precondition(!pages.append(.init(items: [row(), row(revision: 2)], next_offset: nil), offset: 60))
+        precondition(pages.next == 60 && pages.references.isEmpty)
+        precondition(pages.append(.init(items: invalid + [row(), row()], next_offset: nil), offset: 60))
+        precondition(pages.references == [reference] && pages.next == nil)
+    }
+
+    static func profiles() {
+        let gallery = row(images: [4,1], video: nil)
+        precondition(ProfileFilter.images.shows(gallery, member: member))
+        precondition(ProfileFilter.clips.shows(row(), member: member))
+        precondition(!ProfileFilter.images.shows(row(), member: member))
+        precondition(!ProfileFilter.clips.shows(gallery, member: member))
+        precondition(!ProfileFilter.images.shows(row(images: [1,1], video: nil), member: member))
+        for invalid in [row(author: nil), row(author: UUID()), row(own: true), row(story: true), row(state: "draft")] {
+            precondition(ProfileFilter.allCases.allSatisfy { !$0.shows(invalid, member: member) })
+        }
+    }
+
+    static func messages() throws {
+        func note(_ id: Int64, outgoing: Bool = true, shared: Bool = false) -> Note {
+            Note(number: id, created_at: "2026-12-25T13:05:00Z", outgoing: outgoing, body: "Γεια",
+                 attachment: shared ? .init(kind: "post", available: true) : nil)
+        }
+        let attempt = MessageAttempt(text: "Γεια", latest: 7)
+        let page = History(items: [note(7, outgoing: false), note(8)], next_before: nil)
+        precondition(page.confirms(text: attempt.text, after: attempt.latest))
+        precondition(!page.confirms(text: "Άλλο", after: 7) && !page.confirms(text: "Γεια", after: 8))
+        precondition(!page.valid(before: 8) && page.valid(before: 9))
+        for stale in [[note(0)], [note(8), note(8)], [note(9), note(8)], [note(8, outgoing: false)],
+                      [note(8, shared: true)]] {
+            precondition(!History(items: stale, next_before: nil).confirms(text: "Γεια", after: 7))
+        }
+        let older = (1...30).map { note(Int64($0)) }
+        precondition(History(items: older, next_before: 1).valid(before: 31))
+        precondition(!History(items: older, next_before: 2).valid(before: 31))
+        precondition(!History(items: older + [note(31)], next_before: nil).valid(before: nil))
+        let receipt = try JSONDecoder().decode(MessageReceipt.self, from: Data("""
+        {"client_id":"\(attempt.id)","member_id":"\(member)","number":19}
+        """.utf8))
+        precondition(receipt.confirms(attempt: attempt.id, recipient: member))
+        precondition(!receipt.confirms(attempt: UUID(), recipient: member))
+        precondition(!receipt.confirms(attempt: attempt.id, recipient: UUID()))
+    }
+
+    static func main() throws {
+        topics()
+        clips()
+        profiles()
+        try messages()
+        print("FootVers · Discovery, clip eligibility and paging, author filtering, message receipts passed.")
+    }
+}

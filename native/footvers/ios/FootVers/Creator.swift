@@ -48,6 +48,7 @@ struct PostMedia: View {
     let post: Post
     let token: String
     var authorizePlayback: (@MainActor () async throws -> Void)? = nil
+    var allowPlayback = true
     @State private var movie: AVPlayer?
     @State private var local: URL?
     @State private var request: Task<Void, Never>?
@@ -62,6 +63,7 @@ struct PostMedia: View {
     }
 
     private func load(_ video: Post.Video) {
+        guard allowPlayback, phase == .active else { return }
         stop(); failed = false
         let path = API.social + "/posts/\(post.id)/video/\(video.id)/content"
         request = Task { @MainActor in
@@ -98,6 +100,7 @@ struct PostMedia: View {
                 if failed { Text("Το βίντεο δεν είναι διαθέσιμο.") }
             }
         }
+        .onChange(of: allowPlayback) { _, allowed in if !allowed { stop() } }
         .onChange(of: phase) { _, value in if value != .active { stop() } }
         .onDisappear { stop() }
     }
