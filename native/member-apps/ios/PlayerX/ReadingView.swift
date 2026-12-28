@@ -164,7 +164,6 @@ struct ReadingView: View {
         if let review = ReadingLesson.date(result.reviewAt) {
             Text(result.reviewDue ? "Ώρα για επανάληψη" : "Επανάληψη · " + review).foregroundStyle(green)
         }
-        Text(item.tip.challenge)
         action("Ενημέρωση διαδρομής",true) { model.readingList(item.position) }
     }
 }

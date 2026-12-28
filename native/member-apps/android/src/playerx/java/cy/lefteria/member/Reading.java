@@ -183,7 +183,6 @@ final class Reading {
             ui.title("Στον επόμενο αγώνα");
             ui.text(answer.reflection());
             ui.accent(answer.review());
-            ui.text(step.challenge());
             ui.primary("Ενημέρωση διαδρομής",() -> load(step.position()));
         });
     }

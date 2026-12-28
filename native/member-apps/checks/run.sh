@@ -31,6 +31,20 @@ for role in ['os','playerx']:
 assert '/app/open' in Path('android/src/clubOS/AndroidManifest.xml').read_text()
 assert '/app/open' not in Path('android/src/playerx/AndroidManifest.xml').read_text()
 print('Application identity and link manifests passed')
+# A submitted answer can change the next coaching prompt. The result screens
+# must use server feedback and fetch a new plan before showing the tutor again.
+for path,anchor,source,refresh in [
+    ('android/src/playerx/java/cy/lefteria/member/Reading.java','ReadingLesson.Feedback answer =','answer.',
+     'ui.primary("Ενημέρωση διαδρομής",() -> load(step.position()))'),
+    ('ios/PlayerX/ReadingView.swift','private func feedback(','result.',
+     'action("Ενημέρωση διαδρομής",true) { model.readingList(item.position) }'),
+]:
+    earlier,feedback=Path(path).read_text().split(anchor,1)
+    feedback=feedback.split('\n    }',1)[0]
+    assert '.challenge' in earlier and '.challenge' not in feedback, path
+    assert all(source+field in feedback for field in ('explanation','reminder','reflection')), path
+    assert refresh in feedback, path
+print('PlayerX post-answer feedback and tutor refresh passed')
 PY
 python3 checks/branding.py
 python3 checks/intro.py
