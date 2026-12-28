@@ -60,6 +60,7 @@ class Scene:
         self.lots = []
         self.stands = []
         self.light_feet = []
+        self.frontages = []
 
     def triangle(self, a, b, c, rgb, tex=None):
         for (x, y, z), (u, v) in zip((a, b, c), tex or (mat.WHITE,)*3, strict=True):
@@ -105,13 +106,19 @@ class Scene:
         bridge = tags.get('bridge') == 'yes'
         z = .83 if bridge else .23
         if w >= 4:
+            self.lights.pavement(road, w)
             self.surface(road.buffer(w/2+1.12, cap_style=3, join_style=3), z-.08, 'ADB2BB')
         self.surface(road.buffer(w/2, cap_style=3, join_style=3), z,
                      '555967' if w >= 7 else '5F636D' if w >= 4 else '9C998D')
         if w >= 7:
-            for t in (w/2-.35, .35-w/2):
-                edge = road.offset_curve(t, join_style=3)
-                self.surface(edge.buffer(.087, cap_style=2, join_style=3), z+.04, 'E5CF9D')
+            # Keep edge lines off the intersection mouth where another road
+            # joins. Preserve road width and centre lines from the extract.
+            if road.length > w+1:
+                from shapely.ops import substring
+                middle = substring(road, w/2, road.length-w/2)
+                for t in (w/2-.35, .35-w/2):
+                    edge = middle.offset_curve(t, join_style=3)
+                    self.surface(edge.buffer(.087, cap_style=2, join_style=3), z+.04, 'E5CF9D')
             # Keep the stroke rhythm in real metres, including high curvature.
             for start in range(1, min(3000, int(road.length)), 7):
                 end = min(start+3.1,road.length)
@@ -146,6 +153,7 @@ class Scene:
             self.stands.append(poly)
             self.stats['grandstands'] += 1
         self.stats['building_parts'] += 1
+        self.lights.contact(poly)
         self.keep_out.append(poly.buffer(5) if stand else poly)
         west, south, east, north = poly.bounds
         for ring in (poly.exterior, *poly.interiors):
@@ -160,10 +168,14 @@ class Scene:
                 if stand:
                     continue
                 warm = normal > .08
-                tint = colour('FFF1E3' if warm else 'B7CAED', .82+.21*normal)
+                paint = ('FFF1E3','F9E1BE','EFECED','FFEADD','E2E9F8')[way%5]
+                tint = colour(paint if warm else 'B7CAED', .83+.22*normal)
                 bays = max(1, round(distance/3.15))
                 floors = min(9, max(1,round(h/3.4)))
                 cols = max(1, math.ceil(bays/6))
+                if (bays >= 3 and floors > 1 and tags['building'] in
+                        ('apartments', 'yes', 'house', 'residential', 'dormitory', 'detached')):
+                    self.frontages.append(((x, y), (u, v), h, floors, bays, way))
                 for i in range(cols):
                     a,b = x+dx*i/cols,y+dy*i/cols
                     c,d = x+dx*(i+1)/cols,y+dy*(i+1)/cols
@@ -191,6 +203,8 @@ class Scene:
             self.surface(poly, h, colour('D6D2CE' if way%3 else 'DAB19D', .72+(way%7)*.035), rooftop)
             if poly.area>72 and abs(poly.centroid.x)+abs(poly.centroid.y)<700:
                 streets.rooftop(self,poly,h,way)
+                if poly.area > 350:
+                    streets.collectors(self, poly, h)
 
     def terrace(self, poly, way, h):
         # The four corner controls identify the inner and outer mapped arcs.
@@ -232,13 +246,23 @@ class Scene:
                     strip(t,z,u,z,'B6A594')
                     strip(u,z,u,w,'81756C')
                 else:
-                    # Inset horizontal and vertical faces with a common row index.
+                    # Individual tilted seat backs leave both aisles open. The
+                    # seat pans share one atlas strip and a shaded concrete riser.
                     v = j%10
-                    shade = colour('FFF6E0', .98-(.15 if j>=12 else 0))
-                    self.panel(left(t,z),right(t,z),right(u,z),left(u,z),shade,mat.SEATS,
-                               (i%4)/4,(i%4+1)/4,v/10,(v+1)/10)
-                    self.panel(left(u,z),right(u,z),right(u,w),left(u,w),colour('C7BBAB'),
-                               mat.SEATS,(i%4)/4,(i%4+1)/4,v/10,(v+1)/10)
+                    shade = colour('FFF6E0', 1.-.24*t)
+                    strip(u,z,u,w,'494345')
+                    lo = (i*5 + (j//10)*7) % 17
+                    self.panel(left(t,z),right(t,z),right(u,z),left(u,z),shade,
+                               mat.SEATS,lo/22,(lo+5)/22,v/10,(v+1)/10)
+                    p = np.array(left(t+.032, z))
+                    q = np.array(right(t+.032, z))
+                    top = np.array(left(t+.039, z+.69))
+                    end = np.array(right(t+.039, z+.69))
+                    for seat in range(5):
+                        m,n = (seat+.07)/5, (seat+.93)/5
+                        self.panel(p+(q-p)*m, p+(q-p)*n, top+(end-top)*n, top+(end-top)*m,
+                                   shade, mat.SEATS, (lo+seat)/22, (lo+seat+1)/22, v/10, (v+1)/10)
+                        self.stats['seat_backs'] += 1
                 if i in (0,sections-1):
                     edge = left if i==0 else right
                     self.quad(edge(t,0),edge(u,0),edge(u,z),edge(t,z),
@@ -329,9 +353,22 @@ class Scene:
                     self.quad(post(v-.09,.52),post(v+.09,.52),post(v+.09,2.96),post(v-.09,2.96),colour('FFFFFF'))
                     self.quad(post(v,.52),post(v,.52,1.6),post(v,2.96,.6),post(v,2.96),colour('BED6CE'))
                 self.quad(post(-3.75,2.96),post(3.75,2.96),post(3.75,2.96,.6),post(-3.75,2.96,.6),colour('FFFFFF'))
-                for n in range(-9,10):
-                    v = n*.4
-                    self.quad(post(v,.52,1.6),post(v+.075,.52,1.6),post(v+.075,2.96,.6),post(v,2.96,.6),colour('E4F2EF'))
+                # The goal nets slope back from the crossbar to the ground.
+                for n in range(-16,17):
+                    v = n*.22
+                    self.quad(post(v,.52,1.6),post(v+.028,.52,1.6),post(v+.028,2.96,.6),
+                              post(v,2.96,.6),colour('D7E8DE'))
+                for z in np.linspace(.54,2.94,12):
+                    depth = 1.6-(z-.52)/2.44
+                    self.quad(post(-3.66,z,depth),post(3.66,z,depth),post(3.66,z+.025,depth),
+                              post(-3.66,z+.025,depth),colour('D7E8DE'))
+                for flank in (-1, 1):
+                    pole = at(side*a,flank*b)
+                    streets.beam(self,(*pole,.5),(*pole,2.17),.041,(251,245,206))
+                    self.triangle((*pole,2.17),(*pole,1.76),(*at(side*a+.65,flank*b+.19),1.96),
+                                  colour('FFD449'))
+                    stripe([(side*(a-math.sin(r)),flank*(b-math.cos(r)))
+                            for r in np.linspace(0,math.pi/2,10)])
             for side in (-1,1):
                 # Penalty spots, centre mark and short curved 'D' outside the box.
                 from shapely.geometry import Point

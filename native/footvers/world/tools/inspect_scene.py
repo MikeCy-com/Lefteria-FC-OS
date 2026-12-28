@@ -50,8 +50,10 @@ def validate():
     return payload, uv[8:], image
 
 
-def draw(resource, width, view_name, offset=0., samples=4):
+def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     """Render bottom-up RGB in memory. An optional lateral baseline supports camera QA."""
+    if read_depth and samples:
+        raise ValueError('depth inspection requires single-sample rendering')
     payload, uv, atlas = resource
     import moderngl
     import numpy as np
@@ -87,6 +89,12 @@ def draw(resource, width, view_name, offset=0., samples=4):
     elif view_name == 'terrace':
         eye = focus + np.array([39.,-106.,47.])
         focus += np.array([0.,28.,-3.])
+    elif view_name == 'grandstand':
+        eye = focus + np.array([-51.,-96.,68.])
+        focus += np.array([14.,6.,2.])
+    elif view_name == 'avenue':
+        eye = np.array([-124.,95.,37.])
+        focus = np.array([-164.,144.,8.])
     else:
         eye = focus + np.array([170.,-186.,154.])
     forward = unit(focus-eye)
@@ -119,8 +127,14 @@ def draw(resource, width, view_name, offset=0., samples=4):
         image=gl.simple_framebuffer((width,height))
         gl.copy_framebuffer(image,scene)
     rgb=image.read(components=3,alignment=1)
+    if read_depth:
+        # The synthetic calibration pass needs the optical-axis distance to
+        # the nearest visible surface in the original upper-left image frame.
+        raw = scene.read(attachment=-1, components=1, dtype='f4', alignment=1)
+        depth = np.frombuffer(raw, np.float32).reshape(height, width)[::-1]
+        depth = near * far / (far - depth * (far - near))
     gl.release()
-    return rgb
+    return (rgb, depth) if read_depth else rgb
 
 
 def render(resource, target, width, view_name):
@@ -141,7 +155,8 @@ if __name__ == '__main__':
     args=argparse.ArgumentParser()
     args.add_argument('--png',type=Path)
     args.add_argument('--width',type=int,choices=[1024,3840],default=3840)
-    args.add_argument('--view',choices=['stadium','district','terrace','street'],default='stadium')
+    args.add_argument('--view',choices=['stadium','district','terrace','street','grandstand','avenue'],
+                      default='stadium')
     options=args.parse_args()
     mesh=validate()
     if options.png:

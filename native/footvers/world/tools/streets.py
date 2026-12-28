@@ -58,6 +58,105 @@ def rooftop(scene, poly, height, way):
         block(scene,(x-1.1,y-.8),(1,0),1.2,1.2,height+1.85,height+2.89,(234,227,211),(170,177,192))
 
 
+def collectors(scene, poly, height):
+    # Illustrative rows of south-facing solar collectors on larger flat roofs.
+    # Leave existing service rooms, courtyards, setbacks and the parapet clear.
+    west, south, east, north = poly.bounds
+    centre = poly.representative_point()
+    usable = poly.buffer(-1.25).difference(centre.buffer(4.5))
+    for y in np.arange(south+3, north-2, 6.):
+        for x in np.arange(west+4, east-3, 8.):
+            if not usable.contains(box(x-2.8, y-1.1, x+2.8, y+1.1)):
+                continue
+            z = height
+            scene.quad((x-2.7,y-.9,z+.04),(x+2.7,y-.9,z+.04),
+                       (x+2.1,y+1.44,z+.04),(x-3.3,y+1.44,z+.04),(87,87,94))
+            scene.quad((x-2.7,y+.9,z),(x+2.7,y+.9,z),
+                       (x+2.7,y+.9,z+.98),(x-2.7,y+.9,z+.98),(86,97,111))
+            for i in range(5):
+                a = x-2.7 + i*1.08
+                scene.quad((a,y-.9,z+.24),(a+1.03,y-.9,z+.24),(a+1.03,y+.9,z+.98),
+                           (a,y+.9,z+.98),(40,62,86) if i%2 else (54,78,100))
+            scene.stats['solar_arrays'] += 1
+
+
+def balconies(scene, blocked):
+    # Local relief at the closest useful zoom. Stand back from corners and
+    # skip faces that would protrude into a neighbouring building or street.
+    def distance(face):
+        (x, y), (u, v) = face[:2]
+        return math.hypot((x+u)/2+11, (y+v)/2+39)
+
+    for face in sorted(scene.frontages, key=distance):
+        if distance(face) > 475:
+            break
+        (x, y), (u, v), height, floors, bays, way = face
+        length = math.hypot(u-x, v-y)
+        dx, dy = (u-x)/length, (v-y)/length
+        width = length/bays
+        colour = ((207,193,172), (189,191,185), (224,218,206))[way%3]
+
+        def place(i, out, z):
+            return x+dx*i+dy*out, y+dy*i-dx*out, z
+
+        for col in range(way%2, bays-1, 3):
+            a, b = (col+.16)*width, (col+1.84)*width
+            footprint = Polygon([place(i, out, 0)[:2] for i, out in
+                                 ((a,.02),(b,.02),(b,1.26),(a,1.26))])
+            if len(blocked.query(footprint, predicate='intersects')):
+                continue
+            scene.lights.shadow(list(footprint.exterior.coords), 94)
+            for j in range(1, floors):
+                if scene.stats['balconies'] >= 570:
+                    return
+                z = j * height / floors
+                # Projected slab and glass balustrade with a dark continuous rail.
+                scene.quad(place(a,0,z),place(b,0,z),place(b,1.2,z),place(a,1.2,z),colour)
+                scene.quad(place(a,0,z-.2),place(b,0,z-.2),place(b,1.2,z-.2),
+                           place(a,1.2,z-.2),(102,100,103))
+                for lo, hi, tint_rgb in ((-.2,0,colour), (.04,.82,(72,96,109)), (.82,.91,(46,51,59))):
+                    scene.quad(place(a,1.2,z+lo),place(b,1.2,z+lo),place(b,1.2,z+hi),
+                               place(a,1.2,z+hi),tint_rgb)
+                for i in (a, b):
+                    scene.quad(place(i,0,z-.2),place(i,1.2,z-.2),place(i,1.2,z+.91),
+                               place(i,0,z+.91),tint(colour,.78))
+                for i in (a, (a+b)/2, b-.07):
+                    scene.quad(place(i,1.21,z),place(i+.07,1.21,z),place(i+.07,1.21,z+.91),
+                               place(i,1.21,z+.91),(190,182,155))
+                if (way + col + j) % 4 == 0:
+                    blind = ((144,84,59), (233,201,147), (54,109,102))[(way+j)%3]
+                    scene.quad(place(a,0,z+2.58),place(b,0,z+2.58),place(b,1.22,z+2.07),
+                               place(a,1.22,z+2.07),blind)
+                    scene.quad(place(a,1.22,z+2.07),place(b,1.22,z+2.07),place(b,1.22,z+1.9),
+                               place(a,1.22,z+1.9),tint(blind,.78))
+                scene.stats['balconies'] += 1
+
+
+def dugout(scene, at, x):
+    """Open pitch-facing shelter with a curved ribbed roof, bench and low plinth."""
+    def p(i, y, z):
+        return (*at(x+i, y), z)
+
+    run = np.subtract(at(1,0), at(0,0))
+    block(scene, at(x,37.63), run, 8.2, 2.12, .17, .41, (103,107,111), (71,74,78))
+    block(scene, at(x,37.94), run, 7.92, .48, .41, .83, (65,67,70), (33,43,53))
+    for seat in range(12):
+        a = seat*.65-3.85
+        scene.quad(p(a,37.44,.89),p(a+.58,37.44,.89),p(a+.58,38.04,.89),
+                   p(a,38.04,.89),(228,164,45))
+        scene.quad(p(a,38.04,.83),p(a+.58,38.04,.83),p(a+.58,38.22,1.58),
+                   p(a,38.22,1.58),(148,97,32))
+    shell = [(38.69,.41),(38.69,1.78),(38.54,2.18),(38.25,2.49),(37.81,2.63),(36.62,2.63)]
+    for n, (bottom, top) in enumerate(zip(shell, shell[1:])):
+        scene.quad(p(-4.1,*bottom),p(4.1,*bottom),p(4.1,*top),p(-4.1,*top),
+                   tint((129,165,183), .54 + .156*n))
+        for i in np.linspace(-4.1,4.1,5):
+            beam(scene,p(i,*bottom),p(i,*top),.043,(184,191,202))
+    for i in (-4.1,4.1):
+        beam(scene,p(i,36.62,.41),p(i,36.62,2.63),.055,(113,128,140))
+    beam(scene,p(-4.1,36.62,2.63),p(4.1,36.62,2.63),.10,(253,191,58))
+
+
 def stadium(scene, at):
     # Four steel light masts. Luminaires face the turf and have their own backs.
     for side in (-1,1):
@@ -97,9 +196,7 @@ def stadium(scene, at):
                        (255,200,53) if (a//12)%2 else (44,49,60))
         if s>0:
             for x in (-14,14):
-                loc=at(x,37.65)
-                v=np.subtract(at(1,0),at(0,0))
-                block(scene,loc,v,7.2,1.95,.25,2.8,(154,179,187),(42,71,77))
+                dugout(scene, at, x)
         a=s*94
         for b in (-4.2,4.2):
             beam(scene,place(a,b,.2),place(a,b,5.6),.33,(84,87,99))
@@ -120,11 +217,33 @@ def stadium(scene, at):
                 beam(scene,fence(angle,.1),fence(angle,1.66),.067,(136,142,146))
 
 
+def palm(scene, x, y, height, phase):
+    """Two tiers of arching date-palm leaves, each folded along its midrib."""
+    beam(scene, (x,y,.11), (x,y,height), .159, (122,95,67))
+    for i in range(11):
+        angle = phase + i*2.39996
+        dx, dy = math.cos(angle), math.sin(angle)
+        length = 2.85+.43*math.sin(phase+i)
+        rise = -.94 if i < 6 else .69
+
+        def leaf(s, width, h):
+            return x+length*s*dx-dy*width, y+length*s*dy+dx*width, height+h
+
+        root = (x,y,height)
+        ridge = leaf(.48, 0, 1.15+.45*rise)
+        tip = leaf(1, 0, rise)
+        for side in (-1, 1):
+            edge = leaf(.53, side*.53, .84+.45*rise)
+            shade = .86+.31*dx+.15*side
+            scene.triangle(root,ridge,edge,tint((90,122,57), shade))
+            scene.triangle(edge,ridge,tip,tint((102,136,66), shade))
+    scene.stats['palms'] += 1
+
+
 def tree(scene, x, y, rng):
     h = rng.uniform(4.5, 9.8)
     width = rng.uniform(.26,.41)*h
     scene.stats['trees'] += 1
-    beam(scene,(x,y,.11),(x,y,.60*h),.125,(90,72,48))
     base = rng.choice([(58,88,49),(39,75,60),(70,86,52),(66,91,67),(41,68,61)])
     # Irregular crowns with a warm rim facing the low western light.
     n=7
@@ -133,8 +252,12 @@ def tree(scene, x, y, rng):
         a=j*2*math.pi/n
         radius=width*rng.uniform(.82,1.16)
         ring.append((x+math.cos(a)*radius,y+math.sin(a)*radius,h*rng.uniform(.49,.69)))
-    scene.lights.shadow([(a-h*.39,b+h*.32) for a,b,_ in ring],76)
     shoulder = [(x+(a-x)*.74,y+(b-y)*.74,h*rng.uniform(.78,.93)) for a,b,_ in ring]
+    scene.lights.shadow([(a-h*.39,b+h*.32) for a,b,_ in ring],90)
+    if math.hypot(x+11,y+39) < 275 and scene.stats['trees']%5 == 0:
+        palm(scene, x, y, h+2.6, h)
+        return
+    beam(scene,(x,y,.11),(x,y,.60*h),.125,(90,72,48))
     for j, a in enumerate(ring):
         b=ring[j-1]
         light=1+.38*math.cos(2*math.pi*j/n-1.9)
@@ -144,6 +267,30 @@ def tree(scene, x, y, rng):
                    (uv(j-1,1),uv(j,1),uv(j,.4),uv(j-1,.4)))
         scene.triangle((x,y,h),shoulder[j-1],shoulder[j],tint(base,light*1.88),
                        (uv(j-.5,0),uv(j-1,.4),uv(j,.4)))
+
+
+def car(scene, origin, direction, body, z):
+    x,y = origin
+    dx,dy = direction
+
+    def p(i, j, h):
+        return x+dx*i-dy*j, y+dy*i+dx*j, z+h
+
+    block(scene, origin, direction, 4.24, 1.81, z+.1, z+.76, body, tint(body,.69))
+    # Glazed greenhouse with a raked windscreen, roof and rear window.
+    scene.quad(p(-1.06,-.73,1.31),p(.54,-.73,1.31),p(.54,.73,1.31),p(-1.06,.73,1.31),body)
+    for i, j in ((-1.6,-1.06),(1.39,.54)):
+        scene.quad(p(i,-.84,.76),p(i,.84,.76),p(j,.73,1.31),p(j,-.73,1.31),(58,81,98))
+    for s in (-1, 1):
+        scene.quad(p(-1.6,s*.84,.76),p(1.39,s*.84,.76),p(.54,s*.73,1.31),
+                   p(-1.06,s*.73,1.31),(33,46,57))
+        for i in (-1.35,1.35):
+            scene.quad(p(i-.30,s*.912,0),p(i+.30,s*.912,0),p(i+.24,s*.912,.49),
+                       p(i-.24,s*.912,.49),(25,28,34))
+        for end, lamp in ((2.13,(255,231,173)),(-2.13,(183,46,33))):
+            scene.quad(p(end,s*.47,.49),p(end,s*.85,.49),p(end,s*.85,.71),p(end,s*.47,.71),lamp)
+    scene.lights.shadow([p(i,j,0)[:2] for i,j in ((-2.44,-.92),(2.1,-.92),(2.1,1.22),(-2.44,1.22))],104)
+    scene.stats['illustrative_cars'] += 1
 
 
 def parking(scene, rng):
@@ -177,10 +324,7 @@ def parking(scene, rng):
                 if rng.random()>.48:
                     continue
                 body=rng.choice([(207,204,192),(52,68,82),(98,118,144),(165,67,61),(153,156,160),(223,225,222)])
-                block(scene,at(a,b)[:2],(-dy,dx),4.21,1.83,.24,.92,body,tint(body,.69))
-                block(scene,at(a,b)[:2],(-dy,dx),2.48,1.7,.92,1.56,body,(38,52,61))
-                scene.lights.shadow([(x-.72,y+.42) for x,y in bay.exterior.coords],94)
-                scene.stats['illustrative_cars']+=1
+                car(scene,at(a,b)[:2],(-dy,dx),body,.14)
 
 
 def furnish(scene):
@@ -193,6 +337,7 @@ def furnish(scene):
     # and roadways when distributing illustrative trees around mapped parks.
     masks=scene.keep_out+scene.lots+[road.buffer(width/2+.6) for road,width,_ in scene.roads]
     index=STRtree(masks)
+    balconies(scene, index)
     used=set()
     def plant(point):
         x,y = point.coords[0]
@@ -246,11 +391,7 @@ def furnish(scene):
                 side = rng.choice([1,-1])
                 cx,cy = x-dy*side*1.6,y+dx*side*1.6
                 body=rng.choice([(207,204,192),(59,72,86),(104,129,152),(155,72,62)])
-                block(scene,(cx,cy),(dx,dy),4.24,1.8,.33,.98,body,tint(body,.73))
-                block(scene,(cx,cy),(dx,dy),2.43,1.68,.98,1.58,body,(38,52,61))
-                beam(scene,(cx+dx*2.08-.59*dy,cy+dy*2.08+.59*dx,.87),
-                     (cx+dx*2.08+.59*dy,cy+dy*2.08-.59*dx,.87),.12,(255,227,173))
-                scene.stats['illustrative_cars']+=1
+                car(scene,(cx,cy),(side*dx,side*dy),body,.23)
     # Additional planting in the open belts outside the bowl.
     for _ in range(5200):
         plant(Point(rng.uniform(-287,266),rng.uniform(-299,193)))

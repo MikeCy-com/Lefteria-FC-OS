@@ -1,5 +1,6 @@
 {
-  "atlas_sha256": "cb63a5a1f9017fc2207ec4840779934b3492185f33be9b68e7b95247ee4c72ee",
+  "atlas_sha256": "8f59391bf94f0cc43428c7078bbbe36cdeaaf0d402f240609ff42cb725e16cb1",
+  "balconies": 570,
   "building_parts": 607,
   "centre_pitch": 1,
   "extract_sha256": "7eef4c33d31376c1f473e4952f7a0d409f362312bbca229068ba30505a5b309a",
@@ -9,15 +10,18 @@
   "height_from_levels": 5,
   "illustrative_cars": 412,
   "lane_dashes": 1689,
-  "mesh_sha256": "1452b930fd563b0accbbfd76ada6292e83b50531fd18139af434eb305f2d8edb",
+  "mesh_sha256": "3ce19f56d297cf7276f448745d453e543405d3adede355fe9611d376ee64bcc3",
+  "palms": 134,
   "parking_spaces": 244,
   "pitches": 17,
   "roof_details": 209,
+  "seat_backs": 11340,
+  "solar_arrays": 190,
   "street_and_path_segments": 634,
   "street_lamps": 250,
   "timestamp": "2026-12-27T21:21:36Z",
   "trees": 1230,
   "typical_height": 602,
-  "uv_sha256": "232ca976db3af420e9e423639e583dc8548cec58eeeb61e6ca5eefcd2199181e",
-  "vertices": 378462
+  "uv_sha256": "de40cc95f71fd9bf94207d90ee527f78d163eef59ff0dfda6fbfcbc72f963bd9",
+  "vertices": 511323
 }

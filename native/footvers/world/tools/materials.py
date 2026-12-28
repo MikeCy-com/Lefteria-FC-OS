@@ -142,11 +142,13 @@ def stadium(rng):
     for row in range(10):
         for col in range(22):
             top, left = 11 + row*49, 12 + col*45
-            base = rng.choice([(237, 171, 49), (244, 191, 69), (35, 42, 48), (47, 45, 50), (225, 217, 179)],
-                              p=(.24, .12, .36, .20, .08))
-            seats[top+4:top+48, left:left+43] = (25, 27, 34)
-            seats[top+4:top+41, left+3:left+40] = rgb(np.linspace(.53, 1.23, 37)[:, None, None]*base)
-            seats[top+5:top+10, left+5:left+36] = base
+            gold = row in (2, 3, 8) or (row in (1, 4, 7) and rng.random() < .28)
+            base = np.array((248, 182, 53) if gold else (55, 66, 83)) * rng.uniform(.87, 1.14)
+            seats[top+4:top+48, left:left+43] = (21, 25, 34)
+            seats[top+4:top+45, left+3:left+40] = rgb(np.linspace(1.05, .43, 41)[:, None, None]*base)
+            seats[top+5:top+9, left+5:left+37] = rgb(base * 1.28)
+            seats[top+10:top+13, left+13:left+30] = (29, 29, 28)
+            seats[top+15:top+42, left+7:left+35] = rgb(np.linspace(.62, 1.13, 27)[:, None, None]*base)
     return canopy, wall, seats
 
 
@@ -172,17 +174,25 @@ def materials(atlas, rng):
     noise = grain(rng, 1024, 512, [(1, 6), (17, 7), (80, 11)])
     y, x = np.indices((512, 1024))
     edge = np.minimum.reduce([x, y, 1023-x, 511-y])
-    put(ROOF, rgb((226 + noise - 89*np.exp(-edge/35) - 30*((x % 182) < 3))[:, :, None]))
+    joints = ((x % 123) < 2) | ((y % 124) < 3)
+    roof = 215 + noise - 96*np.exp(-edge/32) - 31*joints
+    roof += 20 * (edge < 22) - 66*((edge >= 22) & (edge < 28))
+    put(ROOF, rgb(roof[:, :, None] * [1., .98, .93]))
     put(SCREEN, stadium_screen())
     leaves = grain(np.random.default_rng(116),352,512,[(2,18),(6,25),(19,34),(68,17)])
     put(LEAVES, rgb((180+leaves)[:, :, None]*[1.,1.,.92]))
     put(TRACK, rgb((235 + noise - 11*np.cos(x/22))[:, :, None]))
     y, x = np.indices((1024, 1536), dtype='float32')
     turf = grain(rng, 1536, 1024, [(1, 18), (6, 5), (68, 5)])
-    turf += 9*np.cos(x*math.pi/95) + 4*np.sin(x*.48) + 2*np.sin(y*.19)
+    turf += 6*np.cos(x*math.pi/95) + 4*np.sin(x*.48) + 2*np.sin(y*.19)
     turf -= 36*((x/768-1)**2 + (y/512-1)**2)
     turf -= 39*np.exp(-((y-512)**2/6800+np.minimum(x, 1536-x)**2/8100))
-    put(PITCH_TILE, rgb((229+turf)[:, :, None]*[1., 1., .90]))
+    # Broad pools from four floodlights. Feathered wear around each goal
+    # follows the rotated pitch tile, independently of street lighting.
+    light = np.exp(-((abs(x-768)-486)**2/115000 + (abs(y-512)-310)**2/88000))
+    turf += light*30
+    wear = np.exp(-((y-512)**2/7800 + (abs(x-768)-663)**2/5800))
+    put(PITCH_TILE, rgb((224+turf)[:, :, None]*[.83, .98, 1.06] + wear[:,:,None]*[52,-12,14]))
 
 
 class Lighting:
@@ -191,6 +201,25 @@ class Lighting:
     def __init__(self):
         self.dark = np.zeros((GROUND, GROUND), np.uint8)
         self.light = np.zeros_like(self.dark)
+        self.occlusion = np.zeros_like(self.dark)
+        self.asphalt = np.zeros_like(self.dark)
+        self.wear = np.zeros_like(self.dark)
+
+    def contact(self, polygon):
+        cv.polylines(self.occlusion, [pixels(polygon.exterior.coords)], True, 113, 6, cv.LINE_AA)
+
+    def pavement(self, line, width):
+        # Generate one kerb mask for the whole network, so crossing roads
+        # share a continuous worn surface at their junctions.
+        scale = (GROUND - 2*GUTTER) / 1400
+        cv.polylines(self.asphalt, [pixels(line.coords)], False, 255,
+                     max(1, round(width*scale)-1), cv.LINE_AA)
+        if width >= 6:
+            for side in (-1, 1):
+                for wheel in (-.77, .77):
+                    path = line.offset_curve(side*width*.234 + wheel, join_style=3)
+                    if path.geom_type == 'LineString' and not path.is_empty:
+                        cv.polylines(self.wear, [pixels(path.coords)], False, 28, 1, cv.LINE_AA)
 
     def shadow(self, polygon, value=96):
         cv.fillPoly(self.dark, [pixels(polygon)], value)
@@ -205,11 +234,15 @@ class Lighting:
         materials(atlas, rng)
         noise = grain(rng, GROUND, GROUND, [(1, 6), (3, 4), (20, 5), (96, 8)])
         shade = cv.GaussianBlur(self.dark, (13, 13), 2).astype('float32')
+        shade += cv.GaussianBlur(self.occlusion, (23, 23), 4).astype('float32')
+        noise -= cv.GaussianBlur(self.wear, (3, 3), .65)
+        kerb = cv.morphologyEx(self.asphalt, cv.MORPH_GRADIENT, np.ones((3,3), np.uint8))
+        noise -= kerb.astype('float32') * .14
         glow = cv.GaussianBlur(self.light, (49, 49), 9).astype('float32')
         glow += cv.GaussianBlur(self.light, (11, 11), 2).astype('float32') * .35
         noise += 4 * np.sin(np.arange(GROUND, dtype='float32') * .24)
-        for channel, (base, shadow, weight) in enumerate(((139, 1.06, 1.29), (152, .93, .69), (182, .81, .10))):
-            atlas[:GROUND, :GROUND, channel] = rgb(base + noise + glow*weight - shade*shadow)
+        for channel, (base, shadow, weight) in enumerate(((152, 1.06, 1.41), (166, .93, .76), (193, .81, .15))):
+            atlas[:GROUND, :GROUND, channel] = rgb(base + noise + glow*weight - np.minimum(shade, 114)*shadow)
         # cv encodes BGR. JPEG storage and both native decoders operate in sRGB.
         ok, data = cv.imencode('.jpg', atlas[:, :, ::-1],
                                 [cv.IMWRITE_JPEG_QUALITY, 90, cv.IMWRITE_JPEG_OPTIMIZE, 1])

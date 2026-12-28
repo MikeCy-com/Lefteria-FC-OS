@@ -38,16 +38,20 @@ survey use. The district contains 634 street and path segments, 607 building par
 and 17 pitches. Five parts use recorded floor counts. The remaining 602 have
 estimated heights. The 4,096 × 4,096 sRGB atlas adds surface detail
 and baked lighting to the streets, façades, seats, track, playing surface and
-canopies. The fold pattern, seating, road widths, 3,440 façade panels, 209 roof
-details, four light towers, parked cars, trees and streetlights are illustrative. No photographic façades, private traces or identities are
-embedded in the geometry.
+canopies. The model includes 11,340 individual seat backs, two curved dugouts,
+four light towers, goal nets and corner flags. The district adds 570 balconies,
+190 solar arrays, 134 palms, 412 cars, road wear and shadows at ground level.
+These counts describe the illustration. They do not establish the stadium's
+capacity or an inventory of actual buildings and fixtures. The model contains
+no photographic façades, private traces or identities.
 
 The little-endian FVW1 header consists of the four-byte magic, unsigned 32-bit
 vertex count and five 64-bit floats for latitude, longitude, north scale, east
 scale and half extent. Every three consecutive vertices form one triangle.
 A vertex contains three 32-bit floats for east, north and elevation, then four
 unsigned bytes of sRGB and opacity. Readers reject invalid counts, dimensions,
-coordinates and truncation. The current mesh contains 126,154 triangles.
+coordinates and truncation. The current mesh contains 170,441 triangles
+(511,323 of the 600,000 supported vertices).
 
 The matching FVU1 sidecar begins with four ASCII magic bytes and the same
 little-endian unsigned vertex count. Each vertex has two little-endian uint16
@@ -55,6 +59,8 @@ values. Divide by 65,535 for normalized U and V, starting at the JPEG's top
 left. Load the complete matched set from the app bundle. Both renderers use
 mipmaps. Devices unable to load the atlas can still draw the vertex colours.
 Keep the three file hashes and counts together when updating the package.
+For recovery, restore the generator, mesh, UVs, atlas and provenance from
+the same earlier revision, then verify both native readers.
 
 ### Rebuild and inspect
 
@@ -79,6 +85,8 @@ python3 -m pip install moderngl==5.13.0
 python3 tools/inspect_scene.py --png /tmp/FootVers-Tsirion-4K.png
 python3 tools/inspect_scene.py --view terrace --width 1024 --png /tmp/Tsirion-terrace.png
 python3 tools/inspect_scene.py --view street --png /tmp/FootVers-Streets-4K.png
+python3 tools/inspect_scene.py --view grandstand --png /tmp/FootVers-Grandstand-4K.png
+python3 tools/inspect_scene.py --view avenue --png /tmp/FootVers-Avenue-4K.png
 ```
 
 ### Check reconstruction on a modelled street
@@ -87,8 +95,12 @@ Use the [worker environment](../../../ops/fan-reconstruction/README.md) with the
 EGL renderer above. This optional check renders three different lateral views
 of the same modelled street at 3840 × 2160, compresses them as JPEGs and runs
 the private geometry program. It keeps images and points in memory and prints
-only a count. It tests a synthetic camera path. On-site accuracy requires an
-independent set of permitted photographs and measured references.
+only aggregate metrics. The test compares reconstructed depth with the visible
+surface at each projected point. It chooses one of the three known camera
+baselines for the whole result. It rejects fewer than 1,000 points, median
+relative depth error above 5%, or fewer than 90% of points within 10% of the
+visible surface depth. These checks apply only to this synthetic camera path.
+On-site accuracy requires permitted photographs and measured references.
 
 ```sh
 python3 tools/check_reconstruction.py --worker-python /tmp/footvers-reconstruction/bin/python
