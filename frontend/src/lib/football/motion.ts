@@ -15,7 +15,11 @@ export function footballSegmentProgress(elapsedMs:number,settled=false):number{
   return Number.isFinite(elapsedMs)?clamp(elapsedMs/FOOTBALL_SEGMENT_MS,0,1):1;
 }
 
-export function footballStrideLength(pace:number):number{return 1.18+clamp(pace,0,1)*1.35;}
+// One full cycle of the same leg, in metres. Together with the stance duration
+// this keeps the planted ankle within 38 cm of the hip at every speed.
+export function footballStrideLength(pace:number):number{return 1.18+clamp(pace,0,1)*1.2;}
+
+const paceRate=14,poseRate=18;
 
 /**
  * Phase comes from metres actually travelled, not a running clock. Blending
@@ -28,27 +32,55 @@ export function nextFootballMotion(previous:FootballMotion,metres:number,seconds
   const delta=Number.isFinite(seconds)?clamp(seconds,0,.05):0;
   const distance=Number.isFinite(metres)?Math.max(0,metres):0;
   if(delta===0)return {phase,stride:previous.stride,pace:previous.pace,lean:previous.lean,turn:previous.turn};
-  const moving=distance>.00001,speed=moving?distance/delta:0;
-  const pace=clamp(speed/5.5,0,1),blend=1-Math.exp(-delta*20);
-  const stride=previous.stride+((moving?1:0)-previous.stride)*blend;
-  const displayedPace=previous.pace+(pace-previous.pace)*blend;
-  const acceleration=clamp((pace-previous.pace)/delta,-5,5);
-  const lean=previous.lean+(displayedPace*.1+acceleration*.007-previous.lean)*blend;
-  const turnTarget=Number.isFinite(headingChange)?clamp(headingChange/delta*.035,-.16,.16)*displayedPace:0;
-  return {phase:phase+distance/footballStrideLength(displayedPace)*tau,
-    stride:stride<.001?0:stride,pace:displayedPace<.001?0:displayedPace,
-    lean:Math.abs(lean)<.0001?0:lean,turn:previous.turn+(turnTarget-previous.turn)*blend};
+  const speed=distance/delta,target=clamp(speed/5.5,0,1);
+  const paceDecay=Math.exp(-paceRate*delta),poseDecay=Math.exp(-poseRate*delta);
+  const difference=previous.pace-target,pace=target+difference*paceDecay;
+  // Integrate speed / stride length over the whole frame. Stride length is
+  // linear in the exponentially eased pace, so the integral has a closed form.
+  // Sampling just the end of the frame made the first strides depend on FPS.
+  const lengthRatio=footballStrideLength(pace)/footballStrideLength(previous.pace);
+  const cycles=distance/footballStrideLength(target)*(1+Math.log(lengthRatio)/(paceRate*delta));
+
+  // Track the same changing pace with a second filter. The acceleration term
+  // briefly tips the torso ahead of the hips on launch and back when braking.
+  const transient=difference*poseRate*(paceDecay-poseDecay)/(poseRate-paceRate);
+  const load=target*(1-poseDecay)+transient;
+  const lean=previous.lean*poseDecay+.1*load-.01*paceRate*transient;
+  const bank=Number.isFinite(headingChange)?clamp(headingChange/delta*.035,-.16,.16):0;
+  const turn=previous.turn*poseDecay+bank*load;
+  // Ease down to a small weight shift for tiny corrections near a destination.
+  const stride=previous.stride*poseDecay+smooth(clamp(speed/.65,0,1))*(1-poseDecay);
+  return {phase:phase+cycles*tau,
+    stride:!distance&&stride<.001?0:stride,pace:!distance&&pace<.001?0:pace,
+    lean:!distance&&Math.abs(lean)<.0001?0:lean,turn:!distance&&Math.abs(turn)<.0001?0:turn};
 }
+
+// Integral of 1 - smoothstep(t). The foot leaves and meets the turf moving
+// backwards at body speed. Reverse it gradually just outside support.
+const releaseDistance=(t:number)=>t-t*t*t*(1-.5*t);
 
 /** The stance foot travels back at the same rate as the body travels forward. */
 export function footballFootstep(phase:number,pace:number,stride:number):{forward:number;lift:number;toe:number}{
   const value=cycle(phase),amount=clamp(stride,0,1),speed=clamp(pace,0,1);
   if(amount===0)return {forward:0,lift:0,toe:0};
-  const stance=.56-speed*.27,step=footballStrideLength(speed)*stance/2;
+  const length=footballStrideLength(speed),stance=.56-speed*.27,step=length*stance/2;
   if(value<stance)return {forward:step*(1-2*value/stance)*amount,lift:0,toe:0};
-  const progress=(value-stance)/(1-stance),swing=Math.sin(progress*Math.PI);
-  return {forward:-step*Math.cos(Math.PI*progress)*amount,
-    lift:swing*(.075+speed*.115)*amount,toe:swing*.18*amount};
+  const progress=(value-stance)/(1-stance),edge=Math.min(progress,1-progress);
+  const reversal=.042,travel=length*(1-stance)*reversal;
+  let forward:number;
+  if(edge<reversal){
+    forward=(progress<.5?-1:1)*(step+travel*releaseDistance(edge/reversal));
+  }else{
+    const t=(progress-reversal)/(1-2*reversal);
+    const sweep=t*t*t*(10+t*(6*t-15));
+    forward=(step+travel*.5)*(2*sweep-1);
+  }
+  // The heel rises earlier in recovery. The toe lifts before touchdown,
+  // with zero vertical and angular velocity at both ends of the swing.
+  const swing=Math.sin(progress*Math.PI),roll=Math.sin(progress*tau);
+  const weight=swing*swing*amount;
+  return {forward:forward*amount,lift:weight*(.075+speed*.11)*(1+.12*roll),
+    toe:weight*(.074+speed*.014+.2*roll)};
 }
 
 /** A short push and recovery at the right boot; never a separate ball simulation. */
@@ -64,6 +96,8 @@ export function footballContactPose(kickAge:number,receiveAge:number,enabled=tru
   if(!enabled)return {kick:0,follow:0,receive:0};
   const kicking=kickAge>=0&&kickAge<FOOTBALL_KICK_MS,receiving=receiveAge>=0&&receiveAge<FOOTBALL_RECEIVE_MS;
   const progress=kicking?kickAge/FOOTBALL_KICK_MS:1;
-  return {kick:kicking?1-progress:0,follow:kicking?Math.sin(progress*Math.PI)*(1-progress):0,
+  const recovery=1-progress;
+  // A short, smooth follow-through peaks 40% into the kick window.
+  return {kick:kicking?1-smooth(progress):0,follow:.6*(progress/.4)**2*(recovery/.6)**3,
     receive:receiving?1-smooth(receiveAge/FOOTBALL_RECEIVE_MS):0};
 }
