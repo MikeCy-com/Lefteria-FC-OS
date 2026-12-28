@@ -91,16 +91,17 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
   const leftFollow=direction<0?follow:0,rightFollow=follow-leftFollow;
   const reach=boot?.reach??.115,widthAtImpact=(boot?.width??.115)-.101;
   const set=.092*still-.055*keeper+.017*weight+(work?.stagger??0);
-  const lf=free*left.forward-set+.045*(rightKick+trap)+reach*leftKick+(.405-reach)*leftFollow;
-  const rf=free*right.forward+set+.045*leftKick+reach*rightKick+(.405-reach)*rightFollow+.044*trap-.062*give;
+  const plantZ=boot?.plantZ??.045;
+  const lf=free*left.forward-set+plantZ*rightKick+.045*trap+reach*leftKick+(.405-reach)*leftFollow;
+  const rf=free*right.forward+set+plantZ*leftKick+reach*rightKick+(.405-reach)*rightFollow+.044*trap-.062*give;
   const lt=left.toe*free-.09*leftKick-.2*leftFollow;
   const rt=right.toe*free-.09*rightKick-.2*rightFollow-.11*trap+.055*give;
   const ly=ankle+left.lift*free+.029*leftKick+.224*leftFollow;
   const ry=ankle+right.lift*free+.029*rightKick+.224*rightFollow+.017*trap+.013*give;
   const shift=motion.shift*run-.092*direction*strike-.077*trap+turn*.125+.038*weight+(work?.shift??0);
   const width=.083*still+.068*keeper-.012*run;
-  const ls=-width-.056*(rightKick+trap)-widthAtImpact*leftKick-shift+(work?.lx??0);
-  const rs=width+.056*leftKick+widthAtImpact*rightKick+.014*trap-shift+(work?.rx??0);
+  const ls=-width+((boot?.plantX??-.157)+.101)*rightKick-.056*trap-widthAtImpact*leftKick-shift+(work?.lx??0);
+  const rs=width+((boot?.plantX??.157)-.101)*leftKick+widthAtImpact*rightKick+.014*trap-shift+(work?.rx??0);
   let height=.854-.05*keeper-.013*run-.011*sprint+motion.rise*run-.033*brace-.092*cut
     -.045*contact+.054*follow-.008*give-(work?.drop??0);
   height=supportHeight(height,lf,ls,ly);

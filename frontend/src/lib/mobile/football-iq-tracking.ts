@@ -1,7 +1,7 @@
 /** Pose-space tracking only. Inputs are metres, radians and presentation time. */
 import * as THREE from 'three';
 import {FOOTBALL_RADIUS,rollFootballBall} from '../football/equipment.ts';
-import {footballDribbleTouch,footballSegmentProgress,FOOTBALL_SEGMENT_MS} from '../football/motion.ts';
+import {footballDribbleTouch,footballSegmentProgress,FOOTBALL_KICK_MS,FOOTBALL_SEGMENT_MS} from '../football/motion.ts';
 import type {FootballPlayer} from '../football/players.ts';
 
 /** Diagonal stick intent is encoded as alternating cardinal commands. Look
@@ -113,10 +113,12 @@ export function createPassBlend(player:FootballPlayer){
   const joints=[body,left.root,left.joint,left.end,right.root,right.joint,right.end];
   const from=joints.map(joint=>joint.quaternion.clone());
   const local=new THREE.Vector3(),ankle=new THREE.Vector3();
-  const boot={sign:1,reach:.115,width:.115};
+  const support=new THREE.Vector3();
+  const boot={sign:1,reach:.115,width:.115,plantX:-.157,plantZ:.045};
   let release=-Infinity;
+  let anchored=false;
   function begin(now:number,ball?:THREE.Vector3){
-    release=now;
+    release=now;anchored=!!ball;
     for(let i=0;i<joints.length;i++)from[i].copy(joints[i].quaternion);
     if(!ball)return;
     // Sample the previous pose, before the next heading moves the feet.
@@ -127,8 +129,21 @@ export function createPassBlend(player:FootballPlayer){
     boot.sign=l<r&&local.x<.125?-1:1;
     boot.reach=THREE.MathUtils.clamp(local.z-.315,.095,.395);
     boot.width=THREE.MathUtils.clamp(boot.sign*local.x-.05,.062,.22);
+    // Step into the pass. There can still be part of a stride between the
+    // hips and the confirmed stopping point when the ball is played.
+    player.group.worldToLocal(local.copy(player.destination));
+    const advance=THREE.MathUtils.clamp(local.z,-.12,.26);
+    player.group.localToWorld(support.set(-boot.sign*.157,0,.045+advance));
   }
-  const strikeFoot=()=>Number.isFinite(release)&&release===player.kickAt?boot:undefined;
+  function strikeFoot(now:number){
+    if(!anchored||now-release>=FOOTBALL_KICK_MS||release!==player.kickAt)return;
+    // Keep the loaded ankle on one patch of grass as the hips travel and
+    // turn. A large gap after a dropped frame must stay within leg reach.
+    player.group.worldToLocal(local.copy(support));
+    const scale=.43/Math.max(.43,Math.hypot(local.x,local.z));
+    boot.plantX=local.x*scale;boot.plantZ=local.z*scale;
+    return boot;
+  }
   function apply(now:number,active:boolean){
     if(!active||release!==player.kickAt)release=-Infinity;
     const t=(now-release)/72;

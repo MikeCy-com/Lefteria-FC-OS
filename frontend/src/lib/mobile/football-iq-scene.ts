@@ -181,7 +181,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         model.angle=active?turnFootballer(angle,stance.heading,delta):model.targetAngle;
         model.group.rotation.y=model.angle;
         const pass=passes.get(model.actor.id)!;
-        stance.footwork.strikeFoot=pass.strikeFoot();
+        stance.footwork.strikeFoot=pass.strikeFoot(now);
         poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle,active?stance.footwork:undefined);
         pass.apply(now,active);
         model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);

@@ -5,7 +5,7 @@ import type {FootballPlayer} from './players.ts';
  * heading and position. Pressure and readiness are presentation weights. */
 export type FootballFootwork={
   dx:number;dz:number;pressure:number;ready:number;carrying:boolean;pressureSide?:number;
-  strikeFoot?:{sign:number;reach:number;width:number};
+  strikeFoot?:{sign:number;reach:number;width:number;plantX:number;plantZ:number};
 };
 type Step=ReturnType<typeof footballFootstep>;
 const unit=(x:number)=>Math.max(0,Math.min(1,x));

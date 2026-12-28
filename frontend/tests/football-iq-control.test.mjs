@@ -140,19 +140,27 @@ test('release uses the nearer instep and balances over the opposite planted leg 
     standard:(color,params)=>new THREE.MeshStandardMaterial({color,...params}),
     canvasMap:()=>({map:new THREE.Texture()}),imageMap:()=>new THREE.Texture()
   });
-  for(const sign of [-1,1]){
+  for(const sign of [-1,1])for(const speed of [0,.6,1])for(const turn of [-1,0,1]){
     const model=make({id:9,kit:'home'}),pass=createPassBlend(model);
     Object.assign(model,{stride:1,pace:1,phase:Math.PI*(sign<0?1.94:.94)});
-    model.group.position.set(6,0,-8);model.group.rotation.y=1.3;
+    const path=createMatchRun(),start=v(6,-8),heading=1.3;
+    model.destination.copy(start).add(v(Math.sin(heading)*speed,Math.cos(heading)*speed));
+    path.step(start,0,false);path.step(model.destination,100,true);
+    path.place(model.group.position,100,false);
+    close(model.group.position.distanceTo(model.destination),.3*speed);
+    model.group.rotation.y=heading;
     animateFootballRig(model,980,true);
     const ball=model.group.localToWorld(new THREE.Vector3(sign*.105,FOOTBALL_RADIUS,.68));
     const kick=sign<0?model.leftLeg:model.rightLeg,plant=sign<0?model.rightLeg:model.leftLeg;
     pass.begin(1000,ball);model.kickAt=1000;
-    const strikeFoot=pass.strikeFoot();
+    path.step(model.destination,100,true);
+    const strikeFoot=pass.strikeFoot(1000);
     assert.equal(strikeFoot.sign,sign);
-    const input={dx:0,dz:0,pressure:0,ready:0,carrying:false,strikeFoot};
     let support;
     for(const now of [1000,1020,1040,1060,1096]){
+      path.place(model.group.position,now-1000,false);
+      model.group.rotation.y=heading+turn*12*(now-1000)/1000;
+      const input={...path.displacement,pressure:0,ready:0,carrying:false,strikeFoot:pass.strikeFoot(now)};
       animateFootballRig(model,now,true,input,1/60);
       pass.apply(now,true);
       const boot=kick.end.getWorldPosition(v()),other=plant.end.getWorldPosition(v());
@@ -168,6 +176,8 @@ test('release uses the nearer instep and balances over the opposite planted leg 
         assert.ok(model.body.position.x*sign<0);
       }
     }
-    pass.apply(1100,false);assert.equal(pass.strikeFoot(),undefined);
+    close(model.group.position.distanceTo(model.destination),0);
+    assert.equal(pass.strikeFoot(1240),undefined);
+    pass.apply(1100,false);assert.equal(pass.strikeFoot(1100),undefined);
   }
 });
