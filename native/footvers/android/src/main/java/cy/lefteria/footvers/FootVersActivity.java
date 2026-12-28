@@ -21,9 +21,11 @@ import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -61,10 +63,11 @@ public final class FootVersActivity extends Activity {
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice;
-    private LinearLayout tools, arena;
+    private LinearLayout arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more, retry, activity, predictions, notifications, pages, updateCheck;
+    private Button account, menu, more, retry;
+    private ImageButton refresh, activity, compose;
     private NativeAlerts alerts;
     private SponsoredSpot sponsored;
     private boolean resumed, feedPresented;
@@ -74,7 +77,7 @@ public final class FootVersActivity extends Activity {
     private int selected, revision;
     private int next = -1;
     private boolean busy, resumePrivate, signingOut;
-    private AlertDialog dialog, changeDialog;
+    private AlertDialog dialog, changeDialog, menuDialog;
     private volatile Object reportScope = new Object();
     private View contentAfterLaunch;
 
@@ -175,6 +178,7 @@ public final class FootVersActivity extends Activity {
 
     @Override protected void onNewIntent(Intent incoming) {
         super.onNewIntent(incoming);
+        closeMenu();
         received(incoming, false);
     }
 
@@ -216,6 +220,7 @@ public final class FootVersActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        closeMenu();
         updates.foreground(false);
         sponsored.reset();
         super.onPause();
@@ -253,6 +258,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeMenu();
         updates.detach();
         sponsored.close();
         alerts.close();
@@ -280,25 +286,15 @@ public final class FootVersActivity extends Activity {
     }
 
     private void updateControls() {
+        closeMenu();
         updateVisibility();
-        account.setText(token == null ? "Σύνδεση" : "Έξοδος");
+        account.setVisibility(token == null ? View.VISIBLE : View.GONE);
         account.setEnabled(!busy);
         activity.setVisibility(token == null ? View.GONE : View.VISIBLE);
         activity.setEnabled(!busy);
-        notifications.setVisibility(token == null ? View.GONE : View.VISIBLE);
-        notifications.setEnabled(!busy);
-        pages.setVisibility(token == null ? View.GONE : View.VISIBLE);
-        pages.setEnabled(!busy);
-        predictions.setVisibility(token == null ? View.GONE : View.VISIBLE);
-        predictions.setEnabled(!busy);
+        compose.setVisibility(token != null && enabled("posts") ? View.VISIBLE : View.GONE);
+        compose.setEnabled(!busy);
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
-        tools.setVisibility(token == null ? View.GONE : View.VISIBLE);
-        for (int i = 0; i < tools.getChildCount(); i++) {
-            View button = tools.getChildAt(i);
-            String flag = (String) button.getTag();
-            button.setVisibility(flag == null || enabled(flag) ? View.VISIBLE : View.GONE);
-            button.setEnabled(!busy);
-        }
         refresh.setEnabled(!busy);
         retry.setEnabled(!busy);
         more.setEnabled(!busy);
@@ -306,6 +302,7 @@ public final class FootVersActivity extends Activity {
         for (int i = 0; i < tabs.length; i++) {
             tabs[i].setSelected(i == selected);
             tabs[i].setTextColor(i == selected ? GOLD : WHITE);
+            tabs[i].setTypeface(i == selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             tabs[i].setEnabled(!busy);
         }
     }
@@ -314,7 +311,7 @@ public final class FootVersActivity extends Activity {
         boolean ready = resumed && !busy && contentAfterLaunch == null
                 && (challengedPhone == null || dialog == null || !dialog.isShowing())
                 && (changeDialog == null || !changeDialog.isShowing());
-        updateCheck.setEnabled(ready);
+        menu.setEnabled(ready);
         updates.foreground(ready);
     }
 
@@ -715,11 +712,94 @@ public final class FootVersActivity extends Activity {
             failed(new ClubApi.SessionExpired());
         }
     }
-    private void tool(String title, String action, String flag) {
-        Button button = button(title, v -> member(action, null));
-        button.setTag(flag);
-        button.setTextSize(13);
-        tools.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+    private ImageButton shortcut(int icon, String name, View.OnClickListener action) {
+        ImageButton view = new ImageButton(this);
+        view.setImageResource(icon);
+        view.setContentDescription(name);
+        view.setTooltipText(name);
+        view.setBackgroundResource(android.R.drawable.list_selector_background);
+        view.setOnClickListener(action);
+        view.setPadding(dp(12), dp(12), dp(12), dp(12));
+        return view;
+    }
+
+    private void closeMenu() {
+        AlertDialog current = menuDialog;
+        menuDialog = null;
+        if (current != null) current.dismiss();
+    }
+
+    private void section(LinearLayout parent, String title) {
+        TextView heading = text(title, 14, GOLD, Typeface.BOLD);
+        heading.setPadding(dp(16), dp(16), dp(16), dp(4));
+        heading.setAccessibilityHeading(true);
+        parent.addView(heading, -1, -2);
+    }
+
+    private void menuRow(LinearLayout parent, String title, String flag, Runnable action) {
+        if (flag != null && !enabled(flag)) return;
+        AlertDialog shown = menuDialog;
+        String actor = token;
+        int current = revision;
+        Button row = button(title, v -> {
+            if (shown != menuDialog || !shown.isShowing() || !v.isAttachedToWindow()) return;
+            closeMenu();
+            if (!resumed || busy || isFinishing() || isDestroyed() || current != revision
+                    || !java.util.Objects.equals(actor, token) || (flag != null && !enabled(flag))) return;
+            action.run();
+        });
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        row.setSingleLine(false);
+        row.setPadding(dp(16), dp(8), dp(16), dp(8));
+        row.setTextColor(WHITE);
+        row.setTextSize(16);
+        parent.addView(row, -1, -2);
+    }
+
+    private void openMenu() {
+        if (!menu.isEnabled() || !resumed || busy || menuDialog != null || isFinishing() || isDestroyed()) return;
+        // A separate focus-taking window interrupts ad exposure, without detaching the
+        // feed or its Play update notice. Dismissal alone never fetches a new feed.
+        LinearLayout title = group(LinearLayout.HORIZONTAL);
+        title.setBackgroundColor(INK);
+        title.setPadding(dp(12), dp(8), dp(8), dp(8));
+        title.addView(logo(), dp(48), dp(48));
+        TextView heading = text("Μενού", 20, WHITE, Typeface.BOLD);
+        heading.setPadding(dp(8), 0, 0, 0);
+        heading.setAccessibilityHeading(true);
+        title.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = button("Κλείσιμο", v -> closeMenu());
+        close.setMaxWidth(dp(112));
+        title.addView(close);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setAccessibilityPaneTitle("Μενού FootVers");
+        LinearLayout rows = group(LinearLayout.VERTICAL);
+        rows.setBackgroundColor(SURFACE);
+        rows.setPadding(0, 0, 0, dp(12));
+        scroll.addView(rows, -1, -2);
+        menuDialog = new AlertDialog.Builder(this).setCustomTitle(title).setView(scroll).create();
+        menuDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        menuDialog.setOnDismissListener(closed -> {
+            if (closed == menuDialog) menuDialog = null;
+        });
+        if (token != null) {
+            section(rows, "Κοινότητα");
+            menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
+            menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
+            menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
+            menuRow(rows, "Χάρτης", null, () -> member("world", null));
+            menuRow(rows, "Προβλέψεις", null, () -> member("predictions", null));
+            section(rows, "Λογαριασμός");
+            menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
+            menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token));
+        } else {
+            section(rows, "Κοινότητα");
+            menuRow(rows, "Σύνδεση στο FootVers", null, this::chooseLogin);
+        }
+        section(rows, "FootVers · έκδοση " + BuildConfig.VERSION_NAME);
+        menuRow(rows, "Έλεγχος ενημέρωσης", null, updates::checkNow);
+        if (token != null) menuRow(rows, "Αποσύνδεση", null, this::logout);
+        menuDialog.show();
     }
 
     private ImageView logo() {
@@ -741,34 +821,44 @@ public final class FootVersActivity extends Activity {
             });
         }
         LinearLayout top = group(LinearLayout.HORIZONTAL);
-        top.setPadding(dp(12), dp(4), dp(8), dp(4));
+        top.setPadding(dp(8), dp(4), dp(8), dp(4));
         ImageView mark = logo();
         mark.setContentDescription("FootVers");
-        top.addView(mark, dp(60), dp(60));
+        top.addView(mark, dp(52), dp(52));
         LinearLayout attribution = group(LinearLayout.HORIZONTAL);
-        attribution.setPadding(dp(8), 0, 0, 0);
+        attribution.setPadding(dp(4), 0, 0, 0);
+        attribution.setContentDescription("powered by ΛΕΥΤΕΡΙΑ FC");
         ImageView crest = new ImageView(this);
         crest.setImageResource(R.drawable.crest);
         attribution.addView(crest, dp(24), dp(24));
         TextView club = text("powered by\nΛΕΥΤΕΡΙΑ FC", 12, WHITE, Typeface.NORMAL);
         club.setPadding(dp(4), 0, 0, 0);
+        club.setMaxLines(2);
+        club.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Keep the crest and full-size controls when split screen or font scaling
+        // leaves too little room for both lines of the attribution.
+        float fullWidth = dp(34) + Math.max(club.getPaint().measureText("powered by"),
+                club.getPaint().measureText("ΛΕΥΤΕΡΙΑ FC"));
+        attribution.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                club.setVisibility(r - l >= fullWidth ? View.VISIBLE : View.GONE));
         attribution.addView(club, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(attribution, new LinearLayout.LayoutParams(0, -2, 1));
-        refresh = button("↻", v -> load(selected, false));
-        refresh.setTextSize(24);
-        refresh.setContentDescription("Ανανέωση");
-        top.addView(refresh);
-        account = button("Σύνδεση", v -> { if (token == null) chooseLogin(); else logout(); });
+        refresh = shortcut(R.drawable.feed_refresh, "Ανανέωση ροής", v -> load(selected, false));
+        top.addView(refresh, dp(48), dp(48));
+        activity = shortcut(R.drawable.feed_activity, "Δραστηριότητα", v -> member("activity", null));
+        top.addView(activity, dp(48), dp(48));
+        compose = shortcut(R.drawable.feed_compose, "Νέα ανάρτηση", v -> {
+            if (enabled("posts")) member("compose", null);
+        });
+        top.addView(compose, dp(48), dp(48));
+        account = button("Σύνδεση", v -> { if (token == null) chooseLogin(); });
+        account.setMaxWidth(dp(96));
         top.addView(account);
+        menu = button("Μενού", v -> openMenu());
+        menu.setMaxWidth(dp(80));
+        menu.setTypeface(Typeface.DEFAULT_BOLD);
+        top.addView(menu);
         root.addView(top);
-        tools = group(LinearLayout.HORIZONTAL);
-        tools.setBackgroundColor(SURFACE);
-        tool("Ιστορίες", "stories", "stories");
-        tool("Δημιουργία", "compose", "posts");
-        tool("Μηνύματα", "inbox", "messages");
-        tool("Χάρτης", "world", null);
-        tool("Προφίλ", "profile", null);
-        root.addView(tools);
         updates.attach(root);
         notice = text("", 15, GOLD, Typeface.NORMAL);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -785,23 +875,7 @@ public final class FootVersActivity extends Activity {
         timeline.setPadding(dp(12), 0, dp(12), 0);
         arena = stadium();
         LinearLayout header = group(LinearLayout.VERTICAL);
-        activity = button("Δραστηριότητα", v -> member("activity", null));
-        activity.setVisibility(View.GONE);
-        predictions = button("Προβλέψεις", v -> member("predictions", null));
-        predictions.setVisibility(View.GONE);
-        LinearLayout memberLinks = group(LinearLayout.HORIZONTAL);
-        memberLinks.addView(activity, new LinearLayout.LayoutParams(0, -2, 1));
-        memberLinks.addView(predictions, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(memberLinks, -1, -2);
-        notifications = button("Ειδοποιήσεις", v -> { if (!busy && token != null) alerts.open(token); });
-        pages = button("Ομάδες και επιχειρήσεις", v -> member("pages", null));
-        LinearLayout pageLinks = group(LinearLayout.HORIZONTAL);
-        pageLinks.addView(pages, new LinearLayout.LayoutParams(0, -2, 1));
-        pageLinks.addView(notifications, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(pageLinks, -1, -2);
-        updateCheck = button("Έλεγχος ενημέρωσης FootVers", v -> updates.checkNow());
-        header.addView(updateCheck, -1, -2);
-        sponsored = new SponsoredSpot(this, () -> resumed && !busy && selected == 1 && token != null
+        sponsored = new SponsoredSpot(this, () -> resumed && !busy && menuDialog == null && selected == 1 && token != null
                 && enabled("ads"), business -> startActivityForResult(new Intent(this, CommunityActivity.class)
                         .setAction("pages").putExtra("business", business.toString()), 777));
         header.addView(sponsored, -1, -2);
@@ -813,6 +887,7 @@ public final class FootVersActivity extends Activity {
         more = button("Περισσότερα", v -> load(selected, true));
         root.addView(more, -1, -2);
         LinearLayout bottom = group(LinearLayout.HORIZONTAL);
+        bottom.setBackgroundColor(SURFACE);
         for (int i = 0; i < tabs.length; i++) {
             int tab = i;
             tabs[i] = button(TABS[i], v -> load(tab, false));
@@ -826,10 +901,21 @@ public final class FootVersActivity extends Activity {
     private LinearLayout stadium() {
         LinearLayout card = group(LinearLayout.VERTICAL);
         card.setBackgroundColor(SURFACE);
-        TextView heading = text("Εικονικό γήπεδο · 3D", 16, WHITE, Typeface.BOLD);
-        heading.setPadding(dp(14), dp(12), dp(14), dp(8));
-        heading.setAccessibilityHeading(true);
-        card.addView(heading);
+        LinearLayout content = group(LinearLayout.VERTICAL);
+        content.setVisibility(View.GONE);
+        Button toggle = button("Άνοιγμα γηπέδου 3D", v -> {
+            boolean expand = content.getVisibility() != View.VISIBLE;
+            if (expand && content.getChildCount() == 0) buildStadium(content);
+            content.setVisibility(expand ? View.VISIBLE : View.GONE);
+            ((Button) v).setText(expand ? "Κλείσιμο γηπέδου 3D" : "Άνοιγμα γηπέδου 3D");
+        });
+        toggle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        card.addView(toggle, -1, -2);
+        card.addView(content, -1, -2);
+        return card;
+    }
+
+    private void buildStadium(LinearLayout card) {
         Stadium scene = new Stadium(this);
         card.addView(scene, -1, dp(250));
         LinearLayout controls = group(LinearLayout.HORIZONTAL);
@@ -847,7 +933,6 @@ public final class FootVersActivity extends Activity {
         controls.addView(angle, new LinearLayout.LayoutParams(0, -2, 1));
         controls.addView(right);
         card.addView(controls, -1, -2);
-        return card;
     }
 
     private final class Cards extends BaseAdapter {

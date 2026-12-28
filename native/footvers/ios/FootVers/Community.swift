@@ -48,30 +48,6 @@ enum MemberPanel: Identifiable {
     }
 }
 
-struct MemberTools: View {
-    let settings: FeatureSettings?
-    @Binding var selection: MemberPanel?
-
-    private func action(_ panel: MemberPanel, _ symbol: String) -> some View {
-        Button { selection = panel } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.title3)
-                Text(panel.id).font(.caption)
-            }.frame(maxWidth: .infinity, minHeight: 54)
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if settings?.stories == true { action(.stories, "circle.dotted") }
-            if settings?.posts == true { action(.compose, "plus.square.fill") }
-            if settings?.messages == true { action(.inbox, "bubble.left.and.bubble.right") }
-            action(.world, "map")
-            action(.profile, "person.crop.circle")
-        }.padding(.horizontal, 8).background(Color.white.opacity(0.06))
-    }
-}
-
 let lostSession = Notification.Name("FootVers.lostActiveSession")
 
 struct MemberScreen: View {

@@ -25,9 +25,13 @@ A five-second budget bounds automatic startup. On expiry the native clients leav
 
 Before distribution, verify portrait and landscape cold starts on both platforms, reduced motion, early completion, a stalled connection, valid and rejected player callbacks and backgrounding during load. Check that refresh and navigation never replay the intro.
 
+## Feed and menu
+
+The header keeps sign-in or activity and eligible posting actions within reach. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
+
 ## Stadium and map
 
-Open **Νέα** in either native app. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The native clients use their own drawing APIs. No headset or motion permissions are needed.
+Open **Νέα** and expand the stadium control. The app builds the scene on demand. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The native clients use their own drawing APIs. No headset or motion permissions are needed.
 
 The map can switch between perspective and flat views. Real markers remain subject to the existing access checks. Use 2D for exact placement. Opening the stadium never enables a location lease.
 
@@ -185,12 +189,14 @@ The signed Android App Bundle goes under `build/outputs/bundle/release/`. Releas
 
 ## Outstanding work before distribution
 
+- On both devices, open and close **Μενού** from a scrolled feed with a live test placement. Confirm there is no reload or position jump. With isolated test accounting, interrupt a partial impression and confirm it needs a fresh continuous interval after dismissal. A previously counted impression must stay counted once and an expired placement must disappear. Repeat with large text, screen readers and a change of account.
+
 - Verify comments on both devices with isolated accounts. Cover pending visibility, blocks, revoked access, posting disabled, mentions and page changes, failed replies and removal during review. A retry in the same editor with unchanged text and parent uses the same comment UUID. Only HTTP 204 confirms deletion. Backgrounding or closing discards local draft state. An in-flight submission may still finish. Refresh before resubmitting after reopening. The OS checks post visibility at request time. Regular comments use the post ID and do not pin a revision.
 - Verify focused activity on both devices, including removal after selection, malformed pages, lost acknowledgements, account changes, revoked access, posting controls and pending moderation. Extend multiple-image galleries, clickable mentions, creator history beyond the first page, subscriptions, notifications and real-time message updates. This increment supports picker-based uploads and manual refresh. Camera capture, background uploads and validation of native delivery remain separate work.
 - Check feature changes while screens are open, SMS signup and recovery, directory consent and withdrawal, contact authorization, rejected or unfinished media, story expiry, failed upload retries and temporary media cleanup after interruptions on both platforms. Keep the OS media and youth safety gates.
 - Keep reporting inactive pending the [urgent case workflow](../../docs/implementation/footvers-operations.md#fan-reports). Verify on both platforms with synthetic posts across both feeds, hidden author IDs, blocked relationships, lost access, changed revisions, duplicate sends, rate limits, interrupted replies and session changes. Check that cancelling sends nothing, switching accounts clears the sheet and neither reporting nor blocking triggers the other. Requests already sent may complete after backgrounding.
 - Extend reporting to members, stories, comments, messages and ads. Complete moderation follow-up, accessible contact and terms, and account deletion controls. Confirm the blocking workflow, age policy, privacy disclosures, age ratings, store data declarations and reviewer access before any public submission.
-- Verify each signed app on physical devices, including cold and warm links, expired and replayed returns, wrong issuer and role, shared family phones, disabled members, retained player sessions, foreground privacy, failed logout, accessibility and offline recovery. Use isolated data and fake services. No test cases were executed in this increment.
+- Verify each signed app on physical devices, including cold and warm links, expired and replayed returns, wrong issuer and role, shared family phones, disabled members, retained player sessions, foreground privacy, failed logout, accessibility and offline recovery. Use isolated data and fake services.
 - Validate archives, store artwork, names and identifiers, provisioning, app-link ownership and current store requirements before TestFlight or Play internal distribution. Store uploads and production activation are separate authorized actions.
 
 Platform references include [Apple associated domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains), [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks), [Apple app distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/), [Android signing](https://developer.android.com/studio/publish/app-signing), [Apple review guidelines](https://developer.apple.com/app-store/review/guidelines/) and [Google Play user-generated content](https://support.google.com/googleplay/android-developer/answer/9876937).

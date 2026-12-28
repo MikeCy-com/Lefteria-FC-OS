@@ -567,10 +567,52 @@ private struct Stream: View {
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
     @State private var panel: MemberPanel?
+    @State private var menu: FeedMenuSession?
+    @State private var showingMenu = false
 
     private var readyForUpdates: Bool {
         phase == .active && !model.launching && !model.busy && !model.prompt && !model.confirmingChange &&
             model.challenge == nil && model.reportTarget == nil && !alertsOpen && blocking == nil && panel == nil
+    }
+
+    private func showMenu() {
+        guard readyForUpdates, menu == nil else { return }
+        menu = FeedMenuSession(account: model.token)
+        showingMenu = true
+    }
+
+    private func cancelMenu() {
+        menu?.pending = nil
+        showingMenu = false
+    }
+
+    private func select(_ tool: FeedTool) {
+        guard showingMenu, readyForUpdates, let captured = menu, captured.account == model.token,
+              tool.available(signedIn: captured.account != nil, features: model.features) else {
+            cancelMenu()
+            return
+        }
+        menu?.pending = tool
+        showingMenu = false
+    }
+
+    // Keep the sponsored slot obscured through the dismissal transition.
+    // A simple close neither replaces the feed nor navigates to a member panel.
+    private func finishMenu() {
+        let captured = menu
+        menu = nil
+        guard readyForUpdates, let captured, captured.account == model.token, let tool = captured.pending,
+              tool.available(signedIn: captured.account != nil, features: model.features) else { return }
+        switch tool {
+        case .signIn: model.prompt = true
+        case .signOut:
+            Task { @MainActor in
+                guard phase == .active, captured.account == model.token, !model.busy else { return }
+                await model.logout()
+            }
+        case .alerts: alertsOpen = true
+        default: panel = tool.destination
+        }
     }
 
     private func receive(_ url: URL) {
@@ -581,12 +623,13 @@ private struct Stream: View {
             return
         }
         guard url.path == "/app/footvers/callback/ios" else { return }
+        cancelMenu()
         Task { await model.finish(url: url) }
     }
 
     @ViewBuilder private var sponsored: some View {
         if let token = model.token, model.channel == .community, !model.launching, model.features?.ads == true {
-            SponsoredFeedCard(account: model, token: token,
+            SponsoredFeedCard(account: model, token: token, menuCovered: menu != nil,
                 unobscured: panel == nil && !alertsOpen && blocking == nil && model.reportTarget == nil && !model.prompt) {
                     panel = .business($0)
                 }.id(model.sponsoredSlot)
@@ -595,31 +638,20 @@ private struct Stream: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image("FootVersLogo").resizable().scaledToFit().frame(width: 60, height: 60)
-                    .accessibilityLabel("FootVers")
-                HStack(spacing: 4) {
-                    Image("Crest").resizable().scaledToFit().frame(width: 24, height: 24).accessibilityHidden(true)
-                    Text("powered by\nΛΕΥΤΕΡΙΑ FC").font(.caption)
-                }
-                Spacer(minLength: 0)
-                if model.token != nil {
-                    Button { panel = .activity } label: {
-                        Image(systemName: "bell").frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityLabel("Δραστηριότητα").disabled(model.busy)
-                }
-                Button(model.token == nil ? "Σύνδεση" : "Έξοδος") {
-                    if model.token == nil { model.prompt = true }
-                    else { Task { await model.logout() } }
-                }.disabled(model.busy).frame(minHeight: 44)
-            }.padding(.horizontal).padding(.vertical, 4)
-            if model.token != nil {
-                MemberTools(settings: model.features, selection: $panel).disabled(model.busy)
-            }
+            FeedHeader(signedIn: model.token != nil, canPost: model.features?.posts == true,
+                       signIn: { model.prompt = true },
+                       compose: {
+                           if model.token != nil && model.features?.posts == true { panel = .compose }
+                       }, activity: {
+                           if model.token != nil { panel = .activity }
+                       }, menu: showMenu)
+                .disabled(model.busy || menu != nil)
+            Divider()
             ScrollView {
-                if readyForUpdates {
+                if readyForUpdates && updates.hasNotice {
                     AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
-                        .padding(.horizontal).frame(maxWidth: 680)
+                        .padding(.horizontal).padding(.top, 8).frame(maxWidth: 680)
+                        .allowsHitTesting(menu == nil).accessibilityHidden(menu != nil)
                 }
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let notice = model.notice { Text(notice).foregroundStyle(gold) }
@@ -630,37 +662,15 @@ private struct Stream: View {
                         }
                             .frame(minHeight: 44).disabled(model.busy)
                     }
-                    if model.token != nil {
-                        Button { panel = .pages } label: {
-                            HStack {
-                                Label(MemberPanel.pages.id, systemImage: "person.3.fill")
-                                Spacer()
-                                Image(systemName: "chevron.right").accessibilityHidden(true)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.disabled(model.busy)
-                        Button { alertsOpen = true } label: {
-                            HStack {
-                                Label("Ειδοποιήσεις συσκευής", systemImage: "bell.badge")
-                                Spacer()
-                                Image(systemName: "chevron.right").accessibilityHidden(true)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.disabled(model.busy)
-                        Button { panel = .predictions } label: {
-                            HStack {
-                                Label("Προβλέψεις σκορ", systemImage: "soccerball")
-                                Spacer()
-                                Image(systemName: "chevron.right").accessibilityHidden(true)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.disabled(model.busy)
-                    }
-                    if model.channel == .club { Stadium() }
                     ForEach(model.news, id: \.key) { item in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(item.title).font(.headline)
                             if let image = item.image { Cover(path: image, token: nil) }
                             if let summary = item.summary { Text(summary) }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding().background(surface)
+                        if model.channel == .club && item.key == model.news.first?.key { StadiumDisclosure() }
                     }
+                    if model.channel == .club && model.news.isEmpty && !model.busy { StadiumDisclosure() }
                     ForEach(model.posts) { post in
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
@@ -718,6 +728,11 @@ private struct Stream: View {
                     Button(tab.rawValue) { Task { await model.open(tab) } }
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(model.channel == tab ? gold : Color.white)
+                        .overlay(alignment: .top) {
+                            if model.channel == tab {
+                                Capsule().fill(gold).frame(width: 32, height: 3).accessibilityHidden(true)
+                            }
+                        }
                         .accessibilityAddTraits(model.channel == tab ? .isSelected : [])
                 }
             }.disabled(model.busy)
@@ -728,13 +743,23 @@ private struct Stream: View {
             if model.launching { FootVersLoader() }
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
+        .modifier(AppStoreUpdateLifecycle(updates: updates, name: "FootVers", enabled: readyForUpdates))
+        .sheet(isPresented: $showingMenu, onDismiss: finishMenu) {
+            if let menu {
+                MemberTools(model: model, updates: updates, account: menu.account, select: select)
+            }
+        }
+        .onChange(of: readyForUpdates) { _, ready in if !ready { cancelMenu() } }
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
         .sheet(isPresented: $alertsOpen) {
             if let token = model.token {
                 NativeAlertPreferences(model: model, token: token, notifications: notifications)
             }
         }
-        .onChange(of: model.token) { _, _ in alertsOpen = false }
+        .onChange(of: model.token) { _, _ in
+            alertsOpen = false
+            cancelMenu()
+        }
         .sheet(item: $model.reportTarget) { target in
             ReportSheet(model: model, target: target).id(target.id)
         }

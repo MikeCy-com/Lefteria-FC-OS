@@ -7,6 +7,8 @@ final class AppStoreUpdates: ObservableObject {
     @Published private(set) var version: String?
     @Published private(set) var message: String?
     @Published private(set) var checking = false
+    @Published private(set) var manualProgress = false
+    var hasNotice: Bool { version != nil || message != nil || manualProgress }
 
     private struct Check {
         let storefront: String
@@ -39,6 +41,7 @@ final class AppStoreUpdates: ObservableObject {
         work?.cancel()
         work = nil
         checking = false
+        manualProgress = false
         version = nil
         message = nil
     }
@@ -66,11 +69,17 @@ final class AppStoreUpdates: ObservableObject {
         let ticket = UUID()
         operation = ticket
         checking = true
+        manualProgress = manual
         message = nil
         version = nil
         work = Task {
             defer {
-                if operation == ticket { operation = nil; checking = false; work = nil }
+                if operation == ticket {
+                    operation = nil
+                    checking = false
+                    manualProgress = false
+                    work = nil
+                }
             }
             guard let region = await Storefront.current?.countryCode,
                   AppStoreRelease.country(region) != nil else {
@@ -108,6 +117,8 @@ final class AppStoreUpdates: ObservableObject {
         }
     }
 
+    func clearMessage() { message = nil }
+
     func dismiss(remind: Bool) {
         guard let version else { return }
         StoreReminder(version: version, until: remind ? Date().addingTimeInterval(86_400) : nil).save()
@@ -141,47 +152,98 @@ final class AppStoreUpdates: ObservableObject {
     }
 }
 
+// The observer belongs to the screen, independent of the menu and notice.
+// Closing the menu leaves a requested check running on the same screen.
+@MainActor
+struct AppStoreUpdateLifecycle: ViewModifier {
+    @ObservedObject var updates: AppStoreUpdates
+    let name: String
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: enabled) {
+                guard enabled, !Task.isCancelled else { return }
+                updates.check()
+                await updates.observeStorefront()
+            }
+            .onChange(of: enabled) { _, visible in
+                if !visible { updates.reset() }
+            }
+            .onChange(of: updates.version) { _, version in
+                if enabled, let version {
+                    UIAccessibility.post(notification: .announcement, argument: "Νέα έκδοση \(name) \(version)")
+                }
+            }
+            .onChange(of: updates.message) { _, message in
+                if enabled, let message { UIAccessibility.post(notification: .announcement, argument: message) }
+            }
+    }
+}
+
+@MainActor
+struct AppStoreUpdateAction: View {
+    @ObservedObject var updates: AppStoreUpdates
+    let name: String
+
+    var body: some View {
+        Button { updates.check(manual: true) } label: {
+            Label(updates.checking ? "Έλεγχος ενημερώσεων…" : "Έλεγχος για ενημέρωση",
+                  systemImage: "arrow.triangle.2.circlepath")
+                .frame(minHeight: 44)
+        }
+        .disabled(updates.checking)
+        .accessibilityHint("Έλεγχος της έκδοσης του \(name) στο App Store")
+    }
+}
+
 @MainActor
 struct AppStoreUpdatePanel: View {
     @ObservedObject var updates: AppStoreUpdates
     let name: String
     let accent: Color
 
+    @ViewBuilder private var choices: some View {
+        Button("Ενημέρωση") { updates.openStore() }
+            .buttonStyle(.borderedProminent).controlSize(.large).tint(accent).foregroundStyle(.black)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Ενημέρωση στο App Store")
+        Button { updates.dismiss(remind: true) } label: {
+            Text("Σε 24 ώρες").frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Υπενθύμιση σε 24 ώρες")
+        Button { updates.dismiss(remind: false) } label: {
+            Text("Παράλειψη").frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Παράλειψη αυτής της έκδοσης")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let version = updates.version {
                 Label("Νέα έκδοση · \(name) \(version)", systemImage: "arrow.down.app")
                     .font(.headline).foregroundStyle(accent)
-                Button("Ενημέρωση στο App Store") { updates.openStore() }
-                    .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
-                    .frame(minHeight: 44)
-                Button("Υπενθύμιση σε 24 ώρες") { updates.dismiss(remind: true) }.frame(minHeight: 44)
-                Button("Παράλειψη αυτής της έκδοσης") { updates.dismiss(remind: false) }.frame(minHeight: 44)
-            } else {
-                Button { updates.check(manual: true) } label: {
-                    Label(updates.checking ? "Έλεγχος ενημερώσεων…" : "Έλεγχος για ενημέρωση",
-                          systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline).frame(minHeight: 44)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { choices }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 2) { choices }
                 }
-                .accessibilityHint("Έλεγχος της έκδοσης του \(name) στο App Store")
             }
+            if updates.manualProgress { ProgressView("Έλεγχος ενημερώσεων…").frame(minHeight: 44) }
             if let message = updates.message {
-                Text(message).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button { updates.clearMessage() } label: {
+                        Image(systemName: "xmark.circle").frame(width: 44, height: 44)
+                    }.buttonStyle(.borderless).accessibilityLabel("Κλείσιμο μηνύματος")
+                }
             }
         }
+        .buttonStyle(.borderless)
         .multilineTextAlignment(.leading)
         .disabled(updates.checking)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { updates.check() }
-        .task { await updates.observeStorefront() }
-        .onDisappear { updates.reset() }
-        .onChange(of: updates.version) { _, version in
-            if let version {
-                UIAccessibility.post(notification: .announcement, argument: "Νέα έκδοση \(name) \(version)")
-            }
-        }
-        .onChange(of: updates.message) { _, message in
-            if let message { UIAccessibility.post(notification: .announcement, argument: message) }
-        }
     }
 }

@@ -90,3 +90,27 @@ test('launch preparation keeps unpublished products out of the web and club sett
     {FOOTVERS_APP_STORE_ID:''},{FOOTVERS_PLAY_SIGNING_SHA256:'invalid'},{FOOTVERS_PLAY_PUBLISHED:'yes'},
     {FOOTVERS_APP_ORIGIN:config.club},{PUBLIC_ORIGIN:''}]) assert.throws(()=>prepare({...values,...bad}));
 });
+
+test('desktop handoff uses only the public link and requires a published platform', async () => {
+  const { installation } = await import('../src/lib/server/footvers-install.ts');
+  assert.equal(installation(config.app,config),null);
+  assert.equal(installation(config.club,{...config,app:config.club}),null);
+  for(const applePublished of [true,false]) for(const playPublished of [true,false]) {
+    const data=installation(config.club,{...config,applePublished,playPublished});
+    assert.equal(data.ios,applePublished ? ios : null);
+    assert.equal(data.android,playPublished ? android : null);
+    if (!applePublished && !playPublished) {
+      assert.equal(data.transfer,null);
+      assert.equal(JSON.stringify(data).includes(open),false);
+      continue;
+    }
+    assert.equal(data.transfer.href,open);
+    assert.match(data.transfer.image,/^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/);
+  }
+  const first=installation(config.club,config).transfer;
+  const second=installation(config.club,{...config,app:'https://other.example.org'}).transfer;
+  assert.equal(second.href,'https://other.example.org/app/footvers/open');
+  assert.notEqual(first.image,second.image);
+  assert.deepEqual(installation(config.club,config).transfer,first);
+  assert.equal(installation(config.club,{...config,appleId:'',playPublished:false}).transfer,null);
+});

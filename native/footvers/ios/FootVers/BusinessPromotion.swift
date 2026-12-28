@@ -113,6 +113,7 @@ struct WorldPageLink: View {
 struct SponsoredFeedCard: View {
     @ObservedObject var account: StreamModel
     let token: String
+    let menuCovered: Bool
     let unobscured: Bool
     let open: (UUID) -> Void
     @Environment(\.scenePhase) private var phase
@@ -124,16 +125,22 @@ struct SponsoredFeedCard: View {
             account.channel == .community && unobscured
     }
 
+    private var interactive: Bool { active && !menuCovered }
+
     private func load() async {
-        guard active, !attempted, !Task.isCancelled else { return }
+        guard interactive, !attempted, !Task.isCancelled else { return }
         attempted = true
-        do {
-            guard let result = try await SponsoredPlacement.load(token: token),
-                  !Task.isCancelled, active, ContinuousClock.now < result.until else { return }
-            current = result
-            try await ContinuousClock().sleep(until: result.until)
-            current = nil
-        } catch { current = nil }
+        guard let result = try? await SponsoredPlacement.load(token: token),
+              !Task.isCancelled, interactive, ContinuousClock.now < result.until else { return }
+        current = result
+    }
+
+    // The menu suspends exposure but the original delivery deadline still applies.
+    private func expire() async {
+        guard let until = current?.until else { return }
+        do { try await ContinuousClock().sleep(until: until) } catch { return }
+        guard !Task.isCancelled, current?.until == until else { return }
+        current = nil
     }
 
     private func placement(_ item: SponsoredPlacement, until: ContinuousClock.Instant) -> some View {
@@ -150,7 +157,7 @@ struct SponsoredFeedCard: View {
                 Text(post.body).lineLimit(4)
             }
             Button {
-                guard active, current?.value.delivery_id == item.delivery_id, ContinuousClock.now < until else { return }
+                guard interactive, current?.value.delivery_id == item.delivery_id, ContinuousClock.now < until else { return }
                 Task { await signal.record(token: token, click: true) }
                 open(item.business_id)
             } label: {
@@ -161,7 +168,11 @@ struct SponsoredFeedCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(gold.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.45)) }
-        .modifier(BusinessExposure(token: token, signal: signal, until: until))
+        // Keep the modifier and its recorded signal mounted across menu transitions.
+        .modifier(BusinessExposure(token: token, signal: menuCovered ? nil : signal, until: until))
+        .disabled(menuCovered)
+        .allowsHitTesting(!menuCovered)
+        .accessibilityHidden(menuCovered)
         .environmentObject(account)
     }
 
@@ -171,7 +182,8 @@ struct SponsoredFeedCard: View {
                 placement(current.value, until: current.until)
             }
         }
-        .task(id: active) { await load() }
+        .task(id: interactive) { await load() }
+        .task(id: current?.until) { await expire() }
         .onChange(of: active) { _, visible in if !visible { current = nil } }
         .onDisappear { current = nil }
     }

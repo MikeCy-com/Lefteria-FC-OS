@@ -26,6 +26,8 @@ Only `lefteria_fc` can be the primary club. Its public feed sources must include
 
 The OS sign-in and home buttons use a plain user-initiated HTTPS navigation to the isolated origin at `/app/footvers/open`. The app associations let an installed client open directly. For browser requests only, GET and HEAD select the published platform product. Other devices, an unavailable product or an ambiguous browser receive the public OS page `/app/footvers/install#choose`. Touch iPads using a desktop user agent can continue to Apple from this page. The manual installation link stays on the chooser. A missing product has a plain availability message. After installing, use **Open** in the store or press the club button again.
 
+Once a product is published, the OS installation page also offers a QR code and a copyable public link for another device. Both use the same configured FootVers opening address. The code is generated locally on the server. If clipboard access is unavailable the address can be selected manually. Before publication the launcher explains how to open an existing installation, with no store link or transfer code.
+
 The launcher sends no sign-in credentials. A query, unclaimed callback or arbitrary path on the isolated host cannot select a destination. The edge strips cookies and authorization. The response disables storage and referrers. Consent and SMS continue on their own routes. See [launch preparation](../../native/footvers/README.md#prepare-installation-and-update-settings) for the store switches, native builds and recovery.
 
 ## Native editorial feed

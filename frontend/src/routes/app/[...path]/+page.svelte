@@ -86,7 +86,7 @@
 
   import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
   let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
-    footVersLaunch?:{open:string}|null;footVersClient:FootVersClient|null}}=$props();
+    footVersLaunch?:{open:string; ios:string|null; android:string|null}|null;footVersClient:FootVersClient|null}}=$props();
   const footVers = $derived(data.isFootVers);
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
@@ -488,7 +488,8 @@
 
 {#snippet footVersEntry()}
   {#if !footVers && data.footVersLaunch}
-    <FootVersLauncher href={data.footVersLaunch.open}/>
+    <FootVersLauncher href={data.footVersLaunch.open}
+      ios={data.footVersLaunch.ios} android={data.footVersLaunch.android}/>
   {/if}
 {/snippet}
 

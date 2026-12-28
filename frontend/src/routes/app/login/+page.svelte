@@ -11,7 +11,7 @@
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
   import type { RememberDays } from '../../../lib/mobile/components/component-types.ts';
 
-  let { data }: { data: { footVersLaunch?: {open:string}|null; matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
+  let { data }: { data: { footVersLaunch?: {open:string; ios:string|null; android:string|null}|null; matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let phone = $state('');
   let rememberDays = $state<RememberDays>(null);
@@ -63,7 +63,8 @@
     {#snippet install()}
       <div class="install-options" data-testid="mobile-login-os-install">
         {#if data.footVersLaunch && $controller.step==='phone' && !page.url.search}
-          <FootVersLauncher href={data.footVersLaunch.open} compact/>
+          <FootVersLauncher href={data.footVersLaunch.open} compact
+            ios={data.footVersLaunch.ios} android={data.footVersLaunch.android}/>
         {/if}
         <AppInstallButton compact/>
       </div>

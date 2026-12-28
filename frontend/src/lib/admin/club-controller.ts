@@ -1,4 +1,4 @@
-import { publicationChanged } from '../public/publication-updates';
+import { publicationChanged } from '../public/publication-updates.ts';
 import { writable } from 'svelte/store';
 import { createApiClient } from '../api/client.ts';
 import type { components } from '../api/schema';
