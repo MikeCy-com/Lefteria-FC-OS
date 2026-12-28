@@ -11,6 +11,7 @@
   import {validHubList,validHubDetail,validHubTransition,
     type HubOrganization,type HubEditorialItem,type HubEditorialDetail,type HubState
   } from '../../../lib/admin/hub-editorial.ts';
+  import PlayerXProgress from '../../../lib/admin/PlayerXProgress.svelte';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
@@ -32,10 +33,12 @@
   const invalidOwner=$derived(page.url.searchParams.has('organization_id')&&hintedOrganization===null);
   let organization=$state<HubOrganization|null>(null);
   const canReadEditorial=$derived(organization!==null&&editorialOrganizations.includes(organization));
+  const schoolManager=$derived(workspaceUser?.role==='school_manager');
+  const schoolWriter=$derived(schoolManager&&workspaceUser?.permissions.includes('playerx:write')===true);
   const manager=$derived(canReadEditorial&&$auth.status==='authenticated'&&
-    ($auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
+    (schoolWriter||$auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
   const canWrite=$derived(canReadEditorial&&
-    hasAdminPermission($auth.session?.user.permissions??[],'news:write')&&
+    (schoolWriter||hasAdminPermission($auth.session?.user.permissions??[],'news:write'))&&
     (manager||$auth.session?.user.role==='editor'));
   type Section='hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
   const canReviewAcademy=$derived(organization==='lefteria_fc_academy'&&$auth.status==='authenticated'&&
@@ -51,10 +54,10 @@
   };
   const sections=$derived<Section[]>([
     ...(canReadEditorial?['hub-library' as const,...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),
-      ...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[])]:[]),
+      ...((schoolWriter||$auth.session?.user.role==='super_admin')&&organization?['hub-curriculum' as const]:[])]:[]),
     ...(canSchoolSettings?['hub-settings' as const]:[]),
     ...(canReadEditorial&&canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),
-    ...(canReadEditorial?['hub-fans' as const]:[])]);
+    ...(canReadEditorial&&!schoolManager?['hub-fans' as const]:[])]);
   let sectionHash=$state(browser?window.location.hash:'');
   onMount(()=>{
     const sync=()=>{sectionHash=window.location.hash;};sync();
@@ -506,7 +509,7 @@
     finally{busy=false;}
   }
 </script>
-<svelte:head><title>Σχολή Ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
+<svelte:head><title>PlayerX · Διαχείριση σχολής</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub" user={$auth.session.user} busy={$auth.busy||busy}
     onLogout={()=>{if(mayLeaveHub())void auth.logout();}}>
@@ -527,6 +530,11 @@
 
         </div>
 
+        {#if organization==='lefteria_fc_academy'&&(schoolManager||canReviewAcademy)}
+          {#key $auth.session.user.id}
+            <PlayerXProgress onExpired={()=>auth.invalidateSession()}/>
+          {/key}
+        {/if}
         <nav class="admin-workspace-tabs" aria-label="Εργασίες Σχολής Ποδοσφαίρου" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
             <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
@@ -540,7 +548,7 @@
         {#if canSchoolSettings&&activeSection==='hub-settings'&&documentVisible&&!adultSuspended}
           <div id="hub-settings" data-workspace-panel>
             {#key JSON.stringify([$auth.session.user.id,$auth.session.user.role,organization])}
-              <AdminTrainingSchoolSettings actorId={$auth.session.user.id} canEdit={canReviewAcademy}
+              <AdminTrainingSchoolSettings actorId={$auth.session.user.id} canEdit={canReviewAcademy||schoolWriter} {schoolManager}
                 canReview={canReviewAcademy} canReadContent={canReadEditorial} canWriteContent={canWrite}
                 onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
             {/key}
@@ -755,13 +763,14 @@
           </section>
           {/if}
         </div>
-        {#if $auth.session.user.role==='super_admin' && organization}
+        {#if ($auth.session.user.role==='super_admin'||schoolWriter) && organization}
           <div id="hub-curriculum" data-workspace-panel hidden={activeSection!=='hub-curriculum'}>{#if opened['hub-curriculum']}{#key $auth.session.user.id+':'+organization}
             <AdminClassroomCurriculum {organization} actorId={$auth.session.user.id}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()}/>
           {/key}{/if}</div>
         {/if}
+        {#if !schoolManager}
         <section id="hub-fans" data-workspace-panel hidden={activeSection!=='hub-fans'} class="panel fan-note" aria-labelledby="fan-title">
           <div class="toolbar">
             <h2 id="fan-title">Συνδρομές φιλάθλων</h2>
@@ -776,6 +785,7 @@
           {/if}
           <p>Λειτουργεί μόνο η δοκιμαστική ροή Payabl. Μόνο οι επιβεβαιωμένες πληρωμές ενεργοποιούν συνδρομές.</p>
         </section>
+        {/if}
         {/if}
       {:else}
         <p>Δεν έχετε δικαιώματα διαχείρισης Σχολής Ποδοσφαίρου ή εκπαιδευτικού υλικού σε κάποιον οργανισμό.</p>

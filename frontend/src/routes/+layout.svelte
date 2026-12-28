@@ -1,19 +1,21 @@
 <script lang="ts">
   import '../lib/public/fonts';
   import './app.css';
-  import { onMount } from 'svelte';
   import { page } from '$app/state';
   const posTerminal=$derived(page.url.pathname==='/admin/pos/terminal'||page.url.pathname==='/admin/pos/terminal/');
   import { appInstall } from '../lib/mobile/app-install';
-  onMount(() => appInstall.start(window));
+  $effect(()=>{if(posTerminal)return appInstall.start(window);});
   import '../lib/accessibility.css';
   let { children } = $props();
 </script>
 
 <svelte:head>
-  <link rel="manifest" href={posTerminal?'/pos.webmanifest':'/manifest.webmanifest'}/>
+  {#if posTerminal}
+    <link rel="manifest" href="/pos.webmanifest"/>
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-title" content="ΛΕΥΤΕΡΙΑ POS"/>
+  {/if}
   <meta name="theme-color" content={posTerminal ? '#0a0a0a' : '#080808'}/>
-  <meta name="apple-mobile-web-app-title" content={posTerminal?'ΛΕΥΤΕΡΙΑ POS':'ΛΕΥΤΕΡΙΑ FC'}/>
 </svelte:head>
 
 {@render children()}

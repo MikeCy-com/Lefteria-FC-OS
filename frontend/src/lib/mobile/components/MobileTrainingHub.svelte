@@ -15,8 +15,8 @@
   import type {EducationCode} from '../training-achievements.ts';
   import {confirmDiscardSchoolAnswers} from '../navigation.ts';
   import './mobile-theme.css';
-  let {controller,role,compact=false,learnerName='',onOpen,onTaskActive,youthLesson}:{
-    controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
+  let {controller,role,schoolOnly=false,compact=false,learnerName='',onOpen,onTaskActive,youthLesson}:{
+    controller:MobileAuthController;role:TrainingRole;schoolOnly?:boolean;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
     onOpen?:()=>void|Promise<void>;onTaskActive?:(active:boolean,hasAnswers:boolean)=>void;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
@@ -190,7 +190,7 @@
               </aside>
               <section class="school-panel training-preferences" aria-label="Ρυθμίσεις μάθησης">
                 <header class="panel-heading"><MobileIcon name="settings" size={22}/><h2>Ρυθμίσεις μάθησης</h2></header>
-                {#if role==='player'}<MobileTrainingPushPreference {controller}/>{:else if role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
+                {#if !schoolOnly&&role==='player'}<MobileTrainingPushPreference {controller}/>{:else if !schoolOnly&&role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
                 {#if autoPreference?.available||autoPreference?.enabled}
                   <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
                     onclick={()=>void checkAutomaticRelease(!autoPreference?.enabled)}>Αυτόματη διάθεση επόμενης ενότητας

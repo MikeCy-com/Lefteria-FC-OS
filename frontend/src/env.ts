@@ -1,6 +1,18 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 export const variables = defineEnvVars({
+  PLAYERX_ENABLED: {
+    public:false,static:false,schema:(value:string|undefined)=>value==='true',
+    description:'Use the separate PlayerX school and club handoff.'
+  },
+  PLAYERX_WEB_ORIGIN: {
+    public:false,static:false,schema:(value:string|undefined)=>value||'https://playerx.lefteriafc.cy',
+    description:'Registered PlayerX web origin.'
+  },
+  PLAYERX_CLUB_ORIGIN: {
+    public:false,static:false,schema:(value:string|undefined)=>value||'https://lefteriafc.cy',
+    description:'Registered club sign-in origin.'
+  },
   INTERNAL_API_ORIGIN: {
     public: false,
     static: false,

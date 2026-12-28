@@ -88,6 +88,8 @@ builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<MobileSecurityDocumentTransformer>();
     options.AddOperationTransformer<MobileSecurityOperationTransformer>();
+    options.AddDocumentTransformer<PlayerXSecurityTransformer>();
+    options.AddOperationTransformer<PlayerXSecurityTransformer>();
     options.AddSchemaTransformer<MobileRequestSchemaTransformer>();
     options.AddDocumentTransformer<WebAdminSecurityDocumentTransformer>();
     options.AddOperationTransformer<WebAdminSecurityOperationTransformer>();
@@ -224,6 +226,7 @@ if (AcademyMvpBoundary.Disabled(academyMvpMode))
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api/mobile", StringComparison.OrdinalIgnoreCase) ||
+        context.Request.Path.StartsWithSegments("/api/playerx", StringComparison.OrdinalIgnoreCase) ||
         context.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.OnStarting(() =>
@@ -243,6 +246,8 @@ app.UseAuthorization();
 
 app.MapHealthEndpoints();
 app.MapMobileIdentity();
+app.MapPlayerXIdentity();
+app.MapPlayerXSubscriptions();
 app.MapMobilePotmBallot();
 app.MapMobileFanMatchEngagement();
 app.MapMobileRoster();
@@ -408,6 +413,7 @@ if (auditApiSurface)
         operation_count = operations.Length,
         admin_count = operations.Count(o=>o.Realm=="admin"),
         mobile_count = operations.Count(o=>o.Realm=="mobile"),
+        playerx_count = operations.Count(o=>o.Realm=="playerx"),
         verified = failures.Length==0,
         failures,
         operations

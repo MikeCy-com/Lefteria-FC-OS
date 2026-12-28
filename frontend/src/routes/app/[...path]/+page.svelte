@@ -55,6 +55,7 @@
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
+  import PlayerXEntry from '../../../lib/playerx/PlayerXEntry.svelte';
   import MobileSchoolNavigation from '../../../lib/mobile/components/MobileSchoolNavigation.svelte';
   import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
   import MobileAcademyAgePathwayGate from '../../../lib/mobile/components/MobileAcademyAgePathwayGate.svelte';
@@ -79,7 +80,7 @@
   import { confirmDiscardSchoolAnswers, protectSchoolAnswers, ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
-  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean}}=$props();
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;playerXOrigin?:string|null}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
@@ -439,7 +440,7 @@
         {/if}
       {/if}
       {#if (role === 'player' || role === 'fan') && (activeTab === 'traininghub' || activeTab === 'hub')
-        && !composing && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
+        && !data.playerXOrigin && !composing && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
         <MobileSchoolNavigation {role} {activeTab} onSelect={openTab} busy={$controller.busy}/>
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
@@ -497,7 +498,9 @@
             onLoadCalendar={month=>controller.loadCalendar(month)}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
-          {#if role==='player'&&academyAgePathway}
+          {#if data.playerXOrigin&&(role==='player'||role==='fan')}
+            <PlayerXEntry {role} origin={data.playerXOrigin}/>
+          {:else if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
               {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
@@ -570,6 +573,8 @@
         {#key user.id+':'+role}
           <MobileTrainingFees {controller}/>
         {/key}
+      {:else if data.playerXOrigin&&(activeTab==='traininghub'||activeTab==='hub')&&(role==='player'||role==='fan')&&!composing}
+        <PlayerXEntry {role} origin={data.playerXOrigin}/>
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
@@ -926,7 +931,7 @@
         {/key}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
+          <h2 id="os-install-title">Εφαρμογή ΛΕΥΤΕΡΙΑ FC</h2>
           <AppInstallButton />
         </section>
         {#key user.id+':'+role}

@@ -8,6 +8,14 @@ using Npgsql;
 
 namespace LefteriaFc.Api.WebAdmin;
 
+// Endpoints must opt in explicitly. A broad /hub prefix would include billing,
+// individual attendance, guardian consent and staff release authorities.
+internal sealed class PlayerXAdminAction
+{
+    internal static readonly PlayerXAdminAction Allowed = new();
+    private PlayerXAdminAction() { }
+}
+
 public static class WebAdminServices
 {
     public const string Scheme = "WebAdmin";
@@ -28,7 +36,11 @@ public static class WebAdminServices
         services.AddScoped<WebAdminService>();
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, WebAdminAuthenticationHandler>(Scheme, _ => { });
         services.AddAuthorization(options => options.AddPolicy(Policy, policy => policy
-            .AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser().RequireClaim("type", "web_admin")));
+            .AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser().RequireClaim("type", "web_admin")
+            .RequireAssertion(auth => auth.Resource is HttpContext http &&
+                http.Items[typeof(WebAdminSessionDto)] is WebAdminSessionDto session &&
+                (session.User.Role != "school_manager" ||
+                 http.GetEndpoint()?.Metadata.GetMetadata<PlayerXAdminAction>() is not null))));
         return services;
     }
 

@@ -1,0 +1,27 @@
+# Opt-in overlay for a dedicated school origin. See docs/implementation/playerx.md.
+services:
+  playerx-web:
+    extends:
+      service: web
+    environment:
+      ORIGIN: ${PLAYERX_WEB_ORIGIN:?Set a dedicated HTTPS PlayerX origin}
+      ACADEMY_MOBILE_AGE_PATHWAY_ENABLED: "${ACADEMY_MOBILE_AGE_PATHWAY_ENABLED:-false}"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/playerx',{redirect:'error'}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+  api:
+    environment:
+      TrainingHub__EnrollmentEnabled: "${TRAINING_HUB_ENROLLMENT_ENABLED:-false}"
+      TrainingHub__FanEnrollmentEnabled: "${TRAINING_HUB_FAN_ENROLLMENT_ENABLED:-false}"
+      TrainingHub__DeliveryEnabled: "${TRAINING_HUB_DELIVERY_ENABLED:-false}"
+  proxy:
+    depends_on:
+      playerx-web:
+        condition: service_healthy
+    environment:
+      PLAYERX_WEB_ORIGIN: ${PLAYERX_WEB_ORIGIN:?Set a dedicated HTTPS PlayerX origin}
+    volumes:
+      - ./deploy/playerx:/etc/caddy/playerx:ro

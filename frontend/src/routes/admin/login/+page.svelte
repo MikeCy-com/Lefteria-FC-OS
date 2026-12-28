@@ -8,7 +8,7 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
 
   const controller = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
-  $effect(() => { if (browser && $controller.status === 'authenticated') void goto('/admin', { replace: true }); });
+  $effect(() => { if (browser && $controller.status === 'authenticated') void goto($controller.session?.user.role==='school_manager'?'/admin/playerx':'/admin', { replace: true }); });
 </script>
 
 <svelte:head><title>Σύνδεση διαχείρισης | Λευτεριά FC</title></svelte:head>

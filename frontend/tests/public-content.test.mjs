@@ -39,7 +39,7 @@ function installPublicModuleHooks(origin) {
   return registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page = { url: new URL("https://fixture.test/") };'), shortCircuit: true };
-      if (specifier === '$app/env/private' && origin) return { url: 'data:text/javascript,' + encodeURIComponent('export const INTERNAL_API_ORIGIN=' + JSON.stringify(origin) + '; export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED=false;'), shortCircuit: true };
+      if (specifier === '$app/env/private' && origin) return { url: 'data:text/javascript,' + encodeURIComponent('export const INTERNAL_API_ORIGIN=' + JSON.stringify(origin) + '; export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED=false, PLAYERX_ENABLED=false, PLAYERX_WEB_ORIGIN="https://school.example.org", PLAYERX_CLUB_ORIGIN="https://club.example.org";'), shortCircuit: true };
       if (specifier.startsWith('.') && /\/src\/(?:lib\/(?:public|server|api)|routes)\//.test(context.parentURL ?? '') && !/\.[a-z]+$/i.test(specifier)) {
         const candidate = new URL(specifier + '.ts', context.parentURL);
         if (existsSync(candidate)) return nextResolve(candidate.href, context);
@@ -390,10 +390,12 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
       const mobile = new URL('/app?tab=news&organization_id=lefteria_fc_academy','https://preview.test');
       mobile.searchParams.set('article',olderEdition[index].id);
       mobile.searchParams.set('academyAgePathwayEnabled','true');
+      mobile.searchParams.set('playerXOrigin','https://unregistered.example.org');
       const headers=[];
       const page=await mobilePage({url:mobile,setHeaders:value=>headers.push(value)});
       assert.equal(page.publicView.article.id,olderEdition[index].id);
       assert.equal(page.academyAgePathwayEnabled,false);
+      assert.equal(page.playerXOrigin,null);
       assert.deepEqual(headers,[]);
     }
   } finally { hooks.deregister(); await new Promise(resolve => server.close(resolve)); }

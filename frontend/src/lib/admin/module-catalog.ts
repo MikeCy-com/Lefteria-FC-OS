@@ -35,7 +35,7 @@ const catalog: readonly Section[] = [
     { id: 'website_contact', name: 'Μηνύματα ιστοσελίδας', description: 'Ιδιωτικά αιτήματα από τη δημόσια φόρμα επικοινωνίας, ανά εξουσιοδοτημένο οργανισμό.', status: 'live', href: '/admin/marketing/contact-inbox', scope: 'any', anyPermission: [] }
   ] },
   { id: 'education', name: 'Σχολή Ποδοσφαίρου', description: 'Training Hub: εκπαιδευτικό υλικό, μαθήματα, αξιολόγηση, ρυθμός παράδοσης και συνδρομές σχολής.', modules: [
-    { id: 'hub_editorial', name: 'Training Hub', description: 'Μαθήματα, εκπαιδευτικό υλικό, εγκρίσεις και διαχείριση της Σχολής Ποδοσφαίρου σύμφωνα με τον ρόλο.', status: 'live', href: '/admin/hub', scope: 'any', anyPermission: ['news:read','academy:read'] },
+    { id: 'hub_editorial', name: 'PlayerX', description: 'Μαθήματα, εκπαιδευτικό υλικό, εγκρίσεις και διαχείριση της Σχολής Ποδοσφαίρου σύμφωνα με τον ρόλο.', status: 'live', href: '/admin/hub', scope: 'any', anyPermission: ['news:read','academy:read'] },
     { id: 'hub_subscriptions', name: 'Συνδρομές HUB φιλάθλων', description: 'Μόνο Super Admin: πραγματική συγκεντρωτική εικόνα ενεργών επαληθευμένων συνδρομών και sandbox τιμοκαταλόγου ανά οργανισμό. Χωρίς στοιχεία συνδρομητών, επαναλαμβανόμενες χρεώσεις ή μεταβολές.', status: 'live', href: '/admin/hub/subscriptions', scope: 'any', anyPermission: ['finance:read'] }
   ] },
   { id: 'app', name: 'Εφαρμογή & Επικοινωνία', description: 'Επικοινωνία Ακαδημίας και Πρώτης Ομάδας με γονείς, παίκτες και μέλη: ομάδες, μηνύματα, ανακοινώσεις και ειδοποιήσεις.', modules: [

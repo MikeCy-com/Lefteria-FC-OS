@@ -258,14 +258,15 @@ jobs:
             [[ "$(snapshot)" == "$before" && "$applied" != "$before" ]]
             dotnet ef database update "$exact" "${ef[@]}"
             [[ "$(snapshot)" == "$applied" ]]
-            # Continue forward if later migrations follow the tested pair.
-            dotnet backend/src/LefteriaFc.Api/bin/Release/net10.0/LefteriaFc.Api.dll --migrate
+            # Keep this downgrade probe before forward-only PlayerX changes.
+            # Apply all later migrations after the media integrity checks.
+            media_previous=20261225120000_AdminDashboardCalendar
+            media_exact=20261226190000_PostgresMediaFoundation
+            dotnet ef database update "$media_exact" "${ef[@]}"
             # The new media migration has an intentionally guarded Down:
             # prove empty downgrade/reapply, then prove a live + tombstoned
             # registry refuses downgrade without changing bytes, digests,
             # usage, metadata or EF migration history.
-            media_previous=20261225120000_AdminDashboardCalendar
-            media_exact=20261226190000_PostgresMediaFoundation
             dotnet ef database update "$media_previous" "${ef[@]}"
             [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NULL")" == "t" ]]
             dotnet ef database update "$media_exact" "${ef[@]}"
@@ -377,6 +378,9 @@ jobs:
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/hub-player-learning-position-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/hub-classroom-curriculum-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/hub-training-pilot-readiness-checks.sql
+      - name: Verify PlayerX school permissions and OS checkout controls (disposable PostgreSQL)
+        run: |
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/playerx-manager-checks.sql
       - name: Verify sandbox HUB fan subscriber totals and Payabl entitlement isolation (disposable PostgreSQL)
         run: |
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/hub-fan-overview-checks.sql

@@ -1,0 +1,87 @@
+package cy.lefteria.member;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Both apps use the same OS API. The OS credential is never sent to the school. */
+final class MemberApi {
+    static final String AUTH = "/api/mobile/auth/", PX = "/api/playerx/", HUB = "/api/mobile/hub/";
+    static final class Failure extends IOException {
+        final int status;
+        Failure(int status) { this.status = status; }
+    }
+
+    static JSONObject object(Object... fields) {
+        JSONObject value = new JSONObject();
+        try {
+            for (int i = 0; i < fields.length; i += 2) value.put((String)fields[i], fields[i+1]);
+        } catch (Exception e) { throw new IllegalArgumentException(); }
+        return value;
+    }
+
+    static JSONArray array(JSONObject obj, String key) {
+        JSONArray value = obj.optJSONArray(key);
+        if (value == null) throw new IllegalStateException();
+        return value;
+    }
+
+    static String value(JSONObject obj, String key) {
+        return obj.isNull(key) ? "" : obj.optString(key, "");
+    }
+
+    static String require(JSONObject obj, String key) {
+        String text = value(obj, key);
+        if (text.trim().isEmpty()) throw new IllegalStateException();
+        return text;
+    }
+
+    static JSONObject send(String method, String path, JSONObject body, String bearer) throws Exception {
+        if (!path.startsWith("/api/") || path.contains("..") || path.contains("#")) throw new SecurityException();
+        URI uri = URI.create(BuildConfig.CLUB + path);
+        if (!("https://" + uri.getRawAuthority()).equals(BuildConfig.CLUB) ||
+                uri.getHost().endsWith(".invalid")) throw new SecurityException();
+        HttpsURLConnection http = (HttpsURLConnection)uri.toURL().openConnection();
+        try {
+            http.setInstanceFollowRedirects(false);
+            http.setUseCaches(false);
+            http.setConnectTimeout(10_000);
+            http.setReadTimeout(15_000);
+            http.setRequestMethod(method);
+            http.setRequestProperty("Accept", "application/json");
+            http.setRequestProperty("Cache-Control", "no-store");
+            if (bearer != null) http.setRequestProperty("Authorization", "Bearer " + bearer);
+            if (body != null) {
+                if (path.equals(HUB + "training-delivery")) {
+                    http.setRequestProperty("X-Lefteria-Lesson-Notice", "3");
+                    if ("submit".equals(body.optString("operation")))
+                        http.setRequestProperty("X-Lefteria-Assessment-Feedback", "1");
+                }
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                http.setRequestProperty("Content-Type", "application/json");
+                http.setDoOutput(true);
+                http.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = http.getOutputStream()) { out.write(bytes); }
+            } else if (method.equals("POST")) {
+                http.setDoOutput(true);
+                http.setFixedLengthStreamingMode(0);
+                http.getOutputStream().close();
+            }
+            int status = http.getResponseCode();
+            if (status != 200) throw new Failure(status);
+            if (http.getContentType() == null ||
+                !"application/json".equalsIgnoreCase(http.getContentType().split(";")[0].trim())) throw new IOException();
+            try (InputStream in = http.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                for (int n; (n = in.read(buffer)) != -1;) {
+                    if (data.size() + n > 2_000_000) throw new IOException();
+                    data.write(buffer, 0, n);
+                }
+                return new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+            }
+        } finally { http.disconnect(); }
+    }
+}

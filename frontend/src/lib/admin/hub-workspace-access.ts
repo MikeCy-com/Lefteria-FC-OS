@@ -12,12 +12,16 @@ export function grantedHubOrganizations(user:HubWorkspaceUser|null):HubOrganizat
 // Entry affordances only. Editorial and School APIs retain their own live
 // role, capability and exact-organization authorization checks.
 export function hubEditorialOrganizations(user:HubWorkspaceUser|null):HubOrganization[]{
+  if(user?.role==='school_manager')
+    return user.permissions.includes('playerx:read')?grantedHubOrganizations(user):[];
   if(!user||!['manager','super_admin','editor'].includes(user.role)||
     !hasAdminPermission(user.permissions,'news:read'))return [];
   return grantedHubOrganizations(user);
 }
 
 export function schoolManagementOrganizations(user:HubWorkspaceUser|null):HubOrganization[]{
+  if(user?.role==='school_manager')
+    return hubEditorialOrganizations(user).filter(owner=>owner==='lefteria_fc_academy');
   if(!user||!['manager','super_admin'].includes(user.role)||
     !hasAdminPermission(user.permissions,'academy:read'))return [];
   return grantedHubOrganizations(user).filter(owner=>owner==='lefteria_fc_academy');

@@ -745,6 +745,8 @@ BEGIN
                   'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
+                  'hub.read_playerx_progress(text,text)'::regprocedure,
+                  'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure,
@@ -951,3 +953,4 @@ COMMIT;
 -- bindings run in their own guarded transaction and never grant worker access.
 \ir fan-social-grants.sql
 \ir fan-advertising-grants.sql
+\ir playerx-manager-grants.sql

@@ -12,7 +12,7 @@ const boundary = read('ops/postgres/admin-hub-editorial-boundary.sql');
 test('return for revision is exclusively manager-authorized and version checked', () => {
   assert.match(api, /MapPost\("\/api\/admin\/hub\/editorial\/\{id:guid\}\/return-for-revision"/);
   assert.match(api, /SELECT hub\.return_rejected_admin_draft\(@digest,@owner,@id,@version\)::text/);
-  assert.match(api, /session\.User\.Role is not \("manager" or "super_admin"\)/);
+  assert.match(api, /!AdminPermissions\.CanManageSchoolContent\(session\.User\.Role\)/);
   assert.match(api, /RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(api, /body\.Version == long\.MaxValue/);
   assert.match(api, /private, no-store/);

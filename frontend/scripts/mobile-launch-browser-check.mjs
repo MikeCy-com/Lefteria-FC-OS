@@ -224,14 +224,11 @@ try {
     await page.goto(origin+'/app/login',{waitUntil:'domcontentloaded'});
     const install=page.getByTestId('mobile-login-os-install');
     await install.waitFor();
-    // Exercise guidance regardless of whether this browser offers a native prompt.
-    await page.evaluate(()=>dispatchEvent(Object.assign(new Event('beforeinstallprompt',{cancelable:true}),
-      {prompt:async()=>{throw new Error('Native prompt unavailable');},userChoice:Promise.resolve({outcome:'dismissed'})})));
-    await install.getByRole('button',{name:'Εγκατάσταση'}).click();
-    const guidance=page.getByRole('dialog');
-    await guidance.getByRole('heading',{name:'Η επίσημη εφαρμογή Λευτεριά FC'}).waitFor();
-    assert.doesNotMatch(await guidance.innerText(),/\bFC OS\b/i);
-    await guidance.getByRole('button',{name:'Κλείσιμο οδηγιών εγκατάστασης'}).click();
+    assert.equal(await install.getByTestId('official-app-open').getAttribute('href'),'/app/open');
+    assert.equal(await page.locator('link[rel="manifest"]').count(),0);
+    // Only simulate an old install to verify its offline recovery during migration.
+    assert.equal(await page.evaluate(async()=>!!await navigator.serviceWorker.getRegistration('/')),false);
+    await page.evaluate(async()=>{await navigator.serviceWorker.register('/app-service-worker.js',{scope:'/'});});
     await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -262,9 +259,8 @@ try {
     await context.setOffline(false);
     await page.getByTestId('mobile-login-os-install').waitFor();
     assert.equal(page.url(),target);
-    const manifest=await page.evaluate(async()=>await (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
-    assert.equal(manifest.short_name,'ΛΕΥΤΕΡΙΑ FC');
-    assert.equal(manifest.start_url,'/app');
+    assert.equal(await page.locator('link[rel="manifest"]').count(),0);
+    assert.equal(await page.getByTestId('official-app-open').getAttribute('href'),'/app/open');
     for(const scope of ['organization_id=other','organization_id=lefteria_fc&organization_id=lefteria_fc_academy']){
       await page.goto(origin+'/app?tab=contact&'+scope);
       await page.getByTestId('mobile-public-screen').getByRole('status').waitFor();

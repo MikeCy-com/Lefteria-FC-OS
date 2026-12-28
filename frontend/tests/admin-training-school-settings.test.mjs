@@ -71,7 +71,7 @@ test('school settings panel is integrated into the existing authorized Academy w
   const panel=read('lib/admin/AdminTrainingSchoolSettings.svelte'),hub=read('routes/admin/hub/+page.svelte');
   assert.ok(compile(panel,{filename:'AdminTrainingSchoolSettings.svelte',generate:'client'}).js.code.length>100);
   assert.match(hub,/canSchoolSettings&&activeSection==='hub-settings'&&documentVisible&&!adultSuspended/);
-  assert.match(hub,/canEdit=\{canReviewAcademy\}/);
+  assert.match(hub,/canEdit=\{canReviewAcademy\|\|schoolWriter\}/);
   assert.match(panel,/credentials:'same-origin',cache:'no-store'/);
   assert.match(panel,/schoolCalendarDecision\(prior,mode,date,reason\.trim\(\),confirmed,crypto\.randomUUID\(\)\)/);
   assert.match(panel,/type="datetime-local"/);

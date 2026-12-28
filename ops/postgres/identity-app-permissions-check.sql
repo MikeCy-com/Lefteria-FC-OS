@@ -192,6 +192,19 @@ BEGIN
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
   END IF;
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings']) AS r(name)
+    WHERE NOT row_security_active(r.name)
+      OR has_table_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    OR has_function_privilege(current_user,'identity.playerx_own_player(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_playerx_payments(text,integer,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.resolve_playerx_session(text,bytea)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.revoke_playerx_session(text,bytea)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.playerx_checkout_enabled()','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted PlayerX permissions'; END IF;
   IF NOT row_security_active('identity.training_mobile_sessions')
     OR has_table_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,REFERENCES')

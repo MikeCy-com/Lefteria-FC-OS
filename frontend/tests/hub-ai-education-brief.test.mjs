@@ -23,7 +23,7 @@ test('AI briefing never bypasses authorization or enqueues arbitrary free-form p
  assert.match(api,/MapPost\("\/api\/admin\/hub\/ai\/education-briefs"/);
  assert.match(api,/HubAiEducationBriefCommand\(string Audience, short AgeMin, short AgeMax, string Topic, string Language\)/);
  assert.match(api,/RequireAuthorization\(WebAdminServices\.Policy\)/);
- assert.match(api,/AdminPermissions\.Has\(session\.User\.Role, "news:write"\)/);
+ assert.match(api,/!AdminPermissions\.CanAccessSchoolEditorial\(session\.User\.Role, write: true\)/);
  assert.match(api,/SELECT hub\.request_admin_ai_education\(@digest,@owner,@id,@audience,@age_min,@age_max,@topic,@language\)::text/);
  assert.match(api,/private, no-store/);
  assert.match(sql,/identity\.lock_admin_club_authority\(_digest,_owner\)/);

@@ -573,6 +573,8 @@ BEGIN
                   'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
+                  'hub.read_playerx_progress(text,text)'::regprocedure,
+                  'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure,
@@ -950,6 +952,18 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'sporting_staff_admin_runtime_boundary'; END IF;
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.read_playerx_progress(text,text)',
+        'hub.admin_playerx_payments(text,integer,boolean)']) f(name)
+      WHERE NOT has_function_privilege(current_user,f.name,'EXECUTE')
+        OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.authorize_playerx_staff(text,text)',
+        'hub.assert_playerx_editor(text,text)']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.playerx_payment_settings',
+        'identity.playerx_sessions','identity.playerx_handoffs']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'playerx_admin_runtime_boundary'; END IF;
   IF NOT has_function_privilege(current_user,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)

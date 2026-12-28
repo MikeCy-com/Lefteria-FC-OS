@@ -1,4 +1,5 @@
 import {ACADEMY_MOBILE_AGE_PATHWAY_ENABLED} from '$app/env/private';
+import {playerXOrigins} from '../../../lib/server/playerx';
 import {redirect} from '@sveltejs/kit';
 import {publicAppHref,publicNewsContext} from '../../../lib/mobile/navigation';
 import {articlePublicSlug,articleSegment} from '../../../lib/public/content';
@@ -16,5 +17,5 @@ export async function load({url,setHeaders}:{url:URL;setHeaders:(headers:Record<
  }
  const academyAgePathwayEnabled=ACADEMY_MOBILE_AGE_PATHWAY_ENABLED === true;
  if(academyAgePathwayEnabled)setHeaders({'Cache-Control':'private, no-store'});
- return {publicView,academyAgePathwayEnabled};
+ return {publicView,academyAgePathwayEnabled,playerXOrigin:playerXOrigins()?.school??null};
 }

@@ -1,0 +1,52 @@
+# Loaded only by compose.playerx.yaml. Keep callback queries out of logs.
+{$PLAYERX_WEB_ORIGIN} {
+  encode zstd gzip
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    X-Frame-Options DENY
+    +Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+    Strict-Transport-Security "max-age=86400"
+    X-Robots-Tag "noindex, nofollow, noarchive"
+    Cache-Control "private, no-store"
+    -Server
+    defer
+  }
+
+  redir / /playerx 302
+
+  @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/start /auth/start/__data.json /_app/* /os/crest-192.png /club/logo512.png /mobile/club-logo.png
+  handle @school {
+    reverse_proxy playerx-web:3000 {
+      header_up -Cookie
+      header_up -Authorization
+      header_down -Set-Cookie
+    }
+  }
+
+  @identity path /api/playerx/* /api/mobile/auth/request-otp /api/mobile/auth/register-fan
+  handle @identity {
+    reverse_proxy api:8080 {
+      header_up -Cookie
+      header_down -Set-Cookie
+    }
+  }
+
+  # Only PlayerX tokens reach the shared learner operations. The API also
+  # checks the exact operation, role, current membership and paid track.
+  @lessons {
+    path_regexp lessons ^/api/mobile/hub/(football-iq/passing(/(cohort-demand|history|material(/(acknowledgment|availability))?|recommendation|submit))?|learning/(complete|deliveries|next|schedule)|player-classrooms|player-quizzes/(next|start|submit)|training-(achievements(/(celebrations(/acknowledge)?|share))?|adult-pathway|delivery(/(age-pathway|lesson-continue(/(finish|state))?|lesson-reminders|lesson-start|lesson-state|reminder-preference(/disable)?))?|enrollment(/start)?))$
+    header_regexp Authorization ^Bearer[[:space:]]px1\.[A-Za-z0-9_-]{43}$
+  }
+  handle @lessons {
+    reverse_proxy api:8080 {
+      header_up -Cookie
+      header_down -Set-Cookie
+    }
+  }
+
+  # Add signed, host-specific /.well-known entries at release time.
+  handle {
+    respond "" 404
+  }
+}

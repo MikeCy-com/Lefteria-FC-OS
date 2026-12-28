@@ -36,10 +36,12 @@ public static partial class MobileIdentityEndpoints
 {
     public static IApplicationBuilder UseMobileRequestGuards(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments("/api/mobile"))
+        if (context.Request.Path.StartsWithSegments("/api/mobile") ||
+            context.Request.Path.StartsWithSegments("/api/playerx/auth"))
         {
             context.Response.Headers.CacheControl = "no-store";
             if (context.Request.Path.StartsWithSegments("/api/mobile/auth") ||
+                context.Request.Path.StartsWithSegments("/api/playerx/auth") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/family") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/chat") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||

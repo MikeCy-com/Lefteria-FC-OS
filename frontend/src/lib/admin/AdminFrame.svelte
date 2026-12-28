@@ -4,6 +4,7 @@
   import { lockPageScroll } from '../public/dialog-scroll.ts';
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
+  import PlayerXPanel from './PlayerXPanel.svelte';
   import AdminHealthCenter from './AdminHealthCenter.svelte';
   import {provideAdminInbox} from './admin-inbox.svelte.ts';
   import AdminInboxBell from './AdminInboxBell.svelte';
@@ -155,7 +156,7 @@
       return;
     }
     if (event.key !== 'Escape') return;
-    if (profileMenu.open && profileMenu.contains(event.target)) {
+    if (profileMenu?.open && profileMenu.contains(event.target)) {
       profileMenu.open = false;
       profileMenu.querySelector('summary')?.focus();
     }
@@ -219,6 +220,9 @@
 <svelte:window onkeydown={navigationKey} onpointerdown={dismissProfile} onfocusin={dismissProfile}
 />
 
+{#if user.role==='school_manager'||page.url.pathname==='/admin/playerx'||page.url.pathname==='/admin/hub'||page.url.pathname.startsWith('/admin/hub/')}
+  <PlayerXPanel {user} {busy} {onLogout}>{@render children()}</PlayerXPanel>
+{:else}
 <div class="admin-workspace" data-admin-workspace={active} data-admin-location={currentDestination?.link.id}>
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
   <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
@@ -480,3 +484,5 @@
     <main class="admin-content" id="admin-main" tabindex="-1">{@render children()}</main>
   </div>
 </div>
+
+{/if}

@@ -365,159 +365,38 @@ async function verifyPublicNavigation(browser, base) {
 
 async function verifyAppInstall(browser, base, artifacts) {
   const checks = [];
-  const context = await browser.newContext({ viewport:{width:390,height:844}, reducedMotion:'reduce', locale:'el-GR' });
-  try {
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(base + '/', { waitUntil:'domcontentloaded' });
-    // Registration is performed by the root onMount: wait for hydration, not a timer.
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    const install = page.getByTestId('official-app-install');
-    await install.waitFor();
-    await page.evaluate(() => {
-      document.body.style.setProperty('overflow', 'auto', 'important');
-      document.body.style.setProperty('padding-right', '7px');
-    });
-    const original = await page.evaluate(() => ({
-      overflow:document.body.style.getPropertyValue('overflow'),
-      priority:document.body.style.getPropertyPriority('overflow'),
-      padding:document.body.style.getPropertyValue('padding-right')
-    }));
-    await install.click();
-    const dialog = page.getByRole('dialog', { name:'Η επίσημη εφαρμογή Λευτεριά FC' });
-    await dialog.waitFor({state:'visible'});
-    assert.equal(await dialog.getByRole('link', { name:'Συνέχεια στην εφαρμογή →' }).getAttribute('href'), '/app');
-    assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
-    await page.screenshot({path:path.join(artifacts,'app-install-help-phone.png'),fullPage:true});
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'hidden'});
-    await page.waitForFunction(() => document.body.style.overflow === 'auto');
-    assert.deepEqual(await page.evaluate(() => ({
-      overflow:document.body.style.getPropertyValue('overflow'),
-      priority:document.body.style.getPropertyPriority('overflow'),
-      padding:document.body.style.getPropertyValue('padding-right')
-    })), original);
-    assert.equal(await install.evaluate(element => document.activeElement === element), true);
-    checks.push('unsupported browser guidance, app link, Escape, focus and scroll restoration');
-
-    await install.click();
-    await dialog.getByRole('button', { name:'Κλείσιμο οδηγιών εγκατάστασης' }).click();
-    await dialog.waitFor({state:'hidden'});
-    await page.waitForFunction(() => document.body.style.overflow === 'auto');
-    assert.equal(await install.evaluate(element => document.activeElement === element), true);
-    checks.push('explicit close restores focus and scroll');
-
-    const prevented = await page.evaluate(() => {
-      window.installPromptCalls = 0;
-      const event = new Event('beforeinstallprompt', {cancelable:true});
-      event.prompt = () => { window.installPromptCalls++; return Promise.resolve(); };
-      event.userChoice = Promise.resolve({outcome:'dismissed'});
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    });
-    assert.equal(prevented, true);
-    await install.click();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="official-app-install"]').disabled);
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    assert.equal(await dialog.isVisible(), false);
-    await install.click();
-    await dialog.waitFor({state:'visible'});
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    await page.keyboard.press('Escape');
-    checks.push('single-use native prompt from button gesture with dismissed fallback');
-
-    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
-    const opened = page.getByTestId('official-app-open');
-    await opened.waitFor();
-    assert.equal(await opened.getAttribute('href'), '/app');
-    assert.equal(await install.count(), 0);
-    checks.push('installed state opens the existing app');
-
-    const manifestResponse = await context.request.get(base + '/manifest.webmanifest');
-    assert.equal(manifestResponse.status(), 200);
-    assert.match(manifestResponse.headers()['content-type'] ?? '', /application\/(?:manifest\+json|json)/);
-    const manifest = await manifestResponse.json();
-    assert.equal(manifest.start_url, '/app'); assert.equal(manifest.scope, '/');
-    assert.equal(manifest.id,'/lefteria-fc-os');
-    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && new URL(icon.src,base).pathname==='/os/crest-192.png'));
-    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && new URL(icon.src,base).pathname==='/os/crest-512.png'));
-    const worker = await context.request.get(base + '/app-service-worker.js');
-    assert.equal(worker.status(), 200);
-    assert.match(worker.headers()['content-type'] ?? '', /(?:text|application)\/javascript/);
-    const icon = manifest.icons.find(item => item.sizes === 'any');
-    assert.ok(icon);
-    const iconResponse = await context.request.get(base + icon.src);
-    assert.equal(iconResponse.status(), 200);
-    assert.match(iconResponse.headers()['content-type'] ?? '', /image\/svg\+xml/);
-    assert.equal(await page.evaluate(async src => {
-      const image = new Image(); image.src = src; await image.decode();
-      return image.naturalWidth >= 512 && image.naturalHeight >= 512;
-    }, icon.src), true);
-    checks.push('manifest, worker MIME types and decoded installation icon');
-    assert.deepEqual(errors, [], 'Install page browser errors');
-  } finally { await context.close(); }
-
-  const apple = await browser.newContext({
-    viewport:{width:390,height:844},
-    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
-    isMobile:true, hasTouch:true, reducedMotion:'reduce'
-  });
-  try {
-    const page = await apple.newPage();
-    await page.goto(base + '/', { waitUntil:'domcontentloaded' });
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    await page.getByTestId('official-app-install').click();
-    const dialog = page.getByRole('dialog', {name:'Η επίσημη εφαρμογή Λευτεριά FC'});
-    await dialog.waitFor({state:'visible'});
-    assert.match(await dialog.innerText(), /Safari/);
-    assert.match(await dialog.innerText(), /Προσθήκη στην οθόνη Αφετηρίας/);
-    await page.screenshot({path:path.join(artifacts,'app-install-ios-guidance.png'),fullPage:true});
-    assert.equal(await page.getByTestId('official-android-apk').count(), 0);
-    checks.push('iPhone browser guidance without offering an Android APK');
-  } finally { await apple.close(); }
-
-  const android = await browser.newContext({
-    viewport:{width:390,height:844}, isMobile:true, hasTouch:true,
-    userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
-  });
-  try {
-    let officialRequests = 0;
-    // Never contact production during this check, even if the UI regresses.
-    await android.route('https://lefteriafc.cy/**', route => { officialRequests++; return route.abort(); });
-    const page = await android.newPage();
-    await page.goto(base + '/', {waitUntil:'domcontentloaded'});
-    await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
-    await page.getByTestId('consent-decline').click();
-    await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
-    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
-    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
-    await page.evaluate(() => {
-      window.installPromptCalls = 0;
-      const event = new Event('beforeinstallprompt', {cancelable:true});
-      event.prompt = () => { window.installPromptCalls++; return Promise.resolve(); };
-      event.userChoice = Promise.resolve({outcome:'dismissed'});
-      window.dispatchEvent(event);
-    });
-    await page.getByTestId('official-app-install').click();
-    await page.waitForFunction(() => !document.querySelector('[data-testid="official-app-install"]').disabled);
-    assert.equal(await page.evaluate(() => window.installPromptCalls), 1);
-    assert.equal(await page.getByTestId('official-android-apk').count(), 0);
-    assert.equal(officialRequests, 0);
-    await page.screenshot({path:path.join(artifacts,'app-install-android-os.png'),fullPage:true});
-    checks.push('Android prompts native installation of current OS app without legacy APK or production requests');
-  } finally { await android.close(); }
+  for(const [name,width,agent] of [
+    ['android',390,'Mozilla/5.0 (Linux; Android 15)'],
+    ['ios',390,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'],
+    ['desktop',1440,'Mozilla/5.0 (X11; Linux x86_64)']
+  ]){
+    const context=await browser.newContext({viewport:{width,height:844},userAgent:agent,locale:'el-GR'});
+    try{
+      const page=await context.newPage();
+      await page.goto(base+'/app/login',{waitUntil:'domcontentloaded'});
+      const entry=page.getByTestId('official-app-open');
+      await entry.waitFor();
+      assert.equal(await entry.getAttribute('href'),'/app/open');
+      assert.equal(await page.getByTestId('official-app-install').count(),0);
+      assert.equal(await page.locator('link[rel="manifest"],meta[name="apple-mobile-web-app-capable"]').count(),0);
+      assert.equal(await page.getByTestId('official-android-apk').count(),0);
+      await page.evaluate(()=>{
+        window.installPromptCalls=0;
+        const prompt=Object.assign(new Event('beforeinstallprompt',{cancelable:true}),{
+          prompt(){window.installPromptCalls++;return Promise.resolve();},
+          userChoice:Promise.resolve({outcome:'accepted'})
+        });
+        window.dispatchEvent(prompt);
+      });
+      assert.equal(await page.evaluate(()=>window.installPromptCalls),0);
+      await page.screenshot({path:path.join(artifacts,'app-native-'+name+'.png'),fullPage:true});
+      await entry.click();
+      await page.waitForURL(base+'/app/open');
+      await page.getByRole('link',{name:'Συνέχεια στον ιστό'}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      checks.push(name+' uses the OS app link with a web fallback and no PWA install prompt');
+    }finally{await context.close();}
+  }
 
   const installed = await browser.newContext({viewport:{width:1440,height:900},locale:'el-GR'});
   try {
@@ -536,12 +415,12 @@ async function verifyAppInstall(browser, base, artifacts) {
       const response=await page.goto(base+pathname,{waitUntil:'domcontentloaded'});
       assert.equal(response?.status(),200);
       assert.equal(new URL(page.url()).pathname,pathname);
-      assert.deepEqual(await page.locator('head link[rel="manifest"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),[href]);
-      assert.deepEqual(await page.locator('head meta[name="apple-mobile-web-app-title"]').evaluateAll(nodes=>nodes.map(node=>node.content)),[appleTitle]);
+      assert.deepEqual(await page.locator('head link[rel="manifest"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),href?[href]:[]);
+      assert.deepEqual(await page.locator('head meta[name="apple-mobile-web-app-title"]').evaluateAll(nodes=>nodes.map(node=>node.content)),appleTitle?[appleTitle]:[]);
     };
-    await checkIdentity('/','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    await checkIdentity('/',null,null);
     assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site still does not offer installation');
-    await checkIdentity('/app','/manifest.webmanifest','ΛΕΥΤΕΡΙΑ FC');
+    await checkIdentity('/app',null,null);
     await checkIdentity('/admin/pos/terminal','/pos.webmanifest','ΛΕΥΤΕΡΙΑ POS');
     await page.getByTestId('admin-pos-cashier-shifts').waitFor();
     for(const [href,id,start,scope,name,short] of [
@@ -560,7 +439,7 @@ async function verifyAppInstall(browser, base, artifacts) {
     const official=await installed.request.get(base+'/club/app-icon.svg');
     assert.equal(official.status(),200);
     assert.equal(await svg.text(),await official.text(),'the old launcher URL must serve the official crest');
-    checks.push('Unchanged public/app and synthetic cashier POS manifest identity with Greek installed display names');
+    checks.push('Only the POS terminal advertises a manifest. Retired OS artwork stays available for old installs.');
   } finally { await installed.close(); }
 
   return checks;

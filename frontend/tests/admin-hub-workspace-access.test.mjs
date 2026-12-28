@@ -147,9 +147,9 @@ test('School child retains write guards while editorial navigation defaults to h
   assert.match(school,/canReadContent=false/);
   for(const item of elements(school).filter(item=>attribute(item.node,'href')))
     assert.ok(item.guards.includes('canReadContent'),attribute(item.node,'href'));
-  assert.match(page,/canEdit=\{canReviewAcademy\}/);
+  assert.match(page,/canEdit=\{canReviewAcademy\|\|schoolWriter\}/);
   assert.match(page,/canReview=\{canReviewAcademy\}/);
-  assert.match(school,/\{#if canEdit\}<AdminTrainingSchoolGroupCalendar/);
+  assert.match(school,/\{#if canEdit&&!schoolManager\}<AdminTrainingSchoolGroupCalendar/);
   assert.match(school,/<AdminTrainingSchoolCadence \{actorId\} \{canEdit\}/);
   assert.match(school,/<AdminTrainingSchoolAssessment \{actorId\} \{canEdit\}/);
 });

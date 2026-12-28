@@ -11,6 +11,17 @@ export type WorkspaceArea={id:string;name:string;links:WorkspaceLink[]};
 type Link=WorkspaceLink;
 type Area=WorkspaceArea;
 export function workspaceDirectoryFor(user:User,hubQuery?:Pick<URLSearchParams,'getAll'>):Area[]{
+  if(user.role==='school_manager'){
+    const owners=hubEditorialOrganizations(user);
+    if(!owners.length)return [];
+    const scope=hubQuery?hubOrganizationHint(hubQuery,owners):null;
+    const suffix=scope?'?organization_id='+scope:'';
+    return [{id:'education',name:'PlayerX',links:[
+      {id:'hub_editorial',name:'Εκπαιδευτικό υλικό',href:'/admin/playerx'+suffix},
+      {id:'hub-quizzes',name:'Κουίζ',href:'/admin/hub/player-quizzes'+suffix},
+      ...(schoolManagementOrganizations(user).length?[{id:'school-settings',name:'Ρυθμίσεις σχολής',href:academySchoolSettingsHref}]:[])
+    ]}];
+  }
   const catalog=adminSectionsFor(user);
   const links=new Map(catalog.flatMap(s=>s.modules).filter(m=>m.status==='live'&&m.href).map(m=>[m.id,m]));
   const has=(p:string)=>hasAdminPermission(user.permissions,p);

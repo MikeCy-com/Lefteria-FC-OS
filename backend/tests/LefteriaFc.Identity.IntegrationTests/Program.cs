@@ -8,6 +8,25 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["--playerx-auth-fixture", var path])
+        {
+            try
+            {
+                var guarded = await FixtureConfiguration.LoadAsync(path);
+                await guarded.VerifyServerAsync();
+                await using var testHost = new IdentityApplicationFactory(guarded);
+                var testDatabase = new TestDatabase(guarded, testHost.OtpKey);
+                try { await new IdentityHttpChecks(testHost, testDatabase).PlayerXSignInAsync(); }
+                finally { await testDatabase.CleanupAsync(); }
+                Console.WriteLine("PASS PlayerX tracked SSO, isolation, revocation and paid learning.");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("FAIL PlayerX fixture: " + error.GetType().Name + ": " + error.Message);
+                return 1;
+            }
+        }
         if (args.SequenceEqual(["--admin-assistant-policy"], StringComparer.Ordinal))
         {
             await AdminAssistantProviderChecks.RunAsync();

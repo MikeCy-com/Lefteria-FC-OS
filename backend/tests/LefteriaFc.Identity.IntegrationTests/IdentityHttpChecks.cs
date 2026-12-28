@@ -50,6 +50,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Unknown verified phone consumes its proof before 404", UnknownPhoneAsync),
         ("Role picker has no token; neutral fan and exact-expiry role switch", RolePickerAndSwitchAsync),
         ("Opt-in OTP session registration and generation-bound role switching", TrainingSessionTrackingAsync),
+        ("PlayerX SSO, external OTP, isolated scope, revocation and paid learning", PlayerXSignInAsync),
         ("Training Hub positive Academy and paid Fan HTTP enrollment, separate subjects and revocation", TrainingEnrollmentAcceptanceAsync),
         ("Training Hub follows verified classification before the first assignment", TrainingFirstUnitClassificationAcceptanceAsync),
         ("Football IQ safe support uses two verified Academy HTTP submissions", FootballIqSafeSupportAcceptanceAsync),

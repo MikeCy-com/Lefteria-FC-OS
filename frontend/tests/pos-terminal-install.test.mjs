@@ -14,7 +14,8 @@ test('POS install has distinct manifest identity and exact start scope',()=>{
  assert.equal(pos.start_url,'/admin/pos/terminal');assert.equal(pos.scope,pos.start_url);
  assert.equal(pos.display,'standalone');assert.equal(pos.icons.length,2);
  const layout=read('src/routes/+layout.svelte');
- assert.match(layout,/posTerminal\?'\/pos\.webmanifest':'\/manifest\.webmanifest'/);
+ assert.match(layout,/\{#if posTerminal\}\s*<link rel="manifest" href="\/pos.webmanifest"/);
+ assert.doesNotMatch(layout,/['"]\/manifest\.webmanifest/);
  assert.doesNotMatch(read('src/app.html'),/rel="manifest"/);
 });
 test('cashier terminal reuses live admin session and exact register component without offline or stored credentials',()=>{

@@ -71,11 +71,10 @@ test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
 });
 
-test('footer-specific install treatment does not alter mobile login or member settings',()=>{
- const install=read('AppInstallButton.svelte');
- assert.match(install,/footer = false/);
- assert.match(install,/\{#if footer\}/);
- assert.match(install,/class="public-app-open footer-app-open"/);
- assert.match(install,/\{:else\}\s*\{#if \$appInstall.installed\}\s*<a href="\/app" class="public-app-open"/);
- assert.match(install,/\.public-app-open\.footer-app-open \{/);
+test('member settings use the native link and preserve a separate browser fallback',()=>{
+ const entry=read('AppInstallButton.svelte');
+ assert.match(entry,/href="\/app\/open" data-sveltekit-reload/);
+ assert.match(entry,/class:footer-app-open=\{footer\}/);
+ assert.match(entry,/\{#if footer\}<a href="\/app"/);
+ assert.doesNotMatch(entry,/official-app-install|beforeinstallprompt|appInstall/);
 });

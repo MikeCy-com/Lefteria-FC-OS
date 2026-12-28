@@ -1,0 +1,37 @@
+# PlayerX and the club apps
+
+PlayerX is the online Football School. The Android and iOS club apps keep the member calendar, activity replies, announcements and parent learning. Academy coaching methodology, physical drills and the Training Planner stay in club operations. The two apps share the club API and PostgreSQL records. No separate copy of the roster, curriculum or ledger is created.
+
+## Where each person works
+
+| Person | Entry | Access |
+| --- | --- | --- |
+| Active Academy or First Team player | Άνοιγμα PlayerX in ΛΕΥΤΕΡΙΑ FC OS or the PlayerX sign-in page | Confirm the handoff in the club app. No subscription. Each class and lesson retains its organization and eligibility rules. |
+| External learner | PlayerX on the web or phone | Register or verify by SMS. Access requires a current paid Academy player track. A parent-only plan, pending charge, expired term or refund does not qualify. |
+| Parent | Education in the club app | Read and complete parent material with the original parent session, independent of PlayerX. |
+| School manager | Club administrator login followed by `/admin/playerx` | Assigned school content, curriculum, quizzes, applicable school settings, aggregate Academy progress and own password. No club dashboard, accounts, roster, finance or provider configuration. |
+| Academy Super Admin | `/admin/settings/providers` | Change the PlayerX sandbox method with revision checks and an audit record. The existing OS billing ledger remains authoritative. |
+
+The manager role is `school_manager`. Assign only the intended organization through the existing club user directory. The server requires the matching school permission and endpoint metadata. The database rechecks live authority. The school panel reuses the curriculum and review screens from #1056. Existing restrictions on publishing, visual review and age-specific release still apply.
+
+## Access and payments
+
+PlayerX starts an S256 challenge. The logged-in player approves a single-use code for a registered client and the fixed HTTPS callback. The verifier stays with the requesting client. The callback never carries the OS bearer. A separate, revocable school credential can call only the named learner operations. Shared-phone ambiguity, loss of a current playing role and revoked club sessions fail closed. Web storage is tab-scoped. The native clients use device-protected storage. Never log query strings from either side of the handoff.
+
+External sign-in uses the OS identity and existing OTP delivery with a school-only session. The school shows the current price, state and expiry as available. Subscription decisions come from the existing paid player plan, including provider reconciliation and refunds. The OS payment switch affects new Academy player checkouts after cutover, independently of existing paid access. Only the existing Payabl sandbox adapter is wired. Neither PlayerX client collects card details or redirects to hosted payment pages. Self-service purchasing in PlayerX and production charges remain unavailable.
+
+## Controlled rollout
+
+1. Apply the three PlayerX migrations in timestamp order to an isolated copy. Apply the standard identity and web-admin grants for distinct, restricted database principals, including `ops/postgres/playerx-manager-grants.sql`. Run the matching permission checks. Run `playerx-manager-checks.sql` and the identity integration fixture `--playerx-auth-fixture` only on disposable databases.
+2. Keep the existing club origin as `PUBLIC_ORIGIN` and `PLAYERX_CLUB_ORIGIN`. Register a different bare HTTPS origin in `PLAYERX_WEB_ORIGIN`. The proposed school host is `playerx.lefteriafc.cy`. Confirm ownership and signing identities before use. Build the [native targets and verified links](../../native/member-apps/README.md) with the matching hosts. Publish signed, host-specific associations only after review.
+3. For an isolated deployment, validate `docker compose -f compose.yaml -f compose.playerx.yaml config --quiet`. The optional overlay adds a second web process with its own fixed origin. Its Caddy site serves the school, limited sign-in endpoints and named learning operations. It strips cookies and returns 404 for unrelated routes. Admin remains on the club host. The original preview site and its release switches stay independent.
+4. The defaults are closed. Enable mobile authentication and tracked club sessions first. Set `MOBILE_TRAINING_SESSION_TRACKING_ENABLED=true` and require fresh player sign-in. Enable `TRAINING_HUB_ENROLLMENT_ENABLED` and `TRAINING_HUB_DELIVERY_ENABLED` for the reviewed curriculum. External learners also need `TRAINING_HUB_FAN_ENROLLMENT_ENABLED=true` outside the Academy-only pilot. Keep existing age-pathway, authoring, content-release and provider gates independent. Set `PLAYERX_ENABLED=true` only for a coordinated test of the club, API and school hosts.
+5. Check on actual phones with both apps installed, one app missing, the browser fallback, a shared device, return from background, network loss and logout. Verify separate parent completion, free player progress, refund revocation, source role changes and wrong-organization denial. Confirm deep links for signed builds before distribution.
+
+The public club entry now uses a native link. The existing browser member pages remain available during migration. The separate POS terminal retains its installation support. Existing browser installations are not forcibly removed. Native parity for the remaining club workspaces, rich simulator interactions, device push, signed iOS builds and store distribution requires further validation or implementation.
+
+## Rollback
+
+Turn off PlayerX on both web processes and the API. Remove the optional overlay and school ingress together. This restores the original club learning entry. Deactivate test manager accounts and revoke sessions using the existing administration workflow. Do not delete learning history, subscription records or audit events. Some database downgrades intentionally refuse to run after use. Restore a verified snapshot for a full rehearsal rollback.
+
+This work tracks #626, #947 and #996. No production service, payment account or store listing is activated by a source merge.

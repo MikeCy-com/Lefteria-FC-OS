@@ -47,11 +47,13 @@ public static class IdentityServices
             AllowAutoRedirect=false,UseCookies=false
         }).RemoveAllLoggers();
 
+        services.AddPlayerX(configuration);
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
         services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>>((options, configured) =>
         {
             var settings = configured.Value;
             options.MapInboundClaims = false;
+            options.ForwardDefaultSelector = PlayerXIdentity.Forward;
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuerSigningKey = true,

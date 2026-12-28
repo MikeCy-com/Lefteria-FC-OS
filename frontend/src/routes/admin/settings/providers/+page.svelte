@@ -2,6 +2,7 @@
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
+  import PlayerXPaymentMethods from '../../../../lib/admin/PlayerXPaymentMethods.svelte';
   import Icon from '../../../../lib/public/PublicIcon.svelte';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
@@ -186,6 +187,11 @@
             <p class="guard"><Icon name="lock" size={18}/>Οι πραγματικές συναλλαγές είναι κλειδωμένες. Δεν εμφανίζονται στοιχεία πρόσβασης.</p>
           </section>
         </div>
+        {#if paymentOwner==='lefteria_fc_academy'}
+          {#key $auth.session.user.id+':'+revision}
+            <PlayerXPaymentMethods onExpired={()=>auth.invalidateSession()}/>
+          {/key}
+        {/if}
         {#if paymentOwner}
           <nav aria-label="Οικονομικές ρυθμίσεις">
             <a href={'/admin/finance?organization_id='+encodeURIComponent(paymentOwner)+'#finance-provider'}

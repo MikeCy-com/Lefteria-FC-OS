@@ -20,7 +20,7 @@ public static class WebAdminEndpoints
             return TypedResults.Ok(result.Session);
         }).WithName("LoginWebAdmin").Produces<WebAdminSessionDto>());
         Errors(group.MapGet("/me", (HttpContext context) => TypedResults.Ok((WebAdminSessionDto)context.Items[typeof(WebAdminSessionDto)]!))
-            .RequireAuthorization(WebAdminServices.Policy).WithName("GetWebAdminSession").Produces<WebAdminSessionDto>());
+            .RequireAuthorization(WebAdminServices.Policy).WithMetadata(PlayerXAdminAction.Allowed).WithName("GetWebAdminSession").Produces<WebAdminSessionDto>());
         Errors(group.MapPost("/logout", async (WebAdminService service, HttpContext context, CancellationToken token) =>
         {
             await service.LogoutAsync(context.Request.Cookies[WebAdminServices.CookieName], token);
