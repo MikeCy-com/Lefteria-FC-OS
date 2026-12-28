@@ -83,6 +83,7 @@ Open **Δραστηριότητα** from the signed-in feed. The OS returns at m
 - A post mention or repost opens read-only text from the current published regular post. The post ID and revision must match. The excerpt cannot authorize access. No embedded media or external links are opened from the activity item.
 - A comment, reply or tagged comment also requires the focused `activity/thread` response for that post, revision and comment. A reply beneath another comment must include the approved root. The OS rechecks the member's eligibility, visibility, blocks and publication revision before accepting a reply.
 - Send only through `PUT /api/mobile/fan-community/social/activity/thread/{commentId}/replies/{replyId}`. A retry of the unchanged submission in the same editor retains the same reply ID. Pending moderation is shown separately from publication. Do not retry through the ordinary comment endpoint after a conflict.
+- On Android an unconfirmed reply is read-only. Retrying keeps the exact text, reply ID, post revision and thread. Cancelling abandons the local attempt and cannot undo a write that reached the OS. A new editor requires a fresh authorized read. The focused view shows the original thread, so absence of a new reply there cannot establish that the write failed.
 - Closing the screen or leaving the app discards local activity and the editor. An in-flight request may have finished. Check the conversation before starting a new reply.
 
 ## Paid venues and invitations

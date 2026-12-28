@@ -197,12 +197,12 @@ final class FanActivity {
         }
     }
 
+    private enum Receipt { APPROVED, PENDING, UNCONFIRMED, LIMITED }
+
     private final class Reply {
         final Event event;
         final UUID root;
         final Runnable back;
-        String submitted;
-        UUID id;
 
         Reply(Event event, UUID root, Runnable back) {
             this.event = event;
@@ -214,31 +214,68 @@ final class FanActivity {
             EditText editor = page.input("Απάντηση στη συζήτηση", "", 1000);
             editor.setImeOptions(editor.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             page.paragraph("Έως 1.000 χαρακτήρες. Η απάντηση περνά από έλεγχο.");
-            page.button("Στείλε απάντηση", () -> send(editor.getText().toString().trim()));
+            page.button("Στείλε απάντηση", () -> {
+                if (!editor.isAttachedToWindow()) return;
+                String body = editor.getText().toString().trim();
+                if (body.isEmpty() || body.length() > 1000) { page.message("Γράψε έως 1.000 χαρακτήρες."); return; }
+                send(body, UUID.randomUUID(), false);
+            });
         }
 
-        void send(String body) {
-            if (body.isEmpty() || body.length() > 1000) { page.message("Γράψε έως 1.000 χαρακτήρες."); return; }
-            // A lost receipt may hide a successful write. Reuse its ID only
-            // for the unchanged body in this specific revision and thread.
-            if (!body.equals(submitted)) { submitted = body; id = UUID.randomUUID(); }
-            UUID replyId = id;
-            request(() -> {
-                if (!Boolean.TRUE.equals(ClubApi.settings().opt("posts"))) throw new ClubApi.Denied();
+        private void send(String body, UUID replyId, boolean retry) {
+            request(() -> submit(body, replyId, retry), result -> {
+                if (result == Receipt.UNCONFIRMED || result == Receipt.LIMITED) {
+                    // Replace the editor outright. Only this immutable attempt can be retried.
+                    Runnable cancel = () -> page.confirm("Η απάντηση ίσως έχει ήδη σταλεί. Η ακύρωση δεν την αποσύρει. " +
+                            "Θέλεις να σταματήσεις την προσπάθεια και να ανανεώσεις τη συζήτηση;", () -> focus(event, back));
+                    page.page("Απάντηση", cancel);
+                    page.message("Η αποστολή δεν επιβεβαιώθηκε.");
+                    if (result == Receipt.LIMITED) page.paragraph("Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα.");
+                    page.paragraph("Η απάντηση μπορεί να έχει σταλεί, ακόμη κι αν δεν εμφανίζεται εδώ.");
+                    page.paragraph(body);
+                    page.button("Επανάληψη της ίδιας απάντησης", () -> send(body, replyId, true));
+                    page.button("Ακύρωση προσπάθειας", cancel);
+                    return;
+                }
+                page.page("Απάντηση", back);
+                page.paragraph(result == Receipt.APPROVED ? "Η απάντηση δημοσιεύτηκε." : "Η απάντηση στάλθηκε για έλεγχο.");
+                page.button("Άνοιγμα συζήτησης", () -> focus(event, back));
+            });
+        }
+
+        private Receipt submit(String body, UUID replyId, boolean retry) throws Exception {
+            // A rejected retry or failed refresh cannot disprove the first write.
+            boolean mayHaveSent = retry;
+            JSONObject receipt;
+            try {
+                if (retry) {
+                    Detail current = new Detail(event);
+                    if (!current.canReply || !root.equals(current.thread.get(0).id)) throw new ClubApi.Denied();
+                } else if (!Boolean.TRUE.equals(ClubApi.settings().opt("posts"))) throw new ClubApi.Denied();
                 JSONObject input = new JSONObject().put("post_id", event.post.toString())
                         .put("expected_revision", event.revision).put("body", body);
                 checkSession();
-                JSONObject receipt = ClubApi.json(PATH + "/thread/" + event.comment + "/replies/" + replyId,
+                mayHaveSent = true;
+                receipt = ClubApi.json(PATH + "/thread/" + event.comment + "/replies/" + replyId,
                         "PUT", input, session);
+            } catch (ClubApi.SessionExpired | ClubApi.Changed | ClubApi.Denied terminal) {
+                throw terminal;
+            } catch (ClubApi.Limited | ClubApi.InputError rejected) {
+                if (!retry) throw rejected;
+                return rejected instanceof ClubApi.Limited ? Receipt.LIMITED : Receipt.UNCONFIRMED;
+            } catch (Exception unavailable) {
+                if (!mayHaveSent) throw unavailable;
+                return Receipt.UNCONFIRMED;
+            }
+            // A malformed success payload is not evidence that the server rejected the write.
+            try {
                 PostComments.Comment saved = new PostComments.Comment(receipt, event.post);
                 if (!saved.own || !saved.id.equals(replyId) || !root.equals(saved.parent) || !body.equals(saved.body))
-                    throw new IOException();
-                return saved.approved;
-            }, approved -> {
-                page.page("Απάντηση", back);
-                page.paragraph(approved ? "Η απάντηση δημοσιεύτηκε." : "Η απάντηση στάλθηκε για έλεγχο.");
-                page.button("Άνοιγμα συζήτησης", () -> focus(event, back));
-            });
+                    return Receipt.UNCONFIRMED;
+                return saved.approved ? Receipt.APPROVED : Receipt.PENDING;
+            } catch (Exception invalidReceipt) {
+                return Receipt.UNCONFIRMED;
+            }
         }
     }
 }
