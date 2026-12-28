@@ -34,6 +34,7 @@ REVOKE ALL ON FUNCTION hub.authorize_playerx_staff(text,text),hub.assert_playerx
   hub.playerx_enrolled(),
   hub.playerx_bind_login(),
   hub.playerx_units(uuid),
+  hub.approved_playerx_reading(text,text),
   hub.playerx_reader(text,bytea,boolean),
   hub.playerx_learner_row(uuid),
   hub.read_playerx_progress(text,text),hub.admin_playerx_payments(text,integer,boolean),
@@ -85,6 +86,7 @@ BEGIN
         'hub.playerx_enrolled()',
         'hub.playerx_bind_login()',
         'hub.playerx_units(uuid)',
+        'hub.approved_playerx_reading(text,text)',
         'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(admin_role,f.name,'EXECUTE') OR has_function_privilege(mobile_role,f.name,'EXECUTE'))

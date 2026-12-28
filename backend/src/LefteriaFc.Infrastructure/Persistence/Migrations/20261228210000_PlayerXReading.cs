@@ -63,19 +63,38 @@ public sealed class PlayerXReading : Migration
         """;
 
     private const string Staff = """
+        -- Both delivery and the editor's effective switch depend on the exact
+        -- live approval. This invoker-only helper is private to the two facades.
+        CREATE FUNCTION hub.approved_playerx_reading(_owner text,_topic text)
+          RETURNS SETOF hub.playerx_reading_topics LANGUAGE sql VOLATILE SECURITY INVOKER
+          SET search_path=pg_catalog,pg_temp AS $approved$
+            SELECT c.* FROM hub.playerx_reading_topics c
+            JOIN hub.playerx_reading_events e ON e.organization_id=c.organization_id AND e.topic=c.topic
+              AND e.revision=c.revision AND e.version=c.version AND e.enabled AND e.occurred_at<=clock_timestamp()
+            JOIN identity.admin_accounts a ON a.id=e.actor_id AND a.is_active AND NOT a.invite_pending
+              AND a.role IN ('school_manager','super_admin') AND a.password_hash IS NOT NULL AND NOT a.otp2fa_enabled
+            JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id=c.organization_id
+            WHERE c.organization_id=_owner AND c.enabled
+              AND (_topic IS NULL OR c.topic=_topic) ORDER BY c.topic FOR SHARE OF c,a,g
+        $approved$;
+        REVOKE ALL ON FUNCTION hub.approved_playerx_reading(text,text) FROM PUBLIC;
+
         CREATE FUNCTION hub.read_admin_playerx_reading(_digest text,_owner text) RETURNS jsonb
           LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $board$
         BEGIN
           PERFORM hub.assert_playerx_editor(_digest,_owner);
-          -- One row per member. Suppress both figures for groups below five,
-          -- including empty topics. No learner selectors, outcomes or scores.
+          -- Keep the stored revision available to reapprove a withdrawn topic.
+          -- Only live topics with five or more learners show participation.
           RETURN (
             SELECT coalesce(jsonb_agg(jsonb_build_object('topic',t.topic,'version',t.version,
-              'revision',t.revision,'enabled',t.enabled,'learners',p.learners,'attempts',p.attempts)),'[]'::jsonb)
-            FROM hub.playerx_reading_topics t LEFT JOIN LATERAL (
+              'revision',t.revision,'enabled',live.topic IS NOT NULL,'learners',p.learners,'attempts',p.attempts)),'[]'::jsonb)
+            FROM hub.playerx_reading_topics t
+            LEFT JOIN hub.approved_playerx_reading(_owner,NULL) live
+              USING(organization_id,topic,revision,version)
+            LEFT JOIN LATERAL (
               SELECT count(*) learners,sum(r.attempts) attempts FROM hub.playerx_reading_progress r
               JOIN hub.playerx_members m ON m.id=r.member_id AND m.organization_id=r.organization_id
-              WHERE r.organization_id=_owner AND r.topic=t.topic AND r.version=t.version HAVING count(*)>=5
+              WHERE r.organization_id=_owner AND r.topic=live.topic AND r.version=live.version HAVING count(*)>=5
             ) p ON true WHERE t.organization_id=_owner);
         END $board$;
         REVOKE ALL ON FUNCTION hub.read_admin_playerx_reading(text,text) FROM PUBLIC;
@@ -177,14 +196,7 @@ public sealed class PlayerXReading : Migration
             THEN RAISE EXCEPTION 'invalid_reading' USING ERRCODE='22023'; END IF;
           member:=hub.playerx_reader(_audience,_token,_adult_enabled);
           FOR t IN
-            SELECT c.* FROM hub.playerx_reading_topics c
-            JOIN hub.playerx_reading_events e ON e.organization_id=c.organization_id AND e.topic=c.topic
-              AND e.revision=c.revision AND e.version=c.version AND e.enabled AND e.occurred_at<=clock_timestamp()
-            JOIN identity.admin_accounts a ON a.id=e.actor_id AND a.is_active AND NOT a.invite_pending
-              AND a.role IN ('school_manager','super_admin') AND a.password_hash IS NOT NULL AND NOT a.otp2fa_enabled
-            JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id=c.organization_id
-            WHERE c.organization_id=member.organization_id AND c.version=_version AND c.enabled
-              AND (_topic IS NULL OR c.topic=_topic) ORDER BY c.topic FOR SHARE OF c,a,g
+            SELECT c.* FROM hub.approved_playerx_reading(member.organization_id,_topic) c WHERE c.version=_version
           LOOP
             IF _topic IS NULL THEN
               SELECT * INTO saved FROM hub.playerx_reading_progress p WHERE p.member_id=member.id
@@ -227,6 +239,7 @@ public sealed class PlayerXReading : Migration
         DROP FUNCTION hub.playerx_reader(text,bytea,boolean);
         DROP FUNCTION hub.configure_playerx_reading(text,text,text,integer,bigint,boolean);
         DROP FUNCTION hub.read_admin_playerx_reading(text,text);
+        DROP FUNCTION hub.approved_playerx_reading(text,text);
         DROP TABLE hub.playerx_reading_progress,hub.playerx_reading_events,hub.playerx_reading_topics;
         """);
 }

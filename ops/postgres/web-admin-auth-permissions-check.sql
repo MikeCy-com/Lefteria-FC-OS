@@ -983,6 +983,7 @@ BEGIN
         'hub.playerx_enrolled()',
         'hub.playerx_bind_login()',
         'hub.playerx_units(uuid)',
+        'hub.approved_playerx_reading(text,text)',
         'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))

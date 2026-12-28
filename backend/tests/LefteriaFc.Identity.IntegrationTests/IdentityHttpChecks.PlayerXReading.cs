@@ -179,10 +179,10 @@ internal sealed partial class IdentityHttpChecks
             summary.GetProperty("attempts").ValueKind == JsonValueKind.Null &&
             summary.GetProperty("preview").GetProperty("attempts").GetInt32() == 0,
             "The school board exposed a small group or personal response.");
-        await CheckReadingAggregateAsync(staff.Admin, db);
+        await CheckReadingAggregateAsync(staff, client, db);
     }
 
-    private static async Task CheckReadingAggregateAsync(HttpClient admin, LefteriaDbContext db)
+    private static async Task CheckReadingAggregateAsync(PlayerXStaff staff, HttpClient client, LefteriaDbContext db)
     {
         var synthetic = Enumerable.Range(1, 4).Select(_ => Guid.NewGuid()).ToArray();
         try
@@ -195,16 +195,84 @@ internal sealed partial class IdentityHttpChecks
                   SELECT id,'lefteria_fc_academy','shoulder_check',1,1,'c',clock_timestamp()
                   FROM unnest({synthetic}) AS rows(id);
                 """);
-            var summary = ReadingTopic(await GetAsync(admin, AcademyReading, 200));
+            var summary = ReadingTopic(await GetAsync(staff.Admin, AcademyReading, 200));
             Check.True(summary.GetProperty("learners").GetInt64() == 5 && summary.GetProperty("attempts").GetInt64() == 6
                 && synthetic.All(id => !summary.GetRawText().Contains(id.ToString(), StringComparison.OrdinalIgnoreCase)),
                 "Expected only thresholded per-topic participation counters.");
+            await CheckReadingReapprovalAsync(staff, client, db, synthetic);
         }
         finally
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM hub.playerx_reading_progress WHERE member_id=ANY({synthetic});
                 DELETE FROM hub.playerx_members WHERE id=ANY({synthetic});
+                """);
+        }
+    }
+
+    private static async Task CheckReadingReapprovalAsync(PlayerXStaff staff, HttpClient client,
+        LefteriaDbContext db, Guid[] synthetic)
+    {
+        const string topic = "passing_angle";
+        static void AssertSwitch(JsonElement board, bool enabled, int revision)
+        {
+            var row = ReadingTopic(board, topic);
+            Check.True(row.GetProperty("revision").GetInt32() == revision &&
+                row.GetProperty("enabled").GetBoolean() == enabled && (enabled
+                    ? row.GetProperty("learners").GetInt64() == 5 && row.GetProperty("attempts").GetInt64() == 5
+                    : row.GetProperty("learners").ValueKind == JsonValueKind.Null &&
+                      row.GetProperty("attempts").ValueKind == JsonValueKind.Null),
+                "The effective school approval, revision or hidden participation counters diverged.");
+        }
+
+        try
+        {
+            await ToggleReadingAsync(staff.Admin, true, 0, 200, topic);
+            await PostAsync(client, AnswerReading, ReadingAnswer(0, topic: topic), 200);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO hub.playerx_reading_progress(member_id,organization_id,topic,version,attempts,last_choice,answered_at)
+                  SELECT id,{AcademyOwner},{topic},1,1,'c',clock_timestamp() FROM unnest({synthetic}) AS rows(id)
+                """);
+            AssertSwitch(await GetAsync(staff.Manager, AcademyReading, 200), true, 1);
+            var original = await db.Database.SqlQuery<Guid>($"""
+                SELECT actor_id AS "Value" FROM hub.playerx_reading_events
+                  WHERE organization_id={AcademyOwner} AND topic={topic} AND revision=1
+                """).SingleAsync();
+            Check.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM identity.admin_organization_grants
+                  WHERE admin_account_id={original} AND organization_id={AcademyOwner}
+                """), "The synthetic approver lacked a current school grant.");
+            try
+            {
+                AssertSwitch(await GetAsync(staff.Manager, AcademyReading, 200), false, 1);
+                await OnlyReadingAsync(client, 2); // The other manager's exercise stays visible.
+                await PostAsync(client, AnswerReading, ReadingAnswer(1, topic: topic), 409);
+                await ToggleReadingAsync(staff.Manager, true, 0, 409, topic);
+                AssertSwitch(await ToggleReadingAsync(staff.Manager, true, 1, 200, topic), true, 2);
+                var resumed = (await GetAsync(client, Reading, 200)).GetProperty("lessons").EnumerateArray()
+                    .Single(l => l.GetProperty("topic").GetString() == topic);
+                Check.True(resumed.GetProperty("revision").GetInt32() == 2 && resumed.GetProperty("attempts").GetInt32() == 1,
+                    "Reapproval must restore the same learner's saved response under the new revision.");
+                await PostAsync(client, AnswerReading, ReadingAnswer(1, topic: topic), 409);
+                AssertSwitch(await ToggleReadingAsync(staff.Manager, false, 2, 200, topic), false, 3);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+                      VALUES({original},{AcademyOwner})
+                    """);
+            }
+            AssertSwitch(await GetAsync(staff.Admin, AcademyReading, 200), false, 3);
+            await OnlyReadingAsync(client, 2);
+            Console.WriteLine("PASS revoked reading approval, hidden counts, reapproval and preserved progress.");
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM hub.playerx_reading_progress WHERE organization_id={AcademyOwner} AND topic={topic};
+                DELETE FROM hub.playerx_reading_events WHERE organization_id={AcademyOwner} AND topic={topic};
+                DELETE FROM hub.playerx_reading_topics WHERE organization_id={AcademyOwner} AND topic={topic};
                 """);
         }
     }

@@ -886,6 +886,7 @@ REVOKE ALL ON FUNCTION identity.playerx_own_player(uuid,text),hub.admin_playerx_
   identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea),
   identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
   identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
+  hub.approved_playerx_reading(text,text),
   hub.playerx_reader(text,bytea,boolean),
   hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),
   identity.playerx_school_code(text,bytea),hub.playerx_checkout_enabled() FROM PUBLIC, :"app_role";

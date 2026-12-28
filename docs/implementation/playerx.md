@@ -22,6 +22,7 @@ After rollout the staff bookmark is [lefteriafc.cy/admin/playerx](https://lefter
 | --- | --- |
 | `#px-overview` | Check pending reviews, draft counts and available progress totals. Open a filtered list or start a lesson. |
 | `#px-learners` | Find a learner by the PlayerX code shown in their web or mobile account. Check assignments, completed lessons, assessments and access history. |
+| `#px-reading` | Preview match situations in **Διάβασε το παιχνίδι**, approve or withdraw each one for this school and check participation. |
 | `#hub-create` and `#hub-library` | Start a player course or other draft. Search the entire assigned catalog, filter by status, type and audience, and open the review screen. |
 | `#hub-curriculum`, `#hub-settings` and `/admin/playerx/quizzes` | Manage the available programmes, schedule, release settings and assessments within existing permissions. |
 | `#px-agents` | Choose a subject, set ages and language, allow or pause new requests, request a draft and follow its status through review. |
@@ -41,7 +42,9 @@ On the web and in both PlayerX apps, choose **Διάβασε το παιχνίδ
 | Αλλαγή παιχνιδιού | Recognise an open wing, use an intermediate pass, hold the far side |
 | Μετάβαση | Cover a teammate who presses, delay a counterattack, play into a runner's path |
 
-On the staff site, open [the practice library](https://lefteriafc.cy/admin/playerx#px-reading), choose the correct organization and inspect the diagram, vocabulary, answer explanations and reflection prompt. Each situation starts off. Enable only reviewed situations and confirm the change. Withdraw one at any time without erasing progress. The server checks the current approver, school, edition and revision. A different edition requires fresh approval. Participation and attempt totals appear after at least five distinct learners have tried that situation. The board does not list individual decisions.
+On the staff site, open [the practice library](https://lefteriafc.cy/admin/playerx#px-reading), choose the correct organization and inspect the diagram, vocabulary, answer explanations and reflection prompt. Each situation starts off. Enable only reviewed situations and confirm the change. Withdraw one at any time without erasing progress.
+
+The server checks the current approver, school, edition and revision. If the approver loses authority in that school, players lose access and the board shows **Εκτός προβολής**. Another qualified manager can preview the situation and approve it again. A different edition requires fresh approval. For available situations the board shows participation and attempt totals after at least five distinct learners have tried the situation. Individual decisions stay private.
 
 Practice is optional and separate from graded Football IQ passing, curriculum completion, exam timing, Academy drills and parent education. The server keeps the latest choice, attempt count and time by school member, topic and edition. It recommends a return after 24 hours for a missed decision and 72 hours after a correct one. These are PlayerX product defaults. The web player prioritizes due reviews, then unseen situations. Opening a reminder never creates an attempt or sends a notification. A retry after an uncertain submission starts with a fresh read. Duplicate or stale answers cannot increment the count twice.
 

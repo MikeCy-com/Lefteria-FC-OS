@@ -81,7 +81,14 @@ test('manager preview binds each option, owner, revision and anonymous cohort to
   ]){
     const data=board();edit(data.topics[0]);assert.equal(readBoard(data,owner),null);
   }
-  Object.assign(page.topics[0],{learners:5,attempts:6});
+  const topic=page.topics[0];
+  topic.revision=topic.preview.revision=1;
+  const [unavailable]=readBoard(page,owner);
+  assert.equal(unavailable.enabled,false);
+  assert.equal(unavailable.revision,1);
+  assert.equal(unavailable.attempts,null);
+  topic.revision=topic.preview.revision=2;
+  Object.assign(topic,{enabled:true,learners:5,attempts:6});
   assert.equal(readBoard(page,owner)[0].attempts,6);
 });
 
