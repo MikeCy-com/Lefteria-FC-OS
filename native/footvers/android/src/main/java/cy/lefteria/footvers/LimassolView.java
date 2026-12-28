@@ -3,6 +3,7 @@ package cy.lefteria.footvers;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PointF;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.SystemClock;
@@ -26,6 +27,7 @@ import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.INK;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
 import static cy.lefteria.footvers.LimassolGeometry.*;
+import static cy.lefteria.footvers.FriendMapPolicy.Focus;
 
 /** Local geometry persists across catalogue refreshes. The two data modes never share an overlay. */
 final class LimassolView extends FrameLayout {
@@ -39,9 +41,13 @@ final class LimassolView extends FrameLayout {
     private final TextView status;
     private WorldMap fallback;
     private Pin self, peer;
+    private Focus lens = Focus.PAIR;
+    private View preview;
+    private BoardLayout.Offer highlighted;
+    private int mapHeight;
     private boolean failed, ready, outside, positioned;
     private float[] projection;
-    private Button dimension;
+    private Button dimension, pitch;
     private LinearLayout tools;
     private final List<Button> movement = new ArrayList<>();
 
@@ -108,11 +114,39 @@ final class LimassolView extends FrameLayout {
             pins.add(new Pin(venue, offer));
         }
         if (fallback != null) removeView(fallback);
-        fallback = new WorldMap(page, venues, select == null ? null : venue -> select.choose(venue, null));
+        fallback = new WorldMap(page, venues, select == null ? null : venue ->
+                select.choose(venue, promoted.contains(venue) ? venue.board() : null));
         fallback.flatOnly();
         addView(fallback, 1, new LayoutParams(-1, -1));
         outside = false;
         updateMode();
+    }
+
+    void preview(View panel, BoardLayout.Offer board) {
+        if (select == null) return;
+        if (preview != null) removeView(preview);
+        if (mapHeight == 0) mapHeight = getLayoutParams().height;
+        preview = panel;
+        if (pitch != null) pitch.setVisibility(panel == null ? VISIBLE : GONE);
+        highlighted = board;
+        overlay.pressed = null;
+        overlay.invalidate();
+        ((LayoutParams) status.getLayoutParams()).gravity = panel == null ? Gravity.BOTTOM : Gravity.TOP;
+        if (panel == null) {
+            getLayoutParams().height = mapHeight;
+            requestLayout();
+            return;
+        }
+        // Keep the focused anchor clear of the tray even with enlarged text.
+        panel.addOnLayoutChangeListener((view, left, top, right, bottom, l, t, r, b) -> {
+            if (preview != view) return;
+            int height = Math.max(mapHeight, 2 * (bottom - top) + page.dp(98));
+            if (getLayoutParams().height != height) {
+                getLayoutParams().height = height;
+                requestLayout();
+            }
+        });
+        addView(panel, new LayoutParams(-1, -2, Gravity.BOTTOM));
     }
 
     private void updateMode() {
@@ -151,6 +185,19 @@ final class LimassolView extends FrameLayout {
         movement.add(control("↓", "Μετακίνηση προς τα κάτω", () -> move(0, 1)));
         movement.add(control("→", "Μετακίνηση δεξιά", () -> move(1, 0)));
         page.fields.addView(tools, -1, -2);
+        if (select != null) {
+            tools = new LinearLayout(page);
+            pitch = control("Θέα από το γήπεδο", "Θέα από το γήπεδο του Τσιρείου", () -> {
+                if (failed || preview != null) return;
+                outside = false;
+                fallback.focus(null);
+                camera.pitchView();
+                updateMode();
+            });
+            pitch.setTextSize(15);
+            movement.add(pitch);
+            page.fields.addView(tools, -1, -2);
+        }
         TextView source = page.label("© OpenStreetMap contributors · ODbL", 14, GOLD);
         source.setGravity(Gravity.CENTER);
         source.setMinHeight(page.dp(48));
@@ -189,7 +236,7 @@ final class LimassolView extends FrameLayout {
 
     private void reset() {
         camera.reset(getWidth(), getHeight());
-        if (select == null) centerFriends();
+        if (select == null) focusFriends(Focus.PAIR);
         else {
             outside = false;
             fallback.focus(null);
@@ -219,7 +266,10 @@ final class LimassolView extends FrameLayout {
         if (select == null || item.live("listing", item.clock.current()) == null) return;
         outside = !contains(item.lat, item.lon);
         if (outside || failed) fallback.focus(item);
-        else camera.center(east(item.lon), north(item.lat), 260);
+        else {
+            camera.touchline = false;
+            camera.center(east(item.lon), north(item.lat), 260);
+        }
         updateMode();
     }
 
@@ -230,21 +280,36 @@ final class LimassolView extends FrameLayout {
         centerFriends();
     }
 
-    void peer(double lat, double lon, long until) {
+    void peer(double lat, double lon, String initials, long until) {
+        if (select != null || self == null || !self.active() || SystemClock.elapsedRealtime() >= until) return;
+        peer = new Pin(lat, lon, initials, null, until);
+        fallback.peer(lat, lon, initials, until);
+        centerFriends();
+    }
+
+    String separation() {
+        if (select != null || self == null || !self.active() || peer == null || !peer.active()) return "";
+        return FriendMapPolicy.distance(self.lat, self.lon, peer.lat, peer.lon);
+    }
+
+    void focusFriends(Focus next) {
         if (select != null || self == null || !self.active()) return;
-        peer = new Pin(lat, lon, "Φ", null, until);
-        fallback.peer(lat, lon, until);
+        if (next != Focus.SELF && (peer == null || !peer.active())) return;
+        lens = next;
+        fallback.focusFriends(lens);
         centerFriends();
     }
 
     void clearPeer() {
         peer = null;
+        lens = Focus.PAIR;
         fallback.clearPeer();
         centerFriends();
     }
 
     void clearPrivate() {
         self = null; peer = null;
+        lens = Focus.PAIR;
         fallback.clearPrivate();
         camera.reset();
         outside = false;
@@ -252,14 +317,22 @@ final class LimassolView extends FrameLayout {
     }
 
     private void centerFriends() {
-        camera.angle = 0;
         if (self == null || !self.active()) { clearPrivate(); return; }
         Pin other = peer != null && peer.active() ? peer : self;
-        outside = !contains(self.lat, self.lon) || !contains(other.lat, other.lon);
-        double width = Math.hypot(east(other.lon) - east(self.lon), north(other.lat) - north(self.lat)) * 2.4;
-        if (width > 1360) outside = true;
-        if (!outside) camera.center(east((other.lon + self.lon) / 2), north((other.lat + self.lat) / 2),
-                Math.max(220, width));
+        Pin a = lens == Focus.FRIEND ? other : self;
+        Pin b = lens == Focus.SELF ? self : other;
+        double width = Math.hypot(east(b.lon) - east(a.lon), north(b.lat) - north(a.lat)) * 2.4;
+        outside = !contains(a.lat, a.lon) || !contains(b.lat, b.lon) || width > 1360;
+        if (outside) {
+            // The hidden GL camera must not keep an older peer's coordinates.
+            camera.reset();
+            projection = null;
+            if (!failed) city.update(camera.matrix(Math.max(1, getWidth()), Math.max(1, getHeight())));
+        } else {
+            camera.angle = 0;
+            camera.center(east((a.lon + b.lon) / 2), north((a.lat + b.lat) / 2),
+                    lens == Focus.PAIR ? Math.max(220, width) : 150);
+        }
         updateMode();
     }
 
@@ -282,6 +355,7 @@ final class LimassolView extends FrameLayout {
     private final class Overlay extends View {
         private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final BoardLayout slots = new BoardLayout();
+        private final FriendPins friends = new FriendPins(getResources().getDisplayMetrics().density);
         private final int slop = ViewConfiguration.get(page).getScaledTouchSlop();
         private Pin pressed;
         private float startX, startY, lastX, lastY;
@@ -316,8 +390,8 @@ final class LimassolView extends FrameLayout {
             canvas.restore();
             if (select == null) {
                 if (self != null && self.active()) {
-                    pin(canvas, self, WHITE);
-                    if (peer != null && peer.active()) pin(canvas, peer, GOLD);
+                    boolean live = peer != null && peer.active();
+                    friends.draw(canvas, getWidth(), project(self), live ? project(peer) : null, live ? peer.label : "");
                 }
             } else {
                 slots.start(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
@@ -330,14 +404,20 @@ final class LimassolView extends FrameLayout {
             }
         }
 
-        private void pin(Canvas canvas, Pin item, int color) {
+        private PointF project(Pin item) {
             float[] m = projection;
             double e = east(item.lon), n = north(item.lat);
             double clip = m[3] * e + m[7] * n + m[15];
-            if (clip < .08) return;
+            if (clip < .08) return null;
             float x = (float)((1 + (m[0] * e + m[4] * n + m[12]) / clip) * getWidth() / 2);
             float y = (float)((1 - (m[1] * e + m[5] * n + m[13]) / clip) * getHeight() / 2);
-            if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight()) return;
+            return x < 0 || x >= getWidth() || y < 0 || y >= getHeight() ? null : new PointF(x, y);
+        }
+
+        private void pin(Canvas canvas, Pin item, int color) {
+            PointF point = project(item);
+            if (point == null) return;
+            float x = point.x, y = point.y;
             if (item.offer != null) {
                 float width = Math.min(getWidth() - page.dp(12), Math.min(page.dp(194), Math.max(page.dp(150), getWidth() * .52f)));
                 if (width < page.dp(144)) return;
@@ -345,24 +425,18 @@ final class LimassolView extends FrameLayout {
                 if (item.target != null) {
                     if (item.sign == null) item.sign = new VenueBoard(getResources().getDisplayMetrics().density,
                             item.label, item.offer.copy());
-                    item.sign.draw(canvas, item.target, x, y, pressed == item);
+                    item.sign.draw(canvas, item.target, x, y, pressed == item || item.offer.equals(highlighted));
                 }
                 return;
             }
-            boolean venue = item.item != null;
             paint.setTextSize(page.dp(12));
-            String label = venue ? TextUtils.ellipsize("Χορηγός · " + item.label, paint,
-                    getWidth() * .54f, TextUtils.TruncateAt.END).toString() : item.label;
-            float half = venue ? (paint.measureText(label) / 2 + page.dp(9)) : page.dp(15);
-            float px = Math.max(half, Math.min(getWidth() - half, x));
-            float py = Math.max(page.dp(15), y - page.dp(26));
-            if (venue) {
-                float hit = (float) Math.ceil(getResources().getDisplayMetrics().density * 48);
-                item.target = slots.place(x, y, Math.max(hit, half * 2), hit, false);
-                if (item.target == null) return;
-                px = item.target.centerX();
-                py = item.target.centerY();
-            }
+            String label = TextUtils.ellipsize("Χορηγός · " + item.label, paint,
+                    getWidth() * .54f, TextUtils.TruncateAt.END).toString();
+            float half = paint.measureText(label) / 2 + page.dp(9);
+            float hit = (float) Math.ceil(getResources().getDisplayMetrics().density * 48);
+            item.target = slots.place(x, y, Math.max(hit, half * 2), hit, false);
+            if (item.target == null) return;
+            float px = item.target.centerX(), py = item.target.centerY();
             paint.setColor(color);
             paint.setStrokeWidth(page.dp(2));
             canvas.drawCircle(x, y, page.dp(4), paint);

@@ -126,7 +126,8 @@ final class ClubApi {
             try {
                 byte[] data = transfer(WorldCatalog.PATH + "/presence/update", "POST", sample, token,
                         false, false, null, this, null);
-                if (!new JSONObject(new String(data, StandardCharsets.UTF_8)).getBoolean("updated")) throw new Changed();
+                if (!Boolean.TRUE.equals(new JSONObject(new String(data, StandardCharsets.UTF_8)).opt("updated")))
+                    throw new Changed();
             } finally { valid = null; }
         }
     }

@@ -100,7 +100,7 @@ final class WorldCatalog {
         advertising = data.getBoolean("ads");
         canCreateBusiness = Boolean.TRUE.equals(data.opt("can_create_business"));
         invites = listings && data.getBoolean("meetups_enabled");
-        sharing = data.getBoolean("presence_enabled");
+        sharing = Boolean.TRUE.equals(data.opt("presence_enabled"));
         JSONArray businesses = data.getJSONArray("businesses");
         unique(businesses, 200, "id");
         Instant now = clock.current();

@@ -9,9 +9,9 @@ the authorized FootVers API. There is no new web route or OS admin surface.
 
 | Area | Behavior |
 | --- | --- |
-| 3D city | Explore the 1.4 × 1.4 km district by panning, rotating, changing pitch or zooming. Reset to the stadium or switch to 2D. Keep the complete list available for places beyond the district. |
-| Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Stop, block, background, stale signals and permission loss end or hide the view. Outside the district, use the existing relative view. No location trail, advertising layer or public presence directory. |
-| Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Tap to inspect the venue, open its page and play attached Reels. A standalone ad cannot create a pin. |
+| 3D city | Explore the 1.4 × 1.4 km district by panning, rotating, changing pitch or zooming. Select **Θέα από το γήπεδο** for the low touchline camera. Reset to the stadium or switch to 2D. Keep the complete list available for places beyond the district. |
+| Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Focus on yourself, your friend or both. Distinct markers stay legible at close range. The view shows an approximate straight-line distance, sample age and remaining share time. Stop, block, background, stale signals and permission loss end or hide the view. Outside the district, use the existing relative view. No location trail, advertising layer or public presence directory. |
+| Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Preview the offer, cycle through eligible signs, focus on one or close. Explicitly open the details to reach the venue page and its available Reels. A standalone ad cannot create a pin. |
 | Reels | Play a current approved business post on demand. Check its revision and media eligibility before presenting it. Expired and withdrawn content fails closed. The existing feed and publication review remain authoritative. |
 | Contributions | Choose exactly three overlapping photos of the approved site, inspect the crops and explicitly consent. A second optional choice requests private 3D processing. The contributor can check progress and withdraw. Older submissions remain excluded. No gallery or image download is exposed. |
 
@@ -19,11 +19,11 @@ The pilot uses [existing page, funding and impression rules](../../../docs/imple
 The camera-facing signs stay at public business coordinates. Their layout avoids
 overlapping tap areas. The list still includes hidden venues. Selecting a board
 checks that the listing, campaign, page revisions and delivery still correspond.
-Loading, moving and tapping the board add no new billing events. Only the existing
+The preview requires the current delivery and expires with its source. Loading, moving, stepping and tapping the board add no new billing events. Only the existing
 eligible ad card can meter an impression under the existing rules. A paused or
 unfunded campaign loses its creative when the refreshed delivery excludes it.
 No campaign text is stored in the mesh. The stadium end screens display only
-the static FootVers identity. Physical surfaces and
+the static FootVers identity. The pitch-side ribbon is also static. Neither carries a paid campaign or generates an advertising event. Physical surfaces and
 full-motion advertisements on a building need surveyed placement, permission,
 visibility tests and creative review. The map never sends friend coordinates to
 audience selection, pricing or the venue directory.
@@ -38,17 +38,25 @@ survey use. The district contains 634 street and path segments, 607 building par
 and 17 pitches. Five parts use recorded floor counts. The remaining 602 have
 estimated heights. The 4,096 × 4,096 sRGB atlas adds surface detail
 and baked lighting to the streets, façades, seats, track, playing surface and
-canopies. The model includes 11,340 seat backs, 36 aisle rails, two curved dugouts,
+canopies. The model includes 10,980 seat backs, 18 recessed passages, 36 aisle rails,
+64 supported perimeter panels, two curved dugouts,
 four light towers, open goal nets, corner flags, staggered track markings and
 two jump pits. The district adds 250 shaded entrances, 570 balconies, 102 water
-tanks, 190 solar arrays, 134 palms, 412 cars and road wear.
+tanks, 190 solar arrays, 134 palms, 3,930 foliage clusters, 412 cars and road wear.
+The builder reads transport and crossing nodes from the same public extract.
+It illustrates 28 shelters, 24 crossings and ten signal poles. These provide
+visual context only. Traffic conditions and service schedules are unavailable.
 
 The build projects a single sun direction through the stadium and street geometry
 onto the ground, track and pitch in their respective texture frames. Practice
 fields use separate turf so shadows from Tsirion only fall on Tsirion.
-The two native renderers fade distant geometry towards the horizon as the camera
-moves. The overhead map remains clear. These effects use the existing atlas
-and draw pass. The illustrated lighting stays fixed throughout the day.
+An offline height buffer tests the light at building, canopy and terrace vertices
+from the same sun direction and four sky directions. The baked shading adds no
+dynamic shadow passes. The two renderers fade distant geometry towards the
+horizon. The optional 2,048 × 1,024 equirectangular sky follows camera rotation.
+Android fills the uncovered background at the far plane. SceneKit uses the
+panorama as the scene background. Both keep a solid haze fallback. The sky and
+lighting are illustrative and fixed throughout the day.
 
 These counts describe the illustration. They do not establish the stadium's
 capacity or an inventory of actual buildings and fixtures. The model contains
@@ -59,16 +67,16 @@ vertex count and five 64-bit floats for latitude, longitude, north scale, east
 scale and half extent. Every three consecutive vertices form one triangle.
 A vertex contains three 32-bit floats for east, north and elevation, then four
 unsigned bytes of sRGB and opacity. Readers reject invalid counts, dimensions,
-coordinates and truncation. The current mesh contains 194,709 triangles
-(584,127 of the 600,000 supported vertices).
+coordinates and truncation. The current mesh contains 198,336 triangles
+(595,008 of the 600,000 supported vertices).
 
 The matching FVU1 sidecar begins with four ASCII magic bytes and the same
 little-endian unsigned vertex count. Each vertex has two little-endian uint16
 values. Divide by 65,535 for normalized U and V, starting at the JPEG's top
 left. Load the complete matched set from the app bundle. Both renderers use
 mipmaps. Devices unable to load the atlas can still draw the vertex colours.
-Keep the three file hashes and counts together when updating the package.
-For recovery, restore the generator, mesh, UVs, atlas and provenance from
+Keep the four file hashes and counts together when updating the package.
+For recovery, restore the generator, mesh, UVs, atlas, panorama and provenance from
 the same earlier revision, then verify both native readers.
 
 ### Rebuild and inspect
@@ -99,6 +107,9 @@ python3 tools/inspect_scene.py --view grandstand --png /tmp/FootVers-Grandstand-
 python3 tools/inspect_scene.py --view avenue --png /tmp/FootVers-Avenue-4K.png
 python3 tools/inspect_scene.py --view sideline --png /tmp/FootVers-Sideline-4K.png
 python3 tools/inspect_scene.py --view boulevard --png /tmp/FootVers-Boulevard-4K.png
+python3 tools/inspect_scene.py --view touchline --png /tmp/FootVers-Touchline-4K.png
+python3 tools/inspect_scene.py --view turnstile --png /tmp/FootVers-Tsirion-East-4K.png
+python3 tools/inspect_scene.py --view crossing --png /tmp/FootVers-Limassol-Crossing-4K.png
 ```
 
 ### Check reconstruction on a modelled street
@@ -106,7 +117,7 @@ python3 tools/inspect_scene.py --view boulevard --png /tmp/FootVers-Boulevard-4K
 Use the [worker environment](../../../ops/fan-reconstruction/README.md) with the
 EGL renderer above. This optional check renders three different lateral views
 of the same modelled street at 3840 × 2160, compresses them as JPEGs and runs
-the private geometry program. It keeps images and points in memory and prints
+the private geometry program with a 4,096-point budget. It keeps images and points in memory and prints
 only aggregate metrics. The test compares reconstructed depth with the visible
 surface at each projected point. It chooses one of the three known camera
 baselines for the whole result. It rejects fewer than 1,000 points, median
@@ -199,6 +210,9 @@ python3 native/footvers/world/tools/inspect_scene.py
   src/main/java/cy/lefteria/footvers/BoardLayout.java \
   src/main/java/cy/lefteria/footvers/ScanProcessing.java checks/WorldPolicyChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.WorldPolicyChecks)
+(cd native/footvers/android && javac --release 17 -d build/limassol-checks \
+  src/main/java/cy/lefteria/footvers/FriendMapPolicy.java checks/FriendMapChecks.java && \
+  java -cp build/limassol-checks cy.lefteria.footvers.FriendMapChecks)
 (cd native/footvers/ios && swiftc -swift-version 5 FootVers/WorldCityData.swift \
   FootVers/WorldScanData.swift checks/WorldCityChecks.swift -o /tmp/fv-world-city && \
   /tmp/fv-world-city ../world/assets/limassol.fvw)

@@ -24,9 +24,13 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
     private int program, vertices, transform, buffer;
     private int uvBuffer, texture, textured, texturedTransform;
     private boolean ready;
+    private int skyProgram, skyTexture, skyMatrix;
+    private final ByteBuffer skyCorners = ByteBuffer.allocateDirect(6);
 
     LimassolSurface(Context context, Runnable loaded, Runnable failed) {
         super(context);
+        skyCorners.put(new byte[]{-1,-1,3,-1,-1,3});
+        skyCorners.rewind();
         this.loaded = loaded;
         this.failed = failed;
         setSecure(true);
@@ -88,6 +92,10 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
                 + "void main(){ vec4 surface=shade" + (mapped ? "*texture2D(atlas,coord)" : "") + ";"
                 + "float haze=smoothstep(1.08,3.55,1.0/max(.2,gl_FragCoord.w));"
                 + "gl_FragColor=vec4(mix(surface.rgb,vec3(.76,.815,.85),haze),surface.a); }");
+        return bind(position, color, mapped);
+    }
+
+    private static int bind(int position, int color, boolean mapped) {
         int program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, position);
         GLES20.glAttachShader(program, color);
@@ -164,7 +172,87 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
                 || GLES20.glGetError() != GLES20.GL_NO_ERROR) throw new IOException();
     }
 
+    // The panoramic sky is optional. Only shade pixels beyond the last
+    // building, with no camera translation and no scene or marker depth writes.
+    private void prepareSky() {
+        if (textured == 0) return;
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            try (InputStream stream = getContext().getAssets().open("sky.jpg")) {
+                BitmapFactory.decodeStream(stream, null, options);
+            }
+            if (options.outWidth != 2048 || options.outHeight != 1024
+                    || !"image/jpeg".equals(options.outMimeType)) return;
+            options.inScaled = false;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = atlasSize() >= 4096 ? 1 : 2;
+            try (InputStream stream = getContext().getAssets().open("sky.jpg")) {
+                Bitmap bitmap = BitmapFactory.decodeStream(stream, null, options);
+                if (bitmap == null) return;
+                try {
+                    int[] name = new int[1];
+                    GLES20.glGenTextures(1, name, 0);
+                    skyTexture = name[0];
+                    if (skyTexture == 0) throw new IOException();
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skyTexture);
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
+                } finally { bitmap.recycle(); }
+            }
+            int position = shader(GLES20.GL_VERTEX_SHADER,
+                    "attribute vec2 point; uniform mat4 camera; varying mediump vec3 ray;"
+                    + "void main(){ vec3 x=vec3(camera[0].x,camera[1].x,camera[2].x);"
+                    + "vec3 y=vec3(camera[0].y,camera[1].y,camera[2].y);"
+                    + "vec3 z=vec3(camera[0].w,camera[1].w,camera[2].w);"
+                    + "ray=normalize(z)+length(z)*(point.x*x/dot(x,x)+point.y*y/dot(y,y));"
+                    + "gl_Position=vec4(point,1.,1.); }");
+            int color = shader(GLES20.GL_FRAGMENT_SHADER,
+                    "precision mediump float; varying mediump vec3 ray; uniform sampler2D dome;"
+                    + "void main(){ vec3 d=normalize(ray);"
+                    + "vec2 st=vec2(0.5+atan(d.x,d.y)*0.15915494,0.5-asin(clamp(d.z,-1.,1.))*0.31830989);"
+                    + "gl_FragColor=texture2D(dome,st); }");
+            skyProgram = bind(position, color, false);
+            skyMatrix = GLES20.glGetUniformLocation(skyProgram, "camera");
+            int sampler = GLES20.glGetUniformLocation(skyProgram, "dome");
+            if (skyMatrix < 0 || sampler < 0) throw new IOException();
+            GLES20.glUseProgram(skyProgram);
+            GLES20.glUniform1i(sampler, 0);
+            if (GLES20.glGetError() != GLES20.GL_NO_ERROR) throw new IOException();
+        } catch (Exception | OutOfMemoryError unavailable) {
+            discardSky();
+        } finally {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+        }
+    }
+
+    private void discardSky() {
+        if (skyTexture != 0) GLES20.glDeleteTextures(1, new int[]{skyTexture}, 0);
+        if (skyProgram != 0) GLES20.glDeleteProgram(skyProgram);
+        skyTexture = skyProgram = 0;
+        for (int i = 0; i < 8 && GLES20.glGetError() != GLES20.GL_NO_ERROR; i++) { /* optional sky */ }
+    }
+
+    private void drawSky(float[] camera) {
+        if (skyProgram == 0 || camera[11] == 0) return;
+        GLES20.glUseProgram(skyProgram);
+        GLES20.glUniformMatrix4fv(skyMatrix, 1, false, camera, 0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skyTexture);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glDisableVertexAttribArray(1);
+        GLES20.glDisableVertexAttribArray(2);
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_BYTE, false, 0, skyCorners);
+        GLES20.glDepthMask(false);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+        GLES20.glDepthMask(true);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+        if (GLES20.glGetError() != GLES20.GL_NO_ERROR) discardSky();
+    }
+
     private void plain() {
+        discardSky();
         GLES20.glUseProgram(program);
         GLES20.glDisableVertexAttribArray(2);
         if (textured != 0) GLES20.glDeleteProgram(textured);
@@ -191,6 +279,7 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
     @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
         ready = false;
         vertices = 0;
+        skyProgram = skyTexture = 0;
         texture = uvBuffer = textured = 0;
         try (InputStream input = getContext().getAssets().open("limassol.fvw")) {
             ByteBuffer data = LimassolGeometry.read(input);
@@ -209,6 +298,7 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
             if (GLES20.glGetError() != GLES20.GL_NO_ERROR) throw new IllegalStateException();
             vertices = data.remaining() / LimassolGeometry.STRIDE;
             optionalMaterials();
+            prepareSky();
         } catch (Exception | OutOfMemoryError unavailable) {
             vertices = 0;
             post(failed);
@@ -248,5 +338,6 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
             if (error == GLES20.GL_NO_ERROR) post(loaded);
             else post(failed);
         }
+        if (mapped) drawSky(camera);
     }
 }

@@ -9,7 +9,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -26,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
 import static cy.lefteria.footvers.WorldCatalog.*;
+import static cy.lefteria.footvers.FriendMapPolicy.Focus;
 
 /** A one-shot, foreground-only consent. The instance is permanently invalid after stop. */
 final class WorldPresence implements LocationListener {
@@ -90,6 +95,9 @@ final class WorldPresence implements LocationListener {
     private final Clock grant = new Clock();
     private final LimassolView map;
     private final TextView countdown, contact;
+    private Button selfButton, pairButton, friendButton;
+    private long acknowledgedAt, peerObserved;
+    private String speedLabel = "";
     private volatile boolean closed;
     private boolean reading, sending, reciprocal, fineRequired;
     private long until, lastSent, nextRead, peerUntil, ownUntil, lastReply;
@@ -124,12 +132,23 @@ final class WorldPresence implements LocationListener {
     private void begin() {
         page.page("Κοινή τοποθεσία", this::leave);
         page.sharing = this;
-        page.button("Διακοπή τώρα", this::leave);
-        page.fields.addView(countdown);
+        LinearLayout progress = world.row();
+        countdown.setTypeface(Typeface.DEFAULT_BOLD);
+        progress.addView(countdown, new LinearLayout.LayoutParams(0, -2, 1));
+        Button stop = page.action("Διακοπή τώρα", this::leave);
+        stop.setTextColor(0xffffb1a2);
+        progress.addView(stop);
         world.heading(friend.label());
         page.fields.addView(map, -1, page.dp(272));
-        page.fields.addView(contact);
-        page.paragraph("Ε · Εγώ     Φ · Φίλος\n" + (speed ? "Ταχύτητα με ακριβή θέση, όταν διατίθεται." : "Η ταχύτητά μου είναι κρυφή."));
+        LinearLayout focus = world.row();
+        selfButton = focusButton(focus, "Εγώ", "Εστίαση στη θέση μου", Focus.SELF, 0xff81e5dc);
+        pairButton = focusButton(focus, "Μαζί", "Εμφάνιση και των δύο θέσεων", Focus.PAIR, WHITE);
+        friendButton = focusButton(focus, "Φίλος", "Εστίαση στον φίλο", Focus.FRIEND, GOLD);
+        contact.setGravity(Gravity.CENTER);
+        contact.setBackgroundColor(0xff101b20);
+        contact.setPadding(page.dp(8), page.dp(10), page.dp(8), page.dp(10));
+        page.fields.addView(contact, -1, -2);
+        page.paragraph(speed ? "Ταχύτητα με ακριβή θέση, όταν διατίθεται." : "Η ταχύτητά μου είναι κρυφή.");
         page.button("Διακοπή και αποκλεισμός", this::block);
         map.addTools();
         if (!visible() || manager == null || !manager.isLocationEnabled()) {
@@ -147,7 +166,8 @@ final class WorldPresence implements LocationListener {
                 grant.begin();
                 JSONObject result = ClubApi.world("/presence/start",
                         new JSONObject().put("member_id", friend.id.toString()).put("minutes", minutes), token, grant);
-                id = UUID.fromString(result.getString("id"));
+                id = PostComments.uuid(result.get("id"));
+                checkAccount();
                 grant.validate();
                 long expiry = grant.deadline(time(result, "expires_at"));
                 UUID issued = id;
@@ -157,6 +177,53 @@ final class WorldPresence implements LocationListener {
                 failed(error);
             }
         });
+    }
+
+    private Button focusButton(LinearLayout row, String name, String description, Focus target, int color) {
+        Button button = page.action(name, () -> {
+            if (closed) return;
+            if (!visible() || !page.sameAccount()) { leave(); return; }
+            long current = now();
+            if (current >= Math.min(ownUntil, lastReply) || acknowledgedAt == 0) { leave(); return; }
+            if (target != Focus.SELF && current >= peerUntil) { hidePeer(); return; }
+            map.focusFriends(target);
+            page.scroll.smoothScrollTo(0, Math.max(0, map.getTop() - page.dp(80)));
+        });
+        button.setTextColor(color);
+        button.setContentDescription(description);
+        button.setTooltipText(description);
+        button.setPadding(page.dp(2), 0, page.dp(2), 0);
+        button.setFilterTouchesWhenObscured(true);
+        button.setEnabled(false);
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+        return button;
+    }
+
+    private void hidePeer() {
+        if (peerUntil != 0) map.clearPeer();
+        peerUntil = peerObserved = 0;
+        speedLabel = "";
+        status(now());
+    }
+
+    private void status(long current) {
+        boolean ready = acknowledgedAt != 0 && current < ownUntil;
+        boolean together = ready && current < peerUntil && current < lastReply;
+        selfButton.setEnabled(ready);
+        pairButton.setEnabled(together);
+        friendButton.setEnabled(together);
+        selfButton.setAlpha(ready ? 1f : .45f);
+        pairButton.setAlpha(together ? 1f : .45f);
+        friendButton.setAlpha(together ? 1f : .45f);
+        if (!ready) contact.setText("Αναμονή για επιβεβαίωση της θέσης σου.");
+        else if (!together) contact.setText("Η θέση σου ενημερώθηκε. Αναμονή για αμοιβαία επιλογή και πρόσφατο σήμα.");
+        else {
+            long age = Math.max(0, current - peerObserved) / 1000;
+            String freshness = age == 0 ? "μόλις τώρα" : "πριν από " + age + " δευτ.";
+            String distance = map.separation();
+            contact.setText("Αμοιβαία κοινοποίηση · " + freshness + speedLabel
+                    + (distance.isEmpty() ? "" : "\nΑπόσταση σε ευθεία " + distance));
+        }
     }
 
     private void checkAccount() throws Exception {
@@ -192,13 +259,10 @@ final class WorldPresence implements LocationListener {
         if (current >= ownUntil || current >= lastReply) {
             finish("Η ενημέρωση της θέσης διακόπηκε."); return;
         }
-        if (peerUntil > 0 && current >= peerUntil) {
-            map.clearPeer();
-            contact.setText("Αναμονή για πρόσφατο σήμα.");
-            peerUntil = 0;
-        }
+        if (peerUntil > 0 && current >= peerUntil) hidePeer();
+        else status(current);
         long left = (until - current + 999L) / 1000L;
-        countdown.setText((lease == null ? "Σύνδεση" : "Κοινοποίηση") + " · " +
+        countdown.setText((lease == null ? "Σύνδεση" : "Απομένουν") + " · " +
                 String.format(GREEK, "%02d:%02d", left / 60, left % 60));
         if (lease != null && !reading && current >= nextRead) poll();
         long next = Math.min(until, Math.min(ownUntil, lastReply));
@@ -233,12 +297,15 @@ final class WorldPresence implements LocationListener {
                 if (sendSpeed && page.checkSelfPermission(FINE) == PackageManager.PERMISSION_GRANTED)
                     body.put("speed_kph", Math.round(kmh));
                 upload.send(body, token, () -> !closed && now() < validTo && allowed());
+                checkAccount();
                 page.runOnUiThread(() -> {
                     if (closed) return;
                     sending = false;
-                    if (!visible() || now() >= validTo) { leave(); return; }
+                    if (!visible() || now() >= Math.min(validTo, Math.min(ownUntil, lastReply))) { leave(); return; }
                     ownUntil = validTo;
+                    acknowledgedAt = measured;
                     map.self(lat, lon, validTo);
+                    status(now());
                     if (!reading) poll();
                 });
             } catch (Exception error) { failed(error); }
@@ -258,25 +325,24 @@ final class WorldPresence implements LocationListener {
                 checkAccount();
                 Clock response = new Clock();
                 JSONObject data = ClubApi.world("", null, token, response);
+                checkAccount();
                 response.validate();
-                if (!data.getBoolean("presence_enabled")) throw new ClubApi.Denied();
+                if (!Boolean.TRUE.equals(data.opt("presence_enabled"))) throw new ClubApi.Denied();
                 JSONArray friends = data.getJSONArray("friends");
-                boolean contactAllowed = false;
+                if (friends.length() > 200) throw new ClubApi.Denied();
+                int matches = 0;
                 for (int i = 0; i < friends.length(); i++) {
                     JSONObject item = friends.getJSONObject(i);
-                    if (friend.id.toString().equals(item.getString("member_id"))
-                            && friend.name.equals(item.getString("display_name").trim())) contactAllowed = true;
+                    if (!friend.id.toString().equals(item.opt("member_id"))) continue;
+                    if (!friend.name.equals(item.getString("display_name").trim())) throw new ClubApi.Denied();
+                    matches++;
                 }
-                if (!contactAllowed) throw new ClubApi.Denied();
                 JSONArray rows = data.getJSONArray("presence");
-                JSONObject mine = null;
-                for (int i = 0; i < rows.length(); i++) {
-                    JSONObject item = rows.getJSONObject(i);
-                    if (local.toString().equals(item.getString("id"))
-                            && friend.id.toString().equals(item.getString("member_id"))) mine = item;
-                }
-                if (mine == null) throw new ClubApi.Denied();
-                JSONObject current = mine;
+                if (matches != 1 || rows.length() != 1) throw new ClubApi.Denied();
+                JSONObject current = rows.getJSONObject(0);
+                if (!local.toString().equals(current.opt("id"))
+                        || !friend.id.toString().equals(current.opt("member_id"))
+                        || !friend.name.equals(current.getString("display_name").trim())) throw new ClubApi.Denied();
                 page.runOnUiThread(() -> receive(current, response));
             } catch (Exception error) { failed(error); }
         });
@@ -288,34 +354,33 @@ final class WorldPresence implements LocationListener {
         if (!visible()) { leave(); return; }
         try {
             long current = now();
-            lastReply = current + 15_000L;
+            if (!response.fresh() || current >= Math.min(ownUntil, lastReply)) { leave(); return; }
+            lastReply = Math.min(response.snapshotEnd(), current + 15_000L);
             if (other.isNull("latitude") || other.isNull("longitude") || other.isNull("observed_at")) {
-                map.clearPeer();
-                if (reciprocal) { finish("Η αμοιβαία κοινοποίηση διακόπηκε."); return; }
-                contact.setText("Αναμονή για κοινή επιλογή και πρόσφατο σήμα και από τους δύο.");
+                hidePeer();
+                if (reciprocal) finish("Η αμοιβαία κοινοποίηση διακόπηκε.");
                 return;
             }
-            double lat = other.getDouble("latitude"), lon = other.getDouble("longitude");
+            if (!(other.get("latitude") instanceof Number latitude)
+                    || !(other.get("longitude") instanceof Number longitude)) throw new IOException();
+            double lat = latitude.doubleValue(), lon = longitude.doubleValue();
             long observed = response.deadline(time(other, "observed_at"));
-            long limit = Math.min(Math.min(until, ownUntil),
-                    Math.min(response.deadline(time(other, "expires_at")), observed + FRESH_MS));
-            if (!coordinates(lat, lon) || observed > current + 3_000 || current >= limit || lastSent == 0) {
-                leave(); return;
-            }
+            long limit = FriendMapPolicy.until(current, until, ownUntil,
+                    response.deadline(time(other, "expires_at")), observed, acknowledgedAt != 0);
+            if (!coordinates(lat, lon) || limit == 0) { leave(); return; }
             reciprocal = true;
             peerUntil = limit;
-            map.peer(lat, lon, limit);
-            String suffix = "";
-            if (!other.isNull("speed_kph")) {
-                double speedKph = other.getDouble("speed_kph");
-                if (speedKph >= 0 && speedKph <= 400) suffix = " · " + Math.round(speedKph) + " χλμ./ώρα";
+            peerObserved = observed;
+            speedLabel = "";
+            if (other.opt("speed_kph") instanceof Number value) {
+                double speedKph = value.doubleValue();
+                if (speedKph >= 0 && speedKph <= 400) speedLabel = " · " + Math.round(speedKph) + " χλμ./ώρα";
             }
-            contact.setText("Αμοιβαία κοινοποίηση" + suffix);
+            map.peer(lat, lon, FriendMapPolicy.initials(friend.name), limit);
+            status(now());
             // Expiry must not depend on the next network round trip.
             timer.postDelayed(() -> {
-                if (!closed && peerUntil == limit && now() >= limit) {
-                    peerUntil = 0; map.clearPeer(); contact.setText("Αναμονή για πρόσφατο σήμα.");
-                }
+                if (!closed && peerUntil == limit && now() >= limit) hidePeer();
             }, Math.max(1, limit - now()));
         } catch (Exception malformed) { leave(); }
     }
@@ -356,6 +421,9 @@ final class WorldPresence implements LocationListener {
         page.sharing = null;
         timer.removeCallbacksAndMessages(null);
         map.clearPrivate();
+        speedLabel = "";
+        peerUntil = peerObserved = acknowledgedAt = 0;
+        countdown.setText("");
         contact.setText("");
         upload.cancel();
         try { if (manager != null) manager.removeUpdates(this); }

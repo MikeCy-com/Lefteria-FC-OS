@@ -2,6 +2,7 @@ package cy.lefteria.footvers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.List;
 
 /** Pure decision checks. No mobile services, private media or billing required. */
 public final class WorldPolicyChecks {
@@ -24,6 +25,27 @@ public final class WorldPolicyChecks {
         expect(!new BoardLayout.Offer(page, 2, null, 3, ad, 4, delivery, "A", 500).current(100));
         expect(!new BoardLayout.Offer(page, 2, listing, 3, ad, 4, new UUID(0,0), "A", 500).current(100));
         expect(!new BoardLayout.Offer(page, 2, listing, 3, ad, 4, delivery, "   ", 500).current(100));
+    }
+
+    private static void cycling() {
+        BoardLayout.Offer first = new BoardLayout.Offer(UUID.randomUUID(), 1, UUID.randomUUID(), 2,
+                UUID.randomUUID(), 3, UUID.randomUUID(), "A", 500);
+        BoardLayout.Offer expired = new BoardLayout.Offer(UUID.randomUUID(), 1, UUID.randomUUID(), 2,
+                UUID.randomUUID(), 3, UUID.randomUUID(), "B", 400);
+        BoardLayout.Offer second = new BoardLayout.Offer(UUID.randomUUID(), 1, UUID.randomUUID(), 2,
+                UUID.randomUUID(), 3, UUID.randomUUID(), "C", 600);
+        List<BoardLayout.Offer> offers = List.of(first, expired, second);
+        expect(BoardLayout.step(offers, null, 1, 400) == 0);
+        expect(BoardLayout.step(offers, first, 1, 400) == 2);
+        expect(BoardLayout.step(offers, first, -1, 400) == 2);
+        expect(BoardLayout.step(offers, second, 1, 400) == 0);
+        expect(BoardLayout.step(offers, first, 1, 500) == -1);
+        expect(BoardLayout.step(offers, null, 1, 600) == -1);
+        expect(BoardLayout.step(List.of(), null, 1, 400) == -1);
+        expect(BoardLayout.step(offers, second, 0, 400) == -1);
+        BoardLayout.Offer replacement = new BoardLayout.Offer(first.page(), 1, first.listing(), 2,
+                first.ad(), 3, UUID.randomUUID(), "A", 500);
+        expect(BoardLayout.step(List.of(replacement, second), first, 1, 400) == -1);
     }
 
     private static void positions() {
@@ -75,6 +97,7 @@ public final class WorldPolicyChecks {
 
     public static void main(String[] args) {
         offers();
+        cycling();
         positions();
         scans();
         System.out.println("Board validity, decluttering, consent, retry and private status checks passed");
