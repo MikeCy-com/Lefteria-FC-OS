@@ -2,7 +2,7 @@
   import {onMount,tick as tickDom} from 'svelte';
   import {page} from '$app/state';
   import type {MobileAuthController} from '../controller';
-  import {category,running,stateLabel,when,type World,type Business,type Presence} from './world';
+  import {category,running,stateLabel,when,withoutPlacements,type World,type Business,type Presence} from './world';
   import {continuous,deadline,serverNow,type WorldClock} from './world-clock';
   import WorldMap from './WorldMap.svelte';
   import WorldBusiness from './WorldBusiness.svelte';
@@ -23,6 +23,8 @@
   let peers=$state.raw<Presence[]>([]);
   let residuals=$state.raw<Pick<Presence,'id'|'display_name'>[]>([]);
   let snapshotClock:WorldClock|null=null;
+  let directoryTimer:ReturnType<typeof setTimeout>|undefined;
+  let directoryUntil=0,paidUntil=0;
   let generation=0,readOperation=0,closed=false,reading=false,sending=false,lastFix=-Infinity;
   let pending:AbortController|undefined,upload:AbortController|undefined;
   let selfUntil=0,peerUntil=0,verified=false;
@@ -33,6 +35,7 @@
   const selected=$derived(venues.find(b=>b.id===chosen));
   const peerName=$derived(world?.friends.find(f=>f.member_id===peer)?.display_name);
   const meetings=$derived(world?.meetups.filter(m=>Date.parse(m.starts_at)>now)??[]);
+  const held=$derived(world?.held_meetups?.filter(m=>Date.parse(m.starts_at)>now)??[]);
   let meetingId='';
   const warn=(e:unknown)=>e instanceof Error && !(e instanceof TypeError)?e.message:'Η σύνδεση διακόπηκε. Δοκίμασε ξανά.';
   const foreground=()=>!closed && !document.hidden && document.hasFocus() && navigator.onLine && section==='map';
@@ -41,6 +44,45 @@
   }
   function forgetPeer(){
     peers=[];peerUntil=0;
+  }
+  // Use the same short upper bound as native. Time spent in transit counts
+  // against the server's deadline. A device clock jump cannot restore a pin.
+  function currentDirectory(t=performance.now()){
+    return !!snapshotClock && continuous(snapshotClock,t) && t<directoryUntil;
+  }
+  function canShowPaid(t=performance.now()){
+    return currentDirectory(t) && t<paidUntil;
+  }
+  function clearVenue(){
+    chosen='';meetingId='';
+  }
+  function expireDirectory(){
+    if(!world || !directoryUntil)return;
+    const t=performance.now();
+    if(currentDirectory(t) && (!paidUntil || t<paidUntil))return;
+    clearTimeout(directoryTimer);
+    directoryUntil=paidUntil=0;
+    clearVenue();
+    world=withoutPlacements(world);
+  }
+  function setDirectory(data:World,clock:WorldClock|null){
+    clearTimeout(directoryTimer);
+    const t=performance.now();
+    directoryUntil=clock ? clock.sent+25_000 : 0;
+    const limit=clock && data.paid_delivery_until ? deadline(clock,Date.parse(data.paid_delivery_until)) : 0;
+    paidUntil=clock && limit>t && limit<=clock.sent+300_000 ? limit : 0;
+    if(!currentDirectory(t))directoryUntil=paidUntil=0;
+    if(paidUntil){
+      world={...data,held_meetups:[]};
+      if(chosen && !selected)clearVenue();
+    }else{
+      clearVenue();
+      world=withoutPlacements(data,directoryUntil>0);
+    }
+    if(directoryUntil){
+      const end=Math.min(directoryUntil,paidUntil||Infinity);
+      directoryTimer=setTimeout(expireDirectory,Math.max(1,Math.ceil(end-t)));
+    }
   }
   function valid(session:Session,t=performance.now()){
     return active===session && foreground() && continuous(session.clock,t) &&
@@ -62,7 +104,7 @@
     // Strip raw positions before publishing the directory, even when the OS
     // returns old leases for this device. These can be revoked, never resumed.
     const {presence,...directory}=data;
-    world={...directory,presence:[]};
+    setDirectory({...directory,presence:[]},clock);
     residuals=presence.filter(p=>p.id!==active?.id).map(({id,display_name})=>({id,display_name}));
     const session=active;
     if(!session)return;
@@ -101,6 +143,7 @@
       reconcile(data,clock);
     }catch(e){
       if(version===readOperation&&!closed){
+        clearTimeout(directoryTimer);clearVenue();
         world=null;residuals=[];loading=false;error=warn(e);void endSharing();
       }
     }finally{if(version===readOperation){reading=false;loading=false;}}
@@ -119,12 +162,16 @@
     if(tab!=='alerts')void refresh(true);
   }
   async function choose(id:string){
+    if(!canShowPaid()||!venues.some(b=>b.id===id))return;
     chosen=id;
     await tickDom();document.getElementById('venue-card')?.scrollIntoView({block:'nearest'});
   }
-  function openMeeting(b:Business){chosen=b.id;meetingId='';change('meet');}
+  function openMeeting(b:Business){
+    if(!canShowPaid()||!venues.some(v=>v.id===b.id))return;
+    chosen=b.id;meetingId='';change('meet');
+  }
   async function invite(){
-    if(!world?.meetups_enabled||!selected||!world.friends.some(f=>f.member_id===who))return;
+    if(!canShowPaid()||!world?.meetups_enabled||!selected||!world.friends.some(f=>f.member_id===who))return;
     const time=new Date(meetingTime);
     if(!Number.isFinite(time.getTime()) || time.getTime()<=now || time.getTime()>now+30*86400000 ||
       !selected.campaigns.some(c=>c.kind==='listing'&&running(c,time.getTime()))){
@@ -134,6 +181,17 @@
     if(await perform(()=>controller.world.invite({id:meetingId,member_id:who,business_id:chosen,starts_at:time.toISOString()}),'Η πρόσκληση στάλθηκε.')){
       who='';meetingTime='';meetingId='';
     }
+  }
+  async function reply(id:string,decision:'accept'|'decline'|'cancel'){
+    if(busy || (decision==='cancel' && !confirm('Ακύρωση συνάντησης;')))return;
+    expireDirectory();
+    const ordinary=canShowPaid() && meetings.some(m=>m.id===id);
+    if(!currentDirectory() || (!ordinary && (decision==='accept' || !held.some(m=>m.id===id)))){
+      error='Τα στοιχεία άλλαξαν. Ανανέωσε τις συναντήσεις.';
+      return;
+    }
+    const notice={accept:'Αποδέχτηκες την πρόσκληση.',decline:'Αρνήθηκες την πρόσκληση.',cancel:'Η συνάντηση ακυρώθηκε.'};
+    await perform(()=>controller.world.respond({id,decision}),notice[decision]);
   }
   // Never wait for the network to clear the private state. A late start
   // response is revoked by its exact ID even if this view has been closed.
@@ -227,6 +285,7 @@
     finally{busy=false;}
   }
   function hide(){
+    clearTimeout(directoryTimer);directoryUntil=paidUntil=0;clearVenue();
     void endSharing();world=null;residuals=[];snapshotClock=null;
   }
   onMount(()=>{
@@ -253,10 +312,11 @@
     window.addEventListener('online',resume,options);
     const interval=setInterval(()=>{
       tick=performance.now();
+      expireDirectory();
       now=snapshotClock?serverNow(snapshotClock,tick):Date.now();
       if(active){enforceExpiry();updatePosition();}
     },1000);
-    const sync=setInterval(()=>{if(!busy&&(active||section==='meet'||section==='map'))void refresh();},8000);
+    const sync=setInterval(()=>{if(!busy&&section!=='alerts')void refresh();},8000);
     void refresh();
     return ()=>{closed=true;unsubscribe();handlers.abort();clearInterval(interval);clearInterval(sync);hide();};
   });
@@ -269,7 +329,7 @@
   <nav aria-label="Η παρέα μου">
     {#each Object.entries(tabs) as [key,title]}
       <button aria-pressed={section===key} disabled={busy} onclick={()=>change(key as Section)}>{title}
-        {#if key==='meet'&&meetings.some(m=>m.incoming&&m.state==='pending')} <span>●</span>{/if}
+        {#if key==='meet'&&[...meetings,...held].some(m=>m.incoming&&m.state==='pending')} <span>●</span>{/if}
       </button>
     {/each}
   </nav>
@@ -312,13 +372,28 @@
         <small>{m.incoming?'Από':'Προς'} {m.display_name} · {stateLabel(m.state)}</small>
         <h3>{m.business_name}</h3><p>{m.address} · {when(m.starts_at)}</p>
         {#if m.incoming && m.state==='pending'}
-          <button class="primary" disabled={busy} onclick={()=>void perform(()=>controller.world.respond({id:m.id,decision:'accept'}),'Αποδέχτηκες την πρόσκληση.')}>Αποδοχή</button>
-          <button class="secondary" disabled={busy} onclick={()=>void perform(()=>controller.world.respond({id:m.id,decision:'decline'}),'Αρνήθηκες την πρόσκληση.')}>Άρνηση</button>
+          <button class="primary" disabled={busy} onclick={()=>void reply(m.id,'accept')}>Αποδοχή</button>
+          <button class="secondary" disabled={busy} onclick={()=>void reply(m.id,'decline')}>Άρνηση</button>
         {:else if m.state==='accepted'||m.state==='pending'}
-          <button class="secondary" disabled={busy} onclick={()=>{if(confirm('Ακύρωση συνάντησης;')) void perform(()=>controller.world.respond({id:m.id,decision:'cancel'}),'Η συνάντηση ακυρώθηκε.');}}>Ακύρωση</button>
+          <button class="secondary" disabled={busy} onclick={()=>void reply(m.id,'cancel')}>Ακύρωση</button>
         {/if}
       </article>
     {/each}
+    {#if held.length}
+      <h2>Συναντήσεις σε αναμονή</h2>
+      <p>Ο χώρος δεν είναι διαθέσιμος αυτή τη στιγμή. Μπορείς να αρνηθείς την πρόσκληση ή να ακυρώσεις τη συνάντηση.</p>
+      {#each held as m (m.id)}
+        <article>
+          <small>{m.incoming?'Από':'Προς'} {m.display_name} · {stateLabel(m.state)}</small>
+          <h3>{when(m.starts_at)}</h3>
+          {#if m.incoming && m.state==='pending'}
+            <button class="secondary" disabled={busy} onclick={()=>void reply(m.id,'decline')}>Άρνηση</button>
+          {:else}
+            <button class="secondary" disabled={busy} onclick={()=>void reply(m.id,'cancel')}>Ακύρωση</button>
+          {/if}
+        </article>
+      {/each}
+    {/if}
   {:else}
     <div class="split"><div>
       <WorldMap bind:this={map} venues={visible} {peers} {me} sharing={active!==null} select={id=>void choose(id)}/>
@@ -351,7 +426,7 @@
       <label>Αναζήτηση χώρου<input type="search" bind:value={venueSearch} placeholder="Όνομα ή διεύθυνση"/></label>
       <label>Κατηγορία<select bind:value={filter}><option value="">Όλες</option>{#each ['cafe','restaurant','sport','other'] as key}<option value={key}>{category(key)}</option>{/each}</select></label>
       {#each visible as b (b.id)}
-        <button class="venue-row" aria-pressed={chosen===b.id} onclick={()=>{map?.focusVenue(b);chosen=b.id;}}>
+        <button class="venue-row" aria-pressed={chosen===b.id} onclick={()=>{if(canShowPaid()){map?.focusVenue(b);chosen=b.id;}}}>
           <small>Χορηγούμενο · {category(b.category)}</small><b>{b.name}</b><span>{b.address}</span>
         </button>
       {:else}<p>{world.paid_listings?'Δεν βρέθηκαν ενεργές καταχωρίσεις.':'Η προβολή χώρων δεν είναι ενεργή.'}</p>{/each}

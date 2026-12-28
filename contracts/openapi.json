@@ -7276,6 +7276,40 @@
         ],
         "type": "object"
       },
+      "FootVersHeldMeetup": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "incoming": {
+            "type": "boolean"
+          },
+          "member_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "display_name",
+          "starts_at",
+          "incoming",
+          "state"
+        ],
+        "type": "object"
+      },
       "FootVersLogin": {
         "properties": {
           "token": {
@@ -8067,6 +8101,15 @@
               "$ref": "#/components/schemas/FootVersFriend"
             },
             "type": "array"
+          },
+          "held_meetups": {
+            "items": {
+              "$ref": "#/components/schemas/FootVersHeldMeetup"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "meetups": {
             "items": {

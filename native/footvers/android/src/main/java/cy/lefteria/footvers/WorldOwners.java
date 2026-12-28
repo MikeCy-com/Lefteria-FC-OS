@@ -5,6 +5,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -42,11 +43,10 @@ final class WorldOwners {
                     item.address + "\n" + item.description);
             boolean canList = data.listings, canAdvertise = data.advertising;
             for (Campaign campaign : item.campaigns) {
-                String status = state(campaign.state);
-                if (campaign.state.equals("active") && !campaign.current(data.clock.current())) status = state("expired");
-                else if (campaign.current(data.clock.current()) && !campaign.sponsored) status = "Σε παύση";
                 String type = campaign.kind.equals("listing") ? "Καταχώριση στον χάρτη" : "Διαφήμιση";
-                card.addView(page.label(type + " · " + status, 16, GOLD));
+                TextView status = page.label("", 16, GOLD);
+                card.addView(status);
+                updateStatus(status, type, campaign, data.clock);
                 String total = campaign.cents == null ? "Χωρίς τιμή" : euro.format(BigDecimal.valueOf(campaign.cents, 2));
                 String expiry = campaign.expiry == null ? "" : " · Λήξη " + local(campaign.expiry);
                 card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ. · " + total + expiry, 15, WHITE));
@@ -68,6 +68,23 @@ final class WorldOwners {
                 card.addView(page.action("Απόσυρση σελίδας", () -> revoke(item.id, item.revision, true, item.name)));
             }
         }
+    }
+
+    // Keep the owner's private record and withdrawal controls available even
+    // when the commercial delivery window ends. Only the live status expires.
+    private void updateStatus(TextView view, String type, Campaign campaign, Clock clock) {
+        String status = state(campaign.state);
+        if (campaign.state.equals("active")) {
+            if (!campaign.current(clock.current())) status = state("expired");
+            else if (!campaign.sponsored) status = "Σε παύση";
+            else if (!clock.paid()) status = "Χρειάζεται ανανέωση";
+            else {
+                long remaining = Math.min(clock.deliveryRemaining(),
+                        java.time.Duration.between(clock.current(), campaign.expiry).toMillis());
+                page.timer.postDelayed(() -> updateStatus(view, type, campaign, clock), Math.max(1, remaining));
+            }
+        }
+        view.setText(type + " · " + status);
     }
 
     private void revoke(UUID id, int revision, boolean business, String title) {

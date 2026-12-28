@@ -12,6 +12,10 @@ public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Day
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);
+// During a finance hold, participants can still withdraw. Keep this contract
+// separate so a venue name, address or ID cannot enter the held view.
+public sealed record FootVersHeldMeetup(Guid Id, Guid MemberId, string DisplayName,
+    DateTimeOffset StartsAt, bool Incoming, string State);
 public sealed record FootVersPresence(Guid Id, Guid MemberId, string DisplayName, DateTimeOffset ExpiresAt,
     double? Latitude, double? Longitude, double? SpeedKph, DateTimeOffset? ObservedAt)
 {
@@ -20,7 +24,8 @@ public sealed record FootVersPresence(Guid Id, Guid MemberId, string DisplayName
 
 public sealed record FootVersWorldView(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPresence[] Presence, bool PaidListings, bool Ads,
-    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null)
+    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null,
+    FootVersHeldMeetup[]? HeldMeetups = null)
 {
     public override string ToString() => "Private FootVers world";
 }
@@ -73,7 +78,8 @@ public sealed record FootVersPeerLease(Guid Id, Guid MemberId, string DisplayNam
     Guid? PeerLease, DateTimeOffset? PeerExpiresAt);
 public sealed record FootVersWorldSnapshot(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPeerLease[] Presence, bool PaidListings, bool Ads,
-    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null);
+    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null,
+    FootVersHeldMeetup[]? HeldMeetups = null);
 
 public interface IFootVersWorldStore
 {

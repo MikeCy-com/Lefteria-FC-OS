@@ -170,7 +170,7 @@ private struct WorldOwnerPage: View {
             if let expiry = campaign.expires_at {
                 Text("Λήξη · \(WorldText.date(expiry))").font(.footnote)
             }
-            if key == "active" && !campaign.sponsored {
+            if key == "active" && (!campaign.sponsored || !world.deliveryCurrent) {
                 Text("Η προβολή είναι προσωρινά εκτός δημοσίευσης.").font(.footnote)
             }
             if page.state == "approved" && open {

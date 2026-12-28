@@ -1,11 +1,14 @@
 package cy.lefteria.footvers;
 
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.app.Dialog;
 import android.app.TimePickerDialog;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -132,6 +135,29 @@ final class World {
         }, updated -> show(tab, success));
     }
 
+    // Date, time and confirmation dialogs live outside the activity's view tree.
+    // Close them whenever an expiry or navigation removes their source screen.
+    private void present(Dialog dialog) {
+        View owner = page.fields.getChildAt(0);
+        if (owner == null || !owner.isAttachedToWindow() || page.isFinishing() || page.isDestroyed()) return;
+        View.OnAttachStateChangeListener lifetime = new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View view) {}
+            public void onViewDetachedFromWindow(View view) { dialog.dismiss(); }
+        };
+        owner.addOnAttachStateChangeListener(lifetime);
+        dialog.setOnDismissListener(ignored -> owner.removeOnAttachStateChangeListener(lifetime));
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    private void confirm(String text, Runnable yes) {
+        View owner = page.fields.getChildAt(0);
+        present(new AlertDialog.Builder(page).setTitle(text)
+                .setPositiveButton("Επιβεβαίωση", (d, i) -> {
+                    if (owner != null && owner.isAttachedToWindow() && !page.isFinishing() && !page.isDestroyed()) yes.run();
+                }).setNegativeButton("Ακύρωση", null).create());
+    }
+
     private void explore(WorldCatalog data) {
         if (data.sharing) {
             if (data.friends.isEmpty()) page.paragraph("Η κοινή τοποθεσία απαιτεί δύο ενήλικους φίλους με αμοιβαία επικοινωνία.");
@@ -176,7 +202,7 @@ final class World {
                 select(data, selected, selection);
             });
         }
-        if (!data.ads.isEmpty()) heading("Προβολές επιχειρήσεων");
+        if (!data.ads.isEmpty() && data.clock.paid()) heading("Προβολές επιχειρήσεων");
         for (Page item : data.ads) {
             Campaign ad = item.live("ad", data.clock.current());
             if (ad == null) continue;
@@ -184,16 +210,22 @@ final class World {
                     ad.copy + "\n" + item.address + "\n" + item.description);
         }
         // Never keep a sponsored card or invitation action on screen past its window.
-        long delay = data.clock.remaining();
-        for (Page item : data.venues) delay = Math.min(delay, remaining(item, "listing"));
-        for (Page item : data.ads) delay = Math.min(delay, remaining(item, "ad"));
-        page.timer.postDelayed(this::open, Math.max(1, delay));
+        long end = data.clock.snapshotEnd();
+        for (Page item : data.venues) end = Math.min(end, listingEnd(item, "listing"));
+        for (Page item : data.ads) end = Math.min(end, listingEnd(item, "ad"));
+        expireAt(end, this::open);
     }
 
-    private long remaining(Page item, String kind) {
+    private long listingEnd(Page item, String kind) {
         Campaign source = item.live(kind, item.clock.current());
-        if (source == null) return 1;
-        return Duration.between(item.clock.current(), source.expiry).toMillis();
+        if (source == null) return 0;
+        return Math.min(item.clock.deliveryEnd(), item.clock.deadline(source.expiry));
+    }
+
+    // Measure after layout construction. Never add list rendering time to the
+    // server's deadline. Navigation removes all callbacks on this page timer.
+    private void expireAt(long end, Runnable reload) {
+        page.timer.postDelayed(reload, Math.max(0, end - android.os.SystemClock.elapsedRealtime()));
     }
 
     private void select(WorldCatalog data, Page venue, LinearLayout selection) {
@@ -214,6 +246,9 @@ final class World {
         Campaign listing = venue.live("listing", data.clock.current());
         if (listing == null) { open(); return; }
         page.page("Νέα συνάντηση", this::open);
+        // page.page clears the map timer. The selection and any dialogs need
+        // their own deadline, independent of the next successful network read.
+        expireAt(listingEnd(venue, "listing"), () -> show(0, "Επίλεξε ξανά τον χώρο για επιβεβαίωση."));
         heading(venue.name);
         page.paragraph(venue.address);
         Spinner person = people(data);
@@ -229,12 +264,12 @@ final class World {
                 update.run();
             }, date[0].getYear(), date[0].getMonthValue() - 1, date[0].getDayOfMonth());
             dialog.getDatePicker().setMinDate(data.clock.current().toEpochMilli());
-            dialog.show();
+            present(dialog);
         });
-        page.button("Ώρα", () -> new TimePickerDialog(page, (view, hour, minute) -> {
+        page.button("Ώρα", () -> present(new TimePickerDialog(page, (view, hour, minute) -> {
             clock[0] = LocalTime.of(hour, minute);
             update.run();
-        }, clock[0].getHour(), clock[0].getMinute(), true).show());
+        }, clock[0].getHour(), clock[0].getMinute(), true)));
         page.paragraph("Ώρα συσκευής · " + ZoneId.systemDefault().getId() +
                 "\nΕντός 30 ημερών, πριν από τη λήξη της καταχώρισης στις " + local(listing.expiry) + ".");
         UUID request = UUID.randomUUID();
@@ -244,17 +279,25 @@ final class World {
             Friend friend = data.friends.get(selected);
             Instant start = date[0].atTime(clock[0]).atZone(initial.getZone()).toInstant();
             Instant now = data.clock.current();
-            if (!start.isAfter(now) || start.isAfter(now.plus(Duration.ofDays(30))) || venue.covers("listing", start) == null) {
+            if (!data.clock.paid()) { open(); return; }
+            if (!start.isAfter(now) || start.isAfter(now.plus(Duration.ofDays(30))) || venue.live("listing", start) == null) {
                 page.message("Διάλεξε μελλοντική ώρα εντός της περιόδου προβολής."); return;
             }
-            page.confirm(friend.label() + " · " + venue.name + " · " + local(start) + " · Αποστολή;", () -> {
+            confirm(friend.label() + " · " + venue.name + " · " + local(start) + " · Αποστολή;", () -> {
+                if (!data.canInvite(venue.id, friend.id, start)) { open(); return; }
+                page.page("Συνάντηση", this::open);
+                page.button("Πίσω στον χάρτη", this::open);
                 page.run(() -> load(page.token), fresh -> {
-                    if (!fresh.canInvite(venue.id, friend.id, start)) {
+                    if (!data.canInvite(venue.id, friend.id, start) || !fresh.canInvite(venue.id, friend.id, start)) {
                         show(0, "Ο χώρος, η ώρα ή ο φίλος δεν είναι διαθέσιμος."); return;
                     }
-                    submit("/meetups", () -> new JSONObject().put("id", request.toString())
-                            .put("member_id", friend.id.toString()).put("business_id", venue.id.toString())
-                            .put("starts_at", start.toString()), "Η πρόσκληση στάλθηκε.", 1);
+                    submit("/meetups", () -> {
+                        if (!data.canInvite(venue.id, friend.id, start) || !fresh.canInvite(venue.id, friend.id, start))
+                            throw new ClubApi.Changed();
+                        return new JSONObject().put("id", request.toString())
+                                .put("member_id", friend.id.toString()).put("business_id", venue.id.toString())
+                                .put("starts_at", start.toString());
+                    }, "Η πρόσκληση στάλθηκε.", 1);
                 });
             });
         });
@@ -262,34 +305,40 @@ final class World {
 
     private void invitations(WorldCatalog data) {
         if (!data.invites) { page.paragraph("Οι συναντήσεις δεν είναι ενεργές."); return; }
-        page.button("Βρες χώρο στον χάρτη", this::open);
+        long next = data.clock.paid() ? data.clock.deliveryEnd() : data.clock.snapshotEnd();
+        if (data.clock.paid()) page.button("Βρες χώρο στον χάρτη", this::open);
         if (data.meetings.isEmpty()) page.paragraph("Δεν έχεις προγραμματισμένες συναντήσεις.");
-        long next = data.clock.remaining();
         for (Meeting m : data.meetings) {
-            next = Math.min(next, Duration.between(data.clock.current(), m.start).toMillis());
+            if (!m.visible(data.clock)) continue;
+            next = Math.min(next, data.clock.deadline(m.start));
             LinearLayout entry = card(state(m.state) + " · " + (m.incoming ? "Πρόσκληση από " : "Πρόσκληση σε ")
-                    + m.friend.label(), local(m.start), m.location);
-            if (m.incoming && m.state.equals("pending")) {
-                entry.addView(page.action("Αποδοχή", () -> reply(m, "accept", "Αποδοχή")));
-                entry.addView(page.action("Άρνηση", () -> reply(m, "decline", "Άρνηση")));
-            } else if (m.state.equals("accepted") || m.state.equals("pending")) {
-                entry.addView(page.action("Ακύρωση συνάντησης", () -> reply(m, "cancel", "Ακύρωση")));
-            }
+                    + m.friend.label(), local(m.start), m.held ? "Ο χώρος είναι προσωρινά μη διαθέσιμος." : m.location);
+            if (m.allows(data.clock, "accept"))
+                entry.addView(page.action("Αποδοχή", () -> reply(data, m, "accept", "Αποδοχή")));
+            if (m.allows(data.clock, "decline"))
+                entry.addView(page.action("Άρνηση", () -> reply(data, m, "decline", "Άρνηση")));
+            if (m.allows(data.clock, "cancel"))
+                entry.addView(page.action("Ακύρωση συνάντησης", () -> reply(data, m, "cancel", "Ακύρωση")));
         }
-        page.timer.postDelayed(() -> show(1, ""), Math.max(1, next));
+        expireAt(next, () -> show(1, ""));
     }
 
-    private void reply(Meeting m, String decision, String label) {
-        page.confirm(label + " · " + m.friend.label() + " · " + local(m.start) + ";", () -> {
+    private void reply(WorldCatalog data, Meeting m, String decision, String label) {
+        if (!m.allows(data.clock, decision)) { show(1, ""); return; }
+        confirm(label + " · " + m.friend.label() + " · " + local(m.start) + ";", () -> {
+            if (!m.allows(data.clock, decision)) { show(1, ""); return; }
             page.page("Συνάντηση", () -> show(1, ""));
             page.button("Πίσω στις συναντήσεις", () -> show(1, ""));
             page.run(() -> load(page.token), fresh -> {
-                if (fresh.meetings.stream().noneMatch(item -> item.id.equals(m.id) && m.state.equals(item.state)
-                        && item.friend.id.equals(m.friend.id) && item.start.equals(m.start))) {
+                if (!m.allows(data.clock, decision) || !m.allows(fresh.clock, decision)
+                        || fresh.meetings.stream().noneMatch(m::sameAs)) {
                     show(1, "Οι λεπτομέρειες της συνάντησης άλλαξαν."); return;
                 }
-                submit("/meetups/respond", () -> new JSONObject().put("id", m.id.toString()).put("decision", decision),
-                        "Η απάντηση καταχωρίστηκε.", 1);
+                submit("/meetups/respond", () -> {
+                    if (!m.allows(data.clock, decision) || !m.allows(fresh.clock, decision))
+                        throw new ClubApi.Changed();
+                    return new JSONObject().put("id", m.id.toString()).put("decision", decision);
+                }, "Η απάντηση καταχωρίστηκε.", 1);
             });
         });
     }

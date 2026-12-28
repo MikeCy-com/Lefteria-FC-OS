@@ -97,6 +97,7 @@ final class WorldMap extends View {
     }
 
     void focus(WorldCatalog.Page venue) {
+        if (venue != null && venue.live("listing", venue.clock.current()) == null) venue = null;
         focus = venue;
         zoom = venue == null ? 1 : 4;
         invalidate();
@@ -133,6 +134,10 @@ final class WorldMap extends View {
         if (w <= 2 * pad || h <= 2 * pad) return;
         ArrayList<Marker> points = new ArrayList<>();
         for (Marker venue : venues) if (venue.current()) points.add(venue);
+        if (focus != null && focus.live("listing", focus.clock.current()) == null) {
+            focus = null;
+            zoom = 1;
+        }
         if (self != null && self.current()) {
             points.add(self);
             if (peer != null && peer.current()) points.add(peer);

@@ -69,6 +69,10 @@ final class WorldStore: ObservableObject {
 
     func select(_ tab: WorldSection, venue: UUID? = nil) {
         guard !busy, foreground else { return }
+        if let venue {
+            guard let current = snapshot, current.meetingsEnabled,
+                  current.venues(at: current.clock.now).contains(where: { $0.id == venue }) else { return }
+        }
         if tab != .map { live.end() }
         section = tab
         notice = nil
@@ -96,11 +100,19 @@ final class WorldStore: ObservableObject {
             // Do not carry private samples into the published directory or a retry.
             live.reconcile(payload.presence, in: current)
             snapshot = current
+            clearInvalidVenue(in: current)
             expireSnapshot(started)
             updateBoundaries(current)
         } catch {
             guard ticket == readID, foreground else { return }
             fail(error)
+        }
+    }
+
+    private func clearInvalidVenue(in current: WorldSnapshot) {
+        guard let venue else { return }
+        if !current.meetingsEnabled || !current.venues(at: current.clock.now).contains(where: { $0.id == venue }) {
+            self.venue = nil
         }
     }
 
@@ -110,15 +122,19 @@ final class WorldStore: ObservableObject {
         boundary?.cancel()
         let clock = current.clock
         let now = clock.now
-        let times = current.businesses.flatMap { $0.campaigns.compactMap(\.expires_at) }
-            + current.meetings.map(\.starts_at)
+        var times = current.businesses.flatMap { $0.campaigns.compactMap(\.expires_at) }
+        times.append(contentsOf: current.meetings.map(\.starts_at))
+        times.append(contentsOf: current.heldMeetings.map(\.starts_at))
+        if let end = current.paidUntil { times.append(end) }
         let upcoming = Set(times.filter { $0 > now && $0.timeIntervalSince(now) < 25 }).sorted()
         boundary = Task { @MainActor [weak self] in
             for date in upcoming {
                 do { try await ContinuousClock().sleep(until: clock.deadline(date)) }
                 catch { return }
-                guard !Task.isCancelled, self?.snapshot?.clock.started == clock.started else { return }
-                self?.objectWillChange.send()
+                guard !Task.isCancelled, let self, let active = self.snapshot,
+                      active.clock.started == clock.started else { return }
+                self.clearInvalidVenue(in: active)
+                self.objectWillChange.send()
             }
         }
     }

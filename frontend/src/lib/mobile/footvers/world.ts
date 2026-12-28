@@ -20,3 +20,20 @@ export const when=(date:string)=>new Date(date).toLocaleString('el-CY',{dateStyl
 export const promotion=(key:string)=>key==='listing'?'Προβολή στον χάρτη':'Διαφήμιση';
 export const running=(c:Campaign,now:number)=>c.sponsored===true && c.state==='active' &&
   !!c.expires_at && Date.parse(c.expires_at)>now;
+
+// Keep the owner's non-public controls, including withdrawal. Never turn an
+// expired venue or meeting into an invitation. Only a fresh server projection
+// can authorize a participant to decline or cancel during a temporary hold.
+export function withoutPlacements(world:World, allowHeld=false):World {
+  const held=allowHeld && world.paid_delivery_until===null && world.meetups_enabled && world.paid_listings
+    && Array.isArray(world.held_meetups) ? world.held_meetups : [];
+  return {
+    ...world,paid_delivery_until:null,meetups:[],
+    businesses:world.businesses.filter(b=>b.mine).map(b=>({...b,
+      campaigns:b.campaigns.map(c=>({...c,sponsored:false}))
+    })),
+    held_meetups:held.filter(row=>row && (row.state==='pending'||row.state==='accepted') &&
+        typeof row.incoming==='boolean' && row.id && row.member_id && row.display_name)
+      .map(({id,member_id,display_name,starts_at,incoming,state})=>({id,member_id,display_name,starts_at,incoming,state}))
+  };
+}

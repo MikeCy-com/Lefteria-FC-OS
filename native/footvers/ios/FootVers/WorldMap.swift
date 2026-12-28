@@ -48,7 +48,7 @@ struct WorldMap: View {
             if world.sharingEnabled {
                 WorldConsentForm(live: live, friends: world.friends)
             }
-            if world.listings {
+            if world.listings && world.deliveryCurrent {
                 Section {
                     TextField("Όνομα ή διεύθυνση", text: $query)
                     Picker("Κατηγορία", selection: $filter) {
@@ -103,12 +103,17 @@ struct WorldMap: View {
                 } else {
                     Text("Δεν βρέθηκαν ενεργές καταχωρίσεις.")
                 }
+            } else if world.listings {
+                Text("Οι χορηγούμενοι χώροι δεν είναι διαθέσιμοι αυτή τη στιγμή.")
             } else {
                 Text("Η προβολή χώρων δεν είναι ενεργή.")
             }
             Button("Επιχειρήσεις και διαφημίσεις") { store.select(.pages) }
         }
         .pickerStyle(.menu)
+        .onChange(of: visible.map(\.id)) { _, ids in
+            if let selected, !ids.contains(selected) { self.selected = nil }
+        }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refresh() }
     }

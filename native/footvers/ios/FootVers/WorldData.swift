@@ -67,7 +67,7 @@ struct WorldFriend: Decodable, Identifiable, Equatable {
     var label: String { display_name + " · " + member_id.uuidString.prefix(8).lowercased() }
 }
 
-struct WorldMeetup: Decodable, Identifiable {
+struct WorldMeetup: Decodable, Identifiable, Equatable {
     let id, business_id, member_id: UUID
     let business_name, address, display_name, state: String
     let starts_at: Date
@@ -76,6 +76,20 @@ struct WorldMeetup: Decodable, Identifiable {
     var replies: [String] {
         if state == "pending" { return incoming ? ["accept", "decline"] : ["cancel"] }
         return state == "accepted" ? ["cancel"] : []
+    }
+}
+
+// Only the server can project a held invitation. There is deliberately no
+// venue field and no conversion from an expired paid snapshot.
+struct WorldHeldMeetup: Decodable, Identifiable, Equatable {
+    let id, member_id: UUID
+    let display_name, state: String
+    let starts_at: Date
+    let incoming: Bool
+    var contact: String { WorldFriend(member_id: member_id, display_name: display_name).label }
+    var withdrawal: String? {
+        if state == "pending" { return incoming ? "decline" : "cancel" }
+        return state == "accepted" ? "cancel" : nil
     }
 }
 
@@ -92,6 +106,8 @@ struct WorldResponse: Decodable {
     let businesses: [WorldBusiness]
     let friends: [WorldFriend]
     let meetups: [WorldMeetup]
+    let held_meetups: [WorldHeldMeetup]?
+    let paid_delivery_until: Date?
     let presence: [WorldPeer]
     let paid_listings, ads, meetups_enabled, presence_enabled: Bool
 }
@@ -130,7 +146,8 @@ struct WorldTime {
         format.locale = Locale(identifier: "en_US_POSIX")
         format.timeZone = TimeZone(secondsFromGMT: 0)
         format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
-        guard let date, let stamp = format.date(from: date) else { throw ClientFailure.unavailable }
+        guard let date, let stamp = format.date(from: date), format.string(from: stamp) == date
+        else { throw ClientFailure.unavailable }
         self.started = started
         self.server = stamp.addingTimeInterval(1)
     }
@@ -147,12 +164,18 @@ struct WorldSnapshot {
     let clock: WorldTime
     let businesses: [WorldBusiness]
     let friends: [WorldFriend]
-    let meetings: [WorldMeetup]
+    let paidUntil: Date?
+    private let invitations: [WorldMeetup]
+    private let held: [WorldHeldMeetup]
     let listings, ads, meetingsEnabled, sharingEnabled: Bool
 
     init(_ result: WorldResponse, clock: WorldTime) throws {
+        let withdrawals = result.held_meetups ?? []
         guard result.businesses.count <= 200, result.friends.count <= 200,
               result.meetups.count <= 100, result.presence.count <= 5,
+              withdrawals.count <= 100, Set(withdrawals.map(\.id)).count == withdrawals.count,
+              withdrawals.allSatisfy({ $0.withdrawal != nil && WorldText.valid($0.display_name, 1, 60) }),
+              withdrawals.isEmpty || (result.meetups.isEmpty && result.paid_delivery_until == nil),
               Set(result.businesses.map(\.id)).count == result.businesses.count,
               Set(result.meetups.map(\.id)).count == result.meetups.count,
               Set(result.friends.map(\.id)).count == result.friends.count,
@@ -163,7 +186,17 @@ struct WorldSnapshot {
         self.clock = clock
         businesses = result.businesses
         friends = result.friends
-        meetings = result.meetups
+        // A server deadline may be shorter than the snapshot. It governs
+        // delivery right now, not the commercial end date of a listing.
+        if let end = result.paid_delivery_until, end > clock.now,
+           end.timeIntervalSince(clock.server) <= 300 {
+            paidUntil = end
+            invitations = result.meetups
+        } else {
+            paidUntil = nil
+            invitations = []
+        }
+        held = withdrawals
         listings = result.paid_listings
         ads = result.ads
         meetingsEnabled = result.paid_listings && result.meetups_enabled
@@ -171,12 +204,23 @@ struct WorldSnapshot {
     }
 
     var fresh: Bool { ContinuousClock().now < clock.started.advanced(by: .seconds(25)) }
+    var deliveryCurrent: Bool { fresh && (paidUntil ?? .distantPast) > clock.now }
+    var meetings: [WorldMeetup] {
+        guard meetingsEnabled, deliveryCurrent else { return [] }
+        let now = clock.now
+        return invitations.filter { $0.starts_at > now }
+    }
+    var heldMeetings: [WorldHeldMeetup] {
+        guard meetingsEnabled, fresh else { return [] }
+        let now = clock.now
+        return held.filter { $0.starts_at > now }
+    }
     func venues(at time: Date) -> [WorldBusiness] {
-        guard fresh, listings else { return [] }
+        guard deliveryCurrent, listings else { return [] }
         return businesses.filter { $0.live("listing", at: time) != nil }
     }
     func adverts(at time: Date) -> [WorldBusiness] {
-        guard fresh, ads else { return [] }
+        guard deliveryCurrent, ads else { return [] }
         return businesses.filter { $0.live("ad", at: time) != nil }
     }
     func supports(_ kind: String) -> Bool {
@@ -185,7 +229,7 @@ struct WorldSnapshot {
 
     func canInvite(_ venue: UUID, _ friend: UUID, at time: Date) -> Bool {
         let now = clock.now
-        return fresh && meetingsEnabled && time > now && time <= now.addingTimeInterval(30 * 86_400) &&
+        return deliveryCurrent && meetingsEnabled && time > now && time <= now.addingTimeInterval(30 * 86_400) &&
             friends.contains { $0.id == friend } &&
             businesses.contains { $0.id == venue && $0.live("listing", at: time) != nil }
     }

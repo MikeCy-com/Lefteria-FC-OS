@@ -73,6 +73,12 @@ Prepare the following two files privately on the approved app host. Templates un
 
 Each login uses a fresh state and a random verifier held on the device. Only the S256 challenge, client, club and state reach the consent page. The exact HTTPS callback carries the one-time code and state in its fragment. The pending login expires locally after five minutes and is consumed before exchange. The OS enforces the shorter authorization-code deadline. The iOS Keychain and Android Keystore protect the isolated secrets. No URL receives a bearer token. Rebuilds configured for other origins cannot reuse the original credentials.
 
+## Paid venues and invitations
+
+The OS verifies a placement against its quote and independent finance evidence. A sponsored card, pin or regular invitation also needs a fresh authenticated response and an unexpired `paid_delivery_until`. Budget from the server clock and cap each snapshot at 25 seconds. Keep the actual campaign expiry for the date of a future booking. Once display permission lapses, remove paid material and prevent new invitations and acceptance. Owners can still manage and withdraw their own pages and campaigns.
+
+Only a fresh server-provided `held_meetups` row permits a private withdrawal during a payment hold. It contains no venue details. The recipient can decline a pending invitation, the sender can cancel it, and either participant can cancel an accepted meeting. A new response is required for recovery. Check both platforms on device for interrupted updates, clock suspension, dismissing stale confirmations, withdrawal and restored coverage before enabling this feature.
+
 ## Private location on the map
 
 The [OS panel](../../docs/implementation/footvers-operations.md) controls listings, promotions, invitations and sharing independently. Only the server can authorize an active, reviewed adult profile and return eligible contacts. Both members must permit private contact, follow each other, select one another for a limited time and provide fresh samples. An owner, business or staff role does not provide access to private markers.

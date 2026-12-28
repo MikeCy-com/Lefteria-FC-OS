@@ -30,6 +30,7 @@ final class WorldCatalog {
     static final class Clock {
         private long sent = SystemClock.elapsedRealtime();
         private long server;
+        private long deliveryEnd;
 
         void begin() { sent = SystemClock.elapsedRealtime(); }
         void receive(long date) { server = date; }
@@ -37,11 +38,29 @@ final class WorldCatalog {
             if (server <= 0 || !fresh()) throw new IOException();
         }
         boolean fresh() { return remaining() > 0; }
-        long remaining() { return sent + 25_000L - SystemClock.elapsedRealtime(); }
+        long snapshotEnd() { return sent + 25_000L; }
+        long remaining() { return snapshotEnd() - SystemClock.elapsedRealtime(); }
         Instant current() {
             return Instant.ofEpochMilli(server + 1000L + (SystemClock.elapsedRealtime() - sent));
         }
         long deadline(Instant target) { return sent + target.toEpochMilli() - server - 1000L; }
+
+        // The signed payment window can only shorten this snapshot. Compare
+        // it to elapsed time, never to the local wall clock or the meeting date.
+        void readDelivery(JSONObject source) {
+            if (source.isNull("paid_delivery_until")) return;
+            try {
+                Instant until = time(source, "paid_delivery_until");
+                if (until.isAfter(current()) && !until.isAfter(Instant.ofEpochMilli(server).plusSeconds(301)))
+                    deliveryEnd = Math.min(snapshotEnd(), deadline(until));
+            } catch (Exception invalid) {
+                // Owner withdrawal and independent friend controls remain available.
+                deliveryEnd = 0;
+            }
+        }
+        long deliveryEnd() { return deliveryEnd; }
+        long deliveryRemaining() { return deliveryEnd - SystemClock.elapsedRealtime(); }
+        boolean paid() { return deliveryRemaining() > 0; }
     }
 
     static WorldCatalog load(String token) throws Exception {
@@ -76,6 +95,7 @@ final class WorldCatalog {
 
     private WorldCatalog(JSONObject data, Clock clock) throws Exception {
         this.clock = clock;
+        clock.readDelivery(data);
         listings = data.getBoolean("paid_listings");
         advertising = data.getBoolean("ads");
         invites = listings && data.getBoolean("meetups_enabled");
@@ -94,10 +114,14 @@ final class WorldCatalog {
         unique(contacts, 200, "member_id");
         if (invites || sharing) for (int i = 0; i < contacts.length(); i++)
             friends.add(new Friend(contacts.getJSONObject(i)));
-        JSONArray invitations = data.getJSONArray("meetups");
+        // Never reconstruct held invitations from a previously visible venue.
+        // Only a new response can supply the private withdrawal-only rows.
+        boolean held = data.isNull("paid_delivery_until") && !data.isNull("held_meetups");
+        if (!invites || (!held && !clock.paid())) return;
+        JSONArray invitations = data.getJSONArray(held ? "held_meetups" : "meetups");
         unique(invitations, 100, "id");
-        if (invites) for (int i = 0; i < invitations.length(); i++) {
-            Meeting m = new Meeting(invitations.getJSONObject(i));
+        for (int i = 0; i < invitations.length(); i++) {
+            Meeting m = new Meeting(invitations.getJSONObject(i), held);
             if (m.start.isAfter(now)) meetings.add(m);
         }
     }
@@ -157,11 +181,7 @@ final class WorldCatalog {
         }
 
         Campaign live(String kind, Instant at) {
-            return clock.fresh() ? covers(kind, at) : null;
-        }
-
-        Campaign covers(String kind, Instant at) {
-            if (!state.equals("approved")) return null;
+            if (!clock.paid() || !state.equals("approved")) return null;
             for (Campaign c : campaigns) {
                 if (kind.equals(c.kind) && c.sponsored && c.current(at)) return c;
             }
@@ -197,14 +217,34 @@ final class WorldCatalog {
         final String location, state;
         final Friend friend;
         final Instant start;
-        final boolean incoming;
-        Meeting(JSONObject item) throws Exception {
+        final boolean incoming, held;
+        Meeting(JSONObject item, boolean held) throws Exception {
+            this.held = held;
             id = UUID.fromString(item.getString("id"));
             friend = new Friend(item);
-            location = item.getString("business_name") + "\n" + item.getString("address");
+            location = held ? null : item.getString("business_name") + "\n" + item.getString("address");
             incoming = item.getBoolean("incoming");
             start = time(item, "starts_at");
             state = item.getString("state");
+            if (held && (item.length() != 6 || !(state.equals("pending") || state.equals("accepted"))))
+                throw new IOException();
+        }
+
+        boolean visible(Clock clock) {
+            return (held ? clock.fresh() : clock.paid()) && start.isAfter(clock.current());
+        }
+
+        boolean allows(Clock clock, String decision) {
+            if (!visible(clock)) return false;
+            if (state.equals("pending") && incoming)
+                return decision.equals("decline") || (!held && decision.equals("accept"));
+            return (state.equals("pending") || state.equals("accepted")) && decision.equals("cancel");
+        }
+
+        boolean sameAs(Meeting m) {
+            return id.equals(m.id) && state.equals(m.state) && incoming == m.incoming && held == m.held &&
+                    friend.id.equals(m.friend.id) && friend.name.equals(m.friend.name) && start.equals(m.start)
+                    && java.util.Objects.equals(location, m.location);
         }
     }
 

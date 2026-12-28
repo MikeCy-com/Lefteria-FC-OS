@@ -6,6 +6,7 @@
   }=$props();
   const paymentReady=$derived(paymentStatus==='current' && Number.isFinite(Date.parse(paidUntil)));
   const holdReason=$derived(paymentStatus==='paused'?'Το λογιστήριο έχει διακόψει την επιβεβαίωση πληρωμών.'
+    :paymentStatus==='refresh'?'Ανανέωσε τα στοιχεία για να δεις αν συνεχίζονται οι προβολές.'
     :paymentStatus==='incomplete'?'Οι καταχωρίσεις πληρωμών και επιστροφών δεν συμφωνούν με το λογιστήριο.'
     :paymentStatus==='stale'?'Η τελευταία επιβεβαίωση έληξε. Ανανέωσε τα στοιχεία.'
     :'Δεν υπάρχει επιβεβαίωση από το λογιστήριο.');
@@ -40,7 +41,7 @@
   {#if campaignsOnly}
     <div class="finance">
       <div role="status">
-        <strong>{paymentReady?'Ενημερωμένα στοιχεία πληρωμών':'Οι πληρωμένες προβολές έχουν σταματήσει'}</strong>
+        <strong>{paymentReady?'Ενημερωμένα στοιχεία πληρωμών':paymentStatus==='refresh'?'Χρειάζεται ανανέωση':'Οι πληρωμένες προβολές έχουν σταματήσει'}</strong>
         {#if paymentReady}
           <p>Η επιβεβαίωση ισχύει έως
             <time datetime={paidUntil}>{new Date(paidUntil).toLocaleTimeString('el-CY',{hour12:false})}</time>.
@@ -76,7 +77,8 @@
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
           <div class="placement">
             <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong>
-              <b>{c.state==='active' && (!paymentReady || !c.sponsored)?'Σε παύση':campaignState(c.state)}</b>
+              <b>{c.state!=='active'?campaignState(c.state):paymentStatus==='refresh'?'Χρειάζεται ανανέωση':
+                paymentReady && c.sponsored?'Ενεργή':'Σε παύση'}</b>
             </header>
             <p>{c.copy}</p>
             <small>{c.amount_cents?money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>

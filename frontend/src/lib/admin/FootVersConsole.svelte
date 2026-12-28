@@ -62,12 +62,12 @@
       now<Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
   }
   function expirePayment(){
-    if(paymentStatus==='current' && !paymentCurrent())paymentStatus='stale';
+    if(paymentStatus==='current' && !paymentCurrent())paymentStatus='refresh';
   }
   $effect(()=>{
     if(paymentStatus!=='current' || !paymentClock || denied)return;
     const end=Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
-    const timer=setTimeout(()=>paymentStatus='stale',Math.max(0,end-performance.now()));
+    const timer=setTimeout(()=>paymentStatus='refresh',Math.max(0,end-performance.now()));
     document.addEventListener('visibilitychange',expirePayment);
     window.addEventListener('focus',expirePayment);
     return ()=>{

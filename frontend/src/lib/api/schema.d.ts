@@ -7611,6 +7611,17 @@ export interface components {
             code: string;
             redirect_uri: string;
         };
+        FootVersHeldMeetup: {
+            display_name: string;
+            /** Format: uuid */
+            id: string;
+            incoming: boolean;
+            /** Format: uuid */
+            member_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            state: string;
+        };
         FootVersLogin: {
             token: string;
         };
@@ -7820,6 +7831,7 @@ export interface components {
             ads: boolean;
             businesses: components["schemas"]["FootVersBusiness"][];
             friends: components["schemas"]["FootVersFriend"][];
+            held_meetups?: null | components["schemas"]["FootVersHeldMeetup"][];
             meetups: components["schemas"]["FootVersMeetup"][];
             meetups_enabled: boolean;
             /** Format: date-time */

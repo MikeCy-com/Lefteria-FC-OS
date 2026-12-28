@@ -71,7 +71,7 @@
     <p>{b.address}</p><p>{b.description}</p>
     {#each b.campaigns as c (c.id)}
       <div class="budget">
-        <b>{promotion(c.kind)} · {stateLabel(c.state)}</b><p>{c.copy}</p>
+        <b>{promotion(c.kind)} · {c.state==='active'&&!running(c,now)?'Δεν προβάλλεται':stateLabel(c.state)}</b><p>{c.copy}</p>
         <small>{c.days} ημέρες · {c.amount_cents!=null ? money(c.amount_cents) : 'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
         {#if c.state==='quoted'}
           <p>Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.</p>

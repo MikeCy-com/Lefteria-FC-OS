@@ -5,10 +5,38 @@ struct WorldMeetings: View {
     let world: WorldSnapshot
     @State private var response: Response?
 
-    private struct Response: Identifiable {
-        let id = UUID()
-        let invitation: WorldMeetup
-        let decision: String
+    private enum Response: Identifiable {
+        case regular(WorldMeetup, String)
+        case held(WorldHeldMeetup, String)
+
+        var id: UUID {
+            switch self {
+            case .regular(let item, _): return item.id
+            case .held(let item, _): return item.id
+            }
+        }
+        var decision: String {
+            switch self {
+            case .regular(_, let action), .held(_, let action): return action
+            }
+        }
+        var message: String {
+            switch self {
+            case .regular(let item, _):
+                return "\(item.contact) · \(item.business_name)\n\(WorldText.date(item.starts_at))"
+            case .held(let item, _):
+                return "\(item.contact)\n\(WorldText.date(item.starts_at))"
+            }
+        }
+        func eligible(in current: WorldSnapshot) -> Bool {
+            switch self {
+            case .regular(let item, let action):
+                guard current.meetings.contains(item), item.replies.contains(action) else { return false }
+                return action != "accept" || current.canInvite(item.business_id, item.member_id, at: item.starts_at)
+            case .held(let item, let action):
+                return item.withdrawal == action && current.heldMeetings.contains(item)
+            }
+        }
         var title: String {
             switch decision {
             case "accept": return "Αποδοχή"
@@ -26,17 +54,9 @@ struct WorldMeetings: View {
     }
 
     private func answer(_ reply: Response) async {
-        let original = reply.invitation
         _ = await store.write(.reply, success: reply.result) { current in
-            guard current.meetingsEnabled, let item = current.meetings.first(where: { $0.id == original.id }),
-                  item.business_id == original.business_id, item.member_id == original.member_id,
-                  item.starts_at == original.starts_at, item.incoming == original.incoming,
-                  item.state == original.state, item.replies.contains(reply.decision),
-                  item.starts_at > current.clock.now else { return nil }
-            if reply.decision == "accept" {
-                guard current.canInvite(item.business_id, item.member_id, at: item.starts_at) else { return nil }
-            }
-            return ["id": item.id.uuidString, "decision": reply.decision]
+            guard reply.eligible(in: current) else { return nil }
+            return ["id": reply.id.uuidString, "decision": reply.decision]
         }
     }
 
@@ -49,7 +69,7 @@ struct WorldMeetings: View {
                 Text(WorldText.date(item.starts_at)).font(.callout).foregroundStyle(gold)
             }
             ForEach(item.replies, id: \.self) { action in
-                let choice = Response(invitation: item, decision: action)
+                let choice = Response.regular(item, action)
                 Button(choice.title) { response = choice }
                     .disabled(action == "accept" && !world.canInvite(item.business_id, item.member_id, at: item.starts_at))
             }
@@ -59,12 +79,29 @@ struct WorldMeetings: View {
     }
 
     var body: some View {
-        let future = world.meetings.filter { $0.starts_at > world.clock.now }
+        let future = world.meetings
+        let held = world.heldMeetings
         return Form {
             if world.meetingsEnabled {
-                InvitationForm(store: store, world: world)
-                if future.isEmpty { Text("Δεν υπάρχουν επόμενες συναντήσεις.") }
+                if world.deliveryCurrent {
+                    InvitationForm(store: store, world: world)
+                    if future.isEmpty { Text("Δεν υπάρχουν επόμενες συναντήσεις.") }
+                } else {
+                    Text("Οι χώροι δεν είναι διαθέσιμοι αυτή τη στιγμή. Οι νέες προσκλήσεις και η αποδοχή είναι προσωρινά κλειστές.")
+                }
                 ForEach(future) { invitation($0) }
+                ForEach(held) { item in
+                    if let action = item.withdrawal {
+                        let choice = Response.held(item, action)
+                        Section {
+                            Text(item.incoming ? "Από \(item.contact)" : "Προς \(item.contact)").font(.headline)
+                            Text(WorldText.date(item.starts_at)).foregroundStyle(gold)
+                            Button(choice.title) { response = choice }
+                        } header: {
+                            Text(WorldText.state(item.state))
+                        }
+                    }
+                }
             } else {
                 Text("Οι συναντήσεις είναι απενεργοποιημένες.")
             }
@@ -72,12 +109,13 @@ struct WorldMeetings: View {
         .pickerStyle(.menu)
         .disabled(store.busy)
         .refreshable { await store.refresh() }
+        .onChange(of: response?.eligible(in: world)) { _, allowed in
+            if allowed == false { response = nil }
+        }
         .alert(item: $response) { choice in
-            let item = choice.invitation
-            return Alert(title: Text(choice.title),
-                         message: Text("\(item.contact) · \(item.business_name)\n\(WorldText.date(item.starts_at))"),
-                         primaryButton: .default(Text("Επιβεβαίωση")) { Task { await answer(choice) } },
-                         secondaryButton: .cancel(Text("Πίσω")))
+            Alert(title: Text(choice.title), message: Text(choice.message),
+                  primaryButton: .default(Text("Επιβεβαίωση")) { Task { await answer(choice) } },
+                  secondaryButton: .cancel(Text("Πίσω")))
         }
     }
 }
@@ -95,6 +133,16 @@ private struct InvitationForm: View {
         let business: WorldBusiness
         let person: WorldFriend
         let time: Date
+
+        func eligible(in current: WorldSnapshot) -> Bool {
+            guard current.friends.contains(person),
+                  current.canInvite(business.id, person.id, at: time),
+                  let latest = current.venues(at: current.clock.now).first(where: { $0.id == business.id })
+            else { return false }
+            return latest.revision == business.revision && latest.name == business.name &&
+                latest.address == business.address &&
+                latest.live("listing", at: time)?.id == business.live("listing", at: time)?.id
+        }
     }
 
     private var moment: Date {
@@ -103,8 +151,7 @@ private struct InvitationForm: View {
 
     private func send(_ request: Invite) async {
         let done = await store.write(.invite, success: "Η πρόσκληση στάλθηκε.") { current in
-            guard current.friends.contains(request.person),
-                  current.canInvite(request.business.id, request.person.id, at: request.time) else { return nil }
+            guard request.eligible(in: current), store.venue == request.business.id else { return nil }
             return ["id": request.id.uuidString, "member_id": request.person.id.uuidString,
                     "business_id": request.business.id.uuidString,
                     "starts_at": ISO8601DateFormatter().string(from: request.time)]
@@ -151,6 +198,9 @@ private struct InvitationForm: View {
         .onChange(of: time) { _, _ in id = UUID() }
         .onChange(of: store.venue) { _, _ in id = UUID() }
         .onChange(of: friend) { _, _ in id = UUID() }
+        .onChange(of: confirmation?.eligible(in: world)) { _, allowed in
+            if allowed == false { confirmation = nil }
+        }
         .alert(item: $confirmation) { request in
             Alert(title: Text("Πρόσκληση προς \(request.person.label);"),
                   message: Text("\(request.business.name) · \(request.business.address)\n\(WorldText.date(request.time))"),
