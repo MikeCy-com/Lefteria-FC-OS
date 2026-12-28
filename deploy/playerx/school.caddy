@@ -21,7 +21,8 @@
   }
   redir @staffEntry {$PLAYERX_ADMIN_ORIGIN}/admin/playerx 302
 
-  @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/web-callback /auth/web-callback/__data.json /auth/start /auth/start/__data.json /_app/* /playerx/wordmark.webp /playerx/icon.webp /playerx/favicon.png /playerx/apple-touch-icon.png /playerx/intro.mp4 /club/logo512.png /mobile/club-logo.png
+  # Include only the five surface maps the football renderer loads.
+  @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/web-callback /auth/web-callback/__data.json /auth/start /auth/start/__data.json /_app/* /playerx/wordmark.webp /playerx/icon.webp /playerx/favicon.png /playerx/apple-touch-icon.png /playerx/intro.mp4 /club/logo512.png /mobile/club-logo.png /football/players/skin-light.jpg /football/players/skin-dark.jpg /football/players/hair-short.png /football/pitch/grass_ground_diff_1k.jpg /football/pitch/grass_ground_nor_gl_1k.jpg
   handle @school {
     reverse_proxy playerx-web:3000 {
       header_up -Cookie

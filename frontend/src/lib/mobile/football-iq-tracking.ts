@@ -55,7 +55,9 @@ export function createBallTrack(ball:THREE.Group){
     arrivalAt=receiving?now+FOOTBALL_SEGMENT_MS:-Infinity;
     restarting=false;
     if(!continuous||wasFree||receiver)attached=false;
-    if(receiver)target.copy(end).add(bootOffset(touch,receiver,false));
+    // Prime the catch for an immediate return pass even if the whole tick is
+    // undrawn. bootOffset already includes the ball's height above the grass.
+    if(receiver)target.set(x,0,z).add(bootOffset(touch,receiver,false));
   }
   function draw(owner:Owner|undefined,amount:number,active:boolean){
     prior.copy(ball.position);

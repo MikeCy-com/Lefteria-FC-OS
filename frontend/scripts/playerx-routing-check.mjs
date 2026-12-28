@@ -76,3 +76,21 @@ for(const start of [0,film.length-64]){
   assert.deepEqual(Buffer.concat(chunks),film.subarray(start,start+64));
 }
 console.log('PlayerX MP4 range and content-type checks passed.');
+
+// Check the edge's exact allowlist against the production adapter. A missing
+// surface silently switches to the flat fallback, even when the route is 200.
+const caddy=readFileSync(new URL('../../deploy/playerx/school.caddy',import.meta.url),'utf8');
+const surfaces=caddy.match(/^\s*@school path (.+)$/m)[1].split(/\s+/).filter(path=>path.startsWith('/football/'));
+assert.equal(surfaces.length,5);
+for(const path of surfaces){
+  const chunks=[];
+  const response=new Writable({write(chunk,_encoding,done){chunks.push(chunk);done();}});
+  response.writeHead=(status,headers)=>{
+    assert.equal(status,200,path);
+    assert.equal(headers['content-type'],path.endsWith('.png')?'image/png':'image/jpeg',path);
+  };
+  handler({method:'GET',url:path,headers:{host:new URL(school).host}},response);
+  await finished(response);
+  assert.deepEqual(Buffer.concat(chunks),readFileSync(new URL('../static'+path,import.meta.url)),path);
+}
+console.log('PlayerX school pitch texture checks passed ('+surfaces.length+').');

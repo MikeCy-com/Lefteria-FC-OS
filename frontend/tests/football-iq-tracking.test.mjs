@@ -92,6 +92,17 @@ test('a missed last render neither shortens the next pass segment nor leaves a h
   near(ball.position.x,9-.43);
 });
 
+test('a first-time return pass stays on the grass when the entire catch tick went undrawn',()=>{
+  const {ball,track}=setup(),to=owner(2,-Math.PI/2);
+  track.start(100,0,2,0,false,to,true);
+  track.start(200,100,-1,0,false,undefined,true);
+  for(const amount of [0,.25,.5,.75,1]){
+    track.draw(undefined,amount,true);
+    near(ball.position.x,(2-.43)*(1-amount)-amount);
+    near(ball.position.y,FOOTBALL_RADIUS);
+  }
+});
+
 test('pause, seeks and reduced motion settle on the destination without adding spin',()=>{
   const {ball,track}=setup(),to=owner(5,-Math.PI/2);
   track.start(100,0,5,0,false,to,true);
