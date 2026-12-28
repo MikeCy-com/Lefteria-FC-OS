@@ -127,9 +127,15 @@ final class IntroDialog extends Dialog {
                     ownsFocus = audio != null &&
                             audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
                 }
-                if (ownsFocus) video.start();
-                else finish.run();
-            } catch (RuntimeException unavailable) { finish.run(); }
+                if (ownsFocus) {
+                    video.start();
+                    return;
+                }
+            } catch (RuntimeException unavailable) {
+                // Use the same fallback as a denied focus request.
+            }
+            // VideoView still reads the player's dimensions after this listener returns.
+            timer.post(finish);
         });
         video.setVideoURI(Uri.parse("android.resource://" + getContext().getPackageName() + "/" + R.raw.playerx_intro));
     }

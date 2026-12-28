@@ -38,6 +38,11 @@ for source in (dialog, overlay):
 assert 'AudioAttributes.USAGE_MEDIA' in dialog
 assert 'setVolumeControlStream(AudioManager.STREAM_MUSIC)' in dialog
 assert dialog.index('requestAudioFocus(focus)') < dialog.index('video.start()')
+# VideoView reads the media dimensions after invoking its prepared listener.
+# Both denied focus and an exception must queue dismissal until those reads finish.
+prepared = dialog.split('video.setOnPreparedListener(', 1)[1].split('video.setVideoURI(', 1)[0]
+assert 'finish.run()' not in prepared
+assert prepared.index('video.start()') < prepared.index('catch (RuntimeException') < prepared.index('timer.post(finish)')
 assert 'abandonAudioFocusRequest(focus)' in dialog and 'unregisterReceiver(unplugged)' in dialog
 assert 'setCategory(.playback' in overlay and '.mixWithOthers' in overlay
 assert overlay.index('session.setActive(true)') < overlay.index('player.play()')
