@@ -8674,6 +8674,18 @@ export interface components {
             /** Format: int32 */
             next_offset: null | number | string;
         };
+        FootVersScanFix: {
+            /** Format: double */
+            accuracy_m: number;
+            /** Format: int64 */
+            captured_ms: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            /** Format: int64 */
+            observed_ms: number;
+        };
         FootVersScanItem: {
             /** Format: date-time */
             created_at: string;
@@ -8682,18 +8694,25 @@ export interface components {
             /** Format: int32 */
             point_count?: null | number | string;
             reconstruction?: null | string;
+            registered?: null | boolean;
             state: string;
+            /** Format: int32 */
+            tile?: null | number | string;
         };
         FootVersScanUpload: {
             consent: boolean;
+            fixes?: null | components["schemas"]["FootVersScanFix"][];
             frames: string[];
             /** Format: uuid */
             id: string;
+            location_consent?: null | boolean;
             /** @default false */
             reconstruct: boolean;
             site: string;
         };
         FootVersScanView: {
+            /** @default false */
+            can_locate: boolean;
             can_reconstruct: boolean;
             can_submit: boolean;
             enabled: boolean;

@@ -15,7 +15,8 @@ public static partial class FootVersWorldEndpoints
         services.AddSingleton(sp =>
         {
             var pilot = sp.GetRequiredService<IConfiguration>().GetSection("FootVers:WorldScans");
-            return new FootVersScanPilot(pilot["Site"], pilot["Reconstruction"] == "true");
+            return new FootVersScanPilot(pilot["Site"], pilot["Reconstruction"] == "true",
+                pilot["PreciseLocation"] == "true");
         });
         services.AddSingleton<IFootVersScanSanitizer, SkiaFootVersScanSanitizer>();
         services.AddScoped<IFootVersScanStore>(sp => sp.GetRequiredService<PostgresFootVersWorldStore>());
@@ -70,6 +71,8 @@ public static class FootVersScanReader
         var site = false;
         var consent = false;
         bool? reconstruct = null;
+        bool? locationConsent = null;
+        FootVersScanFix[]? fixes = null;
         byte[][]? frames = null;
         try
         {
@@ -97,6 +100,15 @@ public static class FootVersScanReader
                     if (!reader.Read() || reader.TokenType is not (JsonTokenType.True or JsonTokenType.False)) throw Invalid();
                     reconstruct = reader.GetBoolean();
                 }
+                else if (reader.ValueTextEquals("location_consent"u8) && locationConsent is null)
+                {
+                    if (!reader.Read() || reader.TokenType != JsonTokenType.True) throw Invalid();
+                    locationConsent = true;
+                }
+                else if (reader.ValueTextEquals("fixes"u8) && fixes is null)
+                {
+                    fixes = ReadFixes(ref reader);
+                }
                 else if (reader.ValueTextEquals("frames"u8) && frames is null)
                 {
                     if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) throw Invalid();
@@ -111,8 +123,9 @@ public static class FootVersScanReader
                 else throw Invalid();
             }
             if (reader.TokenType != JsonTokenType.EndObject || reader.Read() || id == default ||
-                !site || !consent || frames is null) throw Invalid();
-            var upload = new FootVersScanUpload(id, FootVersScanLimits.Site, true, frames, reconstruct ?? false);
+                !site || !consent || frames is null || locationConsent.HasValue != (fixes is not null) ||
+                fixes is not null && reconstruct != true) throw Invalid();
+            var upload = new FootVersScanUpload(id, FootVersScanLimits.Site, true, frames, reconstruct ?? false, locationConsent, fixes);
             frames = null; // Ownership passes to the service.
             return upload;
         }
@@ -122,6 +135,29 @@ public static class FootVersScanReader
                 foreach (var frame in frames)
                     if (frame is not null) CryptographicOperations.ZeroMemory(frame);
         }
+    }
+
+    private static readonly JsonSerializerOptions FixJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        RespectRequiredConstructorParameters = true,
+        AllowDuplicateProperties = false,
+        MaxDepth = 3
+    };
+
+    private static FootVersScanFix[] ReadFixes(ref Utf8JsonReader reader)
+    {
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) throw Invalid();
+        var fixes = new FootVersScanFix[FootVersScanLimits.FrameCount];
+        for (var i = 0; i < fixes.Length; i++)
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw Invalid();
+            var end = reader;
+            if (!end.TrySkip() || end.BytesConsumed - reader.TokenStartIndex > 512) throw Invalid();
+            fixes[i] = JsonSerializer.Deserialize<FootVersScanFix>(ref reader, FixJson) ?? throw Invalid();
+        }
+        if (!reader.Read() || reader.TokenType != JsonTokenType.EndArray) throw Invalid();
+        return fixes;
     }
 
     private static byte[] Decode(ref Utf8JsonReader reader)

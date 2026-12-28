@@ -9881,6 +9881,39 @@
         ],
         "type": "object"
       },
+      "FootVersScanFix": {
+        "additionalProperties": false,
+        "properties": {
+          "accuracy_m": {
+            "format": "double",
+            "type": "number"
+          },
+          "captured_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latitude": {
+            "format": "double",
+            "type": "number"
+          },
+          "longitude": {
+            "format": "double",
+            "type": "number"
+          },
+          "observed_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "accuracy_m",
+          "observed_ms",
+          "captured_ms"
+        ],
+        "type": "object"
+      },
       "FootVersScanItem": {
         "properties": {
           "created_at": {
@@ -9906,8 +9939,23 @@
               "string"
             ]
           },
+          "registered": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "state": {
             "type": "string"
+          },
+          "tile": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -9923,6 +9971,15 @@
           "consent": {
             "type": "boolean"
           },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/FootVersScanFix"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "frames": {
             "items": {
               "format": "byte",
@@ -9933,6 +9990,12 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "location_consent": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "reconstruct": {
             "default": false,
@@ -9952,6 +10015,10 @@
       },
       "FootVersScanView": {
         "properties": {
+          "can_locate": {
+            "default": false,
+            "type": "boolean"
+          },
           "can_reconstruct": {
             "type": "boolean"
           },
