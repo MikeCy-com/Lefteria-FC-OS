@@ -109,6 +109,14 @@ final class BusinessPosts {
         browse(0, false, true, "");
     }
 
+    private Slice currentReel(int offset, Entry expected) throws Exception {
+        Slice current = new Slice(offset, false);
+        Entry checked = current.find(expected.id, expected.card.revision);
+        if (expected.card.videoPath == null || !expected.card.videoPath.equals(checked.card.videoPath))
+            throw new ClubApi.Changed();
+        return current;
+    }
+
     // The reel collection is only an alternate view of approved, already attached
     // public posts. It cannot confer access or create paid impression/click events.
     void reels(int offset) {
@@ -130,15 +138,11 @@ final class BusinessPosts {
                 }
                 panel.addView(page.action("Αναπαραγωγή Reel", () -> {
                     screen.begin("Reel", retry, retry);
-                    screen.request(() -> {
-                        Slice fresh = new Slice(offset, false);
-                        Entry checked = fresh.find(entry.id, entry.card.revision);
-                        if (!entry.card.videoPath.equals(checked.card.videoPath)) throw new ClubApi.Changed();
-                        return fresh;
-                    }, fresh -> {
+                    screen.request(() -> currentReel(offset, entry), fresh -> {
                         screen.heading(page.fields, fresh.name, GOLD);
                         page.button("Πίσω στα Reels", retry);
-                        page.movie(entry.card.videoPath);
+                        // The download can outlive a page edit, removal or moderation change.
+                        page.movie(entry.card.videoPath, () -> currentReel(offset, entry));
                         monitor(fresh, retry);
                     });
                 }));

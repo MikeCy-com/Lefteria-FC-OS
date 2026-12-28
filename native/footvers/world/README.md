@@ -127,6 +127,9 @@ python3 native/footvers/world/tools/inspect_scene.py
   src/main/java/cy/lefteria/footvers/LimassolGeometry.java \
   src/main/java/cy/lefteria/footvers/ScanFrame.java checks/LimassolChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.LimassolChecks)
+(cd native/footvers/android && javac --release 17 -d build/limassol-checks \
+  src/main/java/cy/lefteria/footvers/ReelDownload.java checks/ReelDownloadChecks.java && \
+  java -cp build/limassol-checks cy.lefteria.footvers.ReelDownloadChecks)
 (cd native/footvers/ios && swiftc -swift-version 5 FootVers/WorldCityData.swift \
   FootVers/WorldScanData.swift checks/WorldCityChecks.swift -o /tmp/fv-world-city && \
   /tmp/fv-world-city ../world/assets/limassol.fvw)

@@ -394,10 +394,17 @@ public final class CommunityActivity extends Activity {
         });
     }
     void movie(String path) {
+        movie(path, () -> {});
+    }
+
+    void movie(String path, ReelDownload.Check recheck) {
         stopPlayback();
         run(() -> {
             if (!sameAccount()) throw new ClubApi.Denied();
-            return NativeMedia.playback(this, path, token);
+            return ReelDownload.verified(() -> NativeMedia.playback(this, path, token), () -> {
+                if (!sameAccount()) throw new ClubApi.Denied();
+                recheck.validate();
+            });
         }, file -> {
             if (!sameAccount()) { file.delete(); finish(); return; }
             localVideo = file;
