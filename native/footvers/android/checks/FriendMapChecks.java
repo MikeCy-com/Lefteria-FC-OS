@@ -10,6 +10,34 @@ public final class FriendMapChecks {
         checked++;
     }
 
+    private static void landscape() {
+        LimassolGeometry.Camera camera = new LimassolGeometry.Camera();
+        camera.angle = 0;
+        for (boolean flat : new boolean[]{true, false}) {
+            camera.flat = flat;
+            for (int width : new int[]{800, 900, 360}) {
+                int height = 272, pad = 48;
+                for (int[] delta : new int[][]{{0, 200}, {150, -200}, {200, 0}, {0, 0}}) {
+                    double span = pairSpan(delta[0], delta[1], width, height, pad);
+                    expect(span > 0 && span <= 1360);
+                    camera.center(200, -300, span);
+                    float[] m = camera.matrix(width, height);
+                    for (int sign : new int[]{-1, 1}) {
+                        double e = 200 + sign * delta[0] / 2., n = -300 + sign * delta[1] / 2.;
+                        double clip = m[3] * e + m[7] * n + m[15];
+                        double x = (1 + (m[0] * e + m[4] * n + m[12]) / clip) * width / 2;
+                        double y = (1 - (m[1] * e + m[5] * n + m[13]) / clip) * height / 2;
+                        expect(clip >= .08 && x >= pad && x <= width - pad && y >= pad && y <= height - pad);
+                    }
+                }
+            }
+        }
+        expect(pairSpan(0, 200, 1200, 272, 48) == 0);
+        expect(pairSpan(0, 200, 360, 272, 48) > 0);
+        expect(pairSpan(1100, 1100, 800, 272, 48) == 0);
+        expect(pairSpan(0, 200, 0, 0, 48) == 0);
+    }
+
     private static void expiry() {
         expect(until(50_000, 99_000, 70_000, 65_000, 48_000, false) == 0);
         expect(until(50_000, 99_000, 70_000, 65_000, 48_000, true) == 65_000);
@@ -49,8 +77,9 @@ public final class FriendMapChecks {
     }
 
     public static void main(String[] args) {
+        landscape();
         expiry();
         distanceAndLabels();
-        System.out.println("Passed " + checked + " fresh pair, approximate distance, initials and overlap checks.");
+        System.out.println("Passed " + checked + " pair projection, freshness, approximate distance, initials and overlap checks.");
     }
 }

@@ -8,6 +8,17 @@ final class FriendMapPolicy {
 
     enum Focus { SELF, PAIR, FRIEND }
 
+    /** The camera measures both axes in units of viewport width. Keep enough room for both pins
+     * even after tilting. With span >= 2.4 times separation, the near point grows by < 19%.
+     * A zero span selects the relative fallback rather than silently clamping the camera. */
+    static double pairSpan(double east, double north, int width, int height, int pad) {
+        if (width <= 2 * pad || height <= 2 * pad || pad < 0) return 0;
+        double horizontal = Math.abs(east) * width / (width - 2.0 * pad);
+        double vertical = Math.abs(north) * width / (height - 2.0 * pad);
+        double span = Math.max(220, Math.max(Math.hypot(east, north) * 2.4, Math.max(horizontal, vertical) * 1.2));
+        return span <= 1360 ? span : 0;
+    }
+
     static long until(long now, long session, long own, long peer, long observed, boolean acknowledged) {
         if (!acknowledged || observed > now + 3_000L || observed <= now - 30_000L) return 0;
         long end = Math.min(Math.min(session, own), Math.min(peer, observed + 30_000L));

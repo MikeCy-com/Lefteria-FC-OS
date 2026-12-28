@@ -155,6 +155,7 @@ final class LimassolView extends FrameLayout {
         overlay.setVisibility(!flatMap && ready ? VISIBLE : GONE);
         if (!failed) city.setVisibility(outside ? INVISIBLE : VISIBLE);
         String note = failed ? "Η τοπική σκηνή δεν φόρτωσε · σχηματικός χάρτης 2D"
+                : outside && select == null ? "Σχηματικός χάρτης 2D"
                 : outside ? "Εκτός Τσιρείου · σχηματικός χάρτης 2D"
                 : !ready ? "Φόρτωση Τσιρείου…" : "";
         status.setText(note);
@@ -171,7 +172,11 @@ final class LimassolView extends FrameLayout {
     void addTools() {
         tools = new LinearLayout(page);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        dimension = control("2D", "Κάτοψη", () -> { camera.flat = !camera.flat; updateMode(); });
+        dimension = control("2D", "Κάτοψη", () -> {
+            camera.flat = !camera.flat;
+            if (select == null && self != null) centerFriends();
+            else updateMode();
+        });
         control("−", "Σμίκρυνση", () -> zoom(.67));
         control("+", "Μεγέθυνση", () -> zoom(1.5));
         movement.add(control("↶", "Περιστροφή αριστερά", () -> turn(-1)));
@@ -321,8 +326,11 @@ final class LimassolView extends FrameLayout {
         Pin other = peer != null && peer.active() ? peer : self;
         Pin a = lens == Focus.FRIEND ? other : self;
         Pin b = lens == Focus.SELF ? self : other;
-        double width = Math.hypot(east(b.lon) - east(a.lon), north(b.lat) - north(a.lat)) * 2.4;
-        outside = !contains(a.lat, a.lon) || !contains(b.lat, b.lon) || width > 1360;
+        double span = lens == Focus.PAIR ? FriendMapPolicy.pairSpan(east(b.lon) - east(a.lon),
+                north(b.lat) - north(a.lat), getWidth(), getHeight(), page.dp(48)) : 150;
+        boolean relative = !contains(a.lat, a.lon) || !contains(b.lat, b.lon) || span == 0;
+        if (relative && !outside) fallback.focusFriends(lens);
+        outside = relative;
         if (outside) {
             // The hidden GL camera must not keep an older peer's coordinates.
             camera.reset();
@@ -330,8 +338,7 @@ final class LimassolView extends FrameLayout {
             if (!failed) city.update(camera.matrix(Math.max(1, getWidth()), Math.max(1, getHeight())));
         } else {
             camera.angle = 0;
-            camera.center(east((a.lon + b.lon) / 2), north((a.lat + b.lat) / 2),
-                    lens == Focus.PAIR ? Math.max(220, width) : 150);
+            camera.center(east((a.lon + b.lon) / 2), north((a.lat + b.lat) / 2), span);
         }
         updateMode();
     }
@@ -342,7 +349,10 @@ final class LimassolView extends FrameLayout {
             positioned = true;
             if (select != null) camera.reset(w, h);
         }
-        refresh();
+        if (select == null && self != null && w > 0 && h > 0) {
+            fallback.focusFriends(lens);
+            centerFriends();
+        } else refresh();
     }
 
     private void refresh() {

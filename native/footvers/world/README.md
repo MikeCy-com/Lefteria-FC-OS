@@ -10,7 +10,7 @@ the authorized FootVers API. There is no new web route or OS admin surface.
 | Area | Behavior |
 | --- | --- |
 | 3D city | Explore the 1.4 × 1.4 km district by panning, rotating, changing pitch or zooming. Select **Θέα από το γήπεδο** for the low touchline camera. Reset to the stadium or switch to 2D. Keep the complete list available for places beyond the district. |
-| Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Focus on yourself, your friend or both. Distinct markers stay legible at close range. The view shows an approximate straight-line distance, sample age and remaining share time. Stop, block, background, stale signals and permission loss end or hide the view. Outside the district, use the existing relative view. No location trail, advertising layer or public presence directory. |
+| Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Focus on yourself, your friend or both. Distinct markers stay legible at close range. The view shows an approximate straight-line distance, sample age and remaining share time. Stop, block, background, stale signals and permission loss end or hide the view. When the district or screen cannot fit both positions, use the relative view. No location trail, advertising layer or public presence directory. |
 | Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Preview the offer, cycle through eligible signs, focus on one or close. Explicitly open the details to reach the venue page and its available Reels. A standalone ad cannot create a pin. |
 | Reels | Play a current approved business post on demand. Check its revision and media eligibility before presenting it. Expired and withdrawn content fails closed. The existing feed and publication review remain authoritative. |
 | Contributions | Choose exactly three overlapping photos of the approved site, inspect the crops and explicitly consent. A second optional choice requests private 3D processing. The contributor can check progress and withdraw. Older submissions remain excluded. No gallery or image download is exposed. |
@@ -211,6 +211,7 @@ python3 native/footvers/world/tools/inspect_scene.py
   src/main/java/cy/lefteria/footvers/ScanProcessing.java checks/WorldPolicyChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.WorldPolicyChecks)
 (cd native/footvers/android && javac --release 17 -d build/limassol-checks \
+  src/main/java/cy/lefteria/footvers/LimassolGeometry.java \
   src/main/java/cy/lefteria/footvers/FriendMapPolicy.java checks/FriendMapChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.FriendMapChecks)
 (cd native/footvers/ios && swiftc -swift-version 5 FootVers/WorldCityData.swift \
@@ -222,7 +223,9 @@ dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests -c Relea
 (cd ops/fan-moderation && python3 -m unittest test_extractor)
 ```
 
-Before field use, test stop and block from both phones, stale signals, revocation
+Before field use, check that **Μαζί** keeps both positions visible in portrait and
+landscape after resizing or changing perspective. Test stop and block from both
+phones, stale signals, revocation
 while a Reel loads, camera rotation, VoiceOver and TalkBack, no-network recovery,
 ad pause and remaining balance during an open venue, bounded 4K decoding and
 fallback behavior. Real street reconstruction requires a rights-cleared capture

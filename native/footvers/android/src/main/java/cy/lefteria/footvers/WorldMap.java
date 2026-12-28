@@ -152,7 +152,8 @@ final class WorldMap extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float w = getWidth(), h = getHeight(), pad = host.dp(30);
+        float w = getWidth(), h = getHeight();
+        float pad = select == null ? Math.min(host.dp(58), Math.min(w, h) * .3f) : host.dp(30);
         if (w <= 2 * pad || h <= 2 * pad) return;
         ArrayList<Marker> points = new ArrayList<>();
         for (Marker venue : venues) if (venue.current()) points.add(venue);
