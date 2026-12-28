@@ -8,15 +8,15 @@ A player needs the private ΛΕΥΤΕΡΙΑ FC application and a separate social
 
 ## Decision
 
-Keep one ASP.NET Core deployment, one source of club data and one administrative experience in ΛΕΥΤΕΡΙΑ FC OS. Give **FootVers powered by ΛΕΥΤΕΡΙΑ FC** a separate origin, install identity, navigation, session and release lifecycle. Keep the SvelteKit components in the same repository to reuse the existing fan workflows. Use SwiftUI for Apple devices and Android platform views for Android. The store projects use the same OS HTTP contract. They render their own views and open the system browser for player authorization.
+Keep one ASP.NET Core deployment, one source of club data and one administrative experience in ΛΕΥΤΕΡΙΑ FC OS. Give **FootVers powered by ΛΕΥΤΕΡΙΑ FC** a separate origin, install identity, navigation, session and release lifecycle. Distribute the fan experience only through the two native projects. The OS web app keeps club operations and the restricted management panel. Retain the shared Svelte components as migration references until the native workflows and overlapping navigation work have been reconciled. Use SwiftUI for Apple devices and Android platform views for Android. The store projects use the same OS HTTP contract. They render their own views and open the system browser for player authorization.
 
-Each target has a fixed client registration with a club, issuer, public content sources and exact HTTPS return address. The OS confirms the signed-in player and their eligibility at approval and redemption. The app exchanges a single-use code and proof of possession for a separate, tracked fan credential. Use the existing fan identity and moderation state. Grant no additional organization, family or player permissions. Existing OS role changes stay within the OS.
+Only `ios` and `android` have a fixed client registration with a club, issuer, public content sources and exact HTTPS return address. The OS confirms the signed-in player and their eligibility at approval and redemption. The app exchanges a single-use code and proof of possession for a separate, tracked fan credential. Use the existing fan identity and moderation state. Grant no additional organization, family or player permissions. Player consent runs in the OS. The browser does not receive a fan session. The old web callback terminates without an exchange or fallback to OS navigation.
 
 ## Consequences
 
 - The club remains responsible for authorization, policy, content, safety and withdrawal. Changing the FootVers branding cannot grant rights.
-- The two native projects need independent build, privacy, accessibility and device review. Store delivery is a required milestone. A successful web build covers only the web client.
+- The two native projects need independent build, privacy, accessibility and device review. Store delivery is a required milestone. A successful web build covers only the OS frontend and its server routes.
 - This is a first-party sign-in contract. Enabling an independent issuer or hosting a second club requires a separate identity and data-isolation review. An academy is a publishing source of its club.
-- Keep the original application usable without FootVers configuration. Retire compatibility paths only after migrated links, existing sessions and real-device recovery are accepted.
+- Keep the original application usable without FootVers configuration. Keep the feed JSON, approved mobile API routes and native association files. The former web client has no manifest or new service-worker registration. Continue serving the self-unregistering worker at the old URL until installed-client retirement is verified. Recovery must keep browser registration disabled and preserve OS storage.
 
 See [implementation and recovery](../../implementation/footvers.md) and [native client delivery](../../../native/footvers/README.md).

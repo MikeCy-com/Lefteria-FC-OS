@@ -18,7 +18,7 @@ The isolated host retains verified app associations, the existing mobile APIs an
 
 FootVers SMS registration and sign-in use the purpose-specific `register-fan`, `request-otp` and `verify-otp` endpoints. A newly requested code replaces the pending challenge for that phone across both apps. The purpose binding keeps each code limited to its intended application. Requesting a new code does not end an existing session. The OS retains its current media publication, audience, age and contact rules.
 
-Both sign-in paths now issue a single FootVers audience bound to the registered club, OS issuer origin and recipient app origin. The API derives the audience from its registry and rejects old unbound tokens. A disabled registry accepts no FootVers audience. Ordinary OS sessions retain their own audience and storage. The standalone browser separates both the login in progress and the stored fan session by club, issuer and registered callback.
+Both sign-in paths now issue a single FootVers audience bound to the registered club, OS issuer origin and recipient app origin. The API derives the audience from its registry and rejects old unbound tokens. A disabled registry accepts no FootVers audience. Ordinary OS sessions retain their own audience and storage. The OS browser handles player consent only. It cannot initiate a web fan exchange or restore a browser fan session.
 
 Only `lefteria_fc` can be the primary club. Its public feed sources must include the club exactly once and may include `lefteria_fc_academy` once. The Academy is an editorial source. A second club remains blocked pending separate membership, social graph, messaging, media, moderation, notification and financial isolation and review.
 
@@ -30,15 +30,25 @@ Use the existing base Compose file unchanged unless enabling a separately review
 | --- | --- |
 | `PUBLIC_ORIGIN` | Existing club HTTPS origin. Also supplies `FootVers__IssuerOrigin` and `FOOTVERS_ISSUER_ORIGIN`. |
 | `FOOTVERS_APP_ORIGIN` | A distinct, verified HTTPS origin, also used as `FootVers__AppOrigin`. Both origins must be canonical, lowercase, with no trailing slash, custom port, query or path. |
-| `FOOTVERS_STANDALONE=true` | Only on the separate FootVers web process. Keep this unset on the club instance. |
+| `FOOTVERS_STANDALONE=true` | Only on the isolated JSON and worker process. Keep this unset on the club instance. |
 | `MOBILE_TRAINING_SESSION_TRACKING_ENABLED=true` | Enables the OS tracked mobile sessions required for authorization. Legacy player sessions must sign in again before using SSO. |
 | `FOOTVERS_ASSOCIATIONS_DIR` | Private configuration directory containing the two completed public domain association documents. Never put signing keys here. |
 
 The initial issuer registers `lefteria_fc` with public editorial sources `lefteria_fc` and `lefteria_fc_academy`. No second club is enabled. The client does not choose an organization to obtain access. For another club, register an approved issuer and content sources, define the scoped roster and identity mappings, isolate social records, moderation, media, messaging, commercial data and administrator rights, then validate cross-club denial before enabling it. Extend the OS registry, database authority and public adapters together. A hostname change alone is insufficient.
 
+## Browser retirement acceptance
+
+Keep delivery disabled. Use a disposable pair of origins, synthetic accounts and no push provider. These are deferred checks for a future approved rehearsal.
+
+1. Install the preceding worker on the disposable fan host. Leave a controlled tab open. Record a separate OS installation and its storage as a control.
+2. Upgrade online. Check the actual served `/footvers-worker.js` response bytes, JavaScript content type and lack of redirects. Confirm that the registration disappears after activation. Open tabs can remain controlled until they are unloaded.
+3. Reload, close and reopen. Check bare and deep fan links, the former manifest, offline transitions and old notification taps. No fan page, fallback stadium or sign-in should appear. A disconnected device cannot receive a retirement update until it reconnects.
+4. Verify that the OS and POS manifests, OS service workers and account data are unchanged. Retire old browser delivery registrations separately. Do not clear origin-wide storage or reuse browser choices for native delivery.
+5. Check native JSON, both association files and iOS and Android callback handling through OS player consent. Unclaimed callbacks and the retired browser callback must never open a fan web app. Never record the fragment or login data.
+
 ## Activation and recovery gates
 
 - Follow the [operating guide](footvers-operations.md) for migration order and grants. In an isolated environment, validate the baseline and backup, then apply the additive migration `20261228001000_FootVersPlayerHandoff`. There is no roster, fan or activity backfill. Verify an empty handoff table, active row security and existing identities unchanged. Apply the ordinary identity and fan role setup, then [footvers-grants.sql](../../ops/postgres/footvers-grants.sql) as the migration owner with the existing distinct `app_role` and `admin_auth_role` psql variables. Verify only the app role receives the two handoff entry points and neither role has direct table or helper access.
-- Verify API configuration and grants before exposing the app origin. Confirm private routes and callbacks use no-store responses. Verify the three registrations and association documents against actual approved hosts and signing identities. The club remains usable with the overlay removed. Missing registration makes the standalone app unavailable.
+- Verify API configuration and grants before exposing the app origin. Confirm private routes and callbacks use no-store responses. Verify the two native registrations and association documents against actual approved hosts and signing identities. The club remains usable with the overlay removed. Missing registration makes the standalone app unavailable.
 - For recovery, disable new registrations by clearing the FootVers origins on the OS and remove the optional routing overlay. Keep session tracking, audit history, club accounts and published records intact. Invalidate affected fan sessions using the OS session authority before re-enabling. Expired handoffs cannot be exchanged and are purged during subsequent approval. Roll back the migration only on an unused schema. Its downgrade guard refuses retained handoffs or fan sign-in history. After use, recover forward with a reviewed correction.
 - Before a release, verify migration and grants, recovery, simultaneous sessions, exact return links, consent and cancellation, expiration, repeated returns, disabled roles, shared phones, youth safety, feed visibility, legacy links, browser navigation, accessibility and independent logout. Exercise both signed clients on real devices and finish the store checklist. Use isolated data and provider fakes. Keep visual publication gates in force. No tests, database changes or distribution were performed for this draft.

@@ -1,7 +1,7 @@
 import type { PublicOrganization } from '../../public/types';
 import type { MobileTab } from '../navigation.ts';
 
-export type ClientId = 'web' | 'ios' | 'android';
+export type ClientId = 'ios' | 'android';
 export type FootVersClient = {
   client_id: ClientId;
   club_id: string;
@@ -12,16 +12,12 @@ export type FootVersClient = {
 };
 
 export function clientId(value: unknown): value is ClientId {
-  return value === 'web' || value === 'ios' || value === 'android';
+  return value === 'ios' || value === 'android';
 }
 
 export const FOOTVERS_CONTEXT = Symbol('FootVers client');
 // Academy is an editorial source, not a separate identity realm.
 export const approvedClub = 'lefteria_fc';
-export function webStoragePrefix(client: FootVersClient) {
-  const registration = [client.club_id, client.issuer_origin, client.redirect_uri];
-  return 'footvers.v2.' + encodeURIComponent(JSON.stringify(registration)) + '.';
-}
 
 export const socialHref = (view: 'discover'|'friends'|'activity') =>
   '/app?tab=home&channel=community&view=' + view;
@@ -31,7 +27,3 @@ export const socialHref = (view: 'discover'|'friends'|'activity') =>
 const tabs = new Set<MobileTab>(['home','matches','news','shop','team','fixtures','standings',
   'gamehub','predict','potm','academy','events','about','contact','profile','more']);
 export const footVersTab = (tab: MobileTab) => tabs.has(tab);
-
-export function playerEntry(client: FootVersClient) {
-  return new URL('/app/login?via=player', client.redirect_uri).href;
-}

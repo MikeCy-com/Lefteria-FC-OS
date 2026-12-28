@@ -1,10 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { FOOTVERS_STANDALONE } from '$app/env/private';
-import { clientId } from '../../../../../lib/mobile/footvers/client';
 import type { PageServerLoad } from './$types';
 
-export const load:PageServerLoad = ({ params,setHeaders }) => {
-  if (!FOOTVERS_STANDALONE || !clientId(params.client)) error(404,'Μη διαθέσιμη σελίδα.');
-  setHeaders({'Content-Security-Policy':"frame-ancestors 'none'; base-uri 'none'"});
-  return { callbackClient:params.client };
+// Keep this route so old links cannot fall through to the OS catch-all.
+export const load: PageServerLoad = () => {
+  error(410, 'Η σύνδεση ολοκληρώνεται μόνο από την εφαρμογή FootVers στο κινητό.');
 };

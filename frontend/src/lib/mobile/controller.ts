@@ -230,10 +230,12 @@ export const MOBILE_AUTH_CONTEXT = Symbol('mobile-auth-controller');
 export function createMobileAuthController(options: {
   baseUrl: string;
   storage: MobileSessionStorage;
-  footVers?: boolean;
+  footVers?: false;
   fetch?: typeof globalThis.fetch;
   now?: () => number;
 }) {
+  // Never reuse a retired fan client account for the OS authentication endpoints.
+  if (options.footVers) throw new Error('FootVers requires a native app');
   const api = createApiClient(options);
   const now = options.now ?? Date.now;
   let state: MobileAuthState = {
@@ -260,7 +262,6 @@ export function createMobileAuthController(options: {
   };
   const store = writable(state);
   let token: string | null = null;
-  let restoring: AbortController | undefined;
   let pendingCode: string | null = null;
   let revision = 0;
   const verifiedPlayerChannels=new Map<string,{bearer:string|null;revision:number}>();
@@ -352,7 +353,7 @@ export function createMobileAuthController(options: {
     update({ calendarStatus: 'error', calendarError: error.message });
   }
 
-  function anonymous(error: string | null = null, deferRestore = false) {
+  function anonymous(error: string | null = null) {
     verifiedPlayerChannels.clear();
     clearPlayerOptions();
     clearCalendar();
@@ -360,8 +361,8 @@ export function createMobileAuthController(options: {
     clearRecipientInvitations();
     token = null;
     pendingCode = null;
-    if (!deferRestore) options.storage.clear();
-    update({ status: 'anonymous', restoreDeferred: deferRestore, user: null, availableRoles: [], organization: null,
+    options.storage.clear();
+    update({ status: 'anonymous', restoreDeferred: false, user: null, availableRoles: [], organization: null,
       organizationError: null, identities: [], detectedRole: null, step: 'phone', error });
   }
 
@@ -380,30 +381,6 @@ export function createMobileAuthController(options: {
   function authorization() {
     if (!token) throw new ApiFailure(401, 'Απαιτείται σύνδεση.');
     return { Authorization: `Bearer ${token}` };
-  }
-
-  // Only the saved-session probe has a launch deadline. Race the whole
-  // response (including its body) even if the transport ignores cancellation.
-  async function restoreFootVers(headers: { Authorization: string }, deadline: number) {
-    const remaining = deadline - performance.now();
-    if (remaining <= 0) throw new Error('FootVers startup elapsed');
-    const abort = restoring = new AbortController();
-    const timer = setTimeout(() => abort.abort(), remaining);
-    try {
-      const result = await Promise.race([
-        api.GET('/api/mobile/auth/me', { headers, signal: abort.signal, redirect: 'error' }),
-        new Promise<never>((_, reject) => abort.signal.addEventListener('abort',
-          () => reject(new Error('FootVers restore cancelled')), { once: true }))
-      ]);
-      // The timer task may be delayed while a tab is suspended. Never apply
-      // a stale identity or clear a newer credential from another tab on 401.
-      if (performance.now() >= deadline || options.storage.readToken() !== token)
-        throw new Error('Stale FootVers restore');
-      return result;
-    } finally {
-      clearTimeout(timer);
-      if (restoring === abort) restoring = undefined;
-    }
   }
 
   async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'|'empty'|'fan-image'|'fan-video'='json',signal?:AbortSignal):Promise<unknown> {
@@ -602,28 +579,10 @@ export function createMobileAuthController(options: {
     if (data.role === 'management' && data.user.current_role_available) await organizationContext(authorization(), operationRevision);
   }
 
-  async function finishFootVersLogin(nextToken: string, operation: number) {
-    if (!options.footVers || operation !== revision || !nextToken?.trim()) throw new Error('Invalid FootVers login');
-    const headers = {Authorization:'Bearer ' + nextToken};
-    const user = responseData(await api.GET('/api/mobile/auth/me',{headers,redirect:'error'}));
-    if (operation !== revision) return;
-    validateUser(user);
-    if (user.role !== 'fan' || !user.current_role_available) throw new Error('Invalid FootVers identity');
-    token = nextToken;
-    pendingCode = null;
-    applyUser(user);
-  }
-
   async function verify(code: string, rememberDays: RememberDays, role?: MobileRole) {
     return action(async (operationRevision) => {
       if (!/^[0-9]{6}$/.test(code) || !rememberValid(rememberDays)) throw new Error('Invalid verification input');
       const body = { phone: state.phone, code, remember_days: rememberDays, ...(role ? { role } : {}) };
-      if (options.footVers) {
-        const grant = responseData(await api.POST('/api/mobile/footvers/verify-otp',
-          {body:{...body, role:'fan'},redirect:'error'}));
-        await finishFootVersLogin(grant.token,operationRevision);
-        return;
-      }
       const data: Verification = responseData(await api.POST('/api/mobile/auth/verify-otp', { body }));
       if (revision !== operationRevision) return;
       if ('multi_role' in data && data.multi_role === true && 'identities' in data) {
@@ -1550,15 +1509,7 @@ export function createMobileAuthController(options: {
         throw new Error('Player changed');
       return grant;
     },
-    async exchangeFootVers(body:{client_id:string;club_id:string;state:string;code:string;code_verifier:string}) {
-      if (!options.footVers || state.status!=='anonymous') return false;
-      return action(async operation => {
-        const grant = responseData(await api.POST('/api/mobile/footvers/exchange',
-          {body,redirect:'error',signal:AbortSignal.timeout(15000)}));
-        await finishFootVersLogin(grant.token,operation);
-      });
-    },
-    async bootstrap(launch?: { deadline: number; guestOnFailure: boolean }) {
+    async bootstrap() {
       return action(async (operationRevision) => {
         clearPlayerOptions();
         clearCalendar();
@@ -1571,11 +1522,9 @@ export function createMobileAuthController(options: {
         if (!token) { anonymous(); return; }
         const headers = authorization();
         try {
-          const result = options.footVers
-            ? await restoreFootVers(headers, launch?.deadline ?? performance.now() + 5_000)
-            : await api.GET('/api/mobile/auth/me', { headers });
+          const result = await api.GET('/api/mobile/auth/me', { headers });
           if (revision !== operationRevision) return;
-          if (!options.footVers && result.response.status === 401) {
+          if (result.response.status === 401) {
             const login = responseData(await api.POST('/api/mobile/auth/exchange-legacy', { headers }));
             if (revision !== operationRevision) return;
             await finishLogin(login, operationRevision);
@@ -1587,11 +1536,6 @@ export function createMobileAuthController(options: {
         } catch (error) {
           if (revision !== operationRevision) return;
           if (error instanceof ApiFailure && error.status === 401) anonymous(error.message);
-          else if (options.footVers && launch?.guestOnFailure) {
-            ++revision;
-            anonymous(null, true);
-            update({ busy: false });
-          }
           else update({ status: 'unavailable', error: message(error), user: null, organization: null, availableRoles: [] });
         }
       });
@@ -1601,13 +1545,11 @@ export function createMobileAuthController(options: {
         clearPlayerOptions();
         clearCalendar();
         clearFamily();
-        const data = options.footVers
-          ? responseData(await api.POST('/api/mobile/footvers/request-otp',{ body:{phone},redirect:'error' }))
-          : responseData(await api.POST('/api/mobile/auth/request-otp', { body: { phone } }));
+        const data = responseData(await api.POST('/api/mobile/auth/request-otp', { body: { phone } }));
         if (revision !== operationRevision) return;
         pendingCode = null;
         update({ status: 'anonymous', step: 'otp', phone: data.phone, identities: [],
-          detectedRole: options.footVers ? 'fan' : isMobileRole(data.role_detected) ? data.role_detected : null, resendAvailableAt: now() + 60_000 });
+          detectedRole: isMobileRole(data.role_detected) ? data.role_detected : null, resendAvailableAt: now() + 60_000 });
       });
     },
     verifyOtp: verify,
@@ -1622,9 +1564,7 @@ export function createMobileAuthController(options: {
         clearFamily();
         const body = {phone:registration.phone,first_name:registration.firstName,last_name:registration.lastName,
           birthday:registration.birthday,name:null};
-        const data = options.footVers
-          ? responseData(await api.POST('/api/mobile/footvers/register-fan',{body,redirect:'error'}))
-          : responseData(await api.POST('/api/mobile/auth/register-fan',{body}));
+        const data = responseData(await api.POST('/api/mobile/auth/register-fan',{body}));
         if (revision !== operationRevision) return;
         pendingCode = null;
         update({ status: 'anonymous', step: 'otp', phone: data.phone, detectedRole: 'fan', identities: [], resendAvailableAt: now() + 60_000 });
@@ -3927,7 +3867,7 @@ export function createMobileAuthController(options: {
         if (revision === operationRevision) update({ busy: false });
       }
     },
-    dispose() { ++revision; restoring?.abort(); pendingCode = null; clearPlayerOptions(); clearCalendar(); clearFamily(); clearRecipientInvitations(); }
+    dispose() { ++revision; pendingCode = null; clearPlayerOptions(); clearCalendar(); clearFamily(); clearRecipientInvitations(); }
   };
 }
 

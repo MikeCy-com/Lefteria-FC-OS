@@ -1,15 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
   import '../lib/mobile/components/mobile-theme.css';
-  import Arena from '../lib/mobile/footvers/Arena.svelte';
 
-  const footVers = $derived(page.data.isFootVers === true);
-  const brand = $derived(footVers ? 'FootVers' : 'ΛΕΥΤΕΡΙΑ FC');
-  const missing = $derived(page.status === 404);
-  // Never consume login, handoff, invitation or notification routes here.
-  const localGuest = $derived(footVers && page.status === 503 && !page.url.search &&
-    (page.url.pathname === '/app' || page.url.pathname === '/app/'));
-  const title = $derived(localGuest ? 'Λειτουργία επισκέπτη' : missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
+  const brand = 'ΛΕΥΤΕΡΙΑ FC';
+  const missing = $derived(page.status === 404 || page.status === 410);
+  const title = $derived(missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
   const protectedRoot = $derived(
     /^\/app(?:\/|$)/.test(page.url.pathname) ? '/app'
       : /^\/admin(?:\/|$)/.test(page.url.pathname) ? '/admin' : null
@@ -21,19 +16,9 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if localGuest}
-  <main class="lf-mobile-theme footvers guest">
-    <header>
-      <img src="/footvers/logo-512.png" alt="FootVers" width="56" height="56" />
-      <p role="status"><strong>{title}</strong>Η σύνδεση δεν είναι διαθέσιμη.</p>
-      <a href="/app" data-sveltekit-reload>Δοκίμασε ξανά</a>
-    </header>
-    <Arena guest localOnly />
-  </main>
-{:else}
 <main class="recovery">
   <a class="brand" href={protectedRoot ?? '/'} data-sveltekit-reload>
-    <img src={footVers ? '/footvers/icon-192.png' : '/club/logo512.png'} alt="" width="44" height="44" />
+    <img src="/club/logo512.png" alt="" width="44" height="44" />
     <span>{brand}</span>
   </a>
   <section aria-labelledby="recovery-title">
@@ -55,29 +40,8 @@
     </div>
   </section>
 </main>
-{/if}
 
 <style>
-  .guest {
-    --app-bar: 76px;
-    --app-bottom-bar: 0px;
-    padding-block: env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);
-  }
-  .guest header {
-    display:flex; align-items:center; gap:clamp(.5rem,2vw,1.25rem);
-    padding:.5rem clamp(.75rem,3vw,3rem); min-height:var(--app-bar);
-    border-bottom:1px solid var(--lf-line);
-  }
-  .guest p { margin:0; color:var(--lf-muted); font-size:.8rem; line-height:1.35; }
-  .guest strong { display:block; font-size:1rem; color:var(--lf-text); }
-  .guest a {
-    margin-left:auto; display:flex; align-items:center; justify-content:center;
-    min-height:44px; padding:.45rem .8rem; border-radius:.75rem;
-    background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700;
-    line-height:1.2; text-align:center; text-decoration:none;
-  }
-  .guest a:focus-visible { outline-color:var(--lf-text); }
-  @media (max-width:365px) { .guest img { width:38px; height:38px; } }
   .recovery {
     min-height: 100svh;
     padding:clamp(1.25rem,5vw,4rem);

@@ -6,7 +6,7 @@
 
   let { data }:{data:PageData} = $props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
-  const target = {ios:'iPhone / iPad',android:'Android',web:'Web'};
+  const target = {ios:'iPhone / iPad',android:'Android'};
   const eligible = $derived($controller.status==='authenticated' && $controller.user?.role==='player' &&
     $controller.user.current_role_available);
   const login = $derived('/app/login?' + new URLSearchParams({...data.request,via:'footvers'}));
@@ -28,12 +28,9 @@
       // Keep the short-lived code out of request URLs, logs and referrers.
       const callback = new URL(client.redirect_uri);
       callback.hash = new URLSearchParams({code:result.code,state:request.state}).toString();
-      if (client.client_id==='web') location.replace(callback.href);
-      else {
-        link={href:callback.href,actor,state:request.state};
-        clearTimeout(timeout);
-        timeout=setTimeout(()=>{link=null;failed=true;},45000);
-      }
+      link={href:callback.href,actor,state:request.state};
+      clearTimeout(timeout);
+      timeout=setTimeout(()=>{link=null;failed=true;},45000);
     } catch { if (alive) failed=true; }
     finally { if (alive) busy=false; }
   }
