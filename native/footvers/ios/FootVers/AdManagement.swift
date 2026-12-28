@@ -1,0 +1,242 @@
+import SwiftUI
+import UIKit
+
+@MainActor
+struct AdManagement: View {
+    let token: String
+    let business, campaign: UUID
+    @State private var history: [UUID] = []
+
+    var body: some View {
+        let current = history.last ?? campaign
+        AdReportScreen(token: token, business: business, campaign: current,
+                       hasPrevious: !history.isEmpty,
+                       previous: { _ = history.popLast() },
+                       next: { if $0 != campaign && !history.contains($0) { history.append($0) } })
+            .id(current)
+            .navigationTitle("Διαχείριση διαφήμισης")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+@MainActor
+private struct AdReportScreen: View {
+    let token: String
+    let business, campaign: UUID
+    let hasPrevious: Bool
+    let previous: () -> Void
+    let next: (UUID) -> Void
+    @EnvironmentObject private var account: StreamModel
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var data = PageResource<AdReport>()
+    @State private var operation: UUID?
+    @State private var feedback: String?
+    @State private var successor: UUID?
+
+    private var active: Bool { phase == .active && !token.isEmpty && token == account.token }
+
+    private func read() async throws -> PageSnapshot<AdReport> {
+        try await AdReport.load(token: token, business: business, campaign: campaign)
+    }
+
+    private func refresh() async {
+        guard active, !data.busy else { return }
+        feedback = nil
+        await data.run(read)
+    }
+
+    private func change(_ action: AdAction, version: AdReport.Version) {
+        Task { @MainActor in
+            guard active, operation == nil else { return }
+            guard !data.busy, let report = data.value, report.version == version else {
+                if !data.busy { await refresh() }
+                feedback = "Η διαφήμιση ενημερώθηκε. Έλεγξε ξανά την επιλογή σου."
+                return
+            }
+            let ticket = UUID()
+            operation = ticket
+            feedback = nil
+            defer { if operation == ticket { operation = nil } }
+            await data.run({
+                let message: String
+                do {
+                    let updated = try await report.change(token: token, action: action)
+                    guard operation == ticket, active, !Task.isCancelled else { throw CancellationError() }
+                    if case .replace = action { successor = updated }
+                    message = action.confirmation
+                } catch ClientFailure.invalidSession {
+                    throw ClientFailure.invalidSession
+                } catch ClientFailure.conflict {
+                    message = "Τα στοιχεία άλλαξαν ή η εκτίμηση έληξε. Έλεγξε ξανά την κατάσταση της διαφήμισης."
+                } catch ClientFailure.limited {
+                    message = "Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα."
+                } catch {
+                    message = "Η αλλαγή δεν επιβεβαιώθηκε. Έλεγξε την κατάσταση πριν δοκιμάσεις ξανά."
+                }
+                guard operation == ticket, active, !Task.isCancelled else { throw CancellationError() }
+                feedback = message
+                // Always reconcile the original campaign, even on an ambiguous
+                // write. A successful replacement links its new pending request.
+                return try await read()
+            })
+        }
+    }
+
+    @ViewBuilder private func overview(_ report: AdReport) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(report.kind == "boost" ? "Προώθηση ανάρτησης" : "Διαφήμιση", systemImage: "megaphone")
+                    .font(.subheadline.bold()).foregroundStyle(gold)
+                if !report.label.trimmed.isEmpty { Text(report.label).font(.headline) }
+                Text(report.status).font(.headline).foregroundStyle(gold)
+                if report.state == "paused" && !report.can_resume {
+                    Text("Η συνέχιση δεν είναι διαθέσιμη αυτή τη στιγμή. Ανανέωσε για να ελέγξεις ξανά.")
+                } else if report.state == "held" {
+                    Text("Οι προϋποθέσεις προβολής δεν πληρούνται αυτή τη στιγμή.")
+                } else if report.state == "replaced" {
+                    Text("Η αρχική εκτίμηση, η δαπάνη και τα αποτελέσματα παραμένουν σε αυτή τη διαφήμιση.")
+                }
+            }.padding(.vertical, 6)
+            LabeledContent("Διάρκεια", value: report.duration)
+            if let expiry = report.expires_at {
+                LabeledContent("Λήξη", value: WorldText.date(expiry))
+            }
+            if let replacement = report.replacement_id ?? successor {
+                Button { next(replacement) } label: {
+                    Label("Άνοιγμα νέου αιτήματος", systemImage: "arrow.right.circle").frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        List {
+            if hasPrevious {
+                Button(action: previous) {
+                    Label("Προηγούμενη διαφήμιση", systemImage: "arrow.left.circle").frame(minHeight: 44)
+                }
+            }
+            if data.busy { ProgressView(operation == nil ? "Ενημέρωση στοιχείων…" : "Επιβεβαίωση αλλαγής…") }
+            if let notice = data.notice { Text(notice).foregroundStyle(gold) }
+            if operation == nil, let report = data.value {
+                overview(report)
+                AdLifetimePerformance(report: report)
+                AdControlButtons(report: report) { change($0, version: report.version) }
+                if report.can_change_budget {
+                    AdBudgetEditor(token: token, report: report, reload: refresh) {
+                        change(.replace($0), version: report.version)
+                    }.id(report.version)
+                }
+            } else if !data.busy {
+                Button("Δοκίμασε ξανά") { Task { await refresh() } }.frame(minHeight: 44)
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if let feedback {
+                Text(feedback).font(.callout).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(gold.opacity(0.12))
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await refresh() } } label: { Label("Ανανέωση", systemImage: "arrow.clockwise") }
+                    .disabled(data.busy || !active)
+            }
+        }
+        .refreshable { await refresh() }
+        .onChange(of: feedback) { _, value in
+            if active, let value { UIAccessibility.post(notification: .announcement, argument: value) }
+        }
+        .onChange(of: active) { _, visible in
+            if !visible { operation = nil; feedback = nil; successor = nil }
+        }
+        .onDisappear { operation = nil; feedback = nil; successor = nil }
+        .modifier(FreshPage(data: data, token: token, read: read))
+    }
+}
+
+private struct AdLifetimePerformance: View {
+    let report: AdReport
+
+    private var comparison: String? {
+        guard let lower = report.estimated_lower, let upper = report.estimated_upper else { return nil }
+        if report.state == "pending" || report.state == "quoted" { return "Η προβολή δεν έχει ξεκινήσει." }
+        if report.reach == 0 { return "Δεν έχουν καταγραφεί ακόμα προβολές." }
+        if report.reach < lower { return "Κάτω από το αρχικό εύρος εκτίμησης" }
+        if report.reach > upper { return "Πάνω από το αρχικό εύρος εκτίμησης" }
+        return "Μέσα στο αρχικό εύρος εκτίμησης"
+    }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Πραγματική απήχηση").font(.subheadline.bold())
+                Text(report.reach, format: .number).font(.largeTitle.bold().monospacedDigit()).foregroundStyle(gold)
+                Text("Διαφορετικά άτομα που είδαν τη διαφήμιση").font(.footnote).foregroundStyle(.secondary)
+                Divider()
+                LabeledContent("Αρχική εκτίμηση", value: report.originalForecast ?? "Μη διαθέσιμη")
+                    .font(.headline).monospacedDigit()
+                if let comparison { Text(comparison).font(.subheadline.bold()).foregroundStyle(gold) }
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        } header: {
+            Text("Συνολικά από την αρχή")
+        } footer: {
+            Text("Η εκτίμηση αφορά όλη τη διάρκεια. Η πραγματική απήχηση μετρά κάθε θεατή μία φορά.")
+        }
+        Section {
+            if let budget = report.budget_cents {
+                LabeledContent("Προϋπολογισμός", value: BusinessAmount.euros(budget))
+            }
+            LabeledContent("Επαληθευμένη δαπάνη") {
+                Text(BusinessAmount.euros(report.spend_cents)).font(.headline).foregroundStyle(gold)
+            }
+            LabeledContent("Αλληλεπιδράσεις") { Text(report.interactions, format: .number).monospacedDigit() }
+            LabeledContent("Κόστος ανά αλληλεπίδραση", value: report.interactionCost ?? "—")
+                .accessibilityValue(report.interactionCost ?? "Μη διαθέσιμο")
+        } header: {
+            Text("Δαπάνη και αλληλεπιδράσεις")
+        } footer: {
+            Text("Η δαπάνη δείχνει την επιβεβαιωμένη προπληρωμή μετά από τυχόν επιστροφές. Τη διαιρούμε με το σύνολο των αλληλεπιδράσεων. Μετρούν τα κλικ, τα «Μου αρέσει», τα σχόλια, οι αποθηκεύσεις, οι αναδημοσιεύσεις, οι κοινοποιήσεις και οι νέοι ακόλουθοι. Χωρίς δαπάνη ή αλληλεπιδράσεις δεν υπολογίζεται κόστος.")
+        }
+    }
+}
+
+private struct AdControlButtons: View {
+    let report: AdReport
+    let send: (AdAction) -> Void
+    @State private var confirmStop = false
+
+    var body: some View {
+        if report.can_pause || report.can_resume || report.can_stop {
+            Section("Έλεγχος προβολής") {
+                if report.can_pause {
+                    Button { send(.pause) } label: {
+                        Label("Παύση διαφήμισης", systemImage: "pause.circle").frame(minHeight: 44)
+                    }
+                    Text("Η παύση δεν παρατείνει τη διάρκεια και δεν επιστρέφει χρήματα.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if report.can_resume {
+                    Button { send(.resume) } label: {
+                        Label("Συνέχιση διαφήμισης", systemImage: "play.circle").frame(minHeight: 44)
+                    }
+                }
+                if report.can_stop {
+                    Button(role: .destructive) { confirmStop = true } label: {
+                        Label("Οριστική διακοπή", systemImage: "stop.circle").frame(minHeight: 44)
+                    }
+                    .onChange(of: report.version) { _, _ in confirmStop = false }
+                    .alert("Να σταματήσει οριστικά η διαφήμιση;", isPresented: $confirmStop) {
+                        Button("Οριστική διακοπή", role: .destructive) { send(.stop) }
+                        Button("Ακύρωση", role: .cancel) {}
+                    } message: {
+                        Text("Η διαφήμιση τερματίζεται αμέσως και δεν θα μπορεί να συνεχιστεί. Δεν γίνεται επιστροφή χρημάτων. Τα στοιχεία απόδοσης παραμένουν διαθέσιμα.")
+                    }
+                }
+            }
+        }
+    }
+}

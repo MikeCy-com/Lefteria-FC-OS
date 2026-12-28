@@ -8,6 +8,9 @@ enum WorldRoute: String {
     case pagePost = "/page-post"
     case boost = "/boost"
     case reach = "/reach"
+    case adReport = "/ad-report"
+    case adBudgetPreview = "/ad-budget-preview"
+    case adChange = "/ad-change"
     case adPreferences = "/ad-preferences"
     case updateAdPreferences = "/ad-preferences/update"
     case insights = "/insights"
@@ -45,12 +48,16 @@ struct WorldCampaign: Decodable, Identifiable {
     let audience: AdAudience?
     let expires_at: Date?
     let sponsored: Bool
+    let owner_paused: Bool?
+    let delivery_id: UUID?
+
+    var paused: Bool { kind == "ad" && owner_paused == true }
 
     func open(at time: Date) -> Bool {
         state == "pending" || state == "quoted" || (state == "active" && (expires_at ?? .distantPast) > time)
     }
     func shown(_ placement: String, at time: Date) -> Bool {
-        kind == placement && sponsored && state == "active" && (expires_at ?? .distantPast) > time
+        kind == placement && sponsored && !paused && state == "active" && (expires_at ?? .distantPast) > time
     }
 }
 
@@ -132,7 +139,9 @@ enum WorldText {
     static func state(_ key: String) -> String {
         ["pending":"Σε αναμονή", "approved":"Εγκεκριμένη", "rejected":"Απορρίφθηκε",
          "revoked":"Αποσύρθηκε", "quoted":"Προσφορά σε αναμονή πληρωμής", "active":"Ενεργή",
-         "expired":"Έληξε", "accepted":"Επιβεβαιώθηκε", "cancelled":"Ακυρώθηκε",
+         "expired":"Έληξε", "paused":"Σε παύση", "held":"Προσωρινά εκτός προβολής",
+         "stopped":"Διακόπηκε οριστικά", "replaced":"Αντικαταστάθηκε", "reversed":"Αντιλογισμός",
+         "accepted":"Επιβεβαιώθηκε", "cancelled":"Ακυρώθηκε",
          "declined":"Δεν έγινε δεκτή"][key] ?? "Μη διαθέσιμη"
     }
     static func date(_ date: Date) -> String {

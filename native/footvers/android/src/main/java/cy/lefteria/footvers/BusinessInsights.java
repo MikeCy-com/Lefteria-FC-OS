@@ -82,7 +82,7 @@ final class BusinessInsights {
                 if (rows.length() > 20) throw new IOException();
                 if (offset > 0) page.button("Προηγούμενα", () -> show(days, offset - 20, tab));
                 if (rows.length() == 0) page.paragraph("Δεν υπάρχουν στοιχεία σε αυτή τη σελίδα.");
-                for (int i = 0; i < rows.length(); i++) row(rows.getJSONObject(i), tab);
+                for (int i = 0; i < rows.length(); i++) row(rows.getJSONObject(i), tab, reload);
                 int next = BusinessPosts.next(data, offset);
                 if (next >= 0) page.button("Επόμενα", () -> show(days, next, tab));
             }
@@ -101,7 +101,7 @@ final class BusinessInsights {
         row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    private void row(JSONObject item, int tab) throws Exception {
+    private void row(JSONObject item, int tab, Runnable reload) throws Exception {
         String kind = item.getString("kind");
         if ((tab == 1) != "post".equals(kind)) throw new IOException();
         String type = switch (kind) {
@@ -111,7 +111,8 @@ final class BusinessInsights {
             case "listing" -> "Καταχώριση στον χάρτη";
             default -> throw new IOException();
         };
-        String reference = PostComments.uuid(item.get("id")).toString().substring(0, 8);
+        UUID id = PostComments.uuid(item.get("id"));
+        String reference = id.toString().substring(0, 8);
         LinearLayout panel = screen.panel(WHITE);
         panel.addView(page.label(type + " · " + WorldCatalog.state(item.getString("state"))
                 + " · " + reference, 14, GOLD));
@@ -119,6 +120,10 @@ final class BusinessInsights {
         if (!title.trim().isEmpty()) screen.heading(panel, title, WHITE);
         JSONObject numbers = item.getJSONObject("metrics");
         summary(panel, numbers, count(item, "spend_cents"));
+        if ("ad".equals(kind) || "boost".equals(kind)) {
+            panel.addView(page.action("Συνολική απόδοση και διαχείριση",
+                    () -> new AdManagement(page, business, id, reload).open(null)));
+        }
         LinearLayout extra = new LinearLayout(page);
         extra.setOrientation(LinearLayout.VERTICAL);
         extra.setVisibility(View.GONE);
@@ -157,7 +162,7 @@ final class BusinessInsights {
         metric(panel, "Αποστολές σε ροή και χάρτη", integer.format(count(data, "served")));
     }
 
-    private static long count(JSONObject data, String key) throws Exception {
+    static long count(JSONObject data, String key) throws Exception {
         Object value = data.get(key);
         if (!(value instanceof Integer || value instanceof Long) || ((Number) value).longValue() < 0)
             throw new IOException();
@@ -165,6 +170,10 @@ final class BusinessInsights {
     }
 
     private void metric(LinearLayout parent, String label, String value) {
+        metric(page, parent, label, value);
+    }
+
+    static void metric(CommunityActivity page, LinearLayout parent, String label, String value) {
         LinearLayout row = new LinearLayout(page);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(page.label(label, 15, WHITE), new LinearLayout.LayoutParams(0, -2, 1.4f));

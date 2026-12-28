@@ -17,6 +17,7 @@ function classify(b: Business, c: Campaign, saved: Settings, payment: string, no
   const end = Date.parse(c.expires_at ?? '');
   if (now === null || !Number.isFinite(end)) return 'refresh';
   if (end <= now) return 'expired';
+  if (c.kind === 'ad' && c.owner_paused) return 'paused';
   if (payment === 'refresh') return 'refresh';
   const enabled = c.kind === 'ad' ? saved.ads : c.kind === 'listing' && saved.paid_listings;
   return payment === 'current' && enabled && b.state === 'approved' && c.sponsored === true

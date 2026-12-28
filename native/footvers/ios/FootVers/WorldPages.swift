@@ -159,7 +159,12 @@ private struct WorldOwnerPage: View {
 
     private func placement(_ campaign: WorldCampaign) -> some View {
         let open = campaign.open(at: world.clock.now)
-        let key = campaign.state == "active" && !open ? "expired" : campaign.state
+        let key: String
+        if campaign.state == "active" && !open { key = "expired" }
+        else if campaign.kind == "ad" && campaign.state == "active" {
+            if campaign.paused { key = "paused" }
+            else { key = campaign.sponsored && world.deliveryCurrent && world.ads ? "active" : "held" }
+        } else { key = campaign.state }
         return VStack(alignment: .leading, spacing: 6) {
             Text(campaign.post_id == nil ? WorldText.placement(campaign.kind) : "Προώθηση ανάρτησης").font(.headline)
             if let budget = campaign.budget_cents, (1...10_000_000).contains(budget) {
@@ -170,7 +175,9 @@ private struct WorldOwnerPage: View {
                 Label(campaign.audience?.summary ?? "Χωρίς φίλτρα κοινού", systemImage: "person.3")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            Text("\(WorldText.state(key)) · \(campaign.days) ημέρες").font(.subheadline).foregroundStyle(gold)
+            let status = key == "paused" ? "Σε παύση από εσένα" : WorldText.state(key)
+            let duration = campaign.days == 1 ? "1 ημέρα" : "\(campaign.days) ημέρες"
+            Text("\(status) · \(duration)").font(.subheadline).foregroundStyle(gold)
             if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
                 let price = (Double(amount) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
                 Text("Ποσό προσφοράς · \(price)").font(.headline)
@@ -187,8 +194,15 @@ private struct WorldOwnerPage: View {
             if key == "active" && (!campaign.sponsored || !world.deliveryCurrent) {
                 Text("Η προβολή είναι προσωρινά εκτός δημοσίευσης.").font(.footnote)
             }
-            if page.state == "approved" && open {
-                Button("Απόσυρση προβολής", role: .destructive) {
+            if campaign.kind == "ad" {
+                Button { store.destination = .ad(page.id, campaign.id) } label: {
+                    Label("Απόδοση και διαχείριση", systemImage: "chart.bar.xaxis")
+                        .frame(minHeight: 44)
+                }.buttonStyle(.bordered)
+            }
+            // Keep the legacy withdrawal available when the paid entitlement has lapsed.
+            if page.state == "approved" && open && (campaign.kind == "listing" || !world.canCreateBusiness) {
+                Button(campaign.kind == "ad" ? "Οριστική διακοπή" : "Απόσυρση προβολής", role: .destructive) {
                     removal = Removal(id: campaign.id, revision: campaign.revision, target: "campaign",
                                       title: WorldText.placement(campaign.kind),
                                       cancelsMeetings: campaign.kind == "listing" && key == "active")

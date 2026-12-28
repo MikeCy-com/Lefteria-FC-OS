@@ -3,11 +3,14 @@ import SwiftUI
 enum BusinessDestination: Hashable {
     case posts(UUID)
     case insights(UUID)
+    case ad(UUID, UUID)
 
     @MainActor @ViewBuilder func screen(token: String) -> some View {
         switch self {
         case .posts(let id): BusinessPosts(token: token, business: id).id(id)
         case .insights(let id): BusinessInsights(token: token, business: id).id(id)
+        case .ad(let page, let campaign):
+            AdManagement(token: token, business: page, campaign: campaign).id(campaign)
         }
     }
 }
@@ -83,6 +86,7 @@ struct BusinessInsights: View {
     let business: UUID
     @State private var days = 30
     @State private var offset = 0
+    @State private var campaign: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,10 +96,14 @@ struct BusinessInsights: View {
                 Text("90 ημέρες").tag(90)
                 Text("Από την αρχή").tag(0)
             }.pickerStyle(.menu).frame(minHeight: 44)
-            BusinessReportList(token: token, business: business, days: days, offset: offset) { offset = $0 }
+            BusinessReportList(token: token, business: business, days: days, offset: offset,
+                               move: { offset = $0 }, manage: { campaign = $0 })
                 .id("\(business)/\(days)/\(offset)")
         }
         .navigationTitle("Στατιστικά")
+        .navigationDestination(item: $campaign) { id in
+            AdManagement(token: token, business: business, campaign: id).id(id)
+        }
     }
 }
 
@@ -105,6 +113,7 @@ private struct BusinessReportList: View {
     let business: UUID
     let days, offset: Int
     let move: (Int) -> Void
+    let manage: (UUID) -> Void
     @StateObject private var data = PageResource<BusinessReport>()
 
     private func read() async throws -> PageSnapshot<BusinessReport> {
@@ -114,7 +123,16 @@ private struct BusinessReportList: View {
     private func entries(_ title: String, _ rows: [BusinessReport.Entry]) -> some View {
         Section(title) {
             if rows.isEmpty { Text("Δεν υπάρχουν στοιχεία σε αυτή τη σελίδα.").foregroundStyle(.secondary) }
-            ForEach(rows) { row in PerformanceEntry(row: row) }
+            ForEach(rows) { row in
+                PerformanceEntry(row: row)
+                if row.kind == "ad" || row.kind == "boost" {
+                    Button { manage(row.id) } label: {
+                        Label("Συνολική απόδοση και διαχείριση", systemImage: "chart.bar.xaxis")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityHint(Text(row.label))
+                }
+            }
         }
     }
 

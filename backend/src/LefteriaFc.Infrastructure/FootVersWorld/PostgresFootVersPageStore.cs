@@ -12,6 +12,12 @@ public sealed partial class PostgresFootVersWorldStore
         Guid? peer, object? change, CancellationToken ct) => Read<TResult>(async () =>
     {
         var body = change is null ? null : JsonSerializer.Serialize(change, change.GetType(), Json);
+        if (operation is "ad-report" or "ad-budget-preview" or "ad-change")
+            return await db.Database.SqlQuery<string>($"""
+                SELECT club.footvers_ad_manage({session.DeviceSessionId}, {session.TrainingGeneration},
+                    {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
+                    {operation}, CAST({body} AS jsonb))::text AS "Value"
+                """).SingleAsync(ct);
         if (operation is "reach" or "ad-preferences" or "set-preferences")
             return await db.Database.SqlQuery<string>($"""
                 SELECT club.footvers_ad_action({session.DeviceSessionId}, {session.TrainingGeneration},

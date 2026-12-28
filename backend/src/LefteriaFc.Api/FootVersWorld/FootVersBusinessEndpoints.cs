@@ -15,6 +15,15 @@ public static partial class FootVersWorldEndpoints
         Document<FootVersAdPreferences>(fan.MapPost("/ad-preferences/update", (FootVersSetPreferences request,
             HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
                 () => service.PreferencesAsync(MobilePrincipal.Read(http.User), request, ct))), "UpdateFootVersAdPreferences");
+        Document<FootVersAdReport>(fan.MapPost("/ad-report", (FootVersAdReportRequest request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.AdReportAsync(MobilePrincipal.Read(http.User), request, ct))), "ReadFootVersAdReport");
+        Document<FootVersReachEstimate>(fan.MapPost("/ad-budget-preview", (FootVersAdBudgetPreview request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.AdBudgetPreviewAsync(MobilePrincipal.Read(http.User), request, ct))), "PreviewFootVersAdBudget");
+        Document<FootVersAdChanged>(fan.MapPost("/ad-change", (FootVersAdChange request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.AdChangeAsync(MobilePrincipal.Read(http.User), request, ct))), "ChangeFootVersAdDelivery");
         Document<FootVersReachEstimate>(fan.MapPost("/reach", (FootVersReachRequest request,
             HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
                 () => service.ReachAsync(MobilePrincipal.Read(http.User), request, ct))), "EstimateFootVersAdReach");

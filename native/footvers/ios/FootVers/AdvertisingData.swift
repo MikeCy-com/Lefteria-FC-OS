@@ -132,14 +132,13 @@ struct AdDraft: Equatable {
     }
 }
 
-struct AdRequest {
-    let draft: AdDraft
+// A reach receipt is shared by the two submission forms and budget changes.
+// Only its owner-specific wrapper can build a request using this receipt.
+struct AdReachReceipt {
     let range: String?
     let expires: Date
     let deadline: ContinuousClock.Instant
-    private let token: String
-    private let estimate: UUID
-    private let id = UUID()
+    let estimate: UUID
 
     private struct Response: Decodable {
         let status: String
@@ -150,19 +149,17 @@ struct AdRequest {
 
     // nil means a deliberately suppressed targeted cohort. An unrestricted
     // preview without enough data has a real, expiring receipt and no range.
-    static func forecast(token: String, draft: AdDraft) async throws -> Self? {
-        guard !token.isEmpty, let body = draft.body else { throw ClientFailure.invalidInput }
-        let started = ContinuousClock.now
-        let response = try await API.worldResponse(.reach, token: token, body: body)
+    static func decode(_ response: (data: Data, date: String?), started: ContinuousClock.Instant,
+                       broad: Bool?) throws -> Self? {
         let result: Response = try WorldAPI.decode(response.data)
         let range: String?
         switch result.status {
         case "too_small":
-            guard !draft.audience.broad, result.lower == nil, result.upper == nil,
+            guard broad != true, result.lower == nil, result.upper == nil,
                   result.estimate_id == nil, result.valid_until == nil else { throw ClientFailure.unavailable }
             return nil
         case "insufficient_data":
-            guard draft.audience.broad, result.lower == nil, result.upper == nil else { throw ClientFailure.unavailable }
+            guard broad != false, result.lower == nil, result.upper == nil else { throw ClientFailure.unavailable }
             range = nil
         case "estimated":
             guard let lower = result.lower, let upper = result.upper,
@@ -178,7 +175,27 @@ struct AdRequest {
         guard deadline > ContinuousClock.now, expires.timeIntervalSince(clock.server) <= 300 else {
             throw ClientFailure.conflict
         }
-        return Self(draft: draft, range: range, expires: expires, deadline: deadline, token: token, estimate: estimate)
+        return Self(range: range, expires: expires, deadline: deadline, estimate: estimate)
+    }
+}
+
+struct AdRequest {
+    let draft: AdDraft
+    private let receipt: AdReachReceipt
+    private let token: String
+    private let id = UUID()
+
+    var range: String? { receipt.range }
+    var expires: Date { receipt.expires }
+    var deadline: ContinuousClock.Instant { receipt.deadline }
+
+    static func forecast(token: String, draft: AdDraft) async throws -> Self? {
+        guard !token.isEmpty, let body = draft.body else { throw ClientFailure.invalidInput }
+        let started = ContinuousClock.now
+        let response = try await API.worldResponse(.reach, token: token, body: body)
+        guard let receipt = try AdReachReceipt.decode(response, started: started, broad: draft.audience.broad)
+        else { return nil }
+        return Self(draft: draft, receipt: receipt, token: token)
     }
 
     func valid(for token: String, draft: AdDraft) -> Bool {
@@ -189,7 +206,7 @@ struct AdRequest {
         guard valid(for: token, draft: draft), draft.business == business, draft.source == source,
               var payload = draft.body else { return nil }
         payload["id"] = id.uuidString.lowercased()
-        payload["estimate_id"] = estimate.uuidString.lowercased()
+        payload["estimate_id"] = receipt.estimate.uuidString.lowercased()
         if case .copy = source { payload["kind"] = "ad" }
         return payload
     }

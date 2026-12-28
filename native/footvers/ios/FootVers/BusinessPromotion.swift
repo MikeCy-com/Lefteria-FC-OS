@@ -80,7 +80,8 @@ struct BusinessExposure: ViewModifier {
 
 extension WorldBusiness {
     func exposure(_ campaign: WorldCampaign) -> BusinessSignal? {
-        mine ? nil : .promotion(id, campaign.id, delivery: nil)
+        guard !mine, !campaign.paused else { return nil }
+        return .promotion(id, campaign.id, delivery: campaign.kind == "ad" ? campaign.delivery_id : nil)
     }
 }
 
@@ -94,8 +95,9 @@ struct WorldPageLink: View {
         Button {
             guard store.foreground, let current = store.snapshot, current.deliveryCurrent,
                   let business = current.businesses.first(where: { $0.id == page.id && $0.revision == page.revision }),
-                  business.live(campaign.kind, at: current.clock.now)?.id == campaign.id else { return }
-            if let event = business.exposure(campaign) {
+                  let live = business.live(campaign.kind, at: current.clock.now), live.id == campaign.id,
+                  live.kind != "ad" || live.delivery_id == campaign.delivery_id else { return }
+            if let event = business.exposure(live) {
                 Task { await event.record(token: store.token, click: true) }
             }
             store.destination = .posts(business.id)

@@ -67,9 +67,14 @@ final class WorldOwners {
                 if (campaign.state.equals("quoted")) {
                     card.addView(page.label("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.\nΚωδικός αιτήματος · " + campaign.id + " · Έκδοση " + campaign.revision, 14, WHITE));
                 }
-                if (campaign.open(data.clock.current())) {
-                    if (campaign.kind.equals("listing")) canList = false;
-                    if (campaign.kind.equals("ad")) canAdvertise = false;
+                boolean open = campaign.open(data.clock.current());
+                if (campaign.kind.equals("ad")) {
+                    if (open) canAdvertise = false;
+                    Runnable fallback = open && !data.canCreateBusiness ? () -> withdrawAd(item, campaign) : null;
+                    card.addView(page.action("Απόδοση και διαχείριση",
+                            () -> new AdManagement(page, item.id, campaign.id, this::refresh).open(fallback)));
+                } else if (open) {
+                    canList = false;
                     card.addView(page.action("Απόσυρση προβολής",
                             () -> revoke(campaign.id, campaign.revision, false, item.name + " · " + type)));
                 }
@@ -96,7 +101,8 @@ final class WorldOwners {
         String status = state(campaign.state);
         if (campaign.state.equals("active")) {
             if (!campaign.current(clock.current())) status = state("expired");
-            else if (!campaign.sponsored) status = "Σε παύση";
+            else if (campaign.ownerPaused) status = "Σε παύση από εσένα";
+            else if (!campaign.sponsored) status = campaign.kind.equals("ad") ? "Προσωρινά σε αναστολή" : "Σε παύση";
             else if (!clock.paid()) status = "Χρειάζεται ανανέωση";
             else {
                 long remaining = Math.min(clock.deliveryRemaining(),
@@ -105,6 +111,13 @@ final class WorldOwners {
             }
         }
         view.setText(type + " · " + status);
+    }
+
+    private void withdrawAd(Page item, Campaign campaign) {
+        world.confirm("Οριστική απόσυρση;", item.name + "\n" + campaign.copy
+                + "\n\nΗ διαφήμιση θα σταματήσει οριστικά. Δεν γίνεται επιστροφή χρημάτων ή μεταφορά πίστωσης.",
+                () -> world.submit("/withdraw", () -> new JSONObject().put("id", campaign.id.toString())
+                        .put("revision", campaign.revision).put("target", "campaign"), "Η διαφήμιση αποσύρθηκε.", 2));
     }
 
     private void revoke(UUID id, int revision, boolean business, String title) {

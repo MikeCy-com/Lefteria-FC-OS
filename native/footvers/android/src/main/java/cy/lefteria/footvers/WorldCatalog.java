@@ -140,14 +140,20 @@ final class WorldCatalog {
         final Integer postRevision;
         final AdAudience audience;
         final Instant expiry;
-        final boolean sponsored;
+        final boolean sponsored, ownerPaused;
+        final UUID delivery;
 
         Campaign(JSONObject source) throws Exception {
             id = UUID.fromString(source.getString("id"));
             kind = source.getString("kind");
             copy = source.getString("copy");
             state = source.getString("state");
-            sponsored = source.getBoolean("sponsored");
+            if (source.has("owner_paused") && !(source.get("owner_paused") instanceof Boolean))
+                throw new IOException();
+            ownerPaused = "ad".equals(kind) && Boolean.TRUE.equals(source.opt("owner_paused"));
+            sponsored = source.getBoolean("sponsored") && !ownerPaused;
+            delivery = !"ad".equals(kind) || source.isNull("delivery_id")
+                    ? null : PostComments.uuid(source.get("delivery_id"));
             expiry = source.isNull("expires_at") ? null : time(source, "expires_at");
             days = source.getInt("days");
             revision = source.getInt("revision");

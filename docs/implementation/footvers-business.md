@@ -54,6 +54,41 @@ No private location, GPS, messages, player statistics, roster segments, contacts
 - An `estimated` response includes a range and a one-use receipt. The receipt is bound to the owner, page, creative, exact post revision, filters, budget and days. It expires in under five minutes or sooner with the session, subscription or reconciliation window. Editing any input requires a new preview. The clients send `audience` and `estimate_id` on POST `boost` or `campaigns`. A successful insert consumes the receipt in the same transaction. An exact retry is idempotent. Pricing and activation continue to use separate signed evidence.
 - The selected audience stays fixed after submission. Staff can inspect it during review. A new selection requires a new request. Existing clients omitting both fields can only submit a broad campaign. Map listings do not take ad filters. The feed and paid World cards both check ad eligibility before delivery. A previously displayed card still has its short snapshot lifetime.
 
+## Manage a campaign
+
+Open **Απόδοση και διαχείριση** on an ad or boosted post in the business owner's view. The same report is available from the advertising rows under **Στατιστικά σελίδας**, including older results. Use the refresh button to check the latest state. Each report covers one campaign from submission onward, regardless of the period selected in page statistics.
+
+| Control | Effect |
+| --- | --- |
+| **Παύση διαφήμισης** | Stops new paid delivery in the feed and World. The prepaid end date stays fixed. A currently displayed card can remain on screen until its short snapshot expires. |
+| **Συνέχιση διαφήμισης** | Removes the owner's pause while the original paid term remains valid. An expired campaign, disabled ads, ineligible audience or owner, reversed payment, unavailable post or other external hold prevents resumption. |
+| **Οριστική διακοπή** | Ends the ad or withdraws an open request after confirmation. A stopped ad stays in history. A later run requires a new request. |
+| **Αλλαγή προϋπολογισμού** | Enter a different total and preview the revised reach. Review the full amount, duration and consequences before confirming. Cancelling leaves the campaign as it was. |
+
+**A budget change closes the old run immediately on confirmation.** The new request keeps the same ad copy or published post revision, audience and number of days. Its full budget requires separate approval and payment. The new duration starts on settlement. Until then the replacement receives no paid delivery. Opening either report keeps the two sets of results separate. The old report links to its replacement. A pending credit awaiting settlement must be resolved first.
+
+No control charges a payment method, issues a refund, extends a term or transfers credit. Pausing an ad or stopping a boost leaves the original organic post and any separately funded map listing in place. The FootVers staff console identifies explicit owner pauses. Staff cannot resume them. The OS continues to receive financial records and aggregates only.
+
+### Compare performance
+
+| Figure | Definition |
+| --- | --- |
+| Actual reach | Count each viewer with a recorded paid impression once across World and the feed for this run. An offer alone, an organic visit and the owner's own activity do not count. A valid click records an impression if needed. |
+| Original estimate | The range calculated for the entire term at the time of the accepted preview. The current count can be below this range early in a run. Older submissions without a stored range and broad previews with insufficient data show the estimate as unavailable. |
+| Budget and spend | The budget is the requested total. Spend is the verified, settled EUR amount after reversals. In this fixed-term model the full prepaid amount counts at settlement. It does not accrue by view or day. |
+| Interactions | Attributed clicks, likes, approved comments, saves, reposts, shares and follows. Views, visits, unfollows and delivery offers are excluded. One viewer can perform more than one action. |
+| Cost per interaction | Divide verified net spend by attributed interactions for this run. Show a dash when either is zero. Keep fractional cents in the response and display a positive value below one cent as less than €0.01. |
+
+### API and update safety
+
+All three POST operations use the existing private mobile session under `/api/mobile/footvers/world/`. Only the owner can manage the page's ads. Neither viewers nor staff can use this route to change another business's delivery.
+
+- `ad-report` takes `business_id` and `campaign_id`. It returns aggregate results, permitted actions, the commercial revision and the control revision. The history contains no viewer list.
+- `ad-budget-preview` additionally takes both revisions and `budget_cents`. It uses the original campaign to rebuild the draft. The preview receipt is reserved for that campaign and both revisions. The standard preview limits, minimum audience and expiry apply.
+- `ad-change` takes the IDs, both revisions and one of `pause`, `resume`, `stop` or `replace`. Only `replace` takes a new budget and `estimate_id`. Revocation, proof consumption, creation of a pending successor and recording the link are atomic. On conflict or lost acknowledgement, reload the original report before another attempt. The original ad and its payment remain unchanged on a failed transaction.
+
+Pauses advance only the control revision. Resuming starts a new delivery cycle, so an earlier offer or viewed ad cannot provide attribution for a later interaction. World ad signals now include the viewer's `delivery_id`. Legacy clients that omit this ID cannot record World ad views after a resume. This preserves the existing frequency caps and avoids reusing earlier receipts. An owner can still pause or stop during an eligibility lapse. The original withdrawal path remains available.
+
 ## Reading the reports
 
 Open **Στατιστικά σελίδας** for 7, 30 or 90 rolling days or all recorded history. Owners see the current follower count, overall totals and up to 20 posts and 20 campaigns per results page. The API returns aggregates without viewer identities, message contents, recipients or contact details. Past posts and campaigns remain distinguishable from active ones.
@@ -79,7 +114,10 @@ Before release, rehearse all of the following with synthetic accounts and a sepa
 - Import a profile credit, two placement credits and a reversal before one complete checkpoint. Verify suspended delivery during the gap, amount mismatch rejection and no exposure for a reversed payment. Reconcile totals independently.
 - Confirm zero preselected subscribers after upgrade. Compare 49, 50 and 51 matching adults and a visitor with no usable birthday. Check opt-out after an offer, a block and loss of eligibility across the feed, World, a paid-only page and delayed interaction signals. Check that organic posts, listings and independent payment imports still work.
 - Exercise stale preview replies, simultaneous edits, expired, reused and wrong-owner receipts, mixed old clients and an attempted filter change on retry. Inspect query plans on dense and sparse district and interest combinations, especially repeated eligibility checks on the feed and World. Compare forecast ranges to measured unique reach before relying on them commercially.
+- Exercise normal and denied campaign reads and controls as the owner, a different owner, staff, and an expired session. Check an explicit pause alongside a payment hold, opt-outs, races with settlement, conflicting device revisions, and a stop during an eligibility lapse. Verify old World and feed receipts cannot record or attribute events after resume.
+- For both a boost and an independent ad, replace with a larger and a smaller budget. A changed amount, expired estimate, detached source, concurrent edit or submission limit must leave the prior run intact. Verify the new request starts unpaid. Exercise duplicate acknowledgements and invoice reversal on the old run.
+- Check zero spend, zero interactions, repeated viewers across both surfaces, fractional cost and absent historical forecasts. Compare the report with the ledger and aggregate events. Preserve the original range and results through replacement and reversal.
 - Verify weighted distribution, caps and expiry with controlled data. Check both device clients, scrolling, backgrounding, account changes, screen readers and report pagination. Verify report access and aggregate deduplication.
 - Confirm retention and erasure for private interaction records and recovery from backup. Confirm that only the published entry points have grants. No runtime role should have direct access to private tables.
 
-Recover forward. Pause delivery and writes, preserve payment and reversal history, inspect the migration journal and restore the isolated backup for comparison. Preserve consent withdrawals and immutable campaign selections. Discard expired estimate receipts. Correct the affected objects, reapply restricted grants and repeat the checks before restoring traffic. Avoid reverting individual controls or deploying an older API that permits business creation without eligibility checks.
+Recover forward. Pause delivery and writes, preserve payment and reversal history, inspect the migration journal and restore the isolated backup for comparison. Preserve consent withdrawals and immutable campaign selections. The upgrade discards short-lived estimate receipts that lack a range. Preserve the stored forecasts, manual pauses, delivery cycles, terminal stops, revision counters and replacement links. Keep paid delivery disabled if an upgrade stops between the three campaign migrations. Resume forward from the last recorded migration and reapply the World and profile grants before reopening traffic. Correct the affected objects, reapply restricted grants and repeat the checks before restoring traffic. Avoid reverting individual controls or deploying an older API that permits business creation without eligibility checks.

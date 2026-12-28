@@ -216,7 +216,7 @@ final class World {
     private void pageLink(LinearLayout panel, Page item, Campaign campaign) {
         long end = listingEnd(item, campaign.kind);
         if (item.mine || end <= android.os.SystemClock.elapsedRealtime()) return;
-        BusinessSignals signals = BusinessSignals.paid(item.id, campaign.id, null, page.token, end);
+        BusinessSignals signals = BusinessSignals.paid(item.id, campaign.id, campaign.delivery, page.token, end);
         signals.impression(panel);
         panel.addView(page.action("Άνοιγμα σελίδας", () -> {
             if (end <= android.os.SystemClock.elapsedRealtime() || !page.sameAccount()) { open(); return; }

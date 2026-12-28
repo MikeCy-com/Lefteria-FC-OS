@@ -9,7 +9,7 @@ public sealed record FootVersBusiness(Guid Id, string Name, string Address, stri
     double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns);
 public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Days, string State, int Revision,
     int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null,
-    FootVersAdAudience? Audience = null);
+    FootVersAdAudience? Audience = null, bool OwnerPaused = false, Guid? DeliveryId = null);
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);

@@ -104,6 +104,9 @@
               <b>{deliveryLabel(status(c))}</b>
             </header>
             <p>{c.copy}</p>
+            {#if c.kind==='ad' && c.owner_paused && status(c)==='paused'}
+              <p><strong>Παύση από την επιχείρηση</strong> · Μόνο η επιχείρηση μπορεί να συνεχίσει την προβολή. Η ημερομηνία λήξης παραμένει ίδια.</p>
+            {/if}
             {#if c.post_id}
               <small>Ανάρτηση <code>{c.post_id}</code> · Έκδοση {c.post_revision}</small>
             {/if}
