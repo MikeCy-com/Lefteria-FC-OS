@@ -202,6 +202,9 @@ public final class CommunityActivity extends Activity {
     Spinner choice(String title, String[] choices) {
         TextView caption = label(title, 14, GOLD);
         fields.addView(caption);
+        return choice(caption, choices);
+    }
+    Spinner choice(TextView caption, String[] choices) {
         Spinner selector = new Spinner(this);
         selector.setId(View.generateViewId());
         caption.setLabelFor(selector.getId());
@@ -409,6 +412,7 @@ public final class CommunityActivity extends Activity {
     void profileLinks() {
         button("Επεξεργασία στοιχείων", this::editProfile);
         button("Ορατότητα και επικοινωνία", this::privacy);
+        button(AdPreferences.TITLE, () -> new AdPreferences(this).open());
         button("Φίλαθλοι και συνδέσεις", () -> inbox.directory(this::profile));
         button("Ομάδες και επιχειρήσεις", () -> new ProfilePages(this).directory(this::profile));
     }

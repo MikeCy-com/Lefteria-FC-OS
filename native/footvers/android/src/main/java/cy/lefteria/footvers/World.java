@@ -141,11 +141,17 @@ final class World {
     }
 
     void confirm(String text, Runnable yes) {
+        confirm(text, null, yes);
+    }
+
+    Dialog confirm(String text, String detail, Runnable yes) {
         View owner = page.fields.getChildAt(0);
-        present(new AlertDialog.Builder(page).setTitle(text)
+        Dialog dialog = new AlertDialog.Builder(page).setTitle(text).setMessage(detail)
                 .setPositiveButton("Επιβεβαίωση", (d, i) -> {
                     if (owner != null && owner.isAttachedToWindow() && !page.isFinishing() && !page.isDestroyed()) yes.run();
-                }).setNegativeButton("Ακύρωση", null).create());
+                }).setNegativeButton("Ακύρωση", null).create();
+        present(dialog);
+        return dialog;
     }
 
     private void explore(WorldCatalog data) {

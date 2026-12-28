@@ -19,7 +19,8 @@ public sealed record FootVersPagePosts<T>(Guid BusinessId, string Name, bool Own
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersPagePost(Guid BusinessId, Guid PostId, int Revision, [property: JsonRequired] bool Attach);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootVersBoost(Guid Id, Guid BusinessId, Guid PostId, int Revision, int Days, int BudgetCents);
+public sealed record FootVersBoost(Guid Id, Guid BusinessId, Guid PostId, int Revision, int Days, int BudgetCents,
+    FootVersAdAudience? Audience = null, Guid? EstimateId = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersInsightsRequest(Guid BusinessId, [property: JsonRequired] int Days,
@@ -31,7 +32,7 @@ public sealed record FootVersInsightRow(Guid Id, string Label, string Kind, stri
 public sealed record FootVersInsights(Guid BusinessId, string Name, int Days, long Followers,
     FootVersMetrics Totals, FootVersInsightRow[] Posts, FootVersInsightRow[] Ads, int? NextOffset);
 
-// Targeting, viewer identity, spend, selection weights and counts never come from the client.
+// Viewer identity, spend, selection weights and counts never come from the client.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersSponsoredRequest;
 public sealed record FootVersSponsoredItem<T>(Guid BusinessId, string Name, Guid CampaignId, string Copy,
@@ -78,7 +79,8 @@ public sealed partial class FootVersWorldService
         {
             FootVersPagePost p when p.BusinessId != Guid.Empty && p.PostId != Guid.Empty && p.Revision > 0 => "page-post",
             FootVersBoost b when b.Id != Guid.Empty && b.BusinessId != Guid.Empty && b.PostId != Guid.Empty &&
-                b.Revision > 0 && b.Days is >= 1 and <= 90 && b.BudgetCents is >= 1 and <= 10_000_000 => "boost",
+                b.Revision > 0 && b.Days is >= 1 and <= 90 && b.BudgetCents is >= 1 and <= 10_000_000
+                && PreviewPair(b.Audience, b.EstimateId) => "boost",
             FootVersInteraction i when i.BusinessId != Guid.Empty && i.PostId != Guid.Empty && i.CampaignId != Guid.Empty
                 && i.DeliveryId != Guid.Empty && (i.DeliveryId is null || i.CampaignId is not null)
                 && (i.Action == "visit" ? i.PostId is null && i.CampaignId is null :

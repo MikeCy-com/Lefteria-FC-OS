@@ -138,6 +138,7 @@ final class WorldCatalog {
         final Integer cents, budget;
         final UUID post;
         final Integer postRevision;
+        final AdAudience audience;
         final Instant expiry;
         final boolean sponsored;
 
@@ -154,6 +155,7 @@ final class WorldCatalog {
             budget = source.isNull("budget_cents") ? null : source.getInt("budget_cents");
             post = source.isNull("post_id") ? null : PostComments.uuid(source.get("post_id"));
             postRevision = source.isNull("post_revision") ? null : source.getInt("post_revision");
+            audience = source.isNull("audience") ? null : AdAudience.read(source.getJSONObject("audience"));
             if ((post == null) != (postRevision == null) || (postRevision != null && postRevision <= 0)
                     || (budget != null && (budget < 1 || budget > 10_000_000))) throw new IOException();
         }

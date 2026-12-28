@@ -302,6 +302,11 @@ private struct MyProfile: View {
             }
             Section("Κοινότητα") {
                 NavigationLink("Ομάδες και επιχειρήσεις") { CommunityPages(token: token) }
+                NavigationLink {
+                    AdPreferenceScreen(token: token)
+                } label: {
+                    Label("Προτιμήσεις διαφημίσεων", systemImage: "slider.horizontal.3")
+                }
                 if visibility?.listed == true {
                     NavigationLink("Βρες φιλάθλους") { Directory(token: token, scope: "discover") }
                     NavigationLink("Αιτήματα ακολούθησης") { Directory(token: token, scope: "requests") }

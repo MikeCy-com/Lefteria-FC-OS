@@ -7,6 +7,9 @@ enum WorldRoute: String {
     case pagePosts = "/page-posts"
     case pagePost = "/page-post"
     case boost = "/boost"
+    case reach = "/reach"
+    case adPreferences = "/ad-preferences"
+    case updateAdPreferences = "/ad-preferences/update"
     case insights = "/insights"
     case sponsored = "/sponsored"
     case interaction = "/interaction"
@@ -39,6 +42,7 @@ struct WorldCampaign: Decodable, Identifiable {
     let revision, days: Int
     let amount_cents, budget_cents, post_revision: Int?
     let post_id: UUID?
+    let audience: AdAudience?
     let expires_at: Date?
     let sponsored: Bool
 

@@ -8,7 +8,8 @@ namespace LefteriaFc.Application.FootVersWorld;
 public sealed record FootVersBusiness(Guid Id, string Name, string Address, string Description, string Category,
     double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns);
 public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Days, string State, int Revision,
-    int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null);
+    int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null,
+    FootVersAdAudience? Audience = null);
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);
@@ -42,7 +43,8 @@ public sealed record FootVersBusinessRequest(Guid Id, string Name, string Addres
     [property: JsonRequired] double Latitude, [property: JsonRequired] double Longitude);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootVersCampaignRequest(Guid Id, Guid BusinessId, string Kind, string Copy, int Days, int? BudgetCents = null);
+public sealed record FootVersCampaignRequest(Guid Id, Guid BusinessId, string Kind, string Copy, int Days, int? BudgetCents = null,
+    FootVersAdAudience? Audience = null, Guid? EstimateId = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersWithdrawal(Guid Id, string Target, int Revision);

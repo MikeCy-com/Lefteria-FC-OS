@@ -32,6 +32,7 @@ export function verificationChange(member:ListedMember, state:Verification|null,
 
 const validCents = (value:unknown):value is number => integer(value,1) && value<=10_000_000;
 export function validCampaignTerms(c:Campaign) {
+  if (c.audience!=null && !campaignAudience(c)) return false;
   const linked=c.post_id!=null || c.post_revision!=null;
   if (c.kind!=='ad' && c.kind!=='listing') return false;
   if (linked && (!validId(c.post_id) || !integer(c.post_revision,1) || c.budget_cents==null)) return false;
@@ -47,4 +48,38 @@ export function campaignAmount(c:Campaign, manualCents:number):number|null {
   if (!validCampaignTerms(c)) return null;
   const cents = c.state==='pending' ? c.budget_cents??manualCents : c.state==='quoted' ? c.amount_cents : null;
   return validCents(cents) ? cents : null;
+}
+
+const districts: Record<string,string> = {
+  nicosia:'Λευκωσία', limassol:'Λεμεσός', larnaca:'Λάρνακα', paphos:'Πάφος',
+  famagusta:'Αμμόχωστος', kyrenia:'Κερύνεια'
+};
+const ages: Record<string,string> = {
+  '18_24':'18–24', '25_34':'25–34', '35_44':'35–44', '45_54':'45–54', '55_plus':'55+'
+};
+const interests: Record<string,string> = {
+  matches:'Αγώνες', local:'Κυπριακό ποδόσφαιρο', international:'Διεθνές ποδόσφαιρο',
+  transfers:'Μεταγραφές', training:'Προπόνηση', tactics:'Τακτική',
+  goalkeeping:'Τερματοφύλακες', equipment:'Εξοπλισμός'
+};
+const describe = (values:unknown, labels:Record<string,string>, all:string) => {
+  if (!Array.isArray(values) || values.length>Object.keys(labels).length || new Set(values).size!==values.length ||
+      !values.every(key=>typeof key==='string' && Object.hasOwn(labels,key))) return null;
+  return values.length ? values.map(key=>labels[key]).join(', ') : all;
+};
+
+// Only the advertiser's choices are returned to reviewers. Reject unknown
+// filters for pricing so a malformed audience cannot appear unrestricted.
+export function campaignAudience(c:Campaign) {
+  const filter=c.audience;
+  if (filter==null)
+    return c.kind==='ad' ? {targeted:false,areas:'Όλες',ages:'18+',topics:'Όλα'} : null;
+  if (c.kind!=='ad' || !validCents(c.budget_cents) || typeof filter!=='object' ||
+      Object.keys(filter).length!==3) return null;
+  const areas=describe(filter.districts,districts,'Όλες');
+  const bands=describe(filter.age_bands,ages,'18+');
+  const topics=describe(filter.interests,interests,'Όλα');
+  if (!areas || !bands || !topics) return null;
+  return {targeted:!!(filter.districts.length || filter.age_bands.length || filter.interests.length),
+    areas,ages:bands,topics};
 }

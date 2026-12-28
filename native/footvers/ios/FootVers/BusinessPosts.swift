@@ -37,7 +37,7 @@ struct BusinessPosts: View {
 private enum BusinessPostAction {
     case attach, detach, like, block, report(PostReportReason)
     case save(Bool), repost(Bool)
-    case boost(id: UUID, days: Int, cents: Int)
+    case boost(AdRequest)
 
     var confirmation: String? {
         switch self {
@@ -67,13 +67,11 @@ private enum BusinessPostAction {
                 body["attach"] = false
             }
             try await WorldAPI.post(.pagePost, token: token, body: body)
-        case .boost(let id, let days, let cents):
-            guard !available, page.owned, page.eligible, post.own,
-                  (1...90).contains(days), (1...10_000_000).contains(cents) else { throw ClientFailure.unauthorised }
-            body["id"] = id.uuidString.lowercased()
-            body["days"] = days
-            body["budget_cents"] = cents
-            try await WorldAPI.post(.boost, token: token, body: body)
+        case .boost(let request):
+            guard !available, page.owned, page.eligible, post.own else { throw ClientFailure.unauthorised }
+            guard let payload = request.body(token: token, business: page.business_id,
+                                             source: .post(post.id, post.revision)) else { throw ClientFailure.conflict }
+            try await WorldAPI.post(.boost, token: token, body: payload)
         case .like:
             let result: Like = try await API.request(API.social + "/posts/\(post.id)/like", "PUT",
                                                       token: token, body: ["liked": !post.liked])
@@ -253,7 +251,16 @@ private struct BusinessPostRow: View {
                 Button(available ? "Προσθήκη στη σελίδα" : "Αφαίρεση από τη σελίδα") { confirmLink = true }
                     .frame(minHeight: 44)
             }
-            if page.eligible && !available && canBoost { BoostEditor(send: perform) }
+            if page.eligible && !available && canBoost {
+                DisclosureGroup {
+                    Text("Κάθε σελίδα μπορεί να έχει μία εκκρεμή ή ενεργή διαφήμιση.").font(.footnote)
+                    AdCampaignEditor(token: token, business: page.business_id, source: .post(post.id, post.revision)) {
+                        perform(.boost($0))
+                    }
+                } label: {
+                    Label("Προώθηση ανάρτησης", systemImage: "megaphone").frame(minHeight: 44)
+                }
+            }
         }
         if expanded && !available {
             Button { perform(.like) } label: {
@@ -310,39 +317,6 @@ private struct BusinessPostRow: View {
         } message: {
             Text(available ? "Η δημόσια ανάρτηση θα εμφανίζεται και στη σελίδα της επιχείρησης."
                            : "Η αρχική ανάρτηση μένει στο προσωπικό σου προφίλ. Τυχόν προώθησή της σταματά χωρίς αυτόματη επιστροφή χρημάτων.")
-        }
-    }
-}
-
-private struct BoostEditor: View {
-    let send: (BusinessPostAction) -> Void
-    @State private var days = 7
-    @State private var budget = ""
-    @State private var requestID = UUID()
-    @State private var confirm = false
-
-    var body: some View {
-        DisclosureGroup {
-            Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
-            BusinessBudgetEditor(raw: $budget)
-            Text("Κάθε σελίδα μπορεί να έχει μία εκκρεμή ή ενεργή διαφήμιση.").font(.footnote)
-            Button("Αίτημα προώθησης") { confirm = true }
-                .disabled(BusinessAmount.cents(budget) == nil).frame(minHeight: 44)
-        } label: {
-            Label("Προώθηση ανάρτησης", systemImage: "megaphone").frame(minHeight: 44)
-        }
-        .onChange(of: days) { _, _ in requestID = UUID() }
-        .onChange(of: budget) { _, _ in requestID = UUID() }
-        .alert("Αποστολή αιτήματος προώθησης;", isPresented: $confirm) {
-            Button("Υποβολή") {
-                guard let cents = BusinessAmount.cents(budget) else { return }
-                send(.boost(id: requestID, days: days, cents: cents))
-            }
-            Button("Ακύρωση", role: .cancel) {}
-        } message: {
-            if let cents = BusinessAmount.cents(budget) {
-                Text("\(days) ημέρες · \(BusinessAmount.euros(cents)) συνολικά. Η υποβολή δεν επιφέρει χρέωση.")
-            }
         }
     }
 }

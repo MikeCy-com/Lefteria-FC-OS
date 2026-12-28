@@ -1,0 +1,257 @@
+package cy.lefteria.footvers;
+
+import android.app.Dialog;
+import android.graphics.Rect;
+import android.os.SystemClock;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.util.UUID;
+
+import static cy.lefteria.footvers.CommunityActivity.GOLD;
+import static cy.lefteria.footvers.CommunityActivity.WHITE;
+import static cy.lefteria.footvers.WorldCatalog.GREEK;
+
+/** A preview belongs to one exact, in-memory draft. Nothing here quotes or settles a payment. */
+final class AdReach {
+    private static final String EXPIRED = "Η εκτίμηση έληξε. Υπολόγισε ξανά την απήχηση.";
+    private final World world;
+    private final CommunityActivity page;
+    private final ProfilePages screen;
+    private final UUID business;
+    private final String name, postId;
+    private final int postRevision;
+    private final EditText copy, days;
+    private final NumberFormat euro;
+    private EditText budget;
+    private AdAudience.Picker filters;
+    private TextView status;
+    private Button submit;
+    private Estimate preview;
+    private Dialog confirmation;
+    private int edits;
+    private final Runnable expiry = () -> invalidate(EXPIRED);
+
+    AdReach(World world, ProfilePages screen, UUID business, String name, ClubApi.Card post,
+            EditText copy, EditText days, NumberFormat euro) {
+        this.world = world;
+        this.page = world.page;
+        this.screen = screen;
+        this.business = business;
+        this.name = name;
+        postId = post == null ? null : post.id;
+        postRevision = post == null ? 0 : post.revision;
+        this.copy = copy;
+        this.days = days;
+        this.euro = euro;
+    }
+
+    void render() {
+        budget = page.input("Συνολικός προϋπολογισμός (€)", "", 9);
+        budget.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        page.paragraph("Το ποσό καλύπτει όλη την περίοδο. Μπορείς να έχεις μία διαφήμιση ή προώθηση σε εξέλιξη ανά σελίδα.");
+        filters = new AdAudience.Picker(page, screen, this::edited);
+        LinearLayout panel = screen.panel(GOLD);
+        screen.heading(panel, "Εκτιμώμενη απήχηση", WHITE);
+        panel.addView(page.label("Δες πόσα διαφορετικά άτομα μπορείς να προσεγγίσεις με το ποσό και τη διάρκεια " +
+                "που επέλεξες. Η πραγματική απήχηση μπορεί να διαφέρει.", 15, WHITE));
+        screen.primary(panel, "Υπολογισμός απήχησης", this::estimate);
+        status = page.label("Υπολόγισε την απήχηση πριν ζητήσεις προσφορά.", 16, GOLD);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(status);
+        submit = page.action("Ζήτησε προσφορά", this::confirm);
+        submit.setVisibility(View.GONE);
+        panel.addView(submit);
+
+        TextWatcher changes = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { edited(); }
+            @Override public void afterTextChanged(Editable value) {}
+        };
+        if (copy != null) copy.addTextChangedListener(changes);
+        days.addTextChangedListener(changes);
+        budget.addTextChangedListener(changes);
+    }
+
+    private void edited() {
+        edits++;
+        invalidate("Υπολόγισε την απήχηση για τις τρέχουσες επιλογές.");
+    }
+
+    private void invalidate(String message) {
+        page.timer.removeCallbacks(expiry);
+        if (confirmation != null) {
+            confirmation.dismiss();
+            confirmation = null;
+        }
+        preview = null;
+        submit.setVisibility(View.GONE);
+        status.setText(message);
+    }
+
+    private final class Draft {
+        final String text;
+        final int duration, cents, version;
+        final AdAudience audience;
+
+        Draft(String text, int duration, int cents) {
+            this.text = text;
+            this.duration = duration;
+            this.cents = cents;
+            audience = filters.selected();
+            version = edits;
+        }
+
+        JSONObject request() throws Exception {
+            JSONObject body = new JSONObject().put("business_id", business.toString()).put("days", duration)
+                    .put("budget_cents", cents).put("audience", audience.json());
+            if (postId == null) return body.put("copy", text);
+            return body.put("post_id", postId).put("revision", postRevision);
+        }
+
+        String summary() {
+            return euro.format(BigDecimal.valueOf(cents, 2)) + " · " + duration + " ημ.\n" + audience.describe();
+        }
+    }
+
+    private static final class Estimate {
+        final Draft draft;
+        final String result;
+        final UUID id;
+        final long deadline;
+
+        Estimate(Draft draft, String message) {
+            this.draft = draft;
+            result = message;
+            id = null;
+            deadline = 0;
+        }
+
+        Estimate(Draft draft, JSONObject data, WorldCatalog.Clock clock, long sent) throws Exception {
+            this.draft = draft;
+            clock.validate();
+            boolean noRange = data.isNull("lower") && data.isNull("upper");
+            switch (data.getString("status")) {
+                case "too_small" -> {
+                    if (draft.audience.broad() || !noRange || !data.isNull("estimate_id")
+                            || !data.isNull("valid_until")) throw new IOException();
+                    result = "Το κοινό είναι πολύ μικρό. Αφαίρεσε φίλτρα ή πρόσθεσε περισσότερες επιλογές και υπολόγισε ξανά.";
+                    id = null;
+                    deadline = 0;
+                    return;
+                }
+                case "insufficient_data" -> {
+                    if (!draft.audience.broad() || !noRange) throw new IOException();
+                    result = "Δεν υπάρχουν αρκετά στοιχεία για αριθμητική εκτίμηση. " +
+                            "Μπορείς να ζητήσεις προσφορά χωρίς φίλτρα.";
+                }
+                case "estimated" -> {
+                    if (!(data.get("lower") instanceof Integer lower) || lower < 0
+                            || !(data.get("upper") instanceof Integer upper) || upper < lower) throw new IOException();
+                    NumberFormat integer = NumberFormat.getIntegerInstance(GREEK);
+                    result = "Εκτίμηση · " + integer.format(lower) + "–" + integer.format(upper) + " διαφορετικά άτομα";
+                }
+                default -> throw new IOException();
+            }
+            id = PostComments.uuid(data.get("estimate_id"));
+            // HTTPS Date and monotonic elapsed time, capped from request start even on a slow response.
+            deadline = Math.min(sent + 300_000L, clock.deadline(WorldCatalog.time(data, "valid_until")));
+        }
+    }
+
+    private void estimate() {
+        invalidate("Έλεγξε το κείμενο, τις ημέρες και το ποσό.");
+        String text = copy == null ? "" : copy.getText().toString().trim().replace('\n', ' ');
+        if (copy != null && text.isEmpty()) {
+            copy.setError("Γράψε το κείμενο προβολής.");
+            copy.requestFocus();
+            return;
+        }
+        int duration = WorldOwners.duration(days);
+        if (duration == 0) return;
+        int cents = WorldOwners.budget(budget);
+        if (cents < 1 || cents > 10_000_000) {
+            budget.setError("Βάλε ποσό από 0,01 έως 100.000 € με έως δύο δεκαδικά ψηφία.");
+            budget.requestFocus();
+            return;
+        }
+        Draft draft = new Draft(text, duration, cents);
+        status.setText("Υπολογισμός απήχησης…");
+        filters.enable(false);
+        screen.request(() -> {
+            try {
+                long sent = SystemClock.elapsedRealtime();
+                WorldCatalog.Clock clock = new WorldCatalog.Clock();
+                JSONObject result = ClubApi.world("/reach", draft.request(), page.token, clock);
+                return new Estimate(draft, result, clock, sent);
+            } catch (ClubApi.Limited limited) {
+                return new Estimate(draft, "Έφτασες το όριο υπολογισμών. Δοκίμασε ξανά αργότερα.");
+            } catch (ClubApi.InputError invalid) {
+                return new Estimate(draft, "Έλεγξε τα στοιχεία και τις επιλογές σου πριν υπολογίσεις ξανά.");
+            } catch (ClubApi.Changed | ClubApi.SessionExpired | ClubApi.Denied stale) {
+                throw stale;
+            } catch (IOException unavailable) {
+                return new Estimate(draft, "Δεν λάβαμε έγκυρη εκτίμηση. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.");
+            }
+        }, reply -> {
+            filters.enable(true);
+            if (draft.version != edits) return;
+            if (reply.id == null) { invalidate(reply.result); reveal(status); return; }
+            long remaining = reply.deadline - SystemClock.elapsedRealtime();
+            if (remaining <= 0) { invalidate(EXPIRED); return; }
+            preview = reply;
+            status.setText(reply.result + "\n" + draft.summary() + "\nΗ εκτίμηση ισχύει έως 5 λεπτά.");
+            submit.setVisibility(View.VISIBLE);
+            reveal(submit);
+            page.timer.postDelayed(expiry, remaining);
+        });
+    }
+
+    private void reveal(View result) {
+        result.post(() -> {
+            if (page.profileView == screen && result.isShown())
+                result.requestRectangleOnScreen(new Rect(0, 0, result.getWidth(), result.getHeight()));
+        });
+    }
+
+    private boolean fresh(Estimate estimate) {
+        if (estimate == null || estimate != preview || estimate.draft.version != edits || page.profileView != screen)
+            return false;
+        if (!page.sameAccount()) { page.finish(); return false; }
+        if (estimate.deadline <= SystemClock.elapsedRealtime()) { invalidate(EXPIRED); return false; }
+        return true;
+    }
+
+    private void confirm() {
+        Estimate estimate = preview;
+        if (!fresh(estimate)) return;
+        if (confirmation != null && confirmation.isShowing()) return;
+        String source = postId == null ? estimate.draft.text : "Προώθηση ανάρτησης · Έκδοση " + postRevision;
+        confirmation = world.confirm("Υποβολή για έλεγχο;", name + "\n" + source + "\n\n" +
+                estimate.draft.summary() + "\n\n" + estimate.result +
+                "\n\nΗ υποβολή δεν σε χρεώνει. Η απήχηση δεν είναι εγγυημένη.", () -> {
+            if (!fresh(estimate)) return;
+            invalidate("Υποβολή αιτήματος…");
+            filters.enable(false);
+            UUID id = UUID.randomUUID();
+            screen.request(() -> {
+                if (estimate.deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Changed();
+                JSONObject body = estimate.draft.request().put("id", id.toString()).put("estimate_id", estimate.id.toString());
+                if (postId == null) body.put("kind", "ad");
+                WorldCatalog.submit(postId == null ? "/campaigns" : "/boost", body, page.token);
+                return true;
+            }, ignored -> world.show(2, "Το αίτημα προσφοράς καταχωρίστηκε."));
+        });
+    }
+}

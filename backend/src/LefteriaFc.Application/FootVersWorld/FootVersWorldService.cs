@@ -36,7 +36,8 @@ public sealed partial class FootVersWorldService(IFootVersWorldStore store, IFoo
                 && Text(b.Description, 1, 400) && b.Category is "cafe" or "restaurant" or "sport" or "other"
                 && Coordinates(b.Latitude, b.Longitude) => "business",
             FootVersCampaignRequest c when c.Id != Guid.Empty && c.BusinessId != Guid.Empty
-                && (c.Kind == "listing" && c.BudgetCents is null || c.Kind == "ad" && c.BudgetCents is >= 1 and <= 10_000_000)
+                && (c.Kind == "listing" && c.BudgetCents is null && c.Audience is null && c.EstimateId is null ||
+                    c.Kind == "ad" && c.BudgetCents is >= 1 and <= 10_000_000 && PreviewPair(c.Audience, c.EstimateId))
                 && Text(c.Copy, 1, 200) && c.Days is >= 1 and <= 90 => "campaign",
             FootVersWithdrawal w when w.Id != Guid.Empty && w.Revision > 0
                 && w.Target is "business" or "campaign" => "withdraw",

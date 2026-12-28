@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  campaignAmount, readVerification, validCampaignTerms, verificationChange
+  campaignAmount, campaignAudience, readVerification, validCampaignTerms, verificationChange
 } from '../src/lib/admin/footvers-business-review.ts';
 
 const member={
@@ -89,4 +89,20 @@ test('verification stays in the dedicated staff console and uses its scoped API'
   assert.match(check,/if \(!confirm\(/);
   assert.doesNotMatch(check,/localStorage|sessionStorage|type="(?:file|date)"/);
   assert.doesNotMatch(source('FootVersFinance'),/business-verification|FootVersBusinessVerification/);
+});
+
+test('staff review preserves the chosen audience and rejects malformed or unexpected filters',()=>{
+  const audience={districts:['limassol','paphos'],age_bands:['25_34','55_plus'],interests:['local','tactics']};
+  assert.deepEqual(campaignAudience({...boost,audience}),{
+    targeted:true,areas:'Λεμεσός, Πάφος',ages:'25–34, 55+',topics:'Κυπριακό ποδόσφαιρο, Τακτική'
+  });
+  assert.equal(campaignAudience(ad).targeted,false);
+  assert.equal(campaignAudience({...ad,audience:{districts:[],age_bands:[],interests:[]}}).targeted,false);
+  for(const patch of [{districts:['__proto__']},{interests:['local','local']},{interests:null},
+      {age_bands:['16_17']},{age_bands:'18_24'},{member_id:member.member_id}]) {
+    const malformed={...boost,audience:{...audience,...patch}};
+    assert.equal(campaignAudience(malformed),null);
+    assert.equal(campaignAmount(malformed,1925),null);
+  }
+  assert.equal(validCampaignTerms({...ad,kind:'listing',audience,budget_cents:null}),false);
 });

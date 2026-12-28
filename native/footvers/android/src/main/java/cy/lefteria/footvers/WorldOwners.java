@@ -60,6 +60,8 @@ final class WorldOwners {
                 card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ. · " + total + expiry, 15, WHITE));
                 if (campaign.budget != null) card.addView(page.label("Συνολικό όριο δαπάνης · "
                         + euro.format(BigDecimal.valueOf(campaign.budget, 2)), 15, WHITE));
+                if (campaign.kind.equals("ad")) card.addView(page.label("Κοινό · " +
+                        (campaign.audience == null ? "Χωρίς φίλτρα" : campaign.audience.describe()), 15, WHITE));
                 if (campaign.post != null) card.addView(page.label("Ανάρτηση " + campaign.post.toString().substring(0, 8)
                         + " · Έκδοση " + campaign.postRevision, 14, GOLD));
                 if (campaign.state.equals("quoted")) {
@@ -154,16 +156,27 @@ final class WorldOwners {
         });
     }
 
-    private static int budget(EditText amount) {
+    static int budget(EditText amount) {
         String value = text(amount).replace(',', '.');
         if (!value.matches("[0-9]{1,6}([.][0-9]{1,2})?")) return -1;
         return new BigDecimal(value).movePointRight(2).intValueExact();
     }
 
+    static int duration(EditText days) {
+        try {
+            int value = Integer.parseInt(text(days));
+            if (value >= 1 && value <= 90) return value;
+        } catch (NumberFormatException ignored) {}
+        days.setError("Διάλεξε διάρκεια από 1 έως 90 ημέρες.");
+        days.requestFocus();
+        return 0;
+    }
+
     void quote(UUID business, String name, String kind, ClubApi.Card post, Runnable back) {
         boolean listing = kind.equals("listing");
         String title = listing ? "Χάρτης" : post == null ? "Διαφήμιση" : "Προώθηση ανάρτησης";
-        new ProfilePages(page).begin(title, back, back);
+        ProfilePages screen = new ProfilePages(page);
+        screen.begin(title, back, back);
         world.heading(name);
         if (post != null) {
             page.paragraph(post.body.trim().isEmpty() ? "Ανάρτηση με πολυμέσα" : post.body);
@@ -173,33 +186,22 @@ final class WorldOwners {
         EditText copy = post == null ? page.input("Κείμενο προβολής", "", 200) : null;
         EditText days = page.input("Ημέρες προβολής (1–90)", "7", 2);
         days.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText amount = listing ? null : page.input("Συνολικός προϋπολογισμός (€)", "", 9);
         if (!listing) {
-            amount.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            page.paragraph("Το ποσό καλύπτει όλη την περίοδο. Μπορείς να έχεις μία διαφήμιση ή προώθηση σε εξέλιξη ανά σελίδα.");
+            new AdReach(world, screen, business, name, post, copy, days, euro).render();
+        } else {
+            UUID id = UUID.randomUUID();
+            page.button("Ζήτησε προσφορά", () -> {
+                String body = text(copy).replace('\n', ' ');
+                int duration = duration(days);
+                if (duration == 0) return;
+                if (body.isEmpty()) { copy.setError("Γράψε το κείμενο προβολής."); return; }
+                world.confirm("Υποβολή για " + name + " · " + duration + " ημ. χωρίς χρέωση;", () ->
+                        world.submit("/campaigns", () -> new JSONObject().put("id", id.toString())
+                                .put("business_id", business.toString()).put("days", duration)
+                                .put("kind", "listing").put("copy", body),
+                                "Το αίτημα προσφοράς καταχωρίστηκε.", 2));
+            });
         }
-        UUID id = UUID.randomUUID();
-        page.button("Ζήτησε προσφορά", () -> {
-            String body = copy == null ? "" : text(copy).replace('\n', ' ');
-            int duration;
-            try { duration = Integer.parseInt(text(days)); }
-            catch (NumberFormatException invalid) { days.setError("Συμπλήρωσε τη διάρκεια σε ημέρες."); return; }
-            if (duration < 1 || duration > 90) { days.setError("Διάλεξε διάρκεια από 1 έως 90 ημέρες."); return; }
-            if (copy != null && body.isEmpty()) { copy.setError("Γράψε το κείμενο προβολής."); return; }
-            int cents = listing ? 0 : budget(amount);
-            if (!listing && (cents < 1 || cents > 10_000_000)) {
-                amount.setError("Βάλε ποσό από 0,01 έως 100.000 € με έως δύο δεκαδικά ψηφία."); return;
-            }
-            String price = listing ? "" : " · έως " + euro.format(BigDecimal.valueOf(cents, 2));
-            world.confirm("Υποβολή για " + name + " · " + duration + " ημ." + price + " χωρίς χρέωση;", () ->
-                    world.submit(post == null ? "/campaigns" : "/boost", () -> {
-                        JSONObject request = new JSONObject().put("id", id.toString())
-                                .put("business_id", business.toString()).put("days", duration);
-                        if (!listing) request.put("budget_cents", cents);
-                        if (post != null) return request.put("post_id", post.id).put("revision", post.revision);
-                        return request.put("kind", kind).put("copy", body);
-                    }, "Το αίτημα προσφοράς καταχωρίστηκε.", 2));
-        });
         page.button("Ακύρωση", back);
     }
 }

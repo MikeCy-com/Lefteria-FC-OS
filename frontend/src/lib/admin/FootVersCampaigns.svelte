@@ -1,6 +1,6 @@
 <script lang="ts">
   import {deliveryFilters,deliveryLabel,type DeliveryReport} from './footvers-delivery';
-  import {campaignAmount,validCampaignTerms} from './footvers-business-review';
+  import {campaignAmount,campaignAudience,validCampaignTerms} from './footvers-business-review';
   import {category,money,promotion,stateLabel,when,type Business,type Campaign,type Review} from '../mobile/footvers/world';
   let {businesses,delivery,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh,kind=$bindable(),filter=$bindable()}:{
     delivery:DeliveryReport;kind:string;filter:string;
@@ -98,6 +98,7 @@
       {:else}
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
           {@const validTerms=validCampaignTerms(c)}
+          {@const audience=campaignAudience(c)}
           <div class="placement">
             <header><strong>{title(c)} · {c.days} ημέρες</strong>
               <b>{deliveryLabel(status(c))}</b>
@@ -105,6 +106,21 @@
             <p>{c.copy}</p>
             {#if c.post_id}
               <small>Ανάρτηση <code>{c.post_id}</code> · Έκδοση {c.post_revision}</small>
+            {/if}
+            {#if c.kind==='ad' && audience}
+              <div class="audience">
+                <strong>{audience.targeted?'Επιλεγμένο κοινό · με συγκατάθεση':'Ενήλικοι χωρίς πρόσθετα φίλτρα'}</strong>
+                {#if audience.targeted}
+                  <dl>
+                    <dt>Επαρχίες</dt><dd>{audience.areas}</dd>
+                    <dt>Ηλικίες</dt><dd>{audience.ages}</dd>
+                    <dt>Ενδιαφέροντα</dt><dd>{audience.topics}</dd>
+                  </dl>
+                  <small>Αρκεί μία επιλογή από κάθε κατηγορία που έχει φίλτρο. Απαιτούνται τουλάχιστον 50 επιλέξιμοι ενήλικες για την προσφορά και την έναρξη.</small>
+                {/if}
+              </div>
+            {:else if c.audience!=null}
+              <p class="admin-error" role="alert">Δεν αναγνωρίστηκαν οι επιλογές του κοινού. Ανανέωσε τη λίστα πριν εγκρίνεις την προβολή.</p>
             {/if}
             {#if validTerms}
               {#if c.budget_cents!=null}<p>Συνολικός προϋπολογισμός · <strong>{money(c.budget_cents)}</strong></p>{/if}
@@ -184,6 +200,8 @@
   .tools,.actions,header{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
   .actions,.tools,form{margin-top:1rem}.tools label{flex:1 1 13rem}
   header{justify-content:space-between} b{color:var(--admin-gold)}
+  .audience{padding:.8rem;margin:.75rem 0;background:var(--admin-soft);border-inline-start:3px solid var(--admin-gold)}
+  .audience dl{margin:.5rem 0}
   .placement{margin-top:1rem;border-top:1px solid var(--admin-line);padding:1rem 0}
   label{display:grid;gap:.3rem;min-width:0;font-size:.95rem}
   label input,select{min-width:0;min-height:44px;background:var(--admin-rail);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:.5rem;padding:.5rem}

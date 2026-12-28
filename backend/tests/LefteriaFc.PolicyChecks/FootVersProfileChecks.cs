@@ -24,6 +24,10 @@ internal static class FootVersProfileChecks
         var post = Guid.NewGuid();
         var page = Guid.NewGuid();
         var boost = new FootVersBoost(Guid.NewGuid(), page, post, 1, 3, 6000);
+        var audience = new FootVersAdAudience(["limassol", "paphos"], ["18_24", "55_plus"], ["local", "matches"]);
+        var preview = new FootVersReachRequest(page, 3, 6000, audience, post, 1);
+        var ad = new FootVersCampaignRequest(boost.Id, page, "ad", "Match", 3, 6000, audience);
+        var proof = Guid.NewGuid();
         foreach (var invalid in new[] { fan with { IsFootVers = false }, fan with { TrainingGeneration = 0 },
             fan with { Role = MobileRole.Player }, fan with { Role = MobileRole.Parent },
             fan with { ExpiresAt = clock.GetUtcNow().AddMinutes(-1) } })
@@ -34,6 +38,9 @@ internal static class FootVersProfileChecks
             Reject(() => service.InsightsAsync(invalid, new(page, 30, 0), ct), FootVersFailure.Denied);
             Reject(() => service.PagePostsAsync<object>(invalid, new(page, 0, false), ct), FootVersFailure.Denied);
             Reject(() => service.SponsoredAsync<object>(invalid, new(), ct), FootVersFailure.Denied);
+            Reject(() => service.PreferencesAsync(invalid, null, ct), FootVersFailure.Denied);
+            Reject(() => service.PreferencesAsync(invalid, new(1, true, "paphos", []), ct), FootVersFailure.Denied);
+            Reject(() => service.ReachAsync(invalid, preview, ct), FootVersFailure.Denied);
         }
         Reject(() => service.ProfileAsync(fan, member, edit, ct));
         Reject(() => service.ProfileAsync(fan, Guid.Empty, null, ct));
@@ -64,6 +71,30 @@ internal static class FootVersProfileChecks
             new FootVersInteraction(page, "click", post, null, Guid.NewGuid()),
             new FootVersInteraction(page, "click", null, boost.Id, Guid.Empty) })
             Reject(() => service.BusinessChangeAsync(fan, invalid, ct));
+        foreach (var unsupported in new[] {
+            audience with { Districts = ["35.1,33.2"] }, audience with { Districts = ["nicosia", "nicosia"] },
+            audience with { AgeBands = ["13_17"] }, audience with { AgeBands = ["all"] },
+            audience with { Interests = ["#arbitrary"] }, audience with { Interests = ["training", "training"] },
+            audience with { Interests = null! }, audience with { AgeBands = [null!] } })
+        {
+            Reject(() => service.ReachAsync(fan, preview with { Audience = unsupported }, ct));
+            Reject(() => service.BusinessChangeAsync(fan, boost with { Audience = unsupported, EstimateId = proof }, ct));
+            Reject(() => service.SaveAsync(fan, ad with { Audience = unsupported, EstimateId = proof }, ct));
+        }
+        foreach (var invalid in new[] {
+            preview with { Days = 91 }, preview with { BudgetCents = 0 }, preview with { Copy = "new" },
+            preview with { PostId = null }, preview with { Revision = 0 }, preview with { Revision = null },
+            preview with { PostId = null, Revision = null, Copy = " " }, preview with { BusinessId = Guid.Empty } })
+            Reject(() => service.ReachAsync(fan, invalid, ct));
+        Reject(() => service.SaveAsync(fan, ad, ct));
+        Reject(() => service.SaveAsync(fan, ad with { EstimateId = Guid.Empty }, ct));
+        Reject(() => service.SaveAsync(fan, ad with { Kind = "listing", BudgetCents = null, EstimateId = proof }, ct));
+        Reject(() => service.BusinessChangeAsync(fan, boost with { Audience = audience }, ct));
+        Reject(() => service.BusinessChangeAsync(fan, boost with { EstimateId = proof }, ct));
+        Reject(() => service.PreferencesAsync(fan, new(0, true, "country", []), ct));
+        Reject(() => service.PreferencesAsync(fan, new(0, false, "limassol", []), ct));
+        Reject(() => service.PreferencesAsync(fan, new(0, false, null, ["local"]), ct));
+        Reject(() => service.PreferencesAsync(fan, new(-1, true, null, []), ct));
         if (store.Calls != 0) throw new InvalidOperationException("Rejected request reached persistence.");
 
         var basic = service.ProfileAsync(fan, null, null, ct).GetAwaiter().GetResult();
@@ -83,9 +114,22 @@ internal static class FootVersProfileChecks
             store.Calls != 10 || store.Fan != fan.IdentityId || store.Peer is not null)
             throw new InvalidOperationException("Unexpected business session scope.");
 
+        var read = service.PreferencesAsync(fan, null, ct).GetAwaiter().GetResult();
+        var optIn = service.PreferencesAsync(fan, new(0, true, "limassol", ["training"]), ct).GetAwaiter().GetResult();
+        var optOut = service.PreferencesAsync(fan, new(1, false, null, []), ct).GetAwaiter().GetResult();
+        if (read.Enabled || !optIn.Enabled || optOut.Enabled || optOut.District is not null || optOut.Interests.Length != 0)
+            throw new InvalidOperationException("Ad preference scope changed.");
+        foreach (var draft in new[] { preview, preview with { PostId = null, Revision = null, Copy = "Match" },
+            preview with { Audience = new([], [], []), Days = 90, BudgetCents = 10_000_000 } })
+            service.ReachAsync(fan, draft, ct).GetAwaiter().GetResult();
+        service.BusinessChangeAsync(fan, boost with { Audience = audience, EstimateId = proof }, ct).GetAwaiter().GetResult();
+        if (store.Calls != 17 || store.Fan != fan.IdentityId || store.Peer is not null)
+            throw new InvalidOperationException("Unexpected reach requester.");
+
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        foreach (var input in new object[] { boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
-        foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "viewer" })
+        foreach (var input in new object[] { audience, preview, new FootVersSetPreferences(1, false, null, []),
+            boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
+        foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "viewer", "birth_date", "gps", "reach", "age" })
         {
             var body = JsonSerializer.Serialize(input, json).TrimEnd('}') + ",\"" + extra + "\":true}";
             try { JsonSerializer.Deserialize(body, input.GetType(), json); }
@@ -126,6 +170,10 @@ internal static class FootVersProfileChecks
                 "profile" => new FootVersProfilePage("basic", peer is null ? "basic" : "private",
                     null, 0, false, "fan", "none", 0, "gold"),
                 "pages" when change is FootVersPageAction { Action: "follow" } => new FootVersPages([]),
+                "ad-preferences" when change is FootVersReadPreferences => new FootVersAdPreferences(0, true, false, null, []),
+                "set-preferences" when change is FootVersSetPreferences prefs => new FootVersAdPreferences(
+                    prefs.Revision + 1, true, prefs.Enabled, prefs.District, prefs.Interests),
+                "reach" when change is FootVersReachRequest => new FootVersReachEstimate("too_small", null, null, null, null),
                 "page-post" when change is FootVersPagePost => new FootVersWorldUpdate(true),
                 "boost" when change is FootVersBoost => new FootVersWorldUpdate(true),
                 "interaction" when change is FootVersInteraction => new FootVersWorldUpdate(true),

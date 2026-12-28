@@ -9,6 +9,15 @@ public static partial class FootVersWorldEndpoints
 {
     private static void MapBusiness(RouteGroupBuilder fan, IEndpointRouteBuilder endpoints)
     {
+        Document<FootVersAdPreferences>(fan.MapPost("/ad-preferences", (FootVersReadPreferences request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.PreferencesAsync(MobilePrincipal.Read(http.User), null, ct))), "ReadFootVersAdPreferences");
+        Document<FootVersAdPreferences>(fan.MapPost("/ad-preferences/update", (FootVersSetPreferences request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.PreferencesAsync(MobilePrincipal.Read(http.User), request, ct))), "UpdateFootVersAdPreferences");
+        Document<FootVersReachEstimate>(fan.MapPost("/reach", (FootVersReachRequest request,
+            HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.ReachAsync(MobilePrincipal.Read(http.User), request, ct))), "EstimateFootVersAdReach");
         Document<FootVersPagePosts<FanSocialPost>>(fan.MapPost("/page-posts", (FootVersPagePostsRequest request,
             HttpContext http, FootVersWorldService service, CancellationToken ct) => Execute(http,
                 () => service.PagePostsAsync<FanSocialPost>(MobilePrincipal.Read(http.User), request, ct))),

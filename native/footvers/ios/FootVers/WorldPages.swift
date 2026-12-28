@@ -166,6 +166,10 @@ private struct WorldOwnerPage: View {
                 Text("Προϋπολογισμός · \(BusinessAmount.euros(budget))").font(.callout)
             }
             Text(campaign.copy)
+            if campaign.kind == "ad" {
+                Label(campaign.audience?.summary ?? "Χωρίς φίλτρα κοινού", systemImage: "person.3")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
             Text("\(WorldText.state(key)) · \(campaign.days) ημέρες").font(.subheadline).foregroundStyle(gold)
             if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
                 let price = (Double(amount) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
@@ -240,7 +244,6 @@ private struct NewWorldCampaign: View {
     @State private var selection = ""
     @State private var days = 7
     @State private var copy = ""
-    @State private var budget = ""
     @State private var id = UUID()
     @State private var expanded = false
 
@@ -250,20 +253,21 @@ private struct NewWorldCampaign: View {
         }
     }
 
-    private func send() async {
+    private func send(_ ad: AdRequest? = nil) async {
+        let kind = ad == nil ? "listing" : "ad"
         let done = await store.write(.campaign, success: "Το αίτημα προσφοράς καταχωρίστηκε.") { latest in
-            guard let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine && $0.state == "approved" }),
-                  latest.supports(selection), !owned.campaigns.contains(where: { $0.kind == selection && $0.open(at: latest.clock.now) }),
-                  WorldText.valid(copy, 1, 200), (1...90).contains(days) else { return nil }
-            var body: [String: Any] = ["id": id.uuidString.lowercased(), "business_id": page.id.uuidString.lowercased(),
-                                      "kind": selection, "copy": copy.trimmed, "days": days]
-            if selection == "ad" {
-                guard let cents = BusinessAmount.cents(budget) else { return nil }
-                body["budget_cents"] = cents
+            guard selection == kind,
+                  let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine && $0.state == "approved" }),
+                  latest.supports(kind), !owned.campaigns.contains(where: { $0.kind == kind && $0.open(at: latest.clock.now) }),
+                  WorldText.valid(copy, 1, 200) else { return nil }
+            if let ad {
+                return ad.body(token: store.token, business: owned.id, source: .copy(copy))
             }
-            return body
+            guard (1...90).contains(days) else { return nil }
+            return ["id": id.uuidString.lowercased(), "business_id": page.id.uuidString.lowercased(),
+                    "kind": kind, "copy": copy.trimmed, "days": days]
         }
-        if done { copy = ""; budget = ""; days = 7; id = UUID(); selection = ""; expanded = false }
+        if done { copy = ""; days = 7; id = UUID(); selection = ""; expanded = false }
     }
 
     var body: some View {
@@ -274,17 +278,20 @@ private struct NewWorldCampaign: View {
                     ForEach(kinds, id: \.self) { key in Text(WorldText.placement(key)).tag(key) }
                 }
                 TextField("Κείμενο έως 200 χαρακτήρες", text: $copy, axis: .vertical).lineLimit(2...4)
-                Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
-                if selection == "ad" { BusinessBudgetEditor(raw: $budget) }
-                else { Text("Το αίτημα δεν αποτελεί πληρωμή.").font(.footnote) }
-                Button("Ζήτησε προσφορά") { Task { await send() } }
-                    .disabled(!kinds.contains(selection) || !WorldText.valid(copy, 1, 200) ||
-                              (selection == "ad" && BusinessAmount.cents(budget) == nil))
+                if selection == "ad", kinds.contains("ad") {
+                    AdCampaignEditor(token: store.token, business: page.id, source: .copy(copy)) { ad in
+                        Task { await send(ad) }
+                    }
+                } else if selection == "listing", kinds.contains("listing") {
+                    Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
+                    Text("Το αίτημα δεν αποτελεί πληρωμή.").font(.footnote)
+                    Button("Ζήτησε προσφορά") { Task { await send() } }
+                        .disabled(!WorldText.valid(copy, 1, 200))
+                }
             }
             .onChange(of: selection) { _, _ in id = UUID() }
             .onChange(of: days) { _, _ in id = UUID() }
             .onChange(of: copy) { _, _ in id = UUID() }
-            .onChange(of: budget) { _, _ in id = UUID() }
         }
     }
 }
