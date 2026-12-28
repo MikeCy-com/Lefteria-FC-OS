@@ -41,12 +41,14 @@ REVOKE ALL ON SEQUENCE club.footvers_post_reports_report_no_seq FROM PUBLIC, :"a
 REVOKE ALL ON FUNCTION club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text),
   club.footvers_report_queue(text,text,integer),
   club.footvers_safety_queue(text,text,integer),
+  club.footvers_safety_inbox(text,text,text,uuid),
   club.footvers_safety_action(text,text,uuid,integer,text),
   club.footvers_report_dismiss(text,text,uuid,integer,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text)
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.footvers_report_queue(text,text,integer),
   club.footvers_safety_queue(text,text,integer),
+  club.footvers_safety_inbox(text,text,text,uuid),
   club.footvers_safety_action(text,text,uuid,integer,text),
   club.footvers_report_dismiss(text,text,uuid,integer,uuid) TO :"admin_auth_role";
 DO $verify$
@@ -60,6 +62,7 @@ DECLARE
   list_reports oid:='club.footvers_report_queue(text,text,integer)'::regprocedure::oid;
   dismiss oid:='club.footvers_report_dismiss(text,text,uuid,integer,uuid)'::regprocedure::oid;
   list_cases oid:='club.footvers_safety_queue(text,text,integer)'::regprocedure::oid;
+  inbox oid:='club.footvers_safety_inbox(text,text,text,uuid)'::regprocedure::oid;
   decide oid:='club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure::oid;
 BEGIN
   SELECT relowner INTO STRICT definer FROM pg_class
@@ -79,10 +82,10 @@ BEGIN
     END LOOP;
     IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='club'::regnamespace
       AND (starts_with(p.proname::text,'footvers_report_') OR starts_with(p.proname::text,'footvers_safety_')) AND (
-        p.oid NOT IN (intake,list_reports,dismiss,list_cases,decide) OR NOT p.prosecdef OR p.proowner<>definer
+        p.oid NOT IN (intake,list_reports,dismiss,list_cases,inbox,decide) OR NOT p.prosecdef OR p.proowner<>definer
         OR replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'
         OR has_function_privilege(candidate,p.oid,'EXECUTE') IS DISTINCT FROM
-          ((candidate=app AND p.oid=intake) OR (candidate=admin_name AND p.oid IN (list_reports,dismiss,list_cases,decide)))))
+          ((candidate=app AND p.oid=intake) OR (candidate=admin_name AND p.oid IN (list_reports,dismiss,list_cases,inbox,decide)))))
       THEN RAISE EXCEPTION 'footvers_report_unexpected_function_access'; END IF;
   END LOOP;
 END $verify$;

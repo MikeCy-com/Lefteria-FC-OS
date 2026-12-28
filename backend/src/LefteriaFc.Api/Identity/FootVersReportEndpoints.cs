@@ -29,6 +29,11 @@ public sealed record FootVersSafetyCase(Guid Id, int Version, DateTimeOffset Fir
     DateTimeOffset? EscalatedAt, Guid? PostId, int PostRevision);
 public sealed record FootVersSafetyPage(FootVersSafetyCase[] Items, int? NextOffset);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record FootVersSafetyFilter([property: JsonRequired] string View,
+    [property: JsonRequired] Guid? After);
+public sealed record FootVersSafetyInbox(string View, int Urgent, int Mine, int Unassigned, int Total,
+    FootVersSafetyCase[] Items, Guid? NextAfter);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersSafetyDecision([property: JsonRequired] int ExpectedVersion,
     [property: JsonRequired] string Action);
 
@@ -58,6 +63,11 @@ public static partial class MobileIdentityEndpoints
         admin.MapGet("/safety-cases", ListSafetyCases)
             .WithName("ListFootVersSafetyCases").Produces<FootVersSafetyPage>()
             .Produces(401).Produces(403).Produces(422).Produces(503);
+        // Keep the case cursor out of URLs and retain the original GET for older consoles.
+        admin.MapPost("/safety-cases/inbox", ReadSafetyInbox)
+            .WithName("ReadFootVersSafetyInbox").Produces<FootVersSafetyInbox>()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024))
+            .Produces(401).Produces(403).Produces(409).Produces(422).Produces(503);
         admin.MapPost("/safety-cases/{caseId:guid}/actions", ActOnSafetyCase)
             .WithName("ActOnFootVersSafetyCase").Produces<FootVersReportReceipt>()
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024))
@@ -87,6 +97,23 @@ public static partial class MobileIdentityEndpoints
         var page = await SocialAdminCommand(db, "club.footvers_safety_queue", digest,
             [("club", NpgsqlDbType.Text, organization_id), ("offset", NpgsqlDbType.Integer, offset ?? 0)], false, ct);
         return page is string json && JsonSerializer.Deserialize<FootVersSafetyPage>(json, CommunityJson) is { } result
+            ? Results.Ok(result) : Results.StatusCode(503);
+    }
+
+    private static async Task<IResult> ReadSafetyInbox(string organization_id, FootVersSafetyFilter input,
+        HttpContext http, WebAdminService service, IWebAdminSecrets secrets, WebAdminConnections db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        var digest = await FootVersControlEndpoints.OperatorDigest(http, service, secrets, organization_id, ct);
+        if (http.Request.Query.Count != 1 || input.After == Guid.Empty ||
+            input.View is not ("overview" or "urgent" or "mine" or "unassigned" or "all") ||
+            (input.View == "overview" && input.After.HasValue))
+            throw new WebAdminException(422, "invalid_inbox", "Έλεγξε το φίλτρο και τη σελίδα υποθέσεων.");
+
+        var page = await SocialAdminCommand(db, "club.footvers_safety_inbox", digest,
+            [("club", NpgsqlDbType.Text, organization_id), ("case_view", NpgsqlDbType.Text, input.View),
+             ("anchor", NpgsqlDbType.Uuid, input.After)], false, ct);
+        return page is string json && JsonSerializer.Deserialize<FootVersSafetyInbox>(json, CommunityJson) is { } result
             ? Results.Ok(result) : Results.StatusCode(503);
     }
 

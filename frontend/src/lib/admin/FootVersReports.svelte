@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {createApiClient} from '../api/client';
   import type {components} from '../api/schema';
   import {fanSocialId,readFanSocialPost,type FanSocialPost} from '../mobile/fan-social';
@@ -26,12 +26,21 @@
   let rows=$state<Row[]>([]),offset=$state(0),next=$state<number|null>(null);
   let busy=$state(false),error=$state(''),notice=$state(''),preview=$state('');
 
-  let cases=$state<SafetyCase[]>([]),caseOffset=$state(0),caseNext=$state<number|null>(null);
+  const filters=[
+    ['urgent','Επείγουσες'],['unassigned','Χωρίς ανάθεση'],['mine','Δικές μου'],['all','Όλες']
+  ] as const;
+  type View=typeof filters[number][0];
+  const isView=(value:string):value is View=>filters.some(([id])=>id===value);
+  let caseView=$state<View>('all'),counts=$state<Record<View,number>|null>(null);
+  let cases=$state<SafetyCase[]>([]),caseNext=$state<string|null>(null);
+  // Keep only anchor IDs, never old case contents or a cursor in browser history.
+  let anchors=$state<string[]>([]);
+  let inboxTitle:HTMLHeadingElement;
   let caseBusy=$state(false),caseError=$state(''),caseNotice=$state('');
 
   function denied(status:number){
     if(scope.signal.aborted)return;
-    scope.abort();cases=[];caseNext=null;rows=[];preview='';next=null;
+    scope.abort();counts=null;anchors=[];cases=[];caseNext=null;rows=[];preview='';next=null;
     onDenied();
     if(status===401)auth.invalidateSession();else void auth.bootstrap();
   }
@@ -54,20 +63,47 @@
       (item.escalated_at===null || validTime(item.escalated_at));
   }
 
-  async function loadCases(start=0,confirmation=''){
+  function matches(item:SafetyCase,view:View){
+    if(view==='urgent')return item.escalated_at!==null;
+    if(view==='mine')return item.mine;
+    if(view==='unassigned')return !item.assigned;
+    return true;
+  }
+
+  function count(value:unknown){
+    if(typeof value!=='number' || !Number.isSafeInteger(value) || value<0)throw Error();
+    return value;
+  }
+
+  async function loadCases(view:View|'overview'='overview',trail:string[]=[],confirmation='',focus=false){
     if(caseBusy || scope.signal.aborted)return;
-    caseBusy=true;caseError='';caseNotice=confirmation;cases=[];caseNext=null;
+    caseBusy=true;caseError='';caseNotice=confirmation;cases=[];caseNext=null;counts=null;
+    const after=trail.at(-1)??null;
     try{
-      const data=result(await api.GET('/api/admin/footvers/moderation/safety-cases',{
-        ...options(),params:{query:{...query,offset:start}}
+      const data=result(await api.POST('/api/admin/footvers/moderation/safety-cases/inbox',{
+        ...options(),params:{query},body:{view,after}
       }));
-      if(!Array.isArray(data.items) || data.items.length>20 || !data.items.every(validCase) ||
+      const totals={urgent:count(data.urgent),unassigned:count(data.unassigned),mine:count(data.mine),all:count(data.total)};
+      const expected=view==='overview'?(totals.urgent?'urgent':'all'):view;
+      const nextId=data.next_after;
+      if(!isView(data.view) || data.view!==expected || totals.urgent>totals.all ||
+        totals.mine+totals.unassigned>totals.all || !Array.isArray(data.items) ||
+        data.items.length>20 || data.items.length>totals[expected] ||
+        (!after && data.items.length!==Math.min(totals[expected],20)) ||
+        !data.items.every(item=>validCase(item) && matches(item,expected) && !trail.includes(item.id)) ||
         new Set(data.items.map(item=>item.id)).size!==data.items.length ||
-        (data.next_offset!==null && data.next_offset!==start+20))throw Error();
-      cases=data.items;caseNext=data.next_offset;caseOffset=start;
-    }catch{
-      caseError='Η λίστα υποθέσεων δεν είναι διαθέσιμη. Ανανέωσε για να ελέγξεις τις εκκρεμότητες.';
+        (nextId!==null && (!fanSocialId(nextId) || data.items.length!==20 || nextId!==data.items.at(-1)?.id)))throw Error();
+      caseView=expected;counts=totals;anchors=trail;cases=data.items;caseNext=nextId;
+    }catch(cause){
+      anchors=[];
+      caseError=cause instanceof Error && cause.message==='409'
+        ?'Η σελίδα δεν είναι πλέον διαθέσιμη. Ανανέωσε για να δεις τις υποθέσεις από την αρχή.'
+        :'Η λίστα υποθέσεων δεν είναι διαθέσιμη. Ανανέωσε για να ελέγξεις τις εκκρεμότητες.';
     }finally{caseBusy=false;}
+    if(focus){
+      await tick();
+      if(!scope.signal.aborted)inboxTitle?.focus();
+    }
   }
 
   async function act(item:SafetyCase,action:'claim'|'escalate'){
@@ -81,13 +117,14 @@
       }));
       if(receipt.accepted!==true)throw Error();
     }catch(cause){
-      cases=[];caseNext=null;
+      cases=[];caseNext=null;counts=null;anchors=[];
       caseError=cause instanceof Error && cause.message==='409'
         ?'Η υπόθεση άλλαξε. Ανανέωσε τη λίστα πριν συνεχίσεις.'
         :'Η ενέργεια δεν επιβεβαιώθηκε. Ανανέωσε τη λίστα και έλεγξε την κατάσταση.';
       return;
     }finally{caseBusy=false;}
-    await loadCases(caseOffset,action==='claim'?'Ανέλαβες την υπόθεση.':'Καταγράφηκε η επισήμανση για επείγοντα εσωτερικό έλεγχο.');
+    await loadCases(action==='claim'?'mine':'urgent',[],action==='claim'?'Ανέλαβες την υπόθεση.':
+      'Καταγράφηκε η επισήμανση για επείγοντα εσωτερικό έλεγχο.',true);
   }
 
   function readRow(item:Item):Row{
@@ -140,13 +177,13 @@
     }catch(cause){
       // Never reuse a possibly superseded batch after an ambiguous response.
       rows=[];next=null;preview='';
-      void loadCases(caseOffset);
+      void loadCases(caseView,anchors);
       error=cause instanceof Error && ['404','409'].includes(cause.message)
         ?'Η ανάρτηση ή οι αναφορές άλλαξαν. Ανανέωσε τη λίστα πριν αποφασίσεις.'
         :'Η απόφαση δεν επιβεβαιώθηκε. Ανανέωσε τη λίστα πριν συνεχίσεις.';
       return;
     }finally{busy=false;}
-    void loadCases(caseOffset);
+    void loadCases(caseView,anchors);
     const safety=row.reasons.some(reason=>reason.reason==='child_safety');
     const message=remove?'Η ανάρτηση αφαιρέθηκε.':'Οι αναφορές έκλεισαν. Η ανάρτηση παραμένει στη ροή.';
     await load(0,safety?message+' Η υπόθεση ασφάλειας παραμένει ανοιχτή.':message);
@@ -157,14 +194,26 @@
 
 <section aria-busy={caseBusy} aria-label="Ανοιχτές υποθέσεις ασφάλειας παιδιών">
   <header>
-    <h2>Ασφάλεια παιδιών</h2>
-    <button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>void loadCases(caseOffset)}>Ανανέωση υποθέσεων</button>
+    <h2 tabindex="-1" bind:this={inboxTitle}>Ασφάλεια παιδιών</h2>
+    <button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>void loadCases()}>Ανανέωση υποθέσεων</button>
   </header>
+  {#if counts}
+    <nav class="filters" aria-label="Φίλτρα υποθέσεων">
+      {#each filters as [id,name]}
+        <button type="button" class="admin-secondary" aria-pressed={caseView===id}
+          disabled={caseBusy || busy} onclick={()=>void loadCases(id,[], '',true)}>
+          {name} <strong class:urgent={id==='urgent' && counts.urgent>0}>{counts[id]}</strong>
+        </button>
+      {/each}
+    </nav>
+    <p role="status">{caseView==='urgent'?'Πρώτα οι πιο πρόσφατες επισημάνσεις.':'Πρώτα οι παλαιότερες υποθέσεις.'}
+      Ανανέωσε για να δεις νέες επείγουσες υποθέσεις.</p>
+  {/if}
   <p>Η υπόθεση παραμένει ανοιχτή ακόμη κι αν αλλάξει ή αφαιρεθεί η ανάρτηση ή κλείσουν οι αναφορές της.</p>
   {#if caseNotice}<p role="status" class="admin-success">{caseNotice}</p>{/if}
   {#if caseError}<p role="alert" class="admin-error">{caseError}</p>
   {:else if caseBusy}<p role="status">Ενημέρωση υποθέσεων…</p>
-  {:else if !cases.length}<p>{caseOffset?'Δεν υπάρχουν άλλες υποθέσεις σε αυτή τη σελίδα.':'Δεν υπάρχουν ανοιχτές υποθέσεις.'}</p>{/if}
+  {:else if !cases.length}<p>{anchors.length?'Δεν υπάρχουν άλλες υποθέσεις σε αυτή τη σελίδα.':'Δεν υπάρχουν υποθέσεις σε αυτή την προβολή.'}</p>{/if}
   {#each cases as item (item.id)}
     {@const label='Υπόθεση '+item.id.slice(0,8)}
     {@const related=rows.find(row=>row.post.id===item.post_id && row.post.revision===item.post_revision &&
@@ -195,8 +244,8 @@
     </article>
   {/each}
   <nav aria-label="Σελίδες υποθέσεων">
-    {#if caseOffset>0}<button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>void loadCases(caseOffset-20)}>Προηγούμενες υποθέσεις</button>{/if}
-    {#if caseNext!==null}<button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>void loadCases(caseNext??0)}>Επόμενες υποθέσεις</button>{/if}
+    {#if anchors.length>0}<button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>void loadCases(caseView,anchors.slice(0,-1),'',true)}>Προηγούμενες υποθέσεις</button>{/if}
+    {#if caseNext!==null}<button class="admin-secondary" disabled={caseBusy || busy} onclick={()=>{if(caseNext)void loadCases(caseView,[...anchors,caseNext],'',true);}}>Επόμενες υποθέσεις</button>{/if}
   </nav>
 </section>
 
@@ -259,5 +308,7 @@
   li{padding:.35rem .65rem;border:1px solid var(--admin-line);border-radius:var(--lf-radius);font-weight:600}
   .body{white-space:pre-wrap;max-width:100%;line-height:1.55}
   button{white-space:normal;min-height:44px}
+  .filters button{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex:1 1 auto}
+  .filters button[aria-pressed="true"]{border-color:var(--admin-gold);box-shadow:inset 0 -3px var(--admin-gold)}
   .urgent,.remove{color:var(--admin-error-ink);border-color:currentColor}
 </style>

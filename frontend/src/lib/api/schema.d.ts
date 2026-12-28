@@ -1410,6 +1410,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/footvers/moderation/safety-cases/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadFootVersSafetyInbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/footvers/settings": {
         parameters: {
             query?: never;
@@ -7742,6 +7758,25 @@ export interface components {
             action: string;
             /** Format: int32 */
             expected_version: number | string;
+        };
+        FootVersSafetyFilter: {
+            /** Format: uuid */
+            after: null | string;
+            view: string;
+        };
+        FootVersSafetyInbox: {
+            items: components["schemas"]["FootVersSafetyCase"][];
+            /** Format: int32 */
+            mine: number | string;
+            /** Format: uuid */
+            next_after: null | string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            unassigned: number | string;
+            /** Format: int32 */
+            urgent: number | string;
+            view: string;
         };
         FootVersSafetyPage: {
             items: components["schemas"]["FootVersSafetyCase"][];
@@ -14946,6 +14981,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FootVersReportReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadFootVersSafetyInbox: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersSafetyFilter"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersSafetyInbox"];
                 };
             };
             /** @description Unauthorized */
