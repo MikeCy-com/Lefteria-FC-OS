@@ -477,6 +477,11 @@ private struct Stream: View {
                                     .frame(minWidth: 48, minHeight: 44)
                             }.accessibilityLabel(post.liked ? "Αφαίρεση Μου αρέσει" : "Μου αρέσει")
                                 .accessibilityValue("\(post.likes_count)").disabled(model.busy || model.features?.posts != true)
+                            if post.regularPost {
+                                Button { panel = .comments(post.id) } label: {
+                                    Label("Σχόλια", systemImage: "bubble.left").frame(minHeight: 44)
+                                }.disabled(model.busy)
+                            }
                             if post.audience == "public", post.signals?.can_share == true, model.features?.messages == true {
                                 Button("Αποστολή σε φίλο") { panel = .share(post) }.disabled(model.busy)
                             }

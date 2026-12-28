@@ -78,10 +78,11 @@ struct Post: Decodable, Identifiable {
     let video: Video?
     var liked: Bool
     var likes_count: Int
-    var reportable: Bool {
-        !own && state == "published" && is_story == false && revision > 0 &&
+    var regularPost: Bool {
+        state == "published" && is_story == false && revision > 0 &&
             ["public", "followers", "friends"].contains(audience)
     }
+    var reportable: Bool { !own && regularPost }
     var cover: String? {
         let base = API.social + "/posts/" + id.uuidString
         if let slot = images.first, (1...4).contains(slot) { return base + "/images/\(slot)" }
@@ -237,8 +238,15 @@ enum API {
                                   token: token, body: body, image: false, movie: false, upload: nil)
     }
 
+    static func removeComment(post: UUID, comment: UUID, token: String) async throws {
+        guard !token.isEmpty else { throw ClientFailure.invalidSession }
+        _ = try await transfer(path: social + "/posts/\(post)/comments/\(comment)", method: "DELETE",
+                               token: token, body: nil, image: false, movie: false, upload: nil,
+                               expectNoContent: true)
+    }
+
     private static func transfer(path: String, method: String, token: String?, body: [String: Any]?,
-                                 image: Bool, movie: Bool, upload: (Data, String)?)
+                                 image: Bool, movie: Bool, upload: (Data, String)?, expectNoContent: Bool = false)
         async throws -> (data: Data, date: String?) {
         guard EnvironmentConfig.configured else { throw ClientFailure.misconfigured }
         // Public projections can include external image URLs. Never contact an arbitrary host.
@@ -268,10 +276,17 @@ enum API {
         guard let response = result as? HTTPURLResponse else { throw ClientFailure.unavailable }
         if response.statusCode == 401, token != nil { throw ClientFailure.invalidSession }
         if response.statusCode == 403 { throw ClientFailure.unauthorised }
+        if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
+            throw ClientFailure.unauthorised
+        }
         if response.statusCode == 404 && path.hasSuffix("/reports") { throw ClientFailure.conflict }
         if response.statusCode == 409 { throw ClientFailure.conflict }
         if response.statusCode == 429 { throw ClientFailure.limited }
         if [400, 413, 422].contains(response.statusCode) { throw ClientFailure.invalidInput }
+        if expectNoContent {
+            guard method == "DELETE", response.statusCode == 204 else { throw ClientFailure.unavailable }
+            return (Data(), nil)
+        }
         let types = movie ? ["video/mp4"] : image ? (token == nil ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg"]) : ["application/json"]
         let limit: Int64 = movie ? 26_214_400 : image && token != nil ? 1_048_576 : 5_242_880
         let accepted = response.statusCode == 200 || (upload != nil && method == "PUT" && response.statusCode == 202)

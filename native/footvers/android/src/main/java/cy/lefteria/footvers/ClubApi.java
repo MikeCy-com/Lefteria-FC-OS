@@ -56,11 +56,12 @@ final class ClubApi {
         boolean own, regularPost;
         String audience;
 
-        // Only published regular posts enter social(). A hidden author can still be reported.
-        boolean reportable() {
-            return member && regularPost && !own && revision > 0 && ("public".equals(audience)
+        // social() has already checked publication. Owners may join their own discussion.
+        boolean discussion() {
+            return member && regularPost && revision > 0 && ("public".equals(audience)
                     || "friends".equals(audience) || "followers".equals(audience));
         }
+        boolean reportable() { return !own && discussion(); }
     }
     static final class Page {
         final List<Card> items = new ArrayList<>();
@@ -148,10 +149,17 @@ final class ClubApi {
             if (clock != null) clock.receive(http.getDate());
             if (status == 401 && token != null) throw new SessionExpired();
             if (status == 403) throw new Denied();
+            boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
+            if (comment && status == 404) throw new Denied();
             if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))
                 throw new Changed();
             if (status == 429) throw new Limited();
             if (status == 400 || status == 413 || status == 422) throw new InputError();
+            // Only comment withdrawal has an empty success receipt. Other DELETEs still require JSON.
+            if (comment && "DELETE".equals(method)) {
+                if (status != 204) throw new IOException();
+                return new byte[0];
+            }
             if (status != 200 && !(status == 202 && upload != null && upload.movie) || http.getContentType() == null)
                 throw new IOException();
             String mime = http.getContentType().split(";")[0].trim();

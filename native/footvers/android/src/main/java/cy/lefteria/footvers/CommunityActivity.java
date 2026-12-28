@@ -72,6 +72,13 @@ public final class CommunityActivity extends Activity {
             settings = config;
             switch (getIntent().getAction()) {
                 case "profile" -> profile();
+                case "comments" -> {
+                    fields.setSaveFromParentEnabled(false);
+                    fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+                    if (Build.VERSION.SDK_INT >= 30)
+                        fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+                    new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
+                }
                 case "world" -> {
                     fields.setSaveFromParentEnabled(false);
                     fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -247,6 +254,19 @@ public final class CommunityActivity extends Activity {
         });
     }
     void failed(Exception error) {
+        if ("comments".equals(getIntent().getAction())) {
+            if (error instanceof ClubApi.Changed) {
+                message("Το σχόλιο άλλαξε. Ανανέωσε τη συζήτηση πριν συνεχίσεις.");
+                return;
+            }
+            if (error instanceof ClubApi.SessionExpired) {
+                page("Σχόλια", null);
+                // A stale request must never clear a replacement account's login.
+                try {
+                    if (!token.equals(new SessionVault(this).restore())) { finish(); return; }
+                } catch (Exception unavailable) { finish(); return; }
+            }
+        }
         if (error instanceof ClubApi.SessionExpired) {
             new SessionVault(this).clear();
             setResult(RESULT_FIRST_USER);
@@ -439,6 +459,7 @@ public final class CommunityActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         stopPlayback();
+        if ("comments".equals(getIntent().getAction())) fields.removeAllViews();
         if (pickingCover < 0 && (editor == null || !editor.picking)) { generation++; finish(); }
     }
     @Override protected void onDestroy() {

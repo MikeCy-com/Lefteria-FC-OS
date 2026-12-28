@@ -496,6 +496,7 @@ public final class FootVersActivity extends Activity {
 
     private void member(String action, ClubApi.Card card) {
         if (busy || token == null) return;
+        if ("comments".equals(action) && (card == null || !items.contains(card) || !card.discussion())) return;
         Intent intent = new Intent(this, CommunityActivity.class).setAction(action);
         if (card != null) {
             intent.putExtra("post", card.id).putExtra("revision", card.revision);
@@ -639,6 +640,7 @@ public final class FootVersActivity extends Activity {
             }
             if (card.member) {
                 if (card.videoPath != null) row.addView(button("Αναπαραγωγή βίντεο", v -> member("video", card)));
+                if (card.discussion()) row.addView(button("Σχόλια", v -> member("comments", card)));
                 if (card.shareable && enabled("messages")) row.addView(button("Αποστολή σε φίλο", v -> member("share", card)));
                 if (card.reportable()) row.addView(button("Αναφορά ανάρτησης", v -> report(card)));
                 Button reaction = button("", v -> like(card));
