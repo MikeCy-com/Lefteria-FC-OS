@@ -166,6 +166,9 @@
       <PlayerXBrand variant="header"/>
       {#if identity?.role==='player'}<small>ΛΕΥΤΕΡΙΑ FC · Δωρεάν πρόσβαση</small>
       {:else if expireText}<small>Συνδρομή έως {expireText}</small>{/if}
+      {#if identity?.school_code && /^PX-[A-F0-9]{12}$/.test(identity.school_code)}
+        <small>Κωδικός μαθητή <bdi>{identity.school_code}</bdi></small>
+      {/if}
       <button onclick={logout}>Έξοδος</button>
     </header>
     <main class="school">

@@ -9,10 +9,26 @@ PlayerX is the online Football School. The Android and iOS club apps keep the me
 | Active Academy or First Team player | Άνοιγμα PlayerX in ΛΕΥΤΕΡΙΑ FC OS or the PlayerX sign-in page | Confirm the handoff in the club app. No subscription. Each class and lesson retains its organization and eligibility rules. |
 | External learner | PlayerX on the web or phone | Register or verify by SMS. Access requires a current paid Academy player track. A parent-only plan, pending charge, expired term or refund does not qualify. |
 | Parent | Education in the club app | Read and complete parent material with the original parent session, independent of PlayerX. Existing parent and dual-track subscribers retain their parent lessons through the club web member area. |
-| School manager | Club administrator login followed by `/admin/playerx` | Assigned school content, curriculum, quizzes, applicable school settings, aggregate Academy progress and own password. No club dashboard, accounts, roster, finance or provider configuration. |
+| School manager | PlayerX staff sign-in at `/admin/playerx` | Assigned learners, progress, school access, lessons, reviews, quizzes, curriculum, draft assistants, applicable school settings and own password. No club dashboard, staff directory, roster, finance or provider configuration. |
 | Academy Super Admin | `/admin/settings/providers` | Change the PlayerX sandbox method with revision checks and an audit record. The existing OS billing ledger remains authoritative. |
 
 The manager role is `school_manager`. Assign only the intended organization through the existing club user directory. The server requires the matching school permission and endpoint metadata. The database rechecks live authority. The school panel reuses the curriculum and review screens from #1056. Existing restrictions on publishing, visual review and age-specific release still apply.
+
+## School administration
+
+After rollout the staff bookmark is [lefteriafc.cy/admin/playerx](https://lefteriafc.cy/admin/playerx). Staff sign in there with their assigned administrator credentials. The optional [playerx.lefteriafc.cy/admin](https://playerx.lefteriafc.cy/admin) shortcut answers GET and HEAD with a temporary redirect to the fixed club address. The overlay supplies `PLAYERX_ADMIN_ORIGIN` from `PUBLIC_ORIGIN`. The shortcut drops query strings and never handles a login form. Student sessions cannot open the panel.
+
+| Section | Staff workflow |
+| --- | --- |
+| `#px-overview` | Check pending reviews, draft counts and available progress totals. Open a filtered list or start a lesson. |
+| `#px-learners` | Find a learner by the PlayerX code shown in their web or mobile account. Check assignments, completed lessons, assessments and access history. |
+| `#hub-create` and `#hub-library` | Start a player course or other draft. Search the entire assigned catalog, filter by status, type and audience, and open the review screen. |
+| `#hub-curriculum`, `#hub-settings` and `/admin/playerx/quizzes` | Manage the available programmes, schedule, release settings and assessments within existing permissions. |
+| `#px-agents` | Choose a subject, set ages and language, allow or pause new requests, request a draft and follow its status through review. |
+
+Learners appear through school sign-in or enrollment. The directory uses school identifiers and does not expose a club contact list. A learner with no administrative pause still needs a qualifying playing role or current paid access. Confirming a pause requires a reason. It revokes PlayerX sessions and pending handoffs and records the action. Restoring access requires a fresh sign-in and the usual eligibility checks. Both actions leave club accounts, parent lessons and payment records intact. Reload the record if another operator changed it first.
+
+Assistants cover confidence, teamwork, resilience, learning and wellbeing. The Academy also has passing decisions and passing execution. A manager can request a private draft for ages 6–18 in Greek or English. Only one managed request per subject and organization may be pending. Pausing an assistant stops new requests and allows earlier jobs to finish. The separate `#hub-ai` brief workflow retains its own controls. The provider stays off by default. Queued work needs an enabled worker, provider configuration, budget and permissions. Completed drafts require human review and a separate publication action.
 
 ## Access and payments
 
@@ -40,7 +56,7 @@ Run `npm run build` and `node scripts/playerx-routing-check.mjs` from `frontend`
 
 ## Controlled rollout
 
-1. Apply the three PlayerX migrations in timestamp order to an isolated copy. Apply the standard identity and web-admin grants for distinct, restricted database principals, including `ops/postgres/playerx-manager-grants.sql`. Run the matching permission checks. Run `playerx-manager-checks.sql` and the identity integration fixture `--playerx-auth-fixture` only on disposable databases.
+1. Apply all six PlayerX migrations in timestamp order to an isolated copy, from `PlayerXPaymentMethods` through `PlayerXSignIn`, `PlayerXManager`, `PlayerXLearners`, `PlayerXAgents` and `PlayerXCatalog`. Apply the standard identity and web-admin grants for distinct, restricted database principals, including `ops/postgres/playerx-manager-grants.sql`. Run the matching permission checks. Run `ops/postgres/playerx-manager-checks.sql`, `ops/postgres/playerx-catalog-checks.sql` and the identity integration fixture `--playerx-auth-fixture` only on disposable databases.
 2. Keep the existing club origin as `PUBLIC_ORIGIN` and `PLAYERX_CLUB_ORIGIN`. Register a different bare HTTPS origin in `PLAYERX_WEB_ORIGIN`. The proposed school host is `playerx.lefteriafc.cy`. Confirm ownership and signing identities before use. Build the [native targets and verified links](../../native/member-apps/README.md) with the matching hosts. Publish signed, host-specific associations only after review.
 3. For an isolated deployment, validate `docker compose -f compose.yaml -f compose.playerx.yaml config --quiet`. The optional overlay adds a second web process with its own fixed origin. Its Caddy site serves the school, limited sign-in endpoints and named learning operations. It strips cookies and returns 404 for unrelated routes. Admin remains on the club host. The original preview site and its release switches stay independent.
 4. The defaults are closed. Enable mobile authentication and tracked club sessions first. Set `MOBILE_TRAINING_SESSION_TRACKING_ENABLED=true` and require fresh player sign-in. Enable `TRAINING_HUB_ENROLLMENT_ENABLED` and `TRAINING_HUB_DELIVERY_ENABLED` for the reviewed curriculum. External learners also need `TRAINING_HUB_FAN_ENROLLMENT_ENABLED=true` outside the Academy-only pilot. Keep existing age-pathway, authoring, content-release and provider gates independent. Set `PLAYERX_ENABLED=true` only for a coordinated test of the club, API and school hosts.

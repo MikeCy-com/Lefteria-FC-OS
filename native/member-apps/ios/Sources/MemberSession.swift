@@ -22,6 +22,7 @@ final class MemberSession: ObservableObject {
     private(set) var available: [String] = []
     private(set) var organization: Record?
     private var identity = ""
+    private(set) var schoolCode = ""
     private(set) var result = Record([:])
     private(set) var monthOffset = 0
     @Published private(set) var screen: Screen = .checking
@@ -131,6 +132,9 @@ final class MemberSession: ObservableObject {
             role = current; name = r["name"]
             identity = r[Client.school ? "identity_id" : "id"]
             guard !identity.isEmpty else { throw ApiError.denied }
+            let displayCode = r["school_code"]
+            schoolCode = Client.school && displayCode.range(of: #"^PX-[0-9A-F]{12}$"#,
+                options: .regularExpression) != nil ? displayCode : ""
             available = r.options("available_roles").filter { Self.clubRoles[$0] != nil && $0 != current }
             organization = nil
             if !Client.school && role == "management" {
@@ -150,6 +154,7 @@ final class MemberSession: ObservableObject {
         queued = nil; consent = nil; revisit = false; handoff = nil
         role = ""; name = ""; phone = ""; busy = false
         identity = ""; organization = nil; available = []
+        schoolCode = ""
         form()
     }
     func logout() {

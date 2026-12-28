@@ -35,6 +35,7 @@ public final class MemberActivity extends Activity {
     private JSONArray available = new JSONArray();
     private JSONObject management;
     private String identity = "";
+    private String schoolCode = "";
     private int revision;
     private boolean busy, recheck, quiz;
     private Handoff pending;
@@ -165,6 +166,9 @@ public final class MemberActivity extends Activity {
     }
     void title(String value) { label(value,19,PAPER,true); }
     void text(String value) { label(value,16,MUTED,false); }
+    void showSchoolCode() {
+        if (SCHOOL && !schoolCode.isEmpty()) text("Κωδικός μαθητή · " + schoolCode);
+    }
     void accent(String value) { label(value,16,ACCENT,true); }
     EditText input(String prompt, int type) {
         TextView label = label(prompt,15,MUTED,false);
@@ -261,6 +265,7 @@ public final class MemberActivity extends Activity {
     }
     private void clear() {
         ++revision; vault.clear(); pending = null; consent = null; deferredLink = null;
+        schoolCode = "";
         bearer = null; role = ""; name = ""; identity = ""; management = null;
         available = new JSONArray(); recheck = false; login(false);
     }
@@ -345,6 +350,8 @@ public final class MemberActivity extends Activity {
             role = actual; name = value(r,"name");
             available = r.optJSONArray("available_roles");
             identity = require(r,SCHOOL ? "identity_id" : "id");
+            String code = value(r, "school_code");
+            schoolCode = SCHOOL && code.matches("PX-[0-9A-F]{12}") ? code : "";
             management = null;
             if (!SCHOOL && role.equals("management")) {
                 consent = null;
@@ -444,7 +451,8 @@ public final class MemberActivity extends Activity {
         onHome = true;
         if (SCHOOL) {
             if (role.equals("fan")) { learning.subscription(); return; }
-            else learning.menu(false);
+            showSchoolCode();
+            learning.menu(false);
         } else {
             accent(roleLabel(role));
             if (role.equals("player")) primary("Άνοιγμα PlayerX", () -> open(Handoff.START,true));

@@ -11,7 +11,12 @@
   import {validHubList,validHubDetail,validHubTransition,
     type HubOrganization,type HubEditorialItem,type HubEditorialDetail,type HubState
   } from '../../../lib/admin/hub-editorial.ts';
-  import PlayerXProgress from '../../../lib/admin/PlayerXProgress.svelte';
+  import PublicIcon from '../../../lib/public/PublicIcon.svelte';
+  import type { PublicIconName } from '../../../lib/public/icon-types.ts';
+  import PlayerXCatalog from '../../../lib/admin/PlayerXCatalog.svelte';
+  import PlayerXLearners from '../../../lib/admin/PlayerXLearners.svelte';
+  import PlayerXAgents from '../../../lib/admin/PlayerXAgents.svelte';
+  import {schoolOperator,schoolDraft,type Selection} from '../../../lib/admin/playerx-catalog.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
@@ -43,7 +48,14 @@
   const canWrite=$derived(canReadEditorial&&
     (schoolWriter||hasAdminPermission($auth.session?.user.permissions??[],'news:write'))&&
     (manager||$auth.session?.user.role==='editor'));
-  type Section='hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
+  const operator=$derived(dedicated&&canReadEditorial&&schoolOperator(workspaceUser,organization));
+  const schoolAccessWrite=$derived(operator&&hasAdminPermission(workspaceUser?.permissions??[],'playerx:write'));
+  const scopeKey=$derived(JSON.stringify([workspaceUser?.id,workspaceUser?.role,workspaceUser?.permissions,
+    workspaceUser?.organizations.map(org=>org.id),organization,dedicated]));
+  let menuOpen=$state(false);
+  let librarySelection=$state<Selection>('all'),libraryVersion=$state(0);
+  let requestedDraft=$state('');
+  type Section='px-overview'|'px-learners'|'px-agents'|'hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
   const canReviewAcademy=$derived(organization==='lefteria_fc_academy'&&$auth.status==='authenticated'&&
     $auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')&&
     $auth.session.user.organizations.some(o=>o.id==='lefteria_fc_academy'));
@@ -51,11 +63,18 @@
   let documentVisible=$state(false), adultSuspended=$state(false);
   let adultInitialInspect=$state(true), adultEntry=$state(0);
   const sectionLabels:Record<Section,string>={
+    'px-overview':'Επισκόπηση','px-learners':'Μαθητές','px-agents':'Βοηθοί AI',
     'hub-library':'Βιβλιοθήκη','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI',
     'hub-curriculum':'Μαθήματα','hub-settings':'Ρυθμίσεις σχολής',
     'hub-review':'Έλεγχος πρόσβασης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές'
   };
+  const sectionIcons:Record<Section,PublicIconName>={
+    'px-overview':'home','px-learners':'users','px-agents':'zap','hub-library':'file',
+    'hub-create':'pencil','hub-ai':'star','hub-curriculum':'academy','hub-settings':'calendar',
+    'hub-review':'shield','hub-adult':'user','hub-fans':'bag'
+  };
   const sections=$derived<Section[]>([
+    ...(operator?['px-overview' as const,'px-learners' as const,'px-agents' as const]:[]),
     ...(canReadEditorial?['hub-library' as const,...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),
       ...((schoolWriter||$auth.session?.user.role==='super_admin')&&organization?['hub-curriculum' as const]:[])]:[]),
     ...(canSchoolSettings?['hub-settings' as const]:[]),
@@ -91,12 +110,12 @@
     };
   });
   $effect(()=>{void page.url.href;if(browser)sectionHash=window.location.hash;});
-  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,canReadEditorial?'hub-library':'hub-settings'));
+  const activeSection=$derived(operator&&(!sectionHash||sectionHash==='#playerx-panel')?'px-overview':resolveWorkspaceSection(sectionHash,sections,canReadEditorial?'hub-library':'hub-settings'));
   // Defer panels that issue requests on mount. Keep their work when switching
   // tabs, but never carry it across a changed identity, grant or organization.
   let opened=$state<Partial<Record<Section,boolean>>>({});
   $effect(()=>{
-    void workspaceUser;void organization;
+    void scopeKey;
     opened={};
   });
   $effect(()=>{
@@ -105,10 +124,36 @@
   function selectSection(event:MouseEvent,section:Section){
     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();if(!sections.includes(section))return;
+    menuOpen=false;
     if(section==='hub-adult'&&!adultInitialInspect&&documentVisible&&!adultSuspended){
       adultInitialInspect=true;adultEntry++;
     }
+    switchSection(section);
+  }
+  function switchSection(section:Section){
+    menuOpen=false;
     window.location.hash=section;sectionHash=window.location.hash;
+    if(operator)void tick().then(()=>document.getElementById('px-heading')?.focus({preventScroll:true}));
+  }
+  function showLibrary(status:Selection){
+    if(busy||!mayCloseDetail())return;
+    if(detail||inspecting){detailRequest++;detail=null;inspecting=false;inspected=[];showPreview=null;imageFile=null;imageAlt='';}
+    librarySelection=status;libraryVersion++;switchSection('hub-library');
+  }
+  function newLesson(){
+    if(!canWrite||busy)return;
+    if(!humanDirty||!humanTitle&&!humanBody){
+      humanKind='course';humanParent=false;humanPlayer=true;
+    }
+    switchSection('hub-create');
+  }
+  function openReview(item:HubEditorialItem,source:HTMLButtonElement){
+    if(busy)return;
+    if(activeSection!=='hub-library')switchSection('hub-library');
+    void selectItem(item,source);
+  }
+  function closeMobileMenu(){
+    menuOpen=false;
   }
   let items=$state<HubEditorialItem[]>([]);
   let detail=$state<HubEditorialDetail|null>(null);
@@ -146,10 +191,15 @@
     (revisionTitle!==detail.title||revisionBody!==detail.body));
   const imageDirty=$derived(imageFile!==null||!!imageAlt);
   const revisionDirty=$derived(textDirty||imageDirty);
-  const humanDirty=$derived(!!humanTitle||!!humanBody||humanKind!=='article'||
-    !humanParent||humanPlayer||humanAgeRestricted);
+  const draftDefaults=$derived(operator
+    ?{kind:'course' as const,parent:false,player:true}
+    :{kind:'article' as const,parent:true,player:false});
+  const humanDirty=$derived(!!humanTitle||!!humanBody||humanKind!==draftDefaults.kind||
+    humanParent!==draftDefaults.parent||humanPlayer!==draftDefaults.player||humanAgeRestricted);
   const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty));
   const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από τη σχολή; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
+  const defaultOwners=$derived(dedicated&&permitted.includes('lefteria_fc_academy')
+    ?['lefteria_fc_academy' as const]:permitted);
   let confirmedDestination:string|null=null;
   beforeNavigate(navigation=>{
     if(!browser||!hasUnsavedWork)return;
@@ -162,14 +212,14 @@
       if(navigation.type==='goto'&&target.href===confirmedDestination)return;
       const owner=target.searchParams.has('organization_id')
         ?hubOrganizationHint(target.searchParams,permitted)
-        :scopedAdminOrganization(workspaceUser,permitted);
+        :scopedAdminOrganization(workspaceUser,defaultOwners);
       if(owner===organization)return;
     }
     if(!mayLeaveHub())navigation.cancel();
   });
   function resetHumanDraft(){
-    humanTitle='';humanBody='';humanKind='article';
-    humanParent=true;humanPlayer=false;humanAgeRestricted=false;
+    humanTitle='';humanBody='';humanKind=draftDefaults.kind;
+    humanParent=draftDefaults.parent;humanPlayer=draftDefaults.player;humanAgeRestricted=false;
     humanAgeMin=6;humanAgeMax=18;
   }
   function mayCloseDetail(){
@@ -200,14 +250,15 @@
   $effect(()=>{
     // A changed identity or grant must not retain an editor's private inputs
     // while the same organization remains accessible through School settings.
-    void workspaceUser;void organization;
+    void scopeKey;
     success=null;error=null;
     resetHumanDraft();statusFilter='all';
-    audience='parent';topic='support';language='el';ageMin=6;ageMax=12;
+    librarySelection='all';requestedDraft='';closeMobileMenu();
+    audience=operator?'player':'parent';topic=operator?'confidence':'support';language='el';ageMin=6;ageMax=12;
   });
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
-    const selected=invalidOwner?null:hintedOrganization??scopedAdminOrganization($auth.session?.user??null,permitted);
+    const selected=invalidOwner?null:hintedOrganization??scopedAdminOrganization(workspaceUser,defaultOwners);
     if(organization!==selected)organization=selected;
   });
   async function changeOrganization(event:Event){
@@ -220,6 +271,7 @@
     // Reset inputs only after navigation succeeds and the owner actually changes.
     const destination=new URL(page.url.href);
     destination.searchParams.set('organization_id',next);
+    destination.searchParams.delete('draft_id');
     destination.hash=sectionHash;
     confirmedDestination=destination.href;
     try{
@@ -230,7 +282,7 @@
     }finally{confirmedDestination=null;}
   }
   $effect(()=>{
-    void workspaceUser;void organization;void reload;
+    void scopeKey;void reload;
     items=[];detail=null;detailRequest++;inspected=[];showPreview=null;error=null;loading=false;
     listIssue=null;inspecting=false;lastSelection=undefined;
     revisionTitle='';revisionBody='';imageFile=null;imageAlt='';
@@ -238,12 +290,22 @@
     untrack(()=>{imageInputKey++;});
   });
   $effect(()=>{
+    const owner=organization,params=page.url.searchParams;
+    if(!browser||!owner||!operator||activeSection!=='hub-library'){requestedDraft='';return;}
+    const id=schoolDraft(params,owner);
+    if(!id){requestedDraft='';return;}
+    const key=scopeKey+id;
+    if(requestedDraft===key)return;
+    requestedDraft=key;
+    untrack(()=>{void selectItem({id,organization_id:owner});});
+  });
+  $effect(()=>{
     // Visiting the library for the first time must not invalidate an in-flight
     // save initiated from the direct draft or AI link.
     const owner=organization;
     void reload;
     if(!browser||!owner||!editorialOrganizations.includes(owner))return;
-    if(!opened['hub-library'])return;
+    if(operator||!opened['hub-library'])return;
     const abort=new AbortController();
     loading=true;
     void(async()=>{
@@ -264,7 +326,7 @@
     })();
     return()=>abort.abort();
   });
-  async function selectItem(item:HubEditorialItem,button:HTMLButtonElement){
+  async function selectItem(item:Pick<HubEditorialItem,'organization_id'|'id'>,button?:HTMLButtonElement){
     const owner=organization,actor=$auth.session?.user.id;
     if(!owner||!canReadEditorial||item.organization_id!==owner||busy)return;
     if(!mayCloseDetail())return;
@@ -379,6 +441,7 @@
       if(request!==detailRequest||organization!==owner||$auth.session?.user.id!==actor)return;
       resetHumanDraft();success='Το ανθρώπινο πρόχειρο αποθηκεύτηκε ιδιωτικά. Απαιτείται ξεχωριστός έλεγχος και δημοσίευση.';
       statusFilter='ai_draft';reload++;
+      if(operator){librarySelection='ai_draft';libraryVersion++;switchSection('hub-library');}
     }catch{if(request===detailRequest)error='Η αποθήκευση του προχείρου δεν επιβεβαιώθηκε. Ελέγξτε τα στοιχεία και ανανεώστε.';}
     finally{busy=false;}
   }
@@ -516,18 +579,23 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub" user={$auth.session.user} busy={$auth.busy||busy}
     onLogout={()=>{if(mayLeaveHub())void auth.logout();}}>
-    <div class="hub-editor" data-testid="hub-editorial-workspace">
+    <div class="hub-editor" class:school={operator} data-testid="hub-editorial-workspace">
+      {#if !operator}
       <header class="admin-workspace-intro">
         <h1>Σχολή Ποδοσφαίρου</h1>
         {#if !dedicated&&organization&&!invalidOwner}
           <a class="task-link" href={'/admin/playerx?organization_id='+organization+sectionHash}>Πίνακας PlayerX</a>
         {/if}
       </header>
+      {/if}
       {#if permitted.length&&invalidOwner}
         <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
         <a class="task-link" href={schoolPath}>Άνοιγμα διαθέσιμου οργανισμού</a>
       {:else if permitted.length}
-        <div class="toolbar">
+        <div class="toolbar" class:schooltools={operator}>
+          {#if operator}
+            <div class="title"><span>Σχολή Ποδοσφαίρου</span><h1 id="px-heading" tabindex="-1">{sectionLabels[activeSection]}</h1></div>
+          {/if}
           {#if permitted.length>1}
             <label>Οργανισμός<select data-testid="admin-hub-organization-select" value={organization??''} onchange={changeOrganization} disabled={busy}>
               {#each permitted as org}<option value={org}>{org==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC · Πρώτη ομάδα':'ΛΕΥΤΕΡΙΑ FC Academy'}</option>{/each}
@@ -536,19 +604,50 @@
 
         </div>
 
-        {#if dedicated&&organization==='lefteria_fc_academy'&&(schoolManager||canReviewAcademy)}
-          {#key $auth.session.user.id}
-            <PlayerXProgress onExpired={()=>auth.invalidateSession()}/>
-          {/key}
+        <div class:schoolgrid={operator}>
+        {#if operator}
+          <button type="button" class="schoolmenu" aria-controls="schoolnav" aria-expanded={menuOpen}
+            onclick={()=>menuOpen=!menuOpen}><PublicIcon name={menuOpen?'close':'menu'} size={18}/> Μενού σχολής</button>
         {/if}
-        <nav class="admin-workspace-tabs" aria-label="Εργασίες Σχολής Ποδοσφαίρου" data-testid="admin-hub-workspace-navigation">
+        <nav class={operator?'schoolnav':'admin-workspace-tabs'} class:open={menuOpen}
+          id="schoolnav" aria-label="Εργασίες Σχολής Ποδοσφαίρου" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
-            <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
+            <a href={'#'+section} class:create-lesson={section==='hub-create'&&!operator}
+              aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>
+              {#if operator}<PublicIcon name={sectionIcons[section]} size={18}/>{/if}
+              {operator&&section==='hub-ai'?'Μεμονωμένη εντολή':sectionLabels[section]}
+            </a>
           {/each}
           {#if canReadEditorial}
-            <a href={quizPath+'?organization_id='+organization} aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ</a>
+            <a href={quizPath+'?organization_id='+organization} aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">
+              {#if operator}<PublicIcon name="target" size={18}/>{/if}Κουίζ
+            </a>
           {/if}
         </nav>
+        <div class:schoolbody={operator}>
+        {#if operator&&organization}
+          {#key scopeKey}
+            {#if activeSection==='px-overview'}
+              {#if canWrite}
+                <div class="quick">
+                  <button type="button" class="addlesson" disabled={busy} onclick={newLesson}><PublicIcon name="pencil" size={17}/> {humanTitle||humanBody?'Συνέχεια προχείρου':'Νέο μάθημα'}</button>
+                  <a href={quizPath+'?organization_id='+organization}><PublicIcon name="target" size={18}/> Κουίζ</a>
+                  <button type="button" onclick={()=>switchSection('hub-curriculum')}>Αίθουσες μαθημάτων</button>
+                </div>
+              {/if}
+              {#key reload}
+                <PlayerXCatalog {organization} overview {busy} {canWrite} onOpen={openReview} onFilter={showLibrary}
+                  onCreate={newLesson} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+              {/key}
+            {:else if activeSection==='px-learners'&&documentVisible&&!adultSuspended}
+              <PlayerXLearners {organization} canWrite={schoolAccessWrite}
+                onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+            {:else if activeSection==='px-agents'}
+              <PlayerXAgents organizationId={organization} canWrite={schoolAccessWrite}
+                onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+            {/if}
+          {/key}
+        {/if}
         {#if success}<p class="success" role="status">{success}</p>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if canSchoolSettings&&activeSection==='hub-settings'&&documentVisible&&!adultSuspended}
@@ -635,6 +734,17 @@
           </section>
         {/if}
         <div id="hub-library" data-workspace-panel hidden={activeSection!=='hub-library'} class="layout" class:reading={!!detail||inspecting}>
+          {#if operator&&organization}
+            {#if activeSection==='hub-library'}
+              {#key [scopeKey,reload,libraryVersion].join(':')}
+                <div class="library">
+                  <PlayerXCatalog {organization} {busy} {canWrite} initial={librarySelection} selected={detail?.id}
+                    onOpen={openReview} onFilter={showLibrary} onCreate={newLesson}
+                    onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+                </div>
+              {/key}
+            {/if}
+          {:else}
           <section class="panel library" aria-labelledby="editor-list-title">
             <h2 id="editor-list-title">Πρόχειρα & δημοσιεύσεις</h2>
             {#if loading||!opened['hub-library']}
@@ -683,6 +793,7 @@
             </ul>
             {/if}
           </section>
+          {/if}
           {#if inspecting||detail}
           <section class="panel" aria-labelledby="editor-review-title">
             <button type="button" disabled={busy} onclick={closeDetail}>Επιστροφή στη λίστα</button>
@@ -793,6 +904,8 @@
         </section>
         {/if}
         {/if}
+        </div>
+        </div>
       {:else}
         <p>Δεν έχετε δικαιώματα διαχείρισης Σχολής Ποδοσφαίρου ή εκπαιδευτικού υλικού σε κάποιον οργανισμό.</p>
       {/if}
@@ -803,6 +916,32 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
+  .schoolgrid{display:grid;grid-template-columns:clamp(190px,17vw,235px) minmax(0,1fr);align-items:start;gap:clamp(18px,2.6vw,42px)}
+  .school .schooltools{margin:0 0 24px;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--admin-line)}
+  .schooltools label{display:flex;align-items:center;gap:10px}
+  .title span{font-size:.875rem;color:var(--admin-muted)}
+  .school .title h1{font-size:clamp(1.7rem,2.8vw,2.35rem);line-height:1.12;margin:4px 0 0}
+  .schoolnav{display:grid;gap:4px;position:sticky;top:14px;max-height:calc(100dvh - 28px);overflow:auto}
+  .schoolnav a,.quick a,.quick button,.school button.schoolmenu{display:flex;gap:10px;align-items:center;color:var(--admin-muted);font:600 .9375rem/1.3 var(--admin-type);min-height:46px;padding:10px 12px;border-radius:var(--admin-radius);text-decoration:none}
+  .schoolnav a:hover,.quick a:hover,.quick button:hover{background:var(--admin-soft);color:var(--admin-text)}
+  .schoolnav a[aria-current]{background:var(--admin-tint);color:var(--playerx-green);box-shadow:inset 3px 0 var(--playerx-green)}
+  .schoolbody,.school .library{min-width:0}
+  .quick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .quick a,.quick button{margin:0;border:1px solid var(--admin-line);color:var(--admin-text);background:var(--admin-surface)}
+  .quick button.addlesson{background:var(--playerx-green);color:var(--playerx-black);border-color:var(--playerx-green)}
+  .quick button.addlesson:hover{background:var(--admin-tint);color:var(--playerx-green)}
+  .school button.schoolmenu{display:none}
+  .school .layout{margin-top:0}
+  @media(max-width:1020px){
+    .schoolgrid{grid-template-columns:minmax(0,1fr);gap:14px}
+    .school button.schoolmenu{display:flex;width:100%;margin:0;background:var(--admin-surface);border-color:var(--admin-line);color:var(--admin-text)}
+    .schoolnav{position:static;max-height:none;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .schoolnav:not(.open){display:none}
+    .schoolnav a{padding:10px 6px;font-size:.875rem;overflow-wrap:anywhere}
+    .school .schooltools{margin-bottom:14px;padding-bottom:12px}
+    .quick a,.quick button{font-size:.875rem;padding:8px 12px}
+    .school .quick{gap:6px;margin-bottom:10px}
+  }
   .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text)}
   .hub-editor p{line-height:1.6}
   [data-workspace-panel][hidden]{display:none!important}

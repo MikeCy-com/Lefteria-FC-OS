@@ -1570,6 +1570,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/playerx/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadAdminPlayerXAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/agents/{agent}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RunAdminPlayerXAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/agents/{agent}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigureAdminPlayerXAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SearchPlayerXCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/learners/{learner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadPlayerXLearner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/learners/{learner_id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChangePlayerXLearnerAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playerx/learners/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SearchPlayerXLearners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/polls": {
         parameters: {
             query?: never;
@@ -7540,11 +7652,121 @@ export interface components {
             /** Format: uuid */
             quiz_id: string;
         };
+        PlayerXAccessChange: {
+            action: string;
+            /** Format: int64 */
+            expected_revision: null | number | string;
+            organization_id: string;
+            reason: string;
+        };
+        PlayerXAccessEvent: {
+            action: string;
+            /** Format: date-time */
+            occurred_at: string;
+            reason: string;
+            /** Format: int64 */
+            revision: number | string;
+        };
+        PlayerXAgent: {
+            /** Format: int16 */
+            age_max: number | string;
+            /** Format: int16 */
+            age_min: number | string;
+            agent: string;
+            enabled: boolean;
+            language: string;
+            /** Format: int64 */
+            revision: number | string;
+            runs: components["schemas"]["PlayerXAgentRun"][];
+        };
+        PlayerXAgentBoard: {
+            agents: components["schemas"]["PlayerXAgent"][];
+            organization_id: string;
+            provider_enabled: boolean;
+        };
+        PlayerXAgentRun: {
+            /** Format: int16 */
+            age_max: number | string;
+            /** Format: int16 */
+            age_min: number | string;
+            /** Format: int16 */
+            attempts: number | string;
+            /** Format: date-time */
+            completed_at: null | string;
+            /** Format: uuid */
+            draft_id: null | string;
+            language: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: uuid */
+            run_id: string;
+            status: string;
+        };
+        PlayerXAgentRunRequest: {
+            /** Format: int64 */
+            expected_revision: number;
+        };
+        PlayerXAgentSettings: {
+            /** Format: int16 */
+            age_max: number;
+            /** Format: int16 */
+            age_min: number;
+            enabled: boolean;
+            /** Format: int64 */
+            expected_revision: number;
+            language: string;
+        };
         PlayerXAuthorization: {
             challenge: string;
             client: string;
             consent: boolean;
             state: string;
+        };
+        PlayerXCatalogItem: {
+            /** Format: int32 */
+            age_max: null | number | string;
+            /** Format: int32 */
+            age_min: null | number | string;
+            audience_parent: boolean;
+            audience_player: boolean;
+            /** Format: date-time */
+            changed_at: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            organization_id: string;
+            provenance: string;
+            status: string;
+            title: string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        PlayerXCatalogPage: {
+            /** Format: int64 */
+            approved: number | string;
+            /** Format: int64 */
+            drafts: number | string;
+            items: components["schemas"]["PlayerXCatalogItem"][];
+            /** Format: int32 */
+            offset: number | string;
+            organization_id: string;
+            /** Format: int64 */
+            published: number | string;
+            /** Format: int64 */
+            rejected: number | string;
+            /** Format: int64 */
+            review: number | string;
+            /** Format: int64 */
+            total: number | string;
+        };
+        PlayerXCatalogSearch: {
+            audience: string;
+            kind: string;
+            /** Format: int32 */
+            offset: number | string;
+            organization_id: string;
+            q: string;
+            status: string;
         };
         PlayerXExchange: {
             client: string;
@@ -7556,6 +7778,54 @@ export interface components {
             code: string;
             redirect_uri: string;
             state: string;
+        };
+        PlayerXLearner: {
+            access: string;
+            age_band: null | string;
+            /** Format: int64 */
+            assessments: number | string;
+            /** Format: int64 */
+            assigned_units: number | string;
+            /** Format: int64 */
+            completed_lessons: number | string;
+            display_name: string;
+            /** Format: date-time */
+            joined_at: string;
+            kind: string;
+            /** Format: uuid */
+            learner_id: string;
+            organization_id: string;
+            position: null | string;
+            /** Format: int64 */
+            revision: number | string;
+            /** Format: date-time */
+            started_at: null | string;
+        };
+        PlayerXLearnerDetail: {
+            history: components["schemas"]["PlayerXAccessEvent"][];
+            learner: components["schemas"]["PlayerXLearner"];
+            organization_id: string;
+            units: components["schemas"]["PlayerXUnit"][];
+        };
+        PlayerXLearnerPage: {
+            /** Format: int64 */
+            active: number | string;
+            items: components["schemas"]["PlayerXLearner"][];
+            organization_id: string;
+            /** Format: int64 */
+            paused: number | string;
+            /** Format: int64 */
+            total: number | string;
+        };
+        PlayerXLearnerSearch: {
+            kind: string;
+            /** Format: int32 */
+            limit: null | number | string;
+            /** Format: int32 */
+            offset: null | number | string;
+            organization_id: string;
+            q: string;
+            status: string;
         };
         PlayerXLogin: {
             /** Format: date-time */
@@ -7570,12 +7840,25 @@ export interface components {
             code: string;
             phone: string;
         };
+        PlayerXUnit: {
+            assessed: boolean;
+            /** Format: int32 */
+            completed_lessons: number | string;
+            /** Format: int32 */
+            lesson_count: number | string;
+            /** Format: date-time */
+            released_at: string;
+            title: string;
+            /** Format: int32 */
+            unit_number: number | string;
+        };
         PlayerXUser: {
             /** Format: date-time */
             expires_at: string;
             /** Format: uuid */
             identity_id: string;
             role: string;
+            school_code: string;
         };
         PollDeleteResult: {
             ok: boolean;
@@ -14699,6 +14982,515 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReadAdminPlayerXAgents: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXAgentBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    RunAdminPlayerXAgent: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXAgentRunRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXAgentBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ConfigureAdminPlayerXAgent: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXAgentSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXAgentBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    SearchPlayerXCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXCatalogSearch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXCatalogPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadPlayerXLearner: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                learner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXLearnerDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ChangePlayerXLearnerAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXAccessChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXLearnerDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    SearchPlayerXLearners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXLearnerSearch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXLearnerPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
             };
         };
     };

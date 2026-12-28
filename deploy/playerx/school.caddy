@@ -14,6 +14,12 @@
   }
 
   redir / /playerx 302
+  # A bookmark only. Staff credentials and cookies stay on the club origin.
+  @staffEntry {
+    method GET HEAD
+    path /admin /admin/ /admin/playerx /admin/playerx/
+  }
+  redir @staffEntry {$PLAYERX_ADMIN_ORIGIN}/admin/playerx 302
 
   @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/web-callback /auth/web-callback/__data.json /auth/start /auth/start/__data.json /_app/* /playerx/wordmark.webp /playerx/icon.webp /playerx/favicon.png /playerx/apple-touch-icon.png /playerx/intro.mp4 /club/logo512.png /mobile/club-logo.png
   handle @school {

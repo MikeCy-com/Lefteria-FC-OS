@@ -192,7 +192,11 @@ BEGIN
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
   END IF;
-  IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings']) AS r(name)
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings',
+        'hub.playerx_members',
+        'hub.playerx_access_events',
+        'hub.playerx_agents',
+        'hub.playerx_agent_events']) AS r(name)
     WHERE NOT row_security_active(r.name)
       OR has_table_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
       OR has_any_column_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,REFERENCES'))
@@ -203,6 +207,20 @@ BEGIN
     OR NOT has_function_privilege(current_user,'identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.resolve_playerx_session(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.revoke_playerx_session(text,bytea)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.search_playerx_learners(text,text,text,text,text,integer,integer)',
+        'hub.read_playerx_learner(text,text,uuid)',
+        'hub.change_playerx_access(text,text,uuid,text,text,bigint)',
+        'hub.read_playerx_agents(text,text)',
+        'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)',
+        'hub.run_playerx_agent(text,text,text,bigint,uuid)',
+        'hub.playerx_catalog(text,text,text,text,text,text,integer)',
+        'hub.playerx_subject(text,text,text)',
+        'hub.playerx_enrolled()',
+        'hub.playerx_bind_login()',
+        'hub.playerx_units(uuid)',
+        'hub.playerx_learner_row(uuid)']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR NOT has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_checkout_enabled()','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted PlayerX permissions'; END IF;
   IF NOT row_security_active('identity.training_mobile_sessions')

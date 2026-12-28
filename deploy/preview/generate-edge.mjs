@@ -80,6 +80,13 @@ const entryOperations = [
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
   ['get','/api/admin/hub/playerx-progress'],
+  ['post','/api/admin/playerx/catalog/search'],
+  ['post','/api/admin/playerx/learners/search'],
+  ['get','/api/admin/playerx/learners/{learner_id}'],
+  ['post','/api/admin/playerx/learners/{learner_id}/access'],
+  ['get','/api/admin/playerx/agents'],
+  ['post','/api/admin/playerx/agents/{agent}/settings'],
+  ['post','/api/admin/playerx/agents/{agent}/runs'],
   ['get','/api/admin/settings/providers/playerx'],
   ['put','/api/admin/settings/providers/playerx'],
   ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
@@ -408,6 +415,9 @@ function entryPattern(path,operation) {
         if(parameter==='id')return '[^/]{1,128}';
       }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      if(path.startsWith('/api/admin/playerx/learners/')&&parameter==='learner_id')return reelUuid;
+      if(path.startsWith('/api/admin/playerx/agents/')&&parameter==='agent')
+        return '(?:confidence|teamwork|resilience|learning|wellbeing|passing_decisions|passing_execution)';
       const social = fanSocialParameter(path, parameter);
       if (social) return social;
       if(path===drillImages || path===drillImages+'/{imageId}')

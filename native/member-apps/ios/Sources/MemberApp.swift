@@ -188,6 +188,7 @@ private struct MemberView: View {
     @ViewBuilder private var home: some View {
         if Client.school {
             heading("Η σχολή μου")
+            schoolCodeLabel
             Text("Δωρεάν πρόσβαση παίκτη").foregroundStyle(accent)
             menu
         } else {
@@ -285,8 +286,14 @@ private struct MemberView: View {
         formatter.dateFormat = "dd/MM/yyyy HH:mm"
         return formatter.string(from:date)
     }
+    @ViewBuilder private var schoolCodeLabel: some View {
+        if Client.school && !model.schoolCode.isEmpty {
+            note("Κωδικός μαθητή · " + model.schoolCode)
+        }
+    }
     @ViewBuilder private var subscription: some View {
         heading("Η συνδρομή μου")
+        schoolCodeLabel
         let labels = ["active":"Ενεργή συνδρομή","pending":"Αναμονή επιβεβαίωσης πληρωμής",
                       "age_review_required":"Χρειάζεται έλεγχος ηλικίας",
                       "parent_only":"Η συνδρομή δεν περιλαμβάνει μαθήματα παικτών.",

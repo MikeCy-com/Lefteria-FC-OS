@@ -19,6 +19,7 @@ final class Learning {
     void subscription() {
         ui.get(PX+"subscription",r -> {
             ui.page("Η συνδρομή μου");
+            ui.showSchoolCode();
             String state = require(r,"status");
             ui.accent(switch (state) {
                 case "active" -> "Ενεργή συνδρομή";

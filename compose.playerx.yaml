@@ -24,5 +24,6 @@ services:
         condition: service_healthy
     environment:
       PLAYERX_WEB_ORIGIN: ${PLAYERX_WEB_ORIGIN:?Set a dedicated HTTPS PlayerX origin}
+      PLAYERX_ADMIN_ORIGIN: ${PUBLIC_ORIGIN:?Set the club HTTPS origin}
     volumes:
       - ./deploy/playerx/school.caddy:/etc/caddy/enabled-sites/playerx.caddy:ro

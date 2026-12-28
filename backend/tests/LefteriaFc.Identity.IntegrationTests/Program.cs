@@ -16,7 +16,7 @@ internal static class TestRunner
                 await guarded.VerifyServerAsync();
                 await using var testHost = new IdentityApplicationFactory(guarded);
                 var testDatabase = new TestDatabase(guarded, testHost.OtpKey);
-                try { await new IdentityHttpChecks(testHost, testDatabase).PlayerXSignInAsync(); }
+                try { await new IdentityHttpChecks(testHost, testDatabase) { PlayerXFixturePath = path }.PlayerXSignInAsync(); }
                 finally { await testDatabase.CleanupAsync(); }
                 Console.WriteLine("PASS PlayerX tracked SSO, isolation, revocation and paid learning.");
                 return 0;
@@ -183,7 +183,7 @@ internal static class TestRunner
         var database = new TestDatabase(fixture, factory.OtpKey);
         var failures = 0;
         var passed = 0;
-        var checks = new IdentityHttpChecks(factory, database).Cases
+        var checks = new IdentityHttpChecks(factory, database) { PlayerXFixturePath = fixturePath }.Cases
             .Where(check => sectionsOnly
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
                 : changelogOnly

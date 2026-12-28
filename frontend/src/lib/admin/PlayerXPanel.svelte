@@ -34,6 +34,6 @@
   nav a:hover{color:var(--admin-gold)}
   a,button{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:var(--admin-text);font-size:1rem}
   button{font-family:inherit;cursor:pointer;background:var(--admin-soft);border:1px solid var(--admin-border);border-radius:var(--admin-radius);padding:8px 14px}
-  main.admin-content{padding:clamp(16px,4vw,60px);max-width:none;min-width:0;margin:0}
+  main.admin-content{padding:clamp(16px,2.5vw,36px) clamp(16px,4vw,60px);max-width:none;min-width:0;margin:0}
   @media(max-width:767px){nav{gap:8px}nav a,button{font-size:.875rem}}
 </style>
