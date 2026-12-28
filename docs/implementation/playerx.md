@@ -20,6 +20,10 @@ PlayerX starts an S256 challenge. The logged-in player approves a single-use cod
 
 External sign-in uses the OS identity and existing OTP delivery with a school-only session. The school shows the current price, state and expiry as available. Subscription decisions come from the existing paid player plan, including provider reconciliation and refunds. The OS payment switch affects new Academy player checkouts after cutover, independently of existing paid access. Only the existing Payabl sandbox adapter is wired. Neither PlayerX client collects card details or redirects to hosted payment pages. Self-service purchasing in PlayerX and production charges remain unavailable.
 
+## Browser route checks
+
+Run `npm run build` and `node scripts/playerx-routing-check.mjs` from `frontend`. The latter runs the compiled SvelteKit handler in memory with reserved origins. It checks the fixed club-to-school redirect, correct and wrong hosts, callback isolation, admin pages and no-store headers. It makes no sign-in requests or payments.
+
 ## Controlled rollout
 
 1. Apply the three PlayerX migrations in timestamp order to an isolated copy. Apply the standard identity and web-admin grants for distinct, restricted database principals, including `ops/postgres/playerx-manager-grants.sql`. Run the matching permission checks. Run `playerx-manager-checks.sql` and the identity integration fixture `--playerx-auth-fixture` only on disposable databases.

@@ -1,0 +1,41 @@
+// Run after npm run build. In-memory requests use reserved origins and no credentials.
+import assert from 'node:assert/strict';
+import {create_server} from '../build/server/index.js';
+import {manifest} from '../build/server/manifest.js';
+
+const app=create_server(manifest);
+const club='https://club.example.invalid';
+const school='https://school.example.invalid';
+const unknown='https://unregistered.example.invalid';
+await app.init({env:{PLAYERX_WEB_ORIGIN:school,PLAYERX_CLUB_ORIGIN:club,PLAYERX_ENABLED:'true'}});
+
+const cases=[
+  [school,'/playerx',200],
+  [club,'/playerx',303,school+'/playerx'],
+  [club,'/playerx?return_url='+encodeURIComponent(unknown),303,school+'/playerx'],
+  [unknown,'/playerx',404],
+  [school,'/auth/start',303,school+'/playerx'],
+  [school,'/auth/web-callback',200],
+  [school,'/auth/callback',200],
+  [club,'/auth/web-callback',404],
+  [club,'/auth/callback',404],
+  [club,'/app/playerx/web-approve',200],
+  [club,'/app/playerx/authorize',200],
+  [school,'/app/playerx/web-approve',404],
+  [school,'/app/playerx/authorize',404],
+  [club,'/admin/playerx',200],
+  [club,'/admin/playerx/quizzes',200],
+  [club,'/app/open',200]
+];
+for(const [site,path,code,redirect] of cases){
+  const url=new URL(path,site);
+  const request=new Request(url,{headers:{accept:'text/html'}});
+  const result=await app.respond(request,{getClientAddress:()=> '127.0.0.1'});
+  assert.equal(result.status,code,url.href);
+  if(redirect)assert.equal(new URL(result.headers.get('location'),site).href,redirect);
+  assert.match(result.headers.get('cache-control')||'',/no-store/);
+  assert.match(result.headers.get('x-robots-tag')||'',/noindex/);
+  const html=await result.text();
+  if(code===200)assert.doesNotMatch(html,/rel="manifest"/);
+}
+console.log('PlayerX compiled route checks passed ('+cases.length+').');
