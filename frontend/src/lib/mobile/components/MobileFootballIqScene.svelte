@@ -24,6 +24,7 @@
     {id:'broadcast',label:'Τηλεοπτική κάμερα',short:'TV'},
     {id:'tactical',label:'Τακτική κάμερα',short:'Γήπεδο'},
     {id:'follow',label:'Κάμερα πίσω από τον παίκτη',short:'Παίκτης'},
+    {id:'touchline',label:'Κοντινή κάμερα από την πλάγια γραμμή',short:'Κοντά'},
     {id:'player',label:'Κάμερα από τα μάτια του παίκτη',short:'Μάτια'}
   ];
   const markerSize=$derived(Math.max(66,Math.min(scenario.width,scenario.height)*.045));
@@ -185,7 +186,7 @@
   .view-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 12px;background:var(--lf-surface);flex-wrap:wrap}
   .scene-label{display:flex;align-items:center;gap:7px;font:700 10px/1.2 var(--lf-body);letter-spacing:.1em;color:var(--lf-accent)}
   .live-dot{width:5px;height:5px;border-radius:100%;background:var(--lf-accent);box-shadow:0 0 12px color-mix(in srgb,var(--lf-accent) 45%,transparent)}
-  .cameras{display:flex;gap:4px;max-width:100%;min-width:0}
+  .cameras{display:flex;gap:4px;max-width:100%;min-width:0;flex-wrap:wrap}
   .cameras button{min-height:44px;min-width:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--lf-muted);font:600 12px/1.2 var(--lf-body);padding:9px 11px;cursor:pointer}
   .cameras button[aria-pressed='true']{background:var(--lf-accent-wash);border-color:var(--lf-brand-edge);color:var(--lf-accent-bright)}
   .cameras button:disabled{opacity:.35;cursor:default}
@@ -207,6 +208,7 @@
   .pitch-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:6px 11px;border:1px solid #ffffff25;border-radius:20px;background:#08080891;color:#fff;font:500 10px/1.4 var(--lf-body)}
   .fallback-note{margin:0;padding:12px;font-size:12px;color:var(--lf-muted)}
   @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:auto;flex:1}.cameras button{flex:1;min-width:40px;padding:8px 4px;font-size:11px}.graphics-quality span{display:none}.graphics-quality select{min-width:86px;padding:6px 5px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
+  @media(max-width:400px){.cameras{flex-basis:100%}.graphics-quality{margin-inline-start:auto}}
   @media(orientation:landscape) and (max-height:600px){.view-bar{padding:2px 10px}.surface{height:clamp(250px,calc(100svh - 120px),560px)}.pitch-hint{top:8px}}
   @media(prefers-reduced-motion:reduce){.surface *{scroll-behavior:auto}}
 </style>

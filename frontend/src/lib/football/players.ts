@@ -1,6 +1,7 @@
 /** Shared footballers for play and coaching. Rendering never owns game rules. */
 import * as THREE from 'three';
 import {shapeFootballer} from './player-form.ts';
+import {fitFootballer} from './player-profiles.ts';
 import nearData from './player-mesh.json' with {type:'json'};
 import distantData from './player-mesh-low.json' with {type:'json'};
 import {FOOTBALL_COLOURS,type FootballResources} from './resources.ts';
@@ -63,8 +64,8 @@ export function createFootballPlayers(r:FootballResources){
   const skinDark=r.imageMap('/football/players/skin-dark.jpg',darkFallback.canvas);
   const hairFallback=r.canvasMap(32,32,paint=>{paint.fillStyle='#28211d';paint.fillRect(0,0,32,32);});
   const hairMap=r.imageMap('/football/players/hair-short.png',hairFallback.canvas);
-  const hair=['#f2d7b1','#86756e','#ccaa92','#725f51'].map(colour=>
-    r.standard(colour,{map:hairMap,alphaTest:.42,side:THREE.DoubleSide,roughness:.87}));
+  const hair=['#e8c99e','#f7d8ac','#be977b','#a18e76'].map(colour=>
+    r.standard(colour,{map:hairMap,vertexColors:true,alphaTest:.33,side:THREE.DoubleSide,roughness:.71}));
 
   let noise=3721;
   const random=()=>{noise=(Math.imul(noise,1664525)+1013904223)|0;return(noise>>>0)/4294967296;};
@@ -99,31 +100,38 @@ export function createFootballPlayers(r:FootballResources){
   const kits=footballKits(r,clothWeave);
   const gloveMaterial=r.standard('#d3d9c9',{roughness:.68,bumpMap:clothWeave,bumpScale:.001});
 
-  function boots(id:number){
+  // The authored boot wraps from the lateral edge past the laces at U=.25
+  // to the inside edge. V runs from the raised heel to the tapered toe box.
+  function boots(upper:string,heel:string,inset:string){
     const atlas=r.canvasMap(128,256,paint=>{
-      paint.fillStyle=id%3===0?'#d8b640':id%3===1?'#e1e6d9':'#252d31';paint.fillRect(0,0,128,256);
-      const gradient=paint.createLinearGradient(0,0,128,0);gradient.addColorStop(0,'rgba(0,0,0,.25)');gradient.addColorStop(.4,'rgba(255,255,255,.09)');gradient.addColorStop(1,'rgba(0,0,0,.24)');
-      paint.fillStyle=gradient;paint.fillRect(0,0,128,256);
-      paint.strokeStyle=id%3===2?gold:'#313c36';paint.lineWidth=7;
-      for(const x of [10,72]){paint.beginPath();paint.moveTo(x,42);paint.lineTo(x+17,145);paint.lineTo(x+11,208);paint.stroke();}
-      // The boot atlas wraps the instep at U=.25, heel at V=0.
-      paint.fillStyle=ink;paint.fillRect(0,217,128,39);paint.fillRect(0,0,128,12);
-      paint.fillStyle=id%3===2?gold:white;
-      for(const x of [1,54])for(let n=0;n<3;n++){
-        paint.beginPath();paint.moveTo(x,106+n*15);paint.lineTo(x+17,82+n*15);
-        paint.lineTo(x+17,88+n*15);paint.lineTo(x,116+n*15);paint.fill();
+      const colour=paint.createLinearGradient(0,0,0,256);
+      colour.addColorStop(0,upper);colour.addColorStop(.51,upper);
+      colour.addColorStop(.75,inset);colour.addColorStop(1,heel);
+      paint.fillStyle=colour;paint.fillRect(0,0,128,256);
+      paint.fillStyle=heel;paint.fillRect(0,210,128,46);
+      paint.fillStyle=inset;paint.fillRect(0,218,128,5);
+      paint.fillStyle=ink;paint.fillRect(23,110,18,88);
+      for(const dir of [-1,1]){
+        // An asymmetric wedge under the arch, with a bright edge above the sole.
+        const x=32+dir*25;
+        paint.fillStyle=heel;paint.beginPath();paint.moveTo(x,155);
+        paint.lineTo(x+dir*22,198);paint.lineTo(x+dir*16,60);paint.fill();
+        paint.strokeStyle=inset;paint.lineWidth=4;
+        paint.beginPath();paint.moveTo(x,153);paint.lineTo(x+dir*16,65);paint.stroke();
       }
-      paint.globalAlpha=.14;paint.strokeStyle='#121919';paint.lineWidth=1;
-      for(let y=105;y<246;y+=9){paint.beginPath();paint.moveTo(0,y);paint.lineTo(128,y+7);paint.stroke();}
+      paint.globalAlpha=.29;paint.strokeStyle=heel;paint.lineWidth=1.6;
+      for(let n=0;n<11;n++){
+        paint.beginPath();paint.moveTo(0,18+n*7);paint.lineTo(32,32+n*7);paint.lineTo(66,18+n*7);paint.stroke();
+      }
     }).map;
-    // Coated football boots have a small, tight specular highlight over a
-    // mostly matte upper; keep the material shared by jersey-number variation.
     return r.material(new THREE.MeshPhysicalMaterial({
-      color:'#ffffff',map:atlas,roughness:.5,metalness:.015,
-      clearcoat:.26,clearcoatRoughness:.35,bumpMap:clothWeave,bumpScale:.0005
+      color:'#ffffff',map:atlas,roughness:.42,metalness:.015,
+      clearcoat:.32,clearcoatRoughness:.29,bumpMap:clothWeave,bumpScale:.0005
     }));
   }
-  const bootMaterials=[boots(0),boots(1),boots(2)];
+  const bootMaterials=[
+    boots('#f6f7f1','#162331','#f65c27'),boots('#e95435','#161922','#ffd56b'),boots('#182537','#111920','#88e1ce')
+  ];
 
   return function make(identity:FootballPlayerIdentity):FootballPlayer{
     const group=new THREE.Group(),face=new THREE.Group();group.name='football-player';group.add(face);
@@ -133,8 +141,9 @@ export function createFootballPlayers(r:FootballResources){
     const body=bones[0],head=bones[1];
     const dark=identity.id%5===1||identity.id%5===3;
     const skin=r.standard(dark?'#eee2d5':identity.id%5===4?'#ead9c7':'#ffffff',{
-      map:dark?skinDark:skinLight,roughness:.74,bumpMap:skinPores,bumpScale:.00032,
+      map:dark?skinDark:skinLight,vertexColors:true,roughness:.59,bumpMap:skinPores,bumpScale:.00042,
     });
+    skin.color.multiplyScalar(dark?1.24:1.14);
     const {sleeves,socks,jersey,shorts,trim}=kits(identity);
     const materials=[skin,identity.kit==='keeper'?gloveMaterial:skin,jersey,sleeves,shorts,socks,hair[identity.id%hair.length],bootMaterials[identity.id%3],trim,eyeMaterial];
     const mesh=new THREE.SkinnedMesh(geometry,materials),distantMesh=new THREE.SkinnedMesh(distantGeometry,materials);
@@ -142,6 +151,7 @@ export function createFootballPlayers(r:FootballResources){
     // A conservative animation envelope avoids CPU rescanning every vertex and
     // keeps raised limbs/boots inside the culling volume throughout a stride.
     for(const level of [mesh,distantMesh]){
+      fitFootballer(level,identity.id);
       level.castShadow=true;level.receiveShadow=true;
       level.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.95,0),1.16);
       level.boundingBox=new THREE.Box3(new THREE.Vector3(-.72,0,-.7),new THREE.Vector3(.72,1.9,.7));

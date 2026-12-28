@@ -76,6 +76,21 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
   }
   const angle=Number.isFinite(yaw)?yaw:0,tilt=Math.max(-.45,Math.min(.5,Number.isFinite(pitch)?pitch:0));
   const dx=Math.cos(angle),dz=Math.sin(angle);
+  if(mode==='touchline'){
+    // Keep an entire stride in view. Portrait screens need more room
+    // horizontally. Dragging orbits the action without rotating the player.
+    const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1;
+    const distance=Math.max(4.05,3.8/Math.max(.35,ratio));
+    const x=Math.sin(.32-angle),z=Math.cos(.32-angle);
+    const clearance=Math.min(scenario.width/200-Math.abs(centre.x),
+      scenario.height/200-Math.abs(centre.z));
+    // Rise above goals, boards and dugouts near the edges of a small pitch.
+    const lift=Math.max(0,Math.min(1,(distance-clearance)/2.8));
+    const elevation=Math.max(.10,.18+tilt+.62*lift);
+    const reach=distance*Math.cos(elevation);
+    return {fov:36,position:{x:centre.x+x*reach,y:.92+distance*Math.sin(elevation),z:centre.z+z*reach},
+      target:{x:centre.x,y:.92,z:centre.z}};
+  }
   if(mode==='player')return {fov:72,
     position:{x:centre.x+dx*.06,y:1.6,z:centre.z+dz*.06},
     target:{x:centre.x+dx*8,y:1.6-Math.tan(tilt+.22)*8,z:centre.z+dz*8}};

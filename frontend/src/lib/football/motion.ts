@@ -45,7 +45,7 @@ export function nextFootballMotion(previous:FootballMotion,metres:number,seconds
   // briefly tips the torso ahead of the hips on launch and back when braking.
   const transient=difference*poseRate*(paceDecay-poseDecay)/(poseRate-paceRate);
   const load=target*(1-poseDecay)+transient;
-  const lean=previous.lean*poseDecay+.1*load-.01*paceRate*transient;
+  const lean=previous.lean*poseDecay+.1*load-.026*paceRate*transient;
   const bank=Number.isFinite(headingChange)?clamp(headingChange/delta*.035,-.16,.16):0;
   const turn=previous.turn*poseDecay+bank*load;
   // Ease down to a small weight shift for tiny corrections near a destination.
@@ -71,16 +71,20 @@ export function footballFootstep(phase:number,pace:number,stride:number):{forwar
   if(edge<reversal){
     forward=(progress<.5?-1:1)*(step+travel*releaseDistance(edge/reversal));
   }else{
-    const t=(progress-reversal)/(1-2*reversal);
+    // Let the knee fold with the heel still tucked behind the runner before
+    // driving the thigh through. Both ends retain a zero slope and curvature.
+    const u=(progress-reversal)/(1-2*reversal);
+    const t=u-speed*.83*u*u*(1-u)*(1-u);
     const sweep=t*t*t*(10+t*(6*t-15));
     forward=(step+travel*.5)*(2*sweep-1);
   }
   // The heel rises earlier in recovery. The toe lifts before touchdown,
   // with zero vertical and angular velocity at both ends of the swing.
   const swing=Math.sin(progress*Math.PI),roll=Math.sin(progress*tau);
-  const weight=swing*swing*amount;
-  return {forward:forward*amount,lift:weight*(.075+speed*.11)*(1+.12*roll),
-    toe:weight*(.074+speed*.014+.2*roll)};
+  const recovery=progress+(.036+.048*speed)*swing*swing;
+  const heel=Math.sin(recovery*Math.PI);
+  return {forward:forward*amount,lift:heel*heel*amount*(.075+speed*.111),
+    toe:swing*swing*amount*(.074+speed*.014+.2*roll)};
 }
 
 /** A short push and recovery at the right boot; never a separate ball simulation. */

@@ -25,16 +25,91 @@ export function turnFootballer(heading:number,target:number,seconds:number){
   return heading+Math.sign(gap)*(Math.abs(gap)-remaining);
 }
 
-type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>;
+/** A diagonal button hold is sent as X, Z, X, Z. Consecutive midpoints
+ * describe its straight centre line, even at unequal display rates. Only
+ * shorten a segment when both steps are confirmed. If commands stop between
+ * ticks, finish the outstanding half-step without predicting another one. */
+export function createRunningLine(){
+  const start=new THREE.Vector3(),end=new THREE.Vector3(),confirmed=new THREE.Vector3();
+  let dx=0,dz=0,rounded=false,brake=false;
+  const settleMs=70;
+  function sample(out:THREE.Vector3,elapsed:number,settled=false){
+    if(settled){
+      start.copy(confirmed);end.copy(confirmed);dx=dz=0;rounded=brake=false;
+      return out.copy(confirmed);
+    }
+    if(brake||rounded&&elapsed>FOOTBALL_SEGMENT_MS){
+      const t=THREE.MathUtils.clamp((elapsed-(brake?0:FOOTBALL_SEGMENT_MS))/settleMs,0,1);
+      return out.lerpVectors(brake?start:end,confirmed,t*(1+t*(1-t)));
+    }
+    return out.lerpVectors(start,end,footballSegmentProgress(elapsed));
+  }
+  function step(next:THREE.Vector3,elapsed:number,continuous:boolean){
+    // Sample analytically, including a frame that was never drawn.
+    if(continuous)sample(start,elapsed);
+    else start.copy(next);
+    const x=continuous?next.x-confirmed.x:0,z=continuous?next.z-confirmed.z:0;
+    const corner=(dx!==0&&dz===0&&x===0&&z!==0)||(dz!==0&&dx===0&&z===0&&x!==0);
+    brake=continuous&&rounded&&x===0&&z===0;
+    rounded=corner&&elapsed<FOOTBALL_SEGMENT_MS+settleMs;
+    const heading=travelHeading(x,z,rounded?dx:0,rounded?dz:0);
+    end.copy(next);
+    if(rounded)end.lerp(confirmed,.5);
+    confirmed.copy(next);dx=x;dz=z;
+    return heading;
+  }
+  return {step,sample};
+}
+
+/** Feet make contact on the command. The shoulders and arms keep moving
+ * from the last drawn pose, arriving before maximum leg extension at 96 ms.
+ * The legs have separate roots, so this cannot move a planted foot. */
+export function createPassBlend(player:FootballPlayer){
+  const {body,leftArm:left,rightArm:right}=player;
+  const joints=[body,left.root,left.joint,left.end,right.root,right.joint,right.end];
+  const from=joints.map(joint=>joint.quaternion.clone());
+  let release=-Infinity;
+  function begin(now:number){
+    release=now;
+    for(let i=0;i<joints.length;i++)from[i].copy(joints[i].quaternion);
+  }
+  function apply(now:number,active:boolean){
+    if(!active||release!==player.kickAt)release=-Infinity;
+    const t=(now-release)/72;
+    if(t<0||t>=1)return;
+    const keep=1-t*t*(3-2*t);
+    for(let i=0;i<joints.length;i++)joints[i].quaternion.slerp(from[i],keep);
+  }
+  return {begin,apply};
+}
+
+/** A driven pass skids at first. Integrate the increasing roll fraction
+ * over distance, so splitting the path over more frames adds no extra spin.
+ * Walking-speed taps roll without skidding. */
+export function passRollDistance(distance:number,speed:number){
+  if(speed<=6)return distance;
+  const initial=6/speed;
+  const slide=speed*(speed-6)/26;
+  const s=Math.min(slide,distance);
+  return initial*s+(1-initial)*s*s/(2*slide)+Math.max(0,distance-slide);
+}
+
+type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>&Partial<Pick<FootballPlayer,'pace'>>;
 
 /** The centre of the ball is a boot length, ankle lead and one radius
  * ahead of the hip. The push peaks just before the right foot lands. */
 export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean){
   const stride=moving?owner.stride:0;
   const touch=footballDribbleTouch(owner.phase+.66*Math.PI,stride);
-  const forward=touch.forward+.12+.125*stride;
+  // The right boot meets the ball just before phase 0.5. Let the ball
+  // run out in front after the touch, then let the runner catch it. This
+  // opens up a longer stride at speed, without changing the contact point.
+  const time=THREE.MathUtils.euclideanModulo(owner.phase/(2*Math.PI)-.45,1);
+  const u=Math.min(1,time/.70);
+  const drive=(owner.pace??0)*stride*u*u*(1-u)**3/.03456;
+  const forward=touch.forward+.12+.125*stride+.32*drive;
   const sin=Math.sin(owner.angle),cos=Math.cos(owner.angle);
-  return out.set(sin*forward+cos*touch.side,FOOTBALL_RADIUS,cos*forward-sin*touch.side);
+  return out.set(sin*forward+cos*touch.side,FOOTBALL_RADIUS+.014*drive,cos*forward-sin*touch.side);
 }
 
 /** Keep one continuous rendered path through release, free travel, trapping
@@ -43,6 +118,7 @@ export function createBallTrack(ball:THREE.Group){
   const origin=new THREE.Vector3(),end=new THREE.Vector3(),touch=new THREE.Vector3();
   const prior=new THREE.Vector3(),target=new THREE.Vector3();
   const parked=new THREE.Vector3();
+  let passSpeed=0,passDistance=0;
   let receiving=false,attached=false,arrivalAt=-Infinity,restarting=false,rolling=false;
   function start(now:number,previousStart:number,x:number,z:number,wasFree:boolean,receiver:Owner|undefined,continuous:boolean){
     // A render can fall just before a tick. Sample the old segment at the
@@ -58,9 +134,14 @@ export function createBallTrack(ball:THREE.Group){
     // Prime the catch for an immediate return pass even if the whole tick is
     // undrawn. bootOffset already includes the ball's height above the grass.
     if(receiver)target.set(x,0,z).add(bootOffset(touch,receiver,false));
+    if(!continuous||!wasFree){
+      passDistance=0;
+      passSpeed=continuous?origin.distanceTo(receiver?target:end)*1000/FOOTBALL_SEGMENT_MS:0;
+    }
   }
   function draw(owner:Owner|undefined,amount:number,active:boolean){
     prior.copy(ball.position);
+    if(owner&&!receiving)passSpeed=0;
     if(!owner){
       ball.position.lerpVectors(origin,end,amount);attached=false;rolling=false;
     }else{
@@ -80,6 +161,7 @@ export function createBallTrack(ball:THREE.Group){
         attached=true;
       }
       if(amount>0||!active)rolling=carrying;
+      if(!carrying)touch.y=FOOTBALL_RADIUS;
       target.copy(owner.group.position).add(touch);
       if(receiving&&active&&amount<1){
         // Unit incoming velocity, a short coast and zero speed at control.
@@ -90,7 +172,18 @@ export function createBallTrack(ball:THREE.Group){
         receiving=false;
       }
     }
-    if(active)rollFootballBall(ball,ball.position.x-prior.x,ball.position.z-prior.z);
+    if(active){
+      const dx=ball.position.x-prior.x,dz=ball.position.z-prior.z;
+      const distance=Math.hypot(dx,dz);
+      let scale=1;
+      if(passSpeed>6&&distance>1e-8){
+        const next=passDistance+distance;
+        scale=(passRollDistance(next,passSpeed)-passRollDistance(passDistance,passSpeed))/distance;
+        passDistance=next;
+      }
+      rollFootballBall(ball,dx*scale,dz*scale);
+    }
+    if(owner&&!receiving)passSpeed=0;
   }
   return {start,draw};
 }

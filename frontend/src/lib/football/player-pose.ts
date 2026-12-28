@@ -1,6 +1,7 @@
 /** Pose only. World position, heading, possession and the game clock belong to the scene. */
 import {Euler,Quaternion} from 'three';
-import {footballContactPose,footballFootstep,FOOTBALL_SEGMENT_MS} from './motion.ts';
+import {footballContactPose,footballFootstep,FOOTBALL_KICK_MS,FOOTBALL_SEGMENT_MS} from './motion.ts';
+import {footballLandmarks} from './player-landmarks.ts';
 import type {FootballPlayer} from './players.ts';
 
 const thigh=.43,shin=.42,ankle=.081;
@@ -31,63 +32,105 @@ function legPose(leg:FootballPlayer['leftLeg'],sign:number,height:number,shift:n
   leg.end.quaternion.multiply(boot.setFromEuler(rotation.set(toe,yaw,0,'YXZ')));
 }
 
-function armPose(arm:FootballPlayer['leftArm'],sign:number,swing:number,run:number,sprint:number,
-  ready:number,turn:number,balance:number){
-  const drive=-sign*swing;
-  const extension=sign<0?balance:balance*.43;
-  arm.root.rotation.set(
-    .065+.21*run+drive*(.53+.22*sprint)-.18*ready+sign*balance*.29,
-    -sign*(.09+.13*run)+turn*.35,
-    sign*(.14+.09*run+.49*ready+.44*extension)+turn*.48,'ZXY');
-  arm.joint.rotation.x=-.37-.27*run-.52*sprint+.17*drive-.39*ready-.18*balance;
-  arm.end.rotation.set(.075+.11*run,sign*(.13+.17*run),-sign*(.07+.06*ready));
+function armPose(arm:FootballPlayer['leftArm'],sign:number,drive:number,bend:number,spread:number,
+  run:number,sprint:number,still:number,keeper:number,turn:number,brake:number,strike:number,follow:number,trap:number){
+  // The left arm reaches across the pass to balance the right instep, then
+  // sweeps back as the chest comes through. The receiver opens both arms.
+  const brace=sign<0?1:.53;
+  const pump=drive*(.44*run+.56*sprint);
+  // As the wrist passes the shorts, open the shoulder and carry the hand
+  // outside the hip. The inside arm needs this space even on a sharp cut.
+  const sweep=.5*(1+Math.tanh(3*drive))*(.21*run+.47*sprint);
+  const reach=pump+(.025+sign*.16)*still-.29*keeper+sign*(.39*strike-.78*follow+.26*trap);
+  const flare=spread*run+.155*sweep+.13*brake+(.49+sign*.05)*still+.36*keeper+
+    brace*(.86*strike+.27*follow)+.64*trap;
+  const fold=.66*(run-sprint)+bend*sprint+(1.38-sign*.044)*still-.16*keeper+
+    (.86-.16*sign)*strike+.72*trap;
+  const open=.17+.12*sprint-.31*sweep-.75*keeper;
+  arm.root.rotation.set(reach,-sign*open+turn*.23,sign*flare+.42*(turn+sign*Math.abs(turn)),'ZXY');
+  arm.joint.rotation.set(-fold,-sign*(.06+.09*sprint),sign*.045);
+  arm.end.rotation.set(.16-.11*pump,sign*(.21+.18*sprint),-sign*(.08+.07*brake));
 }
 
 export function animateFootballRig(model:FootballPlayer,now:number,active:boolean){
   const {phase,pace,stride,turn,lean}=model;
   const left=footballFootstep(phase,pace,stride),right=footballFootstep(phase+Math.PI,pace,stride);
+  const motion=footballLandmarks(phase,pace);
   const {kick,follow,receive}=footballContactPose(now-model.kickAt,now-model.receiveAt,active);
-  // The scene can announce a new receiver one visual segment before arrival.
-  // Match the receive envelope's zero slope at contact. Never anticipate a
-  // kick or a reception that hasn't been explicitly scheduled.
   const until=model.receiveAt-now;
   const approach=active&&until>0&&until<FOOTBALL_SEGMENT_MS?1-until/FOOTBALL_SEGMENT_MS:0;
-  const cushion=receive+approach*approach*(3-2*approach);
-  const strike=kick+(1-kick)*follow,trap=(1-strike)*cushion;
+  // Keep the planted leg locked through peak extension (40% of the kick).
+  // Then release the hip, both feet and the shoulders together into gait.
+  const release=kick>0?Math.max(0,((now-model.kickAt)/FOOTBALL_KICK_MS-.4)/.6):1;
+  const strike=1-release*release*(3-2*release);
+  const trap=(1-strike)*(receive+approach*approach*(3-2*approach));
+  const give=4*receive*(1-receive)*(1-strike);
   const contact=strike+trap,free=1-contact,run=stride*free,sprint=pace*run;
-  const still=(1-stride)*free,ready=model.identity.kit==='keeper'?still:0;
-  // Keep the eye line on play but vary which leg carries the weight while
-  // waiting. At rest an athlete holds the stance without an idle render loop.
-  const support=Math.sin(model.identity.id*2.39)*(still-ready);
+  const still=(1-stride)*free,keeper=model.identity.kit==='keeper'?still:0;
+  const weight=Math.sin(model.identity.id*2.39)*(still-keeper);
+  const brace=Math.min(1,Math.max(0,(.1*pace-lean)*8))*free;
+  const cut=Math.abs(turn)*free;
 
-  // A pass can arrive on either half of the stride. Blend *to* the contact
-  // targets, rather than adding a kick to a foot that could be behind the hip.
-  const lf=free*left.forward-.043*still+.045*contact;
-  const rf=free*right.forward+.043*still+.115*kick+.34*follow+.044*trap;
-  const lt=left.toe*free,rt=right.toe*free-.09*kick-.23*follow-.11*trap;
+  // A staggered stance, compression on the loaded leg, and a short inward
+  // draw after first touch. Contact targets are independent of stride phase.
+  const set=.092*still-.055*keeper+.017*weight;
+  const lf=free*left.forward-set+.045*contact;
+  const rf=free*right.forward+set+.115*strike+.29*follow+.044*trap-.062*give;
+  const lt=left.toe*free,rt=right.toe*free-.09*strike-.2*follow-.11*trap+.055*give;
   const ly=ankle+left.lift*free;
-  const ry=ankle+right.lift*free+.029*kick+.21*follow+.017*trap;
-  const rhythm=phase-Math.PI*(.56-.27*pace);
-  const shift=-Math.cos(rhythm)*run*.022-.045*contact+turn*.065+.029*support;
-  const width=.047*still+.071*ready-.012*run;
+  const ry=ankle+right.lift*free+.029*strike+.224*follow+.017*trap+.013*give;
+  const shift=motion.shift*run-.092*strike-.077*trap+turn*.125+.038*weight;
+  const width=.083*still+.068*keeper-.012*run;
   const ls=-width-.056*contact-shift,rs=width+.014*contact-shift;
-  let height=.895-.043*ready-.045*run-.012*sprint-.013*Math.cos(rhythm*2)*run-.042*contact;
+  let height=.854-.05*keeper-.013*run-.011*sprint+motion.rise*run-.033*brace-.092*cut
+    -.045*contact+.054*follow-.008*give;
   height=supportHeight(height,lf,ls,ly);
   height=supportHeight(height,rf,rs,ry);
-  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-.12*still-.055*run-.08*contact);
-  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,.12*still+.055*run+.32*strike+.5*trap);
+  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-.19*still-.055*run-.08*contact);
+  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,.19*still+.055*run+.32*strike+.5*trap+.15*give);
 
-  // The opposite shoulder leads with each planted foot. Keep the line of
-  // sight steadier than the chest and open the arms for balance on contact.
-  const swing=(left.forward-right.forward)*free/.78;
-  const pitch=.079+.05*run+lean*free+.115*ready+.072*trap-.055*follow+.062*still;
-  const twist=-swing*.14-.17*strike-.075*trap+.14*support;
-  const roll=-turn-.034*Math.cos(rhythm)*run+.12*strike+.055*trap-.045*support;
+  const pitch=.201+.062*keeper-.033*run+motion.lean*run+lean*free-.076*brace+.083*trap-.12*follow;
+  const twist=motion.ribs*(.65*run+.35*sprint)+.17*weight+.36*turn+.212*strike-.79*follow-.23*trap+.152*give;
+  const roll=-turn*free+motion.shift*run+.163*strike-.085*follow+.103*trap-.072*weight;
   model.body.position.set(shift,height,0);
   model.body.rotation.set(pitch,twist,roll,'YXZ');
-  model.head.rotation.set(-pitch*.73+.065*contact,-twist*.73+turn*.66,-roll*.66);
-  armPose(model.leftArm,-1,swing,run,sprint,ready,turn,contact);
-  armPose(model.rightArm,1,swing,run,sprint,ready,turn,contact);
-  model.leftArm.joint.rotation.x-=.19*(still-ready)+.12*support;
-  model.rightArm.joint.rotation.x-=.19*(still-ready)-.12*support;
+  model.head.rotation.set(-pitch*.76+.098*contact,-twist*.81+turn*.66,-roll*.77);
+  armPose(model.leftArm,-1,motion.leftDrive,motion.leftBend,motion.leftSpread,
+    run,sprint,still,keeper,turn,brace,strike,follow,trap);
+  armPose(model.rightArm,1,motion.rightDrive,motion.rightBend,motion.rightSpread,
+    run,sprint,still,keeper,turn,brace,strike,follow,trap);
+}
+
+const gaze=new WeakMap<FootballPlayer,{yaw:number;pitch:number}>();
+const sight=new Quaternion();
+const limit=(v:number,maximum:number)=>Math.max(-maximum,Math.min(maximum,v));
+
+/** After ball placement, aim the head in player space. Look down at a nearby
+ * touch and raise the eyes as the ball leaves. Ease back to the running line
+ * when the ball is behind, avoiding a left/right snap at the angle wrap. */
+export function focusFootballPlayer(model:FootballPlayer,ball:{x:number;y:number;z:number},seconds:number,active:boolean){
+  if(!active){gaze.delete(model);return;}
+  const {group,body,head}=model;
+  const dx=ball.x-group.position.x,dz=ball.z-group.position.z,distance=Math.hypot(dx,dz);
+  const sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y);
+  const ahead=dx*sin+dz*cos,side=dx*cos-dz*sin;
+  const visible=Math.min(1,Math.max(0,(1+ahead/Math.max(.01,distance))*1.4));
+  // When the touch runs out in front, check upfield. A first touch at the
+  // instep or a pass crossing the runner's line still has their full attention.
+  const space=Math.max(0,1-((ahead-1)/.4)**2-(side/.38)**2);
+  const scan=space*space*model.stride;
+  const yaw=limit(Math.atan2(side,Math.max(.24,ahead)),.61)*visible*(1-.74*scan);
+  const pitch=limit(Math.atan2(body.position.y+head.position.y-ball.y,distance)*.54,.46)*visible*(1-.76*scan);
+  let look=gaze.get(model);
+  if(!look){
+    look={yaw,pitch};gaze.set(model,look);
+  }else{
+    const blend=1-Math.exp(-17*Math.max(0,Math.min(seconds,.05)));
+    look.yaw+=(yaw-look.yaw)*blend;look.pitch+=(pitch-look.pitch)*blend;
+  }
+  // Stabilise against the moving chest, within a comfortable neck envelope.
+  sight.setFromEuler(rotation.set(look.pitch,look.yaw,0,'YXZ'));
+  head.quaternion.copy(body.quaternion).invert().multiply(sight);
+  rotation.setFromQuaternion(head.quaternion,'YXZ');
+  head.rotation.set(limit(rotation.x,.3),limit(rotation.y,.65),limit(rotation.z,.24),'YXZ');
 }

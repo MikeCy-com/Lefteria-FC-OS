@@ -90,7 +90,10 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
   sky.map.mapping=THREE.EquirectangularReflectionMapping;
   scene.background=sky.map;scene.environment=sky.map;scene.environmentIntensity=.4;
   scene.fog=new THREE.Fog('#c8d6d8',scale*2.2,scale*5);
-  scene.add(new THREE.HemisphereLight('#d9e8f1','#3d4928',.85));
+  // Open the shaded side of the kit and face without a second shadow pass.
+  scene.add(new THREE.HemisphereLight('#e2efff','#777c52',1.14));
+  const fill=new THREE.DirectionalLight('#dae9ff',1.16);
+  fill.position.set(.56,.38,.82);scene.add(fill);
   const sunlight=new THREE.DirectionalLight('#fff0d6',3.1);sunlight.position.set(-width*.45,26,-depth*.6);
   sunlight.castShadow=true;sunlight.shadow.mapSize.set(2048,2048);sunlight.shadow.normalBias=.012;sunlight.shadow.bias=-.0001;
   sunlight.shadow.radius=2;
@@ -116,7 +119,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     // A rough, fiber-like surface catches only subdued glancing highlights.
     // Keep photographic albedo/normal maps and offline procedural fallbacks.
     const grass=r.material(new THREE.MeshPhysicalMaterial({
-      color:'#ffffff',map:colour,normalMap:normal,normalScale:new THREE.Vector2(.44,.44),
+      color:'#ffffff',map:colour,normalMap:normal,normalScale:new THREE.Vector2(.66,.66),
       roughness:.96,metalness:0,sheen:.08,sheenColor:new THREE.Color('#a4b88e'),sheenRoughness:1
     }));
     // Colour comes from photographed short turf; the mowing direction and wear
@@ -129,16 +132,19 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       shader.fragmentShader='varying vec3 vFootballGround;\nuniform float pitchWidth;\nuniform float pitchDepth;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         #ifdef USE_MAP
-          float turfLight=mix(.12,dot(sampledDiffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),.55);
-          float mowing=mix(0.92,1.06,smoothstep(-0.25,0.25,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
-          float goalWear=exp(-pow((abs(vFootballGround.x)-pitchWidth*.41)/1.9,2.0)-pow(vFootballGround.z/(pitchDepth*.13),2.0));
-          vec3 healthy=vec3(turfLight*.42,turfLight*1.05,turfLight*.26);
-          // Preserve enough of the actual scanned blades and micro-contrast.
-          // The old 8% source mix flattened nearly all photographic detail.
-          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.28+goalWear*.15)*mowing;
+          float turfLight=mix(.105,dot(sampledDiffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),.63);
+          float mowing=mix(.81,1.09,smoothstep(-.075,.075,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
+          vec2 wear=vec2((abs(vFootballGround.x)-pitchWidth*.41)/1.9,vFootballGround.z/(pitchDepth*.13));
+          float goalWear=exp(-dot(wear,wear));
+          // A second scale of the scanned grass gives the close camera
+          // blade clusters. Hardware mip selection filters it in wide shots.
+          float tips=texture2D(map,vec2(vMapUv.y,-vMapUv.x)*4.7).g;
+          float grain=clamp(.81+tips*1.8,.7,1.45);
+          vec3 healthy=vec3(.18,1.07,.35)*turfLight;
+          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.1+goalWear*.26)*mowing*grain;
         #endif`);
     };
-    grass.customProgramCacheKey=()=>`academy-turf-v4-${width}-${depth}`;
+    grass.customProgramCacheKey=()=>`academy-turf-v5-${width}-${depth}`;
     const surrounding=r.mesh(r.geometry(new THREE.PlaneGeometry(width+60,depth+60)),r.paint('#52663c',1),scene);
     surrounding.rotation.x=-Math.PI/2;surrounding.position.y=-.018;surrounding.receiveShadow=true;
     const field=r.mesh(r.geometry(new THREE.PlaneGeometry(width+1.6,depth+1.6)),grass,scene);
@@ -153,7 +159,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
       const x=(random()-.5)*(width+.7),z=(random()-.5)*(depth+.7),height=.012+random()*.014;
       const angle=random()*Math.PI*2,dx=Math.cos(angle)*.004,dz=Math.sin(angle)*.004;
       const leanX=Math.sin(angle)*height*.2,leanZ=Math.cos(angle)*height*.2;
-      shade.setHSL(.23+random()*.035,.35+random()*.12,.25+random()*.055);
+      shade.setHSL(.32+random()*.035,.44+random()*.12,.29+random()*.055);
       const points=[[x-dx,.001,z-dz],[x+dx,.001,z+dz],[x+leanX,height,z+leanZ]];
       for(const point of points){vertices.push(...point);normals.push(0,.82,.57);colours.push(shade.r,shade.g,shade.b);}
     }
@@ -260,6 +266,11 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     const training=ledSurface('ΜΑΘΑΙΝΟΥΜΕ ΜΑΖΙ','#243015','#a0b977');
     const height=.84,y=.47; // Top .89m, fractionally lower than the previous board.
     const longRun=width*.90,gap=Math.min(.72,width*.07),strip=(longRun-gap)/2;
+    for(const panel of [club,school,training]){
+      const map=panel.map!;
+      map.wrapS=THREE.RepeatWrapping;
+      map.repeat.x=Math.max(1,Math.round((panel===training?depth*.88:strip)/(8*height)));
+    }
     const touchline=r.geometry(new THREE.PlaneGeometry(strip,height));
     const goalLine=r.geometry(new THREE.PlaneGeometry(depth*.88,height));
     for(const side of [-1,1]){

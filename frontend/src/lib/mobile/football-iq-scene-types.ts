@@ -2,7 +2,7 @@ import type {PassingFrame,Point} from './football-iq-engine.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 
 /** Cameras are presentation preferences, never part of a submitted attempt. */
-export type FootballCamera='broadcast'|'tactical'|'follow'|'player';
+export type FootballCamera='broadcast'|'tactical'|'follow'|'player'|'touchline';
 export type FootballCameraMode=FootballCamera;
 /** Normalized ground-plane directions from the actual rendered camera. */
 export type FootballViewBasis={right:Point;forward:Point};
