@@ -1482,7 +1482,20 @@ export function createMobileAuthController(options: {
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body}),signal),
       stop:(body:components['schemas']['FootVersPresenceStop'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
-      alerts:()=>footVersRequest(o=>api.GET('/api/mobile/footvers/alerts',o)),
+      // Bind the editor to one login, even if the same fan signs in again.
+      // The general request revision also changes on unrelated profile actions.
+      alertSession(){
+        const actor=state.user?.id,credential=token;
+        const current=()=>!!options.footVers && !!actor && !!credential && token===credential &&
+          state.status==='authenticated' && state.user?.id===actor && state.user.role==='fan' &&
+          state.user.current_role_available;
+        return current() ? current : null;
+      },
+      alerts:()=>footVersRequest(async o=>{
+        const result=await api.GET('/api/mobile/footvers/alerts',{...o,cache:'no-store'});
+        if(result.response.status===403)throw new ApiFailure(403,'Δεν υπάρχει πρόσβαση στις ειδοποιήσεις.');
+        return result;
+      }),
       subscribe:(body:components['schemas']['FootVersAlertSubscription'])=>
         footVersRequest(o=>api.PUT('/api/mobile/footvers/alerts',{...o,body})),
       unsubscribe:()=>footVersRequest(o=>api.DELETE('/api/mobile/footvers/alerts',o))

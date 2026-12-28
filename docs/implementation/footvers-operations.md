@@ -26,6 +26,10 @@ Open **Δραστηριότητα → Ρυθμίσεις ειδοποιήσεω�
 
 Both choices start off on a new session. Existing devices that explicitly opted into the previous combined subscription retain those two categories. A settings read can create a session-bound revision with no delivery address. Saving requires both choices, at least one selected, a validated browser endpoint and the current revision. A stale write returns a conflict. Reload the current selection before deciding again. Older clients must refresh before saving.
 
+If a save is unconfirmed, compare **Αποθηκευμένες ρυθμίσεις** with the checkboxes. The editor keeps the proposed choices in memory while this screen and login remain active. It reads the server again without caching. Even matching values cannot prove that the earlier request succeeded. **Επιβεβαίωση και νέα αποθήκευση** sends a new request with the latest known revision. **Απόρριψη αλλαγών** only drops the local proposal. Closing the editor, losing access or changing sessions also clears it.
+
+If the read fails, the saved state is unknown. Use **Έλεγχος ρυθμίσεων** before saving again. Stop remains available without a successful read. A failed Stop replaces any proposed opt-in with both choices off. Check again or explicitly repeat Stop. The editor never retries writes automatically.
+
 **Διακοπή όλων των ειδοποιήσεων** removes the server address for this session even while delivery is paused. The browser permission and origin-wide push subscription remain under browser control so one tab cannot remove a newer registration. Changes rotate the revision, cancel queued work and start a fresh delivery window. The worker checks the same device's choices and current access again before handing off to the provider. A concurrent edit can suppress a delivery. An alert already handed off cannot be recalled.
 
 ## Inventory and migration decisions
