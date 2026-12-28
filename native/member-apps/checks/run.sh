@@ -33,3 +33,4 @@ assert '/app/open' not in Path('android/src/playerx/AndroidManifest.xml').read_t
 print('Application identity and link manifests passed')
 PY
 python3 checks/branding.py
+python3 checks/intro.py

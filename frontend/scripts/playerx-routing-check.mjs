@@ -1,5 +1,8 @@
 // Run after npm run build. In-memory requests use reserved origins and no credentials.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Writable} from 'node:stream';
+import {finished} from 'node:stream/promises';
 import {create_server} from '../build/server/index.js';
 import {manifest} from '../build/server/manifest.js';
 
@@ -37,6 +40,8 @@ for(const [site,path,code,redirect] of cases){
   assert.match(result.headers.get('cache-control')||'',/no-store/);
   assert.match(result.headers.get('x-robots-tag')||'',/noindex/);
   const html=await result.text();
+  // The intro is a client-only choice after checking session and accessibility.
+  assert.doesNotMatch(html,/\/playerx\/intro\.mp4|data-testid="playerx-intro"/,url.href);
   if(code!==200)continue;
   const pos=path==='/admin/pos/terminal';
   if(pos)assert.match(html,/rel="manifest" href="\/pos\.webmanifest"/);
@@ -54,3 +59,20 @@ for(const [site,path,code,redirect] of cases){
   }
 }
 console.log('PlayerX compiled route checks passed ('+cases.length+').');
+
+// Exercise the actual adapter's media range handling, including a late seek.
+const {handler}=await import('../build/handler.js');
+const film=readFileSync(new URL('../static/playerx/intro.mp4',import.meta.url));
+for(const start of [0,film.length-64]){
+  const chunks=[];
+  const response=new Writable({write(chunk,_encoding,done){chunks.push(chunk);done();}});
+  response.writeHead=(status,headers)=>{
+    assert.equal(status,206);
+    assert.equal(headers['content-type'],'video/mp4');
+    assert.equal(headers['content-range'],'bytes '+start+'-'+(start+63)+'/'+film.length);
+  };
+  handler({method:'GET',url:'/playerx/intro.mp4',headers:{host:new URL(school).host,range:'bytes='+start+'-'+(start+63)}},response);
+  await finished(response);
+  assert.deepEqual(Buffer.concat(chunks),film.subarray(start,start+64));
+}
+console.log('PlayerX MP4 range and content-type checks passed.');

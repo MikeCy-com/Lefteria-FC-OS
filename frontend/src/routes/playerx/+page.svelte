@@ -10,6 +10,8 @@
   import MobilePlayerClassrooms from '../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerWeeklyQuiz from '../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
   import PlayerXSignIn from '../../lib/playerx/PlayerXSignIn.svelte';
+  import PlayerXIntro from '../../lib/playerx/PlayerXIntro.svelte';
+  import {claimIntro} from '../../lib/playerx/intro.ts';
   import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
   import {SESSION,validSession,member,schoolOpen,type Member,type Subscription} from '../../lib/playerx/access.ts';
@@ -19,6 +21,7 @@
   let {data}:PageProps=$props();
   let identity=$state<Member|null>(null),receipt=$state<Subscription|null>(null);
   let busy=$state(true),error=$state(''),session=$state('');
+  let opening=$state(false);
   let controller=$state.raw<ReturnType<typeof createMobileAuthController>|null>(null);
   let view=$state<'journey'|'classroom'|'first'|'lessons'>('journey');
   let task=$state(false),answers=$state(false),quizAnswers=$state(false);
@@ -111,10 +114,14 @@
     if(quizAnswers&&!confirmDiscardSchoolAnswers())return;
     view=next;
   }
-  beforeNavigate(event=>{if(answers)protectSchoolAnswers(event,confirmDiscardSchoolAnswers);});
+  beforeNavigate(event=>{
+    opening=false;
+    if(answers)protectSchoolAnswers(event,confirmDiscardSchoolAnswers);
+  });
   onMount(()=>{
     let token:string|null=null;
     try{token=sessionStorage.getItem(SESSION);}catch{ /* Storage disabled. */ }
+    opening=!!data.origins && claimIntro(window,validSession(token));
     if(data.origins&&validSession(token))login(token);else busy=false;
     const check=()=>{if(document.visibilityState==='visible'&&session&&!busy)void validate(true);};
     const hide=()=>{if(session){clear();busy=true;}};
@@ -147,6 +154,8 @@
 <div class="lf-mobile-theme playerx playerx-surface">
   {#if !data.origins}
     <main class="state"><h1><PlayerXBrand/></h1><p>Η σχολή δεν είναι διαθέσιμη ακόμη.</p></main>
+  {:else if opening}
+    <PlayerXIntro onfinish={()=>opening=false}/>
   {:else if busy}
     <main class="state"><PlayerXBrand/><p role="status">Έλεγχος πρόσβασης…</p></main>
   {:else if !session}

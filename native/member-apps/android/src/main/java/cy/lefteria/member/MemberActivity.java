@@ -20,6 +20,7 @@ import static cy.lefteria.member.MemberApi.*;
 
 /** The two packages never import credentials from one another. */
 public final class MemberActivity extends Activity {
+    interface IntroHost { void dismissIntro(); }
     static final boolean SCHOOL = BuildConfig.PLAYER_X;
     static final int ACCENT = SCHOOL ? 0xff3ffc10 : 0xfff6bb38;
     static final int INK = SCHOOL ? 0xff000000 : 0xff080808, PAPER = 0xffffffff, MUTED = 0xffbdbdbd;
@@ -71,6 +72,7 @@ public final class MemberActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (SCHOOL && getApplication() instanceof IntroHost host) host.dismissIntro();
         if (intent.getData() == null) return;
         if (busy) deferredLink = intent.getDataString(); else handleLink(intent.getDataString());
     }

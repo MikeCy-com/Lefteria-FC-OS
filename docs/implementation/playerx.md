@@ -22,7 +22,11 @@ External sign-in uses the OS identity and existing OTP delivery with a school-on
 
 ## PlayerX identity
 
-The original wordmark and square icon are in `frontend/static/playerx`. Both files contain WebP data. The school website and the Android PlayerX build use those bytes directly. Keep the 3:2 wordmark on black and the 1:1 icon in the launcher. The iOS catalog contains matching PNG sizes. Startup stays static until the separate loading animation is supplied.
+The original wordmark and square icon are in `frontend/static/playerx`. Both files contain WebP data. The school website and the Android PlayerX build use those bytes directly. Keep the 3:2 wordmark on black and the 1:1 icon in the launcher. The iOS catalog contains matching PNG sizes.
+
+The learner app uses `frontend/static/playerx/intro.mp4`, the original five-second 720 × 1280 film with stereo sound. Keep the whole frame visible on black. The native OS launch screen stays static, followed by the in-app video. The web player starts muted once per eligible tab. Use the speaker button for sound or **Παράλειψη** to continue immediately. Web session restoration, pending club handoffs, reduced motion, data saving and hidden tabs bypass playback. The video ends on navigation, interruption or error. A six-second limit protects startup if playback stalls.
+
+Run `node --test tests/playerx-intro.test.mjs` from `frontend`. Check normal entry, skip, sound, return from club sign-in and backgrounding. Verify that only PlayerX mobile packages contain the video. To roll back the intro, remove its entry hooks, bundled resources and the exact proxy path together. Retain the static launch artwork.
 
 The school website, its callbacks and the two school panel routes use the PlayerX tab icon. The club handoff shows the destination icon beside the crest and keeps the club browser identity. The parent workspace, POS and other club pages keep their existing theme. Each new school asset needs an explicit path in `deploy/playerx/school.caddy`.
 

@@ -34,6 +34,9 @@ private struct MemberView: View {
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
     @FocusState private var typing: Bool
+    #if PLAYER_X
+    @StateObject private var intro = PlayerXIntro()
+    #endif
     private var page: Record { model.result }
 
     var body: some View {
@@ -77,13 +80,21 @@ private struct MemberView: View {
                 }
             }
         }
+        #if PLAYER_X
+        .modifier(PlayerXIntroLayer(intro: intro))
+        #endif
         .preferredColorScheme(.dark).tint(accent)
         .onAppear { model.start() }
         .onChange(of:lifecycle) { _,phase in
             if phase == .background { model.suspend() }
             if phase == .active { model.resume() }
         }
-        .onOpenURL { url in model.route(url) }
+        .onOpenURL { url in
+            #if PLAYER_X
+            intro.dismiss()
+            #endif
+            model.route(url)
+        }
         .confirmationDialog("Οι απαντήσεις που δεν υπέβαλες θα χαθούν.",isPresented:$leave,titleVisibility:.visible) {
             Button("Έξοδος",role:.destructive) { model.home() }
             Button("Συνέχεια",role:.cancel) {}
