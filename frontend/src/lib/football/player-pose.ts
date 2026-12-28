@@ -2,6 +2,7 @@
 import {Euler,Quaternion} from 'three';
 import {footballContactPose,footballFootstep,FOOTBALL_KICK_MS,FOOTBALL_SEGMENT_MS} from './motion.ts';
 import {footballLandmarks} from './player-landmarks.ts';
+import {balanceArm,prepareFootwork,type FootballFootwork} from './player-footwork.ts';
 import type {FootballPlayer} from './players.ts';
 
 const thigh=.43,shin=.42,ankle=.081;
@@ -33,26 +34,26 @@ function legPose(leg:FootballPlayer['leftLeg'],sign:number,height:number,shift:n
 }
 
 function armPose(arm:FootballPlayer['leftArm'],sign:number,drive:number,bend:number,spread:number,
-  run:number,sprint:number,still:number,keeper:number,turn:number,brake:number,strike:number,follow:number,trap:number){
-  // The left arm reaches across the pass to balance the right instep, then
+  run:number,sprint:number,still:number,keeper:number,turn:number,brake:number,strike:number,follow:number,trap:number,kickingSide:number){
+  // The opposite arm reaches across the pass to balance the instep, then
   // sweeps back as the chest comes through. The receiver opens both arms.
-  const brace=sign<0?1:.53;
+  const brace=sign*kickingSide<0?1:.53;
   const pump=drive*(.44*run+.56*sprint);
   // As the wrist passes the shorts, open the shoulder and carry the hand
   // outside the hip. The inside arm needs this space even on a sharp cut.
   const sweep=.5*(1+Math.tanh(3*drive))*(.21*run+.47*sprint);
-  const reach=pump+(.025+sign*.16)*still-.29*keeper+sign*(.39*strike-.78*follow+.26*trap);
+  const reach=pump+(.025+sign*.16)*still-.29*keeper+sign*(kickingSide*(.39*strike-.78*follow)+.26*trap);
   const flare=spread*run+.155*sweep+.13*brake+(.49+sign*.05)*still+.36*keeper+
     brace*(.86*strike+.27*follow)+.64*trap;
   const fold=.66*(run-sprint)+bend*sprint+(1.38-sign*.044)*still-.16*keeper+
-    (.86-.16*sign)*strike+.72*trap;
+    (.86-.16*sign*kickingSide)*strike+.72*trap;
   const open=.17+.12*sprint-.31*sweep-.75*keeper;
   arm.root.rotation.set(reach,-sign*open+turn*.23,sign*flare+.42*(turn+sign*Math.abs(turn)),'ZXY');
   arm.joint.rotation.set(-fold,-sign*(.06+.09*sprint),sign*.045);
   arm.end.rotation.set(.16-.11*pump,sign*(.21+.18*sprint),-sign*(.08+.07*brake));
 }
 
-export function animateFootballRig(model:FootballPlayer,now:number,active:boolean){
+export function animateFootballRig(model:FootballPlayer,now:number,active:boolean,footwork?:FootballFootwork,seconds=0){
   const {phase,pace,stride,turn,lean}=model;
   const left=footballFootstep(phase,pace,stride),right=footballFootstep(phase+Math.PI,pace,stride);
   const motion=footballLandmarks(phase,pace);
@@ -70,35 +71,57 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
   const weight=Math.sin(model.identity.id*2.39)*(still-keeper);
   const brace=Math.min(1,Math.max(0,(.1*pace-lean)*8))*free;
   const cut=Math.abs(turn)*free;
+  const work=prepareFootwork(model,active?footwork:undefined,seconds,left,right,free);
+  if(work){
+    // Follow the loaded leg when shuffling. A backpedal reverses the arm
+    // drive along with the boots without turning the whole player around.
+    motion.shift+=work.lateral*(.48*(left.lift-right.lift)-motion.shift);
+    motion.rise+=work.lateral*(.22*(left.lift+right.lift)-.014-motion.rise);
+    motion.ribs*=(1-work.lateral)*(1-2*work.reverse);
+    const swap=work.reverse*(motion.rightDrive-motion.leftDrive);
+    motion.leftDrive+=swap;
+    motion.rightDrive-=swap;
+  }
 
   // A staggered stance, compression on the loaded leg, and a short inward
-  // draw after first touch. Contact targets are independent of stride phase.
-  const set=.092*still-.055*keeper+.017*weight;
-  const lf=free*left.forward-set+.045*contact;
-  const rf=free*right.forward+set+.115*strike+.29*follow+.044*trap-.062*give;
-  const lt=left.toe*free,rt=right.toe*free-.09*strike-.2*follow-.11*trap+.055*give;
-  const ly=ankle+left.lift*free;
-  const ry=ankle+right.lift*free+.029*strike+.224*follow+.017*trap+.013*give;
-  const shift=motion.shift*run-.092*strike-.077*trap+turn*.125+.038*weight;
+  // draw after first touch. Adapt the start of the swing to the last touch.
+  // At peak extension either instep reaches the same follow-through.
+  const boot=footwork?.strikeFoot,direction=boot?.sign??1;
+  const leftKick=direction<0?strike:0,rightKick=strike-leftKick;
+  const leftFollow=direction<0?follow:0,rightFollow=follow-leftFollow;
+  const reach=boot?.reach??.115,widthAtImpact=(boot?.width??.115)-.101;
+  const set=.092*still-.055*keeper+.017*weight+(work?.stagger??0);
+  const lf=free*left.forward-set+.045*(rightKick+trap)+reach*leftKick+(.405-reach)*leftFollow;
+  const rf=free*right.forward+set+.045*leftKick+reach*rightKick+(.405-reach)*rightFollow+.044*trap-.062*give;
+  const lt=left.toe*free-.09*leftKick-.2*leftFollow;
+  const rt=right.toe*free-.09*rightKick-.2*rightFollow-.11*trap+.055*give;
+  const ly=ankle+left.lift*free+.029*leftKick+.224*leftFollow;
+  const ry=ankle+right.lift*free+.029*rightKick+.224*rightFollow+.017*trap+.013*give;
+  const shift=motion.shift*run-.092*direction*strike-.077*trap+turn*.125+.038*weight+(work?.shift??0);
   const width=.083*still+.068*keeper-.012*run;
-  const ls=-width-.056*contact-shift,rs=width+.014*contact-shift;
+  const ls=-width-.056*(rightKick+trap)-widthAtImpact*leftKick-shift+(work?.lx??0);
+  const rs=width+.056*leftKick+widthAtImpact*rightKick+.014*trap-shift+(work?.rx??0);
   let height=.854-.05*keeper-.013*run-.011*sprint+motion.rise*run-.033*brace-.092*cut
-    -.045*contact+.054*follow-.008*give;
+    -.045*contact+.054*follow-.008*give-(work?.drop??0);
   height=supportHeight(height,lf,ls,ly);
   height=supportHeight(height,rf,rs,ry);
-  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-.19*still-.055*run-.08*contact);
-  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,.19*still+.055*run+.32*strike+.5*trap+.15*give);
+  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-.19*still-.055*run-.08*(rightKick+trap)-.32*leftKick-(work?.open??0));
+  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,.19*still+.055*run+.08*leftKick+.32*rightKick+.5*trap+.15*give+(work?.open??0));
 
-  const pitch=.201+.062*keeper-.033*run+motion.lean*run+lean*free-.076*brace+.083*trap-.12*follow;
-  const twist=motion.ribs*(.65*run+.35*sprint)+.17*weight+.36*turn+.212*strike-.79*follow-.23*trap+.152*give;
-  const roll=-turn*free+motion.shift*run+.163*strike-.085*follow+.103*trap-.072*weight;
+  const pitch=.201+.062*keeper-.033*run+motion.lean*run+lean*free-.076*brace+.083*trap-.12*follow+(work?.pitch??0);
+  const twist=motion.ribs*(.65*run+.35*sprint)+.17*weight+.36*turn+direction*(.212*strike-.79*follow)-.23*trap+.152*give+(work?.twist??0);
+  const roll=-turn*free+motion.shift*run+direction*(.163*strike-.085*follow)+.103*trap-.072*weight+(work?.roll??0);
   model.body.position.set(shift,height,0);
   model.body.rotation.set(pitch,twist,roll,'YXZ');
   model.head.rotation.set(-pitch*.76+.098*contact,-twist*.81+turn*.66,-roll*.77);
   armPose(model.leftArm,-1,motion.leftDrive,motion.leftBend,motion.leftSpread,
-    run,sprint,still,keeper,turn,brace,strike,follow,trap);
+    run,sprint,still,keeper,turn,brace,strike,follow,trap,direction);
   armPose(model.rightArm,1,motion.rightDrive,motion.rightBend,motion.rightSpread,
-    run,sprint,still,keeper,turn,brace,strike,follow,trap);
+    run,sprint,still,keeper,turn,brace,strike,follow,trap,direction);
+  if(work){
+    balanceArm(model.leftArm,-1,work.balance,work.shieldLeft);
+    balanceArm(model.rightArm,1,work.balance,work.shieldRight);
+  }
 }
 
 const gaze=new WeakMap<FootballPlayer,{yaw:number;pitch:number}>();

@@ -14,7 +14,8 @@ import {configureFootballRenderer,footballPixelRatio} from '../football/renderer
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete.ts';
 import {poseFootballPlayerMotion,selectFootballPlayerDetail} from '../football/players.ts';
-import {createBallTrack,createRunningLine,createPassBlend,guardTouchline,touchlineFocus,turnFootballer} from './football-iq-tracking.ts';
+import {createBallTrack,createMatchRun,createPassBlend,guardTouchline,touchlineFocus,turnFootballer} from './football-iq-tracking.ts';
+import {createFootballPressure} from './football-iq-pressure.ts';
 import {focusFootballPlayer} from '../football/player-pose.ts';
 import {createGroundContact} from '../football/ground-contact.ts';
 import {addFootballConcourse} from './football-iq-concourse.ts';
@@ -44,7 +45,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   let flightFramed=false,returningFromFlight=false;
   let protectRoofView:ReturnType<typeof createFootballEnvironment>;
   const models=new Map<number,FootballAthlete>();
-  const paths=new Map<number,ReturnType<typeof createRunningLine>>();
+  const paths=new Map<number,ReturnType<typeof createMatchRun>>();
+  const {pressure,pressurePending,resetPressure}=createFootballPressure(models);
   const passes=new Map<number,ReturnType<typeof createPassBlend>>();
   let groundContact:ReturnType<typeof createGroundContact>;
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
@@ -162,21 +164,32 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       const delta=Math.min(.05,Math.max(0,(now-previousTime)/1000));previousTime=now;
       const active=!options.reducedMotion&&!paused&&interactive&&!currentFrame?.finished;
       const amount=footballSegmentProgress(now-transitionAt,!active);
+      let challenge=0,pressureSide=0;
+      // Place everyone first. The carrier sees the same challenge regardless
+      // of whether the pressing player came before or after them in the list.
       for(const model of models.values()){
-        const x=model.group.position.x,z=model.group.position.z,angle=model.angle;
-        paths.get(model.actor.id)!.sample(model.group.position,now-transitionAt,!active);
-        const travelled=Math.hypot(model.group.position.x-x,model.group.position.z-z);
+        paths.get(model.actor.id)!.place(model.group.position,now-transitionAt,!active);
+      }
+      for(const model of models.values()){
+        const {dx,dz}=paths.get(model.actor.id)!.displacement;
+        const angle=model.angle,travelled=Math.hypot(dx,dz);
         model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
-        model.angle=active?turnFootballer(angle,model.targetAngle,delta):model.targetAngle;
+        const stance=pressure(model,ball.position,ballCarrier,dx,dz,now,delta,active);
+        if(model.actor.id===ballCarrier){
+          challenge=stance.footwork.pressure;pressureSide=stance.pressureSide;
+        }
+        model.angle=active?turnFootballer(angle,stance.heading,delta):model.targetAngle;
         model.group.rotation.y=model.angle;
-        poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle);
-        passes.get(model.actor.id)!.apply(now,active);
+        const pass=passes.get(model.actor.id)!;
+        stance.footwork.strikeFoot=pass.strikeFoot();
+        poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle,active?stance.footwork:undefined);
+        pass.apply(now,active);
         model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
         model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||(mode!=='touchline'&&model.actor.id===ballCarrier));
         model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
       }
       const owner=models.get(ballCarrier??-1),target=models.get(selectedTarget??-1);
-      if(ball)ballTrack.draw(owner,amount,active);
+      if(ball)ballTrack.draw(owner,amount,active,challenge,pressureSide,now);
       for(const model of models.values())focusFootballPlayer(model,ball.position,delta,active);
       groundContact(models.values(),ball);
       possession.visible=!!owner&&mode!=='player';if(owner)possession.position.set(owner.group.position.x,.033,owner.group.position.z);
@@ -225,7 +238,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     for(const model of models.values()){
       if(model.stride>.001||Math.abs(model.lean)>.0001||Math.abs(model.turn)>.0001||
         now-model.kickAt<FOOTBALL_KICK_MS||now-model.receiveAt<FOOTBALL_RECEIVE_MS||
-        Math.abs(Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle)))>.001)return true;
+        pressurePending(model))return true;
     }
     return false;
   }
@@ -242,6 +255,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     const continuous=frame.tick===lastTick+1&&lastTick>=0&&reviewFocus===undefined&&
       interactive&&!options.reducedMotion&&!paused&&!frame.finished;
     const previousBall=currentFrame?.ball;
+    if(!continuous)resetPressure();
     currentFrame=frame;lastTick=frame.tick;transitionAt=now;ballCarrier=frame.carrier;
     const receiving=continuous&&ballCarrier!==null&&previousCarrier!==ballCarrier?models.get(ballCarrier):undefined;
     if(receiving)receiving.receiveAt=now+FOOTBALL_SEGMENT_MS;
@@ -283,7 +297,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(continuous&&previousCarrier!==null&&previousCarrier!==frame.carrier){
       const kicker=models.get(previousCarrier);
       if(kicker){
-        passes.get(previousCarrier)!.begin(now);
+        passes.get(previousCarrier)!.begin(now,ball.position);
         kicker.kickAt=now;kicker.targetAngle=Math.atan2(pos.x-kicker.group.position.x,pos.z-kicker.group.position.z);
       }
     }
@@ -398,7 +412,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);
-      scene.add(model.group);models.set(actor.id,model);paths.set(actor.id,createRunningLine());
+      scene.add(model.group);models.set(actor.id,model);paths.set(actor.id,createMatchRun());
       passes.set(actor.id,createPassBlend(model));
     }
     ball=createFootballBall(r,scene);ballTrack=createBallTrack(ball);groundContact=createGroundContact(scene,r,models.size);markers();

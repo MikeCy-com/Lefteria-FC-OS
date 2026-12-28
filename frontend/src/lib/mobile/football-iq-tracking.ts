@@ -61,6 +61,50 @@ export function createRunningLine(){
   return {step,sample};
 }
 
+/** Average the last 60 ms of confirmed travel. On a straight segment the
+ * integral is just half a window behind the centre line. At a junction,
+ * the outgoing speed replaces the incoming speed gradually over the window.
+ * The sample is analytic, including when a display misses a whole command. */
+export function createMatchRun(){
+  const centre=createRunningLine(),start=new THREE.Vector3(),end=new THREE.Vector3();
+  const confirmed=new THREE.Vector3(),offset=new THREE.Vector3(),tailOffset=new THREE.Vector3(),last=new THREE.Vector3();
+  const windowMs=60,tailMs=70,duration=FOOTBALL_SEGMENT_MS;
+  const displacement={dx:0,dz:0};
+  function integrate(out:THREE.Vector3,a:THREE.Vector3,b:THREE.Vector3,span:number,ms:number,lag:THREE.Vector3){
+    const t=Math.max(0,ms),left=Math.max(0,1-t/windowMs);
+    // The part before the corner still on the old line, then a short
+    // coast past the last command until all of the window is at rest.
+    const coast=THREE.MathUtils.clamp((t-span)/windowMs,0,1);
+    const distance=Math.min(span,t)-windowMs*.5*((1-coast)**2-left*left);
+    return out.lerpVectors(a,b,distance/span).addScaledVector(lag,left*left);
+  }
+  function sample(out:THREE.Vector3,elapsed:number,settled=false){
+    if(settled){
+      start.copy(confirmed);end.copy(confirmed);offset.setScalar(0);
+      return centre.sample(out,elapsed,true);
+    }
+    if(elapsed<=duration||end.equals(confirmed))return integrate(out,start,end,duration,elapsed,offset);
+    // Complete a diagonal's last half-step if another command never arrives.
+    return integrate(out,end,confirmed,tailMs,elapsed-duration,tailOffset);
+  }
+  function step(next:THREE.Vector3,elapsed:number,continuous:boolean){
+    if(continuous)sample(last,elapsed);
+    const heading=centre.step(next,elapsed,continuous);
+    centre.sample(start,0);centre.sample(end,duration);
+    tailOffset.subVectors(start,end).multiplyScalar(windowMs/(2*duration));
+    confirmed.copy(next);
+    if(continuous)offset.subVectors(last,start);
+    else offset.setScalar(0);
+    return heading;
+  }
+  function place(position:THREE.Vector3,elapsed:number,settled:boolean){
+    const {x,z}=position;
+    sample(position,elapsed,settled);
+    displacement.dx=position.x-x;displacement.dz=position.z-z;
+  }
+  return {step,sample,place,displacement};
+}
+
 /** Feet make contact on the command. The shoulders and arms keep moving
  * from the last drawn pose, arriving before maximum leg extension at 96 ms.
  * The legs have separate roots, so this cannot move a planted foot. */
@@ -68,11 +112,23 @@ export function createPassBlend(player:FootballPlayer){
   const {body,leftArm:left,rightArm:right}=player;
   const joints=[body,left.root,left.joint,left.end,right.root,right.joint,right.end];
   const from=joints.map(joint=>joint.quaternion.clone());
+  const local=new THREE.Vector3(),ankle=new THREE.Vector3();
+  const boot={sign:1,reach:.115,width:.115};
   let release=-Infinity;
-  function begin(now:number){
+  function begin(now:number,ball?:THREE.Vector3){
     release=now;
     for(let i=0;i<joints.length;i++)from[i].copy(joints[i].quaternion);
+    if(!ball)return;
+    // Sample the previous pose, before the next heading moves the feet.
+    // Prefer the advancing instep over a high heel still in recovery.
+    player.group.worldToLocal(local.copy(ball));
+    const l=player.leftLeg.end.getWorldPosition(ankle).distanceTo(ball);
+    const r=player.rightLeg.end.getWorldPosition(ankle).distanceTo(ball);
+    boot.sign=l<r&&local.x<.125?-1:1;
+    boot.reach=THREE.MathUtils.clamp(local.z-.315,.095,.395);
+    boot.width=THREE.MathUtils.clamp(boot.sign*local.x-.05,.062,.22);
   }
+  const strikeFoot=()=>Number.isFinite(release)&&release===player.kickAt?boot:undefined;
   function apply(now:number,active:boolean){
     if(!active||release!==player.kickAt)release=-Infinity;
     const t=(now-release)/72;
@@ -80,7 +136,7 @@ export function createPassBlend(player:FootballPlayer){
     const keep=1-t*t*(3-2*t);
     for(let i=0;i<joints.length;i++)joints[i].quaternion.slerp(from[i],keep);
   }
-  return {begin,apply};
+  return {begin,apply,strikeFoot};
 }
 
 /** A driven pass skids at first. Integrate the increasing roll fraction
@@ -128,11 +184,11 @@ export function guardTouchline(position:THREE.Vector3,look:THREE.Vector3,ball:TH
   position.x+=shiftX;position.z+=shiftZ;look.x+=shiftX;look.z+=shiftZ;
 }
 
-type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>&Partial<Pick<FootballPlayer,'pace'>>;
+type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>&Partial<Pick<FootballPlayer,'pace'|'turn'>>;
 
 /** The centre of the ball is a boot length, ankle lead and one radius
  * ahead of the hip. The push peaks just before the right foot lands. */
-export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean){
+export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean,pressure=0,pressureSide=0){
   const stride=moving?owner.stride:0;
   const touch=footballDribbleTouch(owner.phase+.66*Math.PI,stride);
   // The right boot meets the ball just before phase 0.5. Let the ball
@@ -141,9 +197,18 @@ export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean){
   const time=THREE.MathUtils.euclideanModulo(owner.phase/(2*Math.PI)-.45,1);
   const u=Math.min(1,time/.70);
   const drive=(owner.pace??0)*stride*u*u*(1-u)**3/.03456;
-  const forward=touch.forward+.12+.125*stride+.32*drive;
+  const open=touch.forward+.12+.125*stride+.32*drive;
+  // With less room use both insteps. The advancing ankle reaches the ball
+  // just before each foot lands. Send the next touch across the body and
+  // keep it on the far side of the challenge. Side is already pressure weighted.
+  const cut=THREE.MathUtils.clamp((owner.turn??0)/.16,-1,1);
+  const tight=pressure+(1-pressure)*cut*cut;
+  const instep=Math.cos(owner.phase-.94*Math.PI);
+  const close=.43+(.174+.126*instep*instep)*stride;
+  const forward=open+(close-open)*tight;
+  const side=touch.side+stride*(tight*(.109*instep-touch.side)+.063*cut-.119*pressureSide);
   const sin=Math.sin(owner.angle),cos=Math.cos(owner.angle);
-  return out.set(sin*forward+cos*touch.side,FOOTBALL_RADIUS+.014*drive,cos*forward-sin*touch.side);
+  return out.set(sin*forward+cos*side,FOOTBALL_RADIUS+.014*drive*(1-tight),cos*forward-sin*side);
 }
 
 /** Keep one continuous rendered path through release, free travel, trapping
@@ -151,18 +216,32 @@ export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean){
 export function createBallTrack(ball:THREE.Group){
   const origin=new THREE.Vector3(),end=new THREE.Vector3(),touch=new THREE.Vector3();
   const prior=new THREE.Vector3(),target=new THREE.Vector3();
-  const parked=new THREE.Vector3();
-  let passSpeed=0,passDistance=0;
-  let receiving=false,attached=false,arrivalAt=-Infinity,restarting=false,rolling=false;
+  const parked=new THREE.Vector3(),cushion=new THREE.Vector3();
+  let passSpeed=0,passDistance=0,touchAngle=0,parkedAngle=0;
+  let receiving=false,attached=false,arrivalAt=-Infinity,restarting=false,rolling=false,controlAt=-Infinity;
+  let catcher:Owner|undefined;
+  function control(receiver:Owner){
+    controlAt=arrivalAt;
+    const yieldDistance=Math.min(.062,passSpeed*.004);
+    cushion.set(Math.sin(receiver.angle)*yieldDistance,0,Math.cos(receiver.angle)*yieldDistance);
+    bootOffset(parked,receiver,false);
+    touchAngle=receiver.angle;
+    touch.copy(parked);attached=true;rolling=false;
+  }
   function start(now:number,previousStart:number,x:number,z:number,wasFree:boolean,receiver:Owner|undefined,continuous:boolean){
     // A render can fall just before a tick. Sample the old segment at the
     // boundary so a pass at 30 Hz covers the same distance as one at 120 Hz.
     if(continuous&&wasFree)origin.lerp(end,footballSegmentProgress(now-previousStart));
-    else if(continuous&&receiving&&now>=arrivalAt)origin.copy(target);
+    else if(continuous&&receiving&&catcher&&now>=arrivalAt){
+      // The next command can precede the last paint of the catch.
+      control(catcher);origin.copy(catcher.group.position).add(touch);
+    }
     else origin.copy(ball.position);
     end.set(x,FOOTBALL_RADIUS,z);
     receiving=continuous&&!!receiver;
+    catcher=receiver;
     arrivalAt=receiving?now+FOOTBALL_SEGMENT_MS:-Infinity;
+    if(!continuous||wasFree||receiver)controlAt=-Infinity;
     restarting=false;
     if(!continuous||wasFree||receiver)attached=false;
     // Prime the catch for an immediate return pass even if the whole tick is
@@ -173,26 +252,42 @@ export function createBallTrack(ball:THREE.Group){
       passSpeed=continuous?origin.distanceTo(receiver?target:end)*1000/FOOTBALL_SEGMENT_MS:0;
     }
   }
-  function draw(owner:Owner|undefined,amount:number,active:boolean){
+  function draw(owner:Owner|undefined,amount:number,active:boolean,pressure=0,pressureSide=0,now?:number){
     prior.copy(ball.position);
     if(owner&&!receiving)passSpeed=0;
     if(!owner){
-      ball.position.lerpVectors(origin,end,amount);attached=false;rolling=false;
+      ball.position.lerpVectors(origin,end,amount);attached=false;rolling=false;controlAt=-Infinity;
     }else{
       // Keep a stopped touch fixed while the leg and torso settle. Move
       // towards the receiver's boot during the final tick, including passes
       // that start and finish in the very same command.
       const carrying=active&&!receiving&&owner.moving;
+      if(!active||carrying)controlAt=-Infinity;
       if(attached&&!rolling&&carrying){
-        parked.copy(touch);restarting=true;
+        parked.copy(touch);parkedAngle=touchAngle;restarting=true;
       }
       if(!attached||!active||owner.moving||receiving){
-        bootOffset(touch,owner,carrying);
+        bootOffset(touch,owner,carrying,pressure,pressureSide);
         if(restarting&&carrying){
-          const t=Math.min(1,amount*1.6);
-          touch.lerp(parked,1-t*t*(3-2*t));
+          // On a half-turn, roll around the planted leg. Blending straight
+          // through the hips produces a late burst of sideways velocity.
+          const angle=owner.angle-parkedAngle;
+          const c=Math.cos(angle),s=Math.sin(angle);
+          const weight=1-THREE.MathUtils.smoothstep(amount,0,1);
+          touch.x+=weight*(c*parked.x+s*parked.z-touch.x);
+          touch.z+=weight*(c*parked.z-s*parked.x-touch.z);
+          touch.y+=weight*(parked.y-touch.y);
         }
         attached=true;
+      }
+      touchAngle=owner.angle;
+      // The receiving foot yields into the path of a driven ball. Finish
+      // at maximum give, leaving the ball parked as the boot opens again.
+      if(receiving&&active&&amount>=1&&now!==undefined)control(owner);
+      if(controlAt!==-Infinity&&now!==undefined){
+        const t=THREE.MathUtils.smoothstep(now-controlAt,0,110);
+        touch.copy(parked).addScaledVector(cushion,-t);
+        if(t===1)controlAt=-Infinity;
       }
       if(amount>0||!active)rolling=carrying;
       if(!carrying)touch.y=FOOTBALL_RADIUS;

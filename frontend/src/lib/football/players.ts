@@ -7,6 +7,8 @@ import distantData from './player-mesh-low.json' with {type:'json'};
 import {FOOTBALL_COLOURS,type FootballResources} from './resources.ts';
 import {nextFootballMotion,type FootballMotion} from './motion.ts';
 import {animateFootballRig} from './player-pose.ts';
+import type {FootballFootwork} from './player-footwork.ts';
+export type {FootballFootwork} from './player-footwork.ts';
 import {footballKits} from './player-kit.ts';
 
 export type FootballPlayerIdentity={id:number;kit:'home'|'away'|'keeper'};
@@ -186,10 +188,10 @@ export function selectFootballPlayerDetail(model:FootballPlayer,cameraDistance:n
 }
 
 export function poseFootballPlayerMotion(model:FootballPlayer,now:number,delta:number,active:boolean,
-  travelled:number,headingChange:number){
+  travelled:number,headingChange:number,footwork?:FootballFootwork){
   const motion=nextFootballMotion(model,travelled,delta,headingChange,active);
   Object.assign(model,motion);
-  animateFootballRig(model,now,active);
+  animateFootballRig(model,now,active,footwork,delta);
 }
 
 /** Keep the shared drill-facing pose and distance policy together. */

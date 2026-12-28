@@ -64,19 +64,28 @@ export function shapeFootballer(geometry:BufferGeometry){
       const nx=normal.getX(i),ny=normal.getY(i);
       normal.setXYZ(i,cos*nx+side*sin*ny,cos*ny-side*sin*nx,normal.getZ(i));
     }else if(y>1.17&&y<1.485){
+      // Round the sleeve into the deltoid and take the excess width off
+      // the shoulder cap. Keep the outside of the arm clear of the ribcage.
       const chest=Math.sin(Math.PI*(y-1.17)/.315)**2;
       const arm=ease(.159,.211,Math.abs(x));
       const bicep=arm*bell(y-1.227,.075);
-      position.setXYZ(i,x*(1+.058*chest)+(x-side*.216)*.089*bicep,y,z*(1+.061*chest+.15*bicep));
+      const shoulder=chest*ease(.209,.285,Math.abs(x));
+      const width=x*(1+.031*chest)+(x-side*.216)*.076*bicep-side*.01*shoulder;
+      position.setXYZ(i,width,y,z*(1+.039*chest+.15*bicep));
     }else if(slot===0&&y>.84&&y<=1.17){
-      const muscle=ease(.84,.981,y)*(1-.74*ease(1.06,1.17,y));
-      position.setXYZ(i,x+(x-side*.216)*.15*muscle,y,z*(1+.13*muscle));
+      const forearm=ease(.845,1.016,y)*(1-.74*ease(1.06,1.17,y));
+      position.setXYZ(i,x+(x-side*.216)*.13*forearm,y,z*(1+.107*forearm));
+    }else if(slot===0&&y>.52&&y<.723){
+      // Use the existing knee opening. The thigh swells above the kneecap,
+      // then eases back into the shorts before the shared cut line.
+      const quad=Math.sin(Math.PI*(y-.52)/.203)**2;
+      position.setXYZ(i,x+(x-side*.101)*.088*quad,y,z*(1+.098*quad));
     }else if(slot===2){
       // Loosen the gathered fabric above the waistband. The positional
       // envelope reaches zero on both seams, including duplicated UV vertices.
       const belt=bell(y-1.03,.099)*ease(.92,.948,y)*(1-ease(1.12,1.17,y));
       const fold=Math.sin(81*y+18*x+1.6*Math.sin(x*22))+.48*Math.sin(138*y-21*x);
-      const loosen=1+belt*(.033+.027*fold);
+      const loosen=1+belt*(.013+.021*fold);
       position.setXYZ(i,x*loosen,y,z*loosen);
     }else if(slot===4&&y>.6){
       const cloth=1-ease(.691,.917,y);
@@ -89,9 +98,10 @@ export function shapeFootballer(geometry:BufferGeometry){
       // undersides in the solid black portion of the shorts texture.
       uv.setXY(i,.25,.52);
     }else if(slot===5){
-      const calf=bell(y-.364,.078);
+      const calf=bell(y-.343,.074),achilles=bell(y-.205,.052);
       const cuff=bell(y-.421,.015);
-      position.setXYZ(i,x+(x-side*.101)*(.09*calf+.022*cuff),y,z*(1+.1*calf+.026*cuff));
+      position.setXYZ(i,x+(x-side*.101)*(.098*calf+.022*cuff-.078*achilles),
+        y,z*(1+.09*calf+.026*cuff-.062*achilles));
     }else if(slot===7){
       // Narrow the toe box and tuck the heel into the ankle. Preserve the
       // strike point, stud height and toe clearance used by the ball solver.
