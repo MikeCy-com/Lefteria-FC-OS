@@ -23,6 +23,15 @@ public sealed record FootVersReportItem(FanSocialPost Post, Guid Batch, FootVers
     DateTimeOffset FirstAt);
 public sealed record FootVersReportPage(FootVersReportItem[] Items, int? NextOffset);
 
+// Expose assignment relative to the viewer. Case and operator history stay private.
+public sealed record FootVersSafetyCase(Guid Id, int Version, DateTimeOffset FirstAt,
+    DateTimeOffset LastAt, int Signals, bool Assigned, bool Mine, DateTimeOffset? ClaimedAt,
+    DateTimeOffset? EscalatedAt, Guid? PostId, int PostRevision);
+public sealed record FootVersSafetyPage(FootVersSafetyCase[] Items, int? NextOffset);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record FootVersSafetyDecision([property: JsonRequired] int ExpectedVersion,
+    [property: JsonRequired] string Action);
+
 public static partial class MobileIdentityEndpoints
 {
     private static void MapFootVersReports(IEndpointRouteBuilder endpoints, RouteGroupBuilder admin)
@@ -46,6 +55,13 @@ public static partial class MobileIdentityEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024))
             .Produces<FootVersReportReceipt>().Produces(409).WithMobileErrors();
 
+        admin.MapGet("/safety-cases", ListSafetyCases)
+            .WithName("ListFootVersSafetyCases").Produces<FootVersSafetyPage>()
+            .Produces(401).Produces(403).Produces(422).Produces(503);
+        admin.MapPost("/safety-cases/{caseId:guid}/actions", ActOnSafetyCase)
+            .WithName("ActOnFootVersSafetyCase").Produces<FootVersReportReceipt>()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024))
+            .Produces(401).Produces(403).Produces(409).Produces(422).Produces(503);
         admin.MapGet("/reports", (string organization_id, int? offset, HttpContext http, WebAdminService service,
             IWebAdminSecrets secrets, WebAdminConnections db, CancellationToken ct) =>
                 ReviewReports(http, service, secrets, db, organization_id, offset, null, null, ct))
@@ -57,6 +73,38 @@ public static partial class MobileIdentityEndpoints
                 ReviewReports(http, service, secrets, db, organization_id, null, postId, input, ct))
             .WithName("DismissFootVersReports").Produces<FootVersReportReceipt>().Produces(401).Produces(403)
             .Produces(409).Produces(422).Produces(503);
+    }
+
+    private static async Task<IResult> ListSafetyCases(string organization_id, int? offset, HttpContext http,
+        WebAdminService service, IWebAdminSecrets secrets, WebAdminConnections db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        var digest = await FootVersControlEndpoints.OperatorDigest(http, service, secrets, organization_id, ct);
+        if (http.Request.Query.Count != (offset.HasValue ? 2 : 1) ||
+            http.Request.Query["offset"].Count > 1 || offset is < 0 or > int.MaxValue - 20)
+            throw new WebAdminException(422, "invalid_page", "Έλεγξε τη σελίδα υποθέσεων.");
+
+        var page = await SocialAdminCommand(db, "club.footvers_safety_queue", digest,
+            [("club", NpgsqlDbType.Text, organization_id), ("offset", NpgsqlDbType.Integer, offset ?? 0)], false, ct);
+        return page is string json && JsonSerializer.Deserialize<FootVersSafetyPage>(json, CommunityJson) is { } result
+            ? Results.Ok(result) : Results.StatusCode(503);
+    }
+
+    private static async Task<IResult> ActOnSafetyCase(string organization_id, Guid caseId,
+        FootVersSafetyDecision input, HttpContext http, WebAdminService service, IWebAdminSecrets secrets,
+        WebAdminConnections db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        var digest = await FootVersControlEndpoints.OperatorDigest(http, service, secrets, organization_id, ct);
+        if (http.Request.Query.Count != 1 || caseId == Guid.Empty || input.ExpectedVersion < 1 ||
+            input.Action is not ("claim" or "escalate"))
+            throw new WebAdminException(422, "invalid_action", "Έλεγξε την ενέργεια και την έκδοση της υπόθεσης.");
+
+        var response = await SocialAdminCommand(db, "club.footvers_safety_action", digest,
+            [("club", NpgsqlDbType.Text, organization_id), ("case_id", NpgsqlDbType.Uuid, caseId),
+             ("version", NpgsqlDbType.Integer, input.ExpectedVersion), ("action", NpgsqlDbType.Text, input.Action)], false, ct);
+        return response is string receipt && JsonSerializer.Deserialize<FootVersReportReceipt>(receipt, CommunityJson) is { Accepted: true } value
+            ? Results.Ok(value) : Results.StatusCode(503);
     }
 
     private static async Task<IResult> ReviewReports(HttpContext http, WebAdminService service,

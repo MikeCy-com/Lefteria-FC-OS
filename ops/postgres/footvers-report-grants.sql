@@ -33,41 +33,56 @@ BEGIN
   END LOOP;
 END $guard$;
 
--- The app may submit a reason. Only the admin connection can list and dismiss.
-REVOKE ALL ON TABLE club.footvers_post_reports FROM PUBLIC, :"app_role", :"admin_auth_role";
+-- The app may submit a reason. The admin connection can only use the
+-- operator-checked functions for revision moderation and unresolved cases.
+REVOKE ALL ON TABLE club.footvers_post_reports, club.footvers_safety_cases,
+  club.footvers_safety_decisions FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON SEQUENCE club.footvers_post_reports_report_no_seq FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text),
   club.footvers_report_queue(text,text,integer),
+  club.footvers_safety_queue(text,text,integer),
+  club.footvers_safety_action(text,text,uuid,integer,text),
   club.footvers_report_dismiss(text,text,uuid,integer,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text)
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.footvers_report_queue(text,text,integer),
+  club.footvers_safety_queue(text,text,integer),
+  club.footvers_safety_action(text,text,uuid,integer,text),
   club.footvers_report_dismiss(text,text,uuid,integer,uuid) TO :"admin_auth_role";
 DO $verify$
 DECLARE
   app text:=current_setting('lefteria.footvers_app_role');
   admin_name text:=current_setting('lefteria.footvers_admin_role');
   candidate text;
+  relation regclass;
   definer oid;
   intake oid:='club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text)'::regprocedure::oid;
   list_reports oid:='club.footvers_report_queue(text,text,integer)'::regprocedure::oid;
   dismiss oid:='club.footvers_report_dismiss(text,text,uuid,integer,uuid)'::regprocedure::oid;
+  list_cases oid:='club.footvers_safety_queue(text,text,integer)'::regprocedure::oid;
+  decide oid:='club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure::oid;
 BEGIN
   SELECT relowner INTO STRICT definer FROM pg_class
     WHERE oid='club.footvers_post_reports'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
   FOREACH candidate IN ARRAY ARRAY[app,admin_name] LOOP
     IF NOT has_schema_privilege(candidate,'club','USAGE')
-      OR has_any_column_privilege(candidate,'club.footvers_post_reports','SELECT,INSERT,UPDATE,REFERENCES')
-      OR has_table_privilege(candidate,'club.footvers_post_reports','DELETE,TRUNCATE,TRIGGER')
       OR has_sequence_privilege(candidate,'club.footvers_post_reports_report_no_seq','SELECT,UPDATE,USAGE')
       OR has_function_privilege(candidate,'club.footvers_operator(text,text)','EXECUTE')
       THEN RAISE EXCEPTION 'footvers_report_private_boundary'; END IF;
+    FOREACH relation IN ARRAY ARRAY['club.footvers_post_reports'::regclass,
+        'club.footvers_safety_cases'::regclass,'club.footvers_safety_decisions'::regclass] LOOP
+      IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=relation AND relowner=definer
+          AND relrowsecurity AND NOT relforcerowsecurity)
+        OR has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(candidate,relation,'DELETE,TRUNCATE,TRIGGER')
+        THEN RAISE EXCEPTION 'footvers_report_private_table'; END IF;
+    END LOOP;
     IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='club'::regnamespace
-      AND starts_with(p.proname::text,'footvers_report_') AND (
-        p.oid NOT IN (intake,list_reports,dismiss) OR NOT p.prosecdef OR p.proowner<>definer
+      AND (starts_with(p.proname::text,'footvers_report_') OR starts_with(p.proname::text,'footvers_safety_')) AND (
+        p.oid NOT IN (intake,list_reports,dismiss,list_cases,decide) OR NOT p.prosecdef OR p.proowner<>definer
         OR replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'
         OR has_function_privilege(candidate,p.oid,'EXECUTE') IS DISTINCT FROM
-          ((candidate=app AND p.oid=intake) OR (candidate=admin_name AND p.oid IN (list_reports,dismiss)))))
+          ((candidate=app AND p.oid=intake) OR (candidate=admin_name AND p.oid IN (list_reports,dismiss,list_cases,decide)))))
       THEN RAISE EXCEPTION 'footvers_report_unexpected_function_access'; END IF;
   END LOOP;
 END $verify$;
