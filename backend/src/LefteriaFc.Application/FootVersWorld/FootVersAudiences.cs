@@ -27,7 +27,8 @@ public sealed record FootVersReachRequest(Guid BusinessId, int Days, int BudgetC
     [property: JsonRequired] FootVersAdAudience Audience, Guid? PostId = null, int? Revision = null, string? Copy = null);
 
 public sealed record FootVersReachEstimate(string Status, int? Lower, int? Upper, Guid? EstimateId,
-    DateTimeOffset? ValidUntil);
+    DateTimeOffset? ValidUntil, int CreditCents = 0, int FundingDueCents = 0, int UnitCostCents = 1,
+    int SpendCents = 0);
 
 public sealed partial class FootVersWorldService
 {

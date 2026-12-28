@@ -7069,6 +7069,15 @@
       },
       "FootVersAdReport": {
         "properties": {
+          "available_cents": {
+            "default": 0,
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "budget_cents": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -7148,6 +7157,23 @@
               "string"
             ]
           },
+          "funding_due_cents": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "funding_received": {
+            "default": false,
+            "type": "boolean"
+          },
+          "funds_held": {
+            "default": false,
+            "type": "boolean"
+          },
           "interactions": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -7177,6 +7203,15 @@
               "string"
             ]
           },
+          "reserved_cents": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "revision": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -7195,6 +7230,15 @@
           },
           "state": {
             "type": "string"
+          },
+          "unit_cost_cents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -7396,6 +7440,15 @@
           "address": {
             "type": "string"
           },
+          "available_cents": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "campaigns": {
             "items": {
               "$ref": "#/components/schemas/FootVersCampaign"
@@ -7407,6 +7460,10 @@
           },
           "description": {
             "type": "string"
+          },
+          "funds_held": {
+            "default": false,
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -7597,6 +7654,19 @@
               "string"
             ]
           },
+          "funding_due_cents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "funding_received": {
+            "default": false,
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -7624,10 +7694,28 @@
               "string"
             ]
           },
+          "reserved_cents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "revision": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "spend_cents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
               "integer",
               "string"
             ]
@@ -8951,10 +9039,28 @@
       },
       "FootVersReachEstimate": {
         "properties": {
+          "credit_cents": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "estimate_id": {
             "format": "uuid",
             "type": [
               "null",
+              "string"
+            ]
+          },
+          "funding_due_cents": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
               "string"
             ]
           },
@@ -8967,8 +9073,26 @@
               "string"
             ]
           },
+          "spend_cents": {
+            "default": 0,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "status": {
             "type": "string"
+          },
+          "unit_cost_cents": {
+            "default": 1,
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
           },
           "upper": {
             "format": "int32",

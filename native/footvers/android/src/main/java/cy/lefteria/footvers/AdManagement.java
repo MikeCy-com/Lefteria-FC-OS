@@ -21,7 +21,7 @@ import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.WHITE;
 import static cy.lefteria.footvers.WorldCatalog.GREEK;
 
-/** Owner-only controls for a single paid run. The signed quote and its owner's controls have separate versions. */
+/** The owner edits the delivery limit in place. The signed quote has its own version. */
 final class AdManagement {
     private static final String TITLE = "Διαχείριση διαφήμισης";
     private final CommunityActivity page;
@@ -46,10 +46,12 @@ final class AdManagement {
     static final class Report {
         final UUID business, campaign, replacement;
         final String label, state;
-        final boolean boost, pause, resume, stop, changeBudget;
+        final boolean boost, pause, resume, stop, changeBudget, fundingReceived;
         final int revision, controlRevision, days;
         final Integer budget, lower, upper;
-        final long spend, reach, interactions;
+        final long spend, reach, interactions, unit;
+        final AdFunds.Balance balance;
+        final AdFunds.Allocation allocation;
         final BigDecimal cost;
         final Instant expiry;
         final WorldCatalog.Clock clock = new WorldCatalog.Clock();
@@ -73,7 +75,7 @@ final class AdManagement {
             state = data.getString("state");
             switch (state) {
                 case "pending", "quoted", "active", "paused", "held", "expired", "stopped",
-                        "replaced", "rejected", "revoked", "reversed" -> {}
+                        "exhausted", "unfunded", "replaced", "rejected", "revoked", "reversed" -> {}
                 default -> throw new IOException();
             }
             expiry = data.isNull("expires_at") ? null : WorldCatalog.time(data, "expires_at");
@@ -83,6 +85,12 @@ final class AdManagement {
             if (days > 90 || budget != null && budget > 10_000_000 || (lower == null) != (upper == null)
                     || lower != null && upper < lower) throw new IOException();
             spend = count(data, "spend_cents");
+            unit = data.isNull("unit_cost_cents") ? 0 : AdFunds.unit(data);
+            balance = AdFunds.Balance.read(data);
+            allocation = unit == 0 ? null : AdFunds.Allocation.read(data, budget);
+            fundingReceived = allocation != null && AdFunds.flag(data, "funding_received");
+            if (allocation != null && (balance.available() == null || !data.has("funds_held")))
+                throw new IOException();
             reach = count(data, "reach");
             interactions = count(data, "interactions");
             if (data.isNull("cost_per_interaction_cents") || spend == 0 || interactions == 0) cost = null;
@@ -92,9 +100,9 @@ final class AdManagement {
                 if (cost.signum() < 0) throw new IOException();
             }
             pause = flag(data, "can_pause");
-            resume = flag(data, "can_resume");
+            resume = flag(data, "can_resume") && (allocation == null || !balance.held());
             stop = flag(data, "can_stop");
-            changeBudget = flag(data, "can_change_budget");
+            changeBudget = flag(data, "can_change_budget") && allocation != null && !balance.held() && !fundingReceived;
             replacement = data.isNull("replacement_id") ? null : PostComments.uuid(data.get("replacement_id"));
             if (campaign.equals(replacement) || pause && resume || resume && !state.equals("paused"))
                 throw new IOException();
@@ -118,7 +126,24 @@ final class AdManagement {
             return ids().put("revision", revision).put("control_revision", controlRevision);
         }
 
+        boolean hasFundingRequest() {
+            if (allocation == null) return false;
+            return switch (state) {
+                case "quoted" -> true;
+                case "active", "paused", "held", "unfunded" ->
+                        allocation.due() > 0 && expiry != null && expiry.isAfter(clock.current());
+                default -> false;
+            };
+        }
+
         String status() {
+            if (allocation != null && state.equals("quoted"))
+                return fundingReceived || allocation.due() == 0 ? "Προς έγκριση" : "Αναμονή χρηματοδότησης";
+            if (allocation != null && state.equals("active")) {
+                if (balance.held()) return "Πίστωση υπό έλεγχο";
+                if (spend >= budget) return WorldCatalog.state("exhausted");
+                if (allocation.reserved() == 0) return WorldCatalog.state("unfunded");
+            }
             return switch (state) {
                 case "paused" -> "Σε παύση από εσένα";
                 case "held" -> "Προσωρινά σε αναστολή";
@@ -128,14 +153,20 @@ final class AdManagement {
             };
         }
 
-        String replacementTerms() {
-            return "Το νέο αίτημα κρατά " + (boost ? "την ίδια ανάρτηση" : "το ίδιο κείμενο")
-                    + ", το ίδιο κοινό και την ίδια διάρκεια (" + days + " ημ.).";
+        String budgetTerms() {
+            String next = switch (state) {
+                case "paused" -> " Η διαφήμιση παραμένει σε παύση.";
+                case "quoted" -> " Η προηγούμενη προσφορά παύει να ισχύει. Το νέο ποσό θα σταλεί για έγκριση.";
+                case "pending" -> " Το νέο ποσό θα ελεγχθεί πριν από την έναρξη.";
+                default -> "";
+            };
+            return "Το όριο αλλάζει στην ίδια διαφήμιση. Διατηρούνται " +
+                    (boost ? "η ανάρτηση" : "το κείμενο") +
+                    ", το κοινό, οι ημερομηνίες, η αρχική εκτίμηση και τα στατιστικά." + next;
         }
     }
 
     private record Loaded(Report report, Exception issue) {}
-    private record Outcome(UUID id, String notice) {}
 
     void open(Runnable fallback) { load("", fallback); }
 
@@ -183,18 +214,31 @@ final class AdManagement {
     private void render(Report report) {
         LinearLayout header = screen.panel(GOLD);
         String kind = report.boost ? "Προώθηση ανάρτησης" : "Διαφήμιση";
-        header.addView(page.label(kind + " · " + campaign.toString().substring(0, 8), 14, GOLD));
+        boolean showReference = report.hasFundingRequest();
+        header.addView(page.label(showReference ? kind : kind + " · " + campaign.toString().substring(0, 8), 14, GOLD));
         screen.heading(header, report.label.isEmpty() ? kind : report.label, WHITE);
         TextView state = page.label(report.status(), 17, GOLD);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         header.addView(state);
         String date = report.expiry == null ? "" : " · Αρχική λήξη " + WorldCatalog.local(report.expiry);
         header.addView(page.label(report.days + " ημ." + date, 15, WHITE));
-        if (report.budget != null) metric(page, header, "Προϋπολογισμός", money(report.budget));
+        if (report.allocation != null) {
+            report.allocation.show(page, header, euro, report.budget, report.fundingReceived);
+            if (showReference)
+                AdFunds.showQuoteReference(page, header, report.campaign, report.revision);
+            header.addView(page.label(AdFunds.rate(euro, report.unit), 14, GOLD));
+        } else {
+            header.addView(page.label("Παλαιότερη διαφήμιση με σταθερή τιμή", 15, WHITE));
+            if (report.budget != null) metric(page, header, "Προϋπολογισμός", money(report.budget));
+        }
+        report.balance.show(page, header, euro);
         if (report.state.equals("held") || report.state.equals("paused") && !report.resume)
             header.addView(page.label("Η προβολή δεν είναι διαθέσιμη αυτή τη στιγμή. Ανανέωσε για να ελέγξεις αν μπορεί να συνεχιστεί.", 15, WHITE));
-        if (report.pause || report.resume)
-            header.addView(page.label("Η παύση δεν παρατείνει τη διάρκεια και δεν επιστρέφει χρήματα.", 15, WHITE));
+        if (report.pause || report.resume || report.state.equals("paused"))
+            header.addView(page.label(report.allocation == null
+                    ? "Η παύση δεν παρατείνει τη διάρκεια και δεν επιστρέφει χρήματα."
+                    : "Η παύση σταματά τη δαπάνη και κρατά το δεσμευμένο υπόλοιπο. Η λήξη δεν αλλάζει. " +
+                    "Μετά τη συνέχιση χρεώνονται μόνο νέες επιβεβαιωμένες εμφανίσεις.", 15, WHITE));
         if (report.pause) screen.primary(header, "Παύση διαφήμισης", () -> change(report, "pause"));
         if (report.resume) screen.primary(header, "Συνέχιση διαφήμισης", () -> change(report, "resume"));
         header.addView(page.action("Ανανέωση", this::refresh));
@@ -210,6 +254,7 @@ final class AdManagement {
             page.whenIdle(Math.max(0, remaining) + 2_000L, this::refresh);
         }
 
+        controls(report);
         LinearLayout totals = screen.panel(WHITE);
         screen.heading(totals, "Συνολική απόδοση", WHITE);
         totals.addView(page.label("Από την αρχή αυτής της διαφήμισης", 15, GOLD));
@@ -218,75 +263,82 @@ final class AdManagement {
                 : number.format(report.lower) + "–" + number.format(report.upper));
         totals.addView(page.label(comparison(report), 15, GOLD));
         totals.addView(page.label("Η εκτίμηση αφορά όλη τη διάρκεια. Η πραγματική απήχηση μετρά κάθε θεατή μία φορά.", 14, WHITE));
-        metric(page, totals, "Καθαρή δαπάνη", money(report.spend));
+        if (report.allocation == null) metric(page, totals, "Καθαρή δαπάνη", money(report.spend));
         metric(page, totals, "Αλληλεπιδράσεις", number.format(report.interactions));
         metric(page, totals, "Κόστος ανά αλληλεπίδραση", cost(report));
-        totals.addView(page.label("Η δαπάνη δείχνει την επιβεβαιωμένη προπληρωμή μετά από τυχόν επιστροφές. " +
-                "Τη διαιρούμε με το σύνολο των αλληλεπιδράσεων. Μετρούν κλικ, «Μου αρέσει», σχόλια, αποθηκεύσεις, " +
+        String basis = report.allocation == null
+                ? "Η δαπάνη δείχνει την επιβεβαιωμένη προπληρωμή μετά από τυχόν επιστροφές. "
+                : "Οι αλληλεπιδράσεις δεν χρεώνονται χωριστά. ";
+        totals.addView(page.label(basis + "Το μέσο κόστος είναι η δαπάνη διαιρεμένη με τις αλληλεπιδράσεις. " +
+                "Μετρούν κλικ, «Μου αρέσει», σχόλια, αποθηκεύσεις, " +
                 "αναδημοσιεύσεις, κοινοποιήσεις και νέοι ακόλουθοι." +
                 (report.cost == null ? " Χρειάζονται δαπάνη και αλληλεπιδράσεις για να εμφανιστεί κόστος." : ""), 14, WHITE));
-        controls(report);
     }
 
     private void controls(Report report) {
         if (report.replacement != null) {
             page.paragraph("Η αρχική δαπάνη και η εκτίμηση παραμένουν σε αυτή τη διαφήμιση.");
-            page.button("Άνοιγμα νέας διαφήμισης", () ->
+            page.button("Προβολή διαφήμισης που τη διαδέχτηκε", () ->
                     new AdManagement(page, business, report.replacement, parent).open(null));
         }
         if (!report.stop && !report.changeBudget) return;
         LinearLayout actions = screen.panel(WHITE);
         screen.heading(actions, "Ενέργειες", WHITE);
         if (report.changeBudget) actions.addView(page.action("Αλλαγή προϋπολογισμού", () -> budget(report)));
-        if (report.stop) actions.addView(page.action("Οριστική διακοπή", () -> world.confirm(
-                "Να σταματήσει οριστικά η διαφήμιση;", report.label +
-                        "\n\nΔεν θα μπορείς να τη συνεχίσεις. Δεν γίνεται επιστροφή χρημάτων ή μεταφορά πίστωσης.",
-                () -> change(report, "stop"))));
+        if (report.stop) actions.addView(page.action("Οριστική διακοπή", () -> {
+            String notice = report.allocation == null
+                    ? "Δεν θα μπορείς να τη συνεχίσεις. Η σταθερή τιμή δεν επιστρέφεται."
+                    : report.allocation.stopNotice(euro, report.balance.held());
+            world.confirm("Να σταματήσει οριστικά η διαφήμιση;", report.label + "\n\n" + notice,
+                    () -> change(report, "stop"));
+        }));
     }
 
     private void budget(Report report) {
         ProfilePages form = new ProfilePages(page);
         form.begin("Αλλαγή προϋπολογισμού", this::refresh, this::refresh);
         world.heading(report.label);
-        if (report.budget != null) page.paragraph("Τρέχων προϋπολογισμός · " + money(report.budget));
-        page.paragraph("Η αλλαγή σταματά αμέσως την τρέχουσα διαφήμιση. " + report.replacementTerms() + " " +
-                "Χρειάζονται νέα έγκριση και ξεχωριστή πληρωμή για όλο το ποσό. Δεν γίνεται επιστροφή χρημάτων ή μεταφορά πίστωσης.");
+        LinearLayout current = form.panel(WHITE);
+        metric(page, current, "Τρέχον όριο", money(report.budget));
+        metric(page, current, "Δαπάνη μέχρι τώρα", money(report.spend));
+        metric(page, current, "Δεσμευμένο υπόλοιπο", money(report.allocation.reserved()));
+        metric(page, current, "Πίστωση σελίδας", money(report.balance.available()));
+        page.paragraph(report.budgetTerms() + " Ο υπολογισμός δεν αλλάζει τη διαφήμιση.");
         new AdReach(world, form, report, euro,
-                (cents, estimate, end) -> change(report, "replace", cents, estimate, end)).render();
+                (cents, estimate, end) -> change(report, "budget", cents, estimate, end)).render();
         page.button("Ακύρωση", this::refresh);
     }
 
     private void change(Report report, String action) { change(report, action, 0, null, Long.MAX_VALUE); }
 
     private void change(Report report, String action, int cents, UUID estimate, long deadline) {
-        boolean replace = action.equals("replace");
         screen.begin(TITLE, parent, this::refresh);
         screen.request(() -> {
             try {
                 JSONObject body = report.versioned().put("action", action);
-                if (replace) {
+                if (action.equals("budget")) {
                     if (estimate == null || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Changed();
                     body.put("budget_cents", cents).put("estimate_id", estimate.toString());
                 }
                 JSONObject result = ClubApi.json(WorldCatalog.PATH + "/ad-change", "POST", body, page.token);
                 UUID id = PostComments.uuid(result.get("campaign_id"));
-                boolean expectedId = replace ? !campaign.equals(id) : campaign.equals(id);
-                if (!Boolean.TRUE.equals(result.get("updated")) || !expectedId)
+                if (!Boolean.TRUE.equals(result.get("updated")) || !campaign.equals(id))
                     throw new ClubApi.Changed();
-                return new Outcome(id, switch (action) {
+                return switch (action) {
                     case "pause" -> "Η παύση καταχωρίστηκε.";
                     case "resume" -> "Η εντολή συνέχισης καταχωρίστηκε.";
                     case "stop" -> "Η διαφήμιση σταμάτησε οριστικά.";
-                    default -> "Το νέο αίτημα καταχωρίστηκε για έλεγχο. Η προηγούμενη διαφήμιση σταμάτησε.";
-                });
+                    case "budget" -> "Το όριο της διαφήμισης ενημερώθηκε.";
+                    default -> throw new ClubApi.Changed();
+                };
             } catch (ClubApi.SessionExpired session) {
                 throw session;
             } catch (ClubApi.Limited limited) {
-                return new Outcome(campaign, "Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα.");
+                return "Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα.";
             } catch (Exception staleOrUnknown) {
                 // A failed response can follow a committed change. Never replay a mutation or assume a refund.
-                return new Outcome(campaign, "Η αλλαγή δεν επιβεβαιώθηκε. Έλεγξε την τρέχουσα κατάσταση.");
+                return "Η αλλαγή δεν επιβεβαιώθηκε. Έλεγξε την τρέχουσα κατάσταση.";
             }
-        }, outcome -> new AdManagement(page, business, outcome.id, parent).load(outcome.notice, null));
+        }, notice -> load(notice, null));
     }
 }

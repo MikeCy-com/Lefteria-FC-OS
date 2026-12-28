@@ -7828,6 +7828,11 @@ export interface components {
             revision: number | string;
         };
         FootVersAdReport: {
+            /**
+             * Format: int64
+             * @default 0
+             */
+            available_cents: number | string;
             /** Format: int32 */
             budget_cents: null | number | string;
             /** Format: uuid */
@@ -7850,6 +7855,15 @@ export interface components {
             estimated_upper: null | number | string;
             /** Format: date-time */
             expires_at: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            funding_due_cents: number | string;
+            /** @default false */
+            funding_received: boolean;
+            /** @default false */
+            funds_held: boolean;
             /** Format: int64 */
             interactions: number | string;
             kind: string;
@@ -7858,11 +7872,18 @@ export interface components {
             reach: number | string;
             /** Format: uuid */
             replacement_id: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            reserved_cents: number | string;
             /** Format: int32 */
             revision: number | string;
             /** Format: int32 */
             spend_cents: number | string;
             state: string;
+            /** Format: int32 */
+            unit_cost_cents?: null | number | string;
         };
         FootVersAdReportRequest: {
             /** Format: uuid */
@@ -7911,9 +7932,13 @@ export interface components {
         };
         FootVersBusiness: {
             address: string;
+            /** Format: int64 */
+            available_cents?: null | number | string;
             campaigns: components["schemas"]["FootVersCampaign"][];
             category: string;
             description: string;
+            /** @default false */
+            funds_held: boolean;
             /** Format: uuid */
             id: string;
             /** Format: double */
@@ -7960,6 +7985,10 @@ export interface components {
             delivery_id?: null | string;
             /** Format: date-time */
             expires_at: null | string;
+            /** Format: int32 */
+            funding_due_cents?: null | number | string;
+            /** @default false */
+            funding_received: boolean;
             /** Format: uuid */
             id: string;
             kind: string;
@@ -7970,7 +7999,11 @@ export interface components {
             /** Format: int32 */
             post_revision?: null | number | string;
             /** Format: int32 */
+            reserved_cents?: null | number | string;
+            /** Format: int32 */
             revision: number | string;
+            /** Format: int32 */
+            spend_cents?: null | number | string;
             sponsored: boolean;
             state: string;
         };
@@ -8310,11 +8343,31 @@ export interface components {
             visible: boolean;
         };
         FootVersReachEstimate: {
+            /**
+             * Format: int32
+             * @default 0
+             */
+            credit_cents: number | string;
             /** Format: uuid */
             estimate_id: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            funding_due_cents: number | string;
             /** Format: int32 */
             lower: null | number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            spend_cents: number | string;
             status: string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            unit_cost_cents: number | string;
             /** Format: int32 */
             upper: null | number | string;
             /** Format: date-time */

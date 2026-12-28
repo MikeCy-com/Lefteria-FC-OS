@@ -50,6 +50,12 @@ struct WorldCampaign: Decodable, Identifiable {
     let sponsored: Bool
     let owner_paused: Bool?
     let delivery_id: UUID?
+    let funding_due_cents, reserved_cents, spend_cents: Int?
+    let funding_received: Bool?
+
+    var metered: Bool {
+        kind == "ad" && (spend_cents != nil || reserved_cents != nil || funding_due_cents != nil || funding_received == true)
+    }
 
     var paused: Bool { kind == "ad" && owner_paused == true }
 
@@ -57,7 +63,8 @@ struct WorldCampaign: Decodable, Identifiable {
         state == "pending" || state == "quoted" || (state == "active" && (expires_at ?? .distantPast) > time)
     }
     func shown(_ placement: String, at time: Date) -> Bool {
-        kind == placement && sponsored && !paused && state == "active" && (expires_at ?? .distantPast) > time
+        kind == placement && sponsored && !paused && state == "active" && (expires_at ?? .distantPast) > time &&
+            (!metered || (reserved_cents ?? 0) > 0)
     }
 }
 
@@ -68,6 +75,8 @@ struct WorldBusiness: Decodable, Identifiable {
     let revision: Int
     let mine: Bool
     let campaigns: [WorldCampaign]
+    let available_cents: Int?
+    let funds_held: Bool?
 
     var point: WorldPoint? { WorldPoint(latitude, longitude) }
     var kind: String { WorldText.categories[category] ?? "Άλλο" }
@@ -140,6 +149,7 @@ enum WorldText {
         ["pending":"Σε αναμονή", "approved":"Εγκεκριμένη", "rejected":"Απορρίφθηκε",
          "revoked":"Αποσύρθηκε", "quoted":"Προσφορά σε αναμονή πληρωμής", "active":"Ενεργή",
          "expired":"Έληξε", "paused":"Σε παύση", "held":"Προσωρινά εκτός προβολής",
+         "exhausted":"Το όριο δαπάνης καλύφθηκε", "unfunded":"Χρειάζεται χρηματοδότηση",
          "stopped":"Διακόπηκε οριστικά", "replaced":"Αντικαταστάθηκε", "reversed":"Αντιλογισμός",
          "accepted":"Επιβεβαιώθηκε", "cancelled":"Ακυρώθηκε",
          "declined":"Δεν έγινε δεκτή"][key] ?? "Μη διαθέσιμη"

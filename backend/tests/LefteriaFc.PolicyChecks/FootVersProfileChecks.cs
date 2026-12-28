@@ -31,7 +31,7 @@ internal static class FootVersProfileChecks
         var detail = new FootVersAdReportRequest(page, boost.Id);
         var pricing = new FootVersAdBudgetPreview(page, boost.Id, 3, 5, 8000);
         var pause = new FootVersAdChange(page, boost.Id, 3, 5, "pause");
-        var replace = pause with { Action = "replace", BudgetCents = 8000, EstimateId = proof };
+        var budget = pause with { Action = "budget", BudgetCents = 8000, EstimateId = proof };
         foreach (var invalid in new[] { fan with { IsFootVers = false }, fan with { TrainingGeneration = 0 },
             fan with { Role = MobileRole.Player }, fan with { Role = MobileRole.Parent },
             fan with { ExpiresAt = clock.GetUtcNow().AddMinutes(-1) } })
@@ -47,7 +47,7 @@ internal static class FootVersProfileChecks
             Reject(() => service.AdReportAsync(invalid, detail, ct), FootVersFailure.Denied);
             Reject(() => service.AdBudgetPreviewAsync(invalid, pricing, ct), FootVersFailure.Denied);
             Reject(() => service.AdChangeAsync(invalid, pause, ct), FootVersFailure.Denied);
-            Reject(() => service.AdChangeAsync(invalid, replace, ct), FootVersFailure.Denied);
+            Reject(() => service.AdChangeAsync(invalid, budget, ct), FootVersFailure.Denied);
             Reject(() => service.ReachAsync(invalid, preview, ct), FootVersFailure.Denied);
         }
         Reject(() => service.ProfileAsync(fan, member, edit, ct));
@@ -110,9 +110,10 @@ internal static class FootVersProfileChecks
             Reject(() => service.AdBudgetPreviewAsync(fan, bad, ct));
         foreach (var bad in new[] { pause with { Revision = 0 }, pause with { ControlRevision = 0 },
             pause with { Action = "settle" }, pause with { BusinessId = Guid.Empty }, pause with { CampaignId = Guid.Empty },
-            pause with { BudgetCents = 1 }, pause with { EstimateId = proof }, replace with { Action = "stop" },
-            replace with { EstimateId = null }, replace with { EstimateId = Guid.Empty }, replace with { BudgetCents = null },
-            replace with { BudgetCents = 0 }, replace with { BudgetCents = 10_000_001 } })
+            pause with { BudgetCents = 1 }, pause with { EstimateId = proof }, budget with { Action = "stop" },
+            budget with { Action = "replace" },
+            budget with { EstimateId = null }, budget with { EstimateId = Guid.Empty }, budget with { BudgetCents = null },
+            budget with { BudgetCents = 0 }, budget with { BudgetCents = 10_000_001 } })
             Reject(() => service.AdChangeAsync(fan, bad, ct));
         if (store.Calls != 0) throw new InvalidOperationException("Rejected request reached persistence.");
 
@@ -150,18 +151,19 @@ internal static class FootVersProfileChecks
         if (report.BusinessId != page || report.CampaignId != boost.Id || report.ControlRevision != 5 ||
             report.CostPerInteractionCents != 1.25m || estimate.Status != "estimated")
             throw new InvalidOperationException("Unexpected campaign report or estimate.");
-        foreach (var change in new[] { pause, pause with { Action = "resume" }, pause with { Action = "stop" }, replace })
+        foreach (var change in new[] { pause, pause with { Action = "resume" }, pause with { Action = "stop" }, budget })
         {
             var result = service.AdChangeAsync(fan, change, ct).GetAwaiter().GetResult();
-            if (!result.Updated || (result.CampaignId != boost.Id) != (change.Action == "replace") ||
+            if (!result.Updated || result.CampaignId != boost.Id ||
                 store.Fan != fan.IdentityId || store.Peer is not null)
                 throw new InvalidOperationException("Unexpected campaign action or owner scope.");
         }
 
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        foreach (var input in new object[] { detail, pricing, pause, replace, audience, preview, new FootVersSetPreferences(1, false, null, []),
+        foreach (var input in new object[] { detail, pricing, pause, budget, audience, preview, new FootVersSetPreferences(1, false, null, []),
             boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
-        foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "spend_cents", "estimated_lower", "owner_paused", "viewer", "birth_date", "gps", "reach", "age" })
+        foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "spend_cents",
+            "reserved_cents", "available_cents", "funding_due_cents", "unit_cost_cents", "credit_cents", "estimated_lower", "owner_paused", "viewer", "birth_date", "gps", "reach", "age" })
         {
             var body = JsonSerializer.Serialize(input, json).TrimEnd('}') + ",\"" + extra + "\":true}";
             try { JsonSerializer.Deserialize(body, input.GetType(), json); }
@@ -212,7 +214,7 @@ internal static class FootVersProfileChecks
                 "ad-budget-preview" when change is FootVersAdBudgetPreview =>
                     new FootVersReachEstimate("estimated", 50, 90, Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(2)),
                 "ad-change" when change is FootVersAdChange command =>
-                    new FootVersAdChanged(true, command.Action == "replace" ? Guid.NewGuid() : command.CampaignId),
+                    new FootVersAdChanged(true, command.CampaignId),
                 "page-post" when change is FootVersPagePost => new FootVersWorldUpdate(true),
                 "boost" when change is FootVersBoost => new FootVersWorldUpdate(true),
                 "interaction" when change is FootVersInteraction => new FootVersWorldUpdate(true),

@@ -153,18 +153,22 @@
   async function review(body:Review){
     if(busy || denied) return false;
     expirePayment();
-    if(body.decision==='settle' && !paymentCurrent())return false;
+    const pricing=body.decision==='quote' || body.decision==='settle';
+    if(pricing && !paymentCurrent()) {
+      error='Έληξε η επιβεβαίωση του λογιστηρίου. Ανανέωσε τα στοιχεία πληρωμών.';
+      return false;
+    }
     busy=true;error='';notice='';
     try {
       const settlement=body.decision==='settle';
       const update=result(await api.POST('/api/admin/footvers/world/review',{...options(),body}),settlement);
       if (!update.updated) throw Error('Δεν επιβεβαιώθηκε η ενέργεια.');
-      notice=settlement ? 'Η πληρωμή επαληθεύτηκε. Δες την τρέχουσα κατάσταση της προβολής.' : 'Η απόφαση καταχωρίστηκε.';
+      notice=settlement ? 'Ο έλεγχος παραστατικού ολοκληρώθηκε. Δες το υπόλοιπο της σελίδας και την κατάσταση της προβολής.' : 'Η απόφαση καταχωρίστηκε.';
       await loadCommerce();
       return true;
     }catch(e){
       error=e instanceof Error && !(e instanceof TypeError) ? e.message : 'Η ενέργεια δεν επιβεβαιώθηκε. Ανανέωσε πριν δοκιμάσεις ξανά.';
-      if(!denied && body.decision==='settle')await loadCommerce();
+      if(!denied && pricing)await loadCommerce();
       return false;
     }
     finally{busy=false;}
@@ -225,7 +229,7 @@
             <a href="?section=settings"><small>Ενεργές λειτουργίες</small><strong>{keys.filter(([key])=>stored?.[key]).length} / {keys.length}</strong><span>Ρυθμίσεις</span></a>
             <a href="?section=business"><small>Σελίδες προς έλεγχο</small><strong>{businesses?.filter(b=>b.state==='pending').length??'—'}</strong><span>Επιχειρήσεις</span></a>
             <a href="?section=campaigns&status=pending"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση</span></a>
-            <a href="?section=campaigns&status=quoted"><small>Προς επαλήθευση</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών</span></a>
+            <a href="?section=campaigns&status=funding"><small>Παραστατικά προς έλεγχο</small><strong>{delivery?.invoices.size??'—'}</strong><span>Έλεγχος πληρωμών</span></a>
           </section>
           {#if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
           {#if delivery}
@@ -237,6 +241,7 @@
                   <small>{group.enabled?'Η λειτουργία είναι ανοικτή':'Η λειτουργία είναι κλειστή'}</small>
                   <strong>Ενεργές · {group.refresh ? '—' : group.active}</strong>
                   <small>Σε παύση · {group.paused} / Έληξαν · {group.expired}</small>
+                  {#if group.kind==='ad'}<small>Στο όριο · {group.exhausted} / Χωρίς υπόλοιπο · {group.unfunded}</small>{/if}
                   {#if group.refresh}<small>Για ανανέωση · {group.refresh}</small>{/if}
                   <span>Έλεγχος προβολών</span>
                 </a>

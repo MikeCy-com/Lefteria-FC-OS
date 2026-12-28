@@ -23,7 +23,7 @@ struct BusinessBudgetEditor: View {
                 Text("Βάλε ποσό από 0,01 έως 100.000 € με έως δύο δεκαδικά, χωρίς διαχωριστικό χιλιάδων.")
                     .foregroundStyle(gold)
             }
-            Text("Απαιτούνται έγκριση της προσφοράς και επιβεβαίωση πληρωμής. Το αίτημα δεν σε χρεώνει.")
+            Text("Το όριο περιλαμβάνει όλη τη δαπάνη της διαφήμισης. Η υποβολή δεν χρεώνει κάρτα.")
                 .font(.footnote).foregroundStyle(.secondary)
         }.padding(.vertical, 6)
     }
@@ -80,7 +80,7 @@ struct BusinessExposure: ViewModifier {
 
 extension WorldBusiness {
     func exposure(_ campaign: WorldCampaign) -> BusinessSignal? {
-        guard !mine, !campaign.paused else { return nil }
+        guard !mine, !campaign.paused, campaign.kind != "ad" || campaign.delivery_id != nil else { return nil }
         return .promotion(id, campaign.id, delivery: campaign.kind == "ad" ? campaign.delivery_id : nil)
     }
 }

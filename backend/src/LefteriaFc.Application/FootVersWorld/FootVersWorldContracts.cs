@@ -6,10 +6,12 @@ namespace LefteriaFc.Application.FootVersWorld;
 // Public business premises and private friend locations have separate contracts.
 // A business never receives the identities of viewers, invitees or visitors.
 public sealed record FootVersBusiness(Guid Id, string Name, string Address, string Description, string Category,
-    double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns);
+    double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns,
+    long? AvailableCents = null, bool FundsHeld = false);
 public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Days, string State, int Revision,
     int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null,
-    FootVersAdAudience? Audience = null, bool OwnerPaused = false, Guid? DeliveryId = null);
+    FootVersAdAudience? Audience = null, bool OwnerPaused = false, Guid? DeliveryId = null,
+    int? FundingDueCents = null, int? ReservedCents = null, int? SpendCents = null, bool FundingReceived = false);
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);

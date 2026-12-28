@@ -1,6 +1,6 @@
 import type { components } from '../api/schema';
 import { networkId } from '../mobile/fan-community-network.ts';
-import type { Campaign } from '../mobile/footvers/world.ts';
+import type { Business, Campaign } from '../mobile/footvers/world.ts';
 
 export type ListedMember = {
   member_id:string; revision:number; state:string; current_version:boolean; age_eligible:boolean;
@@ -31,21 +31,52 @@ export function verificationChange(member:ListedMember, state:Verification|null,
 }
 
 const validCents = (value:unknown):value is number => integer(value,1) && value<=10_000_000;
+// Old fixed-price ads may have a budget too. The metered projection is
+// identified by its counters, including zero. A partial response must never
+// revert to invoicing the original face amount.
+export function meteredAd(c:Campaign) {
+  return c.kind==='ad' && (c.funding_due_cents!=null || c.reserved_cents!=null ||
+    c.spend_cents!=null || c.funding_received===true);
+}
+
+export function adFunds(c:Campaign) {
+  const {budget_cents:cap,spend_cents:spent,reserved_cents:reserved,funding_due_cents:due}=c;
+  if (c.kind!=='ad' || !validCents(cap) || !integer(spent,0) || !integer(reserved,0) ||
+      !integer(due,0) || spent+reserved+due>cap) return null;
+  return {cap,spent,reserved,due,received:c.funding_received===true};
+}
+
+export function pageCredit(b:Business) {
+  const value=b.available_cents;
+  return typeof value==='number' && Number.isSafeInteger(value) && value>=0 ? value : null;
+}
+
 export function validCampaignTerms(c:Campaign) {
   if (c.audience!=null && !campaignAudience(c)) return false;
   const linked=c.post_id!=null || c.post_revision!=null;
   if (c.kind!=='ad' && c.kind!=='listing') return false;
   if (linked && (!validId(c.post_id) || !integer(c.post_revision,1) || c.budget_cents==null)) return false;
   if (c.budget_cents!=null && (c.kind!=='ad' || !validCents(c.budget_cents))) return false;
+  if (meteredAd(c)) return adFunds(c)!==null;
   if (c.state==='quoted' || c.state==='active')
     return validCents(c.amount_cents) && (c.budget_cents==null || c.amount_cents===c.budget_cents);
   return true;
 }
 
-// Legacy requests without a budget can still receive a manual price. Never
-// substitute that price for a member's agreed total or a recorded quote.
+// Approve the full cap once. Subsequent invoice checks cover only the exact
+// shortfall returned by the server, including top-ups to an existing run.
 export function campaignAmount(c:Campaign, manualCents:number):number|null {
   if (!validCampaignTerms(c)) return null;
+  if (meteredAd(c)) {
+    const funds=adFunds(c);
+    if (!funds) return null;
+    if (c.state==='pending') return funds.cap;
+    // A credit recorded before closure can still need staff verification.
+    // Verifying that invoice does not revive a stopped or expired campaign.
+    return ['quoted','active','expired','revoked','rejected'].includes(c.state) &&
+      funds.received && funds.due>0 ? funds.due : null;
+  }
+  // Old ads and map listings retain the fixed-price review path.
   const cents = c.state==='pending' ? c.budget_cents??manualCents : c.state==='quoted' ? c.amount_cents : null;
   return validCents(cents) ? cents : null;
 }

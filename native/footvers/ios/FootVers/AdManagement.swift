@@ -31,7 +31,6 @@ private struct AdReportScreen: View {
     @StateObject private var data = PageResource<AdReport>()
     @State private var operation: UUID?
     @State private var feedback: String?
-    @State private var successor: UUID?
 
     private var active: Bool { phase == .active && !token.isEmpty && token == account.token }
 
@@ -60,9 +59,7 @@ private struct AdReportScreen: View {
             await data.run({
                 let message: String
                 do {
-                    let updated = try await report.change(token: token, action: action)
-                    guard operation == ticket, active, !Task.isCancelled else { throw CancellationError() }
-                    if case .replace = action { successor = updated }
+                    try await report.change(token: token, action: action)
                     message = action.confirmation
                 } catch ClientFailure.invalidSession {
                     throw ClientFailure.invalidSession
@@ -75,8 +72,8 @@ private struct AdReportScreen: View {
                 }
                 guard operation == ticket, active, !Task.isCancelled else { throw CancellationError() }
                 feedback = message
-                // Always reconcile the original campaign, even on an ambiguous
-                // write. A successful replacement links its new pending request.
+                // Always reconcile this campaign and page credit on the server,
+                // including after an ambiguous acknowledgement.
                 return try await read()
             })
         }
@@ -89,8 +86,17 @@ private struct AdReportScreen: View {
                     .font(.subheadline.bold()).foregroundStyle(gold)
                 if !report.label.trimmed.isEmpty { Text(report.label).font(.headline) }
                 Text(report.status).font(.headline).foregroundStyle(gold)
-                if report.state == "paused" && !report.can_resume {
-                    Text("Η συνέχιση δεν είναι διαθέσιμη αυτή τη στιγμή. Ανανέωσε για να ελέγξεις ξανά.")
+                if report.state == "paused" {
+                    if report.metered {
+                        Text("Η δαπάνη έχει παγώσει. Το υπόλοιπο μένει δεσμευμένο και η ημερομηνία λήξης δεν αλλάζει.")
+                    }
+                    if !report.allowsResume { Text("Η συνέχιση δεν είναι διαθέσιμη αυτή τη στιγμή.") }
+                } else if report.state == "exhausted" {
+                    Text("Η προβολή σταμάτησε στο όριο. Για νέες εμφανίσεις χρειάζεται μεγαλύτερος προϋπολογισμός.")
+                } else if report.state == "unfunded" {
+                    Text("Το χρηματοδοτημένο ποσό εξαντλήθηκε. Η προβολή περιμένει την έγκριση πρόσθετης χρηματοδότησης.")
+                } else if report.state == "stopped" && report.metered {
+                    Text("Η διαφήμιση σταμάτησε οριστικά. Τυχόν αχρησιμοποίητο ποσό αποδεσμεύτηκε για την ίδια σελίδα.")
                 } else if report.state == "held" {
                     Text("Οι προϋποθέσεις προβολής δεν πληρούνται αυτή τη στιγμή.")
                 } else if report.state == "replaced" {
@@ -101,7 +107,7 @@ private struct AdReportScreen: View {
             if let expiry = report.expires_at {
                 LabeledContent("Λήξη", value: WorldText.date(expiry))
             }
-            if let replacement = report.replacement_id ?? successor {
+            if let replacement = report.replacement_id {
                 Button { next(replacement) } label: {
                     Label("Άνοιγμα νέου αιτήματος", systemImage: "arrow.right.circle").frame(minHeight: 44)
                 }
@@ -120,11 +126,16 @@ private struct AdReportScreen: View {
             if let notice = data.notice { Text(notice).foregroundStyle(gold) }
             if operation == nil, let report = data.value {
                 overview(report)
+                if let available = report.available_cents, let held = report.funds_held {
+                    Section {
+                        PageAdCredit(cents: available, held: held)
+                    }
+                }
                 AdLifetimePerformance(report: report)
                 AdControlButtons(report: report) { change($0, version: report.version) }
-                if report.can_change_budget {
+                if report.allowsBudget {
                     AdBudgetEditor(token: token, report: report, reload: refresh) {
-                        change(.replace($0), version: report.version)
+                        change(.budget($0), version: report.version)
                     }.id(report.version)
                 }
             } else if !data.busy {
@@ -149,9 +160,9 @@ private struct AdReportScreen: View {
             if active, let value { UIAccessibility.post(notification: .announcement, argument: value) }
         }
         .onChange(of: active) { _, visible in
-            if !visible { operation = nil; feedback = nil; successor = nil }
+            if !visible { operation = nil; feedback = nil }
         }
-        .onDisappear { operation = nil; feedback = nil; successor = nil }
+        .onDisappear { operation = nil; feedback = nil }
         .modifier(FreshPage(data: data, token: token, read: read))
     }
 }
@@ -190,8 +201,19 @@ private struct AdLifetimePerformance: View {
             if let budget = report.budget_cents {
                 LabeledContent("Προϋπολογισμός", value: BusinessAmount.euros(budget))
             }
-            LabeledContent("Επαληθευμένη δαπάνη") {
-                Text(BusinessAmount.euros(report.spend_cents)).font(.headline).foregroundStyle(gold)
+            if let unit = report.unit_cost_cents, let reserved = report.reserved_cents, let due = report.funding_due_cents {
+                AdSpendingLines(spent: report.spend_cents, reserved: reserved, due: due,
+                                awaitingApproval: report.awaitingApproval)
+                Text("\(BusinessAmount.euros(unit)) ανά επιβεβαιωμένη εμφάνιση διαφήμισης. Το δεσμευμένο υπόλοιπο καλύπτει επόμενες εμφανίσεις.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if due > 0 && !report.awaitingApproval {
+                    Text("Για το πλήρες όριο χρειάζεται έγκριση της διαφοράς. Μέχρι τότε η δαπάνη περιορίζεται στο χρηματοδοτημένο ποσό.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                LabeledContent("Επαληθευμένη δαπάνη", value: BusinessAmount.euros(report.spend_cents))
+                Text("Παλαιότερη διαφήμιση με σταθερή τιμή. Η δαπάνη αντιστοιχεί στην καθαρή προπληρωμή.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             LabeledContent("Αλληλεπιδράσεις") { Text(report.interactions, format: .number).monospacedDigit() }
             LabeledContent("Κόστος ανά αλληλεπίδραση", value: report.interactionCost ?? "—")
@@ -199,7 +221,7 @@ private struct AdLifetimePerformance: View {
         } header: {
             Text("Δαπάνη και αλληλεπιδράσεις")
         } footer: {
-            Text("Η δαπάνη δείχνει την επιβεβαιωμένη προπληρωμή μετά από τυχόν επιστροφές. Τη διαιρούμε με το σύνολο των αλληλεπιδράσεων. Μετρούν τα κλικ, τα «Μου αρέσει», τα σχόλια, οι αποθηκεύσεις, οι αναδημοσιεύσεις, οι κοινοποιήσεις και οι νέοι ακόλουθοι. Χωρίς δαπάνη ή αλληλεπιδράσεις δεν υπολογίζεται κόστος.")
+            Text("Το μέσο κόστος προκύπτει διαιρώντας τη δαπάνη με το πλήθος των αλληλεπιδράσεων. Μετρούν τα κλικ, τα «Μου αρέσει», τα σχόλια, οι αποθηκεύσεις, οι αναδημοσιεύσεις, οι κοινοποιήσεις και οι νέες ακολουθήσεις. Δεν υπάρχει χωριστή χρέωση για αυτές τις ενέργειες. Χωρίς δαπάνη ή αλληλεπιδράσεις δεν υπολογίζεται κόστος.")
         }
     }
 }
@@ -210,18 +232,24 @@ private struct AdControlButtons: View {
     @State private var confirmStop = false
 
     var body: some View {
-        if report.can_pause || report.can_resume || report.can_stop {
+        if report.can_pause || report.allowsResume || report.can_stop {
             Section("Έλεγχος προβολής") {
                 if report.can_pause {
                     Button { send(.pause) } label: {
                         Label("Παύση διαφήμισης", systemImage: "pause.circle").frame(minHeight: 44)
                     }
-                    Text("Η παύση δεν παρατείνει τη διάρκεια και δεν επιστρέφει χρήματα.")
+                    Text(report.metered
+                         ? "Η παύση παγώνει αμέσως τη δαπάνη, ακόμη και για εκκρεμείς εμφανίσεις. Το υπόλοιπο μένει δεσμευμένο έως τη συνέχιση, τη διακοπή ή τη λήξη. Η λήξη δεν παρατείνεται."
+                         : "Η παύση δεν παρατείνει τη διάρκεια και δεν επιστρέφει χρήματα.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if report.can_resume {
+                if report.allowsResume {
                     Button { send(.resume) } label: {
                         Label("Συνέχιση διαφήμισης", systemImage: "play.circle").frame(minHeight: 44)
+                    }
+                    if report.metered {
+                        Text("Η δαπάνη συνεχίζεται μόνο με νέες εμφανίσεις, χωρίς αναδρομική χρέωση.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if report.can_stop {
@@ -233,7 +261,9 @@ private struct AdControlButtons: View {
                         Button("Οριστική διακοπή", role: .destructive) { send(.stop) }
                         Button("Ακύρωση", role: .cancel) {}
                     } message: {
-                        Text("Η διαφήμιση τερματίζεται αμέσως και δεν θα μπορεί να συνεχιστεί. Δεν γίνεται επιστροφή χρημάτων. Τα στοιχεία απόδοσης παραμένουν διαθέσιμα.")
+                        Text(report.metered
+                             ? "Η δαπάνη σταματά οριστικά. Κάθε αχρησιμοποίητο ποσό αποδεσμεύεται ως πίστωση για διαφημίσεις της ίδιας σελίδας. Η χρήση του απαιτεί ολοκληρωμένο οικονομικό έλεγχο. Δεν γίνεται επιστροφή χρημάτων."
+                             : "Η διαφήμιση τερματίζεται αμέσως και δεν θα μπορεί να συνεχιστεί. Δεν γίνεται επιστροφή χρημάτων. Τα στοιχεία απόδοσης παραμένουν διαθέσιμα.")
                     }
                 }
             }

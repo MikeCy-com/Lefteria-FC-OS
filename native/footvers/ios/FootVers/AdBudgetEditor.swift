@@ -16,11 +16,11 @@ struct AdBudgetEditor: View {
     @State private var confirm = false
 
     private var active: Bool {
-        report.can_change_budget && phase == .active && !token.isEmpty && token == account.token
+        report.allowsBudget && phase == .active && !token.isEmpty && token == account.token
     }
     private var changed: Bool {
         guard let cents = BusinessAmount.cents(budget) else { return false }
-        return cents != report.budget_cents
+        return cents >= report.spend_cents && cents != report.budget_cents
     }
     private var ready: AdBudgetPreview? {
         guard active, let estimate, estimate.valid(for: report, token: token, input: budget) else { return nil }
@@ -72,7 +72,16 @@ struct AdBudgetEditor: View {
 
     private func warning(_ preview: AdBudgetPreview) -> String {
         let amount = BusinessAmount.euros(preview.cents)
-        return "Η τρέχουσα διαφήμιση σταματά αμέσως και οριστικά. Το νέο αίτημα αφορά \(amount) συνολικά, με ίδιο περιεχόμενο, κοινό και διάρκεια (\(report.duration)). Χρειάζεται ξεχωριστή έγκριση και πληρωμή. Δεν γίνεται επιστροφή χρημάτων ή μεταφορά πίστωσης."
+        let plan = preview.receipt.funding
+        let effect: String
+        if plan.spent == preview.cents {
+            effect = "Με αυτό το όριο δεν απομένει ποσό για νέες εμφανίσεις."
+        } else if let reserved = report.reserved_cents, plan.credit < reserved && plan.due == 0 {
+            effect = "Η πίστωση που περισσεύει μένει στην ίδια σελίδα."
+        } else {
+            effect = plan.explanation
+        }
+        return "Το νέο συνολικό όριο είναι \(amount), μαζί με τη δαπάνη των \(BusinessAmount.euros(plan.spent)). \(effect) Η διαφήμιση, οι ημερομηνίες και τα στατιστικά της παραμένουν ίδια. Δεν χρεώνεται κάρτα."
     }
 
     @ViewBuilder private var previewControls: some View {
@@ -91,7 +100,8 @@ struct AdBudgetEditor: View {
         if let ready {
             VStack(alignment: .leading, spacing: 8) {
                 Text(summary(ready)).font(.headline).foregroundStyle(gold)
-                Text("\(BusinessAmount.euros(ready.cents)) συνολικά · \(report.duration)")
+                Text("Νέο όριο · \(BusinessAmount.euros(ready.cents))")
+                AdPreviewFunding(plan: ready.receipt.funding, editing: true)
                 Text("Η απήχηση δεν είναι εγγυημένη. Η εκτίμηση ισχύει έως \(WorldText.date(ready.receipt.expires)).")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -100,7 +110,7 @@ struct AdBudgetEditor: View {
             .background(gold.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .combine)
             Text(warning(ready)).font(.callout)
-            Button("Έλεγχος και αντικατάσταση") { confirm = true }
+            Button("Έλεγχος νέου ορίου") { confirm = true }
                 .buttonStyle(.bordered).frame(minHeight: 44)
         }
     }
@@ -109,13 +119,16 @@ struct AdBudgetEditor: View {
         Section {
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Θα δημιουργηθεί νέο αίτημα με ίδιο περιεχόμενο, κοινό και διάρκεια. Η διαφήμιση παραμένει στην τρέχουσα κατάσταση μέχρι να επιβεβαιώσεις την αντικατάσταση.")
+                    Text("Αλλάζεις το όριο στην ίδια διαφήμιση. Το κοινό, το περιεχόμενο και η αρχική εκτίμηση διατηρούνται. Ο υπολογισμός νέας απήχησης δεν αλλάζει το όριο.")
                         .font(.callout)
                     if let cents = report.budget_cents {
                         Text("Τρέχων προϋπολογισμός · \(BusinessAmount.euros(cents))").font(.subheadline)
                     }
                     BusinessBudgetEditor(raw: $budget)
-                    if let cents = BusinessAmount.cents(budget), cents == report.budget_cents {
+                    if let cents = BusinessAmount.cents(budget), cents < report.spend_cents {
+                        Text("Το όριο πρέπει να καλύπτει τουλάχιστον τα \(BusinessAmount.euros(report.spend_cents)) που έχουν ήδη δαπανηθεί.")
+                            .font(.footnote).foregroundStyle(gold)
+                    } else if let cents = BusinessAmount.cents(budget), cents == report.budget_cents {
                         Text("Βάλε διαφορετικό ποσό για τον νέο προϋπολογισμό.").font(.footnote).foregroundStyle(gold)
                     }
                     previewControls
@@ -136,14 +149,22 @@ struct AdBudgetEditor: View {
         }
         .onChange(of: budget) { _, _ in clear() }
         .onChange(of: report.version) { _, _ in clear() }
+        .onChange(of: report.spend_cents) { _, spent in
+            if let estimate, spent > estimate.receipt.funding.spent {
+                clear("Η δαπάνη άλλαξε. Υπολόγισε ξανά την απήχηση.")
+            }
+        }
+        .onChange(of: report.available_cents) { _, _ in
+            if estimate != nil || pending != nil { clear("Η πίστωση άλλαξε. Υπολόγισε ξανά την απήχηση.") }
+        }
         .onChange(of: token) { _, _ in clear() }
         .onChange(of: active) { _, visible in if !visible { clear() } }
         .onChange(of: notice) { _, value in
             if active, let value { UIAccessibility.post(notification: .announcement, argument: value) }
         }
         .onDisappear { clear() }
-        .alert("Αντικατάσταση διαφήμισης;", isPresented: $confirm) {
-            Button("Διακοπή και νέο αίτημα", role: .destructive) {
+        .alert("Αλλαγή ορίου δαπάνης;", isPresented: $confirm) {
+            Button("Εφαρμογή ορίου") {
                 guard let request = ready else {
                     clear("Χρειάζεται νέα εκτίμηση πριν από την υποβολή.")
                     return

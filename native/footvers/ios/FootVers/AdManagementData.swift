@@ -19,6 +19,14 @@ struct AdReport: Decodable {
     let cost_per_interaction_cents: Decimal?
     let can_pause, can_resume, can_stop, can_change_budget: Bool
     let replacement_id: UUID?
+    let reserved_cents, available_cents, funding_due_cents, unit_cost_cents: Int?
+    let funds_held, funding_received: Bool?
+
+    var metered: Bool { unit_cost_cents != nil }
+    var awaitingApproval: Bool { metered && funding_received == true }
+    var allowsBudget: Bool { can_change_budget && metered && !awaitingApproval && funds_held == false }
+    var allowsResume: Bool { can_resume && (!metered || funds_held == false) }
+    var held: Bool { metered && funds_held == true }
 
     var version: Version {
         Version(business: business_id, campaign: campaign_id, commercial: revision, control: control_revision, state: state)
@@ -29,7 +37,13 @@ struct AdReport: Decodable {
     }
 
     var duration: String { days == 1 ? "1 ημέρα" : "\(days) ημέρες" }
-    var status: String { state == "paused" ? "Σε παύση από εσένα" : WorldText.state(state) }
+    var status: String {
+        if state == "paused" { return "Σε παύση από εσένα" }
+        if held && state == "active" { return WorldText.state("held") }
+        if awaitingApproval && (state == "quoted" || state == "unfunded") { return "Σε αναμονή έγκρισης" }
+        if metered && state == "quoted" { return "Σε αναμονή χρηματοδότησης" }
+        return WorldText.state(state)
+    }
     var originalForecast: String? {
         guard let lower = estimated_lower, let upper = estimated_upper else { return nil }
         let format = IntegerFormatStyle<Int>.number.locale(Locale(identifier: "el_CY"))
@@ -44,10 +58,16 @@ struct AdReport: Decodable {
     private var valid: Bool {
         guard ["ad", "boost"].contains(kind), revision > 0, control_revision > 0, (1...90).contains(days),
               ["pending", "quoted", "active", "paused", "held", "expired", "stopped", "replaced", "rejected",
-               "revoked", "reversed"].contains(state),
+               "revoked", "reversed", "exhausted", "unfunded"].contains(state),
               reach >= 0, interactions >= 0, spend_cents >= 0, (cost_per_interaction_cents ?? 0) >= 0,
               replacement_id != campaign_id else { return false }
         if let budget_cents, !(1...10_000_000).contains(budget_cents) { return false }
+        if metered {
+            guard unit_cost_cents == 1, funds_held != nil, let available_cents, available_cents >= 0,
+                  let budget_cents, spend_cents <= budget_cents,
+                  let reserved_cents, (0...(budget_cents - spend_cents)).contains(reserved_cents),
+                  let funding_due_cents, (0...budget_cents).contains(funding_due_cents) else { return false }
+        }
         if let lower = estimated_lower, let upper = estimated_upper { return lower >= 0 && upper >= lower }
         return estimated_lower == nil && estimated_upper == nil
     }
@@ -62,7 +82,7 @@ struct AdReport: Decodable {
         guard result.business_id == business, result.campaign_id == campaign, result.valid
         else { throw ClientFailure.unavailable }
         var deadline = start.advanced(by: .seconds(60))
-        if ["active", "held", "paused"].contains(result.state), let expiry = result.expires_at {
+        if ["active", "held", "paused", "exhausted", "unfunded"].contains(result.state), let expiry = result.expires_at {
             let time = try WorldTime(response.date, started: start)
             deadline = min(deadline, time.deadline(expiry))
         }
@@ -71,7 +91,8 @@ struct AdReport: Decodable {
     }
 
     func budgetPreview(token: String, input: String) async throws -> AdBudgetPreview? {
-        guard !token.isEmpty, can_change_budget, let amount = BusinessAmount.cents(input), amount != budget_cents
+        guard !token.isEmpty, allowsBudget, let amount = BusinessAmount.cents(input),
+              amount >= spend_cents, amount != budget_cents
         else { throw ClientFailure.invalidInput }
         var body = terms
         body["budget_cents"] = amount
@@ -79,7 +100,8 @@ struct AdReport: Decodable {
         let response = try await API.worldResponse(.adBudgetPreview, token: token, body: body)
         // The server holds the original creative, duration and audience. This
         // request cannot introduce a new source, change targeting or change days.
-        guard let receipt = try AdReachReceipt.decode(response, started: start, broad: nil) else { return nil }
+        guard let receipt = try AdReachReceipt.decode(response, started: start, broad: nil, cap: amount) else { return nil }
+        guard receipt.funding.spent >= spend_cents else { throw ClientFailure.conflict }
         return AdBudgetPreview(version: version, token: token, input: input, cents: amount, receipt: receipt)
     }
 
@@ -88,36 +110,28 @@ struct AdReport: Decodable {
         let campaign_id: UUID
     }
 
-    func change(token: String, action: AdAction) async throws -> UUID {
+    func change(token: String, action: AdAction) async throws {
         guard !token.isEmpty, !Task.isCancelled else { throw CancellationError() }
         var body = terms
-        let replaces: Bool
         switch action {
         case .pause:
             guard can_pause else { throw ClientFailure.conflict }
             body["action"] = "pause"
-            replaces = false
         case .resume:
-            guard can_resume else { throw ClientFailure.conflict }
+            guard allowsResume else { throw ClientFailure.conflict }
             body["action"] = "resume"
-            replaces = false
         case .stop:
             guard can_stop else { throw ClientFailure.conflict }
             body["action"] = "stop"
-            replaces = false
-        case .replace(let preview):
+        case .budget(let preview):
             guard preview.valid(for: self, token: token, input: preview.input) else { throw ClientFailure.conflict }
-            body["action"] = "replace"
+            body["action"] = "budget"
             body["budget_cents"] = preview.cents
             body["estimate_id"] = preview.receipt.estimate.uuidString.lowercased()
-            replaces = true
         }
         let response = try await API.worldResponse(.adChange, token: token, body: body)
         let result: Result = try WorldAPI.decode(response.data)
-        guard result.updated, (result.campaign_id != campaign_id) == replaces,
-              result.campaign_id.uuidString != "00000000-0000-0000-0000-000000000000"
-        else { throw ClientFailure.unavailable }
-        return result.campaign_id
+        guard result.updated, result.campaign_id == campaign_id else { throw ClientFailure.unavailable }
     }
 }
 
@@ -128,21 +142,22 @@ struct AdBudgetPreview {
     let receipt: AdReachReceipt
 
     func valid(for report: AdReport, token: String, input: String) -> Bool {
-        report.version == version && report.can_change_budget && report.budget_cents != cents &&
+        report.version == version && report.allowsBudget && report.budget_cents != cents &&
+            report.spend_cents <= receipt.funding.spent && receipt.funding.spent <= cents &&
             self.token == token && self.input == input && BusinessAmount.cents(input) == cents &&
             ContinuousClock.now < receipt.deadline
     }
 }
 
 enum AdAction {
-    case pause, resume, stop, replace(AdBudgetPreview)
+    case pause, resume, stop, budget(AdBudgetPreview)
 
     var confirmation: String {
         switch self {
         case .pause: return "Η διαφήμιση τέθηκε σε παύση. Η ημερομηνία λήξης παραμένει ίδια."
         case .resume: return "Η παύση σου άρθηκε."
         case .stop: return "Η διαφήμιση σταμάτησε οριστικά."
-        case .replace: return "Η προηγούμενη διαφήμιση σταμάτησε. Το νέο αίτημα περιμένει έγκριση."
+        case .budget(let preview): return "Το όριο της ίδιας διαφήμισης ενημερώθηκε σε \(BusinessAmount.euros(preview.cents))."
         }
     }
 }

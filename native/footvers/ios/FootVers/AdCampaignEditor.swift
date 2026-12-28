@@ -46,6 +46,7 @@ struct AdCampaignEditor: View {
     let token: String
     let business: UUID
     let source: AdDraft.Source
+    var pageCredit: Int? = nil
     let send: (AdRequest) -> Void
     @EnvironmentObject private var account: StreamModel
     @Environment(\.scenePhase) private var phase
@@ -64,7 +65,7 @@ struct AdCampaignEditor: View {
     private var active: Bool { phase == .active && !token.isEmpty && token == account.token }
     private var title: String {
         if case .post = source { return "Αίτημα προώθησης" }
-        return "Ζήτησε προσφορά"
+        return "Αίτημα διαφήμισης"
     }
     private var duration: String { days == 1 ? "1 ημέρα" : "\(days) ημέρες" }
     private var ready: AdRequest? {
@@ -136,6 +137,9 @@ struct AdCampaignEditor: View {
                     Text("\(BusinessAmount.euros(cents)) συνολικά · \(duration)").font(.subheadline.bold())
                 }
                 Text(ready.draft.audience.summary)
+                Divider()
+                AdPreviewFunding(plan: ready.funding, editing: false)
+                Text(ready.funding.explanation)
                 Text("Η πραγματική απήχηση εξαρτάται από τη δραστηριότητα και τις άλλες διαφημίσεις. Δεν είναι εγγυημένη.")
                 Text("Ισχύει έως \(WorldText.date(ready.expires))").foregroundStyle(.secondary)
             }
@@ -153,6 +157,8 @@ struct AdCampaignEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
             BusinessBudgetEditor(raw: $budget)
+            Text("Η πίστωση της σελίδας καλύπτει πρώτα το αίτημα. Η προβολή απαιτεί έγκριση.")
+                .font(.footnote).foregroundStyle(.secondary)
             Divider()
             AdAudienceEditor(selection: $audience)
             Divider()
@@ -174,6 +180,9 @@ struct AdCampaignEditor: View {
             invalidate("Η εκτίμηση έληξε. Υπολόγισε ξανά την απήχηση.")
         }
         .onChange(of: draft) { _, _ in invalidate() }
+        .onChange(of: pageCredit) { _, _ in
+            if preview != nil || pending != nil { invalidate("Η πίστωση άλλαξε. Υπολόγισε ξανά την απήχηση.") }
+        }
         .onChange(of: active) { _, visible in if !visible { invalidate() } }
         .onChange(of: token) { _, _ in invalidate() }
         .onDisappear { invalidate() }
@@ -192,7 +201,7 @@ struct AdCampaignEditor: View {
             Button("Ακύρωση", role: .cancel) {}
         } message: {
             if let ready, let cents = BusinessAmount.cents(budget) {
-                Text("\(duration) · \(BusinessAmount.euros(cents)) συνολικά\n\(audience.summary)\n\(summary(ready))\nΗ υποβολή δεν επιφέρει χρέωση.")
+                Text("\(duration) · \(BusinessAmount.euros(cents)) συνολικά\n\(audience.summary)\n\(summary(ready))\nΑπό πίστωση σελίδας · \(BusinessAmount.euros(ready.funding.credit))\n\(ready.funding.explanation) Η υποβολή δεν χρεώνει κάρτα.")
             }
         }
     }

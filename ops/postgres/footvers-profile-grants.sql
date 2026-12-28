@@ -74,6 +74,15 @@ BEGIN
       AND (NOT p.prosecdef OR p.proowner<>(SELECT nspowner FROM pg_namespace WHERE nspname='footvers')
         OR replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'))
     THEN RAISE EXCEPTION 'footvers_business_owner_or_path_changed'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE
+        ((tgrelid='footvers.business_events'::regclass AND tgname='footvers_charge_impression'
+          AND tgfoid='footvers.charge_impression()'::regprocedure AND tgtype=5)
+        OR (tgrelid='footvers.footvers_campaigns'::regclass AND tgname='footvers_start_meter'
+          AND tgfoid='footvers.start_meter()'::regprocedure AND tgtype=7))
+        AND tgenabled IN ('O','A') AND NOT tgisinternal)<>2
+    OR (SELECT count(*) FROM pg_class WHERE oid IN ('footvers.ad_debits'::regclass,'footvers.ad_funding'::regclass)
+      AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>2
+    THEN RAISE EXCEPTION 'footvers_ad_meter_missing'; END IF;
   FOREACH candidate IN ARRAY ARRAY[app,staff] LOOP
     IF has_schema_privilege(candidate,'footvers','USAGE,CREATE')
       OR NOT has_schema_privilege(candidate,'club','USAGE')
@@ -93,6 +102,7 @@ BEGIN
     FOREACH relation IN ARRAY ARRAY['club.footvers_credit_keys','club.footvers_profile_credits',
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
       'footvers.ad_preferences','footvers.ad_estimates','footvers.ad_control_history',
+      'footvers.ad_funding','footvers.ad_debits',
       'footvers.business_checks','footvers.page_posts','footvers.business_events','footvers.page_receipts',
       'footvers.shared_matches','footvers.directory_opt_ins','footvers.page_follows','footvers.matches'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')

@@ -138,6 +138,7 @@ private struct WorldOwnerPage: View {
         let target: String
         let title: String
         let cancelsMeetings: Bool
+        var metered = false
     }
 
     private func withdraw(_ request: Removal) async {
@@ -157,14 +158,51 @@ private struct WorldOwnerPage: View {
         }
     }
 
+    private func status(_ campaign: WorldCampaign) -> String {
+        if campaign.state == "active" && !campaign.open(at: world.clock.now) { return "expired" }
+        guard campaign.kind == "ad", campaign.state == "active" else { return campaign.state }
+        if campaign.paused { return "paused" }
+        if campaign.metered {
+            if page.funds_held == true { return "held" }
+            if let cap = campaign.budget_cents, let spent = campaign.spend_cents, spent >= cap { return "exhausted" }
+            if campaign.reserved_cents == 0 { return "unfunded" }
+        }
+        return campaign.sponsored && world.deliveryCurrent && world.ads ? "active" : "held"
+    }
+
+    @ViewBuilder private func funding(_ campaign: WorldCampaign, key: String) -> some View {
+        if campaign.metered {
+            if let spent = campaign.spend_cents, let reserve = campaign.reserved_cents,
+               let due = campaign.funding_due_cents, min(spent, reserve, due) >= 0 {
+                AdSpendingLines(spent: spent, reserved: reserve, due: due,
+                                awaitingApproval: campaign.funding_received == true)
+                    .font(.subheadline)
+                if due > 0 && campaign.funding_received != true {
+                    Text("Για το πλήρες όριο χρειάζεται έγκριση της διαφοράς.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Ανανέωσε για να ελέγξεις τα ποσά της διαφήμισης.").font(.footnote)
+            }
+        } else {
+            if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
+                Text("Ποσό προσφοράς · \(BusinessAmount.euros(amount))").font(.headline)
+            }
+            if key == "quoted" {
+                Text("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.")
+                    .font(.footnote)
+            }
+        }
+        if key == "quoted" || (campaign.metered && campaign.open(at: world.clock.now) &&
+            (campaign.funding_due_cents ?? 0) > 0 && key != "pending") {
+            Text("Κωδικός αιτήματος · Έκδοση \(campaign.revision)").font(.caption.bold())
+            Text(verbatim: campaign.id.uuidString.lowercased()).font(.caption.monospaced()).textSelection(.enabled)
+        }
+    }
+
     private func placement(_ campaign: WorldCampaign) -> some View {
         let open = campaign.open(at: world.clock.now)
-        let key: String
-        if campaign.state == "active" && !open { key = "expired" }
-        else if campaign.kind == "ad" && campaign.state == "active" {
-            if campaign.paused { key = "paused" }
-            else { key = campaign.sponsored && world.deliveryCurrent && world.ads ? "active" : "held" }
-        } else { key = campaign.state }
+        let key = status(campaign)
         return VStack(alignment: .leading, spacing: 6) {
             Text(campaign.post_id == nil ? WorldText.placement(campaign.kind) : "Προώθηση ανάρτησης").font(.headline)
             if let budget = campaign.budget_cents, (1...10_000_000).contains(budget) {
@@ -175,19 +213,12 @@ private struct WorldOwnerPage: View {
                 Label(campaign.audience?.summary ?? "Χωρίς φίλτρα κοινού", systemImage: "person.3")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            let status = key == "paused" ? "Σε παύση από εσένα" : WorldText.state(key)
+            let headline = campaign.metered && key == "quoted" ? "Σε αναμονή χρηματοδότησης" : WorldText.state(key)
+            let awaitingApproval = campaign.funding_received == true && (key == "quoted" || key == "unfunded")
+            let status = key == "paused" ? "Σε παύση από εσένα" : (awaitingApproval ? "Σε αναμονή έγκρισης" : headline)
             let duration = campaign.days == 1 ? "1 ημέρα" : "\(campaign.days) ημέρες"
             Text("\(status) · \(duration)").font(.subheadline).foregroundStyle(gold)
-            if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
-                let price = (Double(amount) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
-                Text("Ποσό προσφοράς · \(price)").font(.headline)
-            }
-            if key == "quoted" {
-                Text("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.")
-                    .font(.footnote)
-                Text("Κωδικός αιτήματος · Έκδοση \(campaign.revision)").font(.caption.bold())
-                Text(verbatim: campaign.id.uuidString.lowercased()).font(.caption.monospaced()).textSelection(.enabled)
-            }
+            funding(campaign, key: key)
             if let expiry = campaign.expires_at {
                 Text("Λήξη · \(WorldText.date(expiry))").font(.footnote)
             }
@@ -205,7 +236,8 @@ private struct WorldOwnerPage: View {
                 Button(campaign.kind == "ad" ? "Οριστική διακοπή" : "Απόσυρση προβολής", role: .destructive) {
                     removal = Removal(id: campaign.id, revision: campaign.revision, target: "campaign",
                                       title: WorldText.placement(campaign.kind),
-                                      cancelsMeetings: campaign.kind == "listing" && key == "active")
+                                      cancelsMeetings: campaign.kind == "listing" && key == "active",
+                                      metered: campaign.metered)
                 }.buttonStyle(.borderless).frame(minHeight: 44)
             }
         }.padding(.vertical, 8)
@@ -218,6 +250,11 @@ private struct WorldOwnerPage: View {
                 Text(page.address).font(.subheadline)
                 Text(page.description)
                 Text(WorldText.state(page.state)).foregroundStyle(gold)
+            }
+            if let available = page.available_cents, available >= 0 {
+                PageAdCredit(cents: available, held: page.funds_held == true)
+            } else if page.funds_held == true {
+                Text("Η πίστωση της σελίδας δεν είναι διαθέσιμη μέχρι να ολοκληρωθεί ο έλεγχος.")
             }
             Button { store.destination = .insights(page.id) } label: {
                 Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
@@ -241,9 +278,14 @@ private struct WorldOwnerPage: View {
             Text("Δική μου σελίδα · \(page.kind)")
         }
         .alert(item: $removal) { change in
-            let warning = change.cancelsMeetings
-                ? "Η απόσυρση ακυρώνει και τις επόμενες συναντήσεις στον χώρο. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
-                : "Η ενέργεια είναι οριστική. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
+            let warning: String
+            if change.metered {
+                warning = "Η διακοπή είναι οριστική. Το αχρησιμοποίητο ποσό αποδεσμεύεται ως πίστωση διαφήμισης μόνο για την ίδια σελίδα. Δεν γίνεται επιστροφή χρημάτων."
+            } else if change.cancelsMeetings {
+                warning = "Η απόσυρση ακυρώνει και τις επόμενες συναντήσεις στον χώρο. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
+            } else {
+                warning = "Η ενέργεια είναι οριστική. Δεν γίνεται αυτόματη επιστροφή χρημάτων."
+            }
             return Alert(title: Text("Απόσυρση · \(change.title);"), message: Text(warning),
                          primaryButton: .destructive(Text("Απόσυρση")) { Task { await withdraw(change) } },
                          secondaryButton: .cancel(Text("Πίσω")))
@@ -263,18 +305,21 @@ private struct NewWorldCampaign: View {
 
     private var kinds: [String] {
         ["listing", "ad"].filter { kind in
-            world.supports(kind) && !page.campaigns.contains { $0.kind == kind && $0.open(at: world.clock.now) }
+            world.supports(kind) && (kind != "ad" || page.funds_held != true) &&
+                !page.campaigns.contains { $0.kind == kind && $0.open(at: world.clock.now) }
         }
     }
 
     private func send(_ ad: AdRequest? = nil) async {
         let kind = ad == nil ? "listing" : "ad"
-        let done = await store.write(.campaign, success: "Το αίτημα προσφοράς καταχωρίστηκε.") { latest in
+        let success = ad == nil ? "Το αίτημα προσφοράς καταχωρίστηκε." : "Η διαφήμιση υποβλήθηκε για έγκριση."
+        let done = await store.write(.campaign, success: success) { latest in
             guard selection == kind,
                   let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine && $0.state == "approved" }),
                   latest.supports(kind), !owned.campaigns.contains(where: { $0.kind == kind && $0.open(at: latest.clock.now) }),
                   WorldText.valid(copy, 1, 200) else { return nil }
             if let ad {
+                guard owned.funds_held != true, owned.available_cents == page.available_cents else { return nil }
                 return ad.body(token: store.token, business: owned.id, source: .copy(copy))
             }
             guard (1...90).contains(days) else { return nil }
@@ -293,7 +338,8 @@ private struct NewWorldCampaign: View {
                 }
                 TextField("Κείμενο έως 200 χαρακτήρες", text: $copy, axis: .vertical).lineLimit(2...4)
                 if selection == "ad", kinds.contains("ad") {
-                    AdCampaignEditor(token: store.token, business: page.id, source: .copy(copy)) { ad in
+                    AdCampaignEditor(token: store.token, business: page.id, source: .copy(copy),
+                                     pageCredit: page.available_cents) { ad in
                         Task { await send(ad) }
                     }
                 } else if selection == "listing", kinds.contains("listing") {

@@ -132,6 +132,18 @@ struct AdDraft: Equatable {
     }
 }
 
+// Values shown to the advertiser come from a single server preview. Only
+// the estimate ID and requested cap are sent back, never these balances.
+struct AdFundingPlan {
+    let spent, credit, due, unitCost: Int
+    var explanation: String {
+        if due > 0 {
+            return "Η προσφορά αφορά μόνο τη διαφορά των \(BusinessAmount.euros(due)). Μέχρι να επαληθευτεί και να εγκριθεί η πληρωμή, η δαπάνη περιορίζεται στο χρηματοδοτημένο ποσό."
+        }
+        return "Δεν απαιτείται επιπλέον πληρωμή για αυτό το όριο."
+    }
+}
+
 // A reach receipt is shared by the two submission forms and budget changes.
 // Only its owner-specific wrapper can build a request using this receipt.
 struct AdReachReceipt {
@@ -139,18 +151,20 @@ struct AdReachReceipt {
     let expires: Date
     let deadline: ContinuousClock.Instant
     let estimate: UUID
+    let funding: AdFundingPlan
 
     private struct Response: Decodable {
         let status: String
         let lower, upper: Int?
         let estimate_id: UUID?
         let valid_until: Date?
+        let credit_cents, funding_due_cents, unit_cost_cents, spend_cents: Int?
     }
 
     // nil means a deliberately suppressed targeted cohort. An unrestricted
     // preview without enough data has a real, expiring receipt and no range.
     static func decode(_ response: (data: Data, date: String?), started: ContinuousClock.Instant,
-                       broad: Bool?) throws -> Self? {
+                       broad: Bool?, cap: Int) throws -> Self? {
         let result: Response = try WorldAPI.decode(response.data)
         let range: String?
         switch result.status {
@@ -170,12 +184,20 @@ struct AdReachReceipt {
         }
         guard let estimate = result.estimate_id, estimate.uuidString != "00000000-0000-0000-0000-000000000000",
               let expires = result.valid_until else { throw ClientFailure.unavailable }
+        // The spend to date is already inside the cap. A new request has
+        // no previous spend. Never present an incomplete financing split.
+        guard (1...10_000_000).contains(cap),
+              let spent = result.spend_cents, (0...cap).contains(spent),
+              let credit = result.credit_cents, (0...(cap - spent)).contains(credit),
+              let due = result.funding_due_cents, due == cap - spent - credit,
+              let unit = result.unit_cost_cents, unit == 1 else { throw ClientFailure.unavailable }
+        let funding = AdFundingPlan(spent: spent, credit: credit, due: due, unitCost: unit)
         let clock = try WorldTime(response.date, started: started)
         let deadline = min(clock.deadline(expires), started.advanced(by: .seconds(300)))
         guard deadline > ContinuousClock.now, expires.timeIntervalSince(clock.server) <= 300 else {
             throw ClientFailure.conflict
         }
-        return Self(range: range, expires: expires, deadline: deadline, estimate: estimate)
+        return Self(range: range, expires: expires, deadline: deadline, estimate: estimate, funding: funding)
     }
 }
 
@@ -186,15 +208,18 @@ struct AdRequest {
     private let id = UUID()
 
     var range: String? { receipt.range }
+    var funding: AdFundingPlan { receipt.funding }
     var expires: Date { receipt.expires }
     var deadline: ContinuousClock.Instant { receipt.deadline }
 
     static func forecast(token: String, draft: AdDraft) async throws -> Self? {
-        guard !token.isEmpty, let body = draft.body else { throw ClientFailure.invalidInput }
+        guard !token.isEmpty, let body = draft.body, let cap = BusinessAmount.cents(draft.budget)
+        else { throw ClientFailure.invalidInput }
         let started = ContinuousClock.now
         let response = try await API.worldResponse(.reach, token: token, body: body)
-        guard let receipt = try AdReachReceipt.decode(response, started: started, broad: draft.audience.broad)
+        guard let receipt = try AdReachReceipt.decode(response, started: started, broad: draft.audience.broad, cap: cap)
         else { return nil }
+        guard receipt.funding.spent == 0 else { throw ClientFailure.unavailable }
         return Self(draft: draft, receipt: receipt, token: token)
     }
 

@@ -15,7 +15,7 @@ enum BusinessAmount {
     }
 
     static func euros(_ cents: Int) -> String {
-        (Double(cents) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
+        (Decimal(cents) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "el_CY")))
     }
 }
 

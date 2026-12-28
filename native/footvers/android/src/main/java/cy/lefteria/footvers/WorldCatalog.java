@@ -140,7 +140,8 @@ final class WorldCatalog {
         final Integer postRevision;
         final AdAudience audience;
         final Instant expiry;
-        final boolean sponsored, ownerPaused;
+        final boolean sponsored, ownerPaused, fundingReceived;
+        final AdFunds.Allocation allocation;
         final UUID delivery;
 
         Campaign(JSONObject source) throws Exception {
@@ -159,6 +160,9 @@ final class WorldCatalog {
             revision = source.getInt("revision");
             cents = source.isNull("amount_cents") ? null : source.getInt("amount_cents");
             budget = source.isNull("budget_cents") ? null : source.getInt("budget_cents");
+            allocation = "ad".equals(kind) && (!source.isNull("spend_cents") || !source.isNull("reserved_cents")
+                    || !source.isNull("funding_due_cents")) ? AdFunds.Allocation.read(source, budget) : null;
+            fundingReceived = allocation != null && AdFunds.flag(source, "funding_received");
             post = source.isNull("post_id") ? null : PostComments.uuid(source.get("post_id"));
             postRevision = source.isNull("post_revision") ? null : source.getInt("post_revision");
             audience = source.isNull("audience") ? null : AdAudience.read(source.getJSONObject("audience"));
@@ -180,6 +184,7 @@ final class WorldCatalog {
         final String name, description, address, category, state;
         final double lat, lon;
         final boolean mine;
+        final AdFunds.Balance balance;
         final int revision;
         final Clock clock;
         final List<Campaign> campaigns = new ArrayList<>();
@@ -188,6 +193,7 @@ final class WorldCatalog {
             this.clock = clock;
             if (!(source.get("mine") instanceof Boolean owned)) throw new IOException();
             mine = owned;
+            balance = mine ? AdFunds.Balance.read(source) : null;
             id = UUID.fromString(source.getString("id"));
             name = source.getString("name");
             address = source.getString("address");
@@ -285,6 +291,8 @@ final class WorldCatalog {
             case "reversed" -> "Αντιστροφή πληρωμής";
             case "hidden" -> "Κρυφή";
             case "paused", "held" -> "Σε παύση";
+            case "exhausted" -> "Εξαντλήθηκε ο προϋπολογισμός";
+            case "unfunded" -> "Αναμονή χρηματοδότησης";
             case "ended" -> "Ολοκληρώθηκε";
             case "approved" -> "Εγκεκριμένη";
             case "accepted" -> "Επιβεβαιωμένη";

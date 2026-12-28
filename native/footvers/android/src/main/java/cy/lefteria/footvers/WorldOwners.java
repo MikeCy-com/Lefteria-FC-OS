@@ -46,7 +46,14 @@ final class WorldOwners {
             LinearLayout card = world.card(category(item.category) + " · " + state(item.state), item.name,
                     item.address + "\n" + item.description);
             boolean canList = data.canCreateBusiness && data.listings;
-            boolean canAdvertise = data.canCreateBusiness && data.advertising;
+            boolean canAdvertise = data.canCreateBusiness && data.advertising && !item.balance.held()
+                    && item.campaigns.stream().noneMatch(entry -> entry.kind.equals("ad") && entry.open(data.clock.current()));
+            item.balance.show(page, card, euro);
+            if (item.state.equals("approved") && canAdvertise) {
+                card.addView(page.action("Νέα διαφήμιση", () -> quote(item.id, item.name, "ad", null, this::refresh)));
+                card.addView(page.action("Αναρτήσεις και προώθηση",
+                        () -> new BusinessPosts(page, item.id, this::refresh).open(false)));
+            }
             card.addView(page.action("Στατιστικά σελίδας",
                     () -> new BusinessInsights(page, item.id, this::refresh).open()));
             for (Campaign campaign : item.campaigns) {
@@ -54,22 +61,30 @@ final class WorldOwners {
                         campaign.kind.equals("listing") ? "Καταχώριση στον χάρτη" : "Διαφήμιση";
                 TextView status = page.label("", 16, GOLD);
                 card.addView(status);
-                updateStatus(status, type, campaign, data.clock);
-                String total = campaign.cents == null ? "Χωρίς τιμή" : euro.format(BigDecimal.valueOf(campaign.cents, 2));
+                updateStatus(status, type, campaign, data.clock, item.balance.held());
                 String expiry = campaign.expiry == null ? "" : " · Λήξη " + local(campaign.expiry);
-                card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ. · " + total + expiry, 15, WHITE));
-                if (campaign.budget != null) card.addView(page.label("Συνολικό όριο δαπάνης · "
-                        + euro.format(BigDecimal.valueOf(campaign.budget, 2)), 15, WHITE));
+                if (campaign.allocation != null) {
+                    card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ." + expiry, 15, WHITE));
+                    campaign.allocation.show(page, card, euro, campaign.budget, campaign.fundingReceived);
+                } else {
+                    String total = campaign.cents == null ? "Χωρίς τιμή" : AdFunds.money(euro, campaign.cents);
+                    String legacy = campaign.kind.equals("ad") && campaign.cents != null ? "Σταθερή τιμή · " : "";
+                    card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ. · " + legacy + total + expiry, 15, WHITE));
+                    if (campaign.budget != null) card.addView(page.label("Συνολικό όριο δαπάνης · "
+                            + AdFunds.money(euro, campaign.budget), 15, WHITE));
+                }
                 if (campaign.kind.equals("ad")) card.addView(page.label("Κοινό · " +
                         (campaign.audience == null ? "Χωρίς φίλτρα" : campaign.audience.describe()), 15, WHITE));
                 if (campaign.post != null) card.addView(page.label("Ανάρτηση " + campaign.post.toString().substring(0, 8)
                         + " · Έκδοση " + campaign.postRevision, 14, GOLD));
-                if (campaign.state.equals("quoted")) {
-                    card.addView(page.label("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.\nΚωδικός αιτήματος · " + campaign.id + " · Έκδοση " + campaign.revision, 14, WHITE));
+                if (campaign.state.equals("quoted") && campaign.allocation == null) {
+                    card.addView(page.label("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.", 14, WHITE));
                 }
+                if (campaign.state.equals("quoted") || campaign.allocation != null && campaign.allocation.due() > 0
+                        && campaign.current(data.clock.current()))
+                    AdFunds.showQuoteReference(page, card, campaign.id, campaign.revision);
                 boolean open = campaign.open(data.clock.current());
                 if (campaign.kind.equals("ad")) {
-                    if (open) canAdvertise = false;
                     Runnable fallback = open && !data.canCreateBusiness ? () -> withdrawAd(item, campaign) : null;
                     card.addView(page.action("Απόδοση και διαχείριση",
                             () -> new AdManagement(page, item.id, campaign.id, this::refresh).open(fallback)));
@@ -82,12 +97,10 @@ final class WorldOwners {
             if (item.state.equals("approved")) {
                 card.addView(page.action("Ορατότητα στον κατάλογο",
                         () -> new ProfilePages(page).business(item.id, this::refresh)));
-                card.addView(page.action(canAdvertise ? "Αναρτήσεις και προώθηση" : "Αναρτήσεις σελίδας",
+                if (!canAdvertise) card.addView(page.action("Αναρτήσεις σελίδας",
                         () -> new BusinessPosts(page, item.id, this::refresh).open(false)));
                 if (canList) card.addView(page.action("Προβολή στον χάρτη",
                         () -> quote(item.id, item.name, "listing", null, this::refresh)));
-                if (canAdvertise) card.addView(page.action("Νέα διαφήμιση",
-                        () -> quote(item.id, item.name, "ad", null, this::refresh)));
             }
             if (item.state.equals("approved") || item.state.equals("pending")) {
                 card.addView(page.action("Απόσυρση σελίδας", () -> revoke(item.id, item.revision, true, item.name)));
@@ -97,25 +110,31 @@ final class WorldOwners {
 
     // Keep the owner's private record and withdrawal controls available even
     // when the commercial delivery window ends. Only the live status expires.
-    private void updateStatus(TextView view, String type, Campaign campaign, Clock clock) {
+    private void updateStatus(TextView view, String type, Campaign campaign, Clock clock, boolean held) {
         String status = state(campaign.state);
+        if (campaign.state.equals("quoted") && campaign.allocation != null)
+            status = campaign.fundingReceived || campaign.allocation.due() == 0 ? "Προς έγκριση" : "Αναμονή χρηματοδότησης";
         if (campaign.state.equals("active")) {
             if (!campaign.current(clock.current())) status = state("expired");
             else if (campaign.ownerPaused) status = "Σε παύση από εσένα";
+            else if (campaign.allocation != null && held) status = "Πίστωση υπό έλεγχο";
+            else if (campaign.allocation != null && campaign.allocation.spent() >= campaign.budget) status = state("exhausted");
+            else if (campaign.allocation != null && campaign.allocation.reserved() == 0) status = state("unfunded");
             else if (!campaign.sponsored) status = campaign.kind.equals("ad") ? "Προσωρινά σε αναστολή" : "Σε παύση";
             else if (!clock.paid()) status = "Χρειάζεται ανανέωση";
             else {
                 long remaining = Math.min(clock.deliveryRemaining(),
                         java.time.Duration.between(clock.current(), campaign.expiry).toMillis());
-                page.timer.postDelayed(() -> updateStatus(view, type, campaign, clock), Math.max(1, remaining));
+                page.timer.postDelayed(() -> updateStatus(view, type, campaign, clock, held), Math.max(1, remaining));
             }
         }
         view.setText(type + " · " + status);
     }
 
     private void withdrawAd(Page item, Campaign campaign) {
-        world.confirm("Οριστική απόσυρση;", item.name + "\n" + campaign.copy
-                + "\n\nΗ διαφήμιση θα σταματήσει οριστικά. Δεν γίνεται επιστροφή χρημάτων ή μεταφορά πίστωσης.",
+        String warning = campaign.allocation == null ? "Η διαφήμιση σταματά οριστικά. Η σταθερή τιμή δεν επιστρέφεται."
+                : campaign.allocation.stopNotice(euro, item.balance.held());
+        world.confirm("Οριστική απόσυρση;", item.name + "\n" + campaign.copy + "\n\n" + warning,
                 () -> world.submit("/withdraw", () -> new JSONObject().put("id", campaign.id.toString())
                         .put("revision", campaign.revision).put("target", "campaign"), "Η διαφήμιση αποσύρθηκε.", 2));
     }
@@ -195,7 +214,8 @@ final class WorldOwners {
             page.paragraph(post.body.trim().isEmpty() ? "Ανάρτηση με πολυμέσα" : post.body);
             page.paragraph("Έκδοση " + post.revision + " · Η προώθηση αφορά μόνο αυτή την έκδοση.");
         }
-        page.paragraph("Η προσφορά χρειάζεται έγκριση και επιβεβαιωμένη εξόφληση. Η υποβολή δεν σε χρεώνει.");
+        page.paragraph(listing ? "Η προσφορά χρειάζεται έγκριση και επιβεβαιωμένη εξόφληση. Η υποβολή δεν σε χρεώνει."
+                : "Η διαφήμιση χρειάζεται έγκριση. Χρησιμοποιείται πρώτα η διαθέσιμη πίστωση της σελίδας. Η υποβολή δεν σε χρεώνει.");
         EditText copy = post == null ? page.input("Κείμενο προβολής", "", 200) : null;
         EditText days = page.input("Ημέρες προβολής (1–90)", "7", 2);
         days.setInputType(InputType.TYPE_CLASS_NUMBER);
