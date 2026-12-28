@@ -22,6 +22,15 @@ export function schoolDraft(query:Pick<URLSearchParams,'get'|'getAll'>,owner:Hub
   return query.getAll('organization_id').length===1 && query.get('organization_id')===owner &&
     values.length===1 && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(values[0]) ? values[0].toLowerCase():null;
 }
+// A draft from an assistant is a one-time selection. Leave the organization,
+// section and other filters in the current history entry.
+export function takeSchoolDraft(url:Pick<URL,'href'>,owner:HubOrganization){
+  const clean=new URL(url.href);
+  const id=schoolDraft(clean.searchParams,owner);
+  if(!id)return null;
+  clean.searchParams.delete('draft_id');
+  return {id,clean};
+}
 
 export function asCatalog(value:unknown,filter:CatalogFilter):CatalogPage|null{
   const page=value as CatalogPage;

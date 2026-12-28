@@ -19,6 +19,7 @@
   let busy=$state(false), notice=$state(''), error=$state('');
   let dirty=$derived(!!current && (enabled!==current.enabled || minimum!==current.age_min ||
     maximum!==current.age_max || language!==current.language));
+  export function hasUnsavedSettings(){return dirty;}
   const pending=new AbortController();
   const date=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
 

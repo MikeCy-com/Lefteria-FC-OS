@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {asCatalog,countFor,schoolDraft,schoolOperator} from '../src/lib/admin/playerx-catalog.ts';
+import {asCatalog,countFor,schoolDraft,schoolOperator,takeSchoolDraft} from '../src/lib/admin/playerx-catalog.ts';
 import {directory,profile} from '../src/lib/admin/playerx-learners.ts';
 const academy='lefteria_fc_academy',team='lefteria_fc';
 const id='5e5506a6-42bb-44f9-843d-bb7cd67811ee';
@@ -24,6 +24,26 @@ test('direct review links require one organization and exactly one draft UUID',(
   assert.equal(schoolDraft(new URLSearchParams(params),team),null);
   for(const invalid of ['draft_id='+id,params+'&draft_id='+id,params+'&organization_id='+team,params+'%2Fedit'])
     assert.equal(schoolDraft(new URLSearchParams(invalid),academy),null);
+});
+
+test('a consumed assistant link cannot override the next overview selection or reopen on library return',()=>{
+  const incoming=new URL('https://club.example.invalid/admin/playerx?organization_id='+academy+'&draft_id='+id+'&q=pass#hub-library');
+  assert.equal(takeSchoolDraft(incoming,team),null);
+  const first=takeSchoolDraft(incoming,academy);
+  assert.equal(first.id,id);
+  assert.equal(first.clean.search,'?organization_id='+academy+'&q=pass');
+  assert.equal(first.clean.hash,'#hub-library');
+  const current=first.clean;
+  current.hash='px-overview';
+  const second='70f062cf-6076-4b1c-b9a2-242e15f32dca';
+  current.hash='hub-library';
+  assert.equal(takeSchoolDraft(current,academy)?.id??second,second);
+  current.hash='px-agents';
+  current.hash='hub-library';
+  assert.equal(takeSchoolDraft(current,academy),null);
+  assert.equal(takeSchoolDraft(incoming,academy).id,id);
+  const page=read('frontend/src/routes/admin/hub/+page.svelte');
+  assert.ok(page.includes('goto(link.clean,{state:page.state,replace:true,reset:false})'));
 });
 
 test('catalog rejects incomplete or overlapping pages, wrong audience and wrong scope',()=>{

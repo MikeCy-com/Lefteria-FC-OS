@@ -158,7 +158,9 @@ test('editorial changes guard links, history, tab close and explicit logout only
   assert.match(page,/const revisionDirty=\$derived\(textDirty\|\|imageDirty\)/);
   assert.match(page,/const imageDirty=\$derived\(imageFile!==null\|\|!!imageAlt\)/);
   assert.match(page,/const humanDirty=\$derived\(!!humanTitle\|\|!!humanBody\|\|humanKind!==draftDefaults\.kind\|\|\s*humanParent!==draftDefaults\.parent\|\|humanPlayer!==draftDefaults\.player\|\|humanAgeRestricted\)/);
-  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\)\)/);
+  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\|\|agentDirty\)\)/);
+  assert.ok(page.includes('agentPanel?.hasUnsavedSettings()===true'));
+  assert.match(page,/\{#if activeSection==='px-agents'\|\|agentDirty\}\s*<div hidden=\{activeSection!=='px-agents'\}>\s*<PlayerXAgents bind:this=\{agentPanel\}/);
   assert.match(page,/const mayLeaveHub=\(\)=>!hasUnsavedWork\|\|window\.confirm/);
   const guard=page.slice(page.indexOf('beforeNavigate(navigation=>'),page.indexOf('function resetHumanDraft()'));
   assert.match(guard,/if\(!browser\|\|!hasUnsavedWork\)return/);
@@ -215,5 +217,5 @@ test('school lessons default to players and the club editor keeps parent article
   assert.ok(page.includes("dedicated&&permitted.includes('lefteria_fc_academy')"));
   assert.ok(page.includes('workspaceUser?.organizations.map(org=>org.id),organization,dedicated'));
   const reset=page.indexOf('void scopeKey;void reload;');
-  assert.ok(reset>=0&&page.indexOf('const id=schoolDraft(params,owner)')>reset);
+  assert.ok(reset>=0&&page.indexOf('const link=takeSchoolDraft(page.url,owner)')>reset);
 });

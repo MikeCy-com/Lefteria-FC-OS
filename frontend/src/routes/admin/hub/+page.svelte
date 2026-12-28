@@ -16,7 +16,7 @@
   import PlayerXCatalog from '../../../lib/admin/PlayerXCatalog.svelte';
   import PlayerXLearners from '../../../lib/admin/PlayerXLearners.svelte';
   import PlayerXAgents from '../../../lib/admin/PlayerXAgents.svelte';
-  import {schoolOperator,schoolDraft,type Selection} from '../../../lib/admin/playerx-catalog.ts';
+  import {schoolOperator,takeSchoolDraft,type Selection} from '../../../lib/admin/playerx-catalog.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
@@ -196,7 +196,9 @@
     :{kind:'article' as const,parent:true,player:false});
   const humanDirty=$derived(!!humanTitle||!!humanBody||humanKind!==draftDefaults.kind||
     humanParent!==draftDefaults.parent||humanPlayer!==draftDefaults.player||humanAgeRestricted);
-  const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty));
+  let agentPanel=$state<{hasUnsavedSettings:()=>boolean}>();
+  const agentDirty=$derived(agentPanel?.hasUnsavedSettings()===true);
+  const hasUnsavedWork=$derived($auth.status==='authenticated'&&canWrite&&(revisionDirty||humanDirty||agentDirty));
   const mayLeaveHub=()=>!hasUnsavedWork||window.confirm('Να φύγετε από τη σχολή; Οι μη αποθηκευμένες αλλαγές θα χαθούν.');
   const defaultOwners=$derived(dedicated&&permitted.includes('lefteria_fc_academy')
     ?['lefteria_fc_academy' as const]:permitted);
@@ -290,14 +292,19 @@
     untrack(()=>{imageInputKey++;});
   });
   $effect(()=>{
-    const owner=organization,params=page.url.searchParams;
-    if(!browser||!owner||!operator||activeSection!=='hub-library'){requestedDraft='';return;}
-    const id=schoolDraft(params,owner);
-    if(!id){requestedDraft='';return;}
-    const key=scopeKey+id;
+    const owner=organization;
+    if(!browser||!owner||!operator)return;
+    const link=takeSchoolDraft(page.url,owner);
+    if(!link){requestedDraft='';return;}
+    if(activeSection!=='hub-library'||busy)return;
+    const key=scopeKey+link.id;
     if(requestedDraft===key)return;
     requestedDraft=key;
-    untrack(()=>{void selectItem({id,organization_id:owner});});
+    untrack(()=>{
+      void selectItem({id:link.id,organization_id:owner});
+      void goto(link.clean,{state:page.state,replace:true,reset:false})
+        .catch(()=>{error='Δεν ενημερώθηκε ο σύνδεσμος. Επιστρέψτε στον κατάλογο πριν από την ανανέωση.';});
+    });
   });
   $effect(()=>{
     // Visiting the library for the first time must not invalidate an in-flight
@@ -642,9 +649,12 @@
             {:else if activeSection==='px-learners'&&documentVisible&&!adultSuspended}
               <PlayerXLearners {organization} canWrite={schoolAccessWrite}
                 onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
-            {:else if activeSection==='px-agents'}
-              <PlayerXAgents organizationId={organization} canWrite={schoolAccessWrite}
-                onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+            {/if}
+            {#if activeSection==='px-agents'||agentDirty}
+              <div hidden={activeSection!=='px-agents'}>
+                <PlayerXAgents bind:this={agentPanel} organizationId={organization} canWrite={schoolAccessWrite}
+                  onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+              </div>
             {/if}
           {/key}
         {/if}
