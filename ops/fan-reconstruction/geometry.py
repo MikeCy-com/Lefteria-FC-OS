@@ -364,7 +364,17 @@ def solve(ordered, k, size, method):
     return Solution(index[keep], xyz, r, t, rot, tv, errors[keep])
 
 
-def reconstruct(views, rgb, size, images=None):
+def camera_centres(solution, order):
+    # The chosen pair need not be the first two exposures. Recover the optical
+    # centres in the same frame as the cloud, then undo the solver permutation.
+    centres = np.empty((3, 3))
+    centres[order[0]] = 0
+    centres[order[1]] = (-solution.second_r.T @ solution.second_t).ravel()
+    centres[order[2]] = (-solution.third_r.T @ solution.third_t).ravel()
+    return centres.round(8).ravel().tolist()
+
+
+def reconstruct(views, rgb, size, images=None, cameras=None):
     cv.setRNGSeed(1305)
     k = camera(size)
     # Choose the least planar pair. The third camera must match independently
@@ -390,6 +400,8 @@ def reconstruct(views, rgb, size, images=None):
             solution = refined
     except (Insufficient, cv.error, np.linalg.LinAlgError):
         pass
+    if cameras is not None:
+        cameras.extend(camera_centres(solution, (i, j, other)))
     xyz = solution.xyz
     result = [point + colour for point, colour in
               zip(xyz.round(5).tolist(), rgb[solution.indices].tolist())]
@@ -405,20 +417,21 @@ def reconstruct(views, rgb, size, images=None):
     return result
 
 
-def compute(images):
+def compute(images, cameras=None):
     if len(images) != 3 or len({image.shape for image in images}) != 1:
         raise Insufficient()
     h, w = images[0].shape[:2]
     size = np.rint(np.array([w, h]) * LONG_SIDE / max(w, h)).astype(int)
     views, rgb = tracks(images)
-    return reconstruct(views, rgb, size, images)
+    return reconstruct(views, rgb, size, images, cameras)
 
 
 def main():
     try:
         images = list(frames(sys.stdin.buffer))
         try:
-            result = {"status": "ready", "points": compute(images)}
+            cameras = []
+            result = {"status": "ready", "points": compute(images, cameras), "cameras": cameras}
         except Insufficient:
             result = {"status": "insufficient"}
         sys.stdout.write(json.dumps(result, allow_nan=False, separators=(",", ":")))

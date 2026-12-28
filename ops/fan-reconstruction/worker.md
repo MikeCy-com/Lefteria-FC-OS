@@ -1,10 +1,10 @@
 # Private reconstruction worker
 
-The pilot is off by default. Each job needs a new, explicit `reconstruct: true` submission from an eligible, reviewed adult. Storage consent alone leaves the scan outside the queue. A retry must retain its original decision. Nothing in this workflow publishes a map, supplies a geolocation, grants access to another person's contributions, or starts billing.
+The pilot is off by default. Apply the anchor migration before updating the worker. Follow the [location gates and downgrade sequence](../../native/footvers/world/README.md#isolated-validation-and-recovery) for live captures. Each job needs a new, explicit `reconstruct: true` submission from an eligible, reviewed adult. Storage consent alone leaves the scan outside the queue. A retry must retain its original decision. A separate consent on live scans permits a private map fit inside PostgreSQL. The worker never receives GPS measurements. No map publication, cross-member access or billing occurs.
 
 ## Database setup
 
-Apply the normal schema migrations through `20261228190000_FootVersWorldReconstruction` as the migration owner. Apply the existing FootVers grants before the new worker grants. The worker needs its own login, separate from the application, staff, migration and payment accounts. For example, the database administrator can provision the following login on the private database and set its credential through the approved secret store.
+Apply the normal schema migrations through `20261228213000_FootVersScanAnchors` as the migration owner. Apply the existing FootVers grants before the new worker grants. The worker needs its own login, separate from the application, staff, migration and payment accounts. For example, the database administrator can provision the following login on the private database and set its credential through the approved secret store.
 
 ```sql
 CREATE ROLE footvers_reconstruction_worker LOGIN NOINHERIT NOSUPERUSER
@@ -50,9 +50,9 @@ SET reconstruction_enabled=false
 WHERE site='limassol-tsirion';
 ```
 
-The owner may withdraw even after the gate closes. Withdrawal removes the frames, lease and private output immediately. The original quota record expires on the existing schedule. The mobile response exposes only each owner's status and point count. Scan visibility ends at 24 hours and the existing hourly purge deletes expired rows, including derived outputs. During API downtime the maintenance owner can invoke `SELECT club.footvers_purge_scans();` without opening the site. Include physical replicas, database logs and backups in the approved retention policy.
+The owner may withdraw even after the gate closes. Withdrawal removes the frames, lease and private output immediately. The original quota record expires on the existing schedule. The owner can see processing status, point count and, for located scans, capture cell and placement status. Scan visibility ends at 24 hours and the existing hourly purge deletes expired rows, including derived outputs. During API downtime the maintenance owner can invoke `SELECT club.footvers_purge_scans();` without opening the site. Include physical replicas, database logs and backups in the approved retention policy.
 
-For rollback, disable reconstruction, stop the worker and confirm `SELECT count(*) FROM footvers.world_reconstructions;` returns zero after withdrawals or normal expiry and purge. Revert to the preceding compatible API and apply the reviewed down migration. Rollback refuses to remove pending or completed processing records. Reapply the matching version's grants. A fresh upgrade leaves processing disabled and never queues legacy images.
+For rollback, disable reconstruction, stop the worker and confirm `SELECT count(*) FROM footvers.world_reconstructions;` returns zero after withdrawals or normal expiry and purge. Stop the new worker before reversing the migration. Restore the previous worker and API with the matching grants. Only start a worker once its expected database schema is available. Rollback refuses to remove pending or completed processing records. Reapply the matching version's grants. A fresh upgrade leaves processing disabled and never queues legacy images.
 
 ## Local checks
 

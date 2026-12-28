@@ -69,6 +69,17 @@ print('{"status":"insufficient"}')
             with self.assertRaises(ValueError):
                 worker._result(data)
 
+    def test_camera_output_is_strictly_relative_and_bounded(self):
+        def encoded(values):
+            return json.dumps({"status": "ready", "points": [[1, 1, 1, 2, 3, 4]] * 32,
+                               "cameras": values}).encode()
+
+        cameras = [0, 0, 0, 1, 0, 0, 0.5, 0, 0.2]
+        self.assertEqual(worker._result(encoded(cameras))[1]["cameras"], cameras)
+        for invalid in (None, {}, cameras[:-1], cameras + [0], [True] * 9, [101] * 9, [float("nan")] * 9):
+            with self.assertRaises(ValueError):
+                worker._result(encoded(invalid))
+
     def test_disabled_default_and_safe_connect_errors(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(worker.sys, "argv", ["worker.py", "--once"]), \
                 patch.object(worker, "work_once") as run:

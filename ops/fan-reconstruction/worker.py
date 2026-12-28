@@ -101,7 +101,8 @@ def _result(output):
     result = json.loads(output, object_pairs_hook=_strict_object)
     if result == {"status": "insufficient"}:
         return "insufficient", None
-    if not isinstance(result, dict) or set(result) != {"status", "points"} or result["status"] != "ready":
+    if (not isinstance(result, dict) or set(result) not in ({"status", "points"}, {"status", "points", "cameras"})
+            or result["status"] != "ready"):
         raise ValueError()
     points = result["points"]
     if not isinstance(points, list) or not 32 <= len(points) <= 4096:
@@ -113,6 +114,12 @@ def _result(output):
             raise ValueError()
         if not all(type(v) is int and 0 <= v <= 255 for v in point[3:]):
             raise ValueError()
+    if "cameras" in result:
+        cameras = result["cameras"]
+        if (not isinstance(cameras, list) or len(cameras) != 9 or not all(
+                type(v) in (float, int) and math.isfinite(v) and abs(v) <= 100 for v in cameras)):
+            raise ValueError()
+        return "ready", {"points": points, "cameras": cameras}
     return "ready", points
 
 

@@ -40,6 +40,25 @@ def samples(flat=False, portrait=False):
         yield data.tobytes()
 
 
+def arc_views():
+    # Project the four known target depths in 4K. The middle viewpoint is
+    # closer to the facade, so the three centres determine a horizontal plane.
+    for step, forward in ((0., 0.), (.33, .24), (.72, 0.)):
+        image = np.full((2160, 3840, 3), 159, np.uint8)
+        for x, y, depth, code in targets():
+            def pixel(u, v):
+                return (round(1920 + ((u - 1920) * depth - 3840 * .8660254 * step) / (depth - forward)),
+                        round(1080 + (v - 1080) * depth / (depth - forward)))
+
+            for row, col in np.argwhere(code):
+                u, v = x + 11 * int(col), y + 11 * int(row)
+                end, bottom = pixel(u + 11, v + 11)
+                cv.rectangle(image, pixel(u, v), (end - 1, bottom - 1), (34, 64, 101), -1)
+        ok, data = cv.imencode(".jpg", image, [cv.IMWRITE_JPEG_QUALITY, 88])
+        assert ok
+        yield data.tobytes()
+
+
 def packet(images):
     return b"".join(struct.pack(">I", len(data)) + data for data in images)
 
@@ -54,6 +73,26 @@ class Reconstruction(unittest.TestCase):
     def setUpClass(cls):
         cls.frames = list(samples())
 
+    def test_camera_triangle_recovers_the_offset_middle_view(self):
+        process = run(arc_views())
+        self.assertEqual(process.returncode, 0)
+        data = json.loads(process.stdout)
+        self.assertEqual(data["status"], "ready")
+        a, b, c = np.array(data["cameras"]).reshape(3, 3)
+        # Compare side ratios and orientation independent of the chosen solver pair.
+        ac = np.linalg.norm(c - a)
+        self.assertAlmostEqual(np.linalg.norm(b - a) / ac, np.hypot(.33, .24) / .72, delta=.025)
+        self.assertAlmostEqual(np.linalg.norm(b - c) / ac, np.hypot(.39, .24) / .72, delta=.025)
+        self.assertAlmostEqual(np.cross(b - a, c - a)[1] / ac**2, .24 / .72, delta=.025)
+
+    def test_optical_centres_follow_original_exposures(self):
+        rotation = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+        pose = geo.Solution(None, None, rotation, np.array([[1], [2], [3]]),
+                            np.eye(3), np.array([[-3], [0], [1]]), None)
+        for order in ((0, 2, 1), (0, 1, 2), (1, 2, 0)):
+            centres = np.array(geo.camera_centres(pose, order)).reshape(3, 3)
+            np.testing.assert_array_equal(centres[list(order)], [[0, 0, 0], [-2, 1, -3], [3, 0, -1]])
+
     def test_worker_end_to_end_and_unit_depth(self):
         process = run(self.frames)
         self.assertEqual(process.returncode, 0)
@@ -61,6 +100,7 @@ class Reconstruction(unittest.TestCase):
         self.assertLess(len(process.stdout), 1024 * 1024)
         result = json.loads(process.stdout)
         self.assertEqual(result["status"], "ready")
+        self.assertEqual(len(result["cameras"]), 9)
         # This fixed four-depth fixture yields 306 sparse tracks with the
         # pinned dependencies. Exercise the optional stage in the real CLI.
         self.assertGreater(len(result["points"]), 500)
