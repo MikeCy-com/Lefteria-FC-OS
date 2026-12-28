@@ -34,3 +34,12 @@ print('Application identity and link manifests passed')
 PY
 python3 checks/branding.py
 python3 checks/intro.py
+
+java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" \
+    android/src/playerx/java/cy/lefteria/member/PitchPlan.java checks/ReadingChecks.java
+java -cp "$temp" cy.lefteria.member.ReadingChecks
+if command -v swiftc >/dev/null 2>&1; then
+    swiftc -D PLAYER_X ios/Sources/MemberAPI.swift ios/PlayerX/ReadingLesson.swift \
+        checks/ReadingLessonChecks.swift -o "$temp/reading-checks"
+    "$temp/reading-checks"
+fi

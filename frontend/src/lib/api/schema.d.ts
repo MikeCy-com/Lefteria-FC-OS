@@ -1682,6 +1682,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/playerx/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadAdminPlayerXReading"];
+        put: operations["ConfigurePlayerXReading"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/polls": {
         parameters: {
             query?: never;
@@ -4958,6 +4974,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playerx/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadPlayerXReading"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playerx/reading/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AnswerPlayerXReading"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playerx/subscription": {
         parameters: {
             query?: never;
@@ -7839,6 +7887,111 @@ export interface components {
         PlayerXOtp: {
             code: string;
             phone: string;
+        };
+        PlayerXReadingAnswer: {
+            choice_id: string;
+            /** Format: int32 */
+            expected_attempts: null | number | string;
+            /** Format: int64 */
+            revision: null | number | string;
+            topic: string;
+            /** Format: int32 */
+            version: null | number | string;
+        };
+        PlayerXReadingBoard: {
+            organization_id: string;
+            topics: components["schemas"]["PlayerXReadingTopic"][];
+        };
+        PlayerXReadingChange: {
+            enabled: null | boolean;
+            /** Format: int64 */
+            expected_revision: null | number | string;
+            organization_id: string;
+            topic: string;
+            /** Format: int32 */
+            version: null | number | string;
+        };
+        PlayerXReadingChoice: {
+            id: string;
+            label: string;
+        };
+        PlayerXReadingFeedback: {
+            /** Format: int32 */
+            attempts: number | string;
+            correct: boolean;
+            explanation: string;
+            reflection: string;
+            reminder: string;
+            /** Format: date-time */
+            review_at: string;
+            review_due: boolean;
+            /** Format: int32 */
+            target: number | string;
+            topic: string;
+        };
+        PlayerXReadingLesson: {
+            /** Format: int32 */
+            attempts: number | string;
+            /** Format: int32 */
+            ball: number | string;
+            category: string;
+            choices: components["schemas"]["PlayerXReadingChoice"][];
+            definition: string;
+            last_correct: null | boolean;
+            markers: components["schemas"]["PlayerXReadingMarker"][];
+            objective: string;
+            position: string;
+            question: string;
+            reminder: null | string;
+            /** Format: date-time */
+            review_at: null | string;
+            review_due: boolean;
+            /** Format: int64 */
+            revision: number | string;
+            scene: string;
+            term: string;
+            title: string;
+            topic: string;
+            /** Format: int32 */
+            version: number | string;
+        };
+        PlayerXReadingMarker: {
+            cue: string;
+            kind: string;
+            label: string;
+            /** Format: int32 */
+            number: number | string;
+            /** Format: int32 */
+            x: number | string;
+            /** Format: int32 */
+            y: number | string;
+        };
+        PlayerXReadingOutcome: {
+            correct: boolean;
+            explanation: string;
+            id: string;
+            label: string;
+            reflection: string;
+            reminder: string;
+            /** Format: int32 */
+            target: number | string;
+        };
+        PlayerXReadingPage: {
+            lessons: components["schemas"]["PlayerXReadingLesson"][];
+        };
+        PlayerXReadingTopic: {
+            /** Format: int64 */
+            attempts: null | number | string;
+            enabled: boolean;
+            /** Format: int64 */
+            learners: null | number | string;
+            objective: string;
+            outcomes: components["schemas"]["PlayerXReadingOutcome"][];
+            preview: components["schemas"]["PlayerXReadingLesson"];
+            /** Format: int64 */
+            revision: number | string;
+            title: string;
+            topic: string;
         };
         PlayerXUnit: {
             assessed: boolean;
@@ -15476,6 +15629,133 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ReadAdminPlayerXReading: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXReadingBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ConfigurePlayerXReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXReadingChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXReadingBoard"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33367,6 +33647,185 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    ReadPlayerXReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXReadingPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    AnswerPlayerXReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerXReadingAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXReadingFeedback"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

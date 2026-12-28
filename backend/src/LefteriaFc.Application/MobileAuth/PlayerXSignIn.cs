@@ -190,7 +190,7 @@ public sealed class PlayerXSignIn(PlayerXRegistration registration, IPlayerXSign
     private static bool Client(string? value) => value is "ios" or "android" or "web";
     private static bool Proof(string? input) => input is { Length: 43 }
         && input.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-    private static byte[] TokenDigest(string token) =>
+    public static byte[] TokenDigest(string token) =>
         token.Length == Prefix.Length + 43 && token.StartsWith(Prefix, StringComparison.Ordinal)
         && Proof(token[Prefix.Length..]) ? Digest(token) : throw PlayerXRegistration.Denied();
     private static string RandomProof() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));

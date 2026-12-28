@@ -27,12 +27,14 @@ END $guard$;
 -- Directory, access controls, agent jobs and catalog each verify live school
 -- authority. Payment settings retain the separate Academy Super Admin gate.
 REVOKE ALL ON TABLE hub.playerx_payment_settings,
-  hub.playerx_members, hub.playerx_access_events, hub.playerx_agents, hub.playerx_agent_events FROM PUBLIC, :"app_role", :"admin_auth_role";
+  hub.playerx_members, hub.playerx_access_events, hub.playerx_agents, hub.playerx_agent_events,
+  hub.playerx_reading_topics, hub.playerx_reading_events, hub.playerx_reading_progress FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.authorize_playerx_staff(text,text),hub.assert_playerx_editor(text,text),
   hub.playerx_subject(text,text,text),
   hub.playerx_enrolled(),
   hub.playerx_bind_login(),
   hub.playerx_units(uuid),
+  hub.playerx_reader(text,bytea,boolean),
   hub.playerx_learner_row(uuid),
   hub.read_playerx_progress(text,text),hub.admin_playerx_payments(text,integer,boolean),
   hub.search_playerx_learners(text,text,text,text,text,integer,integer),
@@ -41,6 +43,8 @@ REVOKE ALL ON FUNCTION hub.authorize_playerx_staff(text,text),hub.assert_playerx
   hub.read_playerx_agents(text,text),
   hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text),
   hub.run_playerx_agent(text,text,text,bigint,uuid),
+  hub.read_admin_playerx_reading(text,text),
+  hub.configure_playerx_reading(text,text,text,integer,bigint,boolean),
   hub.playerx_catalog(text,text,text,text,text,text,integer)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_playerx_progress(text,text),hub.admin_playerx_payments(text,integer,boolean),
@@ -50,19 +54,27 @@ GRANT EXECUTE ON FUNCTION hub.read_playerx_progress(text,text),hub.admin_playerx
   hub.read_playerx_agents(text,text),
   hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text),
   hub.run_playerx_agent(text,text,text,bigint,uuid),
+  hub.read_admin_playerx_reading(text,text),
+  hub.configure_playerx_reading(text,text,text,integer,bigint,boolean),
   hub.playerx_catalog(text,text,text,text,text,text,integer)
   TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text) FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text) TO :"app_role";
 DO $check$
 DECLARE admin_role text:=current_setting('lefteria.playerx_admin');
         mobile_role text:=current_setting('lefteria.playerx_mobile');
 BEGIN
-  IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.read_playerx_progress(text,text)',
+  IF has_function_privilege(admin_role,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     NOT has_function_privilege(mobile_role,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     EXISTS(SELECT 1 FROM unnest(ARRAY['hub.read_playerx_progress(text,text)',
         'hub.search_playerx_learners(text,text,text,text,text,integer,integer)',
         'hub.read_playerx_learner(text,text,uuid)',
         'hub.change_playerx_access(text,text,uuid,text,text,bigint)',
         'hub.read_playerx_agents(text,text)',
         'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)',
         'hub.run_playerx_agent(text,text,text,bigint,uuid)',
+        'hub.read_admin_playerx_reading(text,text)',
+        'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
         'hub.playerx_catalog(text,text,text,text,text,text,integer)',
         'hub.admin_playerx_payments(text,integer,boolean)']) f(name)
       WHERE NOT has_function_privilege(admin_role,f.name,'EXECUTE')
@@ -73,6 +85,7 @@ BEGIN
         'hub.playerx_enrolled()',
         'hub.playerx_bind_login()',
         'hub.playerx_units(uuid)',
+        'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(admin_role,f.name,'EXECUTE') OR has_function_privilege(mobile_role,f.name,'EXECUTE'))
     THEN RAISE EXCEPTION 'playerx_admin_runtime_boundary'; END IF;

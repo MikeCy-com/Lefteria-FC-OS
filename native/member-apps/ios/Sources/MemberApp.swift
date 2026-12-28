@@ -17,7 +17,7 @@ private let ink = Color(white:8/255)
 private let raised = Color(white:28/255)
 private let muted = Color(white:189/255)
 
-private struct MemberButton: ButtonStyle {
+struct MemberButton: ButtonStyle {
     let primary: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).multilineTextAlignment(.center)
@@ -130,6 +130,9 @@ private struct MemberView: View {
         case .calendar: calendar
         case .announcements: announcements
         case .subscription: subscription
+        #if PLAYER_X
+        case .reading(let step): ReadingView(model:model,step:step)
+        #endif
         case .lesson,.classroom,.weekly: classroom
         case .unit,.enrollment,.questions,.score: journey
         }
@@ -265,6 +268,11 @@ private struct MemberView: View {
     }
     @ViewBuilder private var menu: some View {
         action("Η διαδρομή μου",true) { model.journey() }
+        #if PLAYER_X
+        if model.role == "player" || (model.external && page["status"] == "active") {
+            action("Διάβασε το παιχνίδι") { model.readingList() }
+        }
+        #endif
         if model.external {
             action("Επόμενο μάθημα") { model.article(.academy) }
         } else if Client.school && model.role == "player" {

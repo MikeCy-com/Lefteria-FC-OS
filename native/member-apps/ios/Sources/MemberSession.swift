@@ -4,9 +4,12 @@ import UIKit
 
 @MainActor
 final class MemberSession: ObservableObject {
-    enum Screen {
+    enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
+        #if PLAYER_X
+        case reading(ReadingPage)
+        #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
     private let transport = MemberAPI()
@@ -276,6 +279,52 @@ final class MemberSession: ObservableObject {
             calendar(result["month"],selected,monthOffset)
         }
     }
+    #if PLAYER_X
+    private var readingAllowed: Bool {
+        guard signedIn, !busy, !revisit, Client.school else { return false }
+        switch screen {
+        case .home: return role == "player"
+        case .subscription: return external && result["status"] == "active"
+        case .reading: return role == "player" || external
+        default: return false
+        }
+    }
+
+    func readingList() {
+        guard readingAllowed else { return }
+        show(.reading(.waiting))
+        send(MemberAPI.playerx+"reading") { [self] data in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            show(.reading(.list(try ReadingLesson.catalogue(data.values))))
+        }
+    }
+
+    func readingStep(_ next: ReadingPage) {
+        guard readingAllowed, case .reading(let current) = screen else { return }
+        switch (current,next) {
+        case let (.list(items),.scan(lesson,0)) where items.contains(lesson): break
+        case let (.scan(item,step),.scan(lesson,index))
+            where item == lesson && abs(step-index) == 1 && item.scan.indices.contains(index): break
+        case let (.scan(item,2),.decide(lesson)) where item == lesson: break
+        case let (.decide(item),.scan(lesson,0)) where item == lesson: break
+        default: return
+        }
+        show(.reading(next))
+    }
+
+    func submitReading(_ choice: ReadingLesson.Choice) {
+        guard readingAllowed, case .reading(.decide(let lesson)) = screen,
+              let data = try? lesson.submission(choice) else { return }
+        // A timeout leaves only a read action. Never resend a choice implicitly.
+        show(.reading(.waiting))
+        send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            let result = try lesson.feedback(response.values)
+            show(.reading(.feedback(lesson,choice,result)))
+        }
+    }
+    #endif
+
     // A validated response holds the owner of the current view. Going home
     // drops both the response and all answers. There is no global team selector.
     var classroomOwner: ClassroomOwner? { ClassroomOwner(rawValue:result["organization_id"]) }

@@ -16,6 +16,7 @@
   import PlayerXCatalog from '../../../lib/admin/PlayerXCatalog.svelte';
   import PlayerXLearners from '../../../lib/admin/PlayerXLearners.svelte';
   import PlayerXAgents from '../../../lib/admin/PlayerXAgents.svelte';
+  import PlayerXReading from '../../../lib/admin/PlayerXReading.svelte';
   import {schoolOperator,takeSchoolDraft,type Selection} from '../../../lib/admin/playerx-catalog.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
@@ -55,7 +56,7 @@
   let menuOpen=$state(false);
   let librarySelection=$state<Selection>('all'),libraryVersion=$state(0);
   let requestedDraft=$state('');
-  type Section='px-overview'|'px-learners'|'px-agents'|'hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
+  type Section='px-overview'|'px-learners'|'px-reading'|'px-agents'|'hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
   const canReviewAcademy=$derived(organization==='lefteria_fc_academy'&&$auth.status==='authenticated'&&
     $auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')&&
     $auth.session.user.organizations.some(o=>o.id==='lefteria_fc_academy'));
@@ -64,17 +65,19 @@
   let adultInitialInspect=$state(true), adultEntry=$state(0);
   const sectionLabels:Record<Section,string>={
     'px-overview':'Επισκόπηση','px-learners':'Μαθητές','px-agents':'Βοηθοί AI',
+    'px-reading':'Διάβασε το παιχνίδι',
     'hub-library':'Βιβλιοθήκη','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI',
     'hub-curriculum':'Μαθήματα','hub-settings':'Ρυθμίσεις σχολής',
     'hub-review':'Έλεγχος πρόσβασης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές'
   };
   const sectionIcons:Record<Section,PublicIconName>={
     'px-overview':'home','px-learners':'users','px-agents':'zap','hub-library':'file',
+    'px-reading':'eye',
     'hub-create':'pencil','hub-ai':'star','hub-curriculum':'academy','hub-settings':'calendar',
     'hub-review':'shield','hub-adult':'user','hub-fans':'bag'
   };
   const sections=$derived<Section[]>([
-    ...(operator?['px-overview' as const,'px-learners' as const,'px-agents' as const]:[]),
+    ...(operator?['px-overview' as const,'px-learners' as const,'px-reading' as const,'px-agents' as const]:[]),
     ...(canReadEditorial?['hub-library' as const,...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),
       ...((schoolWriter||$auth.session?.user.role==='super_admin')&&organization?['hub-curriculum' as const]:[])]:[]),
     ...(canSchoolSettings?['hub-settings' as const]:[]),
@@ -646,6 +649,9 @@
                 <PlayerXCatalog {organization} overview {busy} {canWrite} onOpen={openReview} onFilter={showLibrary}
                   onCreate={newLesson} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
               {/key}
+            {:else if activeSection==='px-reading'&&documentVisible&&!adultSuspended}
+              <PlayerXReading {organization} canWrite={schoolAccessWrite}
+                onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
             {:else if activeSection==='px-learners'&&documentVisible&&!adultSuspended}
               <PlayerXLearners {organization} canWrite={schoolAccessWrite}
                 onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>

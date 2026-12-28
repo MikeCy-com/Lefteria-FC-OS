@@ -752,6 +752,8 @@ BEGIN
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
+                  'hub.read_admin_playerx_reading(text,text)'::regprocedure,
+                  'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
                   'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
                   'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,

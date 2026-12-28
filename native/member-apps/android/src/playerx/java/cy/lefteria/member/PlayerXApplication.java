@@ -8,10 +8,14 @@ import android.os.Bundle;
 
 /** Only the first ordinary launcher entry in this PlayerX process can play the intro. */
 public final class PlayerXApplication extends Application
-        implements Application.ActivityLifecycleCallbacks, MemberActivity.IntroHost {
+        implements Application.ActivityLifecycleCallbacks, MemberActivity.IntroHost, Learning.ReadingHost {
     private Activity candidate;
     private IntroDialog dialog;
     private boolean listening;
+
+    @Override public void readingMenu(MemberActivity ui) {
+        ui.button(Reading.TITLE, () -> new Reading(ui).load());
+    }
 
     @Override public void onCreate() {
         super.onCreate();

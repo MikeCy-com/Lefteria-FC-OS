@@ -25,6 +25,16 @@ After assembling both Android debug variants, run `python3 checks/intro.py andro
 - External learners can register or sign in by SMS. The school shows the current subscription decision and any quoted monthly price. Only a paid, current player track opens the external learning menu. The server independently checks access on each operation. There is no native checkout, receipt approval or payment configuration in these clients.
 - The school supports personal enrollment, released lessons, server-controlled assessment timing, answer submission and results. Club players can separately select **Ακαδημία** or **Πρώτη ομάδα** for their classroom, lessons and weekly quiz. Each read, completion and quiz submission must match that organization. Leaving the view clears the previous answers. The personal journey, parent materials and paid external track remain Academy-only. Parents and learners share no local lesson cache. Returning from the background refreshes the session. Unsaved answers are not persisted.
 
+## Διάβασε το παιχνίδι
+
+Open this practice area from the PlayerX menu after club sign-in or an eligible active player subscription. The server chooses the school and sends only the exercises enabled for this learner. The personal journey and graded activities stay separate.
+
+Read the scene, follow three numbered observations on the pitch and choose one of the three responses. **Η φάση σε κείμενο** describes every marker, including its position and who has the ball. **Έλεγχος επιλογής** submits the choice once. The server returns the explanation, a point to notice, a question for the next match and a review time. Returning to the list loads your reminders and shows due reviews first.
+
+On both platforms, test an empty school, a due review, large text, screen reader and keyboard navigation. Leave before submitting to check that no answer was sent. Disable a topic, pause the learner or expire their subscription between reading and submitting. Check that the old choice is discarded and that refreshing after a lost response only reads the current state.
+
+The portable checks cover shirt numbers and accessible descriptions. With Swift installed, they also exercise lesson parsing, review order, the answer request and rejection of stale feedback.
+
 ## Configuration
 
 Both clients send API requests only to the configured HTTPS club origin. Set the same two hosts as the API registration. The proposed hosts are `lefteriafc.cy` and `playerx.lefteriafc.cy`. Defaults use reserved invalid hosts. Release builds require real configuration. Confirm the application identifiers and signing teams before enabling links.

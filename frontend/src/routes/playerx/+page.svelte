@@ -14,6 +14,7 @@
   import {claimIntro} from '../../lib/playerx/intro.ts';
   import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
+  import ReadingSchool from '../../lib/playerx/ReadingSchool.svelte';
   import {SESSION,validSession,member,schoolOpen,type Member,type Subscription} from '../../lib/playerx/access.ts';
   import '../../lib/mobile/components/mobile-theme.css';
   import type {PageProps} from './$types';
@@ -23,7 +24,8 @@
   let busy=$state(true),error=$state(''),session=$state('');
   let opening=$state(false);
   let controller=$state.raw<ReturnType<typeof createMobileAuthController>|null>(null);
-  let view=$state<'journey'|'classroom'|'first'|'lessons'>('journey');
+  let view=$state<'journey'|'classroom'|'first'|'lessons'|'reading'>('journey');
+  let reading=$state<{pending:()=>boolean;mayLeave:()=>boolean}>();
   let task=$state(false),answers=$state(false),quizAnswers=$state(false);
   let generation=0,checking=false;
   const canStudy=$derived(schoolOpen(identity,receipt));
@@ -42,6 +44,7 @@
     try{sessionStorage.removeItem(SESSION);}catch{ /* Memory session only. */ }
   }
   async function logout(){
+    if(reading&&!reading.mayLeave())return;
     if((answers||quizAnswers)&&!confirmDiscardSchoolAnswers())return;
     const token=session;
     forget();busy=true;error='';
@@ -111,11 +114,13 @@
   }
   function choose(next:typeof view){
     if(view===next||task)return;
+    if(reading&&!reading.mayLeave())return;
     if(quizAnswers&&!confirmDiscardSchoolAnswers())return;
     view=next;
   }
   beforeNavigate(event=>{
     opening=false;
+    if(reading?.pending())protectSchoolAnswers(event,()=>reading?.mayLeave()??true);
     if(answers)protectSchoolAnswers(event,confirmDiscardSchoolAnswers);
   });
   onMount(()=>{
@@ -179,6 +184,7 @@
         {#if !task}
           <nav aria-label="Σχολή PlayerX">
             <button aria-pressed={view==='journey'} onclick={()=>choose('journey')}>Η διαδρομή μου</button>
+            <button aria-pressed={view==='reading'} onclick={()=>choose('reading')}>Διάβασε το παιχνίδι</button>
             {#if identity.role==='player'}
               <button aria-pressed={view==='classroom'} onclick={()=>choose('classroom')}>Η τάξη μου</button>
               <button aria-pressed={view==='first'} onclick={()=>choose('first')}>Πρώτη ομάδα</button>
@@ -198,7 +204,11 @@
             </div>
           {/key}
         {/snippet}
-        {#if identity.role==='player'&&view==='first'}
+        {#if view==='reading'}
+          {#key session}
+            <ReadingSchool bind:this={reading} {session} onExpired={()=>void validate()}/>
+          {/key}
+        {:else if identity.role==='player'&&view==='first'}
           {@render classroom('lefteria_fc')}
         {:else if identity.role==='player'&&data.agePathway}
           <MobileAcademyAgePathwayGate controller={engine} scopeCurrent={()=>identity?.role==='player'&&view!=='first'&&canStudy}

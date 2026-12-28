@@ -147,6 +147,7 @@ public final class MemberActivity extends Activity {
         row.addView(brand);
         stack.addView(row, -1, -2);
     }
+    void illustration(View view) { stack.addView(view,-1,-2); }
     void markQuiz() { quiz = true; }
     void hint(String value) {
         message.setText(value);

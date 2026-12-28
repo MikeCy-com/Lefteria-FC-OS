@@ -580,6 +580,8 @@ BEGIN
                   'hub.read_playerx_agents(text,text)'::regprocedure,
                   'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)'::regprocedure,
                   'hub.run_playerx_agent(text,text,text,bigint,uuid)'::regprocedure,
+                  'hub.read_admin_playerx_reading(text,text)'::regprocedure,
+                  'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)'::regprocedure,
                   'hub.playerx_catalog(text,text,text,text,text,text,integer)'::regprocedure,
                   'hub.admin_playerx_payments(text,integer,boolean)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
@@ -959,7 +961,9 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'sporting_staff_admin_runtime_boundary'; END IF;
-  IF has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE') OR
+  IF has_function_privilege(current_user,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     NOT has_function_privilege(mobile_name,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE') OR
+     has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE') OR
      EXISTS(SELECT 1 FROM unnest(ARRAY['hub.read_playerx_progress(text,text)',
         'hub.search_playerx_learners(text,text,text,text,text,integer,integer)',
         'hub.read_playerx_learner(text,text,uuid)',
@@ -967,6 +971,8 @@ BEGIN
         'hub.read_playerx_agents(text,text)',
         'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)',
         'hub.run_playerx_agent(text,text,text,bigint,uuid)',
+        'hub.read_admin_playerx_reading(text,text)',
+        'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
         'hub.playerx_catalog(text,text,text,text,text,text,integer)',
         'hub.admin_playerx_payments(text,integer,boolean)']) f(name)
       WHERE NOT has_function_privilege(current_user,f.name,'EXECUTE')
@@ -977,12 +983,16 @@ BEGIN
         'hub.playerx_enrolled()',
         'hub.playerx_bind_login()',
         'hub.playerx_units(uuid)',
+        'hub.playerx_reader(text,bytea,boolean)',
         'hub.playerx_learner_row(uuid)']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
     OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.playerx_payment_settings',
         'hub.playerx_members',
         'hub.playerx_access_events',
         'hub.playerx_agents',
+        'hub.playerx_reading_topics',
+        'hub.playerx_reading_events',
+        'hub.playerx_reading_progress',
         'hub.playerx_agent_events',
         'identity.playerx_sessions','identity.playerx_handoffs']) t(name)
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

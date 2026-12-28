@@ -80,6 +80,8 @@ const entryOperations = [
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
   ['get','/api/admin/hub/playerx-progress'],
+  ['get','/api/admin/playerx/reading'],
+  ['put','/api/admin/playerx/reading'],
   ['post','/api/admin/playerx/catalog/search'],
   ['post','/api/admin/playerx/learners/search'],
   ['get','/api/admin/playerx/learners/{learner_id}'],

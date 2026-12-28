@@ -248,6 +248,7 @@ app.MapHealthEndpoints();
 app.MapMobileIdentity();
 app.MapPlayerXIdentity();
 app.MapPlayerXSubscriptions();
+app.MapPlayerXReading();
 app.MapMobilePotmBallot();
 app.MapMobileFanMatchEngagement();
 app.MapMobileRoster();
