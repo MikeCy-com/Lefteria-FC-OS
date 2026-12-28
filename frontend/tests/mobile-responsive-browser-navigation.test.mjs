@@ -98,3 +98,35 @@ test('menu search uses visible role labels, clears on Escape, and never opens an
  assert.match(shell,/event\.key === 'Enter' && menuFilter && matches\.length === 1 && !busy/);
  assert.doesNotMatch(shell,/\b(?:fetch|localStorage|sessionStorage)\b/);
 });
+
+test('the School switch offers only the two views for the current learner, in one window',async()=>{
+ const {default:School}=await import('../src/lib/mobile/components/MobileSchoolNavigation.svelte');
+ for(const role of ['player','fan'])for(const activeTab of ['traininghub','hub']){
+  const body=render(School,{props:{role,activeTab,onSelect:()=>{}}}).body;
+  assert.equal((body.match(/<button\b/g)??[]).length,2);
+  assert.equal((body.match(/aria-current="page"/g)??[]).length,1);
+  assert.match(body,new RegExp('aria-current="page"[^>]*data-testid="school-view-'+activeTab+'"'));
+  assert.match(body,/Η διαδρομή μου/);
+  assert.match(body,role==='player'?/Η τάξη μου/:/Συνδρομές/);
+  assert.doesNotMatch(body,role==='player'?/Συνδρομές/:/Η τάξη μου/);
+  assert.doesNotMatch(body,/<a\b|target=/);
+ }
+});
+
+test('both School assessments protect pending answers on Back, accept explicit departure and skip hash jumps',async()=>{
+ const {protectSchoolAnswers}=await import('../src/lib/mobile/navigation.ts');
+ for(const tab of ['traininghub','hub']){
+  const url=new URL('https://fixture.test/app?tab='+tab);
+  const leaving={from:{url},to:{url:new URL('/app?tab=more',url)},type:'popstate',willUnload:false};
+  let prompts=0,cancels=0;
+  const guard=(accept,extra={})=>protectSchoolAnswers({...leaving,...extra,cancel(){cancels++;}},()=>{prompts++;return accept;});
+  guard(false);
+  assert.deepEqual([prompts,cancels],[1,1]);
+  guard(true);
+  assert.deepEqual([prompts,cancels],[2,1]);
+  guard(false,{to:{url:new URL('#question-2',url)}});
+  assert.deepEqual([prompts,cancels],[2,1]);
+  guard(true,{to:null,type:'leave',willUnload:true});
+  assert.deepEqual([prompts,cancels],[2,2]);
+ }
+});

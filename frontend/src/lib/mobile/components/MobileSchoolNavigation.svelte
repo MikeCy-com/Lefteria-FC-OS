@@ -15,7 +15,7 @@
   const views = $derived([
     { tab: 'traininghub', icon: 'book', label: 'Η διαδρομή μου' },
     { tab: 'hub', icon: role === 'player' ? 'users' : 'shield',
-      label: role === 'player' ? 'Τάξη & κουίζ' : 'Συνδρομές' }
+      label: role === 'player' ? 'Η τάξη μου' : 'Συνδρομές' }
   ] as const);
 </script>
 

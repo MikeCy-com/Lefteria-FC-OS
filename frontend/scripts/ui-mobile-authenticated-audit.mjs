@@ -1649,6 +1649,16 @@ try {
       assert.equal(await reviewedExplanation.count(),0,'An open quiz must not show post-submit explanations');
       for(const [i,q] of answerSet.entries())
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
+      assert.equal(await page.getByTestId('mobile-school-navigation').count(),0);
+      assert.equal(await page.getByTestId('training-progress-open').count(),0);
+      const stay=page.waitForEvent('dialog',{timeout:5000}).then(async dialog=>{
+        const type=dialog.type();
+        await dialog.dismiss();
+        assert.equal(type,'confirm');
+      });
+      await Promise.all([stay,page.getByTestId('mobile-notifications').click()]);
+      assert.equal(new URL(page.url()).searchParams.get('tab'),'traininghub');
+      assert.equal(await journey.locator('input[data-training-choice]:checked').count(),answerSet.length);
       await submit.click();
       await reminder.waitFor({state:'hidden'});
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();

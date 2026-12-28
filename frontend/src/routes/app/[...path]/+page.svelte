@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getContext, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
   import { mobileTabIcon } from '../../../lib/mobile/components/mobile-tab-icon.ts';
@@ -76,7 +76,7 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { confirmDiscardSchoolAnswers, protectSchoolAnswers, ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
   let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean}}=$props();
@@ -84,7 +84,11 @@
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
   let schoolTaskActive = $state(false);
-  function setSchoolTaskActive(active: boolean) { schoolTaskActive = active; }
+  let schoolAnswersPending = $state(false);
+  function setSchoolTaskActive(active: boolean, hasAnswers: boolean) {
+    schoolTaskActive = active;
+    schoolAnswersPending = hasAnswers;
+  }
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
@@ -177,6 +181,10 @@
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
+  beforeNavigate(navigation => {
+    if (activeTab === 'traininghub' && schoolAnswersPending && user?.current_role_available)
+      protectSchoolAnswers(navigation, confirmDiscardSchoolAnswers);
+  });
   afterNavigate(({from,to})=>{
     if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
     if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
@@ -579,7 +587,7 @@
           {:else}
             {#snippet legacy(legacyRole:'parent'|'player', fixedOrganization?:'lefteria_fc_academy'|'lefteria_fc')}
               <section class="app-destination" aria-labelledby="member-hub-title">
-          <header class="app-workspace-heading" class:shell-title={legacyRole==='parent'||fixedOrganization!=='lefteria_fc'}>
+                <header class="app-workspace-heading" class:shell-title={legacyRole==='parent'||fixedOrganization!=='lefteria_fc'}>
                   <h1 id="member-hub-title">{legacyRole === 'parent' ? 'Εκπαίδευση γονέων' :
                     fixedOrganization==='lefteria_fc' ? 'Εκπαίδευση Πρώτης Ομάδας' : 'Εκπαίδευση παίκτη'}</h1>
                 </header>

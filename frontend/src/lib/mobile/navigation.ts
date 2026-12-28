@@ -233,3 +233,19 @@ export function desktopSecondaryTabs(role: MobileRole): readonly MobileTab[] {
   const primary = primaryTabs(role);
   return menuTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
 }
+
+// Hash-only jumps keep the same form mounted. For a document unload the
+// browser supplies the prompt after cancellation, so never show a second one.
+export function protectSchoolAnswers(
+  navigation: Pick<import('@sveltejs/kit').BeforeNavigate, 'from' | 'to' | 'willUnload' | 'type' | 'cancel'>,
+  mayDiscard: () => boolean
+) {
+  const from = navigation.from?.url, to = navigation.to?.url;
+  if (!navigation.willUnload && from && to && from.origin === to.origin &&
+    from.pathname === to.pathname && from.search === to.search) return;
+  if (navigation.type === 'leave' || !mayDiscard()) navigation.cancel();
+}
+
+export function confirmDiscardSchoolAnswers() {
+  return window.confirm('Να φύγεις από το κουίζ; Οι απαντήσεις που δεν υπέβαλες θα χαθούν.');
+}

@@ -13,10 +13,11 @@
   import MobileTrainingPushPreference from './MobileTrainingPushPreference.svelte';
   import MobileFanTrainingPushPreference from './MobileFanTrainingPushPreference.svelte';
   import type {EducationCode} from '../training-achievements.ts';
+  import {confirmDiscardSchoolAnswers} from '../navigation.ts';
   import './mobile-theme.css';
   let {controller,role,compact=false,learnerName='',onOpen,onTaskActive,youthLesson}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
-    onOpen?:()=>void|Promise<void>;onTaskActive?:(active:boolean)=>void;
+    onOpen?:()=>void|Promise<void>;onTaskActive?:(active:boolean,hasAnswers:boolean)=>void;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
@@ -24,16 +25,20 @@
   let progressOpen=$state(false),achievementsOpen=$state(false),achievementTarget=$state<EducationCode|undefined>(undefined);
   let playing=$state(false);
   let assessing=$state(false);
+  let pendingAnswers=$state(false);
   function setPlaying(active:boolean){playing=active;}
-  function setAssessing(active:boolean){assessing=active;}
+  function setAssessing(active:boolean,hasAnswers:boolean){assessing=active;pendingAnswers=hasAnswers;}
   $effect(()=>{
     const notify=onTaskActive, active=playing||assessing;
-    notify?.(active);
-    return ()=>{if(active)notify?.(false);};
+    notify?.(active,pendingAnswers);
+    return ()=>{if(active)notify?.(false,false);};
   });
   function openLearning(){playing=false;progressOpen=false;achievementsOpen=false;achievementTarget=undefined;}
   function openProgress(){playing=false;achievementsOpen=false;achievementTarget=undefined;progressOpen=true;}
-  function openAchievements(code?:EducationCode){playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;}
+  function openAchievements(code?:EducationCode){
+    if(pendingAnswers&&!confirmDiscardSchoolAnswers())return;
+    playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;
+  }
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
@@ -195,7 +200,7 @@
                 {/if}
                 {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
                 <p class="enrollment-date"><MobileIcon name="calendar" size={17}/><span>Η διαδρομή σου από {date.format(new Date(enrollment.started_at))}</span></p>
-                <button type="button" class="quiet" onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/> Ανανέωση</button>
+                <button type="button" class="quiet" disabled={assessing} onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/> Ανανέωση</button>
               </section>
             </div>
           {/if}

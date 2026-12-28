@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
+  import {confirmDiscardSchoolAnswers, protectSchoolAnswers} from '../navigation.ts';
   import {beforeNavigate} from '$app/navigation';
   import type {MobileAuthController} from '../controller.ts';
   import type {PlayerQuizPage,PlayerQuizScore,PlayerQuizOrganization,
@@ -23,13 +24,10 @@
   const complete=$derived(questionCount>0&&answeredCount===questionCount);
 
   function mayDiscardAnswers(){
-    return !answeredCount || (!busy && window.confirm('Να φύγεις από το κουίζ; Οι απαντήσεις που δεν υπέβαλες θα χαθούν.'));
+    return !answeredCount || (!busy && confirmDiscardSchoolAnswers());
   }
   beforeNavigate(navigation=>{
-    if(!answeredCount)return;
-    const from=navigation.from?.url,to=navigation.to?.url;
-    if(!navigation.willUnload&&from&&to&&from.pathname===to.pathname&&from.search===to.search)return;
-    if(navigation.type==='leave'||!mayDiscardAnswers())navigation.cancel();
+    if(answeredCount)protectSchoolAnswers(navigation,mayDiscardAnswers);
   });
   function selectOrganization(next:PlayerQuizOrganization){
     if(next!==organization&&mayDiscardAnswers())selectedOrganization=next;
