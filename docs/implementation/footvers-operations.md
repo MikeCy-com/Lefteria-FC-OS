@@ -50,7 +50,30 @@ The isolated [reconciliation tool](../../backend/tools/LefteriaFc.FootVersReconc
 | Final credit | `state` is `settled`. Also require `business_id`, `campaign_id`, `kind` (`ad` or `listing`), `quote_revision`, `days`, `amount_cents`, `currency` (`EUR`) and `invoice_reference` (`INV-` followed by 3–60 uppercase ASCII letters, digits or hyphens). |
 | Adverse event | `state` is `reversed`, `refunded`, `partially_refunded`, `disputed`, `chargeback` or `voided`. Use the common scope, payment ID and time only. Any of these events permanently disqualifies that payment for delivery, including when it arrives before settlement. |
 
-Use an isolated execution identity. The tool requires the explicit `--apply` mode, redirected input and `FOOTVERS_RECONCILIATION_ENABLED=true`. Keep it disabled until the integration is authorized. Pin `FOOTVERS_RECONCILIATION_ISSUER`, `FOOTVERS_RECONCILIATION_CLUB` and `FOOTVERS_RECONCILIATION_SPKI` in protected configuration independent of the statement. The SPKI is the standard Base64 encoding of a DER RSA public key, 3,072 or 4,096 bits. The private key remains solely with the independent issuer. The separate `FOOTVERS_RECONCILIATION_DB` connection requires an explicit host, database and username with full TLS certificate verification. Keep it out of the web and API processes, arguments, repository and logs.
+### Review evidence without importing it
+
+Use `--verify-only` for one signed envelope on redirected standard input. Run the existing tool offline, without a database connection setting or import permission. Supply the trusted issuer, founding club and public verification key through independent configuration. This mode checks the envelope, signature, audience, issuer, club and statement format. It returns before database configuration or access. No switches may be combined.
+
+| Exit | Meaning in verification mode |
+| --- | --- |
+| 0 | The signed statement passed the offline checks. No reconciliation or approval took place. |
+| 1 | Verification could not be confirmed. Keep the original with finance and investigate there. |
+| 2 | Incorrect invocation, including a missing mode, extra arguments or interactive input. |
+
+An authentic **reversal, signed pause or expired checkpoint** can pass these checks. Never wire this exit code to delivery, settlement, a grant or an activation switch. The offline result says nothing about current issuer binding in PostgreSQL, the full ledger, invoice eligibility, time remaining or an outstanding dispute. If verification is unavailable, leave delivery off. Do not retry with the write mode as a diagnostic.
+
+### Activation decision for advertising and sponsored map listings
+
+**Hold both placements.** Finance must first confirm the issuer and its independent final-credit and reversal sources, the completeness of signed checkpoints and the proposed five-minute coverage window. Before approval, record the following evidence in the protected finance system.
+
+- Verify signer binding, restricted import permissions and key rotation. Reconcile the complete ledger, including reversals that arrived before their credit.
+- Confirm the exact approved club, business, placement type, campaign, quote revision, amount, EUR currency, invoice and duration against the original quote. Review both ad and listing examples independently.
+- Demonstrate automatic suspension on a missing or stale checkpoint, pause, reversal or mismatch. Confirm that withdrawn placements, meetings and queued alerts respect the hold. Verify that revocation stays available.
+- Obtain a separate activation decision from the owner and finance authority for the reviewed environment. Keep payment data, statements and keys out of pull requests. Live charges and deployment require their own authorization.
+
+### Authorized import only
+
+Use an isolated execution identity. Writing requires the explicit `--apply` mode, redirected input and `FOOTVERS_RECONCILIATION_ENABLED=true`. Keep it disabled until the integration is authorized. Both modes pin `FOOTVERS_RECONCILIATION_ISSUER`, `FOOTVERS_RECONCILIATION_CLUB` (exactly `lefteria_fc`) and `FOOTVERS_RECONCILIATION_SPKI` in protected configuration independent of the statement. The SPKI is the standard Base64 encoding of a DER RSA public key, 3,072 or 4,096 bits. The private key remains solely with the independent issuer. The separate `FOOTVERS_RECONCILIATION_DB` connection requires an explicit host, database and username with full TLS certificate verification. Keep it out of the web and API processes, arguments, repository and logs.
 
 Treat the reconciliation role as a trusted payment authority. Signature verification occurs in the tool. Restricted database functions accept its validated fields and digests. The database cannot authenticate the original statement a second time. Never make that login available to staff, mobile, admin or ordinary application processes. In a separately authorized rollout, use a dedicated non-owner login with `NOINHERIT`, no role memberships in either direction and no direct table access. Reject superuser, database creation, role creation, replication and RLS bypass privileges. Allow only the required schema usage and execution of `club.footvers_record_payment(jsonb)` and `club.footvers_record_checkpoint(jsonb)`. The database owner must bind that login's OID and exact name, club and SHA-256 digest of the pinned SPKI bytes in `club.footvers_payment_issuers`. Rotate the key and binding together and retire old access. A new approved signer for the same club can still reverse an earlier credit. Keep original signed evidence in the protected finance system for audit, outside FootVers.
 

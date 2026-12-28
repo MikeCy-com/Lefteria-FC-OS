@@ -22,7 +22,8 @@ internal static class PaymentStatement
 
     public static VerifiedStatement Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki)
     {
-        if (!Authority(issuer, true) || !Authority(club, false)) throw new InvalidDataException();
+        // Match the sole club authorized by the payment and checkpoint tables.
+        if (club != "lefteria_fc" || !ValidIssuer(issuer)) throw new InvalidDataException();
         using var envelope = JsonDocument.Parse(input, Strict);
         var outer = envelope.RootElement;
         ExactFields(outer, ["payload", "signature"]);
@@ -134,9 +135,9 @@ internal static class PaymentStatement
         return value >= 1 && value <= maximum ? value : throw new InvalidDataException();
     }
 
-    private static bool Authority(string value, bool issuer) =>
+    private static bool ValidIssuer(string value) =>
         value.Length is >= 2 and <= 64 && char.IsAsciiLetterLower(value[0]) &&
-        value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_' || (issuer && c is '.' or '-'));
+        value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '_' or '.' or '-');
 
     private static byte[] Decode(string text, int limit)
     {

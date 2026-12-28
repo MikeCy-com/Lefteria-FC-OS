@@ -10,8 +10,9 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is not ["--apply"] || !Console.IsInputRedirected || Setting("ENABLED") != "true")
-            return 2;
+        var verifyOnly = args is ["--verify-only"];
+        if (!Console.IsInputRedirected) return 2;
+        if (!verifyOnly && (args is not ["--apply"] || Setting("ENABLED") != "true")) return 2;
 
         try
         {
@@ -23,6 +24,14 @@ internal static class Program
                 .AsTask().WaitAsync(ct);
             if (size is 0 or > MaxEnvelopeBytes) throw new InvalidDataException();
             var record = PaymentStatement.Verify(bytes.AsMemory(0, size), Setting("ISSUER"), Setting("CLUB"), Setting("SPKI"));
+
+            // Even a reversal or expired checkpoint can be authentic. Keep the
+            // offline check independent of ledger configuration and state.
+            if (verifyOnly)
+            {
+                Console.WriteLine("Signature and format verified. No reconciliation, approval or activation performed.");
+                return 0;
+            }
 
             // Only verified, normalized digests and placement metadata may reach
             // this dedicated connection. No API connection or role fallback.
@@ -55,7 +64,9 @@ internal static class Program
         {
             // A commit acknowledgement can be lost. Retry only the original
             // signed bytes. Never print statement fields, provider or DB errors.
-            Console.Error.WriteLine("Reconciliation not confirmed.");
+            Console.Error.WriteLine(verifyOnly
+                ? "Offline verification failed. No reconciliation, approval or activation performed."
+                : "Reconciliation not confirmed.");
             return 1;
         }
     }
