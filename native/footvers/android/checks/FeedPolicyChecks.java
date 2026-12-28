@@ -116,7 +116,14 @@ public final class FeedPolicyChecks {
         collections();
         receipts();
         paging();
-        expect(Arrays.equals(slots(new Object[]{4, 1, 3}), new int[]{4, 1, 3}));
+        Object[] photos = {4, 1, 3};
+        expect(Arrays.equals(slots(photos), new int[]{4, 1, 3}));
+        expect(Arrays.equals(gallery(photos, true, false), new int[]{4, 1, 3}));
+        expect(Arrays.equals(gallery(photos, false, false), new int[]{4}));
+        expect(gallery(photos, true, true).length == 0 && gallery(photos, false, true).length == 0);
+        expect(gallery(new Object[]{1, 1}, true, false).length == 0);
+        expect(gallery(new Object[]{1, 5}, false, false).length == 0);
+        expect(gallery(new Object[]{2}, true, false).length == 1);
         expect(slots(new Object[]{1, 2, 3, 4}).length == 4 && slots(new Object[]{}).length == 0);
         for (Object[] invalid : new Object[][]{{0}, {-1}, {5}, {"2"}, {1.0}, {null}, {1, 2, 1}, {1, 2, 3, 4, 5}})
             rejects(() -> slots(invalid));

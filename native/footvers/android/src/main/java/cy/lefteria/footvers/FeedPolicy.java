@@ -86,6 +86,17 @@ final class FeedPolicy {
         return slots;
     }
 
+    static int[] gallery(Object[] supplied, boolean regular, boolean video) {
+        if (video || supplied == null) return new int[0];
+        try {
+            int[] valid = slots(supplied);
+            // Older posts without explicit story metadata retain their first cover only.
+            return regular || valid.length == 0 ? valid : new int[]{valid[0]};
+        } catch (IOException malformed) {
+            return new int[0];
+        }
+    }
+
     static int next(int offset, int rows, Object value) throws IOException {
         if (offset < 0 || offset > LAST_OFFSET || offset % PAGE_SIZE != 0 || rows < 0 || rows > PAGE_SIZE)
             throw new IOException();

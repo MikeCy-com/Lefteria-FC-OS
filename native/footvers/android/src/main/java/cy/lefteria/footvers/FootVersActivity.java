@@ -707,9 +707,8 @@ public final class FootVersActivity extends Activity {
                         if (result == ClubApi.ReportResult.ACCEPTED) {
                             message("Λάβαμε την αναφορά σου. Ευχαριστούμε που βοηθάς την κοινότητα.");
                         } else if (result == ClubApi.ReportResult.STALE) {
-                            items.remove(card);
-                            adapter.notifyDataSetChanged();
-                            message("Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή.");
+                            // A withdrawal may have shifted every following page.
+                            failed(new ClubApi.Changed());
                         } else {
                             message("Η αποστολή της αναφοράς δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
                         }
@@ -1177,6 +1176,8 @@ public final class FootVersActivity extends Activity {
                                 && FeedPolicy.sameView(scope, feedScope, channel, selected, session, token)
                                 && items.contains(card));
                 addView(gallery, -1, -2);
+            } else if (card.photosUnavailable) {
+                addView(text("Οι φωτογραφίες δεν είναι διαθέσιμες.", 15, WHITE, Typeface.NORMAL));
             }
             if (!card.body.isEmpty()) {
                 TextView body = text(card.body, 16, WHITE, Typeface.NORMAL);

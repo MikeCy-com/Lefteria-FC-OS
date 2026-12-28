@@ -50,7 +50,7 @@ final class ClubApi {
     static final class Card {
         String id, headline, body, cover, authorId, videoPath;
         int revision;
-        boolean shareable;
+        boolean shareable, photosUnavailable;
         FeedPolicy.Post post;
         int[] slots = new int[0];
         int photo;
@@ -405,7 +405,7 @@ final class ClubApi {
 
     static Card businessPost(JSONObject item, boolean owned) throws Exception {
         Card card = socialCard(item);
-        if (!card.discussion() || !"public".equals(card.audience) || card.own != owned ||
+        if (!card.discussion() || card.photosUnavailable || !"public".equals(card.audience) || card.own != owned ||
                 !PostComments.uuid(item.get("id")).toString().equals(card.id)) throw new Denied();
         return card;
     }
@@ -438,14 +438,17 @@ final class ClubApi {
         card.likes = item.getLong("likes_count");
         card.liked = item.getBoolean("liked");
         String base = SOCIAL + "/posts/" + card.id;
-        JSONArray images = item.getJSONArray("images");
-        if (images.length() > 4) throw new IOException();
-        Object[] slots = new Object[images.length()];
-        for (int i = 0; i < slots.length; i++) slots[i] = images.get(i);
-        card.slots = FeedPolicy.slots(slots);
+        JSONArray images = item.optJSONArray("images");
         JSONObject video = item.optJSONObject("video");
-        if (card.slots.length > 0) card.cover = card.image();
-        else if (video != null && "ready".equals(video.getString("state"))) {
+        if (images == null || images.length() > 4) {
+            card.photosUnavailable = true;
+        } else if (images.length() > 0) {
+            Object[] slots = new Object[images.length()];
+            for (int i = 0; i < slots.length; i++) slots[i] = images.get(i);
+            card.slots = FeedPolicy.gallery(slots, card.post.regular, !item.isNull("video"));
+            if (card.slots.length > 0) card.cover = card.image();
+            else card.photosUnavailable = true;
+        } else if (video != null && "ready".equals(video.getString("state"))) {
             String movie = base + "/video/" + PostComments.uuid(video.get("id"));
             card.cover = movie + "/thumbnail";
             card.videoPath = movie + "/content";
