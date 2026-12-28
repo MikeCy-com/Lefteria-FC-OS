@@ -4,22 +4,55 @@ extension WorldPoint {
     var city: CityPoint? { CityPoint(latitude: latitude, longitude: longitude) }
 }
 
-struct CityPair {
+struct CityPair: Equatable {
     let me, peer: CityPoint
     let until: ContinuousClock.Instant
+    let initials: String
+    let focus: PairFocus
 
-    init?(_ pair: WorldPair) {
+    init?(_ pair: WorldPair, focus: PairFocus) {
         guard pair.until > ContinuousClock.now, let first = pair.me.city, let second = pair.peer.city else { return nil }
         me = first
         peer = second
         until = pair.until
+        initials = pair.initials
+        self.focus = focus
+    }
+}
+
+struct WorldPairPins: View {
+    let markers: PairMarkers
+    let initials: String
+
+    private var me: some View {
+        Image(systemName: "location.north.fill").font(.system(size: 17, weight: .bold))
+            .foregroundStyle(.black).frame(width: 34, height: 34)
+            .background(.white, in: Circle())
+            .overlay { Circle().strokeBorder(.black, lineWidth: 2) }
+            .accessibilityLabel("Η θέση σου")
     }
 
-    func centered(in size: CGSize) -> CityLens {
-        let span = hypot(peer.east - me.east, peer.north - me.north)
-        let ratio = max(1, Double(size.width) / max(1, Double(size.height) - 100))
-        return CityLens(east: (me.east + peer.east) / 2, north: (me.north + peer.north) / 2,
-                        width: min(2200, max(150, span * 1.65 * ratio)), bearing: 0, elevation: 68)
+    private var peer: some View {
+        Text(initials).font(.system(size: 15, weight: .bold, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(.black).frame(width: 36, height: 36)
+            .background(gold, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.black, lineWidth: 2) }
+            .accessibilityLabel("Θέση φίλου")
+    }
+
+    var body: some View {
+        ZStack {
+            if let joint = markers.together {
+                HStack(spacing: -4) { me; peer }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Οι δύο θέσεις είναι κοντά στον χάρτη")
+                    .position(joint)
+            } else {
+                if let location = markers.me { me.position(location) }
+                if let location = markers.peer { peer.position(location) }
+            }
+        }.shadow(color: .black, radius: 3).allowsHitTesting(false)
     }
 }
 
@@ -30,7 +63,9 @@ struct WorldCityMap: View {
     var signs: [CitySign] = []
     var selected: UUID?
     var pair: CityPair?
-    var select: (CitySelection) -> Void = { _ in }
+    var select: (CitySign) -> Void = { _ in }
+    var preview: CityBoardPreview?
+    var viewport: CGFloat?
     var expanded = false
     var resize: (() -> Void)?
     @State private var navigating = false
@@ -77,25 +112,14 @@ struct WorldCityMap: View {
             }
             Spacer(minLength: 0)
             control("Σμίκρυνση", "minus") { lens.zoom(0.7) }.disabled(lens.width >= 2200)
-            control("Μεγέθυνση", "plus") { lens.zoom(1.43) }.disabled(lens.width <= 72)
+            control("Μεγέθυνση", "plus") { lens.zoom(1.43) }.disabled(lens.width <= lens.minimumWidth)
         }
         .background(Color.white.opacity(0.08))
     }
 
-    private func dot(_ at: CityPoint, me: Bool, size: CGSize) -> some View {
-        let location = lens.project(at, in: size)
-        return Group {
-            if let location, CGRect(origin: .zero, size: size).contains(location) {
-                Image(systemName: me ? "location.fill" : "person.fill")
-                    .foregroundStyle(Color.black).font(.system(size: 14, weight: .bold))
-                    .frame(width: 30, height: 30)
-                    .background(me ? Color.white : gold, in: Circle())
-                    .overlay { Circle().stroke(Color.black, lineWidth: 2) }
-                    .shadow(radius: 3).position(location)
-                    .accessibilityLabel(me ? "Η θέση σου" : "Θέση φίλου")
-            }
-        }
-        .allowsHitTesting(false)
+    private func position(_ size: CGSize) {
+        guard let pair, pair.until > ContinuousClock.now else { return }
+        lens = pair.focus.lens(me: pair.me, peer: pair.peer, in: size)
     }
 
     private var canvas: some View {
@@ -112,10 +136,18 @@ struct WorldCityMap: View {
                         .accessibilityAction(named: "Πίσω") { lens.pan(right: 0, forward: -lens.width / 4) }
                     if let pair {
                         if pair.until > ContinuousClock.now {
-                            dot(pair.me, me: true, size: area.size)
-                            dot(pair.peer, me: false, size: area.size)
+                            WorldPairPins(markers: PairMarkers(
+                                me: lens.project(pair.me, in: area.size),
+                                peer: lens.project(pair.peer, in: area.size), in: area.size),
+                                initials: pair.initials)
                         }
                     } else {
+                        if let preview, let at = lens.project(preview.deck.selected.anchor, in: area.size) {
+                            Circle().strokeBorder(gold, lineWidth: 3)
+                                .frame(width: 20, height: 20)
+                                .background(.black.opacity(0.6), in: Circle()).position(at)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
                         ForEach(placements(area.size)) { marker in
                             WorldCitySign(placement: marker, select: select)
                                 .allowsHitTesting(!navigating)
@@ -130,8 +162,8 @@ struct WorldCityMap: View {
                                 .background(.black.opacity(0.8), in: Circle())
                                 .accessibilityLabel("Βορράς")
                             Spacer()
-                            if let pair {
-                                control("Εστίαση και στις δύο θέσεις", "scope") { lens = pair.centered(in: area.size) }
+                            if pair != nil {
+                                control("Επαναφορά εστίασης", "scope") { position(area.size) }
                                     .background(.black.opacity(0.8), in: Circle())
                             } else if let resize {
                                 control(expanded ? "Σύμπτυξη χάρτη" : "Μεγάλος χάρτης",
@@ -150,14 +182,28 @@ struct WorldCityMap: View {
                 }
             }
             .frame(width: area.size.width, height: area.size.height)
-            .onAppear { if let pair { lens = pair.centered(in: area.size) } }
+            .onAppear { position(area.size) }
+            .onChange(of: area.size) { _, size in position(size) }
+            .onChange(of: pair) { old, current in
+                if old?.me != current?.me || old?.peer != current?.peer || old?.focus != current?.focus {
+                    position(area.size)
+                }
+            }
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            canvas.clipped()
+            canvas.frame(height: viewport).clipped()
             if pair == nil {
+                if let preview {
+                    preview.fixedSize(horizontal: false, vertical: true).disabled(navigating)
+                } else if city.model != nil {
+                    Button { lens = .touchline } label: {
+                        Label("Θέα από το γήπεδο", systemImage: "sportscourt")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.plain).foregroundStyle(gold).disabled(navigating)
+                }
                 ViewThatFits(in: .horizontal) {
                     controls
                     ScrollView(.horizontal) { controls }
@@ -178,6 +224,9 @@ struct WorldCityMap: View {
         .background(Color.white.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .task { await city.prepare() }
-        .onDisappear { navigating = false }
+        .onDisappear {
+            navigating = false
+            if pair != nil { lens = CityLens() }
+        }
     }
 }

@@ -12,6 +12,8 @@ struct WorldCityChecks {
         precondition(mesh.count >= 30 && mesh.count % 3 == 0)
         try texture(file, vertices: mesh.count)
         layout()
+        boards()
+        pair()
         try reconstruction()
         var broken = Data(bytes.prefix(96))
         broken.replaceSubrange(4..<8, with: [3, 0, 0, 0])
@@ -50,6 +52,12 @@ struct WorldCityChecks {
         lens.pan(right: 5000, forward: 5000)
         precondition(lens.east == 700 && lens.north == -700)
 
+        var field = CityLens.touchline
+        precondition(abs(field.distance - 68) < 0.0001 && !field.flat)
+        precondition(field.project(CityPoint(east: -7, north: -25), in: frame) == CGPoint(x: 175, y: 155))
+        field.zoom(1.7)
+        precondition(field.width == CityLens.touchline.width)
+
         let landscape = ScanCrop(4032, 3024)!
         precondition(landscape.source == CGRect(x: 0, y: 378, width: 4032, height: 2268))
         precondition(landscape.width == 3840 && landscape.height == 2160)
@@ -79,7 +87,7 @@ struct WorldCityChecks {
         precondition(!WorldScanList(enabled: false, can_submit: true, items: [item]).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: false, items: []).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: true, items: [item, item]).valid)
-        print("FootVers · \(mesh.count) vertices. Scene, projection, billboards, 4K crop, JPEG privacy and private reconstruction choices passed.")
+        print("FootVers · \(mesh.count) vertices. Scene, projection, fresh billboards, private paired markers and deadlines, 4K crop, JPEG privacy and private reconstruction choices passed.")
     }
 
     static func texture(_ file: URL, vertices: Int) throws {
@@ -131,6 +139,77 @@ struct WorldCityChecks {
                                             offer: .init(campaign: campaign, delivery: UUID())))
         precondition(ticket != CitySelection(venue: page, listing: listing,
             offer: .init(campaign: .init(id: campaign.id, revision: 4), delivery: delivery)))
+    }
+
+    static func boards() {
+        let now = ContinuousClock.now
+        let first = CitySelection.Record(id: UUID(), revision: 1)
+        let second = CitySelection.Record(id: UUID(), revision: 2)
+        let listing = CitySelection.Record(id: UUID(), revision: 3)
+        let campaign = CitySelection.Record(id: UUID(), revision: 4)
+        let offer = CitySelection.Offer(campaign: campaign, delivery: UUID())
+        func sign(_ venue: CitySelection.Record, _ text: String? = "A", _ item: CitySelection.Offer? = offer,
+                  age: Int = 1, duration: Int = 10) -> CitySign {
+            CitySign(id: .init(venue: venue, listing: listing, offer: item),
+                     name: "Χώρος", copy: text, anchor: CityPoint(east: 40, north: 55),
+                     issued: now.advanced(by: .seconds(-age)), until: now.advanced(by: .seconds(duration)))
+        }
+        let a = sign(first), b = sign(second, "B", .init(campaign: campaign, delivery: UUID()))
+        let stale = sign(second, duration: 0)
+        let plain = sign(second, nil, nil)
+        let invalid = sign(second, " ")
+        let deck = CityBoards(a, in: [a, stale, plain, invalid, b], at: now)!
+        precondition(deck.index == 0 && deck.count == 2 && deck.selected == a)
+        precondition(deck.step(-1) == b && deck.step(1) == b && deck.step(0) == nil)
+        precondition(CityBoards(a, in: [a], at: now)?.step(1) == nil)
+        precondition(CityBoards(a, in: [a, a], at: now) == nil)
+        for replacement in [sign(first, "changed"), sign(first, age: 0),
+                            sign(first, "A", .init(campaign: campaign, delivery: UUID())),
+                            sign(.init(id: first.id, revision: first.revision + 1)), sign(first, nil, nil)] {
+            precondition(CityBoards(a, in: [replacement], at: now) == nil)
+        }
+        precondition(CityBoards(a, in: [a], at: a.until) == nil)
+        precondition(CityBoards(stale, in: [stale], at: now) == nil)
+        precondition(CityBoards(plain, in: [plain], at: now) == nil)
+    }
+
+    static func pair() {
+        let now = ContinuousClock.now
+        func instant(_ seconds: Int) -> ContinuousClock.Instant { now.advanced(by: .seconds(seconds)) }
+        let sample = PairFreshness(observed: instant(-16), own: instant(25), lease: instant(30),
+                                   peer: instant(18), snapshot: instant(22), now: now)!
+        precondition(sample.age(at: now) == 16 && sample.age(at: instant(13)) == 29)
+        precondition(sample.until == instant(14) && sample.age(at: instant(14)) == nil)
+        precondition(PairFreshness(observed: instant(-30), own: instant(40), lease: instant(40),
+                                   peer: instant(40), snapshot: instant(40), now: now) == nil)
+        for index in 0..<4 {
+            var ends = Array(repeating: instant(40), count: 4)
+            ends[index] = instant(7)
+            let result = PairFreshness(observed: now, own: ends[0], lease: ends[1],
+                                       peer: ends[2], snapshot: ends[3], now: now)
+            precondition(result?.until == ends[index] && result?.age(at: instant(7)) == nil)
+        }
+        let screen = CGSize(width: 320, height: 310)
+        let me = CityPoint(east: -40, north: 90)
+        let peer = CityPoint(east: 120, north: -100)
+        let center = CGPoint(x: 160, y: 155)
+        let a = PairFocus.me.lens(me: me, peer: peer, in: screen)
+        let b = PairFocus.friend.lens(me: me, peer: peer, in: screen)
+        let group = PairFocus.together.lens(me: me, peer: peer, in: screen)
+        precondition(a.project(me, in: screen) == center && b.project(peer, in: screen) == center)
+        let apart = PairMarkers(me: group.project(me, in: screen), peer: group.project(peer, in: screen), in: screen)
+        precondition(apart.me != nil && apart.peer != nil && apart.together == nil)
+        let short = CGSize(width: 360, height: 140)
+        let south = CityPoint(east: -650, north: -660), north = CityPoint(east: 690, north: 670)
+        let fitted = PairFocus.together.lens(me: south, peer: north, in: short)
+        for point in [south, north] {
+            precondition(CGRect(origin: .zero, size: short).contains(fitted.project(point, in: short)!))
+        }
+        let close = PairMarkers(me: center, peer: center, in: screen)
+        precondition(close.together == center && close.me == nil && close.peer == nil)
+        let offscreen = PairMarkers(me: center, peer: CGPoint(x: -1, y: 40), in: screen)
+        precondition(offscreen.me == center && offscreen.peer == nil && offscreen.together == nil)
+        precondition(PairMarkers.initials("  Αντώνης   Κυριάκου ") == "ΑΚ")
     }
 
     static func reconstruction() throws {

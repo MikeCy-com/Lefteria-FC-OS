@@ -1,12 +1,5 @@
 import SwiftUI
 
-struct CitySign: Identifiable {
-    let id: CitySelection
-    let name: String
-    let copy: String?
-    let anchor: CityPoint
-}
-
 extension WorldSnapshot {
     // All callers pass the business from this snapshot. An ad is optional
     // and never creates a venue in the absence of its active paid listing.
@@ -24,15 +17,19 @@ extension WorldSnapshot {
     }
 
     func sign(for business: WorldBusiness) -> CitySign? {
-        guard let point = business.point?.city, let selection = selection(for: business) else { return nil }
+        guard let point = business.point?.city, let selection = selection(for: business),
+              let listing = business.live("listing", at: clock.now) else { return nil }
+        var until = exposureDeadline(listing)
         var copy: String?
         if let offer = selection.offer {
             guard let active = business.live("ad", at: clock.now),
                   active.id == offer.campaign.id, active.revision == offer.campaign.revision,
                   active.delivery_id == offer.delivery else { return nil }
             copy = active.copy
+            until = min(until, exposureDeadline(active))
         }
-        return CitySign(id: selection, name: business.name, copy: copy, anchor: point)
+        guard until > ContinuousClock.now else { return nil }
+        return CitySign(id: selection, name: business.name, copy: copy, anchor: point, issued: clock.started, until: until)
     }
 }
 
@@ -47,7 +44,7 @@ struct CitySignPosition: Identifiable {
 // only asks the map to validate the current selection and reveal the card.
 struct WorldCitySign: View {
     let placement: CitySignPosition
-    let select: (CitySelection) -> Void
+    let select: (CitySign) -> Void
 
     private var sign: CitySign { placement.sign }
     private var accent: Color { placement.selected ? .white : gold }
@@ -90,7 +87,7 @@ struct WorldCitySign: View {
     var body: some View {
         let frame = placement.frame
         let label = sign.copy.map { "Διαφήμιση · \(sign.name) · \($0)" } ?? "Χορηγούμενος χώρος · \(sign.name)"
-        return Button { select(sign.id) } label: {
+        return Button { select(sign) } label: {
             Group {
                 if let copy = sign.copy { advert(copy) }
                 else { listing }
@@ -109,8 +106,64 @@ struct WorldCitySign: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityHint(sign.copy == nil ? "Εμφάνιση κάρτας χώρου" : "Εμφάνιση κάρτας διαφήμισης")
+        .accessibilityHint(sign.copy == nil ? "Εμφάνιση κάρτας χώρου" : "Προεπισκόπηση διαφήμισης στον χάρτη")
         .accessibilityAddTraits(placement.selected ? .isSelected : [])
         .position(x: frame.midX, y: frame.midY)
+    }
+}
+
+// This panel is part of the map, never a second BusinessExposure surface.
+struct CityBoardPreview: View {
+    let deck: CityBoards
+    let shift: (Int) -> Void
+    let focus, open, close: () -> Void
+
+    private func control(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel(label)
+    }
+
+    var body: some View {
+        let board = deck.selected
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Image(systemName: "megaphone.fill")
+                        Text("ΔΙΑΦΗΜΙΣΗ")
+                        Text("\(deck.index + 1) / \(deck.count)").monospacedDigit()
+                    }.font(.caption.bold()).foregroundStyle(gold)
+                    Text(board.name).font(.headline).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                control("Κλείσιμο προεπισκόπησης", "xmark.circle.fill", close)
+            }
+            if let copy = board.copy {
+                Text(copy).font(.subheadline).lineLimit(2).accessibilityLabel(copy)
+            }
+            HStack(spacing: 0) {
+                if deck.count > 1 {
+                    control("Προηγούμενη διαφήμιση", "chevron.left") { shift(-1) }
+                    control("Επόμενη διαφήμιση", "chevron.right") { shift(1) }
+                }
+                control("Εστίαση στον χώρο", "scope", focus)
+                Spacer(minLength: 0)
+                Button(action: open) {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Δες την προβολή").fixedSize()
+                        Text("Προβολή").fixedSize()
+                        Image(systemName: "arrow.up.right")
+                    }.font(.subheadline.bold()).padding(.horizontal, 10)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .foregroundStyle(.black).background(gold, in: Capsule())
+                }.accessibilityLabel("Δες την προβολή για \(board.name)")
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .foregroundStyle(.white).background(Color(white: 0.1))
+        .overlay(alignment: .top) { Rectangle().fill(gold).frame(height: 2) }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
     }
 }

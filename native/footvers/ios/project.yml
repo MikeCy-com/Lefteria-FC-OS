@@ -35,6 +35,9 @@ targets:
       - path: ../world/assets/limassol.jpg
         optional: true
         buildPhase: resources
+      - path: ../world/assets/sky.jpg
+        optional: true
+        buildPhase: resources
       - path: FootVers
         excludes:
           - Info.plist

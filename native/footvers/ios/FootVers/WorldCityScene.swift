@@ -44,6 +44,9 @@ final class CityGeometry: ObservableObject {
     @Published private(set) var model: SCNGeometry?
     @Published private(set) var failed = false
     private var started = false
+    // SceneKit accepts a 2:1 equirectangular image for the background.
+    // Keep the solid horizon as the no-texture and low-memory fallback.
+    private(set) var sky: UIImage?
 
     func prepare() async {
         guard !started else { return }
@@ -79,6 +82,14 @@ final class CityGeometry: ObservableObject {
             detail.magnificationFilter = .linear
             detail.mipFilter = .linear
             detail.maxAnisotropy = 8
+            if !ProcessInfo.processInfo.isLowPowerModeEnabled,
+               let url = Bundle.main.url(forResource: "sky", withExtension: "jpg"),
+               let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+               (1...1_048_576).contains(bytes),
+               let panorama = UIImage(contentsOfFile: url.path),
+               let raster = panorama.cgImage, raster.width == 2048, raster.height == 1024 {
+                sky = panorama
+            }
         }
         let city = SCNGeometry(sources: sources, elements: [faces])
         city.materials = [finish]
@@ -103,6 +114,7 @@ struct WorldCityScene: UIViewRepresentable {
         let scene = SCNScene()
         let horizon = UIColor(red: 0.76, green: 0.815, blue: 0.85, alpha: 1)
         scene.background.contents = horizon
+        if let sky = CityGeometry.shared.sky { scene.background.contents = sky }
         scene.fogColor = horizon
         scene.fogDensityExponent = 2
         let district = SCNNode(geometry: model)
