@@ -150,7 +150,7 @@ final class ClubApi {
             if (status == 401 && token != null) throw new SessionExpired();
             if (status == 403) throw new Denied();
             boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
-            if (comment && status == 404) throw new Denied();
+            if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread"))) throw new Denied();
             if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))
                 throw new Changed();
             if (status == 429) throw new Limited();

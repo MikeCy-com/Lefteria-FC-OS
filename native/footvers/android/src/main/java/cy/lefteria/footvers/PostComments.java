@@ -20,7 +20,7 @@ import java.util.concurrent.Callable;
 
 /** A single page of the signed-in member's discussion. No disk cache or saved draft. */
 final class PostComments {
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM, HH:mm",
+    static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM, HH:mm",
             Locale.forLanguageTag("el-CY")).withZone(ZoneId.of("Asia/Nicosia"));
     private final CommunityActivity screen;
     private final UUID post;
@@ -43,14 +43,14 @@ final class PostComments {
         canWrite = Boolean.TRUE.equals(screen.settings.opt("posts"));
     }
 
-    private static UUID uuid(Object value) throws IOException {
+    static UUID uuid(Object value) throws IOException {
         if (!(value instanceof String text)) throw new IOException();
         UUID id = UUID.fromString(text);
-        if (!id.toString().equalsIgnoreCase(text)) throw new IOException();
+        if (!id.toString().equalsIgnoreCase(text) || id.equals(new UUID(0, 0))) throw new IOException();
         return id;
     }
 
-    private static final class Comment {
+    static final class Comment {
         final UUID id, parent;
         final boolean own, approved;
         final String body, author, date;

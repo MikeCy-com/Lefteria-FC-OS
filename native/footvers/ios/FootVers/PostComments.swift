@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct FanComment: Decodable, Identifiable {
+struct FanComment: Decodable, Identifiable, Equatable {
     let id: UUID
     let post_id, parent_id: UUID?
     let body, author_name, state, created_at: String
@@ -31,7 +31,7 @@ private struct FanComment: Decodable, Identifiable {
     }
 }
 
-private struct CommentPage: Decodable {
+struct CommentPage: Decodable {
     let items: [FanComment]
     let next_offset: Int?
 
@@ -44,7 +44,7 @@ private struct CommentPage: Decodable {
 
 // One explicit submission keeps its identity through an uncertain response.
 // Discarding it is a separate choice from retrying it.
-private struct CommentWrite {
+struct CommentWrite {
     let id = UUID()
     let text: String
     let parent: UUID?

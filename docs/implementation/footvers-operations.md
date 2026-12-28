@@ -139,6 +139,14 @@ The 28 December inventory covered all 3,340 tracked files on main `90c2fa39bb233
 | Messaging/WebPushDispatchWorker and static/mobile/push-service-worker.js | Preserve OS messaging and existing subscriptions. FootVers handles its own messages and meetup invitations. Validate duplicate suppression, opt-out, revocation and delayed delivery. |
 | Hub/HubFanLessonDeliveryWorker, static/mobile/education-push and rotation-alerts | Retain education and coaching reminders with their owning modules. A fan learner still uses the education delivery path. |
 
+### Native activity migration
+
+The main revision above contains the regular social and comment endpoints. Personal activity, the focused thread endpoints and their discovery migration are additions on this draft. SwiftUI and Android now share the web activity contract and the OS visibility rules. The signed-in feed opens **Δραστηριότητα**. Only the authenticated member can request that member's activity. The client never supplies a viewer ID or a club to expand access. Post mentions and reposts are read-only here. Replies to comments must use the exact activity revision and approved thread.
+
+The activity timeline is independent of FootVers device alerts. Reading it never enrolls a device or changes message and meetup preferences. Keep web push, OS messages, school and coaching workers under their respective controls. The native timeline does not implement APNs or FCM. For recovery, withdraw the affected native entry point without deleting messages or social history.
+
+A fresh comparison with the same main revision confirmed that the match ballot, predictions, player-of-the-month, official reels and their OS publishing or voting endpoints still need separate native coverage. Club advertising inventory, educational reminders, club web push and coaching alerts remain with their current owners. The finance checkpoint applies to FootVers business placements.
+
 Only the founding club is enabled. A second club needs approved issuer, roster and authority mappings plus independent social, messaging, commercial, moderation, push and media partitions. The client must never supply tenancy as proof of access. Reconcile the staff authentication changes in #1048 and navigation in #1054 before integration.
 
 ## Activation and recovery

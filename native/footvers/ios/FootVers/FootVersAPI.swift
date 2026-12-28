@@ -276,6 +276,7 @@ enum API {
         guard let response = result as? HTTPURLResponse else { throw ClientFailure.unavailable }
         if response.statusCode == 401, token != nil { throw ClientFailure.invalidSession }
         if response.statusCode == 403 { throw ClientFailure.unauthorised }
+        if response.statusCode == 404 && path.hasPrefix(social + "/activity/thread") { throw ClientFailure.conflict }
         if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
             throw ClientFailure.unauthorised
         }

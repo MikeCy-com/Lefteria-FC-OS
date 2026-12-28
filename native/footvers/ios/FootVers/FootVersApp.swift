@@ -549,6 +549,11 @@ private struct Stream: View {
                     Text("powered by\nΛΕΥΤΕΡΙΑ FC").font(.caption)
                 }
                 Spacer(minLength: 0)
+                if model.token != nil {
+                    Button { panel = .activity } label: {
+                        Image(systemName: "bell").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Δραστηριότητα").disabled(model.busy)
+                }
                 Button(model.token == nil ? "Σύνδεση" : "Έξοδος") {
                     if model.token == nil { model.prompt = true }
                     else { Task { await model.logout() } }

@@ -61,7 +61,7 @@ public final class FootVersActivity extends Activity {
     private LinearLayout tools, arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more, retry;
+    private Button account, refresh, more, retry, activity;
     private ListView timeline;
     private SessionVault vault;
     private String token, challengedPhone;
@@ -237,6 +237,8 @@ public final class FootVersActivity extends Activity {
     private void updateControls() {
         account.setText(token == null ? "Σύνδεση" : "Έξοδος");
         account.setEnabled(!busy);
+        activity.setVisibility(token == null ? View.GONE : View.VISIBLE);
+        activity.setEnabled(!busy);
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
         tools.setVisibility(token == null ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tools.getChildCount(); i++) {
@@ -695,6 +697,9 @@ public final class FootVersActivity extends Activity {
         timeline.setPadding(dp(12), 0, dp(12), 0);
         arena = stadium();
         LinearLayout header = group(LinearLayout.VERTICAL);
+        activity = button("Δραστηριότητα", v -> member("activity", null));
+        activity.setVisibility(View.GONE);
+        header.addView(activity, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
         timeline.setItemsCanFocus(true);

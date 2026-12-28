@@ -72,19 +72,14 @@ public final class CommunityActivity extends Activity {
             settings = config;
             switch (getIntent().getAction()) {
                 case "profile" -> profile();
-                case "comments" -> {
+                case "activity", "comments", "world" -> {
                     fields.setSaveFromParentEnabled(false);
                     fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
                     if (Build.VERSION.SDK_INT >= 30)
                         fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
-                    new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
-                }
-                case "world" -> {
-                    fields.setSaveFromParentEnabled(false);
-                    fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-                    if (Build.VERSION.SDK_INT >= 30)
-                        fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
-                    new World(this).open();
+                    if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
+                    else if ("world".equals(getIntent().getAction())) new World(this).open();
+                    else new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
                 }
                 case "compose" -> {
                     if (!config.getBoolean("posts")) throw new ClubApi.Denied();
@@ -254,13 +249,20 @@ public final class CommunityActivity extends Activity {
         });
     }
     void failed(Exception error) {
-        if ("comments".equals(getIntent().getAction())) {
+        boolean activity = "activity".equals(getIntent().getAction());
+        if (activity && (error instanceof ClubApi.Changed || error instanceof ClubApi.Denied)) {
+            page("Δραστηριότητα", null);
+            message("Το περιεχόμενο άλλαξε ή δεν είναι πλέον διαθέσιμο.");
+            button("Ανανέωση δραστηριότητας", this::open);
+            return;
+        }
+        if (activity || "comments".equals(getIntent().getAction())) {
             if (error instanceof ClubApi.Changed) {
                 message("Το σχόλιο άλλαξε. Ανανέωσε τη συζήτηση πριν συνεχίσεις.");
                 return;
             }
             if (error instanceof ClubApi.SessionExpired) {
-                page("Σχόλια", null);
+                page(activity ? "Δραστηριότητα" : "Σχόλια", null);
                 // A stale request must never clear a replacement account's login.
                 try {
                     if (!token.equals(new SessionVault(this).restore())) { finish(); return; }
@@ -442,6 +444,11 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
+        if ("activity".equals(getIntent().getAction())) {
+            // Drop aliases, drafts and pending UI callbacks before backgrounding.
+            page("Δραστηριότητα", null);
+            finish();
+        }
         super.onPause();
     }
 
