@@ -242,7 +242,7 @@ struct ScorePredictions: View {
                             match(item)
                             if item.open {
                                 Button(item.my_prediction.value == nil ? "Πρόβλεψη" : "Αλλαγή πρόβλεψης") {
-                                    guard current, job == nil, fixtures?.contains(item) == true else { return }
+                                    guard current, job == nil, self.fixtures?.contains(item) == true else { return }
                                     guard item.open else {
                                         clear()
                                         notice = "Οι προβλέψεις έκλεισαν. Ανανέωσε τους αγώνες."
