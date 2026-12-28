@@ -18,10 +18,6 @@ targetTemplates:
   Member:
     type: application
     platform: iOS
-    sources:
-      - path: Sources
-      - path: ../../../frontend/static/os/crest-512.png
-        buildPhase: resources
     preBuildScripts:
       - name: Require hosts for distribution
         basedOnDependencyAnalysis: false
@@ -35,6 +31,10 @@ targetTemplates:
 targets:
   ClubOS:
     templates: [Member]
+    sources:
+      - path: Sources
+      - path: ../../../frontend/static/os/crest-512.png
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cy.lefteria.os
@@ -42,8 +42,16 @@ targets:
         LINK_HOST: "$(CLUB_HOST)"
   PlayerX:
     templates: [Member]
+    sources:
+      - path: Sources
+      - path: ../../../frontend/static/os/crest-512.png
+        buildPhase: resources
+      - path: PlayerX.xcassets
+        buildPhase: resources
     settings:
       base:
+        INFOPLIST_FILE: PlayerX-Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: cy.lefteria.playerx
         DISPLAY_NAME: PlayerX
         LINK_HOST: "$(PLAYERX_HOST)"

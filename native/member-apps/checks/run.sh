@@ -18,7 +18,7 @@ java -cp "$temp" cy.lefteria.member.ClassroomChecks
 python3 - <<'PY'
 from pathlib import Path
 import json, plistlib, xml.etree.ElementTree as ET
-for path in Path('android/src').glob('*/AndroidManifest.xml'): ET.parse(path)
+for path in Path('android/src').rglob('*.xml'): ET.parse(path)
 for path in ['ios/Info.plist','ios/Member.entitlements']: plistlib.loads(Path(path).read_bytes())
 for role in ['os','playerx']:
     folder=Path('associations')/role
@@ -32,3 +32,4 @@ assert '/app/open' in Path('android/src/clubOS/AndroidManifest.xml').read_text()
 assert '/app/open' not in Path('android/src/playerx/AndroidManifest.xml').read_text()
 print('Application identity and link manifests passed')
 PY
+python3 checks/branding.py

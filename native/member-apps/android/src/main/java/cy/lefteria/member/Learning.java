@@ -20,7 +20,7 @@ final class Learning {
         ui.get(PX+"subscription",r -> {
             ui.page("Η συνδρομή μου");
             String state = require(r,"status");
-            ui.gold(switch (state) {
+            ui.accent(switch (state) {
                 case "active" -> "Ενεργή συνδρομή";
                 case "pending" -> "Αναμονή επιβεβαίωσης πληρωμής";
                 case "age_review_required" -> "Χρειάζεται έλεγχος ηλικίας";
@@ -38,13 +38,13 @@ final class Learning {
         });
     }
     void menu(boolean external) {
-        if (!external) ui.gold("Δωρεάν πρόσβαση παίκτη");
+        if (!external) ui.accent("Δωρεάν πρόσβαση παίκτη");
         ui.primary("Η διαδρομή μου",this::journey);
         if (external) {
             ui.button("Επόμενο μάθημα",() -> article(ClassroomOwner.ACADEMY));
         } else if (MemberActivity.SCHOOL && "player".equals(ui.role)) {
             for (ClassroomOwner owner : ClassroomOwner.values()) {
-                ui.gold(owner.label);
+                ui.accent(owner.label);
                 ui.button("Η τάξη μου",() -> classroom(owner));
                 ui.button("Επόμενο μάθημα",() -> article(owner));
                 ui.button("Εβδομαδιαίο κουίζ",() -> weekly(owner));
@@ -62,7 +62,7 @@ final class Learning {
             owner.verify(value(page,"organization_id"));
             if (!actor.equals(ui.role) || !audience.equals(value(page,"audience"))) throw new SecurityException();
             ui.page(audience.equals("parent") ? "Μαθήματα για γονείς" : "Το μάθημά μου");
-            if ("player".equals(actor)) ui.gold(owner.label);
+            if ("player".equals(actor)) ui.accent(owner.label);
             JSONObject item = page.optJSONObject("next");
             if (item == null) { ui.text("Δεν υπάρχει άλλο διαθέσιμο μάθημα."); return; }
             owner.verify(value(item,"organization_id"));
@@ -90,9 +90,9 @@ final class Learning {
             if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role) || !"player".equals(value(r,"audience")))
                 throw new SecurityException();
             ui.page("Η τάξη μου");
-            ui.gold(owner.label);
+            ui.accent(owner.label);
             JSONObject lessons = r.optJSONObject("lessons"), quizzes = r.optJSONObject("quizzes");
-            ui.gold(require(lessons,"completed")+" / "+require(lessons,"approved")+" μαθήματα");
+            ui.accent(require(lessons,"completed")+" / "+require(lessons,"approved")+" μαθήματα");
             ui.title("Εβδομάδες με ολοκληρωμένο κουίζ · "+require(quizzes,"completed_weeks"));
             if (!lessons.isNull("next_title")) ui.text(require(lessons,"next_title"));
             ui.primary("Επόμενο μάθημα",() -> article(owner));
@@ -105,7 +105,7 @@ final class Learning {
             owner.verify(value(r,"organization_id"));
             if (!owner.allowsClassroom(MemberActivity.SCHOOL,ui.role)) throw new SecurityException();
             ui.page("Εβδομαδιαίο κουίζ");
-            ui.gold(owner.label);
+            ui.accent(owner.label);
             if (!r.optBoolean("started")) {
                 ui.primary("Έναρξη πρώτης εβδομάδας",() -> ui.post(HUB+"player-quizzes/start"+owner.query,null,x -> {
                     owner.verify(value(x,"organization_id"));
@@ -149,8 +149,8 @@ final class Learning {
     }
     private void score(JSONObject result, String classroom) {
         ui.page("Αποτέλεσμα");
-        if (classroom != null) ui.gold(classroom);
-        ui.gold(require(result,"score")+" / "+require(result,"total")+" σωστές απαντήσεις");
+        if (classroom != null) ui.accent(classroom);
+        ui.accent(require(result,"score")+" / "+require(result,"total")+" σωστές απαντήσεις");
         JSONArray feedback = result.optJSONArray("feedback");
         if (feedback != null) for (int i=0;i<feedback.length();i++) {
             JSONObject item = feedback.optJSONObject(i);
@@ -201,7 +201,7 @@ final class Learning {
     }
     private void unit(JSONObject unit) {
         JSONObject lesson = unit.optJSONObject("lesson"), clock = unit.optJSONObject("clock");
-        ui.gold("Ενότητα "+require(unit,"unit_number")+" · "+require(unit,"estimated_minutes")+" λεπτά");
+        ui.accent("Ενότητα "+require(unit,"unit_number")+" · "+require(unit,"estimated_minutes")+" λεπτά");
         ui.title(require(lesson,"title"));
         ui.text(require(unit,"objective")); ui.text(require(lesson,"body"));
         if (unit.isNull("lesson_completed_at"))
@@ -212,7 +212,7 @@ final class Learning {
             else ui.text("Η αξιολόγηση ανοίγει στις "+date(require(clock,"quiz_at")));
         } else {
             JSONObject grade = unit.optJSONObject("assessment");
-            ui.gold(require(grade,"score")+" / "+require(grade,"total")+" σωστές απαντήσεις");
+            ui.accent(require(grade,"score")+" / "+require(grade,"total")+" σωστές απαντήσεις");
             if (clock.optBoolean("next_ready")) ui.primary("Επόμενη ενότητα",() -> delivery(operation("advance",unit)));
             else ui.text("Επόμενη ενότητα στις "+date(require(clock,"next_at")));
         }

@@ -20,6 +20,14 @@ PlayerX starts an S256 challenge. The logged-in player approves a single-use cod
 
 External sign-in uses the OS identity and existing OTP delivery with a school-only session. The school shows the current price, state and expiry as available. Subscription decisions come from the existing paid player plan, including provider reconciliation and refunds. The OS payment switch affects new Academy player checkouts after cutover, independently of existing paid access. Only the existing Payabl sandbox adapter is wired. Neither PlayerX client collects card details or redirects to hosted payment pages. Self-service purchasing in PlayerX and production charges remain unavailable.
 
+## PlayerX identity
+
+The original wordmark and square icon are in `frontend/static/playerx`. Both files contain WebP data. The school website and the Android PlayerX build use those bytes directly. Keep the 3:2 wordmark on black and the 1:1 icon in the launcher. The iOS catalog contains matching PNG sizes. Startup stays static until the separate loading animation is supplied.
+
+The school website, its callbacks and the two school panel routes use the PlayerX tab icon. The club handoff shows the destination icon beside the crest and keeps the club browser identity. The parent workspace, POS and other club pages keep their existing theme. Each new school asset needs an explicit path in `deploy/playerx/school.caddy`.
+
+Run `node --test tests/playerx-brand.test.mjs tests/app-install.test.mjs` in `frontend` to check the original files, browser sizes, school paths, manager header and club defaults. Check a narrow screen and desktop after a build. On a branding rollback, restore the previous frontend, native resources and school host paths together. Account access, billing settings and school data need no changes.
+
 ## Browser route checks
 
 Run `npm run build` and `node scripts/playerx-routing-check.mjs` from `frontend`. The latter runs the compiled SvelteKit handler in memory with reserved origins. It checks the fixed club-to-school redirect, correct and wrong hosts, callback isolation, admin pages and no-store headers. It makes no sign-in requests or payments.

@@ -7,6 +7,12 @@ Two installable apps share native source and the OS API. The Android flavors ren
 | ΛΕΥΤΕΡΙΑ FC OS | clubOS | ClubOS | cy.lefteria.os |
 | PlayerX | playerx | PlayerX | cy.lefteria.playerx |
 
+## PlayerX artwork
+
+The approved sources are `frontend/static/playerx/icon.webp` and `frontend/static/playerx/wordmark.webp` at the repository root. PlayerX uses the square icon for its launcher, the landscape wordmark across sign-in, loading and learning, and green `#3ffc10` on black. The sign-in and registration forms credit ΛΕΥΤΕΡΙΑ FC ACADEMY. The club app keeps its crest and gold palette.
+
+Android copies the original files into the PlayerX flavor only. The adaptive icon insets the complete square on black to keep the artwork within the circular mask. The iOS PlayerX target owns the opaque 1024-pixel icon and the 2x and 3x wordmarks in `ios/PlayerX.xcassets`. Its static launch screen uses the same wordmark as sign-in. The included PNGs let Xcode build the app without extra image tools.
+
 ## Member journeys
 
 - In the club app, request an SMS code and select a current club role. Switch roles using the server's available roles. Management can select an assigned organization. Members can read announcements and navigate the monthly calendar. Parents can switch children. Players and parents can respond to a current activity, then see the server's refreshed record.
@@ -32,7 +38,7 @@ Android 12 and newer check verified domain state as well as the intended package
 
 ## Local checks and builds
 
-From this directory, the portable handoff and manifest checks require a JDK and Python.
+From this directory, the portable handoff, classroom, manifest and artwork checks require a JDK and Python.
 
 ```sh
 sh checks/run.sh
@@ -59,4 +65,4 @@ done
 
 Exercise the real devices on approved staging. Test shared-phone role selection, revoked roles, organization changes, explicit approval and cancellation, callback expiry or replay, denied external access, current and lapsed subscriptions, lesson progress across native and web, a switch between Academy and First Team with a pending quiz, wrong-organization denial, offline retry, child selection, cancellation and refreshed attendance. Verify large text, screen readers and restoration. Only a fully verified native replacement should retire the corresponding club web paths.
 
-This source covers the journeys listed here. Native delivery of club notifications, complete finance and staff tools, the simulator and all remaining web workflows need separate verification or implementation. Dedicated final app icons, signed links, provisioning, release builds and distribution are pending. Recovery is to leave links and the PlayerX service disabled and keep the existing club entry points available. No provider, production or store change is part of these sources.
+This source covers the journeys listed here. Native delivery of club notifications, complete finance and staff tools, the simulator and all remaining web workflows need separate verification or implementation. Final club store artwork, signed links, provisioning, release builds and distribution are pending. Recovery is to leave links and the PlayerX service disabled and keep the existing club entry points available. No provider, production or store change is part of these sources.

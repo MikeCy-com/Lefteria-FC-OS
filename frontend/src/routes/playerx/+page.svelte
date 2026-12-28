@@ -10,6 +10,7 @@
   import MobilePlayerClassrooms from '../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerWeeklyQuiz from '../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
   import PlayerXSignIn from '../../lib/playerx/PlayerXSignIn.svelte';
+  import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
   import {SESSION,validSession,member,schoolOpen,type Member,type Subscription} from '../../lib/playerx/access.ts';
   import '../../lib/mobile/components/mobile-theme.css';
@@ -143,17 +144,17 @@
   <meta name="referrer" content="no-referrer"/>
 </svelte:head>
 
-<div class="lf-mobile-theme playerx">
+<div class="lf-mobile-theme playerx playerx-surface">
   {#if !data.origins}
-    <main class="state"><h1>Player<span>X</span></h1><p>Η σχολή δεν είναι διαθέσιμη ακόμη.</p></main>
+    <main class="state"><h1><PlayerXBrand/></h1><p>Η σχολή δεν είναι διαθέσιμη ακόμη.</p></main>
   {:else if busy}
-    <main class="state"><p role="status">Έλεγχος πρόσβασης στο PlayerX…</p></main>
+    <main class="state"><PlayerXBrand/><p role="status">Έλεγχος πρόσβασης…</p></main>
   {:else if !session}
     {#if error}<p class="notice" role="alert">{error}</p>{/if}
     <PlayerXSignIn club={data.origins.club} onLogin={login}/>
   {:else}
     <header>
-      <strong>Player<span>X</span></strong>
+      <PlayerXBrand variant="header"/>
       {#if identity?.role==='player'}<small>ΛΕΥΤΕΡΙΑ FC · Δωρεάν πρόσβαση</small>
       {:else if expireText}<small>Συνδρομή έως {expireText}</small>{/if}
       <button onclick={logout}>Έξοδος</button>
@@ -225,9 +226,9 @@
 <style>
   .playerx{min-height:100dvh;font-size:1rem}
   header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  header{padding:16px clamp(16px,4vw,60px);background:var(--lf-surface);border-bottom:1px solid var(--lf-line)}
-  header strong,.state h1{font:italic 800 2.25rem/1 var(--lf-heading);letter-spacing:-.04em}
-  span,b{color:var(--lf-accent)}small{font-size:.875rem;color:var(--lf-muted)}
+  header{padding:4px clamp(16px,4vw,60px);background:var(--lf-bg);border-bottom:1px solid var(--lf-line)}
+  .state h1{margin:0}
+  b{color:var(--lf-accent)}small{font-size:.875rem;color:var(--lf-muted)}
   header button{margin-inline-start:auto}
   .school{padding:clamp(16px,4vw,60px);max-width:1600px;margin:auto}
   .columns{display:grid;grid-template-columns:1.35fr 1fr;gap:24px}.columns>div{min-width:0}
@@ -237,5 +238,5 @@
   button{font:600 1rem var(--lf-body);background:var(--lf-surface);color:var(--lf-text);padding:10px 16px;min-height:46px;cursor:pointer;border:1px solid var(--lf-line)}
   button[aria-pressed=true]{color:var(--lf-on-accent);background:var(--lf-accent)}
   article{max-width:640px;margin:auto;line-height:1.6}article h1{font:800 2rem var(--lf-heading)}
-  @media(max-width:767px){.columns{grid-template-columns:1fr}small{order:3;flex-basis:100%}nav button{font-size:.875rem;padding:8px;flex:1}}
+  @media(max-width:767px){.columns{grid-template-columns:1fr}header{row-gap:0}small{order:3;flex-basis:100%;margin-bottom:8px}nav button{font-size:.875rem;padding:8px;flex:1}}
 </style>

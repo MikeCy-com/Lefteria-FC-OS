@@ -7,8 +7,13 @@ struct MemberApp: App {
     }
 }
 
-private let gold = Color(red:246/255,green:187/255,blue:56/255)
+#if PLAYER_X
+private let accent = Color(red:63/255,green:252/255,blue:16/255)
+private let ink = Color.black
+#else
+private let accent = Color(red:246/255,green:187/255,blue:56/255)
 private let ink = Color(white:8/255)
+#endif
 private let raised = Color(white:28/255)
 private let muted = Color(white:189/255)
 
@@ -17,7 +22,7 @@ private struct MemberButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).multilineTextAlignment(.center)
             .foregroundStyle(primary ? ink : .white).padding(12)
-            .frame(maxWidth:.infinity,minHeight:52).background(primary ? gold : raised)
+            .frame(maxWidth:.infinity,minHeight:52).background(primary ? accent : raised)
             .clipShape(RoundedRectangle(cornerRadius:2))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
@@ -38,20 +43,28 @@ private struct MemberView: View {
                 ScrollViewReader { reader in
                     ScrollView {
                         VStack(alignment:.leading,spacing:16) {
+                            #if PLAYER_X
+                            Image("PlayerXWordmark").resizable().scaledToFit()
+                                .frame(height:model.signedIn ? 84 : 144)
+                                .frame(maxWidth:.infinity)
+                                .accessibilityLabel("PlayerX")
+                                .id("header")
+                            #else
                             HStack {
                                 Image("crest-512").resizable().scaledToFit().frame(width:44,height:54).accessibilityHidden(true)
-                                Text(Client.school ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS").font(.title2.bold()).foregroundStyle(gold)
+                                Text("ΛΕΥΤΕΡΙΑ FC OS").font(.title2.bold()).foregroundStyle(accent)
                                 Spacer()
                             }.id("header")
+                            #endif
                             if model.signedIn && model.screen != .home && model.screen != .checking && model.screen != .blocked {
                                 action("Αρχική") {
                                     if model.answers.isEmpty { model.home() } else { leave = true }
                                 }
                             }
                             if !model.warning.isEmpty {
-                                Text(model.warning).foregroundStyle(gold).accessibilityAddTraits(.isStaticText)
+                                Text(model.warning).foregroundStyle(accent).accessibilityAddTraits(.isStaticText)
                             }
-                            if model.busy { ProgressView("Παρακαλώ περίμενε…").tint(gold) }
+                            if model.busy { ProgressView("Παρακαλώ περίμενε…").tint(accent) }
                             content
                         }.frame(maxWidth:620,alignment:.leading).padding(20)
                          .frame(maxWidth:.infinity)
@@ -64,7 +77,7 @@ private struct MemberView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark).tint(gold)
+        .preferredColorScheme(.dark).tint(accent)
         .onAppear { model.start() }
         .onChange(of:lifecycle) { _,phase in
             if phase == .background { model.suspend() }
@@ -132,6 +145,12 @@ private struct MemberView: View {
                     model.form(model.screen == .signIn)
                 }
             }
+            #if PLAYER_X
+            HStack(spacing:12) {
+                Image("crest-512").resizable().scaledToFit().frame(width:34,height:38).accessibilityHidden(true)
+                Text("ΛΕΥΤΕΡΙΑ FC ACADEMY").font(.footnote.bold()).foregroundStyle(muted)
+            }.frame(maxWidth:.infinity)
+            #endif
         case .sms:
             heading("Έλεγχος κινητού")
             SecureField("Εξαψήφιος κωδικός SMS",text:$model.code)
@@ -158,11 +177,11 @@ private struct MemberView: View {
     @ViewBuilder private var home: some View {
         if Client.school {
             heading("Η σχολή μου")
-            Text("Δωρεάν πρόσβαση παίκτη").foregroundStyle(gold)
+            Text("Δωρεάν πρόσβαση παίκτη").foregroundStyle(accent)
             menu
         } else {
             heading(model.name)
-            Text(MemberSession.clubRoles[model.role] ?? "").foregroundStyle(gold)
+            Text(MemberSession.clubRoles[model.role] ?? "").foregroundStyle(accent)
             if model.role == "parent" { action("Μαθήματα για γονείς",true) { model.article(.academy) } }
             if model.role == "player" { action("Άνοιγμα PlayerX",true) { model.launchSchool() } }
             if model.role == "management", let org = model.organization {
@@ -193,7 +212,7 @@ private struct MemberView: View {
         heading("Ανακοινώσεις")
         if page.rows("announcements").isEmpty { note("Δεν υπάρχουν ανακοινώσεις.") }
         rows(page.rows("announcements")) { item in
-            Text(item["group_name"]).foregroundStyle(gold)
+            Text(item["group_name"]).foregroundStyle(accent)
             Text(item["title"]).font(.headline)
             note(item["body"])
             Divider()
@@ -204,7 +223,7 @@ private struct MemberView: View {
         heading("Πρόγραμμα")
         Text(page["month"]).font(.headline)
         rows(page.rows("players")) { member in
-            if member["id"] == page["selected_player_id"] { Text(member["name"]).foregroundStyle(gold) }
+            if member["id"] == page["selected_player_id"] { Text(member["name"]).foregroundStyle(accent) }
             else if model.role == "parent" { action(member["name"]) { model.calendar(page["month"],member["id"]) } }
         }
         HStack {
@@ -213,7 +232,7 @@ private struct MemberView: View {
         }
         if page.rows("items").isEmpty { note("Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα.") }
         rows(page.rows("items")) { item in
-            Text(item["date"]+"  "+item["start_time"]).foregroundStyle(gold)
+            Text(item["date"]+"  "+item["start_time"]).foregroundStyle(accent)
             Text(item["title"]).font(.title3.bold())
             if !item["location"].isEmpty { note(item["location"]) }
             if item.flag("is_cancelled") { note("Ακυρώθηκε") }
@@ -228,7 +247,7 @@ private struct MemberView: View {
         let reply = item.rows("responses").first { $0["player_id"] == page["selected_player_id"] }
         ForEach(["going","not_going","maybe"],id:\.self) { status in
             let label = status == "going" ? "Πάω" : status == "maybe" ? "Ίσως" : "Δεν πάω"
-            if reply?["status"] == status { Text("Η απάντησή μου · "+label).foregroundStyle(gold) }
+            if reply?["status"] == status { Text("Η απάντησή μου · "+label).foregroundStyle(accent) }
             else { action(label) { model.reply(item,status) } }
         }
     }
@@ -238,7 +257,7 @@ private struct MemberView: View {
             action("Επόμενο μάθημα") { model.article(.academy) }
         } else if Client.school && model.role == "player" {
             ForEach(ClassroomOwner.allCases,id:\.self) { owner in
-                Text(owner.label).font(.headline).foregroundStyle(gold).accessibilityAddTraits(.isHeader)
+                Text(owner.label).font(.headline).foregroundStyle(accent).accessibilityAddTraits(.isHeader)
                 action("Η τάξη μου") { model.classroom(owner) }
                 action("Επόμενο μάθημα") { model.article(owner) }
                 action("Εβδομαδιαίο κουίζ") { model.weekly(owner) }
@@ -261,7 +280,7 @@ private struct MemberView: View {
                       "age_review_required":"Χρειάζεται έλεγχος ηλικίας",
                       "parent_only":"Η συνδρομή δεν περιλαμβάνει μαθήματα παικτών.",
                       "past_due":"Η συνδρομή δεν είναι πλέον ενεργή."]
-        Text(labels[page["status"]] ?? "Χρειάζεσαι συνδρομή για να ξεκινήσεις.").foregroundStyle(gold)
+        Text(labels[page["status"]] ?? "Χρειάζεσαι συνδρομή για να ξεκινήσεις.").foregroundStyle(accent)
         if !page["expires_at"].isEmpty { note("Λήξη · "+localTime(page["expires_at"])) }
         if let cents = Int(page["monthly_price_cents"]), cents > 0, page["currency"] == "EUR" {
             note(String(format:"%.2f € / μήνα",locale:Locale(identifier:"el_CY"),Double(cents)/100))
@@ -273,7 +292,7 @@ private struct MemberView: View {
     }
     @ViewBuilder private var classroom: some View {
         if let owner = model.classroomOwner {
-            if model.role == "player" { Text(owner.label).font(.headline).foregroundStyle(gold) }
+            if model.role == "player" { Text(owner.label).font(.headline).foregroundStyle(accent) }
             classroomPage(owner)
         }
     }
@@ -289,7 +308,7 @@ private struct MemberView: View {
         case .classroom:
             heading("Η τάξη μου")
             if let lessons = page.nested("lessons"), let quizzes = page.nested("quizzes") {
-                Text(lessons["completed"]+" / "+lessons["approved"]+" μαθήματα").foregroundStyle(gold)
+                Text(lessons["completed"]+" / "+lessons["approved"]+" μαθήματα").foregroundStyle(accent)
                 note("Εβδομάδες με ολοκληρωμένο κουίζ · "+quizzes["completed_weeks"])
                 note(lessons["next_title"])
                 action("Επόμενο μάθημα",true) { model.article(owner) }
@@ -349,8 +368,8 @@ private struct MemberView: View {
             questions(page)
         case .score:
             heading("Αποτέλεσμα")
-            if let owner = model.classroomOwner { Text(owner.label).font(.headline).foregroundStyle(gold) }
-            Text(page["score"]+" / "+page["total"]+" σωστές απαντήσεις").font(.title2.bold()).foregroundStyle(gold)
+            if let owner = model.classroomOwner { Text(owner.label).font(.headline).foregroundStyle(accent) }
+            Text(page["score"]+" / "+page["total"]+" σωστές απαντήσεις").font(.title2.bold()).foregroundStyle(accent)
             rows(page.rows("feedback")) { item in
                 Text("Ερώτηση "+item["sequence"]+(item.flag("correct") ? " · Σωστά" : " · Δες ξανά")).font(.headline)
                 note(item["explanation"])
@@ -361,13 +380,13 @@ private struct MemberView: View {
     }
     @ViewBuilder private var unit: some View {
         if let lesson = page.nested("lesson"), let clock = page.nested("clock") {
-            Text("Ενότητα "+page["unit_number"]+" · "+page["estimated_minutes"]+" λεπτά").foregroundStyle(gold)
+            Text("Ενότητα "+page["unit_number"]+" · "+page["estimated_minutes"]+" λεπτά").foregroundStyle(accent)
             Text(lesson["title"]).font(.title2.bold())
             note(page["objective"]); note(lesson["body"])
             if page["lesson_completed_at"].isEmpty {
                 action("Ολοκλήρωση μαθήματος",true) { model.delivery("complete") }
             } else if let grade = page.nested("assessment") {
-                Text(grade["score"]+" / "+grade["total"]+" σωστές απαντήσεις").foregroundStyle(gold)
+                Text(grade["score"]+" / "+grade["total"]+" σωστές απαντήσεις").foregroundStyle(accent)
                 if clock.flag("next_ready") { action("Επόμενη ενότητα",true) { model.delivery("advance") } }
                 else { note("Επόμενη ενότητα στις "+localTime(clock["next_at"])) }
             } else if clock.flag("quiz_ready") {

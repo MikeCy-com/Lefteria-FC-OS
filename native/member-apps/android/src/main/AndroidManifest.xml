@@ -5,8 +5,7 @@
         <package android:name="cy.lefteria.playerx"/>
     </queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:label="${label}" android:icon="@drawable/crest"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:label="${label}">
         <activity android:name="cy.lefteria.member.MemberActivity" android:exported="true"
             android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden">

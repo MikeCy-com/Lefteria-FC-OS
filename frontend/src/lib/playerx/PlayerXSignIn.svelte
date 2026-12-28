@@ -2,6 +2,7 @@
   import {onDestroy} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import {beginHandoff,validSession} from './access.ts';
+  import PlayerXBrand from './PlayerXBrand.svelte';
   let {club,onLogin}:{club:string;onLogin:(token:string)=>void}=$props();
   let mode=$state<'choose'|'phone'|'signup'|'verify'>('choose');
   let phone=$state(''),first=$state(''),last=$state(''),birthday=$state(''),code=$state('');
@@ -73,7 +74,7 @@
     </svg>
   </div>
   <div class="pane">
-    <div class="brand">Player<span>X</span></div>
+    <PlayerXBrand/>
     <h1>{mode==='choose'?'Η ψηφιακή σχολή ποδοσφαίρου':mode==='signup'?'Εγγραφή μαθητή':mode==='verify'?'Επιβεβαίωση κινητού':'Σύνδεση μαθητή'}</h1>
     {#if mode==='choose'}
       <p>Μαθήματα, κουίζ και αποφάσεις στο γήπεδο. Συνέχισε από εκεί που σταμάτησες.</p>
@@ -107,13 +108,12 @@
 </main>
 
 <style>
-  .entry{display:grid;grid-template-columns:1.15fr 1fr;min-height:100dvh;background:var(--lf-bg)}
+  .entry{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100dvh;background:var(--lf-bg)}
   .visual{display:grid;place-items:center;overflow:hidden;color:var(--lf-accent);background:repeating-linear-gradient(0deg,transparent 0 11%,color-mix(in srgb,var(--lf-accent) 3%,transparent) 11% 22%),radial-gradient(ellipse at center,var(--lf-accent-wash),var(--lf-bg) 80%)}
   svg{width:min(90%,68dvh);transform:rotate(-8deg)}
-  .pane{align-self:center;justify-self:center;display:grid;gap:14px;width:min(100%,520px);padding:clamp(24px,4vw,48px)}
-  .brand{font:italic 800 clamp(3.2rem,6vw,5.75rem)/.95 var(--lf-heading);letter-spacing:-.05em}
-  span,.link{color:var(--lf-accent)}
-  h1{font:800 clamp(1.35rem,2.4vw,2rem)/1.15 var(--lf-heading);margin:8px 0 0}
+  .pane{align-self:center;justify-self:center;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:min(100%,520px);padding:clamp(24px,4vw,48px)}
+  h1,.pane>p{text-align:center;text-wrap:balance}
+  h1{font:800 clamp(1.35rem,2.15vw,1.85rem)/1.15 var(--lf-heading);margin:0}
   p{margin:0 0 8px;line-height:1.6;color:var(--lf-muted)}
   form,label{display:grid;gap:12px;min-width:0}label{gap:6px}
   button,input{min-height:50px;border:1px solid var(--lf-brand-edge);padding:12px 16px;font:inherit;color:var(--lf-text);background:var(--lf-surface);border-radius:var(--lf-radius);min-width:0;width:100%}
@@ -126,5 +126,6 @@
   .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--lf-line)}
   button:disabled{opacity:.65;cursor:wait}
   [role="alert"]{color:var(--lf-accent-bright)}
-  @media(max-width:767px){.entry{grid-template-columns:1fr;align-content:center;position:relative;isolation:isolate}.visual{position:absolute;inset:0;z-index:-1;opacity:.12;align-items:start}.visual svg{width:115%}.pane{gap:12px}}
+  @media(max-width:767px){.entry{grid-template-columns:1fr;align-content:center;position:relative;isolation:isolate}.visual{position:absolute;inset:0;z-index:-1;opacity:.12;align-items:end;mask-image:linear-gradient(transparent 35%,black 75%)}.visual svg{width:115%}.pane{gap:12px;min-width:0}}
+  @media(max-height:760px){.pane{gap:10px;padding-block:16px}.credit{margin-top:4px}}
 </style>

@@ -3,6 +3,7 @@
   import {page} from '$app/state';
   import {MOBILE_AUTH_CONTEXT,type MobileAuthController} from '../../../../lib/mobile/controller.ts';
   import {invitation,grantUrl} from '../../../../lib/playerx/access.ts';
+  import PlayerXBrand from '../../../../lib/playerx/PlayerXBrand.svelte';
   import MobileLogin from '../../../../lib/mobile/components/MobileLogin.svelte';
   import type {PageProps} from './$types';
   let {data}:PageProps=$props();
@@ -43,7 +44,11 @@
 {:else}
   <main class="lf-mobile-theme">
     <article>
-      <img src="/mobile/club-logo.png" alt="ΛΕΥΤΕΡΙΑ FC" width="72" height="72"/>
+      <div class="handoff">
+        <img src="/mobile/club-logo.png" alt="ΛΕΥΤΕΡΙΑ FC" width="54" height="54"/>
+        <span aria-hidden="true">→</span>
+        <PlayerXBrand variant="icon" alt=""/>
+      </div>
       <h1>Σύνδεση στο PlayerX</h1>
       {#if !handoff}<p role="alert">Ο σύνδεσμος δεν είναι έγκυρος. Ξεκίνησε νέα σύνδεση από το PlayerX.</p>
       {:else if $os.status==='unavailable'}<button onclick={()=>void os.bootstrap()}>Δοκιμή ξανά</button>
@@ -60,6 +65,7 @@
 {/if}
 <style>
   main{display:grid;min-height:100dvh;place-items:center;padding:20px}
+  .handoff{display:flex;align-items:center;gap:16px;font-size:1.5rem;color:var(--lf-muted)}
   article{display:grid;gap:16px;width:min(100%,440px);padding:24px;background:var(--lf-surface);border-top:3px solid var(--lf-accent);line-height:1.55}
   button,a{display:block;text-align:center;min-height:48px;color:var(--lf-accent);padding:12px}
   button{font:700 1rem var(--lf-body);background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer;border:none}

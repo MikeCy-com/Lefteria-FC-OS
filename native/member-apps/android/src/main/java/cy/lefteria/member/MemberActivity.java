@@ -21,7 +21,8 @@ import static cy.lefteria.member.MemberApi.*;
 /** The two packages never import credentials from one another. */
 public final class MemberActivity extends Activity {
     static final boolean SCHOOL = BuildConfig.PLAYER_X;
-    static final int GOLD = 0xfff6bb38, INK = 0xff080808, PAPER = 0xffffffff, MUTED = 0xffbdbdbd;
+    static final int ACCENT = SCHOOL ? 0xff3ffc10 : 0xfff6bb38;
+    static final int INK = SCHOOL ? 0xff000000 : 0xff080808, PAPER = 0xffffffff, MUTED = 0xffbdbdbd;
     private static final String[] CLUB_ROLES = {"player", "parent", "coach", "management"};
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout stack;
@@ -112,26 +113,36 @@ public final class MemberActivity extends Activity {
         onHome = false;
         stack.removeAllViews();
         scroll.scrollTo(0,0);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView crest = new ImageView(this);
-        crest.setImageResource(R.drawable.crest);
-        row.addView(crest,dp(42),dp(52));
-        TextView brand = new TextView(this);
-        brand.setText(SCHOOL ? "PlayerX" : "ΛΕΥΤΕΡΙΑ FC OS");
-        brand.setTextColor(GOLD);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setPadding(dp(12),0,0,0);
-        brand.setTextSize(20);
-        row.addView(brand);
-        stack.addView(row, -1, -2);
+        if (SCHOOL) {
+            ImageView wordmark = new ImageView(this);
+            wordmark.setImageResource(R.drawable.member_header);
+            wordmark.setContentDescription("PlayerX");
+            wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            stack.addView(wordmark, -1, dp(bearer == null ? 144 : 84));
+        } else clubSignature();
         if (bearer != null && !role.isEmpty() && !homeButton) {
             button("Αρχική", () -> { if (quiz) confirmDiscard(); else { consent = null; home(); } });
         }
         label(title, 26, PAPER, true).setAccessibilityHeading(true);
-        message = label("", 16, GOLD, false);
+        message = label("", 16, ACCENT, false);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         message.setVisibility(View.GONE);
+    }
+    private void clubSignature() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(SCHOOL ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        if (SCHOOL) row.setPadding(0,dp(22),0,0);
+        ImageView crest = new ImageView(this);
+        crest.setImageResource(R.drawable.crest);
+        row.addView(crest,dp(SCHOOL ? 34 : 42),dp(SCHOOL ? 38 : 52));
+        TextView brand = new TextView(this);
+        brand.setText(SCHOOL ? "ΛΕΥΤΕΡΙΑ FC ACADEMY" : "ΛΕΥΤΕΡΙΑ FC OS");
+        brand.setTextColor(SCHOOL ? MUTED : ACCENT);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setPadding(dp(12),0,0,0);
+        brand.setTextSize(SCHOOL ? 14 : 20);
+        row.addView(brand);
+        stack.addView(row, -1, -2);
     }
     void markQuiz() { quiz = true; }
     void hint(String value) {
@@ -152,7 +163,7 @@ public final class MemberActivity extends Activity {
     }
     void title(String value) { label(value,19,PAPER,true); }
     void text(String value) { label(value,16,MUTED,false); }
-    void gold(String value) { label(value,16,GOLD,true); }
+    void accent(String value) { label(value,16,ACCENT,true); }
     EditText input(String prompt, int type) {
         TextView label = label(prompt,15,MUTED,false);
         EditText field = new EditText(this);
@@ -172,7 +183,7 @@ public final class MemberActivity extends Activity {
         Button b = new Button(this);
         b.setText(text); b.setTextSize(16); b.setAllCaps(false);
         b.setTextColor(primary ? INK : PAPER);
-        b.setBackgroundColor(primary ? GOLD : 0xff1c1c1c);
+        b.setBackgroundColor(primary ? ACCENT : 0xff1c1c1c);
         b.setMinHeight(dp(52));
         b.setPadding(dp(14),dp(10),dp(14),dp(10));
         b.setOnClickListener(v -> { if (!busy && v.isAttachedToWindow()) safe(click); });
@@ -275,6 +286,7 @@ public final class MemberActivity extends Activity {
             post(AUTH+(register ? "register-fan" : "request-otp"),body,r -> verifyScreen(require(r,"phone")));
         });
         if (SCHOOL) button(register ? "Πίσω στη σύνδεση" : "Δημιουργία λογαριασμού", () -> login(!register));
+        if (SCHOOL) clubSignature();
     }
     private void verifyScreen(String phone) {
         page("Έλεγχος κινητού");
@@ -432,7 +444,7 @@ public final class MemberActivity extends Activity {
             if (role.equals("fan")) { learning.subscription(); return; }
             else learning.menu(false);
         } else {
-            gold(roleLabel(role));
+            accent(roleLabel(role));
             if (role.equals("player")) primary("Άνοιγμα PlayerX", () -> open(Handoff.START,true));
             if (role.equals("parent")) primary("Μαθήματα για γονείς",() -> learning.article(ClassroomOwner.ACADEMY));
             if (role.equals("management")) {
@@ -476,7 +488,7 @@ public final class MemberActivity extends Activity {
                     role.equals("player") && audience.equals("parents") ||
                     role.equals("management") && !require(management,"organization_id").equals(require(note,"organization_id")))
                     throw new SecurityException();
-                gold(require(note,"group_name")); title(require(note,"title")); text(require(note,"body"));
+                accent(require(note,"group_name")); title(require(note,"title")); text(require(note,"body"));
             }
             if (!r.isNull("next_offset")) button("Περισσότερες",() -> notices(r.optInt("next_offset")));
         });
@@ -498,7 +510,7 @@ public final class MemberActivity extends Activity {
             for (int i=0; i<players.length(); i++) {
                 JSONObject profile = players.optJSONObject(i);
                 String id = require(profile,"id");
-                if (selected.equals(id)) { gold(require(profile,"name")); found = true; }
+                if (selected.equals(id)) { accent(require(profile,"name")); found = true; }
                 else if (role.equals("parent")) button(require(profile,"name"),() -> calendar(shown.toString(),id,0));
             }
             String target = role.equals("parent") && found ? selected : null;
@@ -511,7 +523,7 @@ public final class MemberActivity extends Activity {
                 JSONObject item = events.optJSONObject(i);
                 if (!r.isNull("organization_id") && !require(r,"organization_id").equals(require(item,"organization_id")))
                     throw new SecurityException();
-                gold(require(item,"date")+"  "+value(item,"start_time")); title(require(item,"title"));
+                accent(require(item,"date")+"  "+value(item,"start_time")); title(require(item,"title"));
                 text(value(item,"location"));
                 if (item.optBoolean("is_cancelled",true)) { text("Ακυρώθηκε"); continue; }
                 if (!member || !found) continue;
@@ -524,7 +536,7 @@ public final class MemberActivity extends Activity {
                 String id = require(item,"id"), kind = require(item,"kind");
                 for (String status : new String[]{"going","not_going","maybe"}) {
                     String label = status.equals("going") ? "Πάω" : status.equals("maybe") ? "Ίσως" : "Δεν πάω";
-                    if (status.equals(current)) gold("Η απάντησή μου · "+label);
+                    if (status.equals(current)) accent("Η απάντησή μου · "+label);
                     else button(label,() -> post("/api/mobile/availability",object("player_id",selected,
                             "event_id",id,"event_type",kind,"status",status),reply -> {
                         if (!selected.equals(value(reply,"player_id")) || !id.equals(value(reply,"event_id")) ||

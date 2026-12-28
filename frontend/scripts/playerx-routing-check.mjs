@@ -25,7 +25,8 @@ const cases=[
   [school,'/app/playerx/authorize',404],
   [club,'/admin/playerx',200],
   [club,'/admin/playerx/quizzes',200],
-  [club,'/app/open',200]
+  [club,'/app/open',200],
+  [club,'/admin/pos/terminal',200]
 ];
 for(const [site,path,code,redirect] of cases){
   const url=new URL(path,site);
@@ -36,6 +37,20 @@ for(const [site,path,code,redirect] of cases){
   assert.match(result.headers.get('cache-control')||'',/no-store/);
   assert.match(result.headers.get('x-robots-tag')||'',/noindex/);
   const html=await result.text();
-  if(code===200)assert.doesNotMatch(html,/rel="manifest"/);
+  if(code!==200)continue;
+  const pos=path==='/admin/pos/terminal';
+  if(pos)assert.match(html,/rel="manifest" href="\/pos\.webmanifest"/);
+  else assert.doesNotMatch(html,/rel="manifest"/);
+  const branded=site===school||path.startsWith('/admin/playerx');
+  const icons=[...html.matchAll(/<link rel="(?:apple-touch-)?icon"[^>]*href="([^"]+)"/g)].map(match=>match[1]);
+  assert.deepEqual(icons,branded
+    ? ['/playerx/favicon.png','/playerx/apple-touch-icon.png']
+    : ['/club/logo512.png','/os/crest-192.png?v=0204ff8f'],url.href);
+  if(site===school)assert.match(html,/<img [^>]*src="\/playerx\/wordmark\.webp"[^>]*alt="PlayerX"/);
+  if(path.startsWith('/app/playerx/')){
+    // The member app boots its own session before rendering any approval UI.
+    assert.match(html,/data-testid="mobile-app-launch"/);
+    assert.doesNotMatch(html,/src="\/playerx\/(icon|wordmark)\.webp"/);
+  }
 }
 console.log('PlayerX compiled route checks passed ('+cases.length+').');

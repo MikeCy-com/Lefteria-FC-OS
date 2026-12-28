@@ -15,7 +15,7 @@
 
   redir / /playerx 302
 
-  @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/web-callback /auth/web-callback/__data.json /auth/start /auth/start/__data.json /_app/* /os/crest-192.png /club/logo512.png /mobile/club-logo.png
+  @school path /playerx /playerx/__data.json /auth/callback /auth/callback/__data.json /auth/web-callback /auth/web-callback/__data.json /auth/start /auth/start/__data.json /_app/* /playerx/wordmark.webp /playerx/icon.webp /playerx/favicon.png /playerx/apple-touch-icon.png /club/logo512.png /mobile/club-logo.png
   handle @school {
     reverse_proxy playerx-web:3000 {
       header_up -Cookie

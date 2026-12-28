@@ -153,12 +153,14 @@ test('retained legacy OS icons stay valid and club entry uses native links only'
   assert.deepEqual(asset('os/app-icon.svg'),svg);
   assert.deepEqual(Buffer.from(svg.toString().match(/base64,([^"]+)/)[1],'base64'),asset('club/logo512.png'));
   const shell=readFileSync(new URL('../src/app.html',import.meta.url),'utf8');
-  assert.ok(shell.includes('rel="apple-touch-icon" sizes="192x192" href="'+iconPath(192,manifest)+'"'));
+  assert.doesNotMatch(shell,/rel="(?:apple-touch-)?icon"/,'the selected layout must own both route icons');
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');
   assert.match(component,/href="\/app\/open"/);
   assert.match(component,/data-sveltekit-reload/);
   assert.doesNotMatch(component,/beforeinstallprompt|appInstall|official-android-apk|emergentagent/);
   const layout=readFileSync(new URL('../src/routes/+layout.svelte',import.meta.url),'utf8');
+  assert.ok(layout.includes('rel="apple-touch-icon" sizes="192x192" href="'+iconPath(192,manifest)+'"'));
+  assert.ok(layout.includes('rel="icon" type="image/png" sizes="500x500" href="/club/logo512.png"'));
   assert.match(layout,/if\(posTerminal\)return appInstall.start/);
   assert.doesNotMatch(layout,/['"]\/manifest\.webmanifest/);
   assert.doesNotMatch(shell,/apple-mobile-web-app-capable/);

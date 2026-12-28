@@ -9,6 +9,11 @@ def artwork = tasks.register('prepareMemberCrest', Copy) {
     into(layout.buildDirectory.dir('generated/member/res/drawable-nodpi'))
     from('../../../frontend/static/os/crest-512.png') { rename { 'crest.png' } }
 }
+def schoolArtwork = tasks.register('preparePlayerXArtwork', Copy) {
+    into(layout.buildDirectory.dir('generated/playerx/res/drawable-nodpi'))
+    from('../../../frontend/static/playerx/wordmark.webp') { rename { 'member_header.webp' } }
+    from('../../../frontend/static/playerx/icon.webp') { rename { 'playerx_icon.webp' } }
+}
 android {
     namespace 'cy.lefteria.member'
     compileSdk 36
@@ -37,9 +42,11 @@ android {
     }
     buildFeatures { buildConfig true }
     sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/member/res'))
+    sourceSets.playerx.res.srcDir(layout.buildDirectory.dir('generated/playerx/res'))
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(artwork) }
+tasks.matching { it.name.startsWith('prePlayerx') && it.name.endsWith('Build') }.configureEach { dependsOn(schoolArtwork) }
 tasks.matching { it.name.endsWith('ReleaseBuild') }.configureEach {
     doFirst {
         if (club.endsWith('.invalid') || school.endsWith('.invalid')) {

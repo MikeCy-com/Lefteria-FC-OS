@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import PlayerXBrand from '../../../lib/playerx/PlayerXBrand.svelte';
   import {createApiClient} from '../../../lib/api/client.ts';
   import {consumeHandoff,SESSION,validSession,WEB_CALLBACK} from '../../../lib/playerx/access.ts';
   let failed=$state(false);
@@ -23,14 +24,14 @@
   });
 </script>
 <svelte:head><title>Σύνδεση | PlayerX</title><meta name="referrer" content="no-referrer"/></svelte:head>
-<main>
-  <h1>PlayerX</h1>
+<main class="playerx-surface">
+  <h1><PlayerXBrand/></h1>
   {#if failed}
     <p role="alert">Η σύνδεση δεν επιβεβαιώθηκε ή έληξε.</p>
     <a href="/playerx">Νέα σύνδεση</a>
   {:else}<p role="status">Ολοκλήρωση σύνδεσης…</p>{/if}
 </main>
 <style>
-  main{min-height:100dvh;background:var(--club-ink);color:var(--club-paper);display:grid;place-content:center;text-align:center;padding:24px}
-  a,h1{color:var(--club-accent)}a{padding:16px}
+  main{min-height:100dvh;background:var(--playerx-black);color:var(--club-paper);display:grid;place-content:center;text-align:center;padding:24px}
+  h1{margin:0}a{color:var(--playerx-green);padding:16px}
 </style>
