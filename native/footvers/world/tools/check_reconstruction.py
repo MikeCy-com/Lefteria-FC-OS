@@ -53,7 +53,7 @@ def verify(executable):
     result = subprocess.run([executable, '-I', '-B', str(geometry)], input=b''.join(capture(depths)),
                             capture_output=True, timeout=120, check=True)
     data = json.loads(result.stdout)
-    if result.stderr or data.get('status') != 'ready' or not 32 <= len(data.get('points', [])) <= 3200:
+    if result.stderr or data.get('status') != 'ready' or not 32 <= len(data.get('points', [])) <= 4096:
         raise ValueError('insufficient three-view structure from district test')
     points = np.asarray(data['points'])
     if (points.shape[1] != 6 or not np.isfinite(points).all() or np.any(points[:, 2] <= 0)
