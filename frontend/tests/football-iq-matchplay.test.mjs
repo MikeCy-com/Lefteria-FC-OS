@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {createRunningLine,createPassBlend,passRollDistance,createBallTrack,bootOffset} from '../src/lib/mobile/football-iq-tracking.ts';
+import {createRunningLine,createPassBlend,passRollDistance,createBallTrack,bootOffset,guardTouchline,touchlineFocus} from '../src/lib/mobile/football-iq-tracking.ts';
 import {footballCameraPose} from '../src/lib/mobile/football-iq-input.ts';
 import {addFootballConcourse} from '../src/lib/mobile/football-iq-concourse.ts';
 import {createGroundContact} from '../src/lib/football/ground-contact.ts';
@@ -140,4 +140,51 @@ test('concourse faces inwards, and boot and ball shadows share one dynamic insta
   const m=new THREE.Matrix4();marks.getMatrixAt(1,m);
   close(m.elements[12],1);close(m.elements[14],4.052);
   model.group.visible=false;update([model],ball);assert.equal(marks.count,1);
+});
+
+function assertTracked(ball,owner,aspect,tilt,lag){
+  const centre=touchlineFocus(v(),ball,owner),pitch={width:4000,height:2800};
+  const pose=footballCameraPose('touchline',pitch,{x:2000+100*centre.x,y:1400+100*centre.z},aspect,.32,tilt);
+  const camera=new THREE.PerspectiveCamera(pose.fov,aspect,.065,800);
+  const target=v().copy(pose.target).sub(lag),position=camera.position.copy(pose.position).sub(lag);
+  const original=position.clone().sub(target);
+  guardTouchline(position,target,ball,aspect,pose.fov);
+  close(original.distanceTo(position.clone().sub(target)),0);
+  camera.lookAt(target);camera.updateMatrixWorld();
+  for(const axis of ['x','y','z'])for(const sign of [-1,1]){
+    const edge=ball.clone();edge[axis]+=sign*FOOTBALL_RADIUS;edge.project(camera);
+    assert.ok(Math.max(Math.abs(edge.x),Math.abs(edge.y))<.95&&Math.abs(edge.z)<1);
+  }
+  return target;
+}
+
+test('a fast final pass tick tracks the rendered ball until the boot is close, including portrait catches',()=>{
+  for(const aspect of [9/19,3/4,1,16/9])for(const hz of [20,30,60,120]){
+    const ball=new THREE.Group(),receiver={group:new THREE.Group(),angle:-Math.PI/2,pace:0,phase:0,stride:0,moving:false};
+    ball.position.set(-4,FOOTBALL_RADIUS,0);receiver.group.position.x=4;
+    const track=createBallTrack(ball);
+    track.start(100,0,0,0,false,undefined,true);track.draw(undefined,1,true);
+    track.start(200,100,4,0,true,receiver,true);
+    const lag=v(.5,0);
+    let before=assertTracked(ball.position,undefined,aspect,.18,lag);
+    for(let i=0;i<=hz/10;i++){
+      track.draw(receiver,10*i/hz,true);
+      const after=assertTracked(ball.position,receiver.group.position,aspect,.18,lag);
+      if(i===0)close(after.distanceTo(before),0);
+      if(ball.position.x<2)close(after.x,ball.position.x-.5);
+      assert.ok(after.distanceTo(before)<87/hz);
+      before=after;
+    }
+  }
+});
+
+test('a 10 m/s sprint toward a steep camera keeps the complete ball inside the final rendered frustum',()=>{
+  for(const aspect of [9/19,3/4,1,16/9])for(const tilt of [-.45,0,.5]){
+    const actor={group:new THREE.Group(),angle:0,pace:1,phase:0,stride:1,moving:true};
+    for(let i=0;i<=60;i++){
+      actor.phase=2*Math.PI*i/60;actor.group.position.z=10*i/60-5;
+      const ball=bootOffset(v(),actor,true).add(actor.group.position);
+      assertTracked(ball,actor.group.position,aspect,tilt,v(0,.5));
+    }
+  }
 });

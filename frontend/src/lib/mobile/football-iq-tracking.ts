@@ -94,6 +94,40 @@ export function passRollDistance(distance:number,speed:number){
   return initial*s+(1-initial)*s*s/(2*slide)+Math.max(0,distance-slide);
 }
 
+/** The engine announces possession a whole tick before the rendered catch.
+ * Stay with the ball until it is within playing distance. At the boot,
+ * bias toward the hips to keep individual touches from shaking the view. */
+export function touchlineFocus(out:THREE.Vector3,ball:THREE.Vector3,owner?:THREE.Vector3){
+  out.copy(ball);
+  if(owner){
+    const gap=Math.hypot(owner.x-ball.x,owner.z-ball.z);
+    const weight=.74*(1-THREE.MathUtils.smoothstep(gap,.50,2));
+    out.lerp(owner,weight);
+  }
+  return out;
+}
+
+/** Pan the final eased view just enough for the ball, without changing its
+ * yaw, pitch or zoom. The bottom and side frustum planes intersect the
+ * ball-height plane at different distances as the user orbits. Reserve a
+ * full radius in screen space and depth, including on phone rotation. */
+export function guardTouchline(position:THREE.Vector3,look:THREE.Vector3,ball:THREE.Vector3,aspect:number,fov:number){
+  const x=position.x-look.x,y=position.y-look.y,z=position.z-look.z;
+  const horizontal=Math.hypot(x,z),distance=Math.hypot(horizontal,y);
+  if(horizontal<1e-6||!(aspect>0))return;
+  const ax=x/horizontal,az=z/horizontal,sin=y/distance,cos=horizontal/distance;
+  const dx=ball.x-look.x,dz=ball.z-look.z,drop=look.y-ball.y;
+  const toward=ax*dx+az*dz,side=az*dx-ax*dz,r=FOOTBALL_RADIUS;
+  const slope=.92*Math.tan(fov*Math.PI/360);
+  const near=distance+drop*sin-r;
+  const maxToward=(slope*near-drop*cos-r)/(sin+slope*cos);
+  const forward=Math.max(0,toward-maxToward);
+  const limit=Math.max(0,slope*aspect*(near-(toward-forward)*cos)-r);
+  const across=side-THREE.MathUtils.clamp(side,-limit,limit);
+  const shiftX=ax*forward+az*across,shiftZ=az*forward-ax*across;
+  position.x+=shiftX;position.z+=shiftZ;look.x+=shiftX;look.z+=shiftZ;
+}
+
 type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>&Partial<Pick<FootballPlayer,'pace'>>;
 
 /** The centre of the ball is a boot length, ankle lead and one radius

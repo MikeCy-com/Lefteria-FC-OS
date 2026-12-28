@@ -14,7 +14,7 @@ import {configureFootballRenderer,footballPixelRatio} from '../football/renderer
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete.ts';
 import {poseFootballPlayerMotion,selectFootballPlayerDetail} from '../football/players.ts';
-import {createBallTrack,createRunningLine,createPassBlend,turnFootballer} from './football-iq-tracking.ts';
+import {createBallTrack,createRunningLine,createPassBlend,guardTouchline,touchlineFocus,turnFootballer} from './football-iq-tracking.ts';
 import {focusFootballPlayer} from '../football/player-pose.ts';
 import {createGroundContact} from '../football/ground-contact.ts';
 import {addFootballConcourse} from './football-iq-concourse.ts';
@@ -80,8 +80,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       // Keep the body steady through the dribble and track the actual ball
       // through flight. Replays can seek directly to a different owner.
       const owner=models.get(ballCarrier??-1);
-      if(owner)point.copy(owner.group.position).lerp(ball.position,.26);
-      else point.copy(ball.position);
+      touchlineFocus(point,ball.position,owner?.group.position);
       focus.x=point.x*100+scenario.width/2;focus.y=point.z*100+scenario.height/2;
     }
     const pose=footballCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch);
@@ -200,6 +199,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         }
       }
       selectFinalPose(alpha,delta);
+      if(mode==='touchline')guardTouchline(camera.position,renderLook,ball.position,camera.aspect,camera.fov);
       camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();
       // Detail follows the camera that actually draws this frame, including
       // flight and catch recovery; animation and the dribble phase ran once.
