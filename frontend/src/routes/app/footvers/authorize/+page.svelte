@@ -48,7 +48,7 @@
     <p role="alert">Δεν ήταν δυνατός ο έλεγχος του λογαριασμού σου.</p>
     <button onclick={()=>void controller.bootstrap()}>Δοκίμασε ξανά</button>
   {:else if !eligible}
-    <p role="alert">Χρειάζεται ενεργός λογαριασμός παίκτη. Επίλεξε τον ρόλο παίκτη στην εφαρμογή του συλλόγου και ξεκίνα ξανά.</p>
+    <p role="alert">Χρειάζεται ενεργός λογαριασμός παίκτη. Αποσυνδέσου από την εφαρμογή του συλλόγου, συνδέσου ξανά ως παίκτης και ξεκίνα από το FootVers.</p>
   {:else if link && link.actor===$controller.user?.id && link.state===data.request.state}
     <p>Ολοκλήρωσε τη σύνδεση στη συσκευή όπου ξεκίνησες.</p>
     <a class="continue" href={link.href} rel="noreferrer" data-sveltekit-reload>Άνοιγμα FootVers</a>

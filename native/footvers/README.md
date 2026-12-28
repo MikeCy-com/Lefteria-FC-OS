@@ -20,9 +20,17 @@ Before distribution, check new installs and upgrades on iPhone, iPad and Android
 
 The three FootVers clients share the owner's original 660 × 660 [supporters animation](../../frontend/static/footvers/loader.gif) and its [first frame](../../frontend/static/footvers/loader.png). Keep both in the shared directory. The Android Gradle artwork task and iOS preparation script package them locally. Launcher icons and the club app stay separate.
 
-The iOS launch screen and Android 12+ system splash use the still. The app plays the GIF on black during the initial load and skips motion when the system requests it. No successful request, empty result or error waits for the animation. After 4.8 seconds the native apps show their ordinary progress UI if still busy. The standalone web home returns to the still during a slow session check. It uses the still on deep links and retains the existing offline message.
+The iOS launch screen and Android 12+ system splash use the still. The app plays the GIF on black during the initial load and skips motion when the system requests it. No successful request, empty result or error waits for the animation.
 
-The standalone web session lookup times out after 15 seconds and offers the existing retry and guest options. Before distribution, verify portrait and landscape cold starts on both platforms, reduced motion, early completion, a stalled connection, valid and rejected player callbacks and backgrounding during load. Check that refresh and navigation never replay the intro.
+A five-second budget bounds automatic startup. On expiry the native clients leave the private feed, show the guest controls and offer a retry. The registered standalone web app counts navigation time before hydration towards the same budget. It opens public guest content after a delayed session check and offers another check. Explicit sign-in and player confirmation stay separate. A timeout does not erase the saved session. The web client still requires a delivered document and valid server registration. Neither the network nor the OS splash screen can be given a five-second delivery guarantee.
+
+Before distribution, verify portrait and landscape cold starts on both platforms, reduced motion, early completion, a stalled connection, valid and rejected player callbacks and backgrounding during load. Check that refresh and navigation never replay the intro.
+
+## Stadium and map
+
+Open **3D** in the standalone web header or **Νέα** in either native app. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The web view supports drag, arrow keys and zoom, and skips its camera arrival with reduced motion. A device without WebGL can still open the flat map. The native clients use their own drawing APIs. No headset or motion permissions are needed.
+
+The map can switch between perspective and flat views. Real markers remain subject to the existing access checks. Use 2D for exact placement. The web street layer is separate and opt-in. Opening the stadium never enables a location lease.
 
 ## Scope of this increment
 

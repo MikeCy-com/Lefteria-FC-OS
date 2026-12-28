@@ -112,7 +112,7 @@
   </div>
 {/snippet}
 
-<section class="lf-mobile-theme login-page" aria-busy={isBusy} data-testid="mobile-login">
+<section class="lf-mobile-theme login-page" class:footvers={footVers} aria-busy={isBusy} data-testid="mobile-login">
   <header class="login-topbar">
     <a class="brand" href="/app" aria-label={footVers?'FootVers · Feed':'Λευτεριά FC · Αρχική εφαρμογής'}>
       {#if footVers}
@@ -168,12 +168,14 @@
               {isBusy ? 'Αποστολή…' : 'Αποστολή κωδικού'}<MobileIcon name="arrow" size={18} />
             </button>
           </fieldset>
-          <div class="signup-prompt">
-            <p>Πρώτη φορά στην εφαρμογή;</p>
-            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγραφή φιλάθλου <MobileIcon name="arrow" size={17} /></button>
-          </div>
+          {#if footVers}
+            <div class="signup-prompt">
+              <p>Πρώτη φορά στην εφαρμογή;</p>
+              <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγραφή φιλάθλου <MobileIcon name="arrow" size={17} /></button>
+            </div>
+          {/if}
         </form>
-      {:else if step === 'fan_register'}
+      {:else if footVers && step === 'fan_register'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onRegisterFan({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim(), birthday })); }} data-testid="fan-register-step">
           <p class="intro">Για νέα, αγώνες και προβλέψεις. Θα επιβεβαιώσεις το τηλέφωνό σου με SMS.</p>
           <fieldset disabled={isBusy}>

@@ -2,7 +2,6 @@
   import {homeOwner} from '../management-scope.ts';
   import {onMount,tick,untrack} from 'svelte';
   import {readingInterrupted,watchActiveView} from '../../active-view';
-  import type {Snippet} from 'svelte';
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {MobileRole,MobileTab} from '../navigation.ts';
@@ -24,7 +23,6 @@
 
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
-    playerPost?:Snippet;
     hasBottomNavigation?: boolean;
     fanController?: MobileAuthController;
     role:HomeRole;identityId:string;userName:string;
@@ -41,7 +39,7 @@
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
-  let {role,fanController,playerPost,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
+  let {role,fanController,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
     calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onRefreshCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
@@ -334,7 +332,6 @@
         <div><h1 id={id+'-title'}>{ownPlayer?.name || userName}</h1>
           <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'ΛΕΥΤΕΡΙΑ FC' : ROLE_NAMES[role]}</p>
         </div>
-        {@render playerPost?.()}
       </header>
       {#if statistics}
         <dl class="player-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">

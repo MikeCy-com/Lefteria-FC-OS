@@ -1,7 +1,10 @@
 package cy.lefteria.footvers;
 
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -49,6 +52,7 @@ final class WorldMap extends View {
     private WorldCatalog.Page focus;
     private float downX, downY;
     private double zoom = 1;
+    private boolean perspective = ValueAnimator.areAnimatorsEnabled();
 
     WorldMap(CommunityActivity host, List<WorldCatalog.Page> pages, Consumer<WorldCatalog.Page> select) {
         super(host);
@@ -56,12 +60,40 @@ final class WorldMap extends View {
         this.select = select;
         setSaveEnabled(false);
         setBackgroundColor(SURFACE);
-        setContentDescription(select == null ? "Ιδιωτικός χάρτης φίλων" : "Χάρτης χορηγούμενων χώρων. Επιλογή και από τη λίστα.");
+        if (select == null) setOnClickListener(view -> changeView());
+        describe();
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        setClickable(select != null);
+        setClickable(true);
         for (WorldCatalog.Page page : pages) {
             venues.add(new Marker(page.lat, page.lon, String.valueOf(venues.size() + 1), GOLD, page, Long.MAX_VALUE));
         }
+    }
+
+    private String nextView() { return perspective ? "2D" : "3D"; }
+
+    void changeView() {
+        perspective = !perspective;
+        describe();
+        invalidate();
+    }
+
+    private void describe() {
+        setContentDescription(select == null ? "Ιδιωτικός χάρτης φίλων. Πάτησε για " + nextView()
+                : "Χάρτης χορηγούμενων χώρων. Επιλογή και από τη λίστα.");
+    }
+
+    // Tilt the metric plane only. Limit depth beyond the near edge so distant
+    // points behind the camera can never reappear on the other side.
+    private float depth(float y, float h) {
+        return perspective ? 1 / Math.max(.45f, 1 - .5f * (y / h - .5f)) : 1;
+    }
+
+    private float screenX(float x, float y, float w, float h) {
+        return perspective ? w / 2 + (x - w / 2) * .76f * depth(y, h) : x;
+    }
+
+    private float screenY(float y, float h) {
+        return perspective ? .54f * h + (y - h / 2) * .66f * depth(y, h) : y;
     }
 
     void focus(WorldCatalog.Page venue) {
@@ -126,21 +158,51 @@ final class WorldMap extends View {
         brush.setColor(WHITE);
         brush.setAlpha(25);
         brush.setStrokeWidth(1);
-        for (float x = w / 2 % step; x < w; x += step) canvas.drawLine(x, 0, x, h, brush);
-        for (float y = h / 2 % step; y < h; y += step) canvas.drawLine(0, y, w, y, brush);
+        if (perspective) {
+            brush.setShader(new LinearGradient(0, 0, 0, h, new int[]{INK, 0xff225247, 0xff102f28, INK},
+                    new float[]{0, .13f, .32f, 1}, Shader.TileMode.CLAMP));
+            brush.setAlpha(255);
+            canvas.drawRect(0, 0, w, h, brush);
+            brush.setShader(null);
+            brush.setColor(0x55beffdf);
+            float far = -.38f * h, near = 1.1f * h;
+            float spacing = Math.max(host.dp(16), step);
+            for (float dx = 0; dx <= w; dx += spacing) {
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    float x = w / 2 + sign * dx;
+                    canvas.drawLine(screenX(x, far, w, h), screenY(far, h),
+                            screenX(x, near, w, h), screenY(near, h), brush);
+                }
+            }
+            for (float y = h / 2 - (float)Math.floor((h / 2 - far) / spacing) * spacing; y <= near; y += spacing) {
+                float sy = screenY(y, h);
+                canvas.drawLine(0, sy, w, sy, brush);
+            }
+        } else {
+            for (float x = w / 2 % step; x < w; x += step) canvas.drawLine(x, 0, x, h, brush);
+            for (float y = h / 2 % step; y < h; y += step) canvas.drawLine(0, y, w, y, brush);
+        }
         brush.setColor(WHITE);
         brush.setTypeface(Typeface.DEFAULT_BOLD);
         brush.setTextSize(host.dp(11));
         brush.setTextAlign(Paint.Align.LEFT);
         canvas.drawText("↑ Β", host.dp(10), host.dp(17), brush);
         brush.setStrokeWidth(host.dp(2));
-        canvas.drawLine(host.dp(12), h - host.dp(10), host.dp(12) + step, h - host.dp(10), brush);
-        String unit = distance >= 1000 ? Math.round(distance / 1000) + " χλμ." : Math.round(distance) + " μ.";
-        canvas.drawText("≈ " + unit, host.dp(12), h - host.dp(17), brush);
+        if (!perspective) {
+            canvas.drawLine(host.dp(12), h - host.dp(10), host.dp(12) + step, h - host.dp(10), brush);
+            String unit = distance >= 1000 ? Math.round(distance / 1000) + " χλμ." : Math.round(distance) + " μ.";
+            canvas.drawText("≈ " + unit, host.dp(12), h - host.dp(17), brush);
+        }
+        if (select == null) {
+            brush.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText("Πάτησε για " + nextView(), w - host.dp(10), host.dp(17), brush);
+        }
         brush.setTextAlign(Paint.Align.CENTER);
         for (Marker point : points) {
-            point.x = (float) (w / 2 + (east(point.lon, meridian) - centerX) * scale);
-            point.y = (float) (h / 2 - (north(point.lat) - centerY) * scale);
+            float x = (float) (w / 2 + (east(point.lon, meridian) - centerX) * scale);
+            float y = (float) (h / 2 - (north(point.lat) - centerY) * scale);
+            point.x = screenX(x, y, w, h);
+            point.y = screenY(y, h) - (perspective ? host.dp(18) : 0);
             if (point.page == null || point.page != focus) drawMarker(canvas, point);
         }
         if (focus != null) for (Marker point : points) if (point.page == focus) drawMarker(canvas, point);
@@ -148,6 +210,11 @@ final class WorldMap extends View {
 
     private void drawMarker(Canvas canvas, Marker point) {
         brush.setColor(point.page != null && point.page == focus ? WHITE : point.color);
+        if (perspective) {
+            canvas.drawLine(point.x, point.y, point.x, point.y + host.dp(18), brush);
+            canvas.drawOval(point.x - host.dp(6), point.y + host.dp(16),
+                    point.x + host.dp(6), point.y + host.dp(20), brush);
+        }
         brush.setAlpha(55);
         canvas.drawCircle(point.x, point.y, host.dp(21), brush);
         brush.setAlpha(255);
@@ -157,7 +224,7 @@ final class WorldMap extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (select == null) return false;
+        if (select == null) return super.onTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             downX = event.getX();
             downY = event.getY();

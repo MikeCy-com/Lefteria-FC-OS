@@ -2,7 +2,9 @@
   import {page} from '$app/state';
   import MobilePublishedSquad from './MobilePublishedSquad.svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import type {Snippet} from 'svelte';
+  import {getContext,type Snippet} from 'svelte';
+  import {FOOTVERS_CONTEXT,type FootVersClient} from '../footvers/client';
+  const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import ProductPhoto from '../../public/ProductPhoto.svelte';
   import MatchCountdown from '../../public/MatchCountdown.svelte';
   import MobileShopFinder from './MobileShopFinder.svelte';
@@ -349,7 +351,7 @@
           </div>
         </article>
         {@const slug=fixtureSegment(selectedMatch)}
-        {#if guest && view.matchEntry && slug && invite}
+        {#if footVers && guest && view.matchEntry && slug && invite}
           <section class="panel match-engagement">
             <header>
               <p data-section-eyebrow>{view.matchEntry==='mvp'?'ΨΗΦΟΦΟΡΙΑ':'ΠΡΟΒΛΕΨΕΙΣ'}</p>
@@ -644,7 +646,7 @@
         </ol>
       </section>
     {:else}{@render noContent('Δεν έχουν δημοσιευτεί επιβεβαιωμένα αποτελέσματα.')}{/if}
-    {#if guest}
+    {#if footVers && guest}
       <a class="action" href={guestLoginHref('potm')} data-testid="guest-potm-sign-in">Σύνδεση για ψηφοφορία <MobileIcon name="arrow" size={18}/></a>
     {/if}
   {/if}

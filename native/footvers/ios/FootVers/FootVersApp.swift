@@ -32,16 +32,83 @@ final class StreamModel: ObservableObject {
     @Published var features: FeatureSettings?
     @Published var notice: String?
     @Published var reportTarget: ReportTarget?
+    @Published private(set) var launching = true
+    @Published private(set) var canRetryLaunch = false
+    @Published private(set) var confirmingChange = false
+    private struct Exchange {
+        let path: String
+        let body: [String: String]
+        let previous: String?
+    }
+    private var replacement: Exchange?
     private var started = false
     private var revision = 0
+    private var startup: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
 
-    func launch() async {
+    func launch() {
         guard !started else { return }
         started = true
-        do {
-            token = try Vault.get("session")
-            await open(token == nil ? .club : .community)
-        } catch { failure(error) }
+        restore()
+    }
+
+    // Keep an unverified Keychain candidate out of the signed-in UI. A retry is
+    // explicit and never hands a late response to a newer login.
+    func restore() {
+        guard !busy, token == nil, !prompt, challenge == nil else { return }
+        revision += 1
+        let current = revision
+        let end = ContinuousClock.now.advanced(by: .seconds(5))
+        busy = true; notice = nil; canRetryLaunch = false
+        clear()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(until: end, clock: .continuous) }
+            catch { return }
+            guard let self, self.revision == current, self.startup != nil else { return }
+            self.useGuest()
+        }
+        startup = Task {
+            do {
+                let saved = try await Self.savedSession()
+                guard current == revision, ContinuousClock.now < end else { return }
+                let registration = try await API.registration()
+                guard current == revision, ContinuousClock.now < end else { return }
+                let controls = try? await API.settings()
+                guard current == revision, ContinuousClock.now < end else { return }
+                let destination: Channel = saved == nil ? .club : .community
+                try await read(destination, offset: 0, current: current, session: saved, client: registration)
+                guard current == revision else { return }
+                guard ContinuousClock.now < end else { useGuest(); return }
+                channel = destination; token = saved; features = controls
+                clubName = registration.club_name
+                stopRestore()
+            } catch {
+                guard current == revision else { return }
+                guard ContinuousClock.now < end else { useGuest(); return }
+                useGuest()
+                failure(error)
+                if case ClientFailure.invalidSession = error { canRetryLaunch = false }
+            }
+        }
+    }
+
+    private nonisolated static func savedSession() async throws -> String? {
+        try Vault.get("session")
+    }
+
+    private func stopRestore() {
+        startup?.cancel(); startup = nil
+        deadline?.cancel(); deadline = nil
+        busy = false; launching = false; canRetryLaunch = false
+    }
+
+    private func useGuest() {
+        revision += 1
+        stopRestore()
+        token = nil; features = nil; channel = .club
+        clear()
+        canRetryLaunch = true
+        notice = "Μπήκες ως επισκέπτης. Μπορείς να δοκιμάσεις ξανά."
     }
 
     private func clear() {
@@ -85,28 +152,37 @@ final class StreamModel: ObservableObject {
             let controls = try? await API.settings()
             guard current == revision else { return }
             features = controls
-            if destination == .club {
-                let registration = try await API.registration()
-                let feed: PublicFeed = try await API.request("/app/fan-feed.json")
-                guard current == revision else { return }
-                clubName = registration.club_name
-                news = feed.editorial(ownedBy: Set(registration.public_organizations))
-                if feed.partial || feed.mix == nil { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
-            } else {
-                let view = destination == .community ? "for-you" : "following"
-                let feed: SocialFeed = try await API.request(API.social + "/feed?view=\(view)&offset=\(offset)", token: token)
-                guard current == revision else { return }
-                guard feed.items.allSatisfy({ $0.state == "published" && $0.is_story != true }) else {
-                    throw ClientFailure.unavailable
-                }
-                var present = Set(posts.map(\.id))
-                posts.append(contentsOf: feed.items.filter { present.insert($0.id).inserted })
-                more = feed.next_offset.flatMap { $0 > offset && $0 <= 10_000 ? $0 : nil }
-            }
+            let client = destination == .club ? try await API.registration() : nil
+            guard current == revision else { return }
+            try await read(destination, offset: offset, current: current, session: token, client: client)
         } catch { if current == revision { failure(error) } }
     }
 
+    private func read(_ destination: Channel, offset: Int, current: Int, session: String?, client: Registration?) async throws {
+        if destination == .club {
+            guard let client else { throw ClientFailure.misconfigured }
+            let feed: PublicFeed = try await API.request("/app/fan-feed.json")
+            guard current == revision else { return }
+            clubName = client.club_name
+            news = feed.editorial(ownedBy: Set(client.public_organizations))
+            if feed.partial || feed.mix == nil { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
+        } else {
+            guard let session, !session.isEmpty else { throw ClientFailure.unavailable }
+            let view = destination == .community ? "for-you" : "following"
+            let feed: SocialFeed = try await API.request(API.social + "/feed?view=\(view)&offset=\(offset)", token: session)
+            guard current == revision else { return }
+            guard feed.items.allSatisfy({ $0.state == "published" && $0.is_story != true }) else {
+                throw ClientFailure.unavailable
+            }
+            var present = Set(posts.map(\.id))
+            posts.append(contentsOf: feed.items.filter { present.insert($0.id).inserted })
+            more = feed.next_offset.flatMap { $0 > offset && $0 <= 10_000 ? $0 : nil }
+        }
+    }
+
     func background() {
+        if startup != nil { useGuest(); return }
+        if confirmingChange { resetLogin(); prompt = false }
         if channel != .club { revision += 1; clear(); busy = false }
     }
 
@@ -217,22 +293,51 @@ final class StreamModel: ObservableObject {
     }
 
     func finish(url: URL? = nil, code: String? = nil) async {
-        guard token == nil else { return }
+        guard token == nil, !confirmingChange else { return }
+        let body: [String: String]
         do {
-            let body: [String: String]
             if let url { body = try PendingLogin.consume(url) }
             else if let challenge, let code, !busy { body = ["phone": challenge, "code": code, "role": "fan"] }
             else { return }
-            started = true; revision += 1; busy = true; notice = nil
-            let result: Login = try await API.request(API.auth + (url == nil ? "/verify-otp" : "/exchange"),
-                                                      "POST", body: body)
+        } catch { failure(error); return }
+        stopRestore()
+        started = true; revision += 1; notice = nil
+        do {
+            let request = Exchange(path: API.auth + (url == nil ? "/verify-otp" : "/exchange"),
+                                   body: body, previous: try Vault.get("session"))
+            // A cold callback can arrive after a timeout or process restart.
+            // Ask before exchanging a code, even when no session is in memory.
+            if request.previous != nil {
+                replacement = request
+                challenge = nil; confirmingChange = true; prompt = true
+                return
+            }
+            await exchange(request)
+        } catch { canRetryLaunch = true; failure(error) }
+    }
+
+    func approveChange() async {
+        guard let request = replacement, !busy, token == nil else { return }
+        replacement = nil; confirmingChange = false
+        await exchange(request)
+    }
+
+    private func exchange(_ request: Exchange) async {
+        let current = revision
+        busy = true
+        do {
+            let result: Login = try await API.request(request.path, "POST", body: request.body)
+            guard current == revision else { return }
             guard !result.token.isEmpty else { throw ClientFailure.unavailable }
+            let saved: String? = try Vault.get("session")
+            guard saved == request.previous else { throw ClientFailure.conflict }
             try Vault.put(result.token, "session")
             token = result.token; challenge = nil; prompt = false
             busy = false
             await open(.community)
         } catch {
-            if case ClientFailure.invalidCallback = error { failure(error); return }
+            guard current == revision else { return }
+            canRetryLaunch = request.previous != nil
             busy = false; failure(error)
         }
     }
@@ -254,7 +359,11 @@ final class StreamModel: ObservableObject {
         }
     }
 
-    func resetLogin() { challenge = nil; notice = nil }
+    func resetLogin() {
+        if confirmingChange { canRetryLaunch = true }
+        replacement = nil; confirmingChange = false
+        challenge = nil; notice = nil
+    }
 }
 
 private struct AccessSheet: View {
@@ -278,7 +387,15 @@ private struct AccessSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if model.challenge == nil {
+                if model.confirmingChange {
+                    Section("Υπάρχει αποθηκευμένη σύνδεση") {
+                        Text("Η νέα σύνδεση θα αντικαταστήσει την αποθηκευμένη σύνδεση σε αυτή τη συσκευή.")
+                        Button("Αντικατάσταση σύνδεσης") { Task { await model.approveChange() } }
+                        Button("Διατήρηση σύνδεσης", role: .cancel) {
+                            model.resetLogin(); model.prompt = false
+                        }
+                    }
+                } else if model.challenge == nil {
                     Image("FootVersLogo").resizable().scaledToFit()
                         .frame(height: heightClass == .compact ? 64 : 120)
                         .frame(maxWidth: .infinity)
@@ -418,7 +535,6 @@ private struct ReportSheet: View {
 private struct Stream: View {
     @StateObject private var model = StreamModel()
     @Environment(\.scenePhase) private var phase
-    @State private var launching = true
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
     @State private var panel: MemberPanel?
@@ -444,6 +560,14 @@ private struct Stream: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let notice = model.notice { Text(notice).foregroundStyle(gold) }
+                    if model.canRetryLaunch {
+                        Button("Νέα προσπάθεια") {
+                            if model.challenge != nil { model.prompt = true }
+                            else { model.restore() }
+                        }
+                            .frame(minHeight: 44).disabled(model.busy)
+                    }
+                    if model.channel == .club { Stadium() }
                     ForEach(model.news, id: \.key) { item in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(item.title).font(.headline)
@@ -510,18 +634,10 @@ private struct Stream: View {
                 }
             }.disabled(model.busy)
         }
-        .disabled(launching)
-        .accessibilityHidden(launching)
+        .disabled(model.launching)
+        .accessibilityHidden(model.launching)
         .overlay {
-            if launching {
-                FootVersLoader()
-                    .task {
-                        // Slow connections return to the ordinary progress view after one loop.
-                        do { try await Task.sleep(for: .milliseconds(4800)) }
-                        catch { return }
-                        launching = false
-                    }
-            }
+            if model.launching { FootVersLoader() }
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
@@ -541,19 +657,10 @@ private struct Stream: View {
                   secondaryButton: .cancel(Text("Ακύρωση")))
         }
         .overlay { if phase != .active { ink.ignoresSafeArea() } }
-        .task {
-            await model.launch()
-            // A cold player callback can supersede the first feed request.
-            if !model.busy { launching = false }
-        }
-        .onOpenURL { url in
-            Task {
-                await model.finish(url: url)
-                if !model.busy || model.notice != nil { launching = false }
-            }
-        }
+        .task { model.launch() }
+        .onOpenURL { url in Task { await model.finish(url: url) } }
         .onChange(of: phase) { _, value in
-            if value == .background { launching = false; wasBackgrounded = true; blocking = nil; model.background() }
+            if value == .background { wasBackgrounded = true; blocking = nil; model.background() }
             if value == .active && wasBackgrounded {
                 wasBackgrounded = false
                 if model.channel != .club { Task { await model.open(model.channel) } }

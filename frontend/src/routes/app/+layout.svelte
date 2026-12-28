@@ -43,13 +43,18 @@
     async function syncConnectivity() {
       offline = navigator.onLine === false;
       if (offline) dismissWelcome();
-      if (!launching || offline || starting) return;
+      // When a player is connecting, never turn an inconclusive check for
+      // an existing account into permission to replace it.
+      const guestOnFailure = standalone && page.route.id === '/app/[...path]';
+      if (!launching || (offline && !guestOnFailure) || starting) return;
       starting = true;
       try {
-        await controller.bootstrap();
+        // performance.now() starts at navigation. Server registration and
+        // hydration already spent part (or all) of the five-second budget.
+        await controller.bootstrap(standalone ? { deadline: offline ? 0 : 5_000, guestOnFailure } : undefined);
       } finally {
         starting = false;
-        if (mounted && !offline) launching = false;
+        if (mounted && (!offline || guestOnFailure)) launching = false;
       }
     }
 
@@ -103,6 +108,11 @@
   <div class="app-destination" inert={welcome}>
     {#if offline}
       <p class="app-offline-notice" role="status">Είσαι εκτός σύνδεσης. Για ενημερώσεις χρειάζεται σύνδεση στο διαδίκτυο.</p>
+    {:else if standalone && $controller.restoreDeferred && $controller.status === 'anonymous' && isHome && $controller.step === 'phone'}
+      <div class="app-offline-notice guest-notice">
+        <span role="status">Συνεχίζεις ως επισκέπτης.</span>
+        <a href="/app" data-sveltekit-reload>Έλεγχος σύνδεσης ξανά</a>
+      </div>
     {/if}
     {@render children()}
   </div>
@@ -117,6 +127,9 @@
     position:sticky; top:0; z-index:30; text-align:center;
     background:#f5c648; color:#111; font:600 .9rem/1.45 system-ui,sans-serif;
   }
+  .guest-notice { position:static; display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+    column-gap:1rem; padding-block:max(.25rem, env(safe-area-inset-top)) .25rem; }
+  .guest-notice a { display:inline-flex; align-items:center; min-height:44px; color:inherit; }
   .app-launch img { display:block; width:clamp(112px, 30vw, 160px); height:auto; }
   /* Match the black canvas in the supplied artwork, including outside its square frame. */
   .footvers-launch { background:black; padding:0; }

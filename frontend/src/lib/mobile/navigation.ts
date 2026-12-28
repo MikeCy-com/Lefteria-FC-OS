@@ -35,10 +35,17 @@ export interface MobileRoleDefinition {
 }
 
 const commonTabs = ['home', 'profile', 'notifications', 'more'] as const;
-const memberTabs = ['calendar', 'matches', 'chat', 'announcements', 'social'] as const;
+const memberTabs = ['calendar', 'matches', 'chat', 'announcements'] as const;
 
-// Only the active role contributes navigation. Other identities require an
-// explicit switch. These affordances do not replace server authorization.
+// A legacy fan identity can still manage OS invitations and Football School.
+// Feed, messaging, predictions and games are reachable on FootVers only.
+export const clubTab = (tab: MobileTab) =>
+  tab !== 'social' && tab !== 'reels' && tab !== 'gamehub' && tab !== 'predict';
+export function clubPrimaryTabs(role: MobileRole): readonly MobileTab[] {
+  return role === 'fan' ? ['home','matches','traininghub','shop','profile'] : primaryTabs(role);
+}
+
+// Navigation reflects the role selected at sign-in. API authorization remains independent.
 export const MOBILE_ROLE_DEFINITIONS = {
   fan: {
     label: ROLE_NAMES.fan,
@@ -90,9 +97,7 @@ export function allowedTabs(role: MobileRole): readonly MobileTab[] {
 }
 
 export function canComposePost(role: MobileRole): boolean {
-  // Parent mode has no composer, even when a separate fan identity is available.
-  // This is a capability; the player's composer is contextual, not a primary tab.
-  return role === 'fan' || role === 'player';
+  return role === 'fan';
 }
 
 export function isParentEducationAlias(value: string | null | undefined) {

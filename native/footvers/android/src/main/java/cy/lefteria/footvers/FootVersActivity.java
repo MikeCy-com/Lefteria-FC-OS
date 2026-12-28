@@ -8,6 +8,9 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -33,6 +36,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -41,42 +45,116 @@ public final class FootVersActivity extends Activity {
     private static final int INK = 0xff080808, SURFACE = 0xff121212, WHITE = 0xffffffff, GOLD = 0xfff6bb38;
     private static final String[] TABS = {"Νέα", "Για εσένα", "Ακολουθείς"};
     private final ExecutorService requests = Executors.newSingleThreadExecutor();
+    // A stalled HTTPS read must never queue a guest action or login behind it.
+    // One extra worker allows an explicit retry while cancellation unwinds.
+    private final ThreadPoolExecutor launches = new ThreadPoolExecutor(0, 2, 10, TimeUnit.SECONDS,
+            new java.util.concurrent.SynchronousQueue<>());
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable timeout = this::useGuest;
+    private Future<?> startup;
     private final ThreadPoolExecutor photos = new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(20), new ThreadPoolExecutor.DiscardOldestPolicy());
     private final List<ClubApi.Card> items = new ArrayList<>();
     private final Button[] tabs = new Button[TABS.length];
     private final Cards adapter = new Cards();
     private TextView notice;
-    private LinearLayout tools;
+    private LinearLayout tools, arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more;
+    private Button account, refresh, more, retry;
     private ListView timeline;
     private SessionVault vault;
     private String token, challengedPhone;
     private int selected, revision;
     private int next = -1;
     private boolean busy, resumePrivate, signingOut;
-    private AlertDialog dialog;
+    private AlertDialog dialog, changeDialog;
     private volatile Object reportScope = new Object();
     private View contentAfterLaunch;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        long end = SystemClock.elapsedRealtime() + 5_000;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         NativeMedia.prepare(this);
         vault = new SessionVault(this);
         View content = layout();
-        try { token = vault.restore(); }
-        catch (Exception error) { vault.clear(); }
-        if (!received(getIntent())) load(token == null ? 0 : 1, false);
-        // A rejected callback has a message to show immediately. Never cover it.
-        if (state == null && busy) {
+        if (!received(getIntent())) restore(end);
+        // A player callback is an interactive exchange, outside the startup budget.
+        if (state == null && startup != null) {
             contentAfterLaunch = content;
-            setContentView(new FootVersLoader(this, photos, this::finishLaunch));
+            setContentView(new FootVersLoader(this, photos));
         } else {
             setContentView(content);
         }
+    }
+
+    private void restore(long end) {
+        if (busy || token != null || challengedPhone != null) return;
+        int current = ++revision;
+        busy = true;
+        retry.setVisibility(View.GONE);
+        reset();
+        message("Παρακαλώ περίμενε…");
+        ui.postDelayed(timeout, Math.max(0, end - SystemClock.elapsedRealtime()));
+        try {
+            startup = launches.submit(() -> {
+                try {
+                    String saved = vault.restore();
+                    if (expired(end)) return;
+                    if (saved != null) ClubApi.registration();
+                    if (expired(end)) return;
+                    JSONObject flags;
+                    try { flags = ClubApi.settings(); }
+                    catch (Exception unavailable) { flags = null; }
+                    if (expired(end)) return;
+                    ClubApi.Page page = saved == null ? ClubApi.news() : ClubApi.social(false, 0, saved);
+                    page.settings = flags;
+                    ui.post(() -> {
+                        if (current != revision || isDestroyed()) return;
+                        if (expired(end)) { useGuest(); return; }
+                        stopRestore();
+                        token = saved;
+                        selected = saved == null ? 0 : 1;
+                        message("");
+                        display(page);
+                        updateControls();
+                    });
+                } catch (Exception error) {
+                    ui.post(() -> {
+                        if (current != revision || isDestroyed()) return;
+                        useGuest();
+                        if (expired(end)) return;
+                        failed(error);
+                        if (error instanceof ClubApi.SessionExpired) retry.setVisibility(View.GONE);
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException occupied) {
+            useGuest();
+        }
+    }
+
+    private static boolean expired(long end) {
+        return Thread.currentThread().isInterrupted() || SystemClock.elapsedRealtime() >= end;
+    }
+
+    private void stopRestore() {
+        ui.removeCallbacks(timeout);
+        if (startup != null) startup.cancel(true);
+        startup = null;
+        busy = false;
+        retry.setVisibility(View.GONE);
+        finishLaunch();
+    }
+
+    private void useGuest() {
+        revision++;
+        stopRestore();
+        token = null; settings = null; selected = 0;
+        reset();
+        retry.setVisibility(View.VISIBLE);
+        message("Μπήκες ως επισκέπτης. Μπορείς να δοκιμάσεις ξανά.");
     }
 
     private void finishLaunch() {
@@ -100,17 +178,22 @@ public final class FootVersActivity extends Activity {
         try { body = vault.consume(link); }
         catch (Exception error) {
             message("Η σύνδεση έληξε ή δεν είναι έγκυρη. Ξεκίνησε ξανά.");
-            finishLaunch();
+            if (!busy) retry.setVisibility(View.VISIBLE);
             return true;
         }
         revision++;
-        busy = false;
+        stopRestore();
         finishLogin("exchange", body);
         return true;
     }
 
     @Override protected void onStop() {
-        finishLaunch();
+        if (startup != null) useGuest();
+        if (changeDialog != null && changeDialog.isShowing()) {
+            // Do not keep an unexchanged code in a background confirmation.
+            changeDialog.dismiss();
+            useGuest();
+        }
         super.onStop();
         if (selected != 0 && token != null) {
             if (dialog != null) dialog.dismiss();
@@ -133,6 +216,9 @@ public final class FootVersActivity extends Activity {
         reportScope = null;
         revision++;
         if (dialog != null) dialog.dismiss();
+        if (changeDialog != null) changeDialog.dismiss();
+        ui.removeCallbacks(timeout);
+        launches.shutdownNow();
         requests.shutdownNow();
         photos.shutdownNow();
         super.onDestroy();
@@ -151,6 +237,7 @@ public final class FootVersActivity extends Activity {
     private void updateControls() {
         account.setText(token == null ? "Σύνδεση" : "Έξοδος");
         account.setEnabled(!busy);
+        arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
         tools.setVisibility(token == null ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tools.getChildCount(); i++) {
             View button = tools.getChildAt(i);
@@ -159,6 +246,7 @@ public final class FootVersActivity extends Activity {
             button.setEnabled(!busy);
         }
         refresh.setEnabled(!busy);
+        retry.setEnabled(!busy);
         more.setEnabled(!busy);
         more.setVisibility(next < 0 ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tabs.length; i++) {
@@ -241,17 +329,19 @@ public final class FootVersActivity extends Activity {
             ClubApi.Page page = tab == 0 ? ClubApi.news() : ClubApi.social(tab == 2, offset, session);
             page.settings = controls;
             return page;
-        }, page -> {
-            settings = page.settings;
-            if (page.clubName != null) clubName = page.clubName;
-            Set<String> seen = new HashSet<>();
-            for (ClubApi.Card row : items) seen.add(row.id);
-            for (ClubApi.Card card : page.items) if (seen.add(card.id)) items.add(card);
-            next = page.next;
-            adapter.notifyDataSetChanged();
-            if (page.partial) message("Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή.");
-            else if (items.isEmpty()) message("Δεν υπάρχουν ακόμη αναρτήσεις εδώ.");
-        });
+        }, this::display);
+    }
+
+    private void display(ClubApi.Page page) {
+        settings = page.settings;
+        if (page.clubName != null) clubName = page.clubName;
+        Set<String> seen = new HashSet<>();
+        for (ClubApi.Card row : items) seen.add(row.id);
+        for (ClubApi.Card card : page.items) if (seen.add(card.id)) items.add(card);
+        next = page.next;
+        adapter.notifyDataSetChanged();
+        if (page.partial) message("Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή.");
+        else if (items.isEmpty()) message("Δεν υπάρχουν ακόμη αναρτήσεις εδώ.");
     }
 
     private void chooseLogin() {
@@ -363,8 +453,30 @@ public final class FootVersActivity extends Activity {
     }
 
     private void finishLogin(String operation, JSONObject body) {
+        // A callback can outlive a timed-out launch, including a process restart.
+        // Never replace a saved session based only on the current guest UI.
+        final String previous;
+        try { previous = vault.restore(); }
+        catch (Exception unavailable) { challengedPhone = null; useGuest(); return; }
+        if (previous == null) { exchange(operation, body, null); return; }
+        challengedPhone = null;
+        retry.setVisibility(View.VISIBLE);
+        changeDialog = new AlertDialog.Builder(this).setTitle("Υπάρχει αποθηκευμένη σύνδεση")
+                .setMessage("Η νέα σύνδεση θα αντικαταστήσει την αποθηκευμένη σύνδεση σε αυτή τη συσκευή.")
+                .setPositiveButton("Αντικατάσταση σύνδεσης", (d, choice) -> exchange(operation, body, previous))
+                .setNegativeButton("Διατήρηση σύνδεσης", (d, choice) -> useGuest())
+                .setOnCancelListener(d -> useGuest())
+                .create();
+        changeDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        changeDialog.setOnDismissListener(d -> { if (d == changeDialog) changeDialog = null; });
+        changeDialog.show();
+    }
+
+    private void exchange(String operation, JSONObject body, String previous) {
         perform(() -> ClubApi.login(operation, body).getString("token"), credential -> {
+            if (!java.util.Objects.equals(previous, vault.restore())) { useGuest(); return; }
             vault.store(credential);
+            retry.setVisibility(View.GONE);
             challengedPhone = null;
             token = credential;
             load(1, false);
@@ -572,9 +684,20 @@ public final class FootVersActivity extends Activity {
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         notice.setPadding(dp(16), dp(8), dp(16), dp(8));
         root.addView(notice);
+        retry = button("Νέα προσπάθεια", v -> {
+            if (challengedPhone != null) chooseLogin();
+            else restore(SystemClock.elapsedRealtime() + 5_000);
+        });
+        retry.setVisibility(View.GONE);
+        root.addView(retry);
         timeline = new ListView(this);
         timeline.setDividerHeight(dp(12));
         timeline.setPadding(dp(12), 0, dp(12), 0);
+        arena = stadium();
+        LinearLayout header = group(LinearLayout.VERTICAL);
+        header.addView(arena, -1, -2);
+        timeline.addHeaderView(header, null, false);
+        timeline.setItemsCanFocus(true);
         timeline.setAdapter(adapter);
         root.addView(timeline, new LinearLayout.LayoutParams(-1, 0, 1));
         more = button("Περισσότερα", v -> load(selected, true));
@@ -588,6 +711,33 @@ public final class FootVersActivity extends Activity {
         root.addView(bottom);
         updateControls();
         return root;
+    }
+
+    private LinearLayout stadium() {
+        LinearLayout card = group(LinearLayout.VERTICAL);
+        card.setBackgroundColor(SURFACE);
+        TextView heading = text("Εικονικό γήπεδο · 3D", 16, WHITE, Typeface.BOLD);
+        heading.setPadding(dp(14), dp(12), dp(14), dp(8));
+        heading.setAccessibilityHeading(true);
+        card.addView(heading);
+        Stadium scene = new Stadium(this);
+        card.addView(scene, -1, dp(250));
+        LinearLayout controls = group(LinearLayout.HORIZONTAL);
+        Button left = button("↶", v -> scene.turn(-1));
+        left.setContentDescription("Περιστροφή αριστερά");
+        Button right = button("↷", v -> scene.turn(1));
+        right.setContentDescription("Περιστροφή δεξιά");
+        controls.addView(left);
+        Button angle = button(scene.viewName() + "  ›", v -> {
+            scene.elevate();
+            ((Button) v).setText(scene.viewName() + "  ›");
+        });
+        angle.setTooltipText("Αλλαγή οπτικής");
+        scene.setOnClickListener(v -> angle.performClick());
+        controls.addView(angle, new LinearLayout.LayoutParams(0, -2, 1));
+        controls.addView(right);
+        card.addView(controls, -1, -2);
+        return card;
     }
 
     private final class Cards extends BaseAdapter {

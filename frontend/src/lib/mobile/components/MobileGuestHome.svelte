@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, type Snippet } from 'svelte';
   import { FOOTVERS_CONTEXT, type FootVersClient, footVersTab } from '../footvers/client';
   const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import MobileShell from './MobileShell.svelte';
@@ -17,9 +17,10 @@
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand, publicView, matchReturn=null, matchId=null, clubHome=null }: {
+  let { activeTab, brand, publicView, footVersEntry, matchReturn=null, matchId=null, clubHome=null }: {
     activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView; matchReturn?:PublicMatchReturn|null;
     matchId?:string|null;
+    footVersEntry:Snippet;
     clubHome?:ClubHomePreview|null
   } = $props();
   const rosterBack=$derived(activeTab==='team'?rosterReturnHref(page.url.searchParams):null);
@@ -55,16 +56,28 @@
 
 <!-- Guest navigation is deliberately separate from every authenticated
      dashboard and does not receive a mobile auth controller or user object. -->
-<MobileShell guest role="fan" {activeTab} availableRoles={[]} userName="?"
+<MobileShell guest role="fan" {activeTab} userName="?"
   clubName={brand?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} clubLogoUrl={brand?.logoUrl ?? '/mobile/club-logo.png'}
   primaryDetail={!!shopBack||!!rosterBack} locationTitle={rosterBack?'Προφίλ παίκτη':undefined}
   onBack={rosterBack ? () => goto(rosterBack!,{replace:true}) : academyBack ? () => openTab('academy') : shopBack ? () => openTab('shop') : undefined}
-  onTabChange={openTab} onRoleChange={() => openTab('profile')}
+  onTabChange={openTab}
   onNotifications={() => openTab('notifications')} onProfile={() => openTab('profile')}
   >
   <div class="guest-content" data-testid="guest-home">
     {#if activeTab === 'home'}
-      <MobileFanClubFeed guest headingId="guest-feed-heading" preview={clubHome}/>
+      {#if footVers}
+        <MobileFanClubFeed guest headingId="guest-feed-heading" preview={clubHome}/>
+      {:else}
+        <div class="club-home">
+          <section class="app-surface club-welcome" aria-labelledby="guest-heading">
+            <img src={brand?.logoUrl ?? '/mobile/club-logo.png'} alt="" width="84" height="84"/>
+            <h1 id="guest-heading">Ομάδα & Ακαδημία</h1>
+            <p>Συνδέσου για να δεις το πρόγραμμά σου και τις ανακοινώσεις της ομάδας σου.</p>
+            <a class="sign-in" href="/app/login"><MobileIcon name="user" size={18}/>Σύνδεση στον σύλλογο</a>
+          </section>
+          {@render footVersEntry()}
+        </div>
+      {/if}
     {:else if activeTab === 'more'}
       <h1 class="shell-title">Ενότητες συλλόγου</h1>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
@@ -85,7 +98,7 @@
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
           <h2 id="guest-member-heading">Με σύνδεση</h2>
           <ul class="guest-links">
-            {#each restrictedTabs.filter(tab=>!footVers||footVersTab(tab)) as tab (tab)}
+            {#each restrictedTabs.filter(tab=>footVers ? footVersTab(tab) : tab!=='gamehub' && tab!=='potm') as tab (tab)}
               <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>
                 <MobileIcon name={icons[tab]??'shield'} size={18}/>
                 <span>{tab==='potm'?'Παίκτης του μήνα · ψηφοφορία':tab==='hub'?'Εκπαίδευση · HUB':TAB_NAMES[tab]}</span>
@@ -107,6 +120,12 @@
 </MobileShell>
 
 <style>
+  .club-home{display:grid;gap:16px;width:min(100%,36rem);margin:clamp(0px,4vh,36px) auto}
+  .club-welcome{display:grid;justify-items:center;gap:12px;padding:24px;text-align:center;border-top:3px solid var(--lf-accent)}
+  .club-welcome img{object-fit:contain}
+  .club-welcome h1{margin:0;font:700 var(--lf-workspace-title)/1.15 var(--lf-heading)}
+  .club-welcome p{margin:0;max-width:34ch;line-height:1.55;color:var(--lf-muted)}
+  .club-welcome .sign-in{margin-top:4px;justify-content:center;min-height:48px;width:100%;border-radius:var(--lf-radius)}
   .guest-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .guest-heading h2 { margin:0; }
   .guest-content,.guest-side{display:grid;min-width:0;gap:10px}

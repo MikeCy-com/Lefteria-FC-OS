@@ -15,13 +15,11 @@ import java.util.concurrent.Executor;
 
 /** A cold-start view only. Network completion never waits for the artwork. */
 final class FootVersLoader extends ImageView {
-    private final Runnable finish;
     private final Executor decoder;
 
-    FootVersLoader(Context context, Executor decoder, Runnable finish) {
+    FootVersLoader(Context context, Executor decoder) {
         super(context);
         this.decoder = decoder;
-        this.finish = finish;
         setBackgroundColor(Color.BLACK);
         setScaleType(ScaleType.FIT_CENTER);
         setContentDescription("Το FootVers ανοίγει…");
@@ -30,8 +28,6 @@ final class FootVersLoader extends ImageView {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        // At most one loop. Slow connections then show the ordinary loading UI.
-        postDelayed(finish, 4_800);
         if (!ValueAnimator.areAnimatorsEnabled()) return;
 
         Resources resources = getResources();
@@ -44,6 +40,7 @@ final class FootVersLoader extends ImageView {
                     if (isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled()
                             && image instanceof AnimatedImageDrawable animation) {
                         setImageDrawable(animation);
+                        animation.setRepeatCount(0);
                         animation.start();
                     }
                 });
@@ -61,7 +58,6 @@ final class FootVersLoader extends ImageView {
     }
 
     @Override protected void onDetachedFromWindow() {
-        removeCallbacks(finish);
         if (getDrawable() instanceof AnimatedImageDrawable animation) animation.stop();
         setImageDrawable(null);
         super.onDetachedFromWindow();

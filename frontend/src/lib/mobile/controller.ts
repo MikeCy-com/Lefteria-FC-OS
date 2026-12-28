@@ -143,6 +143,7 @@ export function avatarFileError(file: File): string | null {
 
 export interface MobileAuthState {
   status: 'initializing' | 'anonymous' | 'authenticated' | 'unavailable';
+  restoreDeferred?: boolean;
   busy: boolean;
   error: string | null;
   step: MobileLoginStep;
@@ -259,6 +260,7 @@ export function createMobileAuthController(options: {
   };
   const store = writable(state);
   let token: string | null = null;
+  let restoring: AbortController | undefined;
   let pendingCode: string | null = null;
   let revision = 0;
   const verifiedPlayerChannels=new Map<string,{bearer:string|null;revision:number}>();
@@ -350,7 +352,7 @@ export function createMobileAuthController(options: {
     update({ calendarStatus: 'error', calendarError: error.message });
   }
 
-  function anonymous(error: string | null = null) {
+  function anonymous(error: string | null = null, deferRestore = false) {
     verifiedPlayerChannels.clear();
     clearPlayerOptions();
     clearCalendar();
@@ -358,8 +360,8 @@ export function createMobileAuthController(options: {
     clearRecipientInvitations();
     token = null;
     pendingCode = null;
-    options.storage.clear();
-    update({ status: 'anonymous', user: null, availableRoles: [], organization: null,
+    if (!deferRestore) options.storage.clear();
+    update({ status: 'anonymous', restoreDeferred: deferRestore, user: null, availableRoles: [], organization: null,
       organizationError: null, identities: [], detectedRole: null, step: 'phone', error });
   }
 
@@ -378,6 +380,30 @@ export function createMobileAuthController(options: {
   function authorization() {
     if (!token) throw new ApiFailure(401, 'Απαιτείται σύνδεση.');
     return { Authorization: `Bearer ${token}` };
+  }
+
+  // Only the saved-session probe has a launch deadline. Race the whole
+  // response (including its body) even if the transport ignores cancellation.
+  async function restoreFootVers(headers: { Authorization: string }, deadline: number) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error('FootVers startup elapsed');
+    const abort = restoring = new AbortController();
+    const timer = setTimeout(() => abort.abort(), remaining);
+    try {
+      const result = await Promise.race([
+        api.GET('/api/mobile/auth/me', { headers, signal: abort.signal, redirect: 'error' }),
+        new Promise<never>((_, reject) => abort.signal.addEventListener('abort',
+          () => reject(new Error('FootVers restore cancelled')), { once: true }))
+      ]);
+      // The timer task may be delayed while a tab is suspended. Never apply
+      // a stale identity or clear a newer credential from another tab on 401.
+      if (performance.now() >= deadline || options.storage.readToken() !== token)
+        throw new Error('Stale FootVers restore');
+      return result;
+    } finally {
+      clearTimeout(timer);
+      if (restoring === abort) restoring = undefined;
+    }
   }
 
   async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'|'empty'|'fan-image'|'fan-video'='json',signal?:AbortSignal):Promise<unknown> {
@@ -510,7 +536,7 @@ export function createMobileAuthController(options: {
     }
     clearFamily();
     clearRecipientInvitations();
-    update({ status: 'authenticated', user, availableRoles: roles, error: null,
+    update({ status: 'authenticated', restoreDeferred: false, user, availableRoles: roles, error: null,
       ...(behavior.preserveOrganization && user.current_role_available ? {} : { organization: null, organizationError: null }),
       identities: [], detectedRole: null, phone: user.phone });
     if (token) options.storage.write(token, roles);
@@ -1532,22 +1558,22 @@ export function createMobileAuthController(options: {
         await finishFootVersLogin(grant.token,operation);
       });
     },
-    async bootstrap() {
+    async bootstrap(launch?: { deadline: number; guestOnFailure: boolean }) {
       return action(async (operationRevision) => {
         clearPlayerOptions();
         clearCalendar();
         clearFamily();
         clearRecipientInvitations();
         pendingCode = null;
-        update({ status: 'initializing', user: null, availableRoles: [], organization: null,
+        update({ status: 'initializing', restoreDeferred: false, user: null, availableRoles: [], organization: null,
           organizationError: null, identities: [], detectedRole: null, phone: '', step: 'phone' });
         token = options.storage.readToken();
         if (!token) { anonymous(); return; }
         const headers = authorization();
         try {
-          // A stalled FootVers session check must yield to the existing retry and guest options.
-          const result = await api.GET('/api/mobile/auth/me', options.footVers
-            ? { headers, signal: AbortSignal.timeout(15000) } : { headers });
+          const result = options.footVers
+            ? await restoreFootVers(headers, launch?.deadline ?? performance.now() + 5_000)
+            : await api.GET('/api/mobile/auth/me', { headers });
           if (revision !== operationRevision) return;
           if (!options.footVers && result.response.status === 401) {
             const login = responseData(await api.POST('/api/mobile/auth/exchange-legacy', { headers }));
@@ -1561,6 +1587,11 @@ export function createMobileAuthController(options: {
         } catch (error) {
           if (revision !== operationRevision) return;
           if (error instanceof ApiFailure && error.status === 401) anonymous(error.message);
+          else if (options.footVers && launch?.guestOnFailure) {
+            ++revision;
+            anonymous(null, true);
+            update({ busy: false });
+          }
           else update({ status: 'unavailable', error: message(error), user: null, organization: null, availableRoles: [] });
         }
       });
@@ -3896,7 +3927,7 @@ export function createMobileAuthController(options: {
         if (revision === operationRevision) update({ busy: false });
       }
     },
-    dispose() { ++revision; pendingCode = null; clearPlayerOptions(); clearCalendar(); clearFamily(); clearRecipientInvitations(); }
+    dispose() { ++revision; restoring?.abort(); pendingCode = null; clearPlayerOptions(); clearCalendar(); clearFamily(); clearRecipientInvitations(); }
   };
 }
 

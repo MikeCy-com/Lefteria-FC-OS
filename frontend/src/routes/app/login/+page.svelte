@@ -19,7 +19,7 @@
   const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   let starting = $state(false), startFailed = $state(false);
   async function connectPlayer(){
-    if (!footVers || starting || $controller.busy || $controller.status!=='anonymous') return;
+    if (!footVers || starting || $controller.busy || $controller.restoreDeferred || $controller.status!=='anonymous') return;
     starting=true; startFailed=false;
     try { await beginHandoff(footVers,new URLSearchParams(page.url.search)); }
     catch { starting=false; startFailed=true; }
@@ -36,7 +36,7 @@
   let resendSeconds = $state(0);
   const returnTab = $derived(page.url.searchParams.has('return_match') && !data.matchReturn
     ? null : readMobileTab(page.url.searchParams.get('return_tab')));
-  const returnChannel = $derived(returnTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('return_channel')) : null);
+  const returnChannel = $derived(footVers && returnTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('return_channel')) : null);
   $effect(() => {
     if (browser && $controller.status === 'authenticated' && $controller.user){
       if (existingFan) return;
@@ -47,17 +47,38 @@
         void goto(footVersDestination(params),{replace:true});
         return;
       }
-      const shared=params.size===2&&returnTab==='home'&&fanSocialId(reference)&&
+      const shared=footVers && params.size===2&&returnTab==='home'&&fanSocialId(reference)&&
         $controller.user.role==='fan'&&$controller.user.current_role_available?sharedPostHref(reference):null;
       void goto(shared??mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, returnChannel, data.matchReturn), { replace: true, refreshAll: !!data.matchReturn });
     }
   });
   $effect(() => { if (confirmedPhone) phone = confirmedPhone; });
   onMount(() => {
-    if (footVers && page.url.searchParams.get('via')==='player') void connectPlayer();
+    // Guest fallback kept a saved account. Recheck it without guest fallback
+    // before allowing either SMS or a player handoff to replace it.
+    if (footVers && $controller.restoreDeferred && $controller.step==='phone') void controller.bootstrap();
+  });
+  let intentHandled = $state(false);
+  $effect(() => {
+    // The layout can remount this page during bootstrap. Consume the intent
+    // only after the current check settles, including a synchronous empty vault.
+    if (intentHandled || $controller.busy || $controller.restoreDeferred ||
+        $controller.status==='initializing' || $controller.status==='unavailable') return;
+    intentHandled=true;
+    if ($controller.status!=='anonymous') return;
+    if (footVers && page.url.searchParams.get('via')==='player') {
+      void connectPlayer();
+      return;
+    }
+    // Public website registration links now land on the one OS handoff.
+    // Keep consent returns and explicit sign-in on their existing paths.
+    if (!footVers && page.url.searchParams.size===1 && page.url.searchParams.get('mode')==='register') {
+      void goto('/app?mode=register',{replace:true});
+      return;
+    }
     // This public link may choose the first form only. Verification and role
     // selection always remain with the existing authentication controller.
-    if ($controller.status === 'anonymous' && $controller.step === 'phone' &&
+    if (footVers && $controller.step === 'phone' &&
         page.url.searchParams.get('mode') === 'register') {
       controller.changeStep('fan_register');
       const url = new URL(page.url.href);
@@ -90,13 +111,13 @@
     <button class="continue" disabled={$controller.busy} onclick={()=>void goto('/app',{replace:true})}>Συνέχεια ως {existingFan.name}</button>
     <button disabled={$controller.busy} onclick={()=>void replaceFan()}>Αποσύνδεση και σύνδεση παίκτη</button>
   </ConsentFrame>
-{:else if $controller.status === 'anonymous'}
+{:else if $controller.status === 'anonymous' && !$controller.restoreDeferred}
   <MobileLogin footVers={!!footVers} step={$controller.step} bind:phone bind:rememberDays identities={$controller.identities}
     detectedRole={$controller.detectedRole} busy={$controller.busy || starting} error={$controller.error} {resendSeconds} {returnTab} {returnChannel} returnMatch={data.matchReturn} matchUnavailable={data.matchUnavailable}
     onRequestOtp={async (value) => { await controller.requestOtp(value); }}
     onVerifyOtp={async (code, selection) => { await controller.verifyOtp(code, selection); }}
     onChooseRole={async (role, selection) => { await controller.chooseRole(role, selection); }}
-    onRegisterFan={async (registration) => { await controller.registerFan(registration); }}
+    onRegisterFan={async (registration) => { if (footVers) await controller.registerFan(registration); }}
     onStepChange={(step) => controller.changeStep(step)}>
     {#snippet playerSignIn()}
       {#if footVers}

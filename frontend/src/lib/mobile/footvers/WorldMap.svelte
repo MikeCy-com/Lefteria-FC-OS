@@ -1,6 +1,7 @@
 <script lang="ts">
   import type {Business,Presence} from './world';
   import {category} from './world';
+  import Arena from './Arena.svelte';
   import MobileIcon from '../components/MobileIcon.svelte';
   let {venues,peers,select,pick,me,sharing=false}:{
     venues:Business[];peers:Presence[];select:(id:string)=>void;sharing?:boolean;
@@ -24,9 +25,23 @@
   let marker=$state<{lat:number;lon:number}|null>(null);
   const scale=$derived(256*2**z);
   const meters=$derived(40075016.69*Math.cos(latOf(y)*Math.PI/180)/scale*92);
-  const left=(lon:number)=>(wrap(px(lon)-x+.5)-.5)*scale+width/2;
-  const top=(lat:number)=>(py(lat)-y)*scale+height/2;
-  const visible=(lon:number,lat:number)=>left(lon)>0&&left(lon)<width&&top(lat)>0&&top(lat)<height;
+  // Project only this frame's marker DOM onto the ground plane. The imaginary
+  // stadium receives no coordinates. Venue picking and street tiles stay flat.
+  let flat=$state(false),unsupported=$state(false);
+  const tilted=$derived(!pick && !streets && !flat && !unsupported);
+  const focal=$derived(Math.max(1,height/(2*Math.tan(27*Math.PI/180))));
+  const angle=Math.SQRT1_2;
+  const depth=(lat:number)=>(py(lat)-y)*scale;
+  const ratio=(lat:number)=>tilted ? 1-depth(lat)*angle/focal : 1;
+  const left=(lon:number,lat:number)=>width/2+(wrap(px(lon)-x+.5)-.5)*scale/ratio(lat);
+  const top=(lat:number)=>height/2+depth(lat)*(tilted?angle:1)/ratio(lat);
+  const visible=(lon:number,lat:number)=>ratio(lat)>0 && left(lon,lat)>0 && left(lon,lat)<width && top(lat)>0 && top(lat)<height;
+  function ground(e:PointerEvent) {
+    if(!tilted)return {x:e.clientX,y:e.clientY};
+    const box=(e.currentTarget as HTMLElement).getBoundingClientRect();
+    const dy=e.clientY-box.top-height/2, perspective=1+dy/focal;
+    return {x:(e.clientX-box.left-width/2)/perspective,y:dy/(angle*perspective)};
+  }
   const tiles=$derived.by(()=>{
     if(sharing || !streets || tracking || failed || !width || !height) return [];
     const startX=x*scale-width/2,startY=y*scale-height/2,n=2**z;
@@ -62,12 +77,13 @@
   function down(e:PointerEvent & {currentTarget:HTMLButtonElement}){
     if (!e.isPrimary)return;
     if(tracking){tracking='';return;}
-    first=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:publicX,cy:publicY};e.currentTarget.setPointerCapture(e.pointerId);
+    first=false;drag={id:e.pointerId,...ground(e),cx:publicX,cy:publicY};e.currentTarget.setPointerCapture(e.pointerId);
   }
   function move(e:PointerEvent){
     if(drag?.id!==e.pointerId)return;
-    publicX=wrap(drag.cx-(e.clientX-drag.x)/scale);
-    publicY=Math.min(1,Math.max(0,drag.cy-(e.clientY-drag.y)/scale));
+    const point=ground(e);
+    publicX=wrap(drag.cx-(point.x-drag.x)/scale);
+    publicY=Math.min(1,Math.max(0,drag.cy-(point.y-drag.y)/scale));
   }
   function place(lat:number,lon:number){
     marker={lat,lon};pick?.(Number(lat.toFixed(5)),Number(lon.toFixed(5)));
@@ -93,7 +109,12 @@
   }
 </script>
 
-<div class="map" bind:clientWidth={width} bind:clientHeight={height}>
+<div class="map" class:tilted bind:clientWidth={width} bind:clientHeight={height}>
+  {#if tilted}
+    <Arena backdrop unavailable={()=>{drag=null;unsupported=true;}}/>
+    <div aria-hidden="true" class="plane" style:transform={'perspective('+focal+'px) rotateX(45deg)'}
+      style:background-position={(-x*scale+width*1.5)+'px '+(-y*scale+height*1.5)+'px'}></div>
+  {/if}
   <button type="button" class="grid" aria-label={pick?'Επίλεξε σημείο με πάτημα ή βέλη και Enter':'Χάρτης FootVers. Μετακίνηση με βέλη ή σύρσιμο. Enter για μεγέθυνση.'}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={()=>drag=null} onkeydown={key}
     onclick={e=>{if(e.detail===0&&!pick)z=Math.min(18,z+1);}}
@@ -105,35 +126,38 @@
   <div class="compass" aria-hidden="true">↑ Β</div>
   {#each venues as b (b.id)}
     {#if visible(Number(b.longitude),Number(b.latitude))}
-      <button type="button" class="pin venue" style:left={left(Number(b.longitude))+'px'} style:top={top(Number(b.latitude))+'px'}
+      <button type="button" class="pin venue" style:left={left(Number(b.longitude),Number(b.latitude))+'px'} style:top={top(Number(b.latitude))+'px'}
         aria-label={b.name+' · '+category(b.category)+' · Χορηγούμενο'} onclick={()=>select(b.id)}>
         <MobileIcon name="star" size={16}/> <span>{b.name}<small>Χορηγούμενο</small></span>
       </button>
     {/if}
   {/each}
   {#if me && visible(me.longitude,me.latitude)}
-    <div class="pin self" style:left={left(me.longitude)+'px'} style:top={top(me.latitude)+'px'}>Εσύ</div>
+    <div class="pin self" style:left={left(me.longitude,me.latitude)+'px'} style:top={top(me.latitude)+'px'}>Εσύ</div>
   {/if}
   {#each peers as p (p.id)}
     {#if visible(Number(p.longitude),Number(p.latitude))}
-      <div class="pin peer" style:left={left(Number(p.longitude))+'px'} style:top={top(Number(p.latitude))+'px'}>
+      <div class="pin peer" style:left={left(Number(p.longitude),Number(p.latitude))+'px'} style:top={top(Number(p.latitude))+'px'}>
         <MobileIcon name="user" size={16}/>{p.display_name}
         {#if p.speed_kph!=null}<small>{Math.round(Number(p.speed_kph))} χλμ/ώρα</small>{/if}
       </div>
     {/if}
   {/each}
-  {#if marker}<div class="pin picked" style:left={left(marker.lon)+'px'} style:top={top(marker.lat)+'px'}>●</div>{/if}
+  {#if marker}<div class="pin picked" style:left={left(marker.lon,marker.lat)+'px'} style:top={top(marker.lat)+'px'}>●</div>{/if}
   {#if pick}<span class="cross" aria-hidden="true">+</span>{/if}
   <div class="zoom">
     <button type="button" aria-label="Μεγέθυνση" disabled={z>=18} onclick={()=>z++}>+</button>
     <button type="button" aria-label="Σμίκρυνση" disabled={z<=3} onclick={()=>z--}>−</button>
   </div>
-  <div class="scale">{meters>1000?(meters/1000).toFixed(1)+' χλμ':Math.round(meters)+' μ'}</div>
+  {#if tilted}<div class="scene-label">3D · Εικονικό φόντο</div>{:else}<div class="scale">{meters>1000?(meters/1000).toFixed(1)+' χλμ':Math.round(meters)+' μ'}</div>{/if}
   {#if streets&&!failed}
     <a class="source" href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors</a>
   {/if}
 </div>
 <div class="map-actions">
+  {#if !pick && !streets && !unsupported}
+    <button class="secondary" type="button" onclick={()=>{drag=null;flat=!flat;}}>{tilted?'Χάρτης 2D':'Προβολή 3D'}</button>
+  {:else if unsupported && !streets}<small role="status">Η συσκευή εμφανίζει τον χάρτη σε 2D.</small>{/if}
   {#if sharing}<small>Η προβολή δρόμων απενεργοποιείται όσο μοιράζεσαι τη θέση σου.</small>
   {:else}<button type="button" class="secondary" onclick={toggleStreets}>{streets?'Απόκρυψη δρόμων':'Εμφάνιση δρόμων'}</button>{/if}
   {#if pick}<button type="button" class="secondary" onclick={()=>place(latOf(y),x*360-180)}>Επιλογή κέντρου</button>{/if}
@@ -146,6 +170,11 @@
     background:radial-gradient(ellipse at center,var(--lf-accent-wash),transparent 75%),var(--lf-surface);border:1px solid var(--lf-line)}
   .map:active{cursor:grabbing}.grid{position:absolute;inset:0;width:100%;height:100%;border:0;cursor:grab;background-color:transparent;background-size:64px 64px;
     background-image:linear-gradient(to right,var(--lf-line) 1px,transparent 1px),linear-gradient(to bottom,var(--lf-line) 1px,transparent 1px)}
+  .tilted .grid{background:linear-gradient(to bottom,#0004,#0002,#0006)}
+  .plane{position:absolute;inset:-100%;pointer-events:none;background-size:64px 64px;
+    background-image:linear-gradient(to right,#ffffff30 1px,transparent 1px),linear-gradient(to bottom,#ffffff30 1px,transparent 1px)}
+  .scene-label{position:absolute;bottom:.6rem;left:.6rem;background:var(--lf-bg);color:var(--lf-text);font-size:.77rem;padding:.4rem .6rem;border-radius:.5rem;pointer-events:none}
+  .tilted .pin{box-shadow:0 6px 16px #000b}
   .grid:focus-visible{z-index:1;outline:2px solid var(--lf-accent);outline-offset:-3px;background-image:none}
   .map img{position:absolute;max-width:none;pointer-events:none;filter:invert(.91) hue-rotate(178deg) saturate(.35)}
   .pin{position:absolute;transform:translate(-50%,-50%);border-radius:1.5rem;display:flex;align-items:center;gap:.4rem;

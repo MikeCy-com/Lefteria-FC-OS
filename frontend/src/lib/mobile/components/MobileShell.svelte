@@ -4,7 +4,7 @@
   import FootVersShell from '../footvers/FootVersShell.svelte';
   const client = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, clubPrimaryTabs, contextualBottomTabFor, desktopSecondaryTabs, clubTab } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import { filterSectionGroups, guestSectionGroups, mobileSectionGroups, normalizeSectionQuery, sectionLabelFor } from '../section-directory.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
@@ -18,7 +18,6 @@
     guest?: boolean;
     activeTab: MobileTab;
     primaryDetail?: boolean;
-    availableRoles: readonly MobileRole[];
     userName: string;
     avatarUrl?: string | null;
     clubName?: string;
@@ -28,41 +27,34 @@
     notificationCount?: number;
     busy?: boolean;
     children?: Snippet;
-    workspace?: Snippet<[Snippet]>;
     onTabChange: (tab: MobileTab) => UiAction;
-    onRoleChange: (role: MobileRole) => UiAction;
     onNotifications: () => UiAction;
     onProfile: () => UiAction;
-    playerFootVers?: string;
     onCreatePost?: () => UiAction;
     onBack?: () => UiAction;
   }
 
-  let { role, guest = false, activeTab, primaryDetail = false, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
-    playerFootVers, busy = false, hasClubContact = false, children, workspace, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
+  let { role, guest = false, activeTab, primaryDetail = false, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
+    busy = false, hasClubContact = false, children, onTabChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
-  let roleDialog = $state<HTMLDialogElement>();
   let menuDialog = $state<HTMLDialogElement>();
   let rail = $state<HTMLElement>();
   let menuQuery = $state('');
   let menuOpen = $state(false);
-  let roleMenuOpen = $state(false);
   let avatarFailed = $state(false);
   let failedCrest = $state<string | null>(null);
   const crestUrl = $derived(clubLogoUrl && failedCrest !== clubLogoUrl ? clubLogoUrl : '/mobile/club-logo.png');
   let mainContent = $state<HTMLElement>();
   let keyboardDestination = $state<MobileTab | null>(null);
   let paintedTab: MobileTab | undefined;
-  const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
-  const canSwitchRoles = $derived(roles.some(option => option !== role));
-  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' && role !== 'fan' ? clubName : tabNameFor(activeTab, role)));
-  const tabs = $derived(guest ? GUEST_PRIMARY_TABS : primaryTabs(role));
-  const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) : desktopSecondaryTabs(role));
+  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role)));
+  const tabs = $derived(guest ? GUEST_PRIMARY_TABS : clubPrimaryTabs(role));
+  const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) :
+    desktopSecondaryTabs(role).filter(tab=>clubTab(tab) && !tabs.includes(tab)));
   const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));
-  const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
-  const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
   const selectedPrimaryTab = $derived.by(() => {
     if (role==='fan' && activeTab==='contact' && primaryDetail) return 'shop';
+    if (!guest && tabs.includes(activeTab)) return activeTab;
     if (!guest) return contextualBottomTabFor(activeTab, role);
     if (contextualBottomTabFor(activeTab, 'fan') === 'matches') return 'matches';
     return GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab) ? 'more' : null;
@@ -81,10 +73,11 @@
     });
   });
   const visibleGroups = $derived(desktopGroups.map(group => ({
-    ...group, tabs: group.tabs.filter(tab => matches.includes(tab))
+    ...group, tabs: group.tabs.filter(tab => desktopTabs.includes(tab) && matches.includes(tab))
   })).filter(group => group.tabs.length));
 
   function menuLabel(tab: MobileTab) {
+    if (tab === 'home') return TAB_NAMES.home;
     if (guest && tab === 'more') return 'Σύλλογος';
     // The coach shortcut opens the roster, while a direct squad URL opens feedback.
     return role === 'coach' && tab === 'squad' ? TAB_NAMES.squad : tabNameFor(tab, role);
@@ -176,7 +169,6 @@
   $effect(() => { if (avatarUrl) avatarFailed = false; });
   $effect(() => {
     if (busy) {
-      roleDialog?.close();
       closeMenu();
     }
   });
@@ -193,19 +185,6 @@
     menuQuery = '';
   }
 
-  function closeRoles() {
-    roleDialog?.close();
-    roleMenuOpen = false;
-  }
-
-  async function openRoles() {
-    if (busy || guest || !roleDialog || roleDialog.open) return;
-    roleMenuOpen = true;
-    await tick();
-    if (!roleDialog || busy || guest) { roleMenuOpen = false; return; }
-    roleDialog.showModal();
-    roleDialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-  }
   $effect(() => {
     const region = mainContent;
     const tab = activeTab;
@@ -228,7 +207,6 @@
 
   async function selectTab(tab: MobileTab, keyboard: boolean) {
     closeMenu();
-    closeRoles();
     keyboardDestination=keyboard?tab:null;
     await onTabChange(tab);
     if(!keyboard)keyboardDestination=null;
@@ -238,7 +216,7 @@
 
 {#snippet identity()}
   <span class="brand-lockup">
-    <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}{#if canSwitchRoles}<MobileIcon name="chevron" size={14}/>{/if}</span>
+    <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}</span>
     <span class="brand-name" id={`${id}-location`} data-testid="mobile-club-brand-name">{workspaceTitle}</span>
   </span>
 {/snippet}
@@ -304,12 +282,11 @@
   {/each}
 {/snippet}
 
-<!-- Only the content snippet is shared. FootVers does not mount the OS role switcher or navigation. -->
+<!-- Each app owns its navigation. Only the current content is shared. -->
 {#if client}
   {#if role==='fan'}
-    {#snippet noPlayerActions()}{/snippet}
     <FootVersShell {client} {guest} {activeTab} {busy} {onBack} {onCreatePost}>
-      {#if workspace}{@render workspace(noPlayerActions)}{:else}{@render children?.()}{/if}
+      {@render children?.()}
     </FootVersShell>
   {/if}
 {:else}
@@ -326,18 +303,7 @@
         <button type="button" class="header-action back-action" aria-label="Πίσω" disabled={busy}
           onclick={onBack} data-testid="mobile-header-back"><MobileIcon name="back" size={23} /></button>
       {/if}
-      <div class="brand">
-        {#if guest}
-          {@render identity()}
-        {:else}
-          <button type="button" class="role-trigger" disabled={busy}
-            aria-label={canSwitchRoles ? 'Αλλαγή ρόλου' : `Ο ρόλος μου · ${ROLE_NAMES[role]}`}
-            aria-describedby={`${id}-location`} title={canSwitchRoles ? 'Αλλαγή ρόλου' : 'Ο ρόλος μου'}
-            aria-haspopup="dialog" aria-expanded={roleMenuOpen} onclick={openRoles} data-testid="role-switcher">
-            {@render identity()}
-          </button>
-        {/if}
-      </div>
+      <div class="brand">{@render identity()}</div>
       <div class="header-actions">
         {#if !guest}
           <button type="button" class="header-action" disabled={busy} aria-label="Ενότητες συλλόγου" title="Ενότητες συλλόγου"
@@ -354,7 +320,7 @@
           <MobileIcon name="bell" size={23} />
           {#if notificationCount > 0}<span class="notification-count" aria-hidden="true">{notificationCount > 99 ? '99+' : notificationCount}</span>{/if}
         </button>
-        <button type="button" class="profile-action" disabled={busy} aria-current={activeTab === 'profile' ? 'page' : undefined} aria-label={guest ? 'Σύνδεση / Εγγραφή' : 'Το προφίλ μου'}
+        <button type="button" class="profile-action" disabled={busy} aria-current={activeTab === 'profile' ? 'page' : undefined} aria-label={guest ? 'Σύνδεση' : 'Το προφίλ μου'}
           onclick={onProfile} data-testid="mobile-profile">
           {#if avatarUrl && !avatarFailed}
             <img src={avatarUrl} alt="" onerror={() => { avatarFailed = true; }} />
@@ -367,31 +333,6 @@
       </div>
     </div>
   </header>
-  {#if !guest}
-    <dialog bind:this={roleDialog} class="role-sheet" aria-labelledby={`${id}-roles-title`}
-      onclose={() => { roleMenuOpen = false; }}
-      onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); closeRoles(); } }}
-      onclick={event => { if (event.target === roleDialog) closeRoles(); }}>
-      {#if roleMenuOpen}
-      <section class="role-menu">
-        <header><h2 id={`${id}-roles-title`} data-testid="mobile-role-title">{canSwitchRoles ? 'Αλλαγή ρόλου' : 'Ο ρόλος μου'}</h2>
-          <button type="button" aria-label="Κλείσιμο" onclick={closeRoles}><MobileIcon name="close" size={18} /></button>
-        </header>
-        <div class="role-options">
-          {#each roles as option (option)}
-            <button type="button" aria-pressed={option === role} disabled={busy}
-              onclick={() => { closeRoles(); if (option !== role) void onRoleChange(option); }} data-testid={`switch-role-${option}`}>
-              <span>{ROLE_NAMES[option]}</span>
-              {#if option === role}<small data-testid="mobile-current-role">Ενεργός ρόλος</small>{/if}
-              <MobileIcon name={option === role ? 'check' : 'arrow'} size={18} />
-            </button>
-          {/each}
-        </div>
-      </section>
-      {/if}
-    </dialog>
-  {/if}
-
   <dialog class="app-drawer" bind:this={menuDialog} id={`${id}-menu`} aria-labelledby={`${id}-menu-title`}
     onclose={() => { menuOpen = false; menuQuery = ''; }}
     onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); closeMenu(); } }}
@@ -423,16 +364,8 @@
       {#if !menuFilter}<p class="nav-caption">Κύρια πλοήγηση</p>{/if}
     </div>
     <div class="bottom-items">
-      {#each tabs as tab, index (tab)}
+      {#each tabs as tab (tab)}
         {#if menuOpen || matches.includes(tab)}{@render primaryItem(tab, false)}{/if}
-        {#if hasComposer && role === 'fan' && index === 1 && (menuOpen || !menuFilter)}
-          <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
-            title="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost?.()}
-            data-testid="mobile-create-post">
-            <span class="nav-icon" aria-hidden="true"><MobileIcon name="plus" size={26} /></span>
-            <span class="desktop-composer-label">Δημιουργία ανάρτησης</span>
-          </button>
-        {/if}
       {/each}
     </div>
     {#if desktopTabs.length}
@@ -446,27 +379,7 @@
   </nav>
 
   <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">
-    {#snippet playerPost()}
-      {#if playerCommunityAction && playerFootVers}
-        <a href={playerFootVers} class="player-post" aria-label="Άνοιγμα FootVers" rel="noreferrer" data-sveltekit-reload>
-          <img src="/footvers/icon-192.png" width="27" height="27" alt=""/> <span>Άνοιγμα FootVers</span>
-        </a>
-      {:else if playerCommunityAction}
-        <button type="button" id="player-post-info" class="player-post" disabled={busy} onclick={() => void onCreatePost?.()}
-          aria-label="Πληροφορίες για τις αναρτήσεις παικτών" title="Αναρτήσεις παικτών · Υπό ανάπτυξη" data-testid="mobile-create-post">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3h.01"/>
-          </svg>
-          <span>Αναρτήσεις</span>
-        </button>
-      {/if}
-    {/snippet}
-    {#if workspace}
-      {@render workspace(playerPost)}
-    {:else}
-      {@render playerPost()}
-      {@render children?.()}
-    {/if}
+    {@render children?.()}
   </main>
 </div>
 {/if}
@@ -476,10 +389,10 @@
   .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); }
   .header-inner { display:flex; align-items:center; gap:12px; height:100%; padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px)); }
   .brand { flex:1; min-width:0; }
-  .role-trigger { display:flex; align-items:center; width:fit-content; min-width:44px; max-width:100%; min-height:44px; padding:0; border:0; border-radius:4px; background:none; color:inherit; text-align:start; cursor:pointer; }
+
   .brand-lockup { display:block; width:100%; min-width:0; }
   .brand-role { display:flex; align-items:center; gap:5px; color:var(--lf-accent); font:600 13px/1.5 var(--lf-heading); }
-  .brand-role :global(svg) { flex:none; }
+
   .brand-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 var(--lf-workspace-title)/1.1 var(--lf-heading); }
   .header-actions { display:flex; align-items:center; flex:none; gap:4px; }
   .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--lf-accent); cursor:pointer; }
@@ -491,26 +404,15 @@
   .profile-action[aria-current='page'] { border-color:var(--lf-accent); }
   .profile-action img { width:100%; height:100%; object-fit:cover; }
   .notification-count { position:absolute; top:0; right:0; min-width:16px; padding:2px 4px; border:1px solid var(--lf-bg); border-radius:12px; background:var(--lf-accent); color:var(--lf-on-accent); font-size:10px; font-weight:700; line-height:1.15; text-align:center; }
-  .role-sheet { position:fixed; inset:auto 0 max(16px,env(safe-area-inset-bottom,0px)); width:min(448px,calc(100% - 32px)); max-height:80dvh; margin:0 auto; padding:0; border:0; border-radius:var(--lf-radius); background:transparent; color:var(--lf-text); }
-  .role-sheet::backdrop { background:rgb(0 0 0 / .8); backdrop-filter:blur(4px); }
-  .role-menu { border:1px solid var(--lf-line); border-top:3px solid var(--lf-accent); border-radius:12px; background:var(--lf-surface); }
-  .role-menu header { display:flex; justify-content:space-between; align-items:center; padding:8px 10px 8px 18px; border-bottom:1px solid var(--lf-line); }
-  .role-menu h2 { margin:0; font:700 20px/1.2 var(--lf-heading); }
-  .role-menu button { display:flex; align-items:center; justify-content:space-between; min-width:44px; min-height:44px; padding:8px 12px; border:0; background:transparent; color:inherit; cursor:pointer; }
-  .role-options { display:grid; gap:6px; padding:12px; }
-  .role-options button { gap:8px; min-height:50px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-bg); font:600 17px/1.25 var(--lf-heading); text-align:start; }
-  .role-options small { margin-inline-start:auto; font:500 12px/1.3 var(--lf-body); color:var(--lf-text); }
-  .role-options button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent); }
-  @media(min-width:640px) { .role-sheet { inset:0; margin:auto; height:fit-content; } }
+
   .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:16px clamp(16px,2vw,24px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
   .mobile-content:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
-  .player-post { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:8px; min-height:44px; min-width:44px; margin-inline-start:auto; padding:8px 12px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-accent); font:600 14px/1.25 var(--lf-heading); cursor:pointer; }
-  .player-post:hover:not(:disabled) { color:var(--lf-accent-bright); background:var(--lf-elevated); }
+
   .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
   .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-height:var(--app-bottom-bar); padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px)); }
   .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:var(--app-bottom-bar); padding:8px 0 5px; border:0; background:transparent; color:var(--lf-muted); cursor:pointer; }
   .nav-icon { display:grid; place-items:center; }
-  .bottom-items > button:not(.fan-create-action) .nav-icon { width:42px; height:30px; border-radius:8px; }
+  .bottom-items > button .nav-icon { width:42px; height:30px; border-radius:8px; }
   .nav-label { max-width:100%; white-space:normal; overflow-wrap:anywhere; font:600 14px/1.15 var(--lf-heading); color:var(--lf-muted); }
   .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); }
   .bottom-items > button.active, .bottom-items > button.active .nav-label { color:var(--lf-accent); }
@@ -523,8 +425,7 @@
     .bottom-items .nav-label { font-size:clamp(12px,3.55vw,14px); }
     .bottom-items .school-label { line-height:1.1; }
   }
-  .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:var(--lf-on-accent); }
-  .desktop-composer-label { display:none; }
+
   .desktop-extra-nav, .desktop-website, .rail-heading { display:none; }
   .menu-trigger { border:1px solid var(--lf-line); background:var(--lf-surface); }
   .app-drawer { position:fixed; inset:0 auto 0 0; width:min(340px,90vw); max-width:none; height:100dvh; max-height:none; margin:0; border:0; padding:0; background:var(--lf-bg); color:var(--lf-text); overflow:auto; overscroll-behavior:contain; }
@@ -584,10 +485,9 @@
   @media(max-width:1023px) {
     .mobile-shell { --app-bar:60px; }
     .bottom-items > button { padding:4px 0; gap:2px; }
-    .bottom-items > button:not(.fan-create-action) .nav-icon { height:26px; }
+    .bottom-items > button .nav-icon { height:26px; }
     .header-inner { gap:8px; padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px)); }
-    .player-post { padding:8px; }
-    .player-post span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
     .brand-lockup { font-size:16px; line-height:1.5; }
     .brand-role { font-size:12px;line-height:1.2;overflow-wrap:anywhere; }
     .brand-name {line-height:1.15;}
@@ -628,18 +528,17 @@
     .bottom-items { display:flex; flex:none; flex-direction:column; gap:4px; padding:0; }
     .bottom-items > button, .desktop-website { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:8px; min-height:44px; padding:5px 9px; border-radius:6px; }
     .nav-icon { flex:0 0 32px; width:32px; height:32px; }
-    .bottom-items > button:not(.fan-create-action) .nav-icon { width:32px; height:32px; border-radius:6px; }
+    .bottom-items > button .nav-icon { width:32px; height:32px; border-radius:6px; }
     .nav-label { width:auto; font-size:16px; text-align:start; }
     .bottom-items > button.active { background:var(--lf-surface); }
-    .fan-create-action .nav-icon { width:36px; height:34px; border-radius:3px; }
+
     .bottom-items > button.active::before { inset:10px auto 10px 0; width:2px; height:auto; }
     /* A subpage has its own rail entry on desktop. Keep the parent context on phones. */
     .secondary-current .bottom-items > button.active { background:transparent; color:var(--lf-muted); }
     .secondary-current .bottom-items > button.active::before { display:none; }
     .secondary-current .bottom-items > button.active .nav-icon { background:transparent; }
     .secondary-current .bottom-items > button.active .nav-label { color:var(--lf-muted); }
-    .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
-    .desktop-composer-label { display:inline; }
+
     .desktop-extra-nav { display:grid; flex:none; gap:16px; margin-top:14px; padding-top:14px; border-top:1px solid var(--lf-line); }
     .rail-group { display:grid;grid-template-columns:minmax(0,1fr);gap:4px; }
     .rail-group h2 { margin:0 8px 4px; color:var(--lf-accent);font:700 .9375rem/1.3 var(--lf-heading); }

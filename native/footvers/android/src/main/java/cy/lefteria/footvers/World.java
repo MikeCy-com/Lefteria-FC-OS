@@ -149,6 +149,9 @@ final class World {
             WorldMap map = new WorldMap(page, pins, venue -> select(data, venue, selection));
             page.fields.addView(map, -1, page.dp(255));
             LinearLayout zoom = row();
+            Button view = page.action("2D / 3D", map::changeView);
+            view.setContentDescription("Εναλλαγή επίπεδου και τρισδιάστατου χάρτη");
+            equal(zoom, view, 1);
             Button smaller = page.action("−", () -> map.zoom(0.5));
             smaller.setContentDescription("Σμίκρυνση");
             equal(zoom, smaller, 1);
