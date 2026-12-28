@@ -78,6 +78,10 @@ struct Post: Decodable, Identifiable {
     let video: Video?
     var liked: Bool
     var likes_count: Int
+    var reportable: Bool {
+        !own && state == "published" && is_story == false && revision > 0 &&
+            ["public", "followers", "friends"].contains(audience)
+    }
     var cover: String? {
         let base = API.social + "/posts/" + id.uuidString
         if let slot = images.first, (1...4).contains(slot) { return base + "/images/\(slot)" }
@@ -91,6 +95,24 @@ struct Like: Decodable { let liked: Bool; let likes_count: Int }
 struct Login: Decodable { let token: String }
 struct PhoneChallenge: Decodable { let phone: String }
 struct Logout: Decodable { let revoked: Bool }
+
+enum PostReportReason: String, CaseIterable {
+    case childSafety = "child_safety"
+    case violence, harassment, hate, sexual, spam
+
+    var title: String {
+        switch self {
+        case .childSafety: return "Κίνδυνος για παιδί"
+        case .violence: return "Βία ή απειλές"
+        case .harassment: return "Παρενόχληση ή εκφοβισμός"
+        case .hate: return "Ρητορική μίσους"
+        case .sexual: return "Σεξουαλικό περιεχόμενο"
+        case .spam: return "Ανεπιθύμητο ή παραπλανητικό περιεχόμενο"
+        }
+    }
+}
+
+private struct ReportReceipt: Decodable { let accepted: Bool }
 
 struct FeatureSettings: Decodable {
     let registration, posts, stories, messages: Bool
@@ -129,6 +151,13 @@ enum API {
                                       token: String? = nil, body: [String: Any]? = nil) async throws -> T {
         let data = try await fetch(path: path, method: method, token: token, body: body, image: false)
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    static func report(_ post: Post, reason: PostReportReason, token: String) async throws {
+        guard post.reportable, !token.isEmpty else { throw ClientFailure.invalidInput }
+        let receipt: ReportReceipt = try await request(social + "/posts/\(post.id)/reports", "POST",
+            token: token, body: ["expected_version": post.revision, "reason": reason.rawValue])
+        guard receipt.accepted else { throw ClientFailure.unavailable }
     }
 
     static func cover(_ path: String, token: String?) async throws -> CGImage {
@@ -239,6 +268,7 @@ enum API {
         guard let response = result as? HTTPURLResponse else { throw ClientFailure.unavailable }
         if response.statusCode == 401, token != nil { throw ClientFailure.invalidSession }
         if response.statusCode == 403 { throw ClientFailure.unauthorised }
+        if response.statusCode == 404 && path.hasSuffix("/reports") { throw ClientFailure.conflict }
         if response.statusCode == 409 { throw ClientFailure.conflict }
         if response.statusCode == 429 { throw ClientFailure.limited }
         if [400, 413, 422].contains(response.statusCode) { throw ClientFailure.invalidInput }

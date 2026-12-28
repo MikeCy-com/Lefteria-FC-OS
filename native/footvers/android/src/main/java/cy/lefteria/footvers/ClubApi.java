@@ -34,6 +34,18 @@ final class ClubApi {
     static final class Limited extends IOException {}
     static final class SessionExpired extends IOException {}
     static final class Denied extends IOException {}
+    enum ReportReason {
+        CHILD_SAFETY("child_safety", "Κίνδυνος για παιδί"),
+        VIOLENCE("violence", "Βία ή απειλές"),
+        HARASSMENT("harassment", "Παρενόχληση ή εκφοβισμός"),
+        HATE("hate", "Ρητορική μίσους"),
+        SEXUAL("sexual", "Σεξουαλικό περιεχόμενο"),
+        SPAM("spam", "Ανεπιθύμητο ή παραπλανητικό περιεχόμενο");
+
+        final String code, label;
+        ReportReason(String code, String label) { this.code = code; this.label = label; }
+    }
+    enum ReportResult { ACCEPTED, STALE, UNCONFIRMED }
     static final class Card {
         String id, headline, body, cover, authorId, videoPath;
         int revision;
@@ -41,6 +53,14 @@ final class ClubApi {
         long likes;
         boolean liked;
         boolean member;
+        boolean own, regularPost;
+        String audience;
+
+        // Only published regular posts enter social(). A hidden author can still be reported.
+        boolean reportable() {
+            return member && regularPost && !own && revision > 0 && ("public".equals(audience)
+                    || "friends".equals(audience) || "followers".equals(audience));
+        }
     }
     static final class Page {
         final List<Card> items = new ArrayList<>();
@@ -128,7 +148,8 @@ final class ClubApi {
             if (clock != null) clock.receive(http.getDate());
             if (status == 401 && token != null) throw new SessionExpired();
             if (status == 403) throw new Denied();
-            if (status == 409) throw new Changed();
+            if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))
+                throw new Changed();
             if (status == 429) throw new Limited();
             if (status == 400 || status == 413 || status == 422) throw new InputError();
             if (status != 200 && !(status == 202 && upload != null && upload.movie) || http.getContentType() == null)
@@ -177,6 +198,20 @@ final class ClubApi {
     static boolean block(Card card, String token) throws Exception {
         return json("/api/mobile/fan-community/network/members/" + card.authorId + "/relationships",
                 "POST", new JSONObject().put("action", "block"), token).getBoolean("updated");
+    }
+    static ReportResult report(Card card, int version, ReportReason reason, String token) throws Exception {
+        if (token == null || token.isEmpty() || !card.reportable() || version != card.revision) throw new Denied();
+        try {
+            JSONObject receipt = json(SOCIAL + "/posts/" + card.id + "/reports", "POST",
+                    new JSONObject().put("expected_version", version).put("reason", reason.code), token);
+            return Boolean.TRUE.equals(receipt.opt("accepted")) ? ReportResult.ACCEPTED : ReportResult.UNCONFIRMED;
+        } catch (Changed stale) {
+            return ReportResult.STALE;
+        } catch (SessionExpired | Denied | Limited error) {
+            throw error;
+        } catch (IOException | org.json.JSONException unconfirmed) {
+            return ReportResult.UNCONFIRMED;
+        }
     }
     static JSONObject like(Card card, String token) throws Exception {
         return json(SOCIAL + "/posts/" + card.id + "/like", "PUT",
@@ -235,12 +270,17 @@ final class ClubApi {
             card.id = UUID.fromString(item.getString("id")).toString();
             JSONObject author = item.getJSONObject("author");
             card.headline = author.getString("display_name");
-            if (!item.getBoolean("own") && !author.isNull("member_id"))
+            card.own = item.getBoolean("own");
+            // Older feeds can omit story metadata. Keep reading them but require
+            // explicit booleans and an exact version before offering reporting.
+            card.regularPost = Boolean.FALSE.equals(item.opt("is_story")) && item.opt("own") instanceof Boolean;
+            if (!card.own && !author.isNull("member_id"))
                 card.authorId = UUID.fromString(author.getString("member_id")).toString();
             card.body = item.getString("body");
-            card.revision = item.getInt("revision");
+            card.revision = Integer.parseInt(item.getString("revision"));
             JSONObject signals = item.optJSONObject("signals");
-            card.shareable = "public".equals(item.getString("audience")) && signals != null && signals.optBoolean("can_share");
+            card.audience = item.getString("audience");
+            card.shareable = "public".equals(card.audience) && signals != null && signals.optBoolean("can_share");
             card.likes = item.getLong("likes_count");
             card.liked = item.getBoolean("liked");
             String base = SOCIAL + "/posts/" + card.id;

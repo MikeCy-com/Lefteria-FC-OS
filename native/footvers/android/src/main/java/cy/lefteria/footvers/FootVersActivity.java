@@ -58,6 +58,7 @@ public final class FootVersActivity extends Activity {
     private int next = -1;
     private boolean busy, resumePrivate, signingOut;
     private AlertDialog dialog;
+    private volatile Object reportScope = new Object();
     private View contentAfterLaunch;
 
     @Override public void onCreate(Bundle state) {
@@ -129,6 +130,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        reportScope = null;
         revision++;
         if (dialog != null) dialog.dismiss();
         requests.shutdownNow();
@@ -137,6 +139,7 @@ public final class FootVersActivity extends Activity {
     }
 
     private void reset() {
+        reportScope = new Object();
         photos.getQueue().clear();
         items.clear();
         next = -1;
@@ -381,6 +384,63 @@ public final class FootVersActivity extends Activity {
         });
     }
 
+    private boolean canReport(ClubApi.Card card, String session, int version) {
+        return !isFinishing() && !isDestroyed() && selected != 0 && session != null && session.equals(token)
+                && items.contains(card) && card.reportable() && card.revision == version;
+    }
+
+    private void showReportDialog(AlertDialog nextDialog) {
+        dialog = nextDialog;
+        nextDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        nextDialog.setOnDismissListener(closed -> {
+            if (dialog == closed) dialog = null;
+        });
+        nextDialog.show();
+    }
+
+    private void report(ClubApi.Card card) {
+        final String session = token;
+        final int version = card.revision, current = revision;
+        if (busy || !canReport(card, session, version)) return;
+        ClubApi.ReportReason[] reasons = ClubApi.ReportReason.values();
+        String[] labels = new String[reasons.length];
+        for (int i = 0; i < reasons.length; i++) labels[i] = reasons[i].label;
+        showReportDialog(new AlertDialog.Builder(this).setTitle("Λόγος αναφοράς ανάρτησης")
+                .setItems(labels, (d, index) -> {
+                    if (dialog != d || revision != current || busy || !canReport(card, session, version)) return;
+                    confirmReport(card, session, version, current, reasons[index]);
+                })
+                .setNegativeButton("Ακύρωση", null).create());
+    }
+
+    private void confirmReport(ClubApi.Card card, String session, int version, int current, ClubApi.ReportReason reason) {
+        showReportDialog(new AlertDialog.Builder(this).setTitle("Αναφορά ανάρτησης")
+                .setMessage("Ανάρτηση από " + card.headline + "\nΛόγος: " + reason.label +
+                        "\n\nΗ ομάδα ελέγχου του FootVers θα δει την ανάρτηση και τον λόγο της αναφοράς. " +
+                        "Το όνομά σου δεν εμφανίζεται στην αναφορά.")
+                .setNegativeButton("Ακύρωση", null)
+                .setPositiveButton("Αποστολή", (d, which) -> {
+                    if (dialog != d || revision != current || busy || !canReport(card, session, version)) return;
+                    final Object scope = reportScope;
+                    perform(() -> {
+                        // A queued action may outlive the private feed that opened it.
+                        if (scope != reportScope) throw new ClubApi.Changed();
+                        return ClubApi.report(card, version, reason, session);
+                    }, result -> {
+                        if (scope != reportScope || !canReport(card, session, version)) return;
+                        if (result == ClubApi.ReportResult.ACCEPTED) {
+                            message("Λάβαμε την αναφορά σου. Ευχαριστούμε που βοηθάς την κοινότητα.");
+                        } else if (result == ClubApi.ReportResult.STALE) {
+                            items.remove(card);
+                            adapter.notifyDataSetChanged();
+                            message("Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή.");
+                        } else {
+                            message("Η αποστολή της αναφοράς δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
+                        }
+                    });
+                }).create());
+    }
+
     private void block(ClubApi.Card card) {
         if (busy || token == null || card.authorId == null || !items.contains(card)) return;
         dialog = new AlertDialog.Builder(this).setTitle("Αποκλεισμός χρήστη").setMessage(card.headline)
@@ -580,6 +640,7 @@ public final class FootVersActivity extends Activity {
             if (card.member) {
                 if (card.videoPath != null) row.addView(button("Αναπαραγωγή βίντεο", v -> member("video", card)));
                 if (card.shareable && enabled("messages")) row.addView(button("Αποστολή σε φίλο", v -> member("share", card)));
+                if (card.reportable()) row.addView(button("Αναφορά ανάρτησης", v -> report(card)));
                 Button reaction = button("", v -> like(card));
                 label(reaction, card);
                 row.addView(reaction);

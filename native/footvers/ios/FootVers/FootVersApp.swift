@@ -8,6 +8,16 @@ enum Channel: String, CaseIterable {
     case club = "Νέα", community = "Για εσένα", following = "Ακολουθείς"
 }
 
+struct ReportTarget: Identifiable {
+    let id = UUID()
+    let postID: UUID
+    let version: Int
+    let feedRevision: Int
+    let author: String
+}
+
+enum ReportOutcome { case choosing, sending, accepted, limited, unconfirmed }
+
 @MainActor
 final class StreamModel: ObservableObject {
     @Published private(set) var news: [PublicFeed.Item] = []
@@ -21,6 +31,7 @@ final class StreamModel: ObservableObject {
     @Published private(set) var clubName = "τον σύλλογο"
     @Published var features: FeatureSettings?
     @Published var notice: String?
+    @Published var reportTarget: ReportTarget?
     private var started = false
     private var revision = 0
 
@@ -34,6 +45,7 @@ final class StreamModel: ObservableObject {
     }
 
     private func clear() {
+        reportTarget = nil
         news = []; posts = []; more = nil
     }
 
@@ -61,6 +73,7 @@ final class StreamModel: ObservableObject {
     func open(_ destination: Channel, append: Bool = false) async {
         guard !busy else { return }
         if destination != .club && token == nil { prompt = true; return }
+        reportTarget = nil
         let offset = append ? more ?? 0 : 0
         if !append { clear() }
         channel = destination
@@ -95,6 +108,45 @@ final class StreamModel: ObservableObject {
 
     func background() {
         if channel != .club { revision += 1; clear(); busy = false }
+    }
+
+    func beginReport(_ post: Post) {
+        guard token != nil, !busy, channel != .club, post.reportable,
+              posts.contains(where: { $0.id == post.id && $0.revision == post.revision && $0.reportable })
+        else { return }
+        reportTarget = ReportTarget(postID: post.id, version: post.revision, feedRevision: revision,
+                                    author: post.author.display_name)
+    }
+
+    func submitReport(_ target: ReportTarget, reason: PostReportReason) async -> ReportOutcome {
+        guard !busy, let token, channel != .club, reportTarget?.id == target.id,
+              revision == target.feedRevision, let post = posts.first(where: {
+                  $0.id == target.postID && $0.revision == target.version && $0.reportable
+              }) else { return .unconfirmed }
+        busy = true
+        notice = nil
+        defer { if revision == target.feedRevision { busy = false } }
+        do {
+            try await API.report(post, reason: reason, token: token)
+            guard revision == target.feedRevision, self.token == token, reportTarget?.id == target.id
+            else { return .unconfirmed }
+            return .accepted
+        } catch {
+            guard revision == target.feedRevision, self.token == token, reportTarget?.id == target.id
+            else { return .unconfirmed }
+            switch error {
+            case ClientFailure.invalidSession, ClientFailure.unauthorised:
+                failure(error)
+            case ClientFailure.conflict:
+                clear()
+                notice = "Η ανάρτηση άλλαξε ή δεν είναι διαθέσιμη. Ανανέωσε τη ροή."
+            case ClientFailure.limited:
+                return .limited
+            default:
+                break
+            }
+            return .unconfirmed
+        }
     }
 
     func like(_ post: Post) async {
@@ -296,6 +348,73 @@ struct Cover: View {
     }
 }
 
+private struct ReportSheet: View {
+    @ObservedObject var model: StreamModel
+    let target: ReportTarget
+    @Environment(\.scenePhase) private var phase
+    @State private var reason: PostReportReason?
+    @State private var outcome = ReportOutcome.choosing
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if outcome == .accepted {
+                    Label("Λάβαμε την αναφορά σου.", systemImage: "checkmark.circle")
+                } else {
+                    Section {
+                        ForEach(PostReportReason.allCases, id: \.self) { option in
+                            Button {
+                                reason = option
+                                outcome = .choosing
+                            } label: {
+                                HStack {
+                                    Text(option.title).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: reason == option ? "checkmark.circle.fill" : "circle")
+                                }.frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .accessibilityAddTraits(reason == option ? .isSelected : [])
+                        }
+                    } header: {
+                        Text("Ανάρτηση · \(target.author)")
+                    } footer: {
+                        Text("Η ομάδα ελέγχου βλέπει την ανάρτηση και τον λόγο της αναφοράς. Το όνομά σου δεν εμφανίζεται στην αναφορά.")
+                    }.disabled(outcome == .sending || outcome == .limited)
+                    if outcome == .limited {
+                        Text("Έφτασες το όριο αναφορών. Δοκίμασε αργότερα.")
+                    } else if outcome == .unconfirmed {
+                        Text("Η αποστολή δεν επιβεβαιώθηκε. Μπορείς να δοκιμάσεις ξανά.")
+                    }
+                    if outcome == .sending {
+                        ProgressView("Αποστολή…")
+                    } else if outcome != .limited {
+                        Button("Αποστολή αναφοράς") {
+                            guard let reason, phase == .active, outcome != .sending else { return }
+                            outcome = .sending
+                            Task { @MainActor in
+                                guard phase == .active else { outcome = .unconfirmed; return }
+                                let result = await model.submitReport(target, reason: reason)
+                                if model.reportTarget?.id == target.id { outcome = result }
+                            }
+                        }.disabled(reason == nil)
+                    }
+                }
+            }
+            .navigationTitle("Αναφορά ανάρτησης")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(outcome == .choosing ? "Ακύρωση" : "Κλείσιμο") {
+                        model.reportTarget = nil
+                    }.disabled(outcome == .sending)
+                }
+            }
+        }
+        .interactiveDismissDisabled(outcome == .sending)
+        .overlay { if phase != .active { ink.ignoresSafeArea() } }
+    }
+}
+
 private struct Stream: View {
     @StateObject private var model = StreamModel()
     @Environment(\.scenePhase) private var phase
@@ -337,11 +456,16 @@ private struct Stream: View {
                             HStack {
                                 Text(post.author.display_name).font(.headline).foregroundStyle(gold)
                                 Spacer()
-                                if !post.own && post.author.member_id != nil {
+                                if !post.own && (post.reportable || post.author.member_id != nil) {
                                     Menu {
-                                        Button("Αποκλεισμός χρήστη", role: .destructive) { blocking = post }
+                                        if post.reportable {
+                                            Button("Αναφορά ανάρτησης") { model.beginReport(post) }
+                                        }
+                                        if post.author.member_id != nil {
+                                            Button("Αποκλεισμός χρήστη", role: .destructive) { blocking = post }
+                                        }
                                     } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
-                                    .accessibilityLabel("Ενέργειες χρήστη").disabled(model.busy)
+                                    .accessibilityLabel("Ενέργειες ανάρτησης").disabled(model.busy)
                                 }
                             }
                             if let token = model.token { PostMedia(post: post, token: token) }
@@ -396,6 +520,9 @@ private struct Stream: View {
         }
         .background(ink.ignoresSafeArea()).tint(gold).preferredColorScheme(.dark)
         .sheet(isPresented: $model.prompt, onDismiss: { model.resetLogin() }) { AccessSheet(model: model) }
+        .sheet(item: $model.reportTarget) { target in
+            ReportSheet(model: model, target: target).id(target.id)
+        }
         .sheet(item: $panel, onDismiss: {
             if model.token != nil && phase == .active { Task { await model.open(model.channel) } }
         }) { destination in

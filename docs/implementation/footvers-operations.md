@@ -12,7 +12,11 @@ An eligible adult can submit a business with its public address and map point, t
 
 ## Fan reports
 
-In the FootVers web community, select **Αναφορά** beside another fan’s published post. Pick one reason and submit. The OS checks the current FootVers session, exact post revision, audience, blocks, topic preferences and suspension. Reports do not change publication or trigger a notification. Reporting stays separate from publishing permissions. This first flow covers regular fan posts only. Native controls and reports about members, stories, comments, messages and advertising remain outstanding.
+**Activation hold for urgent reports.** A post leaving the queue or a moderator dismissing a batch does not resolve a safeguarding concern. Before activation, define a separate restricted workflow that keeps urgent cases open across edits, withdrawal and deletion. Assign a responsible reviewer, specify authorized escalation, record decisions and establish approved retention and deletion rules. Preserve existing access limits and avoid copying sensitive content. Verify concurrent decisions, privacy-preserving closure and repeat urgent concerns after dismissal. The current same-reason retry rule can return an earlier receipt without reopening the queue.
+
+On the web, select **Αναφορά** beside another fan’s published regular post. In **Για εσένα** or **Ακολουθείς**, choose **Αναφορά ανάρτησης** from the iOS post menu or the Android post button. Pick one reason and confirm. A hidden author member ID does not prevent reporting. Blocking is a separate action. A receipt confirms intake only.
+
+The OS checks the current FootVers session, exact post revision, audience, blocks, topic preferences and suspension. Reports do not change publication or trigger a notification. Reporting stays separate from publishing permissions. Reports about members, stories, comments, messages and advertising remain outstanding.
 
 In **FootVers → Αναφορές**, review child safety first, then the oldest open groups. The queue lists up to 20 posts per page. Counts are by reason. They are not a count of distinct people. Open protected media only when necessary. The queue returns the existing moderator view of the current post and omits the reporting account. Do not copy sensitive content into review notes or external channels.
 
