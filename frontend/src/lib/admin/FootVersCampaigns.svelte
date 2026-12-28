@@ -1,8 +1,14 @@
 <script lang="ts">
   import {category,money,promotion,stateLabel,when,type Business,type Campaign,type Review} from '../mobile/footvers/world';
-  let {businesses,review,busy,campaignsOnly}:{
-    businesses:Business[];review:(command:Review)=>Promise<boolean>;busy:boolean;campaignsOnly:boolean
+  let {businesses,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh}:{
+    businesses:Business[];review:(command:Review)=>Promise<boolean>;busy:boolean;campaignsOnly:boolean;
+    clubId:string;paymentStatus:string;paidUntil:string;refresh:()=>Promise<void>
   }=$props();
+  const paymentReady=$derived(paymentStatus==='current' && Number.isFinite(Date.parse(paidUntil)));
+  const holdReason=$derived(paymentStatus==='paused'?'Το λογιστήριο έχει διακόψει την επιβεβαίωση πληρωμών.'
+    :paymentStatus==='incomplete'?'Οι καταχωρίσεις πληρωμών και επιστροφών δεν συμφωνούν με το λογιστήριο.'
+    :paymentStatus==='stale'?'Η τελευταία επιβεβαίωση έληξε. Ανανέωσε τα στοιχεία.'
+    :'Δεν υπάρχει επιβεβαίωση από το λογιστήριο.');
   let selected=$state(''),query=$state(''),filter=$state('all'),amount=$state(''),reference=$state('');
   const stateFilters=$derived(campaignsOnly ? ['pending','quoted','active','expired','rejected','revoked'] : ['pending','approved','rejected','revoked']);
   const filtered=$derived(businesses.filter(b=>(b.name+' '+b.address).toLocaleLowerCase('el').includes(query.trim().toLocaleLowerCase('el')))
@@ -17,7 +23,7 @@
     const settlement=decision==='settle';
     const cents=decision==='quote'?price:settlement&&'amount_cents' in record ? Number(record.amount_cents):null;
     const invoice=settlement?reference.trim():null;
-    if(busy || (settlement && (!validInvoice || record.state!=='quoted' || record.id!==selected)) ||
+    if(busy || (settlement && (!paymentReady || !validInvoice || record.state!=='quoted' || record.id!==selected)) ||
       ((decision==='quote'||settlement)&&(!cents||!Number.isSafeInteger(cents)||cents<1||cents>10000000))) return;
     if(!confirm(({approve:'Έγκριση της σελίδας;',reject:'Απόρριψη αυτού του αιτήματος;',
        revoke:'Απόσυρση και διακοπή της σχετικής προβολής;',quote:'Καταχώριση τιμής '+money(price)+';',
@@ -31,6 +37,21 @@
 
 <section>
   <h2>{campaignsOnly?'Διαφημίσεις και χάρτης':'Επαλήθευση επιχειρήσεων'}</h2>
+  {#if campaignsOnly}
+    <div class="finance">
+      <div role="status">
+        <strong>{paymentReady?'Ενημερωμένα στοιχεία πληρωμών':'Οι πληρωμένες προβολές έχουν σταματήσει'}</strong>
+        {#if paymentReady}
+          <p>Η επιβεβαίωση ισχύει έως
+            <time datetime={paidUntil}>{new Date(paidUntil).toLocaleTimeString('el-CY',{hour12:false})}</time>.
+            Κάθε τιμολόγιο ελέγχεται χωριστά.</p>
+        {:else}
+          <p>{holdReason} Μπορείς να ορίσεις τιμές ή να αποσύρεις προβολές.</p>
+        {/if}
+      </div>
+      <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void refresh()}>Ανανέωση πληρωμών</button>
+    </div>
+  {/if}
   <p>{campaignsOnly?'Όρισε τιμή για διαφήμιση ή θέση στον χάρτη. Η προβολή ξεκινά μόνο με επαληθευμένη πληρωμή για τη συγκεκριμένη προσφορά. Εδώ δεν γίνεται χρέωση.':'Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.'}</p>
   <div class="tools">
     <label>Αναζήτηση<input type="search" bind:value={query} oninput={()=>select()} placeholder="Όνομα ή διεύθυνση"/></label>
@@ -54,7 +75,9 @@
       {:else}
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
           <div class="placement">
-            <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong><b>{campaignState(c.state)}</b></header>
+            <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong>
+              <b>{c.state==='active' && (!paymentReady || !c.sponsored)?'Σε παύση':campaignState(c.state)}</b>
+            </header>
             <p>{c.copy}</p>
             <small>{c.amount_cents?money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
             {#if b.state==='approved'}
@@ -74,21 +97,26 @@
                     <details>
                       <summary>Στοιχεία προσφοράς</summary>
                       <dl>
+                        <dt>Σύλλογος</dt><dd>{clubId}</dd>
                         <dt>Επιχείρηση</dt><dd>{b.id}</dd>
                         <dt>Προβολή</dt><dd>{c.id}</dd>
+                        <dt>Τύπος</dt><dd>{promotion(c.kind)} ({c.kind})</dd>
                         <dt>Έκδοση</dt><dd>{c.revision}</dd>
                         <dt>Αξία</dt><dd>{money(c.amount_cents??0)} · {c.days} ημέρες</dd>
+                        <dt>Λεπτά ευρώ</dt><dd>{c.amount_cents} (EUR)</dd>
                       </dl>
                     </details>
-                    <label>Κωδικός παραστατικού
-                      <input bind:value={reference} required maxlength="64" autocomplete="off" autocapitalize="characters"
-                        spellcheck="false" disabled={busy} placeholder="INV-…" aria-describedby={'payment-'+c.id}/>
-                    </label>
-                    <p id={'payment-'+c.id}>Το σύστημα ελέγχει την επιχείρηση, την προσφορά και το ποσό των {money(c.amount_cents??0)}
-                      με βάση την επιβεβαίωση από το λογιστήριο. Συμπλήρωσε μόνο τον κωδικό του παραστατικού.</p>
+                    {#if paymentReady}
+                      <label>Κωδικός παραστατικού
+                        <input bind:value={reference} required maxlength="64" autocomplete="off" autocapitalize="characters"
+                          spellcheck="false" disabled={busy} placeholder="INV-…" aria-describedby={'payment-'+c.id}/>
+                      </label>
+                      <p id={'payment-'+c.id}>Το σύστημα ελέγχει την επιχείρηση, την προσφορά και το ποσό των {money(c.amount_cents??0)}
+                        με βάση την επιβεβαίωση από το λογιστήριο. Συμπλήρωσε μόνο τον κωδικό του παραστατικού.</p>
+                    {:else}<p>{holdReason}</p>{/if}
                   {/if}
                   <div class="actions">
-                    <button class="admin-primary" disabled={busy||(c.state==='pending'?(price<1||price>10000000):!validInvoice)}>
+                    <button class="admin-primary" disabled={busy||(c.state==='pending'?(price<1||price>10000000):!paymentReady||!validInvoice)}>
                       {c.state==='pending'?'Αποθήκευση τιμής':'Επαλήθευση και έναρξη'}
                     </button>
                     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>select()}>Άκυρο</button>
@@ -105,6 +133,11 @@
   {/each}
 </section>
 <style>
+  .finance{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem;margin:1rem 0;
+    background:var(--admin-soft);border-inline-start:3px solid var(--admin-gold)}
+  .finance div{flex:1 1 17rem}
+  .finance p{margin-bottom:0}
+  .finance time{font-variant-numeric:tabular-nums;color:var(--admin-text)}
   article{padding:1.2rem;border:1px solid var(--admin-line);border-radius:var(--admin-radius);margin-top:1rem;background:var(--admin-surface);overflow-wrap:anywhere}
   h3{margin:.5rem 0;font:700 1.45rem var(--admin-display)}
   p,small{color:var(--admin-muted);line-height:1.5;margin:.45rem 0}

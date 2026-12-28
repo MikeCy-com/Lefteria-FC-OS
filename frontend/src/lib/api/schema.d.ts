@@ -7809,6 +7809,9 @@ export interface components {
         };
         FootVersWorldReview: {
             businesses: components["schemas"]["FootVersBusiness"][];
+            /** Format: date-time */
+            paid_delivery_until?: null | string;
+            payment_status?: null | string;
         };
         FootVersWorldUpdate: {
             updated: boolean;
@@ -7819,6 +7822,8 @@ export interface components {
             friends: components["schemas"]["FootVersFriend"][];
             meetups: components["schemas"]["FootVersMeetup"][];
             meetups_enabled: boolean;
+            /** Format: date-time */
+            paid_delivery_until?: null | string;
             paid_listings: boolean;
             presence: components["schemas"]["FootVersPresence"][];
             presence_enabled: boolean;

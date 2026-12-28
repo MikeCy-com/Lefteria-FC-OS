@@ -20,11 +20,14 @@ public sealed record FootVersPresence(Guid Id, Guid MemberId, string DisplayName
 
 public sealed record FootVersWorldView(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPresence[] Presence, bool PaidListings, bool Ads,
-    bool MeetupsEnabled, bool PresenceEnabled)
+    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null)
 {
     public override string ToString() => "Private FootVers world";
 }
-public sealed record FootVersWorldReview(FootVersBusiness[] Businesses);
+// Only staff receive reconciliation status. Never return payment identifiers,
+// issuer configuration, evidence digests or ledger counts to either client.
+public sealed record FootVersWorldReview(FootVersBusiness[] Businesses,
+    string? PaymentStatus = null, DateTimeOffset? PaidDeliveryUntil = null);
 public sealed record FootVersWorldUpdate(bool Updated);
 public sealed record FootVersPresenceLease(Guid Id, DateTimeOffset ExpiresAt);
 public sealed record FootVersWorldError(string Detail, string Code);
@@ -70,7 +73,7 @@ public sealed record FootVersPeerLease(Guid Id, Guid MemberId, string DisplayNam
     Guid? PeerLease, DateTimeOffset? PeerExpiresAt);
 public sealed record FootVersWorldSnapshot(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPeerLease[] Presence, bool PaidListings, bool Ads,
-    bool MeetupsEnabled, bool PresenceEnabled);
+    bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null);
 
 public interface IFootVersWorldStore
 {

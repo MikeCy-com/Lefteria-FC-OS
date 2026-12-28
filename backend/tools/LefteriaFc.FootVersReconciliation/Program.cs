@@ -39,8 +39,13 @@ internal static class Program
             await using var db = new NpgsqlConnection(target.ConnectionString);
             await db.OpenAsync(ct);
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-            await using var command = new NpgsqlCommand("SELECT club.footvers_record_payment($1::jsonb)", db, tx);
-            command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = record });
+            await using var command = record.Kind switch
+            {
+                StatementKind.Payment => new NpgsqlCommand("SELECT club.footvers_record_payment($1::jsonb)", db, tx),
+                StatementKind.Checkpoint => new NpgsqlCommand("SELECT club.footvers_record_checkpoint($1::jsonb)", db, tx),
+                _ => throw new InvalidDataException()
+            };
+            command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = record.Json });
             if (await command.ExecuteScalarAsync(ct) is not bool recorded) throw new InvalidDataException();
             await tx.CommitAsync(ct);
             Console.WriteLine(recorded ? "Recorded." : "Already recorded.");

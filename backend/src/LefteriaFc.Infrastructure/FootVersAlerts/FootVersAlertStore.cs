@@ -27,7 +27,7 @@ public sealed class FootVersAlertStore(LefteriaDbContext db)
         try
         {
             var ready = await db.Database.SqlQueryRaw<bool>("""
-                SELECT pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL AS "Value"
+                SELECT pg_catalog.to_regprocedure('club.footvers_record_checkpoint(jsonb)') IS NOT NULL AS "Value"
                 """).SingleAsync(ct);
             if (!ready) return [];
             return await db.Database.SqlQueryRaw<FootVersDelivery>("""
@@ -42,7 +42,7 @@ public sealed class FootVersAlertStore(LefteriaDbContext db)
 
     public Task<string?> RecheckAsync(FootVersDelivery job, CancellationToken ct) =>
         db.Database.SqlQuery<string?>($"""
-            SELECT CASE WHEN pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL
+            SELECT CASE WHEN pg_catalog.to_regprocedure('club.footvers_record_checkpoint(jsonb)') IS NOT NULL
               THEN club.footvers_alert_recheck({job.Sid},{job.Lease}) END AS "Value"
             """).SingleAsync(ct);
 

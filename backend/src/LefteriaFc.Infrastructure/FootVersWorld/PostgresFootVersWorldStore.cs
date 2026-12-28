@@ -20,11 +20,11 @@ public sealed class PostgresFootVersWorldStore(LefteriaDbContext db, WebAdminCon
     {
         if (request is FootVersPresenceSample) throw new FootVersWorldException(FootVersFailure.Denied);
         var body = request is null ? "{}" : JsonSerializer.Serialize(request, request.GetType(), Json);
-        // An older schema accepts operator-only settlements. Never serve that
+        // Older schemas lack the finance freshness gate. Never serve that
         // snapshot in a mixed rollout. Preserve urgent revocation operations.
         var revocation = action is "stop" or "withdraw";
         return await db.Database.SqlQuery<string>($"""
-            SELECT CASE WHEN {revocation} OR pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL
+            SELECT CASE WHEN {revocation} OR pg_catalog.to_regprocedure('club.footvers_record_checkpoint(jsonb)') IS NOT NULL
               THEN club.footvers_world({session.DeviceSessionId}, {session.TrainingGeneration},
                 {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
                 {action}, CAST({body} AS jsonb))::text ELSE 'null' END AS "Value"
@@ -37,7 +37,7 @@ public sealed class PostgresFootVersWorldStore(LefteriaDbContext db, WebAdminCon
         await using var connection = await admin.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT CASE WHEN @revocation OR pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL
+            SELECT CASE WHEN @revocation OR pg_catalog.to_regprocedure('club.footvers_record_checkpoint(jsonb)') IS NOT NULL
               THEN club.footvers_world_admin(@digest,@club,@review)::text ELSE 'null' END
             """;
         command.Parameters.AddWithValue("revocation", review?.Decision is "reject" or "revoke");

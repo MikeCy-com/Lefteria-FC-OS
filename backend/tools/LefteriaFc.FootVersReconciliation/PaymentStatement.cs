@@ -5,6 +5,13 @@ using System.Text.Json;
 
 namespace LefteriaFc.Tools.FootVersReconciliation;
 
+internal enum StatementKind { Payment, Checkpoint }
+
+internal sealed record VerifiedStatement(StatementKind Kind, string Json)
+{
+    public override string ToString() => "Private FootVers statement";
+}
+
 // The trust anchor comes from the isolated finance operator's configuration.
 // Neither the envelope nor the payload can select a key, algorithm or destination.
 internal static class PaymentStatement
@@ -13,7 +20,7 @@ internal static class PaymentStatement
     private const string UtcSeconds = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 2 };
 
-    public static string Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki)
+    public static VerifiedStatement Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki)
     {
         if (!Authority(issuer, true) || !Authority(club, false)) throw new InvalidDataException();
         using var envelope = JsonDocument.Parse(input, Strict);
@@ -39,31 +46,50 @@ internal static class PaymentStatement
         {
             "settled" => "paid",
             "reversed" or "refunded" or "partially_refunded" or "disputed" or "chargeback" or "voided" => "reversed",
+            "checkpoint" => "checkpoint",
             _ => throw new InvalidDataException()
         };
-        string[] fields = ["aud", "issuer", "club_id", "state", "payment_id", "occurred_at"];
-        if (state == "paid")
-            fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
-                "currency", "invoice_reference"];
-        ExactFields(body, fields);
-
         var occurred = Text(body, "occurred_at");
         if (!DateTimeOffset.TryParseExact(occurred, UtcSeconds, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var stamp) || stamp > DateTimeOffset.UtcNow ||
             stamp.ToString(UtcSeconds, CultureInfo.InvariantCulture) != occurred)
             throw new InvalidDataException();
 
-        // A finance transaction keeps the same global ID across exports and
-        // key rotations. A reversal can arrive before its corresponding credit.
         var record = new Dictionary<string, object>
         {
             ["state"] = state,
             ["club_id"] = club,
             ["occurred_at"] = occurred,
-            ["payment_digest"] = Digest(Encoding.ASCII.GetBytes(Id(body, "payment_id"))),
             ["evidence_digest"] = Digest(payload),
             ["key_digest"] = Digest(spki)
         };
+        if (state == "checkpoint")
+        {
+            ExactFields(body, ["aud", "issuer", "club_id", "state", "occurred_at", "status", "event_count", "ledger_digest"]);
+            var status = Text(body, "status");
+            var digest = Text(body, "ledger_digest");
+            var count = body.GetProperty("event_count").GetInt32();
+            if (status is not ("available" or "paused") || count is < 0 or > 1_000_000 ||
+                digest.Length != 64 || !digest.All(char.IsAsciiHexDigitLower))
+                throw new InvalidDataException();
+
+            // Only the database can compare the signed coverage against its
+            // ledger and clock. A recorded checkpoint may still pause delivery.
+            record["status"] = status;
+            record["event_count"] = count;
+            record["ledger_digest"] = digest;
+            return new(StatementKind.Checkpoint, JsonSerializer.Serialize(record));
+        }
+
+        string[] fields = ["aud", "issuer", "club_id", "state", "payment_id", "occurred_at"];
+        if (state == "paid")
+            fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
+                "currency", "invoice_reference"];
+        ExactFields(body, fields);
+
+        // A finance transaction keeps the same global ID across exports and
+        // key rotations. A reversal can arrive before its corresponding credit.
+        record["payment_digest"] = Digest(Encoding.ASCII.GetBytes(Id(body, "payment_id")));
         if (state == "paid")
         {
             var kind = Text(body, "kind");
@@ -82,7 +108,7 @@ internal static class PaymentStatement
             record["currency"] = "EUR";
             record["invoice_digest"] = Digest(Encoding.ASCII.GetBytes(invoice));
         }
-        return JsonSerializer.Serialize(record);
+        return new(StatementKind.Payment, JsonSerializer.Serialize(record));
     }
 
     private static void ExactFields(JsonElement obj, string[] fields)

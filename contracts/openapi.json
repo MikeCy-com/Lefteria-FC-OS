@@ -8020,6 +8020,19 @@
               "$ref": "#/components/schemas/FootVersBusiness"
             },
             "type": "array"
+          },
+          "paid_delivery_until": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payment_status": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "required": [
@@ -8063,6 +8076,13 @@
           },
           "meetups_enabled": {
             "type": "boolean"
+          },
+          "paid_delivery_until": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "paid_listings": {
             "type": "boolean"

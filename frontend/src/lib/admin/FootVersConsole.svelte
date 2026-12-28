@@ -9,6 +9,7 @@
   import FootVersReports from './FootVersReports.svelte';
   import FootVersCampaigns from './FootVersCampaigns.svelte';
   import type {Settings,Business,Review} from '../mobile/footvers/world';
+  import {continuous,deadline,responseClock,type WorldClock} from '../mobile/footvers/world-clock';
 
   let {auth,section}:{auth:AdminAuthController;section:string}=$props();
   const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
@@ -28,6 +29,8 @@
   ] as const satisfies readonly (readonly [Exclude<keyof Settings,'revision'>,string,string])[];
   let stored=$state<Settings|null>(null),draft=$state<Settings|null>(null);
   let businesses=$state<Business[]|null>(null), busy=$state(false), denied=$state(false);
+  let paymentStatus=$state('missing'),paidUntil=$state('');
+  let paymentClock:WorldClock|null=null;
   let error=$state(''), notice=$state(''), commerceError=$state('');
   const dirty=$derived(keys.some(([key])=>stored?.[key]!==draft?.[key]));
   const changed=$derived(keys.filter(([key])=>stored?.[key]!==draft?.[key]));
@@ -51,12 +54,48 @@
     if(!r.response.ok || !r.data) throw Error('Η υπηρεσία δεν επιβεβαίωσε την ενέργεια.');
     return r.data;
   }
+  // The server checks every settlement again. A suspended tab, missing time
+  // reference or late response must never extend the UI's verification window.
+  function paymentCurrent(){
+    const now=performance.now();
+    return paymentStatus==='current' && paymentClock!==null && continuous(paymentClock,now) &&
+      now<Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
+  }
+  function expirePayment(){
+    if(paymentStatus==='current' && !paymentCurrent())paymentStatus='stale';
+  }
+  $effect(()=>{
+    if(paymentStatus!=='current' || !paymentClock || denied)return;
+    const end=Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
+    const timer=setTimeout(()=>paymentStatus='stale',Math.max(0,end-performance.now()));
+    document.addEventListener('visibilitychange',expirePayment);
+    window.addEventListener('focus',expirePayment);
+    return ()=>{
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange',expirePayment);
+      window.removeEventListener('focus',expirePayment);
+    };
+  });
   async function loadCommerce(){
-    commerceError=''; businesses=null;
+    commerceError=''; businesses=null; paymentStatus='missing'; paymentClock=null; paidUntil='';
     try{
-      const data=result(await api.GET('/api/admin/footvers/world',options));
-      if(!denied && Array.isArray(data.businesses)) businesses=data.businesses;
+      const sent=performance.now(),wall=Date.now();
+      const response=await api.GET('/api/admin/footvers/world',options);
+      const data=result(response);
+      if(!denied && Array.isArray(data.businesses)){
+        paymentClock=responseClock(sent,wall,response.response.headers.get('Date'));
+        paidUntil=data.paid_delivery_until??'';
+        paymentStatus=data.payment_status??'missing';
+        expirePayment();
+        businesses=data.businesses;
+      }
     } catch (e){ commerceError=e instanceof Error?e.message:'Αδυναμία φόρτωσης επιχειρήσεων.'; }
+  }
+  async function refreshCommerce(){
+    if(busy||denied)return;
+    busy=true;error='';notice='';
+    try { await loadCommerce(); }
+    finally { busy=false; }
   }
   async function load(){
     if (busy || (dirty && !confirm('Να απορριφθούν οι μη αποθηκευμένες ρυθμίσεις;'))) return;
@@ -84,6 +123,8 @@
   }
   async function review(body:Review){
     if(busy || denied) return false;
+    expirePayment();
+    if(body.decision==='settle' && !paymentCurrent())return false;
     busy=true;error='';notice='';
     try {
       const settlement=body.decision==='settle';
@@ -94,6 +135,7 @@
       return true;
     }catch(e){
       error=e instanceof Error && !(e instanceof TypeError) ? e.message : 'Η ενέργεια δεν επιβεβαιώθηκε. Ανανέωσε πριν δοκιμάσεις ξανά.';
+      if(!denied && body.decision==='settle')await loadCommerce();
       return false;
     }
     finally{busy=false;}
@@ -165,7 +207,8 @@
       {:else if current==='reports'}<FootVersReports {auth} onDenied={()=>{denied=true;stored=null;draft=null;businesses=null;}}/>
       {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
       {:else if businesses}
-        {#key current}<FootVersCampaigns {businesses} {busy} {review} campaignsOnly={current==='campaigns'}/>{/key}
+        {#key current}<FootVersCampaigns {businesses} {busy} {review} {paymentStatus} {paidUntil}
+          clubId={params.query.organization_id} refresh={refreshCommerce} campaignsOnly={current==='campaigns'}/>{/key}
       {:else if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
     {/if}
   {/if}

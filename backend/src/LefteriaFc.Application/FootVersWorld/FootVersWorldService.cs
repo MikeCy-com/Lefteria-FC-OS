@@ -23,7 +23,7 @@ public sealed class FootVersWorldService(IFootVersWorldStore store, FootVersSamp
         var data = await store.FanAsync<FootVersWorldSnapshot>(session, FanClub(session), "read", null, ct);
         return new(data.Businesses, data.Friends, data.Meetups,
             data.PresenceEnabled ? data.Presence.Select(samples.Project).ToArray() : [],
-            data.PaidListings, data.Ads, data.MeetupsEnabled, data.PresenceEnabled);
+            data.PaidListings, data.Ads, data.MeetupsEnabled, data.PresenceEnabled, data.PaidDeliveryUntil);
     }
 
     public async Task<FootVersWorldUpdate> SaveAsync(MobileSession session, object request, CancellationToken ct)
