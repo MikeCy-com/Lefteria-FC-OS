@@ -55,7 +55,7 @@ final class ProfilePages {
 
     ProfilePages(CommunityActivity page) { this.page = page; }
 
-    private void begin(String title, Runnable back, Runnable retry) {
+    void begin(String title, Runnable back, Runnable retry) {
         this.title = title;
         this.back = back;
         this.retry = retry;
@@ -63,7 +63,7 @@ final class ProfilePages {
         page.profileView = this;
     }
 
-    private <T> void request(Callable<T> read, CommunityActivity.Accepted<T> display) {
+    <T> void request(Callable<T> read, CommunityActivity.Accepted<T> display) {
         page.run(() -> {
             if (!page.sameAccount()) throw new ClubApi.Denied();
             return read.call();
@@ -85,7 +85,7 @@ final class ProfilePages {
         if (own) page.profileLinks();
     }
 
-    private LinearLayout panel(int accent) {
+    LinearLayout panel(int accent) {
         LinearLayout card = page.column();
         GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{(accent & 0x00ffffff) | 0x27000000, SURFACE});
@@ -99,14 +99,14 @@ final class ProfilePages {
         return card;
     }
 
-    private void heading(LinearLayout card, String text, int color) {
+    void heading(LinearLayout card, String text, int color) {
         TextView view = page.label(text, 21, color);
         view.setAccessibilityHeading(true);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(view);
     }
 
-    private void primary(LinearLayout parent, String label, Runnable action) {
+    void primary(LinearLayout parent, String label, Runnable action) {
         Button button = page.action(label, action);
         button.setTextColor(INK);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GOLD));
@@ -335,27 +335,33 @@ final class ProfilePages {
         }
     }
 
-    private List<Business> pages(String id, String action) throws Exception {
+    private static final class Directory {
+        final boolean eligible;
+        final List<Business> items = new ArrayList<>();
+        Directory(JSONObject response) { eligible = Boolean.TRUE.equals(response.opt("can_create_business")); }
+    }
+
+    private Directory pages(String id, String action) throws Exception {
         JSONObject change = action == null ? null : new JSONObject().put("page_id", id).put("action", action);
-        JSONArray rows = ClubApi.json(ClubApi.AUTH + "/pages", change == null ? "GET" : "PUT", change, page.token)
-                .getJSONArray("pages");
+        JSONObject data = ClubApi.json(ClubApi.AUTH + "/pages", change == null ? "GET" : "PUT", change, page.token);
+        JSONArray rows = data.getJSONArray("pages");
         HashSet<String> seen = new HashSet<>();
-        List<Business> results = new ArrayList<>();
+        Directory results = new Directory(data);
         for (int i = 0; i < rows.length(); i++) {
             Business item = new Business(rows.getJSONObject(i));
             if (!seen.add(item.id)) throw new IOException();
-            results.add(item);
+            results.items.add(item);
         }
         return results;
     }
 
-    private void monitorPages(List<Business> current, Runnable reload) {
+    private void monitorPages(Directory current, Runnable reload) {
         // A withdrawal, block or changed result invalidates the displayed snapshot.
         // Never re-send the action responsible for opening the page.
         page.timer.postDelayed(() -> request(() -> pages(null, null), latest -> {
-            if (current.size() != latest.size()) { reload.run(); return; }
-            for (int i = 0; i < latest.size(); i++) {
-                if (!current.get(i).unchanged(latest.get(i))) { reload.run(); return; }
+            if (current.eligible != latest.eligible || current.items.size() != latest.items.size()) { reload.run(); return; }
+            for (int i = 0; i < latest.items.size(); i++) {
+                if (!current.items.get(i).unchanged(latest.items.get(i))) { reload.run(); return; }
             }
             monitorPages(latest, reload);
         }), 60_000L);
@@ -366,7 +372,8 @@ final class ProfilePages {
     private void directory(Runnable parent, int filter, int offset) {
         Runnable reload = () -> directory(parent, filter, offset);
         begin("Ομάδες και επιχειρήσεις", parent, reload);
-        request(() -> pages(null, null), results -> {
+        request(() -> pages(null, null), catalog -> {
+            List<Business> results = new ArrayList<>(catalog.items);
             LinearLayout tabs = new LinearLayout(page);
             page.fields.addView(tabs);
             String[] labels = {"Όλες", "Ακολουθώ", "Δικές μου"};
@@ -379,12 +386,14 @@ final class ProfilePages {
                 tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
             }
             if (filter == 2) {
-                page.paragraph("Εδώ επιλέγεις ποιες εγκεκριμένες σελίδες εμφανίζονται στον κατάλογο.");
-                page.button("Δημιουργία και διαχείριση σελίδων", () -> new World(page).show(2, ""));
+                page.paragraph(catalog.eligible ? "Επίλεξε ποιες εγκεκριμένες σελίδες θα εμφανίζονται στον κατάλογο."
+                        : WorldOwners.REQUIREMENTS);
+                page.button(catalog.eligible ? "Δημιουργία και διαχείριση σελίδων" : "Διαχείριση σελίδων",
+                        () -> new World(page).show(2, ""));
             } else if (filter == 1) {
                 page.paragraph("Οι σελίδες που ακολουθείς και οι αγώνες τους.");
             }
-            monitorPages(new ArrayList<>(results), reload);
+            monitorPages(catalog, reload);
             results.removeIf(item -> filter == 1 && !item.following || filter == 2 && !item.owned);
             results.sort((a, b) -> Boolean.compare(b.official, a.official));
             if (offset >= results.size()) page.paragraph("Δεν υπάρχουν σελίδες σε αυτή την προβολή.");
@@ -421,13 +430,14 @@ final class ProfilePages {
         return card;
     }
 
+    // The owner link and the paid-page detail link are already within this business.
     void business(UUID id, Runnable parent) { detail(id.toString(), parent, null); }
 
     private void detail(String id, Runnable parent, String action) {
         Runnable reload = () -> detail(id, parent, null);
         begin("Σελίδα", parent, reload);
         request(() -> pages(id, action), results -> {
-            Business selected = results.stream().filter(item -> item.id.equals(id)).findFirst()
+            Business selected = results.items.stream().filter(item -> item.id.equals(id)).findFirst()
                     .orElseThrow(ClubApi.Denied::new);
             if (action != null) {
                 boolean confirmed = switch (action) {
@@ -443,15 +453,24 @@ final class ProfilePages {
             LinearLayout card = identity(selected);
             if (!selected.description.isEmpty()) card.addView(page.label(selected.description, 16, WHITE));
             if (selected.owned) {
-                card.addView(page.label("Στον κατάλογο τα μέλη βλέπουν την επωνυμία και την περιγραφή. " +
-                        "Η εμφάνιση είναι δωρεάν και δεν ενεργοποιεί διαφήμιση.", 15, WHITE));
-                primary(card, selected.listed ? "Απόκρυψη από τον κατάλογο" : "Δημοσίευση στον κατάλογο",
-                        () -> detail(id, parent, selected.listed ? "unlist" : "list"));
+                card.addView(page.label(results.eligible
+                        ? "Στον κατάλογο τα μέλη βλέπουν την επωνυμία, την περιγραφή και τις αναρτήσεις που επιλέγεις."
+                        : WorldOwners.REQUIREMENTS, 15, WHITE));
+                if (selected.listed || results.eligible)
+                    primary(card, selected.listed ? "Απόκρυψη από τον κατάλογο" : "Δημοσίευση στον κατάλογο",
+                            () -> detail(id, parent, selected.listed ? "unlist" : "list"));
             } else {
                 primary(card, selected.following ? "Διακοπή ακολούθησης" : "Ακολούθησε",
                         () -> detail(id, parent, selected.following ? "unfollow" : "follow"));
             }
-            if (selected.official) {
+            if (!selected.official) {
+                UUID business = UUID.fromString(id);
+                page.button("Αναρτήσεις σελίδας", () -> new BusinessPosts(page, business, reload).open(false));
+                if (selected.owned) {
+                    page.button("Στατιστικά σελίδας", () -> new BusinessInsights(page, business, reload).open());
+                    page.button("Διαχείριση προβολών", () -> new World(page).show(2, ""));
+                }
+            } else {
                 heading(page.fields, "Αγώνες", WHITE);
                 if (selected.matches.length() == 0) page.paragraph("Δεν έχουν κοινοποιηθεί αγώνες.");
                 for (int i = 0; i < selected.matches.length(); i++) match(selected.matches.getJSONObject(i));

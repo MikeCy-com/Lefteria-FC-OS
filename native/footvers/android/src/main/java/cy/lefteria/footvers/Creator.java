@@ -26,11 +26,12 @@ final class Creator {
     private CheckBox storyPicker;
     private String text = "";
     boolean picking;
+    Runnable backToPage;
 
     Creator(CommunityActivity page) { this.page = page; }
 
     void open() {
-        page.page("Δημιουργία", null);
+        page.page("Δημιουργία", backToPage);
         page.button("Ανανέωση", this::open);
         page.run(() -> {
             boolean image = ClubApi.json(ClubApi.PROFILE, "GET", null, page.token).getBoolean("can_use_cover");
@@ -42,7 +43,7 @@ final class Creator {
     }
 
     private void form() {
-        page.page("Δημιουργία", null);
+        page.page("Δημιουργία", backToPage);
         boolean editable = draft == null || "draft".equals(draft.optString("state"));
         if (draft == null && page.settings.optBoolean("stories")) {
             storyPicker = page.option("Ιστορία · 24 ώρες από την έγκριση", story);

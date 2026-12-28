@@ -9,10 +9,14 @@ struct WorldPages: View {
         let mine = world.businesses.filter(\.mine)
         let adverts = world.adverts(at: now)
         return Form {
-            NewWorldPage(store: store)
+            if world.canCreateBusiness {
+                NewWorldPage(store: store)
+            } else {
+                BusinessEligibilityNotice()
+            }
             if mine.isEmpty { Text("Δεν έχεις καταχωρίσει επιχείρηση.") }
             if mine.contains(where: { $0.state == "approved" }) {
-                Text("Για δωρεάν εμφάνιση στον κατάλογο, άνοιξε «Ομάδες και επιχειρήσεις» από το προφίλ σου.").font(.callout)
+                Text("Η ορατότητα στον κατάλογο ρυθμίζεται από το προφίλ σου, στις «Ομάδες και επιχειρήσεις».").font(.callout)
             }
             ForEach(mine) { page in
                 WorldOwnerPage(store: store, world: world, page: page)
@@ -28,17 +32,21 @@ struct WorldPages: View {
                                 Text(campaign.copy)
                                 Text(page.address).font(.callout).foregroundStyle(.secondary)
                                 Text(page.description).font(.footnote)
+                                WorldPageLink(store: store, page: page, campaign: campaign)
                                 // Ad-only businesses must never become map pins or meeting targets.
                                 if world.meetingsEnabled, page.live("listing", at: now) != nil {
                                     Button("Συνάντηση εδώ") { store.select(.meet, venue: page.id) }
                                         .buttonStyle(.borderless).frame(minHeight: 44)
                                 }
                             }.padding(.vertical, 8)
+                            .modifier(BusinessExposure(token: store.token, signal: page.exposure(campaign),
+                                                      until: world.exposureDeadline(campaign)))
                         }
                     }
                 }
             }
         }
+        .businessViewport()
         .pickerStyle(.menu)
         .disabled(store.busy)
         .scrollDismissesKeyboard(.interactively)
@@ -76,8 +84,9 @@ private struct NewWorldPage: View {
     private func send() async {
         let request = draft
         guard request.valid, let point = request.point else { return }
-        let done = await store.write(.business, success: "Η σελίδα υποβλήθηκε για έλεγχο.") { _ in
-            return ["id": id.uuidString, "name": request.name.trimmed, "category": request.category,
+        let done = await store.write(.business, success: "Η σελίδα υποβλήθηκε για έλεγχο.") { latest in
+            guard latest.canCreateBusiness else { return nil }
+            return ["id": id.uuidString.lowercased(), "name": request.name.trimmed, "category": request.category,
                     "address": request.address.trimmed, "description": request.details.trimmed,
                     "latitude": point.latitude, "longitude": point.longitude]
         }
@@ -87,7 +96,7 @@ private struct NewWorldPage: View {
     var body: some View {
         Section {
             DisclosureGroup(isExpanded: $expanded) {
-                Text("Η σελίδα είναι δωρεάν. Δώσε μόνο δημόσια στοιχεία. Μετά την έγκριση επιλέγεις αν θα εμφανίζεται στον κατάλογο.")
+                Text("Δώσε μόνο δημόσια στοιχεία. Μετά την έγκριση επιλέγεις αν θα εμφανίζεται στον κατάλογο. Η επαγγελματική σελίδα απαιτεί ενεργή πληρωμένη συνδρομή.")
                     .font(.footnote)
                 TextField("Επωνυμία · 2–80 χαρακτήρες", text: $draft.name)
                 Picker("Κατηγορία", selection: $draft.category) { WorldCategoryOptions() }
@@ -152,7 +161,10 @@ private struct WorldOwnerPage: View {
         let open = campaign.open(at: world.clock.now)
         let key = campaign.state == "active" && !open ? "expired" : campaign.state
         return VStack(alignment: .leading, spacing: 6) {
-            Text(WorldText.placement(campaign.kind)).font(.headline)
+            Text(campaign.post_id == nil ? WorldText.placement(campaign.kind) : "Προώθηση ανάρτησης").font(.headline)
+            if let budget = campaign.budget_cents, (1...10_000_000).contains(budget) {
+                Text("Προϋπολογισμός · \(BusinessAmount.euros(budget))").font(.callout)
+            }
             Text(campaign.copy)
             Text("\(WorldText.state(key)) · \(campaign.days) ημέρες").font(.subheadline).foregroundStyle(gold)
             if let amount = campaign.amount_cents, (1...10_000_000).contains(amount) {
@@ -189,8 +201,16 @@ private struct WorldOwnerPage: View {
                 Text(page.description)
                 Text(WorldText.state(page.state)).foregroundStyle(gold)
             }
-            ForEach(page.campaigns) { placement($0) }
+            Button { store.destination = .insights(page.id) } label: {
+                Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
+            }
             if page.state == "approved" {
+                Button { store.destination = .posts(page.id) } label: {
+                    Label("Αναρτήσεις σελίδας", systemImage: "rectangle.stack").frame(minHeight: 44)
+                }
+            }
+            ForEach(page.campaigns) { placement($0) }
+            if page.state == "approved" && world.canCreateBusiness {
                 NewWorldCampaign(store: store, world: world, page: page)
             }
             if ["approved", "pending"].contains(page.state) {
@@ -220,6 +240,7 @@ private struct NewWorldCampaign: View {
     @State private var selection = ""
     @State private var days = 7
     @State private var copy = ""
+    @State private var budget = ""
     @State private var id = UUID()
     @State private var expanded = false
 
@@ -234,10 +255,15 @@ private struct NewWorldCampaign: View {
             guard let owned = latest.businesses.first(where: { $0.id == page.id && $0.mine && $0.state == "approved" }),
                   latest.supports(selection), !owned.campaigns.contains(where: { $0.kind == selection && $0.open(at: latest.clock.now) }),
                   WorldText.valid(copy, 1, 200), (1...90).contains(days) else { return nil }
-            return ["id": id.uuidString, "business_id": page.id.uuidString, "kind": selection,
-                    "copy": copy.trimmed, "days": days]
+            var body: [String: Any] = ["id": id.uuidString.lowercased(), "business_id": page.id.uuidString.lowercased(),
+                                      "kind": selection, "copy": copy.trimmed, "days": days]
+            if selection == "ad" {
+                guard let cents = BusinessAmount.cents(budget) else { return nil }
+                body["budget_cents"] = cents
+            }
+            return body
         }
-        if done { copy = ""; days = 7; id = UUID(); selection = ""; expanded = false }
+        if done { copy = ""; budget = ""; days = 7; id = UUID(); selection = ""; expanded = false }
     }
 
     var body: some View {
@@ -249,13 +275,16 @@ private struct NewWorldCampaign: View {
                 }
                 TextField("Κείμενο έως 200 χαρακτήρες", text: $copy, axis: .vertical).lineLimit(2...4)
                 Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
-                Text("Το αίτημα δεν αποτελεί πληρωμή.").font(.footnote)
+                if selection == "ad" { BusinessBudgetEditor(raw: $budget) }
+                else { Text("Το αίτημα δεν αποτελεί πληρωμή.").font(.footnote) }
                 Button("Ζήτησε προσφορά") { Task { await send() } }
-                    .disabled(!kinds.contains(selection) || !WorldText.valid(copy, 1, 200))
+                    .disabled(!kinds.contains(selection) || !WorldText.valid(copy, 1, 200) ||
+                              (selection == "ad" && BusinessAmount.cents(budget) == nil))
             }
             .onChange(of: selection) { _, _ in id = UUID() }
             .onChange(of: days) { _, _ in id = UUID() }
             .onChange(of: copy) { _, _ in id = UUID() }
+            .onChange(of: budget) { _, _ in id = UUID() }
         }
     }
 }

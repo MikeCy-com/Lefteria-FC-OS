@@ -105,7 +105,10 @@ struct Post: Decodable, Identifiable {
     let audience: String
     let is_story, story_active: Bool?
     let story_expires_at: String?
-    struct Signals: Decodable { let can_share: Bool }
+    struct Signals: Decodable {
+        let can_share: Bool
+        let saved, can_repost, reposted: Bool?
+    }
     let signals: Signals?
     let own: Bool
     let author: Author
@@ -164,6 +167,7 @@ private struct ReportReceipt: Decodable { let accepted: Bool }
 
 struct FeatureSettings: Decodable {
     let registration, posts, stories, messages: Bool
+    let ads: Bool?
 }
 
 enum API {

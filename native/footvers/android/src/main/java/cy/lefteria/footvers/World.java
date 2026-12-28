@@ -47,7 +47,9 @@ final class World {
 
     void show(int tab, String notice) {
         if (page.isDestroyed() || page.isFinishing()) return;
-        page.page(TABS[tab], tab == 0 ? null : this::open);
+        if (tab == 2) new ProfilePages(page).begin(TABS[tab], this::open, () -> show(2, ""));
+        else page.page(TABS[tab], tab == 0 ? null : this::open);
+        page.worldView = true;
         LinearLayout nav = row();
         for (int i = 0; i < TABS.length; i++) {
             int target = i;
@@ -60,6 +62,7 @@ final class World {
         }
         page.button("Ανανέωση", () -> show(tab, ""));
         page.run(() -> load(page.token), data -> {
+            if (!page.sameAccount()) { page.finish(); return; }
             switch (tab) {
                 case 0 -> explore(data);
                 case 1 -> invitations(data);
@@ -116,6 +119,7 @@ final class World {
 
     void submit(String path, java.util.concurrent.Callable<JSONObject> body, String success, int tab) {
         page.run(() -> {
+            if (!page.sameAccount()) throw new ClubApi.Denied();
             WorldCatalog.submit(path, body.call(), page.token);
             return true;
         }, updated -> show(tab, success));
@@ -136,7 +140,7 @@ final class World {
         dialog.show();
     }
 
-    private void confirm(String text, Runnable yes) {
+    void confirm(String text, Runnable yes) {
         View owner = page.fields.getChildAt(0);
         present(new AlertDialog.Builder(page).setTitle(text)
                 .setPositiveButton("Επιβεβαίωση", (d, i) -> {
@@ -192,14 +196,31 @@ final class World {
         for (Page item : data.ads) {
             Campaign ad = item.live("ad", data.clock.current());
             if (ad == null) continue;
-            card("Χορηγούμενη διαφήμιση · " + category(item.category), item.name,
+            LinearLayout panel = card("Χορηγούμενη διαφήμιση · " + category(item.category), item.name,
                     ad.copy + "\n" + item.address + "\n" + item.description);
+            pageLink(panel, item, ad);
         }
         // Never keep a sponsored card or invitation action on screen past its window.
         long end = data.clock.snapshotEnd();
         for (Page item : data.venues) end = Math.min(end, listingEnd(item, "listing"));
         for (Page item : data.ads) end = Math.min(end, listingEnd(item, "ad"));
         expireAt(end, this::open);
+    }
+
+    private void pageLink(LinearLayout panel, Page item, Campaign campaign) {
+        long end = listingEnd(item, campaign.kind);
+        if (item.mine || end <= android.os.SystemClock.elapsedRealtime()) return;
+        BusinessSignals signals = BusinessSignals.paid(item.id, campaign.id, null, page.token, end);
+        signals.impression(panel);
+        panel.addView(page.action("Άνοιγμα σελίδας", () -> {
+            if (end <= android.os.SystemClock.elapsedRealtime() || !page.sameAccount()) { open(); return; }
+            signals.click(panel);
+            new BusinessPosts(page, item.id, this::open).open(true);
+        }));
+    }
+
+    void boost(UUID business, String name, ClubApi.Card post, Runnable back) {
+        owners.quote(business, name, "ad", post, back);
     }
 
     private long listingEnd(Page item, String kind) {
@@ -218,13 +239,16 @@ final class World {
         Campaign listing = venue.live("listing", data.clock.current());
         if (listing == null) { open(); return; }
         selection.removeAllViews();
-        selection.setBackgroundColor(SURFACE);
-        selection.addView(page.label("Χορηγούμενος χώρος · " + category(venue.category), 13, GOLD));
-        selection.addView(page.label(venue.name, 20, WHITE));
-        selection.addView(page.label(venue.address + "\n" + venue.description + "\n" + listing.copy, 15, WHITE));
+        LinearLayout details = page.column();
+        selection.addView(details);
+        details.setBackgroundColor(SURFACE);
+        details.addView(page.label("Χορηγούμενος χώρος · " + category(venue.category), 13, GOLD));
+        details.addView(page.label(venue.name, 20, WHITE));
+        details.addView(page.label(venue.address + "\n" + venue.description + "\n" + listing.copy, 15, WHITE));
+        pageLink(details, venue, listing);
         if (data.invites && !data.friends.isEmpty())
-            selection.addView(page.action("Συνάντηση εδώ", () -> invite(data, venue)));
-        else if (data.invites) selection.addView(page.label("Δεν υπάρχουν διαθέσιμοι φίλοι για πρόσκληση.", 15, WHITE));
+            details.addView(page.action("Συνάντηση εδώ", () -> invite(data, venue)));
+        else if (data.invites) details.addView(page.label("Δεν υπάρχουν διαθέσιμοι φίλοι για πρόσκληση.", 15, WHITE));
         selection.post(() -> page.scroll.smoothScrollTo(0, selection.getTop() - page.dp(20)));
     }
 

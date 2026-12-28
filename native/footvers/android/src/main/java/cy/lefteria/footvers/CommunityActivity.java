@@ -54,6 +54,7 @@ public final class CommunityActivity extends Activity {
     private int pickingCover = -1;
     private Conversations inbox;
     ProfilePages profileView;
+    boolean worldView;
     private boolean reopenProfiles, loadingProfileRoot;
     WorldPresence sharing;
     private File localVideo;
@@ -83,7 +84,12 @@ public final class CommunityActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= 30)
                         fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
                     if ("profile".equals(getIntent().getAction())) profile();
-                    else if ("pages".equals(getIntent().getAction())) new ProfilePages(this).directory(null);
+                    else if ("pages".equals(getIntent().getAction())) {
+                        String business = getIntent().getStringExtra("business");
+                        getIntent().removeExtra("business");
+                        if (business == null) new ProfilePages(this).directory(null);
+                        else new BusinessPosts(this, PostComments.uuid(business), null).open(true);
+                    }
                     else if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
                     else if ("predictions".equals(getIntent().getAction())) new ScorePredictions(this).open();
                     else if ("world".equals(getIntent().getAction())) new World(this).open();
@@ -217,6 +223,7 @@ public final class CommunityActivity extends Activity {
     void page(String heading, Runnable parent) {
         if (sharing != null) sharing.stop();
         profileView = null;
+        worldView = false;
         generation++;
         busy = false;
         timer.removeCallbacksAndMessages(null);
@@ -242,6 +249,15 @@ public final class CommunityActivity extends Activity {
         }
     }
 
+    // A media download can overlap a scheduled eligibility refresh. Defer that refresh, never
+    // drop it or interrupt the user's operation. Leaving the page clears its timer.
+    void whenIdle(long delay, Runnable refresh) {
+        timer.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (busy) whenIdle(500L, refresh);
+            else refresh.run();
+        }, delay);
+    }
     interface Accepted<T> { void apply(T value) throws Exception; }
     <T> void run(Callable<T> read, Accepted<T> success) {
         if (busy || isFinishing() || isDestroyed()) return;
@@ -377,6 +393,17 @@ public final class CommunityActivity extends Activity {
         if (localVideo != null) { localVideo.delete(); localVideo = null; }
     }
 
+    void compose(Runnable backToPage) {
+        if (!Boolean.TRUE.equals(settings.opt("posts"))) return;
+        editor = new Creator(this);
+        editor.backToPage = () -> {
+            editor.removeFile();
+            editor = null;
+            backToPage.run();
+        };
+        editor.open();
+    }
+
     void profile() { new ProfilePages(this).owner(); }
 
     void profileLinks() {
@@ -508,7 +535,7 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
-        if (profileView != null || (loadingProfileRoot && pickingCover < 0)) {
+        if (worldView || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
             // Invalidate queued reads and drop peer aliases, card drafts and payment dates.
             // Reopen from the authenticated root. Never replay a write on return.
             page("FootVers", null);

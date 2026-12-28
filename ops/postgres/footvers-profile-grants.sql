@@ -34,7 +34,7 @@ BEGIN
 END $guard$;
 
 -- Apply after the existing FootVers feature grants. The two runtime accounts
--- receive exactly these three entry points. The offline issuer is separate.
+-- receive only the explicit member or staff entry points. The offline issuer is separate.
 REVOKE ALL ON SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON ALL TABLES IN SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -42,12 +42,15 @@ REVOKE ALL ON TABLE club.footvers_credit_keys,club.footvers_method_policy,
   club.footvers_method_history,club.footvers_profile_credits FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(text,uuid),
   club.footvers_record_profile_credit(jsonb),club.footvers_finance(text,text,jsonb),
-  club.footvers_page_admin(text,text,jsonb),
+  club.footvers_page_admin(text,text,jsonb),club.footvers_business_verification(text,text,jsonb),
+  club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
-GRANT EXECUTE ON FUNCTION club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
+GRANT EXECUTE ON FUNCTION club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
+  club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   TO :"app_role";
-GRANT EXECUTE ON FUNCTION club.footvers_finance(text,text,jsonb),club.footvers_page_admin(text,text,jsonb)
+GRANT EXECUTE ON FUNCTION club.footvers_business_verification(text,text,jsonb),
+  club.footvers_finance(text,text,jsonb),club.footvers_page_admin(text,text,jsonb)
   TO :"admin_auth_role";
 DO $verify$
 DECLARE
@@ -56,10 +59,22 @@ DECLARE
   member_call text := 'club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)';
   candidate text; relation text;
 BEGIN
+  IF EXISTS(SELECT 1 FROM pg_proc p WHERE oid IN (
+      'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
+      'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
+      'footvers.cancel_business_check()'::regprocedure,'footvers.detach_source()'::regprocedure,
+      'footvers.record_social()'::regprocedure)
+      AND (NOT p.prosecdef OR p.proowner<>(SELECT nspowner FROM pg_namespace WHERE nspname='footvers')
+        OR replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'))
+    THEN RAISE EXCEPTION 'footvers_business_owner_or_path_changed'; END IF;
   FOREACH candidate IN ARRAY ARRAY[app,staff] LOOP
     IF has_schema_privilege(candidate,'footvers','USAGE,CREATE')
       OR NOT has_schema_privilege(candidate,'club','USAGE')
       OR has_function_privilege(candidate,member_call,'EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_business_verification(text,text,jsonb)','EXECUTE')<>(candidate=staff)
+      OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='footvers'::regnamespace
+        AND has_function_privilege(candidate,p.oid,'EXECUTE'))
       OR has_function_privilege(candidate,'club.footvers_finance(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_page_admin(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_record_profile_credit(jsonb)','EXECUTE')
@@ -68,6 +83,7 @@ BEGIN
       THEN RAISE EXCEPTION 'footvers_page_grants_overlap'; END IF;
     FOREACH relation IN ARRAY ARRAY['club.footvers_credit_keys','club.footvers_profile_credits',
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
+      'footvers.business_checks','footvers.page_posts','footvers.business_events','footvers.page_receipts',
       'footvers.shared_matches','footvers.directory_opt_ins','footvers.page_follows','footvers.matches'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(candidate,relation,'DELETE,TRUNCATE,TRIGGER')

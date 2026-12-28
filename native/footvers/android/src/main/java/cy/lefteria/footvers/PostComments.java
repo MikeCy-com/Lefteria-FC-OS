@@ -25,6 +25,7 @@ final class PostComments {
     private final CommunityActivity screen;
     private final UUID post;
     private final String path;
+    Runnable backToPost;
     private final String session;
     private final boolean canWrite;
     private boolean mentions;
@@ -93,7 +94,7 @@ final class PostComments {
     void open() { load(false, 0); }
 
     private void load(boolean filter, int start) {
-        screen.page("Σχόλια", null);
+        screen.page("Σχόλια", backToPost);
         screen.button("Ανανέωση σχολίων", () -> load(filter, start));
         request(() -> ClubApi.json(path + "?offset=" + start + "&mentions=" + filter, "GET", null, session), data -> {
             JSONArray items = data.getJSONArray("items");
@@ -136,7 +137,7 @@ final class PostComments {
     }
 
     private void render() {
-        screen.page(mentions ? "Αναφορές σε εμένα" : "Σχόλια", null);
+        screen.page(mentions ? "Αναφορές σε εμένα" : "Σχόλια", backToPost);
         screen.button(mentions ? "Όλα τα σχόλια" : "Αναφορές σε εμένα", () -> leaveDraft(() -> load(!mentions, 0)));
         screen.button("Ανανέωση σχολίων", () -> leaveDraft(() -> load(mentions, 0)));
         if (canWrite) {

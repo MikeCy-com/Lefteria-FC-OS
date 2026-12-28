@@ -12,21 +12,34 @@ public sealed partial class PostgresFootVersWorldStore
         Guid? peer, object? change, CancellationToken ct) => Read<TResult>(async () =>
     {
         var body = change is null ? null : JsonSerializer.Serialize(change, change.GetType(), Json);
+        if (operation is not ("profile" or "pages"))
+            return await db.Database.SqlQuery<string>($"""
+                SELECT club.footvers_business_action({session.DeviceSessionId}, {session.TrainingGeneration},
+                    {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
+                    {operation}, CAST({body} AS jsonb))::text AS "Value"
+                """).SingleAsync(ct);
+        var safeDuringUpgrade = operation == "profile" || change is FootVersPageAction { Action: "unlist" or "unfollow" };
         return await db.Database.SqlQuery<string>($"""
-            SELECT club.footvers_member_page({session.DeviceSessionId}, {session.TrainingGeneration},
+            SELECT CASE WHEN {safeDuringUpgrade} OR pg_catalog.to_regprocedure(
+              'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)') IS NOT NULL
+              THEN club.footvers_member_page({session.DeviceSessionId}, {session.TrainingGeneration},
                 {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
-                {operation}, CAST({peer} AS uuid), CAST({body} AS jsonb))::text AS "Value"
+                {operation}, CAST({peer} AS uuid), CAST({body} AS jsonb))::text ELSE 'null' END AS "Value"
             """).SingleAsync(ct);
     });
 
-    public Task<TResult> OperatorAsync<TResult>(string digest, string clubId, bool finance, object? change,
+    public Task<TResult> OperatorAsync<TResult>(string digest, string clubId, FootVersStaffOperation operation, object? change,
         CancellationToken ct) => Read<TResult>(async () =>
     {
         await using var connection = await admin.OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = finance
-            ? "SELECT club.footvers_finance(@digest,@club,@change)::text"
-            : "SELECT club.footvers_page_admin(@digest,@club,@change)::text";
+        command.CommandText = operation switch
+        {
+            FootVersStaffOperation.Verification => "SELECT club.footvers_business_verification(@digest,@club,@change)::text",
+            FootVersStaffOperation.Finance => "SELECT club.footvers_finance(@digest,@club,@change)::text",
+            FootVersStaffOperation.Pages => "SELECT club.footvers_page_admin(@digest,@club,@change)::text",
+            _ => throw new FootVersWorldException(FootVersFailure.Denied)
+        };
         command.Parameters.AddWithValue("digest", digest);
         command.Parameters.AddWithValue("club", clubId);
         command.Parameters.Add("change", NpgsqlDbType.Jsonb).Value = change is null

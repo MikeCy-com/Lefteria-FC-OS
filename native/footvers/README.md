@@ -47,7 +47,8 @@ The map can switch between perspective and flat views. Real markers remain subje
 | Μηνύματα | Select an eligible contact, page through history, send text or share a public post allowed by the OS. Attachments are opened through the current authorized source. Refresh manually for incoming messages. |
 | Χάρτης | Native venue map with public pins, distance scale, accessible venue details and separate sponsored advertising. Coordinates are plotted locally without street tiles, routes or external map services. Public venues and invitations need no device location permission. |
 | Συναντήσεις | Choose an eligible friend and time at a listed business. The invitation must be in the next 30 days and within the paid listing period. Recipients can accept or decline. Senders can cancel pending invitations and either participant can cancel an accepted meeting. |
-| Επιχειρήσεις | Submit a business page using the public address and venue coordinates. Owners can request a listing or ad, read the EUR quote and campaign state, and withdraw using the latest revision. No card details or charge flow. |
+| Επιχειρήσεις | A verified member aged 19+ with paid Dedicated can submit a public address and venue coordinates. Owners can publish reviewed posts, request a listing, ad or boost, check the EUR quote and withdraw using the latest revision. No card details or charge flow. |
+| Στατιστικά σελίδας | Owners can check page, post and campaign totals over 7, 30 or 90 days or all available history. |
 | Players | The system browser opens the OS authorization page. The OS decides eligibility and requires approval. The club remains signed in. If the browser lacks a current player session it may request sign-in first. |
 | Logout | Revoke the independent tracked fan session through the OS before confirming sign-out. A failed request displays a retry message. The native clients do not log the player out of the OS. |
 
@@ -103,7 +104,7 @@ Only a fresh server-provided `held_meetups` row permits a private withdrawal dur
 
 The signed-in profile reads the [current football card](../../docs/implementation/footvers-profiles.md). Eligible players receive Dedicated automatically. The member controls visibility and can withdraw permission while on Basic. The directory uses the existing public member reference. The reader never sees the reason for an upgrade. A refresh checks the current account and access before displaying a result.
 
-Open **Σελίδες** to follow ΛΕΥΤΕΡΙΑ FC, ΛΕΥΤΕΡΙΑ FC Academy or a listed business. Official pages show staff-selected public fixtures and results. An eligible owner can submit a business and choose whether its reviewed page appears in the directory. All pages start with no followers. Paid campaigns have separate rules.
+Open **Σελίδες** to follow ΛΕΥΤΕΡΙΑ FC, ΛΕΥΤΕΡΙΑ FC Academy or a listed business. Official pages show staff-selected public fixtures and results. For a business, use **Αναρτήσεις σελίδας** to attach an existing approved public post. Choose a total EUR budget and duration to request a boost. The [business rules](../../docs/implementation/footvers-business.md) require a separate paid Dedicated term even when an eligible player receives the football card for free. All pages start with no followers.
 
 ## Private location on the map
 

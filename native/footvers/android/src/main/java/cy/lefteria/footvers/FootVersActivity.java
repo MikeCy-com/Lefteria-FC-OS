@@ -63,6 +63,8 @@ public final class FootVersActivity extends Activity {
     private String clubName = "τον σύλλογο";
     private Button account, refresh, more, retry, activity, predictions, notifications, pages;
     private NativeAlerts alerts;
+    private SponsoredSpot sponsored;
+    private boolean resumed, feedPresented;
     private ListView timeline;
     private SessionVault vault;
     private String token, challengedPhone;
@@ -191,6 +193,23 @@ public final class FootVersActivity extends Activity {
         return true;
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        showSponsored();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        sponsored.reset();
+        super.onPause();
+    }
+
+    private void showSponsored() {
+        if (!resumed || !feedPresented || token == null || selected != 1 || !enabled("ads")) return;
+        sponsored.request(token);
+    }
+
     @Override protected void onStop() {
         alerts.close();
         if (startup != null) useGuest();
@@ -218,6 +237,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        sponsored.close();
         alerts.close();
         reportScope = null;
         revision++;
@@ -231,6 +251,8 @@ public final class FootVersActivity extends Activity {
     }
 
     private void reset() {
+        feedPresented = false;
+        sponsored.reset();
         reportScope = new Object();
         photos.getQueue().clear();
         items.clear();
@@ -356,6 +378,9 @@ public final class FootVersActivity extends Activity {
         for (ClubApi.Card card : page.items) if (seen.add(card.id)) items.add(card);
         next = page.next;
         adapter.notifyDataSetChanged();
+        feedPresented = true;
+        if (!enabled("ads")) sponsored.reset();
+        else showSponsored();
         if (page.partial) message("Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή.");
         else if (items.isEmpty()) message("Δεν υπάρχουν ακόμη αναρτήσεις εδώ.");
     }
@@ -743,6 +768,10 @@ public final class FootVersActivity extends Activity {
         pageLinks.addView(pages, new LinearLayout.LayoutParams(0, -2, 1));
         pageLinks.addView(notifications, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(pageLinks, -1, -2);
+        sponsored = new SponsoredSpot(this, () -> resumed && !busy && selected == 1 && token != null
+                && enabled("ads"), business -> startActivityForResult(new Intent(this, CommunityActivity.class)
+                        .setAction("pages").putExtra("business", business.toString()), 777));
+        header.addView(sponsored, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
         timeline.setItemsCanFocus(true);

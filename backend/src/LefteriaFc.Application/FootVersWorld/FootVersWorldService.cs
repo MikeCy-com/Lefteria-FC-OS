@@ -24,7 +24,7 @@ public sealed partial class FootVersWorldService(IFootVersWorldStore store, IFoo
         return new(data.Businesses, data.Friends, data.Meetups,
             data.PresenceEnabled ? data.Presence.Select(samples.Project).ToArray() : [],
             data.PaidListings, data.Ads, data.MeetupsEnabled, data.PresenceEnabled, data.PaidDeliveryUntil,
-            data.PaidDeliveryUntil is null && data.MeetupsEnabled && data.PaidListings ? data.HeldMeetups ?? [] : []);
+            data.MeetupsEnabled && data.PaidListings ? data.HeldMeetups ?? [] : [], data.CanCreateBusiness);
     }
 
     public async Task<FootVersWorldUpdate> SaveAsync(MobileSession session, object request, CancellationToken ct)
@@ -36,7 +36,8 @@ public sealed partial class FootVersWorldService(IFootVersWorldStore store, IFoo
                 && Text(b.Description, 1, 400) && b.Category is "cafe" or "restaurant" or "sport" or "other"
                 && Coordinates(b.Latitude, b.Longitude) => "business",
             FootVersCampaignRequest c when c.Id != Guid.Empty && c.BusinessId != Guid.Empty
-                && c.Kind is "listing" or "ad" && Text(c.Copy, 1, 200) && c.Days is >= 1 and <= 90 => "campaign",
+                && (c.Kind == "listing" && c.BudgetCents is null || c.Kind == "ad" && c.BudgetCents is >= 1 and <= 10_000_000)
+                && Text(c.Copy, 1, 200) && c.Days is >= 1 and <= 90 => "campaign",
             FootVersWithdrawal w when w.Id != Guid.Empty && w.Revision > 0
                 && w.Target is "business" or "campaign" => "withdraw",
             FootVersMeetupRequest m when m.Id != Guid.Empty && m.BusinessId != Guid.Empty

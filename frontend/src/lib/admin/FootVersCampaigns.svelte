@@ -1,5 +1,6 @@
 <script lang="ts">
   import {deliveryFilters,deliveryLabel,type DeliveryReport} from './footvers-delivery';
+  import {campaignAmount,validCampaignTerms} from './footvers-business-review';
   import {category,money,promotion,stateLabel,when,type Business,type Campaign,type Review} from '../mobile/footvers/world';
   let {businesses,delivery,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh,kind=$bindable(),filter=$bindable()}:{
     delivery:DeliveryReport;kind:string;filter:string;
@@ -18,6 +19,7 @@
     .filter(b=>campaignsOnly ? b.campaigns.some(match) : filter==='all'||filter===b.state));
   const price=$derived(/^\d{1,6}([.,]\d{1,2})?$/.test(amount)? Math.round(Number(amount.replace(',','.'))*100) : 0);
   const validInvoice = $derived(/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim()));
+  function title(c:Campaign) { return c.post_id ? 'Προώθηση ανάρτησης' : promotion(c.kind); }
   function status(c:Campaign) { return delivery.states.get(c.id) ?? 'refresh'; }
   function enabled(c:Campaign) { return delivery.groups.some(group=>group.kind===c.kind && group.enabled); }
   function match(c:Campaign) { return (kind==='all'||c.kind===kind) && (filter==='all'||filter===status(c)); }
@@ -25,13 +27,14 @@
   async function act(record:Business|Campaign,decision:'approve'|'reject'|'revoke'|'quote'|'settle') {
     const target='campaigns' in record?'business':'campaign';
     const settlement=decision==='settle';
-    const cents=decision==='quote'?price:settlement&&'amount_cents' in record ? Number(record.amount_cents):null;
+    const pricing=decision==='quote' || settlement;
+    const cents=pricing && !('campaigns' in record) ? campaignAmount(record,price) : null;
     const invoice=settlement?reference.trim():null;
-    if(busy || ((decision==='quote' || settlement) && ('campaigns' in record || !enabled(record))) ||
-      (settlement && (!paymentReady || !validInvoice || record.state!=='quoted' || record.id!==selected)) ||
-      ((decision==='quote'||settlement)&&(!cents||!Number.isSafeInteger(cents)||cents<1||cents>10000000))) return;
+    if(busy || (pricing && (!paymentReady || 'campaigns' in record || !enabled(record) || record.id!==selected ||
+      record.state!==(settlement?'quoted':'pending') || cents===null)) ||
+      (settlement && (!paymentReady || !validInvoice))) return;
     if(!confirm(({approve:'Έγκριση της σελίδας;',reject:'Απόρριψη αυτού του αιτήματος;',
-       revoke:'Απόσυρση και διακοπή της σχετικής προβολής;',quote:'Καταχώριση τιμής '+money(price)+';',
+       revoke:'Απόσυρση και διακοπή της σχετικής προβολής;',quote:'Καταχώριση τιμής '+money(cents??0)+';',
        settle:'Να ξεκινήσει η προβολή μόνο αν επαληθευτεί η πληρωμή των '+money(cents??0)+' για αυτή την προσφορά;'})[decision]))return;
     // The operator can look up an independently reconciled credit. A local
     // acknowledgement is never evidence. Clear the lookup on every attempt.
@@ -51,13 +54,18 @@
             <time datetime={paidUntil}>{new Date(paidUntil).toLocaleTimeString('el-CY',{hour12:false})}</time>.
             Κάθε τιμολόγιο ελέγχεται χωριστά.</p>
         {:else}
-          <p>{holdReason} Μπορείς να αποσύρεις προβολές ή να ορίσεις τιμές για τις ενεργές κατηγορίες.</p>
+          <p>{holdReason} Οι αποσύρσεις παραμένουν διαθέσιμες. Οι νέες προσφορές απαιτούν ενημερωμένα στοιχεία πληρωμών.</p>
         {/if}
       </div>
       <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void refresh()}>Ανανέωση πληρωμών</button>
     </div>
   {/if}
-  <p>{campaignsOnly?'Όρισε τιμή για διαφήμιση ή θέση στον χάρτη. Η προβολή ξεκινά μόνο με επαληθευμένη πληρωμή για τη συγκεκριμένη προσφορά. Εδώ δεν γίνεται χρέωση.':'Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.'}</p>
+  {#if campaignsOnly}
+    <p>Η προβολή ξεκινά μόνο αφού επιβεβαιωθεί η εξόφληση της συγκεκριμένης προσφοράς. Εδώ δεν γίνεται χρέωση.</p>
+    <p>Στις διαφημίσεις και στις προωθημένες αναρτήσεις, μεγαλύτερο εξοφλημένο ποσό ανά ημέρα αυξάνει την πιθανότητα εμφάνισης στη ροή. Οι κανόνες ελέγχου περιεχομένου συνεχίζουν να ισχύουν.</p>
+  {:else}
+    <p>Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.</p>
+  {/if}
   <div class="tools">
     <label>Αναζήτηση<input type="search" bind:value={query} oninput={()=>select()} placeholder="Όνομα ή διεύθυνση"/></label>
     {#if campaignsOnly}
@@ -89,18 +97,29 @@
         </div>
       {:else}
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
+          {@const validTerms=validCampaignTerms(c)}
           <div class="placement">
-            <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong>
+            <header><strong>{title(c)} · {c.days} ημέρες</strong>
               <b>{deliveryLabel(status(c))}</b>
             </header>
             <p>{c.copy}</p>
-            <small>{c.amount_cents?money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
+            {#if c.post_id}
+              <small>Ανάρτηση <code>{c.post_id}</code> · Έκδοση {c.post_revision}</small>
+            {/if}
+            {#if validTerms}
+              {#if c.budget_cents!=null}<p>Συνολικός προϋπολογισμός · <strong>{money(c.budget_cents)}</strong></p>{/if}
+              <small>{c.amount_cents?'Τιμή · '+money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
+            {:else}
+              <p class="admin-error" role="alert">Δεν επαληθεύτηκαν τα στοιχεία της προβολής ή το ποσό. Ανανέωσε τη λίστα πριν συνεχίσεις.</p>
+            {/if}
             {#if b.state==='approved'}
               <div class="actions">
                 {#if c.state==='pending'||c.state==='quoted'}
-                  {#if enabled(c)}
-                    <button class="admin-primary" disabled={busy} onclick={()=>select(c.id)}>{c.state==='pending'?'Ορισμός τιμής':'Έλεγχος πληρωμής'}</button>
-                  {:else}
+                  {#if validTerms && enabled(c)}
+                    <button class="admin-primary" disabled={busy || (!paymentReady && c.state==='pending')} onclick={()=>select(c.id)}>
+                      {c.state==='quoted'?'Έλεγχος πληρωμής':c.budget_cents==null?'Ορισμός τιμής':'Έλεγχος ποσού'}
+                    </button>
+                  {:else if !enabled(c)}
                     <span>Η συγκεκριμένη κατηγορία προβολής έχει απενεργοποιηθεί.</span>
                   {/if}
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'reject')}>Απόρριψη</button>
@@ -108,10 +127,12 @@
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'revoke')}>Διακοπή προβολής</button>
                 {/if}
               </div>
-              {#if enabled(c) && c.id===selected && (c.state==='pending'||c.state==='quoted')}
+              {#if validTerms && enabled(c) && c.id===selected && (c.state==='pending'||c.state==='quoted')}
                 <form onsubmit={e=>{e.preventDefault(); void act(c,c.state==='pending'?'quote':'settle');}}>
-                  {#if c.state==='pending'}
-                    <label>Συνολική τιμή σε ευρώ<input inputmode="decimal" bind:value={amount} maxlength="9" required placeholder="0,00"/></label>
+                  {#if c.state==='pending' && c.budget_cents!=null}
+                    <p>Η τιμή της προσφοράς πρέπει να συμφωνεί με τον προϋπολογισμό των <strong>{money(c.budget_cents)}</strong> για όλη τη διάρκεια.</p>
+                  {:else if c.state==='pending'}
+                    <label>Συνολική τιμή σε ευρώ<input inputmode="decimal" bind:value={amount} maxlength="9" required placeholder="0,00" disabled={busy}/></label>
                   {:else}
                     <details>
                       <summary>Στοιχεία προσφοράς</summary>
@@ -119,7 +140,7 @@
                         <dt>Σύλλογος</dt><dd>{clubId}</dd>
                         <dt>Επιχείρηση</dt><dd>{b.id}</dd>
                         <dt>Προβολή</dt><dd>{c.id}</dd>
-                        <dt>Τύπος</dt><dd>{promotion(c.kind)} ({c.kind})</dd>
+                        <dt>Τύπος</dt><dd>{title(c)} ({c.kind})</dd>
                         <dt>Έκδοση</dt><dd>{c.revision}</dd>
                         <dt>Αξία</dt><dd>{money(c.amount_cents??0)} · {c.days} ημέρες</dd>
                         <dt>Λεπτά ευρώ</dt><dd>{c.amount_cents} (EUR)</dd>
@@ -135,7 +156,7 @@
                     {:else}<p>{holdReason}</p>{/if}
                   {/if}
                   <div class="actions">
-                    <button class="admin-primary" disabled={busy||(c.state==='pending'?(price<1||price>10000000):!paymentReady||!validInvoice)}>
+                    <button class="admin-primary" disabled={busy || !paymentReady || campaignAmount(c,price)===null || (c.state==='quoted' && !validInvoice)}>
                       {c.state==='pending'?'Αποθήκευση τιμής':'Επαλήθευση και έναρξη'}
                     </button>
                     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>select()}>Άκυρο</button>

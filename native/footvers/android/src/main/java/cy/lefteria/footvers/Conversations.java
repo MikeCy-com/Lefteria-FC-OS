@@ -15,6 +15,7 @@ import java.util.UUID;
 final class Conversations {
     private final CommunityActivity page;
     UUID post;
+    Runnable backToPost;
     int revision;
     private String previous, filter = "";
     private UUID attempt;
@@ -116,7 +117,7 @@ final class Conversations {
     }
 
     void friends(int offset) {
-        page.page(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", null);
+        page.page(post == null ? "Μηνύματα" : "Αποστολή σε φίλο", backToPost);
         EditText search = page.input("Όνομα ή όνομα χρήστη", filter, 60);
         page.button("Αναζήτηση", () -> {
             filter = search.getText().toString().trim();

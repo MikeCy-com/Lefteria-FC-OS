@@ -1,0 +1,176 @@
+import SwiftUI
+
+struct BusinessEligibilityNotice: View {
+    var body: some View {
+        Label("Για επαγγελματική σελίδα και διαφήμιση χρειάζεσαι ενεργή πληρωμένη συνδρομή στο ενισχυμένο προφίλ και επιβεβαιωμένη ηλικία 19 ετών και άνω. Η δωρεάν παροχή παίκτη καλύπτει το προσωπικό προφίλ.",
+              systemImage: "lock.shield")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct BusinessBudgetEditor: View {
+    @Binding var raw: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Συνολικός προϋπολογισμός (€)").font(.headline)
+            TextField("π.χ. 25,00", text: $raw)
+                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Συνολικός προϋπολογισμός σε ευρώ")
+            if let cents = BusinessAmount.cents(raw) {
+                Text("Σύνολο για όλες τις ημέρες · \(BusinessAmount.euros(cents))").foregroundStyle(gold)
+            } else if !raw.isEmpty {
+                Text("Βάλε ποσό από 0,01 έως 100.000 € με έως δύο δεκαδικά, χωρίς διαχωριστικό χιλιάδων.")
+                    .foregroundStyle(gold)
+            }
+            Text("Απαιτούνται έγκριση της προσφοράς και επιβεβαίωση πληρωμής. Το αίτημα δεν σε χρεώνει.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }.padding(.vertical, 6)
+    }
+}
+
+private enum BusinessViewport: Hashable { case visible }
+
+extension View {
+    func businessViewport() -> some View { coordinateSpace(name: BusinessViewport.visible) }
+}
+
+// Lazy lists can create rows well before they enter the viewport. Only record
+// a view when at least half the card is visible for a continuous interval.
+@MainActor
+struct BusinessExposure: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    @EnvironmentObject private var account: StreamModel
+    let token: String
+    let signal: BusinessSignal?
+    var until: ContinuousClock.Instant?
+    @State private var recorded: BusinessSignal?
+
+    private var active: Bool {
+        phase == .active && !token.isEmpty && token == account.token &&
+            UIApplication.shared.applicationState == .active
+    }
+
+    private func exposed(_ proxy: GeometryProxy) -> Bool {
+        guard let viewport = proxy.bounds(of: .scrollView) ??
+                proxy.bounds(of: .named(BusinessViewport.visible)) else { return false }
+        let card = CGRect(origin: .zero, size: proxy.size)
+        let visible = card.intersection(viewport)
+        return card.width > 0 && card.height > 0 && !visible.isNull &&
+            visible.height * visible.width >= 0.5 * card.height * card.width
+    }
+
+    func body(content: Content) -> some View {
+        content.background {
+            GeometryReader { proxy in
+                let visible = active && exposed(proxy) ? signal : nil
+                Color.clear
+                    .task(id: visible) {
+                        guard let visible, recorded != visible else { return }
+                        do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+                        guard !Task.isCancelled, active, recorded != visible,
+                              until.map({ ContinuousClock.now < $0 }) ?? true else { return }
+                        recorded = visible
+                        await visible.record(token: token)
+                    }
+            }.allowsHitTesting(false)
+        }
+    }
+}
+
+extension WorldBusiness {
+    func exposure(_ campaign: WorldCampaign) -> BusinessSignal? {
+        mine ? nil : .promotion(id, campaign.id, delivery: nil)
+    }
+}
+
+@MainActor
+struct WorldPageLink: View {
+    @ObservedObject var store: WorldStore
+    let page: WorldBusiness
+    let campaign: WorldCampaign
+
+    var body: some View {
+        Button {
+            guard store.foreground, let current = store.snapshot, current.deliveryCurrent,
+                  let business = current.businesses.first(where: { $0.id == page.id && $0.revision == page.revision }),
+                  business.live(campaign.kind, at: current.clock.now)?.id == campaign.id else { return }
+            if let event = business.exposure(campaign) {
+                Task { await event.record(token: store.token, click: true) }
+            }
+            store.destination = .posts(business.id)
+        } label: {
+            Label("Άνοιγμα σελίδας", systemImage: "storefront").frame(minHeight: 44)
+        }.buttonStyle(.borderless)
+    }
+}
+
+// One optional independent placement per feed refresh. A rejected, expired or
+// unavailable placement leaves the ordinary feed and its paging untouched.
+@MainActor
+struct SponsoredFeedCard: View {
+    @ObservedObject var account: StreamModel
+    let token: String
+    let unobscured: Bool
+    let open: (UUID) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var current: PageSnapshot<SponsoredPlacement>?
+    @State private var attempted = false
+
+    private var active: Bool {
+        phase == .active && account.token == token && !token.isEmpty &&
+            account.channel == .community && unobscured
+    }
+
+    private func load() async {
+        guard active, !attempted, !Task.isCancelled else { return }
+        attempted = true
+        do {
+            guard let result = try await SponsoredPlacement.load(token: token),
+                  !Task.isCancelled, active, ContinuousClock.now < result.until else { return }
+            current = result
+            try await ContinuousClock().sleep(until: result.until)
+            current = nil
+        } catch { current = nil }
+    }
+
+    private func placement(_ item: SponsoredPlacement, until: ContinuousClock.Instant) -> some View {
+        let signal = BusinessSignal.promotion(item.business_id, item.campaign_id, delivery: item.delivery_id)
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("Χορηγούμενη προβολή", systemImage: "megaphone.fill")
+                .font(.subheadline.bold()).foregroundStyle(gold)
+            Text(item.name).font(.title2.bold())
+            if let post = item.post, let cover = post.cover {
+                Cover(path: cover, token: token).id(item.delivery_id)
+            }
+            if !item.copy.trimmed.isEmpty { Text(item.copy).lineLimit(5) }
+            if let post = item.post, !post.body.trimmed.isEmpty, post.body != item.copy {
+                Text(post.body).lineLimit(4)
+            }
+            Button {
+                guard active, current?.value.delivery_id == item.delivery_id, ContinuousClock.now < until else { return }
+                Task { await signal.record(token: token, click: true) }
+                open(item.business_id)
+            } label: {
+                Label("Προβολή σελίδας", systemImage: "storefront").frame(minHeight: 44)
+            }.buttonStyle(.bordered)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(gold.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.45)) }
+        .modifier(BusinessExposure(token: token, signal: signal, until: until))
+        .environmentObject(account)
+    }
+
+    var body: some View {
+        ZStack {
+            if let current, active, ContinuousClock.now < current.until {
+                placement(current.value, until: current.until)
+            }
+        }
+        .task(id: active) { await load() }
+        .onChange(of: active) { _, visible in if !visible { current = nil } }
+        .onDisappear { current = nil }
+    }
+}

@@ -141,9 +141,10 @@ final class ClubApi {
             http.setRequestMethod(method);
             http.setUseCaches(false);
             // A data-only FCM wakeup must revalidate consent within its short execution window.
-            boolean alerts = path.equals(AUTH + "/alerts");
-            http.setConnectTimeout(alerts ? 3_000 : fix == null ? 12_000 : 5_000);
-            http.setReadTimeout(alerts ? 4_000 : fix == null ? 15_000 : 7_000);
+            boolean brief = path.equals(AUTH + "/alerts") || path.equals(WorldCatalog.PATH + "/sponsored")
+                    || path.equals(WorldCatalog.PATH + "/interaction");
+            http.setConnectTimeout(brief ? 3_000 : fix == null ? 12_000 : 5_000);
+            http.setReadTimeout(brief ? 4_000 : fix == null ? 15_000 : 7_000);
             http.setRequestProperty("Accept", image ? "image/jpeg, image/png, image/webp" : "application/json");
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
             if (movie) http.setRequestProperty("Accept", "video/mp4");
@@ -180,7 +181,7 @@ final class ClubApi {
             boolean supported = movie ? mime.equals("video/mp4") : image ? mime.equals("image/jpeg") ||
                     (token == null && (mime.equals("image/png") || mime.equals("image/webp")))
                     : mime.equals("application/json");
-            int max = alerts ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
+            int max = path.equals(AUTH + "/alerts") ? 4_096 : movie ? 26_214_400 : image && token != null ? 1_048_576 : 5_242_880;
             if (!supported || http.getContentLengthLong() > max) throw new IOException();
             try (InputStream stream = http.getInputStream(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
@@ -361,37 +362,48 @@ final class ClubApi {
         JSONArray items = feed.getJSONArray("items");
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
-            if (!"published".equals(item.getString("state")) || item.optBoolean("is_story", false)) throw new IOException();
-            Card card = new Card();
-            card.member = true;
-            card.id = UUID.fromString(item.getString("id")).toString();
-            JSONObject author = item.getJSONObject("author");
-            card.headline = author.getString("display_name");
-            card.own = item.getBoolean("own");
-            // Older feeds can omit story metadata. Keep reading them but require
-            // explicit booleans and an exact version before offering reporting.
-            card.regularPost = Boolean.FALSE.equals(item.opt("is_story")) && item.opt("own") instanceof Boolean;
-            if (!card.own && !author.isNull("member_id"))
-                card.authorId = UUID.fromString(author.getString("member_id")).toString();
-            card.body = item.getString("body");
-            card.revision = Integer.parseInt(item.getString("revision"));
-            JSONObject signals = item.optJSONObject("signals");
-            card.audience = item.getString("audience");
-            card.shareable = "public".equals(card.audience) && signals != null && signals.optBoolean("can_share");
-            card.likes = item.getLong("likes_count");
-            card.liked = item.getBoolean("liked");
-            String base = SOCIAL + "/posts/" + card.id;
-            int slot = item.getJSONArray("images").optInt(0, -1);
-            JSONObject video = item.optJSONObject("video");
-            if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
-            else if (video != null && "ready".equals(video.getString("state"))) {
-                String movie = base + "/video/" + UUID.fromString(video.getString("id"));
-                card.cover = movie + "/thumbnail";
-                card.videoPath = movie + "/content";
-            }
-            page.items.add(card);
+            page.items.add(socialCard(item));
         }
         return page;
+    }
+
+    static Card businessPost(JSONObject item, boolean owned) throws Exception {
+        Card card = socialCard(item);
+        if (!card.discussion() || !"public".equals(card.audience) || card.own != owned ||
+                !PostComments.uuid(item.get("id")).toString().equals(card.id)) throw new Denied();
+        return card;
+    }
+
+    private static Card socialCard(JSONObject item) throws Exception {
+        if (!"published".equals(item.getString("state")) || item.optBoolean("is_story", false)) throw new IOException();
+        Card card = new Card();
+        card.member = true;
+        card.id = UUID.fromString(item.getString("id")).toString();
+        JSONObject author = item.getJSONObject("author");
+        card.headline = author.getString("display_name");
+        card.own = item.getBoolean("own");
+        // Older feeds can omit story metadata. Keep reading them but require
+        // explicit booleans and an exact version before offering reporting.
+        card.regularPost = Boolean.FALSE.equals(item.opt("is_story")) && item.opt("own") instanceof Boolean;
+        if (!card.own && !author.isNull("member_id"))
+            card.authorId = UUID.fromString(author.getString("member_id")).toString();
+        card.body = item.getString("body");
+        card.revision = Integer.parseInt(item.getString("revision"));
+        JSONObject signals = item.optJSONObject("signals");
+        card.audience = item.getString("audience");
+        card.shareable = "public".equals(card.audience) && signals != null && signals.optBoolean("can_share");
+        card.likes = item.getLong("likes_count");
+        card.liked = item.getBoolean("liked");
+        String base = SOCIAL + "/posts/" + card.id;
+        int slot = item.getJSONArray("images").optInt(0, -1);
+        JSONObject video = item.optJSONObject("video");
+        if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
+        else if (video != null && "ready".equals(video.getString("state"))) {
+            String movie = base + "/video/" + UUID.fromString(video.getString("id"));
+            card.cover = movie + "/thumbnail";
+            card.videoPath = movie + "/content";
+        }
+        return card;
     }
 
     static Bitmap cover(String path, String token) throws Exception {

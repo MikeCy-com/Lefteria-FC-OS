@@ -13,6 +13,7 @@ final class WorldStore: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var enabled = false
     @Published var venue: UUID?
+    @Published var destination: BusinessDestination?
     @Published var notice: String?
 
     private weak var account: StreamModel?

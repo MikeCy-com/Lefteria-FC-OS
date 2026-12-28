@@ -21,12 +21,19 @@ internal static class FootVersProfileChecks
         var ct = CancellationToken.None;
         var edit = new FootVersProfileEdit(0, false, "midfield", "left", 8, "gold");
         var member = Guid.NewGuid();
+        var post = Guid.NewGuid();
+        var page = Guid.NewGuid();
+        var boost = new FootVersBoost(Guid.NewGuid(), page, post, 1, 3, 6000);
         foreach (var invalid in new[] { fan with { IsFootVers = false }, fan with { TrainingGeneration = 0 },
             fan with { Role = MobileRole.Player }, fan with { Role = MobileRole.Parent },
             fan with { ExpiresAt = clock.GetUtcNow().AddMinutes(-1) } })
         {
             Reject(() => service.ProfileAsync(invalid, null, null, ct), FootVersFailure.Denied);
             Reject(() => service.PagesAsync(invalid, null, ct), FootVersFailure.Denied);
+            Reject(() => service.BusinessChangeAsync(invalid, boost, ct), FootVersFailure.Denied);
+            Reject(() => service.InsightsAsync(invalid, new(page, 30, 0), ct), FootVersFailure.Denied);
+            Reject(() => service.PagePostsAsync<object>(invalid, new(page, 0, false), ct), FootVersFailure.Denied);
+            Reject(() => service.SponsoredAsync<object>(invalid, new(), ct), FootVersFailure.Denied);
         }
         Reject(() => service.ProfileAsync(fan, member, edit, ct));
         Reject(() => service.ProfileAsync(fan, Guid.Empty, null, ct));
@@ -38,17 +45,53 @@ internal static class FootVersProfileChecks
         Reject(() => service.PagesAsync(fan, new("foreign_club", "follow"), ct));
         Reject(() => service.OfficialPagesAsync("synthetic", new("foreign_club", "game", true, 1), ct));
         Reject(() => service.FinanceAsync("synthetic", new(0, true, true), ct));
+        Reject(() => service.BusinessVerificationAsync("synthetic", member, new(page, 1, 0, true), ct));
+        Reject(() => service.BusinessVerificationAsync("synthetic", member, new(member, 0, 0, true), ct));
+        Reject(() => service.BusinessVerificationAsync("synthetic", member, new(member, 1, -1, false), ct));
+        Reject(() => service.InsightsAsync(fan, new(page, 31, 0), ct));
+        Reject(() => service.InsightsAsync(fan, new(Guid.Empty, 0, 0), ct));
+        Reject(() => service.InsightsAsync(fan, new(page, 30, 19), ct));
+        Reject(() => service.PagePostsAsync<object>(fan, new(page, -20, true), ct));
+        Reject(() => service.SaveAsync(fan, new FootVersCampaignRequest(boost.Id, page, "ad", "Match", 3), ct));
+        Reject(() => service.SaveAsync(fan, new FootVersCampaignRequest(boost.Id, page, "listing", "Match", 3, 5), ct));
+        foreach (var invalid in new object[] {
+            boost with { Id = Guid.Empty }, boost with { BusinessId = Guid.Empty }, boost with { PostId = Guid.Empty },
+            boost with { BudgetCents = 0 }, boost with { BudgetCents = 10_000_001 }, boost with { Revision = 0 },
+            boost with { Days = 0 }, boost with { Days = 91 }, new FootVersPagePost(page, post, 0, true),
+            new FootVersInteraction(page, "click"), new FootVersInteraction(page, "served", null, boost.Id),
+            new FootVersInteraction(page, "visit", post), new FootVersInteraction(page, "like", post),
+            new FootVersInteraction(page, "impression", post, boost.Id),
+            new FootVersInteraction(page, "click", post, null, Guid.NewGuid()),
+            new FootVersInteraction(page, "click", null, boost.Id, Guid.Empty) })
+            Reject(() => service.BusinessChangeAsync(fan, invalid, ct));
         if (store.Calls != 0) throw new InvalidOperationException("Rejected request reached persistence.");
 
         var basic = service.ProfileAsync(fan, null, null, ct).GetAwaiter().GetResult();
         var peer = service.ProfileAsync(fan, member, null, ct).GetAwaiter().GetResult();
         if (basic.Source != "basic" || peer.Source != "private" || store.Peer != member ||
             store.Fan != fan.IdentityId || store.Calls != 2) throw new InvalidOperationException("Unexpected account scope.");
-        foreach (var page in OrganizationIds.All)
-            service.PagesAsync(fan, new(page, "follow"), ct).GetAwaiter().GetResult();
+        foreach (var official in OrganizationIds.All)
+            service.PagesAsync(fan, new(official, "follow"), ct).GetAwaiter().GetResult();
         if (store.Calls != 4) throw new InvalidOperationException("Both official sources must be followable.");
 
+        foreach (var change in new object[] { boost, new FootVersPagePost(page, post, 1, true),
+            new FootVersInteraction(page, "visit"), new FootVersInteraction(page, "impression", post),
+            new FootVersInteraction(page, "click", null, boost.Id, Guid.NewGuid()) })
+            if (!service.BusinessChangeAsync(fan, change, ct).GetAwaiter().GetResult().Updated)
+                throw new InvalidOperationException("Valid business change was rejected.");
+        if (service.SponsoredAsync<object>(fan, new(), ct).GetAwaiter().GetResult().Item is not null ||
+            store.Calls != 10 || store.Fan != fan.IdentityId || store.Peer is not null)
+            throw new InvalidOperationException("Unexpected business session scope.");
+
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        foreach (var input in new object[] { boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
+        foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "viewer" })
+        {
+            var body = JsonSerializer.Serialize(input, json).TrimEnd('}') + ",\"" + extra + "\":true}";
+            try { JsonSerializer.Deserialize(body, input.GetType(), json); }
+            catch (JsonException) { continue; }
+            throw new InvalidOperationException("Accepted privileged business property.");
+        }
         foreach (var extra in new[] { "tier", "source", "paid_until", "phone", "fan_id", "club_id", "member_id" })
         {
             var body = JsonSerializer.Serialize(edit, json).TrimEnd('}') + ",\"" + extra + "\":\"invalid\"}";
@@ -83,12 +126,16 @@ internal static class FootVersProfileChecks
                 "profile" => new FootVersProfilePage("basic", peer is null ? "basic" : "private",
                     null, 0, false, "fan", "none", 0, "gold"),
                 "pages" when change is FootVersPageAction { Action: "follow" } => new FootVersPages([]),
+                "page-post" when change is FootVersPagePost => new FootVersWorldUpdate(true),
+                "boost" when change is FootVersBoost => new FootVersWorldUpdate(true),
+                "interaction" when change is FootVersInteraction => new FootVersWorldUpdate(true),
+                "sponsored" when change is FootVersSponsoredRequest => new FootVersSponsored<object>(null),
                 _ => throw new InvalidOperationException("Unexpected operation.")
             };
             return Task.FromResult((T)result);
         }
 
-        public Task<T> OperatorAsync<T>(string digest, string clubId, bool finance, object? change,
+        public Task<T> OperatorAsync<T>(string digest, string clubId, FootVersStaffOperation operation, object? change,
             CancellationToken ct) => throw new InvalidOperationException("Unexpected staff request.");
         public Task<T> FanAsync<T>(MobileSession session, string clubId, string action, object? request,
             CancellationToken ct) => throw new InvalidOperationException("Unexpected World write.");

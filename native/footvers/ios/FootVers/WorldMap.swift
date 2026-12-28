@@ -78,6 +78,12 @@ struct WorldMap: View {
                             Text(String(format: "%.5f°, %.5f°", current.latitude, current.longitude))
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
+                        .modifier(BusinessExposure(token: store.token,
+                            signal: current.live("listing", at: world.clock.now).flatMap { current.exposure($0) },
+                            until: current.live("listing", at: world.clock.now).map { world.exposureDeadline($0) }))
+                        if let campaign = current.live("listing", at: world.clock.now) {
+                            WorldPageLink(store: store, page: current, campaign: campaign)
+                        }
                         if world.meetingsEnabled {
                             Button { store.select(.meet, venue: current.id) } label: {
                                 Label("Συνάντηση εδώ", systemImage: "calendar.badge.plus")
@@ -110,6 +116,7 @@ struct WorldMap: View {
             }
             Button("Επιχειρήσεις και διαφημίσεις") { store.select(.pages) }
         }
+        .businessViewport()
         .pickerStyle(.menu)
         .onChange(of: visible.map(\.id)) { _, ids in
             if let selected, !ids.contains(selected) { self.selected = nil }

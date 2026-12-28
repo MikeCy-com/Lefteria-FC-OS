@@ -8,11 +8,11 @@ namespace LefteriaFc.Application.FootVersWorld;
 public sealed record FootVersBusiness(Guid Id, string Name, string Address, string Description, string Category,
     double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns);
 public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Days, string State, int Revision,
-    int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored);
+    int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null);
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);
-// During a finance hold, participants can still withdraw. Keep this contract
+// During a payment or owner hold, participants can still withdraw. Keep this contract
 // separate so a venue name, address or ID cannot enter the held view.
 public sealed record FootVersHeldMeetup(Guid Id, Guid MemberId, string DisplayName,
     DateTimeOffset StartsAt, bool Incoming, string State);
@@ -25,7 +25,7 @@ public sealed record FootVersPresence(Guid Id, Guid MemberId, string DisplayName
 public sealed record FootVersWorldView(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPresence[] Presence, bool PaidListings, bool Ads,
     bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null,
-    FootVersHeldMeetup[]? HeldMeetups = null)
+    FootVersHeldMeetup[]? HeldMeetups = null, bool CanCreateBusiness = false)
 {
     public override string ToString() => "Private FootVers world";
 }
@@ -42,7 +42,7 @@ public sealed record FootVersBusinessRequest(Guid Id, string Name, string Addres
     [property: JsonRequired] double Latitude, [property: JsonRequired] double Longitude);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootVersCampaignRequest(Guid Id, Guid BusinessId, string Kind, string Copy, int Days);
+public sealed record FootVersCampaignRequest(Guid Id, Guid BusinessId, string Kind, string Copy, int Days, int? BudgetCents = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersWithdrawal(Guid Id, string Target, int Revision);
@@ -79,7 +79,7 @@ public sealed record FootVersPeerLease(Guid Id, Guid MemberId, string DisplayNam
 public sealed record FootVersWorldSnapshot(FootVersBusiness[] Businesses, FootVersFriend[] Friends,
     FootVersMeetup[] Meetups, FootVersPeerLease[] Presence, bool PaidListings, bool Ads,
     bool MeetupsEnabled, bool PresenceEnabled, DateTimeOffset? PaidDeliveryUntil = null,
-    FootVersHeldMeetup[]? HeldMeetups = null);
+    FootVersHeldMeetup[]? HeldMeetups = null, bool CanCreateBusiness = false);
 
 public interface IFootVersWorldStore
 {

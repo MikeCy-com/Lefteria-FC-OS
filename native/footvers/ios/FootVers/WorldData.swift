@@ -4,6 +4,12 @@ enum WorldRoute: String {
     case read = ""
     case business = "/businesses"
     case campaign = "/campaigns"
+    case pagePosts = "/page-posts"
+    case pagePost = "/page-post"
+    case boost = "/boost"
+    case insights = "/insights"
+    case sponsored = "/sponsored"
+    case interaction = "/interaction"
     case withdraw = "/withdraw"
     case invite = "/meetups"
     case reply = "/meetups/respond"
@@ -31,7 +37,8 @@ struct WorldCampaign: Decodable, Identifiable {
     let id: UUID
     let kind, copy, state: String
     let revision, days: Int
-    let amount_cents: Int?
+    let amount_cents, budget_cents, post_revision: Int?
+    let post_id: UUID?
     let expires_at: Date?
     let sponsored: Bool
 
@@ -110,6 +117,7 @@ struct WorldResponse: Decodable {
     let paid_delivery_until: Date?
     let presence: [WorldPeer]
     let paid_listings, ads, meetups_enabled, presence_enabled: Bool
+    let can_create_business: Bool?
 }
 
 enum WorldText {
@@ -167,7 +175,7 @@ struct WorldSnapshot {
     let paidUntil: Date?
     private let invitations: [WorldMeetup]
     private let held: [WorldHeldMeetup]
-    let listings, ads, meetingsEnabled, sharingEnabled: Bool
+    let listings, ads, meetingsEnabled, sharingEnabled, canCreateBusiness: Bool
 
     init(_ result: WorldResponse, clock: WorldTime) throws {
         let withdrawals = result.held_meetups ?? []
@@ -175,7 +183,7 @@ struct WorldSnapshot {
               result.meetups.count <= 100, result.presence.count <= 5,
               withdrawals.count <= 100, Set(withdrawals.map(\.id)).count == withdrawals.count,
               withdrawals.allSatisfy({ $0.withdrawal != nil && WorldText.valid($0.display_name, 1, 60) }),
-              withdrawals.isEmpty || (result.meetups.isEmpty && result.paid_delivery_until == nil),
+              Set(withdrawals.map(\.id)).isDisjoint(with: result.meetups.map(\.id)),
               Set(result.businesses.map(\.id)).count == result.businesses.count,
               Set(result.meetups.map(\.id)).count == result.meetups.count,
               Set(result.friends.map(\.id)).count == result.friends.count,
@@ -197,6 +205,7 @@ struct WorldSnapshot {
             invitations = []
         }
         held = withdrawals
+        canCreateBusiness = result.can_create_business == true
         listings = result.paid_listings
         ads = result.ads
         meetingsEnabled = result.paid_listings && result.meetups_enabled
@@ -205,6 +214,10 @@ struct WorldSnapshot {
 
     var fresh: Bool { ContinuousClock().now < clock.started.advanced(by: .seconds(25)) }
     var deliveryCurrent: Bool { fresh && (paidUntil ?? .distantPast) > clock.now }
+    func exposureDeadline(_ item: WorldCampaign) -> ContinuousClock.Instant {
+        min(clock.started.advanced(by: .seconds(25)), clock.deadline(min(paidUntil ?? clock.server,
+                                                                        item.expires_at ?? clock.server)))
+    }
     var meetings: [WorldMeetup] {
         guard meetingsEnabled, deliveryCurrent else { return [] }
         let now = clock.now
@@ -224,7 +237,7 @@ struct WorldSnapshot {
         return businesses.filter { $0.live("ad", at: time) != nil }
     }
     func supports(_ kind: String) -> Bool {
-        (kind == "listing" && listings) || (kind == "ad" && ads)
+        fresh && canCreateBusiness && ((kind == "listing" && listings) || (kind == "ad" && ads))
     }
 
     func canInvite(_ venue: UUID, _ friend: UUID, at time: Date) -> Bool {

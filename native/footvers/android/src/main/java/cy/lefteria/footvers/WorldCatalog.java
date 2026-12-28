@@ -23,7 +23,7 @@ final class WorldCatalog {
     final List<Page> mine = new ArrayList<>(), venues = new ArrayList<>(), ads = new ArrayList<>();
     final List<Friend> friends = new ArrayList<>();
     final List<Meeting> meetings = new ArrayList<>();
-    final boolean listings, advertising, invites, sharing;
+    final boolean listings, advertising, invites, sharing, canCreateBusiness;
     final Clock clock;
 
     /** Prefer early removal. Charge a full second and the full round-trip to the HTTPS Date. */
@@ -98,6 +98,7 @@ final class WorldCatalog {
         clock.readDelivery(data);
         listings = data.getBoolean("paid_listings");
         advertising = data.getBoolean("ads");
+        canCreateBusiness = Boolean.TRUE.equals(data.opt("can_create_business"));
         invites = listings && data.getBoolean("meetups_enabled");
         sharing = data.getBoolean("presence_enabled");
         JSONArray businesses = data.getJSONArray("businesses");
@@ -116,12 +117,16 @@ final class WorldCatalog {
             friends.add(new Friend(contacts.getJSONObject(i)));
         // Never reconstruct held invitations from a previously visible venue.
         // Only a new response can supply the private withdrawal-only rows.
-        boolean held = data.isNull("paid_delivery_until") && !data.isNull("held_meetups");
-        if (!invites || (!held && !clock.paid())) return;
-        JSONArray invitations = data.getJSONArray(held ? "held_meetups" : "meetups");
+        if (!invites) return;
+        if (clock.paid()) addMeetings(data.getJSONArray("meetups"), false, now);
+        if (!data.isNull("held_meetups")) addMeetings(data.getJSONArray("held_meetups"), true, now);
+    }
+
+    private void addMeetings(JSONArray invitations, boolean held, Instant now) throws Exception {
         unique(invitations, 100, "id");
         for (int i = 0; i < invitations.length(); i++) {
             Meeting m = new Meeting(invitations.getJSONObject(i), held);
+            if (held && meetings.stream().anyMatch(row -> row.id.equals(m.id))) throw new ClubApi.Denied();
             if (m.start.isAfter(now)) meetings.add(m);
         }
     }
@@ -130,7 +135,9 @@ final class WorldCatalog {
         final UUID id;
         final String kind, copy, state;
         final int revision, days;
-        final Integer cents;
+        final Integer cents, budget;
+        final UUID post;
+        final Integer postRevision;
         final Instant expiry;
         final boolean sponsored;
 
@@ -144,6 +151,11 @@ final class WorldCatalog {
             days = source.getInt("days");
             revision = source.getInt("revision");
             cents = source.isNull("amount_cents") ? null : source.getInt("amount_cents");
+            budget = source.isNull("budget_cents") ? null : source.getInt("budget_cents");
+            post = source.isNull("post_id") ? null : PostComments.uuid(source.get("post_id"));
+            postRevision = source.isNull("post_revision") ? null : source.getInt("post_revision");
+            if ((post == null) != (postRevision == null) || (postRevision != null && postRevision <= 0)
+                    || (budget != null && (budget < 1 || budget > 10_000_000))) throw new IOException();
         }
 
         boolean current(Instant date) {
@@ -159,12 +171,15 @@ final class WorldCatalog {
         final UUID id;
         final String name, description, address, category, state;
         final double lat, lon;
+        final boolean mine;
         final int revision;
         final Clock clock;
         final List<Campaign> campaigns = new ArrayList<>();
 
         Page(JSONObject source, Clock clock) throws Exception {
             this.clock = clock;
+            if (!(source.get("mine") instanceof Boolean owned)) throw new IOException();
+            mine = owned;
             id = UUID.fromString(source.getString("id"));
             name = source.getString("name");
             address = source.getString("address");
@@ -257,6 +272,12 @@ final class WorldCatalog {
     static String state(String key) {
         return switch (key) {
             case "pending" -> "Σε αναμονή";
+            case "published", "attached" -> "Δημοσιευμένη";
+            case "removed", "deleted", "detached" -> "Αφαιρέθηκε";
+            case "reversed" -> "Αντιστροφή πληρωμής";
+            case "hidden" -> "Κρυφή";
+            case "paused", "held" -> "Σε παύση";
+            case "ended" -> "Ολοκληρώθηκε";
             case "approved" -> "Εγκεκριμένη";
             case "accepted" -> "Επιβεβαιωμένη";
             case "cancelled" -> "Ακυρώθηκε";

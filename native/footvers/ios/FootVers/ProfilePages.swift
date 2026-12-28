@@ -90,6 +90,8 @@ private struct CommunityPage: Decodable, Identifiable, Equatable {
 
 private struct PageDirectory: Decodable {
     let pages: [CommunityPage]
+    let can_create_business: Bool?
+    var eligible: Bool { can_create_business == true }
 
     static func fetch(token: String, change: PageChange? = nil) async throws -> PageSnapshot<Self> {
         let start = ContinuousClock.now
@@ -121,7 +123,7 @@ private struct PageChange: Identifiable {
     }
 }
 
-private struct PageSnapshot<Value> {
+struct PageSnapshot<Value> {
     let value: Value
     let until: ContinuousClock.Instant
 }
@@ -129,7 +131,7 @@ private struct PageSnapshot<Value> {
 // Recheck on foregrounding and while open. A late reply cannot restore a
 // dismissed page or reuse a previous member's card in another session.
 @MainActor
-private final class PageResource<Value>: ObservableObject {
+final class PageResource<Value>: ObservableObject {
     @Published private(set) var snapshot: PageSnapshot<Value>?
     @Published private(set) var expirationID = UUID()
     @Published private(set) var busy = false
@@ -194,7 +196,7 @@ private final class PageResource<Value>: ObservableObject {
 }
 
 @MainActor
-private struct FreshPage<Value>: ViewModifier {
+struct FreshPage<Value>: ViewModifier {
     @EnvironmentObject private var account: StreamModel
     @Environment(\.scenePhase) private var phase
     @ObservedObject var data: PageResource<Value>
@@ -428,6 +430,7 @@ struct CommunityPages: View {
     @State private var term = ""
     @State private var filter = Filter.all
     @State private var pending: PageChange?
+    @State private var destination: BusinessDestination?
     @Environment(\.scenePhase) private var phase
 
     private enum Filter: String, CaseIterable {
@@ -439,7 +442,8 @@ struct CommunityPages: View {
     }
 
     private func submit(_ change: PageChange) {
-        guard data.value?.pages.contains(change.page) == true else { return }
+        guard let latest = data.value, latest.pages.contains(change.page),
+              change.action != "list" || latest.eligible else { return }
         Task {
             await data.run({
                 try await PageDirectory.fetch(token: token, change: change)
@@ -456,15 +460,29 @@ struct CommunityPages: View {
         }
     }
 
-    private func profile(_ page: CommunityPage) -> some View {
+    private func profile(_ page: CommunityPage, eligible: Bool) -> some View {
         Section {
             CommunityPageHeader(page: page)
+            if !page.official, let id = UUID(uuidString: page.id) {
+                Button { destination = .posts(id) } label: {
+                    Label("Αναρτήσεις σελίδας", systemImage: "rectangle.stack").frame(minHeight: 44)
+                }
+                if page.owned {
+                    Button { destination = .insights(id) } label: {
+                        Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
+                    }
+                }
+            }
             if page.owned {
                 Label(page.listed ? "Στον κατάλογο" : "Εκτός καταλόγου",
                       systemImage: page.listed ? "eye" : "eye.slash").font(.callout)
-                Button(page.listed ? "Αφαίρεση από τον κατάλογο" : "Εμφάνιση στον κατάλογο") {
-                    pending = PageChange(page: page, action: page.listed ? "unlist" : "list")
-                }.frame(minHeight: 44)
+                if page.listed || eligible {
+                    Button(page.listed ? "Αφαίρεση από τον κατάλογο" : "Εμφάνιση στον κατάλογο") {
+                        pending = PageChange(page: page, action: page.listed ? "unlist" : "list")
+                    }.frame(minHeight: 44)
+                } else if filter != .mine {
+                    BusinessEligibilityNotice()
+                }
             } else {
                 Button {
                     submit(PageChange(page: page, action: page.following ? "unfollow" : "follow"))
@@ -492,11 +510,12 @@ struct CommunityPages: View {
                 ForEach(Filter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
             }.pickerStyle(.segmented)
             if filter == .mine {
+                if data.value?.eligible == false { BusinessEligibilityNotice() }
                 NavigationLink {
                     WorldScreen(account: account, token: token, initialSection: .pages)
                         .navigationTitle("Οι επιχειρήσεις μου")
                 } label: {
-                    Label("Δημιουργία και διαχείριση σελίδων", systemImage: "storefront")
+                    Label(data.value?.eligible == true ? "Δημιουργία και διαχείριση σελίδων" : "Διαχείριση σελίδων", systemImage: "storefront")
                         .frame(minHeight: 44)
                 }
             }
@@ -506,23 +525,24 @@ struct CommunityPages: View {
                 let pages = directory.pages.filter(matches).sorted { $0.official && !$1.official }
                 if pages.isEmpty {
                     if filter == .mine && term.trimmed.isEmpty {
-                        Text("Μπορείς να προσθέσεις την επιχείρησή σου δωρεάν. Μετά την έγκριση επιλέγεις εδώ αν θα εμφανίζεται στον κατάλογο.")
+                        Text("Δεν έχεις εγκεκριμένες σελίδες. Μετά την έγκριση επιλέγεις εδώ αν θα εμφανίζονται στον κατάλογο.")
                     } else {
                         Text(filter == .following && term.trimmed.isEmpty ? "Δεν ακολουθείς ακόμη σελίδες." : "Δεν βρέθηκαν σελίδες.")
                     }
                 }
-                ForEach(pages) { page in profile(page) }
+                ForEach(pages) { page in profile(page, eligible: directory.eligible) }
             } else if !data.busy {
                 Button("Δοκίμασε ξανά") { Task { await data.run(read) } }.frame(minHeight: 44)
             }
         }
         .navigationTitle(MemberPanel.pages.id)
+        .navigationDestination(item: $destination) { target in target.screen(token: token) }
         .searchable(text: $term, prompt: "Αναζήτηση σελίδας")
         .refreshable { await data.run(read) }
         .alert(item: $pending) { change in
             let adding = change.action == "list"
             let detail = adding
-                ? "Τα μέλη θα βλέπουν την επωνυμία και την περιγραφή. Η εμφάνιση στον κατάλογο είναι δωρεάν."
+                ? "Τα μέλη θα βλέπουν την επωνυμία και την περιγραφή. Η εμφάνιση στον κατάλογο απαιτεί ενεργή πληρωμένη συνδρομή."
                 : "Η σελίδα θα πάψει να εμφανίζεται στον κατάλογο. Οι πληρωμένες προβολές παραμένουν ξεχωριστές."
             return Alert(title: Text(change.page.name), message: Text(detail),
                          primaryButton: .default(Text(adding ? "Εμφάνιση" : "Αφαίρεση")) { submit(change) },
@@ -530,7 +550,8 @@ struct CommunityPages: View {
         }
         .onChange(of: phase) { _, value in if value != .active { pending = nil } }
         .onChange(of: data.snapshot?.until) { _, _ in
-            if let pending, data.value?.pages.contains(pending.page) != true { self.pending = nil }
+            if let pending, data.value?.pages.contains(pending.page) != true ||
+                (pending.action == "list" && data.value?.eligible != true) { self.pending = nil }
         }
         .modifier(FreshPage(data: data, token: token, read: read))
     }

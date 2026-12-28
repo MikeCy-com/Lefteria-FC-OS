@@ -54,6 +54,7 @@ struct WorldScreen: View {
                     description: Text("Κλείσε την καταγραφή ή τη μετάδοση οθόνης για να συνεχίσεις."))
             }
         }
+        .navigationDestination(item: $store.destination) { target in target.screen(token: store.token) }
         .background(Color.black.ignoresSafeArea())
         .background(WorldPrivacyShield().frame(width: 0, height: 0))
         .toolbar {

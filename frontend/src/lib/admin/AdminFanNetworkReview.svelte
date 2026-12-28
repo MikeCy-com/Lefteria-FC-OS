@@ -7,6 +7,8 @@
   import {moderationRoute} from './footvers-routes';
   import AdminFanContentReview from '../admin/AdminFanContentReview.svelte';
   import AdminFanModerationPolicy from '../admin/AdminFanModerationPolicy.svelte';
+  import FootVersBusinessVerification from './FootVersBusinessVerification.svelte';
+  import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import {networkId} from '../mobile/fan-community-network.ts';
 
@@ -18,7 +20,10 @@
   type Filter=keyof typeof tabs;
   type Review={member_id:string;handle:string;display_name:string;bio:string;state:string;revision:number;current_version:boolean;age_eligible:boolean};
   let filter=$state<Filter>('requested'),offset=$state(0),refresh=$state(0);
-  let rows=$state<Review[]>([]),next=$state<number|null>(null),loading=$state(false),busy=$state(false),error=$state(''),status=$state('');
+  let rows=$state<Review[]>([]),next=$state<number|null>(null),loading=$state(false),moderating=$state(false),error=$state(''),status=$state('');
+  let inspecting=$state(''),checking=$state(false);
+  let opener:HTMLElement|undefined;
+  const busy=$derived(moderating || checking);
   let policy=$state<{messaging_enabled:boolean;version:number}|null>(null),verified=$state<string[]>([]);
   const user=$derived($auth.status==='authenticated'?$auth.session?.user:null);
   const permitted=$derived(user && (footVers ? canOperateFootVers(user) : user.role==='super_admin'&&user.organizations.some(org=>org.id==='lefteria_fc')));
@@ -29,7 +34,7 @@
   const term=$derived(normalize(search));
   const visible=$derived(rows.filter(row=>!term||normalize(row.display_name+' @'+row.handle).includes(term)));
   function clearSearch(){
-    search='';verified=[];searchInput?.focus();
+    search='';verified=[];inspecting='';searchInput?.focus();
   }
   function checked(row:unknown):row is Review {
     if(!row||typeof row!=='object')return false;
@@ -47,7 +52,7 @@
   $effect(()=>{if(!footVers&&browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     const current=actor,selected=filter,start=offset,version=refresh;void version;
-    rows=[];verified=[];next=null;policy=null;error='';search='';
+    rows=[];verified=[];inspecting='';opener=undefined;next=null;policy=null;error='';search='';
     if(!browser||!current){loading=false;return;}
     const cancel=new AbortController();loading=true;
     const options={credentials:'same-origin',cache:'no-store',signal:cancel.signal} as const;
@@ -69,7 +74,7 @@
   });
   async function change(path:string,method:'POST'|'PUT',body:unknown){
     if(!actor||busy)return;const current=actor;
-    busy=true;status='';error='';
+    inspecting='';moderating=true;status='';error='';
     try{
       const data=await response(await fetch(scoped(path),{method,credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify(body)}));
@@ -77,7 +82,7 @@
       if(method==='POST'&&data?.updated!==true)throw new Error('Η αλλαγή δεν επιβεβαιώθηκε.');
       status='Η αλλαγή αποθηκεύτηκε.';refresh++;
     }catch(cause){if(actor===current)error=cause instanceof Error?cause.message:'Η αλλαγή δεν ολοκληρώθηκε.';}
-    finally{if(actor===current)busy=false;}
+    finally{if(actor===current)moderating=false;}
   }
   function decide(row:Review,action:'approve'|'decline'|'suspend'|'release'){
     if(action==='suspend'&&!window.confirm('Να ανασταλεί η προβολή του προφίλ «'+row.display_name+'»;'))return;
@@ -103,11 +108,14 @@
             <div class="review-tools">
               <label>Αναζήτηση στη σελίδα
                 <input type="search" bind:this={searchInput} maxlength="100" placeholder="Όνομα ή @όνομα χρήστη"
-                  bind:value={search} disabled={busy} oninput={()=>verified=[]}/>
+                  bind:value={search} disabled={busy} oninput={()=>{verified=[];inspecting='';}}/>
               </label>
               {#if search}<button type="button" class="admin-secondary" disabled={busy} onclick={clearSearch}>Καθαρισμός</button>{/if}
               <p role="status">{visible.length} από {rows.length} · Σελίδα {Math.floor(offset/20)+1}</p>
             </div>
+            {#if footVers && filter==='listed' && visible.length}
+              <p class="reference">Για έλεγχο ταυτότητας και ηλικίας 19+ επίλεξε το εικονίδιο προβολής στο προφίλ του μέλους.</p>
+            {/if}
             {#if !visible.length}<p role="status">Δεν βρέθηκαν προφίλ με αυτό το όνομα σε αυτή τη σελίδα.</p>{/if}
           {/if}
           <div class="review-grid">
@@ -128,11 +136,29 @@
                 <button disabled={busy} data-danger onclick={()=>decide(row,'decline')}>Απόρριψη</button></div>
               {:else if filter==='suspended'||filter==='listed'}
                 <RecordActions label={'Ενέργειες προφίλ: '+row.display_name} context={[actor,user?.role,user?.permissions.join(','),'lefteria_fc',row.member_id,row.revision,filter,permitted].join(':')} disabled={busy}>
+                  {#snippet primary()}
+                    {#if footVers && actor && filter==='listed' && row.state==='listed'}
+                      <IconAction action="view" label="Έλεγχος ταυτότητας και ηλικίας 19+"
+                        aria-label={'Έλεγχος ταυτότητας και ηλικίας 19+ για @'+row.handle}
+                        aria-expanded={inspecting===row.member_id} disabled={busy}
+                        onclick={event=>{
+                          opener=event.currentTarget;
+                          inspecting=inspecting===row.member_id?'':row.member_id;
+                          status='';
+                        }}/>
+                    {/if}
+                  {/snippet}
                   {#snippet more()}
                     {#if filter==='suspended'}<button disabled={busy} onclick={()=>decide(row,'release')}>Άρση αναστολής</button>
                     {:else if filter==='listed'}<button disabled={busy} data-danger onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
                   {/snippet}
                 </RecordActions>
+                {#if footVers && actor && filter==='listed' && row.state==='listed' && inspecting===row.member_id}
+                  {#key [actor,row.member_id,row.revision].join(':')}
+                    <FootVersBusinessVerification {auth} member={row} bind:busy={checking}
+                      close={()=>{inspecting='';opener?.focus();}} refresh={()=>refresh++}/>
+                  {/key}
+                {/if}
               {/if}
             </article>
           {/each}

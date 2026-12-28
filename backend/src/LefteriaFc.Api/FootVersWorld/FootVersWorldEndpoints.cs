@@ -23,6 +23,7 @@ public static partial class FootVersWorldEndpoints
         MapPages(endpoints);
         var fan = endpoints.MapGroup("/api/mobile/footvers/world")
             .RequireAuthorization(IdentityServices.Policy).WithTags("FootVers");
+        MapBusiness(fan, endpoints);
         Document<FootVersWorldView>(fan.MapGet("", (HttpContext http, FootVersWorldService service, CancellationToken ct) =>
             Execute(http, () => service.ReadAsync(MobilePrincipal.Read(http.User), ct))), "ReadFootVersWorld");
 

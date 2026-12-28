@@ -1202,6 +1202,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/footvers/business-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadFootVersBusinessVerification"];
+        put: operations["ChangeFootVersBusinessVerification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/footvers/finance": {
         parameters: {
             query?: never;
@@ -4882,6 +4898,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/footvers/world/boost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BoostFootVersBusinessPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/footvers/world/businesses": {
         parameters: {
             query?: never;
@@ -4914,6 +4946,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/footvers/world/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadFootVersBusinessInsights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/footvers/world/interaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecordFootVersInteraction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/footvers/world/meetups": {
         parameters: {
             query?: never;
@@ -4940,6 +5004,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["RespondToFootVersMeetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/footvers/world/page-post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChangeFootVersBusinessPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/footvers/world/page-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadFootVersBusinessPosts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4988,6 +5084,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["UpdateFootVersPresence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/footvers/world/sponsored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SelectFootVersSponsoredPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7596,6 +7708,20 @@ export interface components {
             code_challenge: string;
             state: string;
         };
+        FootVersBoost: {
+            /** Format: int32 */
+            budget_cents: number | string;
+            /** Format: uuid */
+            business_id: string;
+            /** Format: int32 */
+            days: number | string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            post_id: string;
+            /** Format: int32 */
+            revision: number | string;
+        };
         FootVersBusiness: {
             address: string;
             campaigns: components["schemas"]["FootVersCampaign"][];
@@ -7625,9 +7751,20 @@ export interface components {
             longitude: number | string;
             name: string;
         };
+        FootVersBusinessVerification: {
+            /** Format: uuid */
+            member_id: string;
+            /** Format: int32 */
+            member_revision: number | string;
+            /** Format: int32 */
+            revision: number | string;
+            verified: boolean;
+        };
         FootVersCampaign: {
             /** Format: int32 */
             amount_cents: null | number | string;
+            /** Format: int32 */
+            budget_cents?: null | number | string;
             copy: string;
             /** Format: int32 */
             days: number | string;
@@ -7636,12 +7773,18 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: string;
+            /** Format: uuid */
+            post_id?: null | string;
+            /** Format: int32 */
+            post_revision?: null | number | string;
             /** Format: int32 */
             revision: number | string;
             sponsored: boolean;
             state: string;
         };
         FootVersCampaignRequest: {
+            /** Format: int32 */
+            budget_cents?: null | number | string;
             /** Format: uuid */
             business_id: string;
             copy: string;
@@ -7711,6 +7854,49 @@ export interface components {
             starts_at: string;
             state: string;
         };
+        FootVersInsightRow: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            label: string;
+            metrics: components["schemas"]["FootVersMetrics"];
+            /** Format: int64 */
+            spend_cents: number | string;
+            state: string;
+        };
+        FootVersInsights: {
+            ads: components["schemas"]["FootVersInsightRow"][];
+            /** Format: uuid */
+            business_id: string;
+            /** Format: int32 */
+            days: number | string;
+            /** Format: int64 */
+            followers: number | string;
+            name: string;
+            /** Format: int32 */
+            next_offset: null | number | string;
+            posts: components["schemas"]["FootVersInsightRow"][];
+            totals: components["schemas"]["FootVersMetrics"];
+        };
+        FootVersInsightsRequest: {
+            /** Format: uuid */
+            business_id: string;
+            /** Format: int32 */
+            days: number | string;
+            /** Format: int32 */
+            offset: number | string;
+        };
+        FootVersInteraction: {
+            action: string;
+            /** Format: uuid */
+            business_id: string;
+            /** Format: uuid */
+            campaign_id?: null | string;
+            /** Format: uuid */
+            delivery_id?: null | string;
+            /** Format: uuid */
+            post_id?: null | string;
+        };
         FootVersLogin: {
             token: string;
         };
@@ -7749,6 +7935,34 @@ export interface components {
             card: boolean;
             /** Format: int32 */
             revision: number | string;
+        };
+        FootVersMetrics: {
+            /** Format: int64 */
+            clicks: number | string;
+            /** Format: int64 */
+            comments: number | string;
+            /** Format: int64 */
+            follows: number | string;
+            /** Format: int64 */
+            impressions: number | string;
+            /** Format: int64 */
+            likes: number | string;
+            /** Format: int64 */
+            reach: number | string;
+            /** Format: int64 */
+            reposts: number | string;
+            /** Format: int64 */
+            saves: number | string;
+            /** Format: int64 */
+            served: number | string;
+            /** Format: int64 */
+            shares: number | string;
+            /** Format: int64 */
+            spend_cents: number | string;
+            /** Format: int64 */
+            unfollows: number | string;
+            /** Format: int64 */
+            visits: number | string;
         };
         FootVersOfficialPage: {
             description: string;
@@ -7792,7 +8006,36 @@ export interface components {
             status: string;
             time: string;
         };
+        FootVersPagePost: {
+            attach: boolean;
+            /** Format: uuid */
+            business_id: string;
+            /** Format: uuid */
+            post_id: string;
+            /** Format: int32 */
+            revision: number | string;
+        };
+        FootVersPagePostsOfFanSocialPost: {
+            /** Format: uuid */
+            business_id: string;
+            eligible: boolean;
+            items: components["schemas"]["FanSocialPost"][];
+            listed: boolean;
+            name: string;
+            /** Format: int32 */
+            next_offset: null | number | string;
+            owned: boolean;
+        };
+        FootVersPagePostsRequest: {
+            available: boolean;
+            /** Format: uuid */
+            business_id: string;
+            /** Format: int32 */
+            offset: number | string;
+        };
         FootVersPages: {
+            /** @default false */
+            can_create_business: boolean;
             pages: components["schemas"]["FootVersPage"][];
         };
         FootVersPostReport: {
@@ -7980,6 +8223,32 @@ export interface components {
             revision: number | string;
             shared: boolean;
         };
+        FootVersSponsoredItemOfFanSocialPost: {
+            /** Format: uuid */
+            business_id: string;
+            /** Format: uuid */
+            campaign_id: string;
+            copy: string;
+            /** Format: uuid */
+            delivery_id: string;
+            name: string;
+            post: null | components["schemas"]["FanSocialPost"];
+            /** Format: date-time */
+            until: string;
+        };
+        FootVersSponsoredOfFanSocialPost: {
+            item: null | components["schemas"]["FootVersSponsoredItemOfFanSocialPost"];
+        };
+        FootVersSponsoredRequest: Record<string, never>;
+        FootVersVerifyBusiness: {
+            /** Format: uuid */
+            member_id: string;
+            /** Format: int32 */
+            member_revision: number | string;
+            /** Format: int32 */
+            revision: number | string;
+            verified: boolean;
+        };
         FootVersWithdrawal: {
             /** Format: uuid */
             id: string;
@@ -8003,6 +8272,8 @@ export interface components {
         FootVersWorldView: {
             ads: boolean;
             businesses: components["schemas"]["FootVersBusiness"][];
+            /** @default false */
+            can_create_business: boolean;
             friends: components["schemas"]["FootVersFriend"][];
             held_meetups?: null | components["schemas"]["FootVersHeldMeetup"][];
             meetups: components["schemas"]["FootVersMeetup"][];
@@ -14297,6 +14568,160 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReadFootVersBusinessVerification: {
+        parameters: {
+            query: {
+                member_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersBusinessVerification"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    ChangeFootVersBusinessVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersVerifyBusiness"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersBusinessVerification"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
             };
         };
     };
@@ -34502,6 +34927,84 @@ export interface operations {
             };
         };
     };
+    BoostFootVersBusinessPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersBoost"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldUpdate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
     CreateFootVersBusiness: {
         parameters: {
             query?: never;
@@ -34590,6 +35093,162 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FootVersCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldUpdate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    ReadFootVersBusinessInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersInsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersInsights"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    RecordFootVersInteraction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersInteraction"];
             };
         };
         responses: {
@@ -34756,6 +35415,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FootVersWorldUpdate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    ChangeFootVersBusinessPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersPagePost"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldUpdate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    ReadFootVersBusinessPosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersPagePostsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersPagePostsOfFanSocialPost"];
                 };
             };
             /** @description Bad Request */
@@ -34990,6 +35805,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FootVersWorldUpdate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersWorldError"];
+                };
+            };
+        };
+    };
+    SelectFootVersSponsoredPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootVersSponsoredRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootVersSponsoredOfFanSocialPost"];
                 };
             };
             /** @description Bad Request */

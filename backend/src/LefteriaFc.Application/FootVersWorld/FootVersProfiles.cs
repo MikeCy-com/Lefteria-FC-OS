@@ -17,7 +17,7 @@ public sealed record FootVersPageMatch(string Id, string Home, string Away, stri
     string Status, int? HomeScore, int? AwayScore, bool Shared);
 public sealed record FootVersPage(string Id, string Name, string Description, bool Official,
     bool Following, int Followers, bool Owned, bool Listed, FootVersPageMatch[] Matches);
-public sealed record FootVersPages(FootVersPage[] Pages);
+public sealed record FootVersPages(FootVersPage[] Pages, bool CanCreateBusiness = false);
 public sealed record FootVersOfficialPage(string Id, string Name, string Description, int Revision,
     int Followers, FootVersPageMatch[] Matches);
 public sealed record FootVersOfficialPages(FootVersOfficialPage[] Pages);
@@ -39,7 +39,7 @@ public interface IFootVersPageStore
 {
     Task<TResult> MemberAsync<TResult>(MobileSession session, string clubId, string operation, Guid? peer,
         object? change, CancellationToken ct);
-    Task<TResult> OperatorAsync<TResult>(string digest, string clubId, bool finance, object? change, CancellationToken ct);
+    Task<TResult> OperatorAsync<TResult>(string digest, string clubId, FootVersStaffOperation operation, object? change, CancellationToken ct);
 }
 
 public sealed partial class FootVersWorldService
@@ -74,12 +74,12 @@ public sealed partial class FootVersWorldService
             string.IsNullOrWhiteSpace(update.FixtureId) || update.FixtureId.Length > 200 ||
             update.FixtureId.Any(char.IsControl) || update.FixtureId.Trim() != update.FixtureId))
             throw new FootVersWorldException(FootVersFailure.Invalid);
-        return pages.OperatorAsync<FootVersOfficialPages>(digest, Club, false, update, ct);
+        return pages.OperatorAsync<FootVersOfficialPages>(digest, Club, FootVersStaffOperation.Pages, update, ct);
     }
 
     public Task<FootVersFinance> FinanceAsync(string digest, FootVersMethods? methods, CancellationToken ct)
     {
         if (methods is { Revision: < 1 }) throw new FootVersWorldException(FootVersFailure.Invalid);
-        return pages.OperatorAsync<FootVersFinance>(digest, Club, true, methods, ct);
+        return pages.OperatorAsync<FootVersFinance>(digest, Club, FootVersStaffOperation.Finance, methods, ct);
     }
 }

@@ -20,6 +20,7 @@ enum ReportOutcome { case choosing, sending, accepted, limited, unconfirmed }
 
 @MainActor
 final class StreamModel: ObservableObject {
+    @Published private(set) var sponsoredSlot = UUID()
     @Published private(set) var news: [PublicFeed.Item] = []
     @Published private(set) var posts: [Post] = []
     @Published private(set) var more: Int?
@@ -112,6 +113,7 @@ final class StreamModel: ObservableObject {
     }
 
     private func clear() {
+        sponsoredSlot = UUID()
         reportTarget = nil
         news = []; posts = []; more = nil
     }
@@ -565,6 +567,15 @@ private struct Stream: View {
     @State private var blocking: Post?
     @State private var panel: MemberPanel?
 
+    @ViewBuilder private var sponsored: some View {
+        if let token = model.token, model.channel == .community, !model.launching, model.features?.ads == true {
+            SponsoredFeedCard(account: model, token: token,
+                unobscured: panel == nil && !alertsOpen && blocking == nil && model.reportTarget == nil && !model.prompt) {
+                    panel = .business($0)
+                }.id(model.sponsoredSlot)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -664,7 +675,9 @@ private struct Stream: View {
                                 Button("Αποστολή σε φίλο") { panel = .share(post) }.disabled(model.busy)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding().background(surface)
+                        if post.id == model.posts.first?.id { sponsored }
                     }
+                    if model.posts.isEmpty && !model.busy && model.notice == nil { sponsored }
                     if model.busy { ProgressView().frame(maxWidth: .infinity) }
                     else {
                         if model.news.isEmpty && model.posts.isEmpty && model.notice == nil {
@@ -677,7 +690,7 @@ private struct Stream: View {
                         }
                     }
                 }.padding().frame(maxWidth: 680)
-            }.id(model.channel).refreshable { await model.open(model.channel) }
+            }.businessViewport().id(model.channel).refreshable { await model.open(model.channel) }
             Divider()
             HStack {
                 ForEach(Channel.allCases, id: \.self) { tab in
