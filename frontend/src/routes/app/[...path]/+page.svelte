@@ -575,6 +575,11 @@
         {/key}
       {:else if data.playerXOrigin&&(activeTab==='traininghub'||activeTab==='hub')&&(role==='player'||role==='fan')&&!composing}
         <PlayerXEntry {role} origin={data.playerXOrigin}/>
+        {#if role==='fan'&&activeTab==='hub'}
+          {#key user.id+':parent-materials'}
+            <MobileFanPayablHub {controller} parentsOnly onOpenTraining={()=>openTab('traininghub')}/>
+          {/key}
+        {/if}
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}

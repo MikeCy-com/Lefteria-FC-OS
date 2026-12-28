@@ -77,6 +77,7 @@ test('school settings panel is integrated into the existing authorized Academy w
   assert.match(panel,/type="datetime-local"/);
   assert.match(panel,/Ημερομηνία και ώρα Κύπρου/);
   assert.match(panel,/href="#hub-review"/);
-  assert.match(panel,/href="\/admin\/hub\/player-quizzes\?organization_id=lefteria_fc_academy&amp;from=hub-settings"/);
+  assert.ok(panel.includes("href={quizPath+'?organization_id=lefteria_fc_academy&from=hub-settings'}"));
+  assert.ok(hub.includes("dedicated?'/admin/playerx/quizzes':'/admin/hub/player-quizzes'"));
   assert.doesNotMatch(panel,/localStorage|sessionStorage/);
 });

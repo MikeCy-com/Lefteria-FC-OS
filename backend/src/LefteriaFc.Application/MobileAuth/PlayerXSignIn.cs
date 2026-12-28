@@ -42,8 +42,17 @@ public sealed class PlayerXRegistration(bool enabled, string clubOrigin, string 
     // One trusted issuer and one fixed receiving origin. Never read a return URL,
     // a player identifier, an organization or an entitlement from a client.
     public bool Enabled { get; } = enabled && Origin(clubOrigin) && Origin(webOrigin) && clubOrigin != webOrigin;
-    public string RedirectUri => webOrigin + "/auth/callback";
-    public string Audience => clubOrigin + "|" + RedirectUri;
+    public string Audience => clubOrigin + "|" + webOrigin;
+
+    // The verified app link must never take a browser's proof-key exchange
+    // away from the tab that initiated it. The grant store binds the client
+    // independently of the session's issuer and receiving origin.
+    public string RedirectUri(string client) => client switch
+    {
+        "web" => webOrigin + "/auth/web-callback",
+        "ios" or "android" => webOrigin + "/auth/callback",
+        _ => throw Denied()
+    };
 
     public void Require(bool external = false)
     {
@@ -118,7 +127,7 @@ public sealed class PlayerXSignIn(PlayerXRegistration registration, IPlayerXSign
         var code = RandomProof();
         await store.ApproveAsync(actor, registration.Audience, body.Client, Digest(code), Digest(body.State),
             body.Challenge, ct);
-        return new(code, body.State, registration.RedirectUri);
+        return new(code, body.State, registration.RedirectUri(body.Client));
     }
 
     public async Task<PlayerXLogin> ExchangeAsync(PlayerXExchange body, MobileAuthRequestContext context,

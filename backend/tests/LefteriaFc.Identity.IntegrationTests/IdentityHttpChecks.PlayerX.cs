@@ -52,15 +52,18 @@ internal sealed partial class IdentityHttpChecks
         var state = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var consent = new { client = "ios", state, challenge, consent = true };
         void Bearer(string? token) => client.DefaultRequestHeaders.Authorization = token is null ? null : new("Bearer", token);
-        async Task<string> Grant()
+        async Task<string> Grant(string platform = "ios")
         {
-            var grant = await PostAsync(client, approve, consent, 200);
-            Check.Equal("https://playerx.lefteriafc.cy/auth/callback", grant.GetProperty("redirect_uri").GetString(),
-                "The callback is not the fixed PlayerX receiver.");
+            var grant = await PostAsync(client, approve, consent with { client = platform }, 200);
+            var callback = platform == "web"
+                ? "https://playerx.lefteriafc.cy/auth/web-callback"
+                : "https://playerx.lefteriafc.cy/auth/callback";
+            Check.Equal(callback, grant.GetProperty("redirect_uri").GetString(),
+                "The callback did not match the fixed PlayerX receiver for this client.");
             Check.Equal(state, grant.GetProperty("state").GetString(), "State changed.");
             return grant.GetProperty("code").GetString()!;
         }
-        object Redeem(string code) => new { client = "ios", state, code, verifier };
+        object Redeem(string code, string platform = "ios") => new { client = platform, state, code, verifier };
         async Task CheckLearner(Guid id, string role)
         {
             using var response = await client.GetAsync(me);
@@ -90,6 +93,7 @@ internal sealed partial class IdentityHttpChecks
         {
             await GetAsync(client, me, 401); // No OS JWT in the school.
             await PostAsync(client, approve, consent with { consent = false }, 403);
+            await PostAsync(client, approve, consent with { client = "https://other.invalid/callback" }, 403);
             var code = await Grant();
             Bearer(null);
             await PostAsync(client, exchange, new { client = "web", state, code, verifier }, 403);
@@ -117,13 +121,19 @@ internal sealed partial class IdentityHttpChecks
 
             Bearer(osToken);
             await GetAsync(client, clubMe, 200);
-            var expired = await Grant();
+            var expired = await Grant("android");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE identity.playerx_handoffs SET issued_at=clock_timestamp()-interval '2 minutes',
                   expires_at=clock_timestamp()-interval '90 seconds' WHERE actor={playerId}
                 """);
-            await PostAsync(client, exchange, Redeem(expired), 403);
-            var second = await PostAsync(client, exchange, Redeem(await Grant()), 200);
+            await PostAsync(client, exchange, Redeem(expired, "android"), 403);
+            var browser = await Grant("web");
+            Bearer(null);
+            await PostAsync(client, exchange, Redeem(browser, "android"), 403);
+            var second = await PostAsync(client, exchange, Redeem(browser, "web"), 200);
+            Bearer(second.GetProperty("token").GetString());
+            await CheckLearner(playerId, "player");
+            Bearer(osToken);
             var toRevoke = await Grant();
             var rotated = await PostAsync(client, change, new { role = "fan" }, 200);
             await PostAsync(client, exchange, Redeem(toRevoke), 403);

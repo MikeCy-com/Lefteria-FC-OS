@@ -8,7 +8,7 @@ PlayerX is the online Football School. The Android and iOS club apps keep the me
 | --- | --- | --- |
 | Active Academy or First Team player | Άνοιγμα PlayerX in ΛΕΥΤΕΡΙΑ FC OS or the PlayerX sign-in page | Confirm the handoff in the club app. No subscription. Each class and lesson retains its organization and eligibility rules. |
 | External learner | PlayerX on the web or phone | Register or verify by SMS. Access requires a current paid Academy player track. A parent-only plan, pending charge, expired term or refund does not qualify. |
-| Parent | Education in the club app | Read and complete parent material with the original parent session, independent of PlayerX. |
+| Parent | Education in the club app | Read and complete parent material with the original parent session, independent of PlayerX. Existing parent and dual-track subscribers retain their parent lessons through the club web member area. |
 | School manager | Club administrator login followed by `/admin/playerx` | Assigned school content, curriculum, quizzes, applicable school settings, aggregate Academy progress and own password. No club dashboard, accounts, roster, finance or provider configuration. |
 | Academy Super Admin | `/admin/settings/providers` | Change the PlayerX sandbox method with revision checks and an audit record. The existing OS billing ledger remains authoritative. |
 
@@ -16,7 +16,7 @@ The manager role is `school_manager`. Assign only the intended organization thro
 
 ## Access and payments
 
-PlayerX starts an S256 challenge. The logged-in player approves a single-use code for a registered client and the fixed HTTPS callback. The verifier stays with the requesting client. The callback never carries the OS bearer. A separate, revocable school credential can call only the named learner operations. Shared-phone ambiguity, loss of a current playing role and revoked club sessions fail closed. Web storage is tab-scoped. The native clients use device-protected storage. Never log query strings from either side of the handoff.
+PlayerX starts an S256 challenge. The logged-in player approves a single-use code for a registered client and the fixed HTTPS callback. Web sign-in uses `/app/playerx/web-approve` and `/auth/web-callback`. Keep both paths outside native associations so an installed app cannot intercept the browser flow. Native handoffs retain `/app/playerx/authorize` and `/auth/callback`. The verifier stays with the requesting client. The callback never carries the OS bearer. A separate, revocable school credential can call only the named learner operations. Shared-phone ambiguity, loss of a current playing role and revoked club sessions fail closed. Web storage is tab-scoped. The native clients use device-protected storage. Never log query strings from either side of the handoff.
 
 External sign-in uses the OS identity and existing OTP delivery with a school-only session. The school shows the current price, state and expiry as available. Subscription decisions come from the existing paid player plan, including provider reconciliation and refunds. The OS payment switch affects new Academy player checkouts after cutover, independently of existing paid access. Only the existing Payabl sandbox adapter is wired. Neither PlayerX client collects card details or redirects to hosted payment pages. Self-service purchasing in PlayerX and production charges remain unavailable.
 

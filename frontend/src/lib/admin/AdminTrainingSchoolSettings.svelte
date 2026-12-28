@@ -8,8 +8,8 @@
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
-  let {actorId,canEdit,canReview,schoolManager=false,canReadContent=false,canWriteContent,onExpired,onRevoked}:{
-    actorId:string;canEdit:boolean;canReview:boolean;schoolManager?:boolean;canReadContent?:boolean;canWriteContent:boolean;
+  let {actorId,canEdit,canReview,schoolManager=false,quizPath='/admin/hub/player-quizzes',canReadContent=false,canWriteContent,onExpired,onRevoked}:{
+    actorId:string;canEdit:boolean;canReview:boolean;schoolManager?:boolean;quizPath?:'/admin/hub/player-quizzes'|'/admin/playerx/quizzes';canReadContent?:boolean;canWriteContent:boolean;
     onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let calendar=$state.raw<SchoolCalendar|null>(null);
@@ -174,7 +174,7 @@
       {/if}
       {#if canReview||schoolManager}
         <a href="#hub-curriculum"><strong>Περιεχόμενο ανά αίθουσα</strong><span>Αντιστοίχιση εγκεκριμένων μαθημάτων σε θεματικές ενότητες.</span></a>
-        <a href="/admin/hub/player-quizzes?organization_id=lefteria_fc_academy&amp;from=hub-settings"><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
+        <a href={quizPath+'?organization_id=lefteria_fc_academy&from=hub-settings'}><strong>Ερωτήσεις & αξιολογήσεις</strong><span>Δημιουργία, έλεγχος και έγκριση εβδομαδιαίων κουίζ.</span></a>
       {/if}
       {#if !schoolManager}<a href="#hub-fans"><strong>Συνδρομές</strong><span>Ξεχωριστή πρόσβαση εκπαιδευτικού περιεχομένου φιλάθλων.</span></a>{/if}
     </div>

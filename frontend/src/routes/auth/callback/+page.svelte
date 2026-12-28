@@ -1,36 +1,17 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {createApiClient} from '../../../lib/api/client.ts';
-  import {consumeHandoff,SESSION,validSession} from '../../../lib/playerx/access.ts';
-  let failed=$state(false);
-  onMount(()=>{
-    const request=new AbortController();
-    async function exchange(){
-      const params=new URLSearchParams(location.search);
-      history.replaceState(history.state,'','/auth/callback');
-      const body=consumeHandoff(sessionStorage,params);
-      if(!body)throw Error();
-      const api=createApiClient({baseUrl:location.origin});
-      const {response,data}=await api.POST('/api/playerx/auth/exchange',{body,credentials:'omit',
-        redirect:'error',signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000)])});
-      if(request.signal.aborted)return;
-      if(!response.ok||data?.role!=='player'||!validSession(data.token)||!(Date.parse(data.expires_at)>Date.now()))throw Error();
-      sessionStorage.setItem(SESSION,data.token);
-      location.replace('/playerx');
-    }
-    void exchange().catch(()=>{if(!request.signal.aborted)failed=true;});
-    return()=>request.abort();
-  });
+  // A native verifier belongs to the requesting app. Never consume a browser
+  // transaction if the device has fallen back to this URL.
+  onMount(()=>{history.replaceState(history.state,'','/auth/callback');});
 </script>
+
 <svelte:head><title>Σύνδεση | PlayerX</title><meta name="referrer" content="no-referrer"/></svelte:head>
 <main>
   <h1>PlayerX</h1>
-  {#if failed}
-    <p role="alert">Η σύνδεση δεν επιβεβαιώθηκε ή έληξε.</p>
-    <a href="/playerx">Νέα σύνδεση</a>
-  {:else}<p role="status">Ολοκλήρωση σύνδεσης…</p>{/if}
+  <p>Η σύνδεση ξεκίνησε στην εφαρμογή PlayerX. Άνοιξε ξανά την εφαρμογή και δοκίμασε από την αρχή.</p>
+  <a href="/playerx">Συνέχεια στον ιστό</a>
 </main>
 <style>
   main{min-height:100dvh;background:var(--club-ink);color:var(--club-paper);display:grid;place-content:center;text-align:center;padding:24px}
-  a,h1{color:var(--club-accent)}a{padding:16px}
+  a,h1{color:var(--club-accent)}a{padding:16px}p{line-height:1.55;max-width:48ch}
 </style>

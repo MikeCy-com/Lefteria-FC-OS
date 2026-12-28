@@ -1,6 +1,6 @@
 // The server independently checks the school action and organization.
 export function schoolManagerPath(pathname:string):boolean{
-  return ['/admin/playerx','/admin/hub','/admin/hub/player-quizzes','/admin/profile']
+  return ['/admin/playerx','/admin/playerx/quizzes','/admin/hub','/admin/hub/player-quizzes','/admin/profile']
     .includes(pathname.replace(/\/$/,''));
 }
 

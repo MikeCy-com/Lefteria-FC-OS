@@ -59,4 +59,4 @@
 }
 
 # Empty unless the optional school overlay is mounted.
-import playerx/*.caddy
+import enabled-sites/*.caddy

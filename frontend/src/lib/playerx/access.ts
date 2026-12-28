@@ -3,7 +3,8 @@ export type Member = components['schemas']['PlayerXUser'] & {role:'player'|'fan'
 export type Subscription = components['schemas']['Subscription'];
 export const SESSION='playerx.session.v1';
 export const REQUEST='playerx.request.v1';
-export const CALLBACK='/auth/callback';
+export const WEB_CALLBACK='/auth/web-callback';
+export const WEB_APPROVAL='/app/playerx/web-approve';
 const proof=/^[A-Za-z0-9_-]{43}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -42,17 +43,17 @@ export async function beginHandoff(storage:Storage,club:string){
   const state=random(),verifier=random();
   const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
   storage.setItem(REQUEST,JSON.stringify({state,verifier,created:Date.now()}));
-  return club+'/app/playerx/authorize?'+new URLSearchParams({client:'web',state,challenge});
+  return club+WEB_APPROVAL+'?'+new URLSearchParams({client:'web',state,challenge});
 }
-export function invitation(params:URLSearchParams){
+export function invitation(params:URLSearchParams,web=true){
   const client=params.get('client'),state=params.get('state'),challenge=params.get('challenge');
-  if(params.size!==3||!client||!['ios','android','web'].includes(client)||!state||!proof.test(state)||
+  if(params.size!==3||!client||(web?client!=='web':client!=='ios'&&client!=='android')||!state||!proof.test(state)||
     !challenge||!proof.test(challenge))return null;
   return {client,state,challenge};
 }
-export function grantUrl(data:components['schemas']['PlayerXGrant'],state:string,origin:string){
+export function grantUrl(data:components['schemas']['PlayerXGrant'],state:string,origin:string,web=true){
   if(!registeredOrigin(origin)||!proof.test(data.code)||data.state!==state||!proof.test(state)||
-     data.redirect_uri!==origin+CALLBACK)throw Error('Unexpected handoff');
+     data.redirect_uri!==origin+(web?WEB_CALLBACK:'/auth/callback'))throw Error('Unexpected handoff');
   return data.redirect_uri+'?'+new URLSearchParams({code:data.code,state});
 }
 export function consumeHandoff(storage:Storage,params:URLSearchParams){

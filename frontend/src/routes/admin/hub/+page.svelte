@@ -34,6 +34,9 @@
   let organization=$state<HubOrganization|null>(null);
   const canReadEditorial=$derived(organization!==null&&editorialOrganizations.includes(organization));
   const schoolManager=$derived(workspaceUser?.role==='school_manager');
+  const dedicated=$derived(schoolManager||page.url.pathname==='/admin/playerx');
+  const quizPath=$derived(dedicated?'/admin/playerx/quizzes':'/admin/hub/player-quizzes');
+  const schoolPath=$derived(dedicated?'/admin/playerx':'/admin/hub');
   const schoolWriter=$derived(schoolManager&&workspaceUser?.permissions.includes('playerx:write')===true);
   const manager=$derived(canReadEditorial&&$auth.status==='authenticated'&&
     (schoolWriter||$auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
@@ -516,10 +519,13 @@
     <div class="hub-editor" data-testid="hub-editorial-workspace">
       <header class="admin-workspace-intro">
         <h1>Σχολή Ποδοσφαίρου</h1>
+        {#if !dedicated&&organization&&!invalidOwner}
+          <a class="task-link" href={'/admin/playerx?organization_id='+organization+sectionHash}>Πίνακας PlayerX</a>
+        {/if}
       </header>
       {#if permitted.length&&invalidOwner}
         <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
-        <a class="task-link" href="/admin/hub">Άνοιγμα διαθέσιμου οργανισμού</a>
+        <a class="task-link" href={schoolPath}>Άνοιγμα διαθέσιμου οργανισμού</a>
       {:else if permitted.length}
         <div class="toolbar">
           {#if permitted.length>1}
@@ -530,7 +536,7 @@
 
         </div>
 
-        {#if organization==='lefteria_fc_academy'&&(schoolManager||canReviewAcademy)}
+        {#if dedicated&&organization==='lefteria_fc_academy'&&(schoolManager||canReviewAcademy)}
           {#key $auth.session.user.id}
             <PlayerXProgress onExpired={()=>auth.invalidateSession()}/>
           {/key}
@@ -540,7 +546,7 @@
             <a href={'#'+section} class:create-lesson={section==='hub-create'} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{sectionLabels[section]}</a>
           {/each}
           {#if canReadEditorial}
-            <a href={'/admin/hub/player-quizzes?organization_id='+organization} aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ</a>
+            <a href={quizPath+'?organization_id='+organization} aria-label="Εβδομαδιαία κουίζ ποδοσφαίρου">Κουίζ</a>
           {/if}
         </nav>
         {#if success}<p class="success" role="status">{success}</p>{/if}
@@ -549,7 +555,7 @@
           <div id="hub-settings" data-workspace-panel>
             {#key JSON.stringify([$auth.session.user.id,$auth.session.user.role,organization])}
               <AdminTrainingSchoolSettings actorId={$auth.session.user.id} canEdit={canReviewAcademy||schoolWriter} {schoolManager}
-                canReview={canReviewAcademy} canReadContent={canReadEditorial} canWriteContent={canWrite}
+                canReview={canReviewAcademy} canReadContent={canReadEditorial} canWriteContent={canWrite} {quizPath}
                 onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
             {/key}
           </div>

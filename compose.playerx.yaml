@@ -2,6 +2,7 @@
 services:
   playerx-web:
     extends:
+      file: compose.yaml
       service: web
     environment:
       ORIGIN: ${PLAYERX_WEB_ORIGIN:?Set a dedicated HTTPS PlayerX origin}
@@ -24,4 +25,4 @@ services:
     environment:
       PLAYERX_WEB_ORIGIN: ${PLAYERX_WEB_ORIGIN:?Set a dedicated HTTPS PlayerX origin}
     volumes:
-      - ./deploy/playerx:/etc/caddy/playerx:ro
+      - ./deploy/playerx/school.caddy:/etc/caddy/enabled-sites/playerx.caddy:ro

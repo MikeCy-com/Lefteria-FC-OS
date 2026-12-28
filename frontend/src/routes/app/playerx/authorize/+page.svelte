@@ -7,7 +7,7 @@
   import type {PageProps} from './$types';
   let {data}:PageProps=$props();
   const os=getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
-  const handoff=$derived(invitation(new URLSearchParams(page.url.search)));
+  const handoff=$derived(invitation(new URLSearchParams(page.url.search),data.web));
   const player=$derived($os.user?.role==='player'&&$os.user.current_role_available);
   let busy=$state(false),failed=$state(false),phone=$state('');
   let live=true;
@@ -26,7 +26,7 @@
     failed=false;busy=true;
     try{
       const dataOut=await os.approvePlayerX({...scope,consent:true});
-      if(live&&scope===handoff&&player)location.replace(grantUrl(dataOut,scope.state,data.school));
+      if(live&&scope===handoff&&player)location.replace(grantUrl(dataOut,scope.state,data.school,data.web));
     }catch{failed=true;}
     finally{busy=false;}
   }

@@ -220,7 +220,7 @@
 <svelte:window onkeydown={navigationKey} onpointerdown={dismissProfile} onfocusin={dismissProfile}
 />
 
-{#if user.role==='school_manager'||page.url.pathname==='/admin/playerx'||page.url.pathname==='/admin/hub'||page.url.pathname.startsWith('/admin/hub/')}
+{#if user.role==='school_manager'||page.url.pathname==='/admin/playerx'||page.url.pathname==='/admin/playerx/quizzes'}
   <PlayerXPanel {user} {busy} {onLogout}>{@render children()}</PlayerXPanel>
 {:else}
 <div class="admin-workspace" data-admin-workspace={active} data-admin-location={currentDestination?.link.id}>
