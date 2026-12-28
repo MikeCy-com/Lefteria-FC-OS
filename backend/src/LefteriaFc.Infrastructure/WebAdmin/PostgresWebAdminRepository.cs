@@ -71,7 +71,7 @@ public sealed class PostgresWebAdminRepository(WebAdminConnections connections) 
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO identity.admin_sessions (id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
-            SELECT @id,@token,a.id,@credential,statement_timestamp(),statement_timestamp()+@lifetime
+            SELECT @id,@token,a.id,@credential,statement_timestamp(),statement_timestamp()+make_interval(secs=>@lifetimeSeconds)
             FROM identity.admin_accounts a WHERE a.id=@admin AND a.password_hash=@hash AND a.is_active
               AND NOT a.invite_pending AND NOT a.otp2fa_enabled AND a.role=@role
             RETURNING id
@@ -79,7 +79,7 @@ public sealed class PostgresWebAdminRepository(WebAdminConnections connections) 
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("token", tokenDigest);
         command.Parameters.AddWithValue("credential", credentialDigest);
-        command.Parameters.AddWithValue("lifetime", lifetime);
+        command.Parameters.AddWithValue("lifetimeSeconds", lifetime.TotalSeconds);
         command.Parameters.AddWithValue("admin", candidate.Id);
         command.Parameters.AddWithValue("hash", candidate.PasswordHash!);
         command.Parameters.AddWithValue("role", candidate.Role);
