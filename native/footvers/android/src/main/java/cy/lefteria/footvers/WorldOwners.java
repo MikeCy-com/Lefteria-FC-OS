@@ -35,8 +35,8 @@ final class WorldOwners {
 
     void render(WorldCatalog data) {
         world.heading("Οι σελίδες μου");
-        if (data.advertising || data.listings) page.button("+ Νέα σελίδα επιχείρησης", this::create);
-        else page.paragraph("Οι νέες προβολές δεν είναι ενεργές.");
+        page.button("+ Νέα σελίδα επιχείρησης", this::create);
+        if (!data.advertising && !data.listings) page.paragraph("Οι πληρωμένες προβολές δεν είναι ενεργές.");
         if (data.mine.isEmpty()) page.paragraph("Δεν έχεις δημιουργήσει σελίδα επιχείρησης.");
         for (Page item : data.mine) {
             LinearLayout card = world.card(category(item.category) + " · " + state(item.state), item.name,
@@ -61,6 +61,8 @@ final class WorldOwners {
                 }
             }
             if (item.state.equals("approved")) {
+                card.addView(page.action("Ορατότητα στον κατάλογο",
+                        () -> new ProfilePages(page).business(item.id, this::refresh)));
                 if (canList) card.addView(page.action("Προβολή στον χάρτη", () -> quote(item, "listing")));
                 if (canAdvertise) card.addView(page.action("Νέα διαφήμιση", () -> quote(item, "ad")));
             }

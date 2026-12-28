@@ -44,7 +44,7 @@
     if(!raw.ok)throw new Error('Η υπηρεσία δεν είναι διαθέσιμη.');
     return raw.json();
   }
-  $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
+  $effect(()=>{if(!footVers&&browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     const current=actor,selected=filter,start=offset,version=refresh;void version;
     rows=[];verified=[];next=null;policy=null;error='';search='';

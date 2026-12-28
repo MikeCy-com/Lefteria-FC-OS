@@ -34,8 +34,8 @@ BEGIN
 END $guard$;
 
 -- OS Web Push, classroom and coach subscriptions remain separate.
-REVOKE ALL ON TABLE club.footvers_alert_devices FROM PUBLIC, :"app_role", :"admin_auth_role";
-REVOKE ALL ON FUNCTION club.footvers_alert_due(club.footvers_alert_devices,timestamptz),
+REVOKE ALL ON TABLE footvers.footvers_alert_devices FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.footvers_alert_due(footvers.footvers_alert_devices,timestamptz),
   club.footvers_alert_preferences(uuid,bigint,uuid,text,timestamptz,text,text,boolean,boolean,uuid),
   club.footvers_alert_claim(),club.footvers_alert_recheck(uuid,uuid),
   club.footvers_alert_finish(uuid,uuid,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -53,14 +53,14 @@ DECLARE
     'club.footvers_alert_claim()'::regprocedure::oid,
     'club.footvers_alert_recheck(uuid,uuid)'::regprocedure::oid,
     'club.footvers_alert_finish(uuid,uuid,text)'::regprocedure::oid];
-  helper oid:='club.footvers_alert_due(club.footvers_alert_devices,timestamptz)'::regprocedure::oid;
+  helper oid:='club.footvers_alert_due(footvers.footvers_alert_devices,timestamptz)'::regprocedure::oid;
 BEGIN
   SELECT relowner INTO STRICT definer FROM pg_class
-    WHERE oid='club.footvers_alert_devices'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
+    WHERE oid='footvers.footvers_alert_devices'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
   FOREACH candidate IN ARRAY ARRAY[app,admin_name] LOOP
     IF NOT has_schema_privilege(candidate,'club','USAGE')
-      OR has_any_column_privilege(candidate,'club.footvers_alert_devices','SELECT,INSERT,UPDATE,REFERENCES')
-      OR has_table_privilege(candidate,'club.footvers_alert_devices','DELETE,TRUNCATE,TRIGGER')
+      OR has_any_column_privilege(candidate,'footvers.footvers_alert_devices','SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_table_privilege(candidate,'footvers.footvers_alert_devices','DELETE,TRUNCATE,TRIGGER')
       THEN RAISE EXCEPTION 'footvers_alert_private_table_boundary'; END IF;
     IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='club'::regnamespace
       AND starts_with(p.proname::text,'footvers_alert_') AND (

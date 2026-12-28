@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace LefteriaFc.Tools.FootVersReconciliation;
 
-internal enum StatementKind { Payment, Checkpoint }
+internal enum StatementKind { Payment, Checkpoint, Profile }
 
 internal sealed record VerifiedStatement(StatementKind Kind, string Json)
 {
@@ -17,10 +17,12 @@ internal sealed record VerifiedStatement(StatementKind Kind, string Json)
 internal static class PaymentStatement
 {
     private const string Audience = "footvers:placements:production:v1";
+    private const string ProfileAudience = "footvers:profiles:production:v1";
     private const string UtcSeconds = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 2 };
 
-    public static VerifiedStatement Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki)
+    public static VerifiedStatement Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki,
+        bool profile = false)
     {
         // Match the sole club authorized by the payment and checkpoint tables.
         if (club != "lefteria_fc" || !ValidIssuer(issuer)) throw new InvalidDataException();
@@ -40,7 +42,7 @@ internal static class PaymentStatement
 
         using var statement = JsonDocument.Parse(payload, Strict);
         var body = statement.RootElement;
-        if (Text(body, "aud") != Audience || Text(body, "issuer") != issuer || Text(body, "club_id") != club)
+        if (Text(body, "aud") != (profile ? ProfileAudience : Audience) || Text(body, "issuer") != issuer || Text(body, "club_id") != club)
             throw new InvalidDataException();
 
         var state = Text(body, "state") switch
@@ -64,6 +66,9 @@ internal static class PaymentStatement
             ["evidence_digest"] = Digest(payload),
             ["key_digest"] = Digest(spki)
         };
+        // The signed payment ID and adverse-event stream are shared across products.
+        // Never reinterpret a placement as a profile, or accept a profile checkpoint.
+        if (profile && state == "checkpoint") throw new InvalidDataException();
         if (state == "checkpoint")
         {
             ExactFields(body, ["aud", "issuer", "club_id", "state", "occurred_at", "status", "event_count", "ledger_digest"]);
@@ -83,7 +88,9 @@ internal static class PaymentStatement
         }
 
         string[] fields = ["aud", "issuer", "club_id", "state", "payment_id", "occurred_at"];
-        if (state == "paid")
+        if (profile && state == "paid")
+            fields = [.. fields, "fan_id", "kind", "method", "paid_until", "amount_cents", "currency", "invoice_reference"];
+        else if (state == "paid")
             fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
                 "currency", "invoice_reference"];
         ExactFields(body, fields);
@@ -95,21 +102,38 @@ internal static class PaymentStatement
         {
             var kind = Text(body, "kind");
             var invoice = Text(body, "invoice_reference");
-            if (kind is not ("ad" or "listing") || Text(body, "currency") != "EUR" ||
+            if ((profile ? kind != "dedicated" : kind is not ("ad" or "listing")) || Text(body, "currency") != "EUR" ||
                 invoice.Length is < 7 or > 64 || !invoice.StartsWith("INV-", StringComparison.Ordinal) ||
                 !invoice.Skip(4).All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '-'))
                 throw new InvalidDataException();
 
-            record["business_id"] = Id(body, "business_id");
-            record["campaign_id"] = Id(body, "campaign_id");
+            if (profile)
+            {
+                var method = Text(body, "method");
+                var end = Text(body, "paid_until");
+                if (method is not ("bank_transfer" or "card") ||
+                    !DateTimeOffset.TryParseExact(end, UtcSeconds, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal, out var deadline) || deadline <= stamp ||
+                    deadline.ToString(UtcSeconds, CultureInfo.InvariantCulture) != end)
+                    throw new InvalidDataException();
+                record["fan_id"] = Id(body, "fan_id");
+                record["method"] = method;
+                record["paid_until"] = end;
+            }
+            else
+            {
+                record["business_id"] = Id(body, "business_id");
+                record["campaign_id"] = Id(body, "campaign_id");
+                record["quote_revision"] = Positive(body, "quote_revision", int.MaxValue);
+                record["days"] = Positive(body, "days", 90);
+            }
             record["kind"] = kind;
-            record["quote_revision"] = Positive(body, "quote_revision", int.MaxValue);
-            record["days"] = Positive(body, "days", 90);
             record["amount_cents"] = Positive(body, "amount_cents", 10_000_000);
             record["currency"] = "EUR";
             record["invoice_digest"] = Digest(Encoding.ASCII.GetBytes(invoice));
         }
-        return new(StatementKind.Payment, JsonSerializer.Serialize(record));
+        return new(profile && state == "paid" ? StatementKind.Profile : StatementKind.Payment,
+            JsonSerializer.Serialize(record));
     }
 
     private static void ExactFields(JsonElement obj, string[] fields)

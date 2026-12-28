@@ -7,17 +7,20 @@ using LefteriaFc.Infrastructure.FootVersWorld;
 
 namespace LefteriaFc.Api.FootVersWorld;
 
-public static class FootVersWorldEndpoints
+public static partial class FootVersWorldEndpoints
 {
     public static void AddFootVersWorld(IServiceCollection services)
     {
         services.AddSingleton<FootVersSamples>();
-        services.AddScoped<IFootVersWorldStore, PostgresFootVersWorldStore>();
+        services.AddScoped<PostgresFootVersWorldStore>();
+        services.AddScoped<IFootVersWorldStore>(sp => sp.GetRequiredService<PostgresFootVersWorldStore>());
+        services.AddScoped<IFootVersPageStore>(sp => sp.GetRequiredService<PostgresFootVersWorldStore>());
         services.AddScoped<FootVersWorldService>();
     }
 
     public static void MapFootVersWorld(IEndpointRouteBuilder endpoints)
     {
+        MapPages(endpoints);
         var fan = endpoints.MapGroup("/api/mobile/footvers/world")
             .RequireAuthorization(IdentityServices.Policy).WithTags("FootVers");
         Document<FootVersWorldView>(fan.MapGet("", (HttpContext http, FootVersWorldService service, CancellationToken ct) =>
@@ -59,10 +62,12 @@ public static class FootVersWorldEndpoints
         .Produces<FootVersWorldError>(403).Produces<FootVersWorldError>(409).Produces<FootVersWorldError>(429)
         .Produces<FootVersWorldError>(503);
 
-    private static async Task<IResult> Execute<T>(HttpContext http, Func<Task<T>> action)
+    private static async Task<IResult> Execute<T>(HttpContext http, Func<Task<T>> action, string? singleQuery = null)
     {
         // Never reinterpret a requested organization or account as the registered club.
-        if (http.Request.Query.Count != 0) return Error(400, "invalid_input");
+        if (http.Request.Query.Count != 0 && (singleQuery is null || http.Request.Query.Count != 1 ||
+            !http.Request.Query.TryGetValue(singleQuery, out var value) || value.Count != 1 || string.IsNullOrWhiteSpace(value[0])))
+            return Error(400, "invalid_input");
         try { return Results.Ok(await action()); }
         catch (MobileAuthException) { return Error(401, "session_invalid"); }
         catch (FootVersWorldException error)

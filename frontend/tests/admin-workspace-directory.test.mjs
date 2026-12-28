@@ -32,7 +32,9 @@ test('Marketing, School and App have separate authorized destinations with no du
  const ids=area=>areas.find(a=>a.id===area)?.links.map(l=>l.id)??[];
  assert.deepEqual(ids('marketing'),['pages','news','fan-reels','media','sponsors','campaigns','leads','referrals','website_contact']);
  assert.deepEqual(ids('education'),['hub_editorial','school-settings','hub-quizzes','hub_subscriptions']);
- assert.deepEqual(ids('app'),['communications','announcements','polls','fan_network']);
+ assert.deepEqual(ids('app'),['communications','announcements','polls']);
+ assert.ok(ids('finance').includes('footvers'));
+ assert.deepEqual(ids('footvers'),[]);
  assert.equal(areas.find(a=>a.id==='education')?.name,'Σχολή Ποδοσφαίρου');
  assert.equal(areas.find(a=>a.id==='app')?.name,'Εφαρμογή & Επικοινωνία');
  const destinations=areas.flatMap(a=>a.links.map(l=>l.href));

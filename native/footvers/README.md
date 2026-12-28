@@ -99,9 +99,15 @@ The OS verifies a placement against its quote and independent finance evidence. 
 
 Only a fresh server-provided `held_meetups` row permits a private withdrawal during a payment hold. It contains no venue details. The recipient can decline a pending invitation, the sender can cancel it, and either participant can cancel an accepted meeting. A new response is required for recovery. Check both platforms on device for interrupted updates, clock suspension, dismissing stale confirmations, withdrawal and restored coverage before enabling this feature.
 
+## Profiles and pages
+
+The signed-in profile reads the [current football card](../../docs/implementation/footvers-profiles.md). Eligible players receive Dedicated automatically. The member controls visibility and can withdraw permission while on Basic. The directory uses the existing public member reference. The reader never sees the reason for an upgrade. A refresh checks the current account and access before displaying a result.
+
+Open **Σελίδες** to follow ΛΕΥΤΕΡΙΑ FC, ΛΕΥΤΕΡΙΑ FC Academy or a listed business. Official pages show staff-selected public fixtures and results. An eligible owner can submit a business and choose whether its reviewed page appears in the directory. All pages start with no followers. Paid campaigns have separate rules.
+
 ## Private location on the map
 
-The [OS panel](../../docs/implementation/footvers-operations.md) controls listings, promotions, invitations and sharing independently. Only the server can authorize an active, reviewed adult profile and return eligible contacts. Both members must permit private contact, follow each other, select one another for a limited time and provide fresh samples. An owner, business or staff role does not provide access to private markers.
+The [FootVers staff console](../../docs/implementation/footvers-operations.md) controls listings, promotions, invitations and sharing independently. Only the server can authorize an active, reviewed adult profile and return eligible contacts. Both members must permit private contact, follow each other, select one another for a limited time and provide fresh samples. An owner, business or staff role does not provide access to private markers.
 
 1. Open **Χάρτης** while signed into FootVers. Select a named friend, choose the duration and explicitly confirm. Speed starts off. A first system permission grant requires a new deliberate start. There is no background sharing or automatic restart.
 2. The app binds sharing to the selected public member ID and device lease. Only matching fresh samples are displayed. Elapsed-time clocks enforce the earliest of both fixes, the OS expiry and the local consent deadline. The response time budget includes the network trip and HTTP Date precision. A missing time reference prevents activation.

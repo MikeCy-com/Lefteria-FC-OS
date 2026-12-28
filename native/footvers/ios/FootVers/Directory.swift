@@ -72,7 +72,16 @@ struct Directory: View {
                     if scope == "blocked" {
                         choice("Άρση αποκλεισμού", "unblock", member)
                     } else {
-                        Text(member.display_name).font(.headline)
+                        NavigationLink {
+                            Form {
+                                FootballProfileCard(token: token, member: member.id,
+                                                    name: member.display_name, handle: member.handle)
+                                    .id(member.id)
+                            }.navigationTitle("Προφίλ μέλους")
+                        } label: {
+                            Label(member.display_name, systemImage: "person.crop.rectangle")
+                                .font(.headline).frame(minHeight: 44)
+                        }.accessibilityHint("Προβολή προφίλ μέλους")
                         if !member.bio.isEmpty { Text(member.bio) }
                         if allowMessages && member.can_message {
                             NavigationLink("Μήνυμα") {

@@ -17,6 +17,15 @@ public static class WebAdminRequestGuards
     {
         if (!context.Request.Path.StartsWithSegments("/api/admin")) { await next(context); return; }
         context.Response.Headers.CacheControl = "no-store";
+        // Once the native product is configured, moderation belongs exclusively
+        // to the scoped FootVers routes. Keep deployments without FootVers intact.
+        if ((context.Request.Path.StartsWithSegments("/api/admin/social/fan-content") ||
+             context.Request.Path.StartsWithSegments("/api/admin/social/fan-profiles")) &&
+            context.RequestServices.GetRequiredService<FootVersRegistry>().Enabled)
+        {
+            await Reject(context, 410, "moved_to_footvers", "Ο έλεγχος της κοινότητας μεταφέρθηκε στο FootVers.");
+            return;
+        }
         try
         {
             if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))

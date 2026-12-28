@@ -93,6 +93,7 @@ final class Conversations {
                 }
                 page.paragraph(row.getString("display_name"));
                 if (!row.getString("bio").isEmpty()) page.paragraph(row.getString("bio"));
+                page.button("Ποδοσφαιρική κάρτα", () -> new ProfilePages(page).peer(member, label, reload));
                 if (row.getBoolean("can_message") && page.settings.getBoolean("messages")) {
                     page.button("Μήνυμα", () -> thread(member, label, 0));
                 }

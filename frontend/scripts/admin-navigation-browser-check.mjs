@@ -115,7 +115,8 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       assert.ok(domains.find(domain=>domain.id==='marketing').links.includes('/admin/marketing/contact-inbox'));
       assert.ok(domains.find(domain=>domain.id==='education').links.every(href=>href.startsWith('/admin/hub')));
       assert.ok(domains.find(domain=>domain.id==='app').links.every(href=>!href.startsWith('/admin/hub')));
-      assert.ok(domains.find(domain=>domain.id==='app').links.includes('/admin/social'));
+      assert.ok(!domains.flatMap(domain=>domain.links).includes('/admin/social'));
+      assert.equal(await page.getByTestId('admin-commerce-navigation').locator('a[href="/admin/footvers"]').count(),1);
       await page.getByTestId('admin-marketing-category').click();
       await page.getByTestId('admin-marketing-campaigns-link').waitFor({state:'visible'});
       await fit('separate workspace domains');await capture('domains');

@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -106,20 +105,7 @@ final class World {
         return card;
     }
 
-    Spinner choice(String title, String[] choices) {
-        TextView caption = page.label(title, 14, GOLD);
-        page.fields.addView(caption);
-        Spinner selector = new Spinner(page);
-        selector.setId(View.generateViewId());
-        caption.setLabelFor(selector.getId());
-        selector.setSaveEnabled(false);
-        selector.setMinimumHeight(page.dp(48));
-        ArrayAdapter<String> list = new ArrayAdapter<>(page, android.R.layout.simple_spinner_item, choices);
-        list.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        selector.setAdapter(list);
-        page.fields.addView(selector, -1, -2);
-        return selector;
-    }
+    Spinner choice(String title, String[] choices) { return page.choice(title, choices); }
 
     Spinner people(WorldCatalog data) {
         String[] people = new String[data.friends.size() + 1];

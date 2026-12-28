@@ -37,19 +37,19 @@ END $guard$;
 -- Neither runtime receives direct access to private records, financial evidence,
 -- review helpers, relationship checks or the other audience's entry point.
 GRANT USAGE ON SCHEMA club TO :"app_role", :"admin_auth_role";
-REVOKE ALL ON TABLE club.footvers_businesses,club.footvers_campaigns,
+REVOKE ALL ON TABLE footvers.footvers_businesses,footvers.footvers_campaigns,
   club.footvers_payment_issuers,club.footvers_payment_credits,club.footvers_payment_reversals,
   club.footvers_payment_checkpoints,
-  club.footvers_settlements,club.footvers_meetups,club.footvers_presence_leases
+  club.footvers_settlements,footvers.footvers_meetups,footvers.footvers_presence_leases
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION
   club.footvers_record_payment(jsonb),club.footvers_check_settlement(),
   club.footvers_record_checkpoint(jsonb),club.footvers_invalidate_checkpoint(),
   club.footvers_checkpoint_authority(text,bytea),club.footvers_payment_window(text),
   club.footvers_guard_paid_change(),
-  club.footvers_credit_matches(club.footvers_campaigns,bytea),
-  club.footvers_unreversed_credit(club.footvers_campaigns,bytea),
-  club.footvers_can_withdraw_meetup(text,uuid,club.footvers_meetups),
+  club.footvers_credit_matches(footvers.footvers_campaigns,bytea),
+  club.footvers_unreversed_credit(footvers.footvers_campaigns,bytea),
+  club.footvers_can_withdraw_meetup(text,uuid,footvers.footvers_meetups),
   club.footvers_friends(uuid,uuid),club.footvers_venue(text,uuid,timestamptz,uuid),
   club.footvers_end_friendship(),club.footvers_end_contact(),club.footvers_pause_presence(),
   club.footvers_pages(text,uuid,boolean,boolean),
@@ -71,7 +71,7 @@ DECLARE
 BEGIN
   -- The entry points and triggers must execute as the trusted migration owner.
   -- Invoker-only helpers inherit that identity, never the API connection's role.
-  SELECT relowner INTO STRICT definer FROM pg_class WHERE oid='club.footvers_businesses'::regclass;
+  SELECT relowner INTO STRICT definer FROM pg_class WHERE oid='footvers.footvers_businesses'::regclass;
   IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid IN (
       'club.footvers_world(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
@@ -98,7 +98,7 @@ BEGIN
   IF (SELECT count(*) FROM pg_trigger WHERE tgname='footvers_checkpoint_required'
       AND tgfoid='club.footvers_guard_paid_change()'::regprocedure
       AND ((tgrelid='club.footvers_settlements'::regclass AND tgtype=7)
-        OR (tgrelid='club.footvers_meetups'::regclass AND tgtype=23))
+        OR (tgrelid='footvers.footvers_meetups'::regclass AND tgtype=23))
       AND tgenabled IN ('O','A') AND NOT tgisinternal)<>2
     THEN RAISE EXCEPTION 'footvers_checkpoint_write_gate_missing'; END IF;
   IF NOT has_function_privilege(definer,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
@@ -110,10 +110,10 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_world_admin(text,text,jsonb)','EXECUTE')<>(candidate=admin_name)
       OR has_function_privilege(candidate,'club.footvers_world(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       THEN RAISE EXCEPTION 'footvers_world_runtime_authority_overlap'; END IF;
-    FOREACH relation IN ARRAY ARRAY['club.footvers_businesses','club.footvers_campaigns','club.footvers_settlements',
+    FOREACH relation IN ARRAY ARRAY['footvers.footvers_businesses','footvers.footvers_campaigns','club.footvers_settlements',
       'club.footvers_payment_issuers','club.footvers_payment_credits','club.footvers_payment_reversals',
       'club.footvers_payment_checkpoints',
-      'club.footvers_meetups','club.footvers_presence_leases'] LOOP
+      'footvers.footvers_meetups','footvers.footvers_presence_leases'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(candidate,relation,'DELETE,TRUNCATE,TRIGGER')
         OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=relation::regclass AND relrowsecurity
@@ -125,9 +125,9 @@ BEGIN
       'club.footvers_record_checkpoint(jsonb)','club.footvers_invalidate_checkpoint()',
       'club.footvers_checkpoint_authority(text,bytea)','club.footvers_payment_window(text)',
       'club.footvers_guard_paid_change()',
-      'club.footvers_credit_matches(club.footvers_campaigns,bytea)',
-      'club.footvers_unreversed_credit(club.footvers_campaigns,bytea)',
-      'club.footvers_can_withdraw_meetup(text,uuid,club.footvers_meetups)',
+      'club.footvers_credit_matches(footvers.footvers_campaigns,bytea)',
+      'club.footvers_unreversed_credit(footvers.footvers_campaigns,bytea)',
+      'club.footvers_can_withdraw_meetup(text,uuid,footvers.footvers_meetups)',
       'club.footvers_friends(uuid,uuid)','club.footvers_venue(text,uuid,timestamptz,uuid)',
       'club.footvers_end_friendship()','club.footvers_end_contact()','club.footvers_pause_presence()',
       'club.footvers_pages(text,uuid,boolean,boolean)',

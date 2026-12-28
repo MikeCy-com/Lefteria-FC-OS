@@ -9,7 +9,7 @@ enum WorldSection: String, CaseIterable {
 @MainActor
 final class WorldStore: ObservableObject {
     @Published private(set) var snapshot: WorldSnapshot?
-    @Published private(set) var section: WorldSection = .map
+    @Published private(set) var section: WorldSection
     @Published private(set) var busy = false
     @Published private(set) var enabled = false
     @Published var venue: UUID?
@@ -25,9 +25,10 @@ final class WorldStore: ObservableObject {
     private var boundary: Task<Void, Never>?
     private var accessDenied = false
 
-    init(account: StreamModel, token: String) {
+    init(account: StreamModel, token: String, initialSection: WorldSection = .map) {
         self.account = account
         self.token = token
+        section = initialSection
         live.owner = self
     }
 

@@ -9,11 +9,10 @@ struct WorldPages: View {
         let mine = world.businesses.filter(\.mine)
         let adverts = world.adverts(at: now)
         return Form {
-            if world.listings || world.ads {
-                NewWorldPage(store: store)
-            }
-            if mine.isEmpty {
-                Text(world.listings || world.ads ? "Δεν έχεις καταχωρίσει επιχείρηση." : "Τα νέα αιτήματα προβολής είναι κλειστά.")
+            NewWorldPage(store: store)
+            if mine.isEmpty { Text("Δεν έχεις καταχωρίσει επιχείρηση.") }
+            if mine.contains(where: { $0.state == "approved" }) {
+                Text("Για δωρεάν εμφάνιση στον κατάλογο, άνοιξε «Ομάδες και επιχειρήσεις» από το προφίλ σου.").font(.callout)
             }
             ForEach(mine) { page in
                 WorldOwnerPage(store: store, world: world, page: page)
@@ -77,8 +76,7 @@ private struct NewWorldPage: View {
     private func send() async {
         let request = draft
         guard request.valid, let point = request.point else { return }
-        let done = await store.write(.business, success: "Η σελίδα υποβλήθηκε για έλεγχο.") { world in
-            guard world.listings || world.ads else { return nil }
+        let done = await store.write(.business, success: "Η σελίδα υποβλήθηκε για έλεγχο.") { _ in
             return ["id": id.uuidString, "name": request.name.trimmed, "category": request.category,
                     "address": request.address.trimmed, "description": request.details.trimmed,
                     "latitude": point.latitude, "longitude": point.longitude]
@@ -89,7 +87,7 @@ private struct NewWorldPage: View {
     var body: some View {
         Section {
             DisclosureGroup(isExpanded: $expanded) {
-                Text("Δώσε μόνο τα δημόσια στοιχεία του καταστήματος. Η ομάδα του FootVers ελέγχει τη σελίδα πριν ζητήσεις προβολή.")
+                Text("Η σελίδα είναι δωρεάν. Δώσε μόνο δημόσια στοιχεία. Μετά την έγκριση επιλέγεις αν θα εμφανίζεται στον κατάλογο.")
                     .font(.footnote)
                 TextField("Επωνυμία · 2–80 χαρακτήρες", text: $draft.name)
                 Picker("Κατηγορία", selection: $draft.category) { WorldCategoryOptions() }

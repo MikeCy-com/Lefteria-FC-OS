@@ -87,6 +87,15 @@ final class ClubApi {
         return new JSONObject(new String(response, StandardCharsets.UTF_8));
     }
 
+    static JSONObject profilePage(UUID member, JSONObject change, String token, WorldCatalog.Clock clock)
+            throws Exception {
+        if (member != null && change != null) throw new Denied();
+        String path = AUTH + "/profile-page" + (member == null ? "" : "?member_id=" + member);
+        byte[] response = transfer(path, change == null ? "GET" : "PUT", change, token,
+                false, false, null, null, clock);
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
     /** A foreground share may end while its request is still connecting. */
     static final class LocationUpload {
         private volatile boolean closed;
@@ -152,7 +161,8 @@ final class ClubApi {
             int status = http.getResponseCode();
             if (clock != null) clock.receive(http.getDate());
             if (status == 401 && token != null) throw new SessionExpired();
-            if (status == 403) throw new Denied();
+            if (status == 403 || status == 404 && (path.startsWith(AUTH + "/profile-page")
+                    || path.equals(AUTH + "/pages"))) throw new Denied();
             boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
             if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread"))) throw new Denied();
             if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))

@@ -10,7 +10,7 @@
   $effect(() => { if (browser && $controller.status === 'anonymous') void goto('/admin/login', { replace: true }); });
   $effect(() => {
     if(browser && $controller.status==='authenticated' && $controller.session?.user.role==='footvers_manager')
-      void goto('/admin/footvers',{replace:true});
+      void goto('/footvers-admin',{replace:true});
     else if(browser&&$controller.status==='authenticated'&&window.location.hash==='#tab=staff')
       void goto('/admin/staff',{replaceState:true});
   });

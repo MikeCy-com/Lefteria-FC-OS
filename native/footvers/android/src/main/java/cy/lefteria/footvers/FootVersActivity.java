@@ -61,7 +61,7 @@ public final class FootVersActivity extends Activity {
     private LinearLayout tools, arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more, retry, activity, predictions, notifications;
+    private Button account, refresh, more, retry, activity, predictions, notifications, pages;
     private NativeAlerts alerts;
     private ListView timeline;
     private SessionVault vault;
@@ -247,6 +247,8 @@ public final class FootVersActivity extends Activity {
         activity.setEnabled(!busy);
         notifications.setVisibility(token == null ? View.GONE : View.VISIBLE);
         notifications.setEnabled(!busy);
+        pages.setVisibility(token == null ? View.GONE : View.VISIBLE);
+        pages.setEnabled(!busy);
         predictions.setVisibility(token == null ? View.GONE : View.VISIBLE);
         predictions.setEnabled(!busy);
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
@@ -736,7 +738,11 @@ public final class FootVersActivity extends Activity {
         memberLinks.addView(predictions, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(memberLinks, -1, -2);
         notifications = button("Ειδοποιήσεις", v -> { if (!busy && token != null) alerts.open(token); });
-        header.addView(notifications, -1, -2);
+        pages = button("Ομάδες και επιχειρήσεις", v -> member("pages", null));
+        LinearLayout pageLinks = group(LinearLayout.HORIZONTAL);
+        pageLinks.addView(pages, new LinearLayout.LayoutParams(0, -2, 1));
+        pageLinks.addView(notifications, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(pageLinks, -1, -2);
         header.addView(arena, -1, -2);
         timeline.addHeaderView(header, null, false);
         timeline.setItemsCanFocus(true);

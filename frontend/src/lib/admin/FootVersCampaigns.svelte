@@ -19,6 +19,7 @@
   const price=$derived(/^\d{1,6}([.,]\d{1,2})?$/.test(amount)? Math.round(Number(amount.replace(',','.'))*100) : 0);
   const validInvoice = $derived(/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim()));
   function status(c:Campaign) { return delivery.states.get(c.id) ?? 'refresh'; }
+  function enabled(c:Campaign) { return delivery.groups.some(group=>group.kind===c.kind && group.enabled); }
   function match(c:Campaign) { return (kind==='all'||c.kind===kind) && (filter==='all'||filter===status(c)); }
   function select(id='') { selected=id; amount='';reference=''; }
   async function act(record:Business|Campaign,decision:'approve'|'reject'|'revoke'|'quote'|'settle') {
@@ -26,7 +27,8 @@
     const settlement=decision==='settle';
     const cents=decision==='quote'?price:settlement&&'amount_cents' in record ? Number(record.amount_cents):null;
     const invoice=settlement?reference.trim():null;
-    if(busy || (settlement && (!paymentReady || !validInvoice || record.state!=='quoted' || record.id!==selected)) ||
+    if(busy || ((decision==='quote' || settlement) && ('campaigns' in record || !enabled(record))) ||
+      (settlement && (!paymentReady || !validInvoice || record.state!=='quoted' || record.id!==selected)) ||
       ((decision==='quote'||settlement)&&(!cents||!Number.isSafeInteger(cents)||cents<1||cents>10000000))) return;
     if(!confirm(({approve:'Έγκριση της σελίδας;',reject:'Απόρριψη αυτού του αιτήματος;',
        revoke:'Απόσυρση και διακοπή της σχετικής προβολής;',quote:'Καταχώριση τιμής '+money(price)+';',
@@ -49,7 +51,7 @@
             <time datetime={paidUntil}>{new Date(paidUntil).toLocaleTimeString('el-CY',{hour12:false})}</time>.
             Κάθε τιμολόγιο ελέγχεται χωριστά.</p>
         {:else}
-          <p>{holdReason} Μπορείς να ορίσεις τιμές ή να αποσύρεις προβολές.</p>
+          <p>{holdReason} Μπορείς να αποσύρεις προβολές ή να ορίσεις τιμές για τις ενεργές κατηγορίες.</p>
         {/if}
       </div>
       <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void refresh()}>Ανανέωση πληρωμών</button>
@@ -96,13 +98,17 @@
             {#if b.state==='approved'}
               <div class="actions">
                 {#if c.state==='pending'||c.state==='quoted'}
-                  <button class="admin-primary" disabled={busy} onclick={()=>select(c.id)}>{c.state==='pending'?'Ορισμός τιμής':'Έλεγχος πληρωμής'}</button>
+                  {#if enabled(c)}
+                    <button class="admin-primary" disabled={busy} onclick={()=>select(c.id)}>{c.state==='pending'?'Ορισμός τιμής':'Έλεγχος πληρωμής'}</button>
+                  {:else}
+                    <span>Η συγκεκριμένη κατηγορία προβολής έχει απενεργοποιηθεί.</span>
+                  {/if}
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'reject')}>Απόρριψη</button>
                 {:else if c.state==='active'}
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'revoke')}>Διακοπή προβολής</button>
                 {/if}
               </div>
-              {#if c.id===selected && (c.state==='pending'||c.state==='quoted')}
+              {#if enabled(c) && c.id===selected && (c.state==='pending'||c.state==='quoted')}
                 <form onsubmit={e=>{e.preventDefault(); void act(c,c.state==='pending'?'quote':'settle');}}>
                   {#if c.state==='pending'}
                     <label>Συνολική τιμή σε ευρώ<input inputmode="decimal" bind:value={amount} maxlength="9" required placeholder="0,00"/></label>

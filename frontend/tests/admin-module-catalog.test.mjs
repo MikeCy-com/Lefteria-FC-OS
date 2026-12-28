@@ -20,7 +20,7 @@ test('admin categories separate Marketing, School and App from operational owner
   assert.deepEqual(groups(all), ['marketing', 'education', 'app', 'crm', 'pos', 'finance', 'football', 'operations']);
   const available = modules(all).filter(module => module.status === 'live');
   assert.deepEqual(available.map(module => [module.id, module.href]), [
-    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['campaigns', '/admin/campaigns'], ['leads', '/admin/leads'], ['referrals', '/admin/referrals'], ['website_contact', '/admin/marketing/contact-inbox'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['registrations', '/admin/academy-office'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['schedule', '/admin/schedule'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
+    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['campaigns', '/admin/campaigns'], ['leads', '/admin/leads'], ['referrals', '/admin/referrals'], ['website_contact', '/admin/marketing/contact-inbox'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['registrations', '/admin/academy-office'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['footvers', '/admin/footvers'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['schedule', '/admin/schedule'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
   ]);
   const planned = modules(all).filter(module => module.status === 'planned');
   assert.deepEqual(planned.map(item => item.id),
@@ -29,7 +29,7 @@ test('admin categories separate Marketing, School and App from operational owner
   assert.ok(planned.some(module => module.id === 'social'));
   for(const item of modules(all)) {
     assert.equal(item.status === 'live', item.href !== undefined, item.id);
-    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/social', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/marketing/contact-inbox', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
+    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/footvers', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/marketing/contact-inbox', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
   }
 });
 
@@ -161,7 +161,7 @@ test('application communications are isolated from Marketing, School and CRM',()
     assert.ok(!crm.modules.some(m=>m.id===id));
   }
   assert.ok(app.modules.some(m=>m.id==='announcements' && m.href==='/admin/announcements'));
-  assert.ok(app.modules.some(m=>m.id==='fan_network' && m.href==='/admin/social'));
+  assert.ok(!app.modules.some(m=>m.id==='fan_network'||m.id==='footvers'));
   assert.ok(!website.modules.some(m=>m.id==='fan_network'));
   assert.ok(!ids(user(['users:read'],['lefteria_fc'],'manager')).includes('fan_network'));
   assert.ok(!ids(user(['users:read'],['lefteria_fc_academy'],'super_admin')).includes('fan_network'));
@@ -267,10 +267,10 @@ test('POS site sales history requires manager or Super Admin with BOTH shop and 
   assert.ok(ids(user(['finance:read'],['lefteria_fc_academy'],'accountant')).includes('payabl'));
 });
 
-test('only authorized first team reviewers see the fan network with its own active destination', () => {
+test('OS application navigation excludes fan moderation for every role', () => {
   const links = viewer => workspaceDirectoryFor(viewer).find(area => area.id === 'app')?.links ?? [];
-  const visible = links(user(['users:read'], ['lefteria_fc'], 'super_admin'));
-  assert.equal(visible.find(link => link.id === 'fan_network')?.href, '/admin/social');
+  const visible = links(user(['*:*'], ['lefteria_fc'], 'super_admin'));
+  assert.equal(visible.some(link => link.id === 'fan_network' || link.href==='/admin/social'), false);
   for (const viewer of [
     user(['users:read'], ['lefteria_fc_academy'], 'super_admin'),
     user(['users:read'], ['lefteria_fc'], 'manager'),
@@ -282,7 +282,7 @@ test('only authorized first team reviewers see the fan network with its own acti
   assert.match(frame, /\{#each domain\.links as link,index \(link\.id\)\}/);
   assert.match(frame, /href=\{link\.href\} aria-current=\{currentLink\(link\.href\)\}/);
   const app = links(user(['*:*'], ['lefteria_fc'], 'super_admin'));
-  for (const path of ['/admin/social', '/admin/communications']) {
+  for (const path of ['/admin/announcements', '/admin/communications']) {
     const current = new URL(path + '?page=1', 'https://example.test');
     assert.deepEqual(app.filter(link => workspaceLinkMatches(link.href, current)).map(link => link.href), [path]);
   }

@@ -36,7 +36,7 @@ END $guard$;
 -- Apply after the existing web-admin, fan community, fan social and FootVers
 -- grants. Neither runtime can inspect the revision history, alter a control
 -- directly, or invoke the internal operator/feature predicates independently.
-REVOKE ALL ON TABLE club.footvers_controls,club.footvers_control_history
+REVOKE ALL ON TABLE footvers.footvers_controls,footvers.footvers_control_history
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.footvers_moderator_session(text,text),
   club.footvers_operator(text,text),club.footvers_enabled(text,text),
@@ -64,7 +64,7 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_operator(text,text)','EXECUTE')
       OR has_function_privilege(candidate,'club.footvers_enabled(text,text)','EXECUTE')
       THEN RAISE EXCEPTION 'footvers_control_helpers_must_remain_internal'; END IF;
-    FOREACH relation IN ARRAY ARRAY['club.footvers_controls','club.footvers_control_history'] LOOP
+    FOREACH relation IN ARRAY ARRAY['footvers.footvers_controls','footvers.footvers_control_history'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(candidate,relation,'DELETE,TRUNCATE,TRIGGER')
         THEN RAISE EXCEPTION 'footvers_control_tables_must_remain_private'; END IF;

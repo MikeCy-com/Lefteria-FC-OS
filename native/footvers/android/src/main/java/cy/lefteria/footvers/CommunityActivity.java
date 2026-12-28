@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -22,6 +23,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -51,6 +53,8 @@ public final class CommunityActivity extends Activity {
     private static final int PICK_COVER = 426;
     private int pickingCover = -1;
     private Conversations inbox;
+    ProfilePages profileView;
+    private boolean reopenProfiles, loadingProfileRoot;
     WorldPresence sharing;
     private File localVideo;
     private VideoView player;
@@ -68,16 +72,19 @@ public final class CommunityActivity extends Activity {
     }
 
     private void open() {
+        loadingProfileRoot = "pages".equals(getIntent().getAction()) || "profile".equals(getIntent().getAction());
         run(ClubApi::settings, config -> {
+            loadingProfileRoot = false;
             settings = config;
             switch (getIntent().getAction()) {
-                case "profile" -> profile();
-                case "activity", "comments", "world", "predictions" -> {
+                case "profile", "pages", "activity", "comments", "world", "predictions" -> {
                     fields.setSaveFromParentEnabled(false);
                     fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
                     if (Build.VERSION.SDK_INT >= 30)
                         fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
-                    if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
+                    if ("profile".equals(getIntent().getAction())) profile();
+                    else if ("pages".equals(getIntent().getAction())) new ProfilePages(this).directory(null);
+                    else if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
                     else if ("predictions".equals(getIntent().getAction())) new ScorePredictions(this).open();
                     else if ("world".equals(getIntent().getAction())) new World(this).open();
                     else new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
@@ -186,6 +193,21 @@ public final class CommunityActivity extends Activity {
         fields.addView(choice);
         return choice;
     }
+    Spinner choice(String title, String[] choices) {
+        TextView caption = label(title, 14, GOLD);
+        fields.addView(caption);
+        Spinner selector = new Spinner(this);
+        selector.setId(View.generateViewId());
+        caption.setLabelFor(selector.getId());
+        selector.setSaveEnabled(false);
+        selector.setMinimumHeight(dp(48));
+        ArrayAdapter<String> list = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
+        list.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        selector.setAdapter(list);
+        fields.addView(selector, -1, -2);
+        return selector;
+    }
+
     void confirm(String text, Runnable yes) {
         AlertDialog confirm = new AlertDialog.Builder(this).setTitle(text)
                 .setPositiveButton("Επιβεβαίωση", (d, i) -> { if (!busy) yes.run(); })
@@ -194,6 +216,7 @@ public final class CommunityActivity extends Activity {
     }
     void page(String heading, Runnable parent) {
         if (sharing != null) sharing.stop();
+        profileView = null;
         generation++;
         busy = false;
         timer.removeCallbacksAndMessages(null);
@@ -213,7 +236,7 @@ public final class CommunityActivity extends Activity {
     private void lockFields(boolean lock) {
         for (int i = 0; i < fields.getChildCount(); i++) {
             View field = fields.getChildAt(i);
-            if (!(field instanceof EditText || field instanceof CheckBox || field instanceof android.widget.Spinner)) continue;
+            if (!(field instanceof EditText || field instanceof CheckBox || field instanceof Spinner)) continue;
             if (lock && field.isEnabled()) { field.setEnabled(false); field.setTag(Boolean.TRUE); }
             else if (!lock && Boolean.TRUE.equals(field.getTag())) { field.setEnabled(true); field.setTag(null); }
         }
@@ -250,6 +273,17 @@ public final class CommunityActivity extends Activity {
         });
     }
     void failed(Exception error) {
+        if (loadingProfileRoot) {
+            loadingProfileRoot = false;
+            page("FootVers", null);
+            message("Δεν ήταν δυνατή η φόρτωση. Έλεγξε τη σύνδεσή σου.");
+            button("Ανανέωση", this::open);
+            return;
+        }
+        if (profileView != null && !(error instanceof ClubApi.SessionExpired)) {
+            profileView.unavailable(error);
+            return;
+        }
         boolean activity = "activity".equals(getIntent().getAction());
         boolean predictions = "predictions".equals(getIntent().getAction());
         if (predictions && !(error instanceof ClubApi.SessionExpired || error instanceof ClubApi.Denied)) {
@@ -272,13 +306,11 @@ public final class CommunityActivity extends Activity {
             }
             if (error instanceof ClubApi.SessionExpired) {
                 page(predictions ? "Προβλέψεις" : activity ? "Δραστηριότητα" : "Σχόλια", null);
-                // A stale request must never clear a replacement account's login.
-                try {
-                    if (!token.equals(new SessionVault(this).restore())) { finish(); return; }
-                } catch (Exception unavailable) { finish(); return; }
             }
         }
         if (error instanceof ClubApi.SessionExpired) {
+            // A stale request must never clear a replacement account's login.
+            if (!sameAccount()) { finish(); return; }
             new SessionVault(this).clear();
             setResult(RESULT_FIRST_USER);
             finish();
@@ -345,16 +377,25 @@ public final class CommunityActivity extends Activity {
         if (localVideo != null) { localVideo.delete(); localVideo = null; }
     }
 
-    private void profile() {
-        page("Προφίλ", null);
-        button("Ανανέωση", this::profile);
+    void profile() { new ProfilePages(this).owner(); }
+
+    void profileLinks() {
+        button("Επεξεργασία στοιχείων", this::editProfile);
+        button("Ορατότητα και επικοινωνία", this::privacy);
+        button("Φίλαθλοι και συνδέσεις", () -> inbox.directory(this::profile));
+        button("Ομάδες και επιχειρήσεις", () -> new ProfilePages(this).directory(this::profile));
+    }
+
+    private void editProfile() {
+        page("Στοιχεία προφίλ", this::profile);
+        button("Ανανέωση", this::editProfile);
         run(() -> ClubApi.json(ClubApi.PROFILE, "GET", null, token), data -> {
             int revision = data.getInt("revision");
             if (data.getBoolean("has_cover")) {
                 image(ClubApi.PROFILE + "/cover");
                 button("Αφαίρεση εξωφύλλου", () -> confirm("Να αφαιρεθεί το εξώφυλλο;", () ->
                     run(() -> ClubApi.json(ClubApi.PROFILE + "/cover?version=" + revision,
-                            "DELETE", null, token), result -> profile())));
+                            "DELETE", null, token), result -> editProfile())));
             }
             if (data.getBoolean("can_use_cover")) {
                 button("Νέο εξώφυλλο έως 5 MiB", () -> {
@@ -382,7 +423,7 @@ public final class CommunityActivity extends Activity {
                 run(() -> ClubApi.json(ClubApi.PROFILE, "PUT", new JSONObject()
                         .put("expected_version", data.getInt("revision")).put("display_name", name)
                         .put("handle", username).put("city", location).put("bio", about), token),
-                        result -> profile());
+                        result -> editProfile());
             });
             button("Ορατότητα και επικοινωνία", this::privacy);
             button("Φίλαθλοι και συνδέσεις", () -> inbox.directory(this::profile));
@@ -434,7 +475,7 @@ public final class CommunityActivity extends Activity {
                             return ClubApi.transfer(ClubApi.PROFILE + "/cover?version=" + revision,
                                     "POST", null, token, false, false, photo);
                         } finally { photo.discard(); }
-                    }, result -> profile()));
+                    }, result -> editProfile()));
             }
         }
         if (editor != null && requestCode == Creator.PICK) {
@@ -451,8 +492,28 @@ public final class CommunityActivity extends Activity {
         }
     }
 
+    boolean sameAccount() {
+        try { return token != null && token.equals(new SessionVault(this).restore()); }
+        catch (Exception unavailable) { return false; }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (reopenProfiles && !isFinishing()) {
+            reopenProfiles = false;
+            if (sameAccount()) open();
+            else finish();
+        }
+    }
+
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
+        if (profileView != null || (loadingProfileRoot && pickingCover < 0)) {
+            // Invalidate queued reads and drop peer aliases, card drafts and payment dates.
+            // Reopen from the authenticated root. Never replay a write on return.
+            page("FootVers", null);
+            reopenProfiles = true;
+        }
         boolean predictions = "predictions".equals(getIntent().getAction());
         if (predictions || "activity".equals(getIntent().getAction())) {
             // Drop aliases, drafts and pending UI callbacks before backgrounding.
@@ -477,7 +538,7 @@ public final class CommunityActivity extends Activity {
         super.onStop();
         stopPlayback();
         if ("comments".equals(getIntent().getAction())) fields.removeAllViews();
-        if (pickingCover < 0 && (editor == null || !editor.picking)) { generation++; finish(); }
+        if (!reopenProfiles && pickingCover < 0 && (editor == null || !editor.picking)) { generation++; finish(); }
     }
     @Override protected void onDestroy() {
         if (sharing != null) sharing.stop();

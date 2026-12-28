@@ -1,23 +1,44 @@
 <script lang="ts">
-  import {getContext} from 'svelte';
-  import {goto} from '$app/navigation';
-  import {page} from '$app/state';
-  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller';
+  import { getContext } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
-  import {canOperateFootVers} from '../../../lib/admin/permissions';
-  import FootVersConsole from '../../../lib/admin/FootVersConsole.svelte';
+  import { canOperateFootVers } from '../../../lib/admin/permissions';
+  import FootVersFinance from '../../../lib/admin/FootVersFinance.svelte';
+  import { deliveryFilters } from '../../../lib/admin/footvers-delivery';
 
-  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
-  const user=$derived($auth.status==='authenticated' ? $auth.session?.user : null);
-  $effect(()=>{ if ($auth.status==='anonymous') void goto('/admin/login',{replace:true}); });
+  const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+  const user = $derived($auth.status === 'authenticated' ? $auth.session?.user : null);
+  // Only rebuild recognized old console links. Never forward a free-form return URL.
+  const destination = $derived.by(() => {
+    const query = page.url.searchParams;
+    if (!query.has('section') && user?.role !== 'footvers_manager') return null;
+    const section = query.get('section') ?? '';
+    if (!['overview','pages','settings','members','safety','reports','content','business','campaigns'].includes(section))
+      return '/footvers-admin';
+    const target = new URLSearchParams({section});
+    if (section === 'campaigns') {
+      const kind = query.get('kind') ?? '', status = query.get('status') ?? '';
+      if (kind === 'ad' || kind === 'listing') target.set('kind',kind);
+      if (deliveryFilters.includes(status)) target.set('status',status);
+    }
+    return '/footvers-admin?' + target;
+  });
+  $effect(() => {
+    if (destination) void goto(destination,{replace:true});
+    else if ($auth.status === 'anonymous') void goto('/admin/login',{replace:true});
+  });
 </script>
 
-<svelte:head><title>Διαχείριση FootVers | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
-{#if user && canOperateFootVers(user)}
-  {#key user.id+':'+user.role}
+<svelte:head><title>Οικονομικά FootVers | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
+{#if destination}
+  <main class="admin-signin"><a class="admin-primary" href={destination}>Άνοιγμα διαχείρισης FootVers</a></main>
+{:else if user?.role === 'super_admin' && canOperateFootVers(user)}
+  {#key user.id}
     <AdminFrame {user} active="footvers" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-      <FootVersConsole {auth} section={page.url.searchParams.get('section')??'overview'}/>
+      <FootVersFinance {auth}/>
     </AdminFrame>
   {/key}
 {:else if user}

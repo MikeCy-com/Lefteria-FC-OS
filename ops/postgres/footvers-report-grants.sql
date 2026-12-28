@@ -35,9 +35,9 @@ END $guard$;
 
 -- The app may submit a reason. The admin connection can only use the
 -- operator-checked functions for revision moderation and unresolved cases.
-REVOKE ALL ON TABLE club.footvers_post_reports, club.footvers_safety_cases,
-  club.footvers_safety_decisions FROM PUBLIC, :"app_role", :"admin_auth_role";
-REVOKE ALL ON SEQUENCE club.footvers_post_reports_report_no_seq FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON TABLE footvers.footvers_post_reports, footvers.footvers_safety_cases,
+  footvers.footvers_safety_decisions FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON SEQUENCE footvers.footvers_post_reports_report_no_seq FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.footvers_report_post(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text),
   club.footvers_report_queue(text,text,integer),
   club.footvers_safety_queue(text,text,integer),
@@ -66,14 +66,14 @@ DECLARE
   decide oid:='club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure::oid;
 BEGIN
   SELECT relowner INTO STRICT definer FROM pg_class
-    WHERE oid='club.footvers_post_reports'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
+    WHERE oid='footvers.footvers_post_reports'::regclass AND relrowsecurity AND NOT relforcerowsecurity;
   FOREACH candidate IN ARRAY ARRAY[app,admin_name] LOOP
     IF NOT has_schema_privilege(candidate,'club','USAGE')
-      OR has_sequence_privilege(candidate,'club.footvers_post_reports_report_no_seq','SELECT,UPDATE,USAGE')
+      OR has_sequence_privilege(candidate,'footvers.footvers_post_reports_report_no_seq','SELECT,UPDATE,USAGE')
       OR has_function_privilege(candidate,'club.footvers_operator(text,text)','EXECUTE')
       THEN RAISE EXCEPTION 'footvers_report_private_boundary'; END IF;
-    FOREACH relation IN ARRAY ARRAY['club.footvers_post_reports'::regclass,
-        'club.footvers_safety_cases'::regclass,'club.footvers_safety_decisions'::regclass] LOOP
+    FOREACH relation IN ARRAY ARRAY['footvers.footvers_post_reports'::regclass,
+        'footvers.footvers_safety_cases'::regclass,'footvers.footvers_safety_decisions'::regclass] LOOP
       IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=relation AND relowner=definer
           AND relrowsecurity AND NOT relforcerowsecurity)
         OR has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')

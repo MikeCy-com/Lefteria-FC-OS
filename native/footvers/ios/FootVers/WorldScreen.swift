@@ -8,9 +8,9 @@ struct WorldScreen: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var close
 
-    init(account: StreamModel, token: String) {
+    init(account: StreamModel, token: String, initialSection: WorldSection = .map) {
         self.account = account
-        _store = StateObject(wrappedValue: WorldStore(account: account, token: token))
+        _store = StateObject(wrappedValue: WorldStore(account: account, token: token, initialSection: initialSection))
     }
 
     private func resume() {

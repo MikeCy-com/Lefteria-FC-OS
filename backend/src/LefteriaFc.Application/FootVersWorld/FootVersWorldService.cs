@@ -4,7 +4,7 @@ using LefteriaFc.Domain.Organizations;
 
 namespace LefteriaFc.Application.FootVersWorld;
 
-public sealed class FootVersWorldService(IFootVersWorldStore store, FootVersSamples samples,
+public sealed partial class FootVersWorldService(IFootVersWorldStore store, IFootVersPageStore pages, FootVersSamples samples,
     FootVersRegistry registry, TimeProvider clock)
 {
     // One reviewed issuer today. No tenant comes from an untrusted request body.

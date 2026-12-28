@@ -307,6 +307,16 @@ enum API {
                                   token: token, body: body, image: false, movie: false, upload: nil)
     }
 
+    // Use this response's own Date header to bound a paid profile on the device.
+    // Member IDs are the public directory references. Only self can write.
+    static func profilePageResponse(member: UUID?, token: String, edit: [String: Any]?)
+        async throws -> (data: Data, date: String?) {
+        guard !token.isEmpty, member == nil || edit == nil else { throw ClientFailure.invalidInput }
+        let query = member.map { "?member_id=\($0.uuidString.lowercased())" } ?? ""
+        return try await transfer(path: auth + "/profile-page" + query, method: edit == nil ? "GET" : "PUT",
+                                  token: token, body: edit, image: false, movie: false, upload: nil)
+    }
+
     static func removeComment(post: UUID, comment: UUID, token: String) async throws {
         guard !token.isEmpty else { throw ClientFailure.invalidSession }
         _ = try await transfer(path: social + "/posts/\(post)/comments/\(comment)", method: "DELETE",
@@ -326,7 +336,8 @@ enum API {
               token == nil || url.path.hasPrefix("/api/mobile/") else { throw ClientFailure.unavailable }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
-        if path.hasPrefix(auth + "/world") || path == auth + "/alerts" {
+        if path.hasPrefix(auth + "/world") || path == auth + "/alerts" ||
+            path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" {
             request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
             request.timeoutInterval = 10
         }
@@ -345,6 +356,9 @@ enum API {
         guard let response = result as? HTTPURLResponse else { throw ClientFailure.unavailable }
         if response.statusCode == 401, token != nil { throw ClientFailure.invalidSession }
         if response.statusCode == 403 { throw ClientFailure.unauthorised }
+        if response.statusCode == 404 && path.hasPrefix(auth + "/profile-page?member_id=") {
+            throw ClientFailure.unauthorised
+        }
         if response.statusCode == 404 && path.hasPrefix(social + "/activity/thread") { throw ClientFailure.conflict }
         if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
             throw ClientFailure.unauthorised

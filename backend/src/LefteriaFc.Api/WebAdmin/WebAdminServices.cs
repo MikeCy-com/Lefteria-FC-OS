@@ -62,6 +62,7 @@ public sealed class WebAdminAuthenticationHandler(IOptionsMonitor<Authentication
         // this dedicated role away from those pages as well as privileged tools.
         if (session.User.Role == "footvers_manager" &&
             (!session.User.Organizations.Any(o => o.Id == "lefteria_fc") ||
+             Request.Path.StartsWithSegments("/api/admin/footvers/finance") ||
              (!Request.Path.StartsWithSegments("/api/admin/footvers") &&
               Request.Path != "/api/admin/auth/me" && !Request.Path.StartsWithSegments("/api/admin/auth/profile"))))
             throw new WebAdminException(403, "footvers_scope_required", "Η πρόσβαση περιορίζεται στο FootVers.");

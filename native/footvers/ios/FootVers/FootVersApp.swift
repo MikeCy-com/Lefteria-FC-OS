@@ -599,6 +599,13 @@ private struct Stream: View {
                             .frame(minHeight: 44).disabled(model.busy)
                     }
                     if model.token != nil {
+                        Button { panel = .pages } label: {
+                            HStack {
+                                Label(MemberPanel.pages.id, systemImage: "person.3.fill")
+                                Spacer()
+                                Image(systemName: "chevron.right").accessibilityHidden(true)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.disabled(model.busy)
                         Button { alertsOpen = true } label: {
                             HStack {
                                 Label("Ειδοποιήσεις συσκευής", systemImage: "bell.badge")

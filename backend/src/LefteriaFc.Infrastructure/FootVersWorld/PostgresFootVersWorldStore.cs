@@ -10,8 +10,8 @@ using NpgsqlTypes;
 
 namespace LefteriaFc.Infrastructure.FootVersWorld;
 
-public sealed class PostgresFootVersWorldStore(LefteriaDbContext db, WebAdminConnections admin)
-    : IFootVersWorldStore
+public sealed partial class PostgresFootVersWorldStore(LefteriaDbContext db, WebAdminConnections admin)
+    : IFootVersWorldStore, IFootVersPageStore
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 

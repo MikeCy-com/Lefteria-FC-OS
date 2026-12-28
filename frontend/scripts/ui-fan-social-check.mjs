@@ -9,7 +9,7 @@ import {verifyFanAdvertising} from './ui-fan-advertising-check.mjs';
 
 const first='11111111-1111-4111-8111-111111111111',friend='22222222-2222-4222-8222-222222222222',seed='44444444-4444-4444-8444-444444444444';
 const base='/api/mobile/fan-community/social',time='2026-12-19T10:00:00Z';
-const policyPath='/api/admin/social/fan-content/policy';
+const policyPath='/api/admin/footvers/moderation/policy';
 const policyCategories=['sexual','sexual/minors','harassment','harassment/threatening','hate','hate/threatening','violence','violence/graphic','self-harm','self-harm/intent','self-harm/instructions','illicit','illicit/violent'];
 const identity=id=>({id,phone:id===first?'+35799123456':'+35799123457',role:'fan',name:id===first?'Ανδρέας Λευτεριάς':'Μαρία Κερκίδας',platform:'Web/PWA',created_at:time,last_login:time,available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,linked_player_ids:[],academy_group_ids:[]});
 const author=id=>({member_id:id,handle:id===first?'andreas_lfc':'maria_lfc',display_name:identity(id).name,avatar_url:null});
@@ -104,7 +104,8 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       });
       await target.route('**/api/admin/**',async route=>{
         const req=route.request(),url=new URL(req.url()),p=url.pathname,m=req.method();requests.push({path:p,method:m});
-        if(p==='/api/admin/auth/me')return route.fulfill({json:{user:{id:'qa-super-admin',username:'qa',name:'Έλεγχος κοινότητας',role:'super_admin',permissions:[],organizations:[{id:state.adminFirstTeam?'lefteria_fc':'lefteria_fc_academy',name:'Λευτεριά FC'}]},expires_at:'2099-01-01T00:00:00Z'}});
+        if(p==='/api/admin/auth/me')return route.fulfill({json:{user:{id:'qa-super-admin',username:'qa',name:'Έλεγχος κοινότητας',role:'super_admin',permissions:['*:*'],organizations:[{id:state.adminFirstTeam?'lefteria_fc':'lefteria_fc_academy',name:'Λευτεριά FC'}]},expires_at:'2099-01-01T00:00:00Z'}});
+        if(p.startsWith('/api/admin/footvers/moderation/'))assert.deepEqual(url.searchParams.getAll('organization_id'),['lefteria_fc']);
         if(p===policyPath&&m==='GET')return route.fulfill({json:state.policy});
         if(p===policyPath&&m==='PUT'){
           assert.equal(req.headers()['x-lefteria-admin'],'1');const body=req.postDataJSON();state.policyWrites.push(body);
@@ -113,14 +114,14 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
           assert.ok(body.review_categories.includes('sexual/minors'));assert.ok(body.blocked_terms.every(term=>typeof term==='string'&&/[\p{L}\p{Nd}]/u.test(term)));
           state.policy={...state.policy,...body,version:state.policy.version+1};delete state.policy.expected_version;return route.fulfill({json:state.policy});
         }
-        if(p==='/api/admin/social/fan-profiles')return route.fulfill({json:{items:[],next_offset:null}});
-        if(p==='/api/admin/social/fan-profiles/messaging')return route.fulfill({json:{messaging_enabled:true,version:1}});
-        if(p==='/api/admin/social/fan-content/posts')return route.fulfill({json:{items:[...state.posts.values()].filter(post=>post.state===url.searchParams.get('state')).map(post=>({...post,own:false})),next_offset:null}});
-        if(p==='/api/admin/social/fan-content/comments')return route.fulfill({json:{items:[],next_offset:null}});
-        const review=p.match(/\/fan-content\/posts\/([\da-f-]+)\/review$/);
+        if(p==='/api/admin/footvers/moderation/profiles')return route.fulfill({json:{items:[],next_offset:null}});
+        if(p==='/api/admin/footvers/moderation/profiles/messaging')return route.fulfill({json:{messaging_enabled:true,version:1}});
+        if(p==='/api/admin/footvers/moderation/posts')return route.fulfill({json:{items:[...state.posts.values()].filter(post=>post.state===url.searchParams.get('state')).map(post=>({...post,own:false})),next_offset:null}});
+        if(p==='/api/admin/footvers/moderation/comments')return route.fulfill({json:{items:[],next_offset:null}});
+        const review=p.match(/\/moderation\/posts\/([\da-f-]+)\/review$/);
         if(review){assert.equal(req.headers()['x-lefteria-admin'],'1');const post=state.posts.get(review[1]),body=req.postDataJSON();assert.equal(body.expected_version,post.revision);post.state=body.approve?'published':'rejected';post.published_at=body.approve?time:null;return route.fulfill({json:{...post,own:false}});}
-        if(p.includes('/fan-content/posts/')&&p.includes('/video/'))return route.fulfill({body:p.endsWith('/thumbnail')?photo:clip,contentType:p.endsWith('/thumbnail')?'image/jpeg':'video/mp4'});
-        if(p.includes('/fan-content/posts/')&&p.includes('/images/'))return route.fulfill({body:photo,contentType:'image/jpeg'});
+        if(p.includes('/moderation/posts/')&&p.includes('/video/'))return route.fulfill({body:p.endsWith('/thumbnail')?photo:clip,contentType:p.endsWith('/thumbnail')?'image/jpeg':'video/mp4'});
+        if(p.includes('/moderation/posts/')&&p.includes('/images/'))return route.fulfill({body:photo,contentType:'image/jpeg'});
         return route.fulfill({status:503,json:{}});
       });
     }
@@ -194,9 +195,10 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       const flagged=[...state.posts.values()].find(post=>post.body==='Ανάρτηση με δοκιμαστικό κανόνα περιεχομένου');finishAssessment(flagged,'flagged',['word_filter','harassment']);await composer.getByRole('button',{name:'Ανανέωση κατάστασης',exact:true}).click();await composer.getByText('Η ανάρτηση επισημάνθηκε βάσει των κανόνων της κοινότητας και στάλθηκε για έλεγχο. Μέχρι τότε είναι ορατή μόνο σε εσένα.',{exact:true}).waitFor();assert.equal(flagged.state,'pending');
       await composer.getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();await composer.waitFor({state:'detached'});
 
-      const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));await admin.goto(origin+'/admin/social');const moderation=admin.getByTestId('admin-fan-content'),policy=admin.getByTestId('admin-fan-moderation-policy');
+      const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));await admin.goto(origin+'/footvers-admin?section=content');const moderation=admin.getByTestId('admin-fan-content'),policy=admin.getByTestId('admin-fan-moderation-policy');
       await moderation.getByText(flagged.body,{exact:true}).waitFor();assert.equal(await moderation.getByText(own.body,{exact:true}).count(),0,'Held visual media is absent from ordinary human review');assert.equal(await moderation.getByText(clean.body,{exact:true}).count(),0,'Clean text bypasses ordinary review');
       await moderation.getByTestId('fan-moderation-reasons').getByText('Λέξη ή φράση από τους κανόνες ελέγχου',{exact:false}).waitFor();await moderation.getByTestId('fan-moderation-reasons').getByText('harassment',{exact:true}).waitFor();
+      await admin.getByRole('link',{name:'Κανόνες ελέγχου',exact:true}).click();
       const rules=policy.getByLabel('Λέξεις και φράσεις για έλεγχο — μία σε κάθε γραμμή');await rules.waitFor();assert.equal(await rules.inputValue(),'δοκιμαστικός κανόνας');
       const minors=policy.locator('input[value="sexual/minors"]');assert.equal(await minors.isChecked(),true);assert.equal(await minors.isDisabled(),true);
       await admin.screenshot({path:path.join(artifacts,'fan-moderation-policy-'+viewport.name+'.png'),fullPage:true});
@@ -205,6 +207,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       state.policy={...state.policy,version:3,blocked_terms:['Κανόνας άλλου διαχειριστή']};await rules.fill('Παλιό τοπικό περιεχόμενο');await policy.getByRole('button',{name:'Αποθήκευση κανόνων',exact:true}).click();await policy.getByRole('alert').getByText('Οι κανόνες άλλαξαν από άλλον διαχειριστή. Φορτώθηκε η τρέχουσα έκδοση. Έλεγξέ τη πριν αποθηκεύσεις ξανά.',{exact:true}).waitFor();
       assert.equal(await rules.inputValue(),'Κανόνας άλλου διαχειριστή');assert.equal(await policy.getByText('Οι κανόνες ελέγχου αποθηκεύτηκαν.',{exact:true}).count(),0);assert.equal(await policy.getByRole('button',{name:'Αποθήκευση κανόνων',exact:true}).isDisabled(),true);assert.equal(state.policyWrites.at(-1).expected_version,2);
       assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Moderation rules fit this viewport');
+      await admin.getByRole('link',{name:'Αναρτήσεις & σχόλια',exact:true}).click();
       await clickRecordAction(moderation.locator('article').filter({hasText:flagged.body}).getByRole('button',{name:'Έγκριση δημοσίευσης',includeHidden:true}));await moderation.getByText(/Η ανάρτηση εγκρίθηκε και εμφανίζεται/).waitFor();assert.equal(flagged.state,'published');
       await moderation.getByRole('button',{name:'Δημοσιευμένες',exact:true}).click();const reviewedVideo=moderation.locator('article').filter({has:admin.getByText(historic.body,{exact:true})});await reviewedVideo.getByRole('button',{name:'Προβολή ολόκληρου βίντεο',exact:true}).click();await reviewedVideo.getByLabel('Βίντεο προς έλεγχο').waitFor();
       secondContext=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});secondContext.setDefaultTimeout(15000);await setup(secondContext,'social-b');const second=await secondContext.newPage();await second.goto(origin+'/app?tab=home&channel=community&post='+historic.id);const received=second.locator('[data-post-id="'+historic.id+'"]');await received.waitFor();await received.scrollIntoViewIfNeeded();const video=received.locator('video');await video.waitFor();
@@ -214,8 +217,8 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
 
       assert.equal(await received.locator('[data-row-action=edit]').count(),0,'Second identity cannot edit creator media');
       const oldUrl=await video.getAttribute('src');await second.getByTestId('mobile-profile').click();await received.waitFor({state:'detached'});assert.ok(await second.evaluate(url=>window.__fanRevoked.includes(url),oldUrl),'Leaving the feed revokes the downloaded clip');
-      const deniedStart=requests.length;state.adminFirstTeam=false;await admin.reload();await admin.getByText('Απαιτείται πρόσβαση Super Admin στην πρώτη ομάδα.',{exact:true}).waitFor();
-      assert.equal(await admin.getByTestId('admin-fan-moderation-policy').count(),0);assert.equal(await admin.getByTestId('admin-fan-content').count(),0);assert.deepEqual(requests.slice(deniedStart).filter(row=>row.path.startsWith('/api/admin/social/')),[],'An administrator outside the first team never reads the policy or withheld posts');state.adminFirstTeam=true;
+      const deniedStart=requests.length;state.adminFirstTeam=false;await admin.reload();await admin.getByText('Δεν έχεις πρόσβαση στη διαχείριση του FootVers.',{exact:true}).waitFor();
+      assert.equal(await admin.getByTestId('admin-fan-moderation-policy').count(),0);assert.equal(await admin.getByTestId('admin-fan-content').count(),0);assert.deepEqual(requests.slice(deniedStart).filter(row=>row.path.startsWith('/api/admin/social/')||row.path.startsWith('/api/admin/footvers/')),[],'An administrator outside the first team never reads the policy or withheld posts');state.adminFirstTeam=true;
       if(viewport.name==='phone'){
         await page.goto(origin+'/app?tab=home&channel=community&view=mine&write=1');const photoComposer=page.getByTestId('fan-social-composer');await photoComposer.getByRole('button',{name:'Κάμερα φωτογραφίας',exact:true}).click();await photoComposer.getByRole('button',{name:'Λήψη φωτογραφίας',exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('video.camera')?.videoWidth>0);await photoComposer.getByRole('button',{name:'Λήψη φωτογραφίας',exact:true}).click();await photoComposer.locator('.selected-media img').waitFor();assert.ok(await page.evaluate(()=>window.__fanTracks.every(track=>track.readyState==='ended')));await photoComposer.getByRole('button',{name:'Αποθήκευση προχείρου',exact:true}).click();await photoComposer.getByText('Το πρόχειρο αποθηκεύτηκε μόνο για εσένα.',{exact:true}).waitFor();
         await photoComposer.getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();await photoComposer.waitFor({state:'detached'});

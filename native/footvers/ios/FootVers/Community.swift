@@ -30,11 +30,12 @@ func communityNotice(_ error: Error) -> String {
 }
 
 enum MemberPanel: Identifiable {
-    case profile, compose, stories, inbox, world, activity, predictions, share(Post), comments(UUID)
+    case profile, pages, compose, stories, inbox, world, activity, predictions, share(Post), comments(UUID)
     var id: String {
         switch self {
         case .world: return "Χάρτης"
         case .profile: return "Προφίλ"
+        case .pages: return "Ομάδες και επιχειρήσεις"
         case .compose: return "Δημιουργία"
         case .stories: return "Ιστορίες"
         case .inbox: return "Μηνύματα"
@@ -85,6 +86,7 @@ struct MemberScreen: View {
                 switch destination {
                 case .world: WorldScreen(account: model, token: token)
                 case .profile: MyProfile(token: token)
+                case .pages: CommunityPages(token: token)
                 case .compose: Creator(token: token)
                 case .stories: Stories(token: token)
                 case .inbox: Friends(token: token, sharing: nil)
@@ -103,7 +105,11 @@ struct MemberScreen: View {
                 }
             }
         }
+        .environmentObject(model)
         .privacySensitive()
+        .onChange(of: model.token) { _, value in
+            if value != token { close() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: lostSession)) { _ in
             if model.token == token { model.failure(ClientFailure.invalidSession) }
             close()
@@ -246,6 +252,12 @@ private struct MyProfile: View {
         Form {
             Status(job: job)
             if let profile {
+                if visibility != nil || !job.working {
+                    Section("Η κάρτα μου") {
+                        FootballProfileCard(token: token, member: nil, name: profile.display_name, handle: profile.handle)
+                            .id("\(profile.revision)/\(visibility?.revision ?? -1)")
+                    }
+                }
                 Section("Το προφίλ μου") {
                     if profile.has_cover {
                         Cover(path: API.profile + "/cover", token: token).id(profile.revision)
@@ -287,6 +299,7 @@ private struct MyProfile: View {
                 }
             }
             Section("Κοινότητα") {
+                NavigationLink("Ομάδες και επιχειρήσεις") { CommunityPages(token: token) }
                 if visibility?.listed == true {
                     NavigationLink("Βρες φιλάθλους") { Directory(token: token, scope: "discover") }
                     NavigationLink("Αιτήματα ακολούθησης") { Directory(token: token, scope: "requests") }

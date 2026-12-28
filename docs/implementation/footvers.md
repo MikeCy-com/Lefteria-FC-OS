@@ -4,7 +4,7 @@ Draft source for [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055)
 
 ## Native-only distribution
 
-FootVers is available only through the iOS and Android projects. The club web app stays ΛΕΥΤΕΡΙΑ FC OS, including its restricted FootVers management panel and explicit player consent. There is no browser fan launch or install path. Former standalone pages return HTTP 410. The retirement worker unregisters itself on update without deleting OS data. Previously open clients may require a reload.
+FootVers is available only through the iOS and Android projects. The club web app stays ΛΕΥΤΕΡΙΑ FC OS. It retains explicit player consent, statistics, payments and method settings. Staff operate the [separate FootVers console](footvers-profiles.md) at `/footvers-admin`. There is no browser fan launch or install path. Former standalone pages return HTTP 410. The retirement worker unregisters itself on update without deleting OS data. Previously open clients may require a reload.
 
 The isolated host retains verified app associations, the existing mobile APIs and the public JSON feed. Its internal frontend process provides JSON and the retirement worker only. Keep web push disabled and retire existing browser delivery registrations before cutover. Native push remains separate work. Older browser design notes are historical.
 

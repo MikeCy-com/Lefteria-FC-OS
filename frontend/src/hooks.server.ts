@@ -12,7 +12,7 @@ export const handle:IndexingHook=async({event,resolve})=>{
    if (pathname !== '/app/fan-feed.json') return new Response(null,{status:410,headers:{'Cache-Control':'no-store'}});
  }
  const response=await resolve(event);
- if (FOOTVERS_STANDALONE || pathname.startsWith('/app/footvers/')) {
+ if (FOOTVERS_STANDALONE || pathname.startsWith('/app/footvers/') || pathname === '/footvers-admin' || pathname.startsWith('/footvers-admin/')) {
    const headers = new Headers(response.headers);
    headers.set('Cache-Control','private, no-store');
    headers.set('Referrer-Policy','no-referrer');
