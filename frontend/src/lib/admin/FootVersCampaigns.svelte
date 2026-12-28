@@ -3,34 +3,39 @@
   let {businesses,review,busy,campaignsOnly}:{
     businesses:Business[];review:(command:Review)=>Promise<boolean>;busy:boolean;campaignsOnly:boolean
   }=$props();
-  let selected=$state(''),query=$state(''),filter=$state('all'),amount=$state(''),reference=$state(''),verified=$state(false);
+  let selected=$state(''),query=$state(''),filter=$state('all'),amount=$state(''),reference=$state('');
   const stateFilters=$derived(campaignsOnly ? ['pending','quoted','active','expired','rejected','revoked'] : ['pending','approved','rejected','revoked']);
   const filtered=$derived(businesses.filter(b=>(b.name+' '+b.address).toLocaleLowerCase('el').includes(query.trim().toLocaleLowerCase('el')))
     .filter(b=>campaignsOnly ? b.campaigns.some(match) : filter==='all'||filter===b.state));
   const price=$derived(/^\d{1,6}([.,]\d{1,2})?$/.test(amount)? Math.round(Number(amount.replace(',','.'))*100) : 0);
+  const validInvoice = $derived(/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim()));
+  const campaignState = (state:string) => state==='quoted'?'Προς επαλήθευση':stateLabel(state);
   function match(c:Campaign) { return filter==='all'||filter===c.state; }
-  function select(id='') { selected=id; amount='';reference='';verified=false; }
+  function select(id='') { selected=id; amount='';reference=''; }
   async function act(record:Business|Campaign,decision:'approve'|'reject'|'revoke'|'quote'|'settle') {
     const target='campaigns' in record?'business':'campaign';
     const settlement=decision==='settle';
     const cents=decision==='quote'?price:settlement&&'amount_cents' in record ? Number(record.amount_cents):null;
     const invoice=settlement?reference.trim():null;
-    if(busy || (settlement && (!verified || !invoice || !/^INV-[A-Z0-9-]{3,60}$/.test(invoice))) ||
-      ((decision==='quote'||settlement)&&(!cents||cents<1||cents>10000000))) return;
+    if(busy || (settlement && (!validInvoice || record.state!=='quoted' || record.id!==selected)) ||
+      ((decision==='quote'||settlement)&&(!cents||!Number.isSafeInteger(cents)||cents<1||cents>10000000))) return;
     if(!confirm(({approve:'Έγκριση της σελίδας;',reject:'Απόρριψη αυτού του αιτήματος;',
        revoke:'Απόσυρση και διακοπή της σχετικής προβολής;',quote:'Καταχώριση τιμής '+money(price)+';',
-       settle:'Επιβεβαίωση είσπραξης '+money(cents??0)+' και άμεση έναρξη προβολής;'})[decision]))return;
+       settle:'Να ξεκινήσει η προβολή μόνο αν επαληθευτεί η πληρωμή των '+money(cents??0)+' για αυτή την προσφορά;'})[decision]))return;
+    // The operator can look up an independently reconciled credit. A local
+    // acknowledgement is never evidence. Clear the lookup on every attempt.
+    if(settlement) reference='';
     if(await review({id:record.id,revision:record.revision,target,decision,amount_cents:cents,invoice_reference:invoice}))select();
   }
 </script>
 
 <section>
   <h2>{campaignsOnly?'Διαφημίσεις και χάρτης':'Επαλήθευση επιχειρήσεων'}</h2>
-  <p>{campaignsOnly?'Όρισε τιμή, έλεγξε την είσπραξη και ενεργοποίησε την προβολή. Η καταχώριση παραστατικού δεν χρεώνει κάρτα.':'Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.'}</p>
+  <p>{campaignsOnly?'Όρισε τιμή για διαφήμιση ή θέση στον χάρτη. Η προβολή ξεκινά μόνο με επαληθευμένη πληρωμή για τη συγκεκριμένη προσφορά. Εδώ δεν γίνεται χρέωση.':'Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.'}</p>
   <div class="tools">
-    <label>Αναζήτηση<input type="search" bind:value={query} placeholder="Όνομα ή διεύθυνση"/></label>
+    <label>Αναζήτηση<input type="search" bind:value={query} oninput={()=>select()} placeholder="Όνομα ή διεύθυνση"/></label>
     <label>Κατάσταση<select bind:value={filter} onchange={()=>select()}><option value="all">Όλες</option>
-      {#each stateFilters as key}<option value={key}>{stateLabel(key)}</option>{/each}</select></label>
+      {#each stateFilters as key}<option value={key}>{campaignState(key)}</option>{/each}</select></label>
   </div>
   {#each filtered as b (b.id)}
     <article>
@@ -49,13 +54,13 @@
       {:else}
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
           <div class="placement">
-            <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong><b>{stateLabel(c.state)}</b></header>
+            <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong><b>{campaignState(c.state)}</b></header>
             <p>{c.copy}</p>
             <small>{c.amount_cents?money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
             {#if b.state==='approved'}
               <div class="actions">
                 {#if c.state==='pending'||c.state==='quoted'}
-                  <button class="admin-primary" disabled={busy} onclick={()=>select(c.id)}>{c.state==='pending'?'Ορισμός τιμής':'Έλεγχος είσπραξης'}</button>
+                  <button class="admin-primary" disabled={busy} onclick={()=>select(c.id)}>{c.state==='pending'?'Ορισμός τιμής':'Έλεγχος πληρωμής'}</button>
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'reject')}>Απόρριψη</button>
                 {:else if c.state==='active'}
                   <button class="admin-secondary" disabled={busy} onclick={()=>void act(c,'revoke')}>Διακοπή προβολής</button>
@@ -66,12 +71,25 @@
                   {#if c.state==='pending'}
                     <label>Συνολική τιμή σε ευρώ<input inputmode="decimal" bind:value={amount} maxlength="9" required placeholder="0,00"/></label>
                   {:else}
-                    <label>Κωδικός εξοφλημένου παραστατικού<input bind:value={reference} required maxlength="64" autocomplete="off" placeholder="INV-…" /></label>
-                    <label class="verify"><input type="checkbox" required bind:checked={verified}/> Έχω επαληθεύσει την είσπραξη {money(c.amount_cents??0)} για τη συγκεκριμένη προβολή.</label>
+                    <details>
+                      <summary>Στοιχεία προσφοράς</summary>
+                      <dl>
+                        <dt>Επιχείρηση</dt><dd>{b.id}</dd>
+                        <dt>Προβολή</dt><dd>{c.id}</dd>
+                        <dt>Έκδοση</dt><dd>{c.revision}</dd>
+                        <dt>Αξία</dt><dd>{money(c.amount_cents??0)} · {c.days} ημέρες</dd>
+                      </dl>
+                    </details>
+                    <label>Κωδικός παραστατικού
+                      <input bind:value={reference} required maxlength="64" autocomplete="off" autocapitalize="characters"
+                        spellcheck="false" disabled={busy} placeholder="INV-…" aria-describedby={'payment-'+c.id}/>
+                    </label>
+                    <p id={'payment-'+c.id}>Το σύστημα ελέγχει την επιχείρηση, την προσφορά και το ποσό των {money(c.amount_cents??0)}
+                      με βάση την επιβεβαίωση από το λογιστήριο. Συμπλήρωσε μόνο τον κωδικό του παραστατικού.</p>
                   {/if}
                   <div class="actions">
-                    <button class="admin-primary" disabled={busy||(c.state==='pending'?(price<1||price>10000000):(!verified||!/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim())))}>
-                      {c.state==='pending'?'Αποθήκευση τιμής':'Επιβεβαίωση και ενεργοποίηση'}
+                    <button class="admin-primary" disabled={busy||(c.state==='pending'?(price<1||price>10000000):!validInvoice)}>
+                      {c.state==='pending'?'Αποθήκευση τιμής':'Επαλήθευση και έναρξη'}
                     </button>
                     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>select()}>Άκυρο</button>
                   </div>
@@ -90,12 +108,15 @@
   article{padding:1.2rem;border:1px solid var(--admin-line);border-radius:var(--admin-radius);margin-top:1rem;background:var(--admin-surface);overflow-wrap:anywhere}
   h3{margin:.5rem 0;font:700 1.45rem var(--admin-display)}
   p,small{color:var(--admin-muted);line-height:1.5;margin:.45rem 0}
-  .tools,.actions,header,.verify{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+  .tools,.actions,header{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
   .actions,.tools,form{margin-top:1rem}.tools label{flex:1 1 13rem}
   header{justify-content:space-between} b{color:var(--admin-gold)}
   .placement{margin-top:1rem;border-top:1px solid var(--admin-line);padding:1rem 0}
   label{display:grid;gap:.3rem;min-width:0;font-size:.95rem}
-  label input:not([type=checkbox]),select{min-width:0;min-height:44px;background:var(--admin-rail);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:.5rem;padding:.5rem}
-  .verify{margin:1rem 0;flex-wrap:nowrap}.verify input{accent-color:var(--admin-gold);width:1.3rem;height:1.3rem}
+  label input,select{min-width:0;min-height:44px;background:var(--admin-rail);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:.5rem;padding:.5rem}
+  details{margin-bottom:.75rem}
+  summary{cursor:pointer;min-height:44px;padding-block:.625rem;color:var(--admin-gold)}
+  dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem 1rem;margin:.5rem 0 1rem}
+  dt{color:var(--admin-muted)}dd{margin:0;user-select:all}
   form{padding:1rem;border-radius:.5rem;background:var(--admin-soft)}
 </style>

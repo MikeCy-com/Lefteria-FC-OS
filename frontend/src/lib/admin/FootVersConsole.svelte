@@ -20,8 +20,8 @@
     ['posts','Αναρτήσεις','Νέες δημοσιεύσεις με τους ισχύοντες ελέγχους περιεχομένου.'],
     ['stories','Ιστορίες','Στιγμές διάρκειας 24 ωρών με δυνατότητα απάντησης.'],
     ['messages','Μηνύματα','Χρειάζεται και η ενεργή πολιτική επικοινωνίας των μελών.'],
-    ['ads','Διαφημίσεις','Εμφάνιση πληρωμένης προβολής με σήμανση χορηγού.'],
-    ['paid_listings','Προβολή στον χάρτη','Σημεία επιχειρήσεων με ενεργή πληρωμένη καταχώριση.'],
+    ['ads','Διαφημίσεις','Μόνο με επαληθευμένη πληρωμή και σήμανση χορηγού.'],
+    ['paid_listings','Προβολή στον χάρτη','Μόνο εγκεκριμένοι χώροι με επαληθευμένη πληρωμή σε ισχύ.'],
     ['meetups','Συναντήσεις','Προσκλήσεις μεταξύ φίλων σε χώρους του χάρτη.'],
     ['presence','Ζωντανή τοποθεσία','Μόνο ανάμεσα σε ενήλικους φίλους μετά από αμοιβαία επιλογή.'],
     ['alerts','Ειδοποιήσεις συσκευής','Για μηνύματα και προσκλήσεις. Απαιτείται έγκριση της συσκευής και ενεργή υπηρεσία αποστολής.']
@@ -36,14 +36,17 @@
   const headers={'X-Lefteria-Admin':'1'};
   const abort=new AbortController();
   const options={signal:abort.signal,credentials:'same-origin' as const,cache:'no-store' as const,redirect:'error' as const,headers};
-  function result<T>(r:{data?:T;response:Response}):T {
+  function result<T>(r:{data?:T;response:Response}, settlement=false):T {
     const status=r.response.status;
     if(status===401 || status===403){
       denied=true; stored=null; draft=null; businesses=null;
       if(status===401) auth.invalidateSession(); else void auth.bootstrap();
       throw Error('Η πρόσβαση άλλαξε. Συνδέσου ξανά.');
     }
-    if(status===409) throw Error('Η εγγραφή άλλαξε ή το παραστατικό έχει ήδη χρησιμοποιηθεί. Ανανέωσε τα στοιχεία.');
+    if(status===409) throw Error(settlement
+      ? 'Η πληρωμή δεν αντιστοιχίστηκε με την τρέχουσα προσφορά. Ανανέωσε τα στοιχεία και έλεγξε τον κωδικό με το λογιστήριο.'
+      : 'Η εγγραφή άλλαξε. Ανανέωσε τα στοιχεία.');
+    if(status===429) throw Error('Έγιναν πολλές προσπάθειες. Δοκίμασε ξανά αργότερα.');
     if(status===400 || status===422) throw Error('Έλεγξε τα στοιχεία και τις εξαρτήσεις των ρυθμίσεων.');
     if(!r.response.ok || !r.data) throw Error('Η υπηρεσία δεν επιβεβαίωσε την ενέργεια.');
     return r.data;
@@ -83,12 +86,16 @@
     if(busy || denied) return false;
     busy=true;error='';notice='';
     try {
-      const update=result(await api.POST('/api/admin/footvers/world/review',{...options,body}));
+      const settlement=body.decision==='settle';
+      const update=result(await api.POST('/api/admin/footvers/world/review',{...options,body}),settlement);
       if (!update.updated) throw Error('Δεν επιβεβαιώθηκε η ενέργεια.');
-      notice='Η απόφαση καταχωρίστηκε.';
+      notice=settlement ? 'Η πληρωμή επαληθεύτηκε. Δες την τρέχουσα κατάσταση της προβολής.' : 'Η απόφαση καταχωρίστηκε.';
       await loadCommerce();
       return true;
-    }catch(e){error=e instanceof Error?e.message:'Η απόφαση δεν επιβεβαιώθηκε.';return false;}
+    }catch(e){
+      error=e instanceof Error && !(e instanceof TypeError) ? e.message : 'Η ενέργεια δεν επιβεβαιώθηκε. Ανανέωσε πριν δοκιμάσεις ξανά.';
+      return false;
+    }
     finally{busy=false;}
   }
   beforeNavigate(({cancel})=>{
@@ -122,7 +129,7 @@
           <a href="?section=settings"><small>Ενεργές λειτουργίες</small><strong>{keys.filter(([key])=>stored?.[key]).length} / {keys.length}</strong><span>Ρυθμίσεις →</span></a>
           <a href="?section=business"><small>Σελίδες προς έλεγχο</small><strong>{businesses?.filter(b=>b.state==='pending').length??'—'}</strong><span>Επιχειρήσεις →</span></a>
           <a href="?section=campaigns"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση →</span></a>
-          <a href="?section=campaigns"><small>Αναμονή πληρωμής</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών →</span></a>
+          <a href="?section=campaigns"><small>Προς επαλήθευση</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών →</span></a>
         </section>
         {#if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
         <h2>Κοινότητα και ασφάλεια</h2>

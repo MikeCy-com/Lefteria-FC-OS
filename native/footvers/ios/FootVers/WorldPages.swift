@@ -162,9 +162,9 @@ private struct WorldOwnerPage: View {
                 Text("Ποσό προσφοράς · \(price)").font(.headline)
             }
             if key == "quoted" {
-                Text("Η πληρωμή γίνεται εκτός εφαρμογής. Η προβολή αρχίζει μόνο μετά από επιβεβαίωση του συλλόγου.")
+                Text("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.")
                     .font(.footnote)
-                Text("Κωδικός αιτήματος").font(.caption.bold())
+                Text("Κωδικός αιτήματος · Έκδοση \(campaign.revision)").font(.caption.bold())
                 Text(verbatim: campaign.id.uuidString.lowercased()).font(.caption.monospaced()).textSelection(.enabled)
             }
             if let expiry = campaign.expires_at {

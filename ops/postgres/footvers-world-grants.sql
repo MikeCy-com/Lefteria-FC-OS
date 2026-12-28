@@ -38,9 +38,12 @@ END $guard$;
 -- review helpers, relationship checks or the other audience's entry point.
 GRANT USAGE ON SCHEMA club TO :"app_role", :"admin_auth_role";
 REVOKE ALL ON TABLE club.footvers_businesses,club.footvers_campaigns,
+  club.footvers_payment_issuers,club.footvers_payment_credits,club.footvers_payment_reversals,
   club.footvers_settlements,club.footvers_meetups,club.footvers_presence_leases
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION
+  club.footvers_record_payment(jsonb),club.footvers_check_settlement(),
+  club.footvers_credit_matches(club.footvers_campaigns,bytea),
   club.footvers_friends(uuid,uuid),club.footvers_venue(text,uuid,timestamptz,uuid),
   club.footvers_end_friendship(),club.footvers_end_contact(),club.footvers_pause_presence(),
   club.footvers_pages(text,uuid,boolean,boolean),
@@ -66,10 +69,14 @@ BEGIN
       'club.footvers_world(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
       'club.footvers_end_friendship()'::regprocedure,'club.footvers_end_contact()'::regprocedure,
-      'club.footvers_pause_presence()'::regprocedure)
+      'club.footvers_pause_presence()'::regprocedure,'club.footvers_record_payment(jsonb)'::regprocedure)
       AND (NOT p.prosecdef OR p.proowner<>definer OR
         replace(coalesce(array_to_string(p.proconfig,','),''),' ','')<>'search_path=pg_catalog,pg_temp'))
     THEN RAISE EXCEPTION 'footvers_world_invalid_owner_or_search_path'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='club.footvers_settlements'::regclass
+      AND tgname='footvers_payment_required' AND tgfoid='club.footvers_check_settlement()'::regprocedure
+      AND tgenabled IN ('O','A') AND NOT tgisinternal)
+    THEN RAISE EXCEPTION 'footvers_payment_gate_missing'; END IF;
   IF NOT has_function_privilege(definer,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(definer,'club.fan_network_active(uuid)','EXECUTE')
     OR NOT has_function_privilege(definer,'club.fan_network_hidden(uuid,uuid)','EXECUTE')
@@ -80,6 +87,7 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_world(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       THEN RAISE EXCEPTION 'footvers_world_runtime_authority_overlap'; END IF;
     FOREACH relation IN ARRAY ARRAY['club.footvers_businesses','club.footvers_campaigns','club.footvers_settlements',
+      'club.footvers_payment_issuers','club.footvers_payment_credits','club.footvers_payment_reversals',
       'club.footvers_meetups','club.footvers_presence_leases'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(candidate,relation,'DELETE,TRUNCATE,TRIGGER')
@@ -88,6 +96,8 @@ BEGIN
         THEN RAISE EXCEPTION 'footvers_world_private_table_exposed'; END IF;
     END LOOP;
     FOREACH helper IN ARRAY ARRAY['club.footvers_operator(text,text)','club.footvers_enabled(text,text)',
+      'club.footvers_record_payment(jsonb)','club.footvers_check_settlement()',
+      'club.footvers_credit_matches(club.footvers_campaigns,bytea)',
       'club.footvers_friends(uuid,uuid)','club.footvers_venue(text,uuid,timestamptz,uuid)',
       'club.footvers_end_friendship()','club.footvers_end_contact()','club.footvers_pause_presence()',
       'club.footvers_pages(text,uuid,boolean,boolean)',

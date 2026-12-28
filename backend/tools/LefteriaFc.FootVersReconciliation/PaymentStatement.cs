@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace LefteriaFc.Tools.FootVersReconciliation;
+
+// The trust anchor comes from the isolated finance operator's configuration.
+// Neither the envelope nor the payload can select a key, algorithm or destination.
+internal static class PaymentStatement
+{
+    private const string Audience = "footvers:placements:production:v1";
+    private const string UtcSeconds = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 2 };
+
+    public static string Verify(ReadOnlyMemory<byte> input, string issuer, string club, string pinnedSpki)
+    {
+        if (!Authority(issuer, true) || !Authority(club, false)) throw new InvalidDataException();
+        using var envelope = JsonDocument.Parse(input, Strict);
+        var outer = envelope.RootElement;
+        ExactFields(outer, ["payload", "signature"]);
+        var payload = Decode(Text(outer, "payload"), 4096);
+        var signature = Decode(Text(outer, "signature"), 512);
+        var spki = Decode(pinnedSpki, 1024);
+        using var key = RSA.Create();
+        key.ImportSubjectPublicKeyInfo(spki, out var length);
+        if (length != spki.Length || key.KeySize is not (3072 or 4096) ||
+            !key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(spki) ||
+            signature.Length != key.KeySize / 8 ||
+            !key.VerifyData(payload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+            throw new InvalidDataException();
+
+        using var statement = JsonDocument.Parse(payload, Strict);
+        var body = statement.RootElement;
+        if (Text(body, "aud") != Audience || Text(body, "issuer") != issuer || Text(body, "club_id") != club)
+            throw new InvalidDataException();
+
+        var state = Text(body, "state") switch
+        {
+            "settled" => "paid",
+            "reversed" or "refunded" or "partially_refunded" or "disputed" or "chargeback" or "voided" => "reversed",
+            _ => throw new InvalidDataException()
+        };
+        string[] fields = ["aud", "issuer", "club_id", "state", "payment_id", "occurred_at"];
+        if (state == "paid")
+            fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
+                "currency", "invoice_reference"];
+        ExactFields(body, fields);
+
+        var occurred = Text(body, "occurred_at");
+        if (!DateTimeOffset.TryParseExact(occurred, UtcSeconds, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var stamp) || stamp > DateTimeOffset.UtcNow ||
+            stamp.ToString(UtcSeconds, CultureInfo.InvariantCulture) != occurred)
+            throw new InvalidDataException();
+
+        // A finance transaction keeps the same global ID across exports and
+        // key rotations. A reversal can arrive before its corresponding credit.
+        var record = new Dictionary<string, object>
+        {
+            ["state"] = state,
+            ["club_id"] = club,
+            ["occurred_at"] = occurred,
+            ["payment_digest"] = Digest(Encoding.ASCII.GetBytes(Id(body, "payment_id"))),
+            ["evidence_digest"] = Digest(payload),
+            ["key_digest"] = Digest(spki)
+        };
+        if (state == "paid")
+        {
+            var kind = Text(body, "kind");
+            var invoice = Text(body, "invoice_reference");
+            if (kind is not ("ad" or "listing") || Text(body, "currency") != "EUR" ||
+                invoice.Length is < 7 or > 64 || !invoice.StartsWith("INV-", StringComparison.Ordinal) ||
+                !invoice.Skip(4).All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '-'))
+                throw new InvalidDataException();
+
+            record["business_id"] = Id(body, "business_id");
+            record["campaign_id"] = Id(body, "campaign_id");
+            record["kind"] = kind;
+            record["quote_revision"] = Positive(body, "quote_revision", int.MaxValue);
+            record["days"] = Positive(body, "days", 90);
+            record["amount_cents"] = Positive(body, "amount_cents", 10_000_000);
+            record["currency"] = "EUR";
+            record["invoice_digest"] = Digest(Encoding.ASCII.GetBytes(invoice));
+        }
+        return JsonSerializer.Serialize(record);
+    }
+
+    private static void ExactFields(JsonElement obj, string[] fields)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || obj.EnumerateObject().Count() != fields.Length ||
+            fields.Any(field => !obj.TryGetProperty(field, out _))) throw new InvalidDataException();
+    }
+
+    private static string Text(JsonElement obj, string field) =>
+        obj.GetProperty(field).GetString() ?? throw new InvalidDataException();
+
+    private static string Id(JsonElement obj, string field)
+    {
+        var value = Text(obj, field);
+        if (!Guid.TryParseExact(value, "D", out var id) || id == Guid.Empty || id.ToString("D") != value)
+            throw new InvalidDataException();
+        return value;
+    }
+
+    private static int Positive(JsonElement obj, string field, int maximum)
+    {
+        var value = obj.GetProperty(field).GetInt32();
+        return value >= 1 && value <= maximum ? value : throw new InvalidDataException();
+    }
+
+    private static bool Authority(string value, bool issuer) =>
+        value.Length is >= 2 and <= 64 && char.IsAsciiLetterLower(value[0]) &&
+        value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_' || (issuer && c is '.' or '-'));
+
+    private static byte[] Decode(string text, int limit)
+    {
+        if (text.Length == 0 || text.Length > (limit + 2) / 3 * 4) throw new InvalidDataException();
+        var bytes = Convert.FromBase64String(text);
+        if (bytes.Length > limit || Convert.ToBase64String(bytes) != text) throw new InvalidDataException();
+        return bytes;
+    }
+
+    private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+}

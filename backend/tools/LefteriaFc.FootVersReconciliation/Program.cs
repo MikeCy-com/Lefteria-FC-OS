@@ -1,0 +1,60 @@
+using System.Data;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace LefteriaFc.Tools.FootVersReconciliation;
+
+internal static class Program
+{
+    private const int MaxEnvelopeBytes = 8192;
+
+    public static async Task<int> Main(string[] args)
+    {
+        if (args is not ["--apply"] || !Console.IsInputRedirected || Setting("ENABLED") != "true")
+            return 2;
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var ct = timeout.Token;
+            var bytes = new byte[MaxEnvelopeBytes + 1];
+            using var input = Console.OpenStandardInput();
+            var size = await input.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct)
+                .AsTask().WaitAsync(ct);
+            if (size is 0 or > MaxEnvelopeBytes) throw new InvalidDataException();
+            var record = PaymentStatement.Verify(bytes.AsMemory(0, size), Setting("ISSUER"), Setting("CLUB"), Setting("SPKI"));
+
+            // Only verified, normalized digests and placement metadata may reach
+            // this dedicated connection. No API connection or role fallback.
+            var target = new NpgsqlConnectionStringBuilder(Setting("DB"))
+            {
+                Pooling = false, Enlist = false, IncludeErrorDetail = false, LogParameters = false,
+                GssEncryptionMode = GssEncryptionMode.Disable,
+                PersistSecurityInfo = false, Timeout = 5, CommandTimeout = 10
+            };
+            if (Uri.CheckHostName(target.Host) == UriHostNameType.Unknown || string.IsNullOrWhiteSpace(target.Username) ||
+                string.IsNullOrWhiteSpace(target.Database) || target.SslMode != SslMode.VerifyFull)
+                throw new InvalidDataException();
+
+            await using var db = new NpgsqlConnection(target.ConnectionString);
+            await db.OpenAsync(ct);
+            await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            await using var command = new NpgsqlCommand("SELECT club.footvers_record_payment($1::jsonb)", db, tx);
+            command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = record });
+            if (await command.ExecuteScalarAsync(ct) is not bool recorded) throw new InvalidDataException();
+            await tx.CommitAsync(ct);
+            Console.WriteLine(recorded ? "Recorded." : "Already recorded.");
+            return 0;
+        }
+        catch (Exception)
+        {
+            // A commit acknowledgement can be lost. Retry only the original
+            // signed bytes. Never print statement fields, provider or DB errors.
+            Console.Error.WriteLine("Reconciliation not confirmed.");
+            return 1;
+        }
+    }
+
+    private static string Setting(string name) =>
+        Environment.GetEnvironmentVariable("FOOTVERS_RECONCILIATION_" + name) ?? string.Empty;
+}

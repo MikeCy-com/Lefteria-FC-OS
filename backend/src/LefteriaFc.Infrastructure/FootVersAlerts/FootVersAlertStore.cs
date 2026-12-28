@@ -19,14 +19,31 @@ public sealed class FootVersAlertStore(LefteriaDbContext db)
                 {messages}::boolean,{meetups}::boolean,{revision}::uuid)
             """).SingleAsync(ct);
 
-    public Task<List<FootVersDelivery>> ClaimAsync(CancellationToken ct) =>
-        db.Database.SqlQueryRaw<FootVersDelivery>("""
-            SELECT device AS "Sid", token AS "Lease" FROM club.footvers_alert_claim()
-            """).ToListAsync(ct);
+    public async Task<List<FootVersDelivery>> ClaimAsync(CancellationToken ct)
+    {
+        // Claim mutates leases and watermarks. Check the same database first,
+        // before calling it, while workers and the schema are being upgraded.
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            var ready = await db.Database.SqlQueryRaw<bool>("""
+                SELECT pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL AS "Value"
+                """).SingleAsync(ct);
+            if (!ready) return [];
+            return await db.Database.SqlQueryRaw<FootVersDelivery>("""
+                SELECT device AS "Sid", token AS "Lease" FROM club.footvers_alert_claim()
+                """).ToListAsync(ct);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
 
     public Task<string?> RecheckAsync(FootVersDelivery job, CancellationToken ct) =>
         db.Database.SqlQuery<string?>($"""
-            SELECT club.footvers_alert_recheck({job.Sid},{job.Lease}) AS "Value"
+            SELECT CASE WHEN pg_catalog.to_regprocedure('club.footvers_record_payment(jsonb)') IS NOT NULL
+              THEN club.footvers_alert_recheck({job.Sid},{job.Lease}) END AS "Value"
             """).SingleAsync(ct);
 
     public Task FinishAsync(FootVersDelivery job, string outcome, CancellationToken ct) =>

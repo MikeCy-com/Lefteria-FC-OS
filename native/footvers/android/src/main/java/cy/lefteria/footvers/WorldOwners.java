@@ -51,7 +51,7 @@ final class WorldOwners {
                 String expiry = campaign.expiry == null ? "" : " · Λήξη " + local(campaign.expiry);
                 card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ. · " + total + expiry, 15, WHITE));
                 if (campaign.state.equals("quoted")) {
-                    card.addView(page.label("Συνολική τιμή για όλη τη διάρκεια. Η προβολή αρχίζει μετά την επαλήθευση της πληρωμής από το FootVers.\nΚωδικός αιτήματος · " + campaign.id, 14, WHITE));
+                    card.addView(page.label("Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.\nΚωδικός αιτήματος · " + campaign.id + " · Έκδοση " + campaign.revision, 14, WHITE));
                 }
                 if (campaign.open(data.clock.current())) {
                     if (campaign.kind.equals("listing")) canList = false;

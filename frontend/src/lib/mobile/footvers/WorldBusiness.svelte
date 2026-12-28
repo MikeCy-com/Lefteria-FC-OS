@@ -74,8 +74,8 @@
         <b>{promotion(c.kind)} · {stateLabel(c.state)}</b><p>{c.copy}</p>
         <small>{c.days} ημέρες · {c.amount_cents!=null ? money(c.amount_cents) : 'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
         {#if c.state==='quoted'}
-          <p>Η προσφορά αφορά τη συνολική διάρκεια. Η προβολή ξεκινά μετά την επαλήθευση της πληρωμής από την ομάδα FootVers.</p>
-          <p>Κωδικός αιτήματος · {c.id}</p>
+          <p>Η τιμή καλύπτει όλη τη διάρκεια. Η προβολή ξεκινά μόνο αφού επαληθευτεί η εξόφληση αυτής της προσφοράς. Δεν γίνεται χρέωση στην εφαρμογή.</p>
+          <p>Κωδικός αιτήματος · {c.id} · Έκδοση {c.revision}</p>
         {/if}
         {#if ['active','quoted','pending'].includes(c.state)}
           <button class="secondary" disabled={busy} onclick={()=>withdraw(c)}>Απόσυρση προβολής</button>
