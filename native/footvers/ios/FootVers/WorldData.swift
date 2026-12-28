@@ -2,6 +2,8 @@ import Foundation
 
 enum WorldRoute: String {
     case read = ""
+    case scans = "/scans"
+    case withdrawScan = "/scans/withdraw"
     case business = "/businesses"
     case campaign = "/campaigns"
     case pagePosts = "/page-posts"

@@ -48,12 +48,16 @@ REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(te
   club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
+  club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[]),
+  club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
+  club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[]),
+  club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.footvers_business_verification(text,text,jsonb),
@@ -72,6 +76,8 @@ BEGIN
       'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
+      'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[])'::regprocedure,
+      'club.footvers_purge_scans()'::regprocedure,
       'footvers.reset_ad_preferences()'::regprocedure,
       'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
       'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
@@ -109,6 +115,8 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[])','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_purge_scans()','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_business_verification(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_advertising_admin(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='footvers'::regnamespace
@@ -121,6 +129,7 @@ BEGIN
       THEN RAISE EXCEPTION 'footvers_page_grants_overlap'; END IF;
     FOREACH relation IN ARRAY ARRAY['club.footvers_credit_keys','club.footvers_profile_credits',
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
+      'footvers.world_scans','footvers.world_scan_frames','footvers.world_scan_pilot',
       'footvers.ad_preferences','footvers.ad_estimates','footvers.ad_control_history',
       'footvers.ad_funding','footvers.ad_debits','footvers.ad_prices','footvers.ad_tariff',
       'footvers.deposit_requests','footvers.deposit_credits','footvers.ad_daily',

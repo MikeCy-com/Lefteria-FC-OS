@@ -1,5 +1,6 @@
 import SwiftUI
 
+@MainActor
 struct WorldMap: View {
     @ObservedObject var store: WorldStore
     @ObservedObject var live: WorldPresence
@@ -8,6 +9,9 @@ struct WorldMap: View {
     @State private var filter = ""
     @State private var query = ""
     @State private var blocking: WorldFriend?
+    @State private var lens = CityLens()
+    @State private var overview = false
+    @State private var watching: UUID?
 
     private var venues: [WorldBusiness] {
         world.venues(at: world.clock.now).filter { venue in
@@ -39,9 +43,41 @@ struct WorldMap: View {
     }
 
     private var directory: some View {
+        ScrollViewReader { proxy in listings(proxy) }
+    }
+
+    private func view(_ id: UUID, using proxy: ScrollViewProxy) {
+        guard store.foreground, !live.sharing, !live.starting, let latest = store.snapshot,
+              let venue = latest.venues(at: latest.clock.now).first(where: { $0.id == id }),
+              venues.contains(where: { $0.id == id && $0.revision == venue.revision }) else { return }
+        selected = id
+        if let source = venue.point?.city {
+            lens.east = source.east
+            lens.north = source.north
+        }
+        proxy.scrollTo("selected-venue", anchor: .top)
+    }
+
+    private func city(_ visible: [WorldBusiness], proxy: ScrollViewProxy) -> some View {
+        Section {
+            WorldCityMap(lens: $lens, venues: visible, selected: selected, select: { view($0, using: proxy) })
+                .frame(height: 440).id("city")
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        } header: {
+            Label("Λεμεσός · Τσίρειο", systemImage: "view.3d")
+                .font(.headline).foregroundStyle(gold).textCase(nil)
+        } footer: {
+            Text("Περιοχή 1,4 × 1,4 χλμ. · Ενδεικτικά ύψη κτιρίων. Σύρε για μετακίνηση. Με δύο δάχτυλα άλλαξε κλίμακα ή περίστρεψε τον χάρτη.")
+        }
+    }
+
+    private func listings(_ proxy: ScrollViewProxy) -> some View {
         let visible = venues
         let current = visible.first { $0.id == selected } ?? visible.first
         return List {
+            city(visible, proxy: proxy)
             if let note = live.note {
                 Text(note).foregroundStyle(gold).font(.callout)
             }
@@ -59,41 +95,20 @@ struct WorldMap: View {
                     Text("Χορηγούμενοι χώροι").foregroundStyle(gold)
                 }
                 if let current {
-                    VenuePlot(venues: visible, selected: Binding(
-                        get: { current.id },
-                        set: { selected = $0 }
-                    ))
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
                     Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Χορηγούμενη καταχώριση · \(current.kind)").font(.caption).foregroundStyle(gold)
-                            Text(current.name).font(.title2.bold())
-                            Text(current.address).font(.subheadline)
-                            Text(current.description)
-                            if let ad = current.live("listing", at: world.clock.now) {
-                                Text(ad.copy).font(.callout.bold())
-                            }
-                            Text(String(format: "%.5f°, %.5f°", current.latitude, current.longitude))
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                        .modifier(BusinessExposure(token: store.token,
-                            signal: current.live("listing", at: world.clock.now).flatMap { current.exposure($0) },
-                            until: current.live("listing", at: world.clock.now).map { world.exposureDeadline($0) }))
-                        if let campaign = current.live("listing", at: world.clock.now) {
-                            WorldPageLink(store: store, page: current, campaign: campaign)
-                        }
-                        if world.meetingsEnabled {
-                            Button { store.select(.meet, venue: current.id) } label: {
-                                Label("Συνάντηση εδώ", systemImage: "calendar.badge.plus")
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }.buttonStyle(.borderedProminent).tint(gold).foregroundStyle(Color.black)
+                        venueCard(current, proxy: proxy)
+                    }
+                    DisclosureGroup("Όλοι οι χώροι · 2D", isExpanded: $overview) {
+                        if overview {
+                            VenuePlot(venues: visible, selected: Binding(
+                                get: { current.id },
+                                set: { if let id = $0 { view(id, using: proxy) } }
+                            ))
                         }
                     }
                     Section("Χώροι στον χάρτη · \(visible.count)") {
                         ForEach(visible) { venue in
-                            Button { selected = venue.id } label: {
+                            Button { view(venue.id, using: proxy) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(venue.name).font(.headline)
@@ -114,6 +129,9 @@ struct WorldMap: View {
             } else {
                 Text("Η προβολή χώρων δεν είναι ενεργή.")
             }
+            Button { store.select(.scans) } label: {
+                Label("Ιδιωτική σάρωση Τσιρείου · 4K", systemImage: "viewfinder")
+            }
             Button("Επιχειρήσεις και διαφημίσεις") { store.select(.pages) }
         }
         .businessViewport()
@@ -123,6 +141,55 @@ struct WorldMap: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refresh() }
+    }
+
+    @ViewBuilder private func venueCard(_ current: WorldBusiness, proxy: ScrollViewProxy) -> some View {
+        if let listing = current.live("listing", at: world.clock.now) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Χορηγούμενη καταχώριση · \(current.kind)").font(.caption).foregroundStyle(gold)
+                Text(current.name).font(.title2.bold())
+                Text(current.address).font(.subheadline)
+                Text(current.description)
+                Text(listing.copy).font(.callout.bold())
+                Text(String(format: "%.5f°, %.5f°", current.latitude, current.longitude))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if current.point?.city == nil {
+                    Text("Εκτός χάρτη Τσιρείου · Δες όλους τους χώρους σε 2D.").font(.caption)
+                }
+            }
+            .modifier(BusinessExposure(token: store.token, signal: watching == nil ? current.exposure(listing) : nil,
+                                       until: world.exposureDeadline(listing)))
+            .id("selected-venue")
+            WorldPageLink(store: store, page: current, campaign: listing)
+            WorldReels(store: store, venue: current, listing: listing, watching: $watching)
+                .id("\(current.id)-\(current.revision)-\(listing.id)-\(listing.revision)")
+            if selected == current.id, world.ads, world.deliveryCurrent,
+               let ad = current.live("ad", at: world.clock.now), ad.delivery_id != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Διαφήμιση · \(current.name)", systemImage: "megaphone.fill")
+                        .foregroundStyle(gold).font(.caption.bold())
+                    Text(ad.copy)
+                    WorldPageLink(store: store, page: current, campaign: ad)
+                }
+                .modifier(BusinessExposure(token: store.token, signal: watching == nil ? current.exposure(ad) : nil,
+                                           until: world.exposureDeadline(ad)))
+            }
+            if world.meetingsEnabled {
+                Button { store.select(.meet, venue: current.id) } label: {
+                    Label("Συνάντηση εδώ", systemImage: "calendar.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.borderedProminent).tint(gold).foregroundStyle(Color.black)
+            }
+            if let source = current.point?.city {
+                Button {
+                    lens.east = source.east
+                    lens.north = source.north
+                    lens.width = 300
+                    selected = current.id
+                    proxy.scrollTo("city", anchor: .top)
+                } label: { Label("Εστίαση στον χάρτη", systemImage: "scope") }
+            }
+        }
     }
 }
 

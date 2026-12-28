@@ -92,12 +92,16 @@ def metadata(value):
             raise InvalidMedia("streams")
         video = videos[0]
         rate = video["avg_frame_rate"]
+        width, height = video["width"], video["height"]
+        if type(width) is not int or type(height) is not int:
+            raise InvalidMedia("video_format")
+        uhd = (width, height) in ((3840, 2160), (2160, 3840)) and duration <= 10.1
         if video["codec_name"] != "h264" or video["disposition"]["attached_pic"] != 0 or \
-                any(type(video[k]) is not int or not 2 <= video[k] <= 1920 for k in ("width", "height")) or \
+                not (uhd or (2 <= width <= 1920 and 2 <= height <= 1920)) or \
                 not isinstance(rate, str) or not re.fullmatch(r"[0-9]{1,8}/[0-9]{1,8}", rate) or not 0 < Fraction(rate) <= 30:
             raise InvalidMedia("video_format")
         count = video["nb_frames"]
-        if not isinstance(count, str) or not count.isascii() or not count.isdecimal() or not 1 <= int(count) <= 1801:
+        if not isinstance(count, str) or not count.isascii() or not count.isdecimal() or not 1 <= int(count) <= (304 if uhd else 1801):
             raise InvalidMedia("frame_count")
         audio_ms, audio_start_ms, audio_channels, audio_rate = None, None, None, None
         if audios:

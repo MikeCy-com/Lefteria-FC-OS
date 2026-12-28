@@ -44,6 +44,34 @@ def good_codec(input_dir, output_dir):
 
 
 class Tests(unittest.TestCase):
+    def test_uhd_requires_host_opt_in_short_duration_and_exact_dimensions(self):
+        job, lease = str(uuid.uuid4()), str(uuid.uuid4())
+        def encode(input_dir, output_dir):
+            self.assertEqual(json.loads((input_dir / "source.json").read_text()),
+                             {"content_type": "video/mp4", "uhd": True})
+            (output_dir / "video.mp4").write_bytes(VIDEO)
+            (output_dir / "thumbnail.jpg").write_bytes(THUMB)
+            (output_dir / "manifest.json").write_text(json.dumps({
+                "schema": 1, "duration_seconds": 10.1, "width": 2160, "height": 3840,
+                "video_bytes": len(VIDEO), "thumbnail_bytes": len(THUMB)}))
+            with self.assertRaises(WorkerError):
+                read_result(output_dir)
+        with tempfile.TemporaryDirectory() as root:
+            db = FakeDatabase(payload())
+            self.assertEqual(run_once(db, encode, root, uhd=True), "ready")
+            result = db.finished[0][-1]
+            self.assertEqual(result, (VIDEO, THUMB, 10100, 2160, 3840))
+            with self.assertRaises(WorkerError):
+                Database("/unused", "/unused").finish(job, lease, "ready", result)
+            enabled = Database("/unused", "/unused", uhd=True)
+            with patch.object(enabled, "query", return_value="ready") as query:
+                self.assertEqual(enabled.finish(job, lease, "ready", result), "ready")
+                for ms, w, h in ((10101, 3840, 2160), (9999, 1921, 1080),
+                                 (10000, 3840, 3840), (2, 3840.0, 2160)):
+                    with self.assertRaises(WorkerError):
+                        enabled.finish(job, lease, "ready", (VIDEO, THUMB, ms, w, h))
+                self.assertEqual(query.call_count, 1)
+
     def test_ready_completion_can_commit_quota_rejection_without_retry(self):
         db = Database("/unused", "/unused")
         job, lease = str(uuid.uuid4()), str(uuid.uuid4())

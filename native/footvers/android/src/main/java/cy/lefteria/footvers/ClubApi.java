@@ -128,6 +128,19 @@ final class ClubApi {
     private static byte[] transfer(String path, String method, JSONObject input, String token,
                                    boolean image, boolean movie, NativeMedia.Upload upload,
                                    LocationUpload fix, WorldCatalog.Clock clock) throws Exception {
+        return transfer(path, method, input, token, image, movie, upload, fix, clock, null);
+    }
+
+    static void submitScan(WorldScans.Payload frames, String token) throws Exception {
+        byte[] receipt = transfer(WorldCatalog.PATH + "/scans", "POST", null, token,
+                false, false, null, null, null, frames);
+        if (!Boolean.TRUE.equals(new JSONObject(new String(receipt, StandardCharsets.UTF_8)).opt("updated")))
+            throw new Changed();
+    }
+
+    private static byte[] transfer(String path, String method, JSONObject input, String token,
+                                   boolean image, boolean movie, NativeMedia.Upload upload,
+                                   LocationUpload fix, WorldCatalog.Clock clock, WorldScans.Payload scan) throws Exception {
         if (BuildConfig.ORIGIN.equals(BuildConfig.ISSUER) || BuildConfig.ORIGIN.endsWith(".invalid")
                 || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
         URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
@@ -149,6 +162,7 @@ final class ClubApi {
             if (token != null) http.setRequestProperty("Authorization", "Bearer " + token);
             if (movie) http.setRequestProperty("Accept", "video/mp4");
             if (upload != null) upload.write(http);
+            if (scan != null) scan.write(http);
             if (input != null) {
                 http.setRequestProperty("Content-Type", "application/json");
                 http.setDoOutput(true);
@@ -193,6 +207,7 @@ final class ClubApi {
             }
         } finally {
             if (fix != null) fix.sending = null;
+            if (scan != null) scan.sending = null;
             http.disconnect();
         }
     }

@@ -1,0 +1,13 @@
+{
+  "building_parts": 607,
+  "centre_pitch": 1,
+  "extract_sha256": "7eef4c33d31376c1f473e4952f7a0d409f362312bbca229068ba30505a5b309a",
+  "grandstands": 2,
+  "height_from_levels": 5,
+  "mesh_sha256": "e9eda4674193b3d528e33303657e6942d792c49b70a889137f619d6c6daa0a61",
+  "pitches": 17,
+  "street_and_path_segments": 634,
+  "timestamp": "2026-12-27T21:21:36Z",
+  "typical_height": 602,
+  "vertices": 142518
+}

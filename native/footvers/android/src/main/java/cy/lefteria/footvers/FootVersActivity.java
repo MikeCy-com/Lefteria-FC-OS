@@ -67,7 +67,7 @@ public final class FootVersActivity extends Activity {
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
     private Button account, menu, more, retry;
-    private ImageButton refresh, activity, compose;
+    private ImageButton refresh, activity, compose, world;
     private NativeAlerts alerts;
     private SponsoredSpot sponsored;
     private boolean resumed, feedPresented;
@@ -292,6 +292,8 @@ public final class FootVersActivity extends Activity {
         account.setEnabled(!busy);
         activity.setVisibility(token == null ? View.GONE : View.VISIBLE);
         activity.setEnabled(!busy);
+        world.setVisibility(token == null ? View.GONE : View.VISIBLE);
+        world.setEnabled(!busy);
         compose.setVisibility(token != null && enabled("posts") ? View.VISIBLE : View.GONE);
         compose.setEnabled(!busy);
         arena.setVisibility(selected == 0 ? View.VISIBLE : View.GONE);
@@ -787,10 +789,11 @@ public final class FootVersActivity extends Activity {
             menuRow(rows, "Ομάδες και επιχειρήσεις", null, () -> member("pages", null));
             menuRow(rows, "Μηνύματα", "messages", () -> member("inbox", null));
             menuRow(rows, "Ιστορίες", "stories", () -> member("stories", null));
-            menuRow(rows, "Χάρτης", null, () -> member("world", null));
+            menuRow(rows, "Χάρτης 3D · Λεμεσός", null, () -> member("world", null));
             menuRow(rows, "Προβλέψεις", null, () -> member("predictions", null));
             section(rows, "Λογαριασμός");
             menuRow(rows, "Το προφίλ μου", null, () -> member("profile", null));
+            menuRow(rows, "Οι σαρώσεις μου", null, () -> member("scans", null));
             menuRow(rows, "Ειδοποιήσεις", null, () -> alerts.open(token));
         } else {
             section(rows, "Κοινότητα");
@@ -893,6 +896,8 @@ public final class FootVersActivity extends Activity {
             tabs[i] = button(TABS[i], v -> load(tab, false));
             bottom.addView(tabs[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
+        world = shortcut(R.drawable.feed_world, "Χάρτης 3D · Λεμεσός", v -> member("world", null));
+        bottom.addView(world, dp(48), dp(48));
         root.addView(bottom);
         updateControls();
         return root;

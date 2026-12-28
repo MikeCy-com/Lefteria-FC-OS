@@ -47,6 +47,7 @@ struct Upload: Transferable {
 struct PostMedia: View {
     let post: Post
     let token: String
+    var authorizePlayback: (@MainActor () async throws -> Void)? = nil
     @State private var movie: AVPlayer?
     @State private var local: URL?
     @State private var request: Task<Void, Never>?
@@ -65,7 +66,11 @@ struct PostMedia: View {
         let path = API.social + "/posts/\(post.id)/video/\(video.id)/content"
         request = Task { @MainActor in
             do {
+                try await authorizePlayback?()
+                try Task.checkCancellation()
                 let content = try await API.playback(path, token: token)
+                try Task.checkCancellation()
+                try await authorizePlayback?()
                 try Task.checkCancellation()
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("fv-\(UUID()).mp4")
                 try content.write(to: url, options: [.atomic, .completeFileProtection])

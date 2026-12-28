@@ -71,6 +71,16 @@ final class WorldMap extends View {
 
     private String nextView() { return perspective ? "2D" : "3D"; }
 
+    // Outside the local mesh this view only represents relative geographic positions.
+    void flatOnly() {
+        perspective = false;
+        if (select == null) {
+            setOnClickListener(null);
+            setClickable(false);
+            setContentDescription("Ιδιωτικός σχηματικός χάρτης φίλων");
+        }
+    }
+
     void changeView() {
         perspective = !perspective;
         describe();
@@ -198,7 +208,7 @@ final class WorldMap extends View {
             String unit = distance >= 1000 ? Math.round(distance / 1000) + " χλμ." : Math.round(distance) + " μ.";
             canvas.drawText("≈ " + unit, host.dp(12), h - host.dp(17), brush);
         }
-        if (select == null) {
+        if (select == null && isClickable()) {
             brush.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText("Πάτησε για " + nextView(), w - host.dp(10), host.dp(17), brush);
         }

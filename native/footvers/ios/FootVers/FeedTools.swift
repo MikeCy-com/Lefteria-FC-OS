@@ -122,7 +122,7 @@ struct MemberTools: View {
 
 struct FeedHeader: View {
     let signedIn, canPost: Bool
-    let signIn, compose, activity, menu: () -> Void
+    let signIn, compose, activity, world, menu: () -> Void
 
     private var branding: some View {
         HStack(spacing: 4) {
@@ -152,6 +152,7 @@ struct FeedHeader: View {
             branding
             Spacer(minLength: 0)
             if signedIn {
+                icon("Λεμεσός · Χάρτης 3D", "map.fill", world)
                 if canPost { icon("Δημιουργία ανάρτησης", "plus.square", compose) }
                 icon("Δραστηριότητα", "bell", activity)
             } else {
