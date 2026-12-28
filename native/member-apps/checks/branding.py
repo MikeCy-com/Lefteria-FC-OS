@@ -36,6 +36,11 @@ for name in (catalog.name, 'PlayerX-Info.plist', 'ASSETCATALOG_COMPILER_APPICON_
 club_info = plistlib.loads((ios / 'Info.plist').read_bytes())
 school_info = plistlib.loads((ios / 'PlayerX-Info.plist').read_bytes())
 launch = school_info.pop('UILaunchScreen')
+# Only the club application has a FootVers button or an OS update target.
+for key, setting in [('FootVersHost', 'OS_COMPANION_HOST'), ('FootVersAppStoreID', 'OS_COMPANION_STORE'),
+                     ('FootVersPublished', 'FOOTVERS_APP_STORE_PUBLISHED'), ('ClubOSAppStoreID', 'OS_UPDATE_STORE')]:
+    assert club_info.pop(key) == '$(' + setting + ')' and key not in school_info
+    assert setting in club_target and setting not in school_target
 assert not club_info.pop('UILaunchScreen') and club_info == school_info
 assert launch['UIImageName'] == 'PlayerXWordmark' and launch['UIColorName'] == 'PlayerXBlack'
 assert launch['UIImageRespectsSafeAreaInsets']

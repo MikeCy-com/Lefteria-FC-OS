@@ -41,6 +41,7 @@ public final class MemberActivity extends Activity {
     private String deferredLink;
     private long consentAt;
     private final Learning learning = new Learning(this);
+    private final ClientActions client = new ClientActions(this);
     private int dp(int px) { return Math.round(px * getResources().getDisplayMetrics().density); }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -74,6 +75,14 @@ public final class MemberActivity extends Activity {
         if (intent.getData() == null) return;
         if (busy) deferredLink = intent.getDataString(); else handleLink(intent.getDataString());
     }
+    @Override protected void onResume() {
+        super.onResume();
+        client.foreground(true);
+    }
+    @Override protected void onPause() {
+        client.foreground(false);
+        super.onPause();
+    }
     @Override protected void onStop() {
         super.onStop();
         // Keep answers only in foreground. Recheck the actor after returning.
@@ -91,6 +100,7 @@ public final class MemberActivity extends Activity {
         scroll.setVisibility(View.VISIBLE);
     }
     @Override protected void onDestroy() {
+        client.detach();
         ++revision;
         worker.shutdownNow();
         super.onDestroy();
@@ -109,6 +119,7 @@ public final class MemberActivity extends Activity {
     private boolean onHome;
     private boolean homeButton;
     void page(String title) {
+        client.detach();
         quiz = false;
         onHome = false;
         stack.removeAllViews();
@@ -287,6 +298,7 @@ public final class MemberActivity extends Activity {
         });
         if (SCHOOL) button(register ? "Πίσω στη σύνδεση" : "Δημιουργία λογαριασμού", () -> login(!register));
         if (SCHOOL) clubSignature();
+        else if (consent == null && deferredLink == null) client.attach(stack);
     }
     private void verifyScreen(String phone) {
         page("Έλεγχος κινητού");
@@ -445,6 +457,7 @@ public final class MemberActivity extends Activity {
             else learning.menu(false);
         } else {
             accent(roleLabel(role));
+            if (consent == null && deferredLink == null) client.attach(stack);
             if (role.equals("player")) primary("Άνοιγμα PlayerX", () -> open(Handoff.START,true));
             if (role.equals("parent")) primary("Μαθήματα για γονείς",() -> learning.article(ClassroomOwner.ACADEMY));
             if (role.equals("management")) {

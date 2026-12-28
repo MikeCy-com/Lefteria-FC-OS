@@ -27,6 +27,23 @@ targetTemplates:
               case "$host" in ""|*.invalid|*[!a-z0-9.-]*) echo "Configure approved HTTPS hosts" >&2; exit 1 ;; esac
             done
             test "$CLUB_HOST" != "$PLAYERX_HOST" || exit 1
+            if [ "$TARGET_NAME" = "ClubOS" ]; then
+              case "$FOOTVERS_HOST" in
+                ""|*.invalid|*[!a-z0-9.-]*) echo "Configure the approved FootVers HTTPS host" >&2; exit 1 ;;
+              esac
+              test "${#FOOTVERS_HOST}" -le 248 || exit 1
+              printf '%s\n' "$FOOTVERS_HOST" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{1,63}$' || exit 1
+              test "$FOOTVERS_HOST" != "$CLUB_HOST" && test "$FOOTVERS_HOST" != "$PLAYERX_HOST" || exit 1
+              case "$FOOTVERS_APP_STORE_PUBLISHED" in
+                YES|NO) ;;
+                *) echo "Set FOOTVERS_APP_STORE_PUBLISHED to YES or NO" >&2; exit 1 ;;
+              esac
+              for id in "$CLUBOS_APP_STORE_ID" "$FOOTVERS_APP_STORE_ID"; do
+                case "$id" in ""|0*|*[!0-9]*) echo "Configure approved numeric App Store IDs" >&2; exit 1 ;; esac
+                test "${#id}" -le 18 || exit 1
+              done
+              test "$CLUBOS_APP_STORE_ID" != "$FOOTVERS_APP_STORE_ID" || exit 1
+            fi
           fi
 targets:
   ClubOS:
@@ -40,6 +57,13 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: cy.lefteria.os
         DISPLAY_NAME: ΛΕΥΤΕΡΙΑ FC OS
         LINK_HOST: "$(CLUB_HOST)"
+        FOOTVERS_HOST: app.unconfigured.invalid
+        FOOTVERS_APP_STORE_ID: ""
+        FOOTVERS_APP_STORE_PUBLISHED: "NO"
+        CLUBOS_APP_STORE_ID: ""
+        OS_COMPANION_HOST: "$(FOOTVERS_HOST)"
+        OS_COMPANION_STORE: "$(FOOTVERS_APP_STORE_ID)"
+        OS_UPDATE_STORE: "$(CLUBOS_APP_STORE_ID)"
   PlayerX:
     templates: [Member]
     sources:

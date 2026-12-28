@@ -36,6 +36,21 @@ Use the corresponding templates in `associations/os` and `associations/playerx`.
 
 Android 12 and newer check verified domain state as well as the intended package. Earlier Android versions require the system resolver to select the intended app. iOS requires Universal Links. The one-time verifier stays in memory for up to five minutes. Process termination requires a fresh handoff. Session credentials use Android Keystore and no-backup storage, or a device-only Keychain item. Local deletion during a network failure removes the local credential only. Successful club logout revokes the tracked education session. Existing stateless club credentials retain the OS expiry policy.
 
+## Open FootVers from ClubOS
+
+**Άνοιγμα FootVers** appears on ordinary club sign-in and member home screens. It leaves SMS, consent and PlayerX links alone. On Android it opens only the installed `cy.lefteria.footvers` package matching the Play app signing certificate. On Apple devices it first opens the verified FootVers Universal Link at `/app/footvers/open`. Neither action carries a member identity. If the app cannot open, the club app offers the published product on the same platform. With publication off it explains that installation is unavailable. After installation tap **Open** in the store or the club button again.
+
+Keep the following release settings separate from PlayerX. FootVers registration and the association files are prepared in [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055). The offline preparation tool there produces an Android properties file and a ClubOS Xcode configuration using the same product identities.
+
+| ClubOS build | Required inputs |
+| --- | --- |
+| Android | `-PfootversPlaySigningSha256` with the Play app signing certificate fingerprint for FootVers, 64 hex digits or colon-separated bytes. Set `-PfootversPlayPublished=true` only after the listing is available. Use `-PclubVersionCode` and `-PclubVersionName` for the club release. |
+| iOS | `FOOTVERS_HOST` must be a distinct approved app hostname with the FootVers association. Set distinct numeric `FOOTVERS_APP_STORE_ID` and `CLUBOS_APP_STORE_ID`. Leave `FOOTVERS_APP_STORE_PUBLISHED=NO` until the FootVers listing is available, then set it to `YES`. Increment `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` for each public club release. |
+
+Both store links default off. Enable them independently in the corresponding club build. Changing a switch requires a new club build. Each app checks for its own published updates automatically on opening or returning to ordinary screens. Google Play reports eligibility for the installed package. Apple uses the current storefront, the club product and bundle, marketing version and required iOS version. The user can check manually, update through the store or defer the notice for 24 hours. iOS also offers skipping a release. No push permission is needed.
+
+Before rollout test absent, installed, unverified and offline states on signed devices. Verify repeat taps after returning, normal SMS and PlayerX sign-in, and use an eligible store account to check an upgrade from an older version. Confirm a current version stays quiet. Android debug reports that Play checks are unavailable. To withdraw a store link, disable that publication switch and distribute a corrected club build.
+
 ## Local checks and builds
 
 From this directory, the portable handoff, classroom, manifest and artwork checks require a JDK and Python.

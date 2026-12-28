@@ -31,6 +31,9 @@ private struct MemberButton: ButtonStyle {
 @MainActor
 private struct MemberView: View {
     @StateObject private var model = MemberSession()
+    #if !PLAYER_X
+    @StateObject private var updates = AppStoreUpdates(bundleID: "cy.lefteria.os", key: "ClubOSAppStoreID")
+    #endif
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
     @FocusState private var typing: Bool
@@ -65,6 +68,11 @@ private struct MemberView: View {
                                 Text(model.warning).foregroundStyle(accent).accessibilityAddTraits(.isStaticText)
                             }
                             if model.busy { ProgressView("Παρακαλώ περίμενε…").tint(accent) }
+                            #if !PLAYER_X
+                            if model.clubAppActions && !typing {
+                                AppStoreUpdatePanel(updates: updates, name: "ΛΕΥΤΕΡΙΑ FC OS", accent: accent)
+                            }
+                            #endif
                             content
                         }.frame(maxWidth:620,alignment:.leading).padding(20)
                          .frame(maxWidth:.infinity)
@@ -140,6 +148,9 @@ private struct MemberView: View {
                 field("Ημερομηνία γέννησης (ΕΕΕΕ-ΜΜ-ΗΗ)",$model.birthday,.numbersAndPunctuation)
             }
             action("Αποστολή κωδικού SMS",true) { model.sms() }
+            #if !PLAYER_X
+            if model.clubAppActions { FootVersLauncher() }
+            #endif
             if Client.school {
                 action(model.screen == .register ? "Πίσω στη σύνδεση" : "Δημιουργία λογαριασμού") {
                     model.form(model.screen == .signIn)
@@ -182,6 +193,9 @@ private struct MemberView: View {
         } else {
             heading(model.name)
             Text(MemberSession.clubRoles[model.role] ?? "").foregroundStyle(accent)
+            #if !PLAYER_X
+            if model.clubAppActions { FootVersLauncher() }
+            #endif
             if model.role == "parent" { action("Μαθήματα για γονείς",true) { model.article(.academy) } }
             if model.role == "player" { action("Άνοιγμα PlayerX",true) { model.launchSchool() } }
             if model.role == "management", let org = model.organization {
@@ -395,3 +409,68 @@ private struct MemberView: View {
         }
     }
 }
+
+#if !PLAYER_X
+@MainActor
+private struct FootVersLauncher: View {
+    @Environment(\.scenePhase) private var lifecycle
+    @State private var ticket: UUID?
+    @State private var failed = false
+
+    private var ready: Bool {
+        lifecycle == .active && UIApplication.shared.applicationState == .active &&
+            Bundle.main.bundleIdentifier == "cy.lefteria.os" && !Client.school
+    }
+
+    private var installedLink: URL? {
+        guard let host = Bundle.main.object(forInfoDictionaryKey: "FootVersHost") as? String,
+              host.utf8.count <= 248, !host.hasSuffix(".invalid"),
+              host != Client.clubHost, host != Client.playerxHost,
+              host.range(of: #"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{1,63}\z"#,
+                         options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://\(host)/app/footvers/open")
+    }
+
+    private var store: URL? {
+        let bundle = Bundle.main
+        guard bundle.object(forInfoDictionaryKey: "FootVersPublished") as? String == "YES",
+              let id = AppStoreRelease.storeID(bundle.object(forInfoDictionaryKey: "FootVersAppStoreID") as? String),
+              id != AppStoreRelease.storeID(bundle.object(forInfoDictionaryKey: "ClubOSAppStoreID") as? String)
+        else { return nil }
+        return AppStoreRelease.destination(id)
+    }
+
+    private func open() async {
+        guard let request = ticket, !Task.isCancelled else { return }
+        defer { if ticket == request { ticket = nil } }
+        guard ready else { return }
+        if let link = installedLink,
+           await UIApplication.shared.open(link, options: [.universalLinksOnly: true]) { return }
+        guard ready, ticket == request, !Task.isCancelled else { return }
+        guard let store else { failed = true; return }
+        let opened = await UIApplication.shared.open(store)
+        if ready && ticket == request && !Task.isCancelled { failed = !opened }
+    }
+
+    var body: some View {
+        Button {
+            guard ready, ticket == nil else { return }
+            failed = false
+            ticket = UUID()
+        } label: {
+            Label(ticket == nil ? "Άνοιγμα FootVers" : "Άνοιγμα…", systemImage: "soccerball")
+        }
+        .buttonStyle(MemberButton(primary: false))
+        .disabled(ticket != nil)
+        .accessibilityHint(store == nil ? "Άνοιγμα της εγκατεστημένης εφαρμογής." :
+            "Αν το FootVers δεν ανοίξει, θα μεταφερθείς στο App Store.")
+        .task(id: ticket) { await open() }
+        .onDisappear { ticket = nil }
+        if failed {
+            Text(store == nil ? "Το FootVers δεν άνοιξε. Η σελίδα εγκατάστασης δεν είναι ακόμη διαθέσιμη." :
+                "Το FootVers και η σελίδα του στο App Store δεν άνοιξαν. Δοκίμασε ξανά αργότερα.")
+                .font(.footnote).foregroundStyle(accent)
+        }
+    }
+}
+#endif
