@@ -35,6 +35,18 @@ final class ReadingChecks {
         reject(() -> point(23,"opponent"));
         reject(() -> point(12,"unknown"));
         reject(() -> new PitchPlan.Mark(8,"self",41,101,"Διάταξη","Κοίτα"));
+        FilmPoints clip = new FilmPoints(180000);
+        if (clip.at(0)!=45000 || clip.at(1)!=90000 || clip.at(2)!=135000 ||
+                clip.mark(0,90000) || clip.mark(1,135000) || clip.mark(2,180001) ||
+                clip.mark(0,-1) || !clip.mark(1,123456) || clip.at(1)!=123456)
+            throw new AssertionError("Invalid pause point order");
+        reject(() -> new FilmPoints(180001));
+        reject(() -> new FilmPoints(0));
+        byte[] mp4 = new byte[]{0,0,0,24,'f','t','y','p','i','s','o','m'};
+        if (!FilmPoints.mp4(FilmPoints.MAX_BYTES,mp4) || FilmPoints.mp4(FilmPoints.MAX_BYTES+1,mp4)
+                || FilmPoints.mp4(512,new byte[12]) || FilmPoints.mp4(512,new byte[0]))
+            throw new AssertionError("Invalid clip metadata accepted");
+        System.out.println("PlayerX local MP4 constraints and private pause points passed");
         System.out.println("PlayerX pitch, shirt numbers, accessible ball descriptions and scan order passed");
     }
 }

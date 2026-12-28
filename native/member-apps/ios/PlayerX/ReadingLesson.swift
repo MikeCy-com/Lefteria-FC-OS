@@ -3,10 +3,13 @@ import Foundation
 // Transient state lives in the foreground screen, never on disk or in a member profile.
 enum ReadingPage: Equatable {
     case waiting
-    case list([ReadingLesson])
-    case scan(ReadingLesson, Int)
-    case decide(ReadingLesson)
-    case feedback(ReadingLesson, ReadingLesson.Choice, ReadingLesson.Feedback)
+    case list(ReadingGuide)
+    case track(ReadingGuide.Track)
+    case tutor(ReadingGuide.Step)
+    case video(ReadingGuide.Step)
+    case scan(ReadingGuide.Step, Int)
+    case decide(ReadingGuide.Step)
+    case feedback(ReadingGuide.Step, ReadingLesson.Choice, ReadingLesson.Feedback)
 }
 
 struct ReadingLesson: Decodable, Equatable {

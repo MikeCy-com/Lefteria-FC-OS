@@ -82,6 +82,7 @@ private struct MemberView: View {
         }
         #if PLAYER_X
         .modifier(PlayerXIntroLayer(intro: intro))
+        .modifier(ReadingFilmPicker(model:model,film:model.film))
         #endif
         .preferredColorScheme(.dark).tint(accent)
         .onAppear { model.start() }

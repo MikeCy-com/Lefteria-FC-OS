@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:name="cy.lefteria.member.PlayerXApplication"
         android:icon="@mipmap/playerx_launcher" android:theme="@style/PlayerXTheme">
+        <activity android:name="cy.lefteria.member.ReadingVideo" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name="cy.lefteria.member.MemberActivity">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>

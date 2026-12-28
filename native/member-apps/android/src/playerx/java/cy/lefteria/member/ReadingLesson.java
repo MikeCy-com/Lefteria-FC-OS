@@ -97,15 +97,15 @@ final class ReadingLesson {
                 ready ? "Ώρα για επανάληψη" : "Επανάληψη · " + next);
     }
 
-    private static String text(JSONObject obj, String key) {
+    static String text(JSONObject obj, String key) {
         if (!(obj.opt(key) instanceof String value) || value.trim().isEmpty()) throw new IllegalArgumentException();
         return value;
     }
-    private static boolean flag(JSONObject obj, String key) {
+    static boolean flag(JSONObject obj, String key) {
         if (!(obj.opt(key) instanceof Boolean value)) throw new IllegalArgumentException();
         return value;
     }
-    private static long integer(JSONObject obj, String key, long min, long max) {
+    static long integer(JSONObject obj, String key, long min, long max) {
         Object value = obj.opt(key);
         if (!(value instanceof Integer || value instanceof Long)) throw new IllegalArgumentException();
         long result = ((Number)value).longValue();

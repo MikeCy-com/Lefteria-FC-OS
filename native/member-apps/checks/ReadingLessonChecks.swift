@@ -48,6 +48,34 @@ struct ReadingLessonChecks {
             invalid[key] = value
             precondition((try? ReadingLesson.catalogue(["lessons":[invalid]])) == nil)
         }
-        print("PlayerX reading, review order, sparse marker IDs, submission and stale feedback checks passed")
+        let tip: Payload = ["topic":"example","version":1,"revision":7,"attempts":0,
+            "priority":"new","core":true,"reason":"Στόχος","observe":"Κοίτα",
+            "question":"Πού;","challenge":"Δοκίμασε","video_prompt":"Πάγωσε τη φάση"]
+        func page(_ items: [Payload], _ steps: [Payload]) -> Payload {
+            let tracks: [Payload] = ["goalkeeper","defender","midfielder","forward"].map {
+                ["position":$0,"title":"Ακαδημία","focus":"Στόχος","steps":steps]
+            }
+            return ["lessons":items,"plan":["tracks":tracks]]
+        }
+        let plans = try ReadingGuide(page([initial],[tip]))
+        let empty = try ReadingGuide(page([],[]))
+        precondition(plans.tracks.count == 4 && empty.tracks.allSatisfy({ $0.steps.isEmpty }))
+        precondition(plans.contains(plans.tracks[0].steps[0]))
+        precondition((try? ReadingGuide(page([initial],[]))) == nil)
+        precondition((try? ReadingGuide(page([],[tip]))) == nil)
+        for key in ["attempts","revision","version"] {
+            var stale = tip
+            stale[key] = 9
+            precondition((try? ReadingGuide(page([initial],[stale]))) == nil)
+        }
+        var clip = FilmPoints(180)!
+        precondition(clip.stops == [45,90,135] && FilmPoints(180.01) == nil && FilmPoints(0) == nil)
+        precondition(!clip.mark(0,at:90) && !clip.mark(1,at:135) && !clip.mark(2,at:181))
+        precondition(clip.mark(1,at:123.45) && clip.stops[1] == 123.45)
+        let mp4 = Data([0,0,0,24,102,116,121,112,105,115,111,109])
+        precondition(FilmPoints.mp4(bytes:FilmPoints.maxBytes,lead:mp4))
+        precondition(!FilmPoints.mp4(bytes:FilmPoints.maxBytes+1,lead:mp4))
+        precondition(!FilmPoints.mp4(bytes:512,lead:Data(repeating:0,count:12)))
+        print("PlayerX reading, guided positions, stale feedback, MP4 limits and pause points passed")
     }
 }

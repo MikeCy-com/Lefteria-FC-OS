@@ -10835,6 +10835,24 @@
         ],
         "type": "object"
       },
+      "PlayerXGuidedReading": {
+        "properties": {
+          "lessons": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingLesson"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlayerXReadingPlan"
+          }
+        },
+        "required": [
+          "lessons",
+          "plan"
+        ],
+        "type": "object"
+      },
       "PlayerXLearner": {
         "properties": {
           "access": {
@@ -11486,6 +11504,86 @@
         ],
         "type": "object"
       },
+      "PlayerXReadingPlan": {
+        "properties": {
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingTrack"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tracks"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingStep": {
+        "properties": {
+          "attempts": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "core": {
+            "type": "boolean"
+          },
+          "observe": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "video_prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "revision",
+          "version",
+          "attempts",
+          "core",
+          "priority",
+          "reason",
+          "observe",
+          "question",
+          "challenge",
+          "video_prompt"
+        ],
+        "type": "object"
+      },
       "PlayerXReadingTopic": {
         "properties": {
           "attempts": {
@@ -11546,6 +11644,32 @@
           "attempts",
           "preview",
           "outcomes"
+        ],
+        "type": "object"
+      },
+      "PlayerXReadingTrack": {
+        "properties": {
+          "focus": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerXReadingStep"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "title",
+          "focus",
+          "steps"
         ],
         "type": "object"
       },
@@ -49282,6 +49406,101 @@
               }
             },
             "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "PlayerX": []
+          }
+        ],
+        "tags": [
+          "PlayerX"
+        ]
+      }
+    },
+    "/api/playerx/reading/guided": {
+      "get": {
+        "operationId": "ReadPlayerXGuidedReading",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerXGuidedReading"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {

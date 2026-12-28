@@ -13,6 +13,9 @@ final class MemberSession: ObservableObject {
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
     private let transport = MemberAPI()
+    #if PLAYER_X
+    let film = ReadingFilm()
+    #endif
     private var token: String?
     private var handoff: Handoff?
     private var consent: Consent?
@@ -41,6 +44,9 @@ final class MemberSession: ObservableObject {
     var external: Bool { Client.school && role == "fan" }
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        #if PLAYER_X
+        if case .reading(.video) = screen { film.close() }
+        #endif
         result = page
         warning = ""
         answers = [:]
@@ -54,6 +60,11 @@ final class MemberSession: ObservableObject {
     }
     func suspend() {
         guard token != nil else { return }
+        #if PLAYER_X
+        // The system picker temporarily owns the screen. No clip is open yet.
+        // Its return path makes a fresh, session-scoped guidance request.
+        if case .reading(.video) = screen, film.picking { return }
+        #endif
         revisit = true
         show(.checking)
     }
@@ -290,21 +301,42 @@ final class MemberSession: ObservableObject {
         }
     }
 
-    func readingList() {
+    func readingList(_ position: String? = nil) {
         guard readingAllowed else { return }
         show(.reading(.waiting))
-        send(MemberAPI.playerx+"reading") { [self] data in
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
             guard readingAllowed, screen == .reading(.waiting) else { return }
-            show(.reading(.list(try ReadingLesson.catalogue(data.values))))
+            let guide = try ReadingGuide(data.values)
+            if let track = guide.tracks.first(where: { $0.position == position }) {
+                show(.reading(.track(track)))
+            } else { show(.reading(.list(guide))) }
+        }
+    }
+
+    func pickedFilm(_ result: Result<URL,Error>) {
+        guard readingAllowed, case .reading(.video(let step)) = screen else { return }
+        guard case .success(let local) = result, local.isFileURL else {
+            readingList(step.position)
+            return
+        }
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
+            guard readingAllowed, screen == .reading(.video(step)) else { return }
+            guard try ReadingGuide(data.values).contains(step) else { throw ApiError.changed }
+            film.open(local)
         }
     }
 
     func readingStep(_ next: ReadingPage) {
         guard readingAllowed, case .reading(let current) = screen else { return }
         switch (current,next) {
-        case let (.list(items),.scan(lesson,0)) where items.contains(lesson): break
+        case let (.list(guide),.track(track)) where guide.tracks.contains(track): break
+        case let (.track(track),.tutor(item)) where track.steps.contains(item): break
+        case let (.tutor(item),.video(source)) where item == source: break
+        case let (.tutor(item),.scan(source,0)) where item == source: break
+        case let (.scan(item,_),.tutor(source)) where item == source: break
+        case let (.decide(item),.tutor(source)) where item == source: break
         case let (.scan(item,step),.scan(lesson,index))
-            where item == lesson && abs(step-index) == 1 && item.scan.indices.contains(index): break
+            where item == lesson && abs(step-index) == 1 && item.lesson.scan.indices.contains(index): break
         case let (.scan(item,2),.decide(lesson)) where item == lesson: break
         case let (.decide(item),.scan(lesson,0)) where item == lesson: break
         default: return
@@ -313,14 +345,14 @@ final class MemberSession: ObservableObject {
     }
 
     func submitReading(_ choice: ReadingLesson.Choice) {
-        guard readingAllowed, case .reading(.decide(let lesson)) = screen,
-              let data = try? lesson.submission(choice) else { return }
+        guard readingAllowed, case .reading(.decide(let step)) = screen,
+              let data = try? step.lesson.submission(choice) else { return }
         // A timeout leaves only a read action. Never resend a choice implicitly.
         show(.reading(.waiting))
         send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
             guard readingAllowed, screen == .reading(.waiting) else { return }
-            let result = try lesson.feedback(response.values)
-            show(.reading(.feedback(lesson,choice,result)))
+            let result = try step.lesson.feedback(response.values)
+            show(.reading(.feedback(step,choice,result)))
         }
     }
     #endif

@@ -29,11 +29,15 @@ After assembling both Android debug variants, run `python3 checks/intro.py andro
 
 Open this practice area from the PlayerX menu after club sign-in or an eligible active player subscription. The server chooses the school and sends only the exercises enabled for this learner. The personal journey and graded activities stay separate.
 
-Read the scene, follow three numbered observations on the pitch and choose one of the three responses. **Η φάση σε κείμενο** describes every marker, including its position and who has the ball. **Έλεγχος επιλογής** submits the choice once. The server returns the explanation, a point to notice, a question for the next match and a review time. Returning to the list loads your reminders and shows due reviews first.
+Choose goalkeeper, defender, midfielder or forward. Each track follows the server's personal order across the currently approved lessons. The Greek guide explains the recommendation, offers an observation cue, asks a question and suggests a match challenge. Choosing a position does not change your club profile.
+
+Read the scene, follow three numbered observations on the pitch and choose one of the three responses. **Η φάση σε κείμενο** describes every marker, including its position and who has the ball. **Έλεγχος επιλογής** submits the choice once. The server returns the explanation, a point to notice, a question for the next match and a review time. **Ενημέρωση διαδρομής** fetches a fresh recommendation after an answer.
+
+For private video practice, select **Ανάλυση δικού μου βίντεο** and choose an on-device MP4 you can use, up to 100 MiB and three minutes. The system picker grants temporary read access. PlayerX checks that the same exercise is still available before opening the clip. This request sends no file, location, name or playback details. Use the phone's media volume, scrub or step by a quarter second, and select normal or half speed. Adjust the **Πριν**, **Απόφαση** and **Μετά** points in order. Replay from the first point to the second, pause and use the guide's prompts to discuss what you see. Leaving the exercise or backgrounding the player closes the clip and clears all three points.
 
 On both platforms, test an empty school, a due review, large text, screen reader and keyboard navigation. Leave before submitting to check that no answer was sent. Disable a topic, pause the learner or expire their subscription between reading and submitting. Check that the old choice is discarded and that refreshing after a lost response only reads the current state.
 
-The portable checks cover shirt numbers and accessible descriptions. With Swift installed, they also exercise lesson parsing, review order, the answer request and rejection of stale feedback.
+On devices, test a cancelled picker, a local playable file, unsupported or oversized media, revoked access during selection, headphone disconnection and background cleanup. Confirm that replay stops at the decision and that selecting a new clip discards previous points. The portable checks cover shirt numbers, accessible descriptions, clip constraints and pause point order. With Swift installed, they also exercise lesson parsing, position plans, the answer request and rejection of stale feedback.
 
 ## Configuration
 

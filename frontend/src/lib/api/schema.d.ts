@@ -5006,6 +5006,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playerx/reading/guided": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadPlayerXGuidedReading"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playerx/subscription": {
         parameters: {
             query?: never;
@@ -7827,6 +7843,10 @@ export interface components {
             redirect_uri: string;
             state: string;
         };
+        PlayerXGuidedReading: {
+            lessons: components["schemas"]["PlayerXReadingLesson"][];
+            plan: components["schemas"]["PlayerXReadingPlan"];
+        };
         PlayerXLearner: {
             access: string;
             age_band: null | string;
@@ -7979,6 +7999,25 @@ export interface components {
         PlayerXReadingPage: {
             lessons: components["schemas"]["PlayerXReadingLesson"][];
         };
+        PlayerXReadingPlan: {
+            tracks: components["schemas"]["PlayerXReadingTrack"][];
+        };
+        PlayerXReadingStep: {
+            /** Format: int32 */
+            attempts: number | string;
+            challenge: string;
+            core: boolean;
+            observe: string;
+            priority: string;
+            question: string;
+            reason: string;
+            /** Format: int64 */
+            revision: number | string;
+            topic: string;
+            /** Format: int32 */
+            version: number | string;
+            video_prompt: string;
+        };
         PlayerXReadingTopic: {
             /** Format: int64 */
             attempts: null | number | string;
@@ -7992,6 +8031,12 @@ export interface components {
             revision: number | string;
             title: string;
             topic: string;
+        };
+        PlayerXReadingTrack: {
+            focus: string;
+            position: string;
+            steps: components["schemas"]["PlayerXReadingStep"][];
+            title: string;
         };
         PlayerXUnit: {
             assessed: boolean;
@@ -33826,6 +33871,89 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    ReadPlayerXGuidedReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerXGuidedReading"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

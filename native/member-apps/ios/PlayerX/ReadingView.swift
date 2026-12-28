@@ -12,42 +12,100 @@ struct ReadingView: View {
             if !model.busy {
                 action("Ενημέρωση μαθημάτων", true) { model.readingList() }
             }
-        case .list(let lessons):
-            heading("Διάβασε το παιχνίδι")
-            if lessons.isEmpty {
-                Text("Η σχολή δεν έχει ανοίξει ακόμη κάποια αγωνιστική φάση.")
-            } else {
-                Text("Παρατήρησε τρία σημεία και πάρε μια απόφαση. Η εξάσκηση δεν επηρεάζει τη βαθμολογία σου.")
-            }
-            ForEach(lessons,id:\.topic) { lesson in
-                Divider()
-                Text(lesson.category.heading + " · " + lesson.position).foregroundStyle(green)
-                Text(lesson.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Text(lesson.objective)
-                if let correct = lesson.lastCorrect, let reminder = lesson.reminder,
-                   let review = lesson.reviewAt.flatMap(ReadingLesson.date) {
-                    Text(correct ? "Τελευταία επιλογή · σωστή" : "Τελευταία επιλογή · δοκίμασε ξανά")
-                    Text("Θυμήσου · " + reminder)
-                    Text(lesson.reviewDue ? "Ώρα για επανάληψη" : "Επανάληψη · " + review).foregroundStyle(green)
-                }
-                action((lesson.attempts == 0 ? "Έναρξη · " : "Επανάληψη · ") + lesson.title) {
-                    model.readingStep(.scan(lesson,0))
-                }
-            }
-            action("Ανανέωση μαθημάτων") { model.readingList() }
-        case .scan(let lesson, let index):
-            observe(lesson,index)
-        case .decide(let lesson):
+        case .list(let guide): positions(guide)
+        case .track(let track): path(track)
+        case .tutor(let item): tutor(item)
+        case .video(let item):
+            ReadingFilmView(film:model.film,step:item)
+            action("Επιστροφή στη διαδρομή") { model.readingList(item.position) }
+        case .scan(let item,let index): observe(item,index)
+        case .decide(let item):
+            let lesson = item.lesson
             heading(lesson.title)
             Text(lesson.scene)
             ReadingPitch(lesson:lesson,focus:nil)
             ReadingChoices(lesson:lesson) { model.submitReading($0) }
-            action("Παρατήρηση από την αρχή") { model.readingStep(.scan(lesson,0)) }
+            action("Παρατήρηση από την αρχή") { model.readingStep(.scan(item,0)) }
             descriptions(lesson)
-            action("Όλες οι φάσεις") { model.readingList() }
-        case .feedback(let lesson, let choice, let result):
-            feedback(lesson,choice,result)
+            action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
+            action("Όλες οι φάσεις") { model.readingList(item.position) }
+        case .feedback(let item,let choice,let result): feedback(item,choice,result)
         }
+    }
+
+    @ViewBuilder private func positions(_ guide: ReadingGuide) -> some View {
+        heading("Διάβασε το παιχνίδι")
+        if guide.lessons.isEmpty {
+            Text("Η σχολή δεν έχει ανοίξει ακόμη κάποια αγωνιστική φάση.")
+        } else {
+            Text("Επίλεξε θέση. Η διαδρομή αλλάζει με τις επιλογές σου και τις επαναλήψεις που έφτασε η ώρα να κάνεις.")
+            let strengths = guide.lessons.filter { $0.lastCorrect == true }.count
+            let practice = guide.lessons.filter { $0.lastCorrect == false }.count
+            if strengths + practice > 0 {
+                Text("Οι τελευταίες επιλογές μου").foregroundStyle(green)
+                Text("Σωστές · \(strengths)   Για εξάσκηση · \(practice)")
+            }
+            ForEach(guide.tracks,id:\.position) { track in
+                Divider()
+                Text(track.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(track.focus)
+                action("Άνοιγμα · " + track.title) { model.readingStep(.track(track)) }
+            }
+        }
+        action("Ανανέωση μαθημάτων") { model.readingList() }
+    }
+
+    @ViewBuilder private func path(_ track: ReadingGuide.Track) -> some View {
+        heading(track.title)
+        Text(track.focus)
+        if track.steps.isEmpty { Text("Δεν υπάρχουν διαθέσιμες φάσεις.") }
+        ForEach(track.steps.indices,id:\.self) { i in
+            let item = track.steps[i]
+            let lesson = item.lesson
+            Divider()
+            Text((i == 0 ? "Πρόταση για σένα" : "Φάση \(i+1)") + " · " + item.tip.priority.label)
+                .foregroundStyle(green)
+            Text(lesson.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text((item.tip.core ? "Βασική φάση" : "Εφαρμογή σε άλλη θέση") + " · " + lesson.category.heading)
+            Text(lesson.objective)
+            if let correct = lesson.lastCorrect, let reminder = lesson.reminder,
+               let review = lesson.reviewAt.flatMap(ReadingLesson.date) {
+                Text(correct ? "Τελευταία επιλογή · σωστή" : "Τελευταία επιλογή · δοκίμασε ξανά")
+                Text("Θυμήσου · " + reminder)
+                if !lesson.reviewDue { Text("Επανάληψη · " + review) }
+            }
+            if i == 0 {
+                Text(item.tip.reason)
+                action("Ξεκίνα · " + lesson.title,true) { model.readingStep(.tutor(item)) }
+                action("Αλλαγή θέσης") { model.readingList() }
+            } else {
+                action("Άνοιγμα · " + lesson.title) { model.readingStep(.tutor(item)) }
+            }
+        }
+        action("Όλες οι θέσεις") { model.readingList() }
+    }
+
+    @ViewBuilder private func tutor(_ item: ReadingGuide.Step) -> some View {
+        heading(item.lesson.title)
+        Text("Ο οδηγός μου").font(.headline).foregroundStyle(green)
+        if let correct = item.lesson.lastCorrect, let reminder = item.lesson.reminder {
+            Text((correct ? "Στην τελευταία φάση επέλεξες σωστά. " :
+                    "Στην τελευταία προσπάθεια δυσκολεύτηκες. ") + reminder)
+        } else { Text(item.lesson.objective) }
+        Text("Γιατί αυτή η φάση;").font(.headline)
+        Text(item.tip.reason)
+        action("Παρατήρηση στο γήπεδο",true) { model.readingStep(.scan(item,0)) }
+        action("Ανάλυση δικού μου βίντεο") { model.readingStep(.video(item)) }
+        conversation("Τι να προσέξω;",item.tip.observe)
+        conversation("Τι να σκεφτώ πριν αποφασίσω;",item.tip.question)
+        conversation("Τι δοκιμάζω στον αγώνα;",item.tip.challenge)
+        action("Επιστροφή στη διαδρομή") { model.readingList(item.position) }
+    }
+
+    private func conversation(_ prompt: String,_ guidance: String) -> some View {
+        DisclosureGroup {
+            Text(guidance).frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
+        } label: { Text(prompt).font(.headline).frame(minHeight:48) }
     }
 
     private func heading(_ title: String) -> some View {
@@ -65,7 +123,8 @@ struct ReadingView: View {
         }
     }
 
-    @ViewBuilder private func observe(_ lesson: ReadingLesson, _ index: Int) -> some View {
+    @ViewBuilder private func observe(_ item: ReadingGuide.Step, _ index: Int) -> some View {
+        let lesson = item.lesson
         let marker = lesson.scan[index]
         heading(lesson.title)
         Text("Παρατήρηση \(index+1) από 3 · \(lesson.position)").foregroundStyle(green)
@@ -74,21 +133,23 @@ struct ReadingView: View {
         Text(marker.description(ball:lesson.ball)).font(.headline)
         Text(marker.cue)
         if index < 2 {
-            action("Επόμενο σημείο",true) { model.readingStep(.scan(lesson,index+1)) }
+            action("Επόμενο σημείο",true) { model.readingStep(.scan(item,index+1)) }
         } else {
-            action("Πάρε απόφαση",true) { model.readingStep(.decide(lesson)) }
+            action("Πάρε απόφαση",true) { model.readingStep(.decide(item)) }
         }
         if index > 0 {
-            action("Προηγούμενο σημείο") { model.readingStep(.scan(lesson,index-1)) }
+            action("Προηγούμενο σημείο") { model.readingStep(.scan(item,index-1)) }
         }
         Text(lesson.term).foregroundStyle(green).font(.headline)
         Text(lesson.definition)
         descriptions(lesson)
-        action("Όλες οι φάσεις") { model.readingList() }
+        action("Ο οδηγός μου") { model.readingStep(.tutor(item)) }
+        action("Όλες οι φάσεις") { model.readingList(item.position) }
     }
 
-    @ViewBuilder private func feedback(_ lesson: ReadingLesson, _ choice: ReadingLesson.Choice,
+    @ViewBuilder private func feedback(_ item: ReadingGuide.Step, _ choice: ReadingLesson.Choice,
                                        _ result: ReadingLesson.Feedback) -> some View {
+        let lesson = item.lesson
         heading(result.correct ? "Σωστή επιλογή" : "Δες ξανά τη φάση")
         Text("Επέλεξες · " + choice.label)
         Text(result.explanation).font(.headline)
@@ -103,7 +164,8 @@ struct ReadingView: View {
         if let review = ReadingLesson.date(result.reviewAt) {
             Text(result.reviewDue ? "Ώρα για επανάληψη" : "Επανάληψη · " + review).foregroundStyle(green)
         }
-        action("Όλες οι φάσεις",true) { model.readingList() }
+        Text(item.tip.challenge)
+        action("Ενημέρωση διαδρομής",true) { model.readingList(item.position) }
     }
 }
 

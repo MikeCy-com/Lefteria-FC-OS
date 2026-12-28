@@ -87,7 +87,7 @@
       <form onsubmit={send}>
         {#if mode==='verify'}
           <p>Γράψε τον εξαψήφιο κωδικό που έλαβες στο {phone}.</p>
-          <label>Κωδικός SMS<input bind:value={code} autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required/></label>
+          <label>Κωδικός SMS<input bind:value={code} autocomplete="one-time-code" inputmode="numeric" pattern={'[0-9]{6}'} maxlength="6" required/></label>
         {:else}
           {#if mode==='signup'}
             <label>Όνομα<input bind:value={first} required autocomplete="given-name" maxlength="60"/></label>

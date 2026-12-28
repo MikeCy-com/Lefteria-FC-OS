@@ -108,6 +108,7 @@ internal sealed partial class IdentityHttpChecks
         try
         {
             await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
             await PostAsync(client, AnswerReading, ReadingAnswer(0), 401);
             await GetAsync(client, me, 401); // No OS JWT in the school.
             await PostAsync(client, approve, consent with { consent = false }, 403);
@@ -137,6 +138,7 @@ internal sealed partial class IdentityHttpChecks
             await ExpectAsync(await client.PostAsync(enrollment + "/start", null), 200);
             await PostAsync(client, logout, new { }, 200);
             await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
             await GetAsync(client, me, 401);
 
             Bearer(osToken);
@@ -156,6 +158,7 @@ internal sealed partial class IdentityHttpChecks
             Bearer(second.GetProperty("token").GetString());
             await CheckLearner(playerId, "player");
             var returning = await OnlyReadingAsync(client, 2);
+            await CheckSingleGuidedAsync(client, "shoulder_check", 2, "practice");
             Check.True(returning.GetProperty("last_correct").GetBoolean() && !returning.GetProperty("review_due").GetBoolean(),
                 "The learner's progress did not carry over to web sign-in.");
             Bearer(osToken);
@@ -179,16 +182,19 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("none", (await GetAsync(client, subscription, 200)).GetProperty("status").GetString(),
                 "Unpaid learner received a subscription.");
             await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
             await parentCapture();
             await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
             await pendingPlayer();
             await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
@@ -201,9 +207,11 @@ internal sealed partial class IdentityHttpChecks
             await ExpectAsync(await client.PostAsync(enrollment + "/start", null), 200);
             await GetAsync(client, "/api/mobile/hub/learning/next?organization_id=lefteria_fc_academy", 403);
             await OnlyReadingAsync(client, 0);
+            await CheckSingleGuidedAsync(client, "shoulder_check", 0, "new");
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 200);
             await settlePlayer("refund");
             await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(1, revision: 3), 403);
             await GetAsync(client, externalLesson, 403);
             await GetAsync(client, enrollment, 403);
@@ -235,6 +243,7 @@ internal sealed partial class IdentityHttpChecks
                 await GetAsync(client, me, 401);
                 await GetAsync(client, enrollment, 401);
                 await GetAsync(client, Reading, 401);
+                await GetAsync(client, GuidedReading, 401);
                 await PostAsync(client, AnswerReading, ReadingAnswer(2, revision: 3), 401);
             });
             await GetAsync(client, me, 401);
@@ -249,6 +258,7 @@ internal sealed partial class IdentityHttpChecks
             await LoginAsync(client, phone, "parent");
             await PostAsync(client, approve, consent, 403);
             await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
             Console.WriteLine("PASS PlayerX reading approvals, scoped eligibility, private reviews and replay denial.");
         }
         finally

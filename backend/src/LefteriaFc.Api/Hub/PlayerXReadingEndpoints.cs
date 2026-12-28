@@ -19,13 +19,17 @@ public static class PlayerXReadingEndpoints
             .RequireAuthorization(PlayerXIdentity.Policy).WithTags("PlayerX");
         learner.MapGet("", (HttpContext http, LefteriaDbContext db, PlayerXRegistration registration,
             IConfiguration config, MobileFanPayablStore billing, TimeProvider time, CancellationToken ct) =>
-            MobileIdentityEndpoints.Execute(async () =>
-            {
-                if (http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
-                    throw PlayerXReading.Invalid();
-                var rows = await StudyAsync(http, db, registration, config, billing, time, null, ct);
-                return PlayerXReading.Page(rows, time.GetUtcNow());
-            }, http)).WithName("ReadPlayerXReading").Produces<PlayerXReadingPage>().WithMobileErrors();
+            MobileIdentityEndpoints.Execute(() =>
+                ReadAsync(http, db, registration, config, billing, time, ct), http))
+            .WithName("ReadPlayerXReading").Produces<PlayerXReadingPage>().WithMobileErrors();
+
+        // Older clients require exactly { lessons }. The guided response builds
+        // both parts from one approved page with a single review clock.
+        learner.MapGet("/guided", (HttpContext http, LefteriaDbContext db, PlayerXRegistration registration,
+            IConfiguration config, MobileFanPayablStore billing, TimeProvider time, CancellationToken ct) =>
+            MobileIdentityEndpoints.Execute(async () => PlayerXGuidedReading.From(
+                await ReadAsync(http, db, registration, config, billing, time, ct)), http))
+            .WithName("ReadPlayerXGuidedReading").Produces<PlayerXGuidedReading>().WithMobileErrors();
 
         learner.MapPost("/answer", (PlayerXReadingAnswer body, HttpContext http, LefteriaDbContext db,
             PlayerXRegistration registration, IConfiguration config, MobileFanPayablStore billing,
@@ -59,6 +63,16 @@ public static class PlayerXReadingEndpoints
                 throw new WebAdminException(409, "stale_reading", "Review the updated exercise before saving.");
             return PlayerXReadingStore.BoardAsync(db, digest, body.OrganizationId, body, ct);
         }), "ConfigurePlayerXReading").Produces<WebAdminError>(409);
+    }
+
+    private static async Task<PlayerXReadingPage> ReadAsync(HttpContext http, LefteriaDbContext db,
+        PlayerXRegistration registration, IConfiguration config, MobileFanPayablStore billing,
+        TimeProvider time, CancellationToken ct)
+    {
+        if (http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+            throw PlayerXReading.Invalid();
+        var rows = await StudyAsync(http, db, registration, config, billing, time, null, ct);
+        return PlayerXReading.Page(rows, time.GetUtcNow());
     }
 
     private static async Task<PlayerXReadingState[]> StudyAsync(HttpContext http, LefteriaDbContext db,

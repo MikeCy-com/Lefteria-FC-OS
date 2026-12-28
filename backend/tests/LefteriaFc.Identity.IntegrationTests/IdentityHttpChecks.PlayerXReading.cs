@@ -108,12 +108,14 @@ internal sealed partial class IdentityHttpChecks
         await ToggleReadingAsync(staff.WrongScope, true, 0, 200, "free_turn", "lefteria_fc");
         Check.Equal(0, (await GetAsync(client, Reading, 200)).GetProperty("lessons").GetArrayLength(),
             "A different organization enabled Academy content.");
+        await ReadGuidedAsync(client, 0);
         await PostAsync(client, AnswerReading, ReadingAnswer(0), 409);
         var board = await ToggleReadingAsync(staff.Manager, true, 0, 200);
         Check.Equal(1, ReadingTopic(board).GetProperty("revision").GetInt32(), "Topic approval was not recorded.");
         await ToggleReadingAsync(staff.Admin, false, 0, 409);
         var lesson = await OnlyReadingAsync(client, 0);
         Check.True(!lesson.GetProperty("review_due").GetBoolean(), "A first encounter was counted as a review.");
+        await CheckGuidedAdaptationAsync(client, staff.Manager, db, schoolIds["player"], board);
         await PostAsync(client, AnswerReading, ReadingAnswer(0, "x"), 400);
         await PostAsync(client, AnswerReading, ReadingAnswer(0, version: 2), 409);
         await PostAsync(client, AnswerReading, ReadingAnswer(0, topic: "free_turn"), 409);
@@ -129,6 +131,7 @@ internal sealed partial class IdentityHttpChecks
         try
         {
             await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
             await PostAsync(client, AnswerReading, ReadingAnswer(0), 403);
         }
         finally
@@ -165,6 +168,7 @@ internal sealed partial class IdentityHttpChecks
         await ToggleReadingAsync(staff.Admin, false, 1, 200);
         Check.Equal(0, (await GetAsync(client, Reading, 200)).GetProperty("lessons").GetArrayLength(),
             "Withdrawing a topic must remove it immediately.");
+        await ReadGuidedAsync(client, 0);
         await PostAsync(client, AnswerReading, ReadingAnswer(1), 409);
         await ToggleReadingAsync(staff.Manager, true, 2, 200);
         await PostAsync(client, AnswerReading, ReadingAnswer(1), 409);
@@ -246,6 +250,7 @@ internal sealed partial class IdentityHttpChecks
             {
                 AssertSwitch(await GetAsync(staff.Manager, AcademyReading, 200), false, 1);
                 await OnlyReadingAsync(client, 2); // The other manager's exercise stays visible.
+                await CheckSingleGuidedAsync(client, "shoulder_check", 2, "practice");
                 await PostAsync(client, AnswerReading, ReadingAnswer(1, topic: topic), 409);
                 await ToggleReadingAsync(staff.Manager, true, 0, 409, topic);
                 AssertSwitch(await ToggleReadingAsync(staff.Manager, true, 1, 200, topic), true, 2);
@@ -299,10 +304,12 @@ internal sealed partial class IdentityHttpChecks
             await LoginAsync(client, phone, "player");
             client.DefaultRequestHeaders.Authorization = new("Bearer", await obtainPlayerX());
             await OnlyReadingAsync(client, 0, "free_turn");
+            await CheckSingleGuidedAsync(client, "free_turn", 0, "new");
             await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 409);
             await PostAsync(client, AnswerReading, ReadingAnswer(0, "a", topic: "free_turn"), 200);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.players SET is_transferred=true WHERE id={player}");
             await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
             await PostAsync(client, AnswerReading, ReadingAnswer(1, "b", topic: "free_turn"), 401);
         }
         finally

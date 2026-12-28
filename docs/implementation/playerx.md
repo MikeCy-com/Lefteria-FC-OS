@@ -48,6 +48,39 @@ The server checks the current approver, school, edition and revision. If the app
 
 Practice is optional and separate from graded Football IQ passing, curriculum completion, exam timing, Academy drills and parent education. The server keeps the latest choice, attempt count and time by school member, topic and edition. It recommends a return after 24 hours for a missed decision and 72 hours after a correct one. These are PlayerX product defaults. The web player prioritizes due reviews, then unseen situations. Opening a reminder never creates an attempt or sends a notification. A retry after an uncertain submission starts with a fresh read. Duplicate or stale answers cannot increment the count twice.
 
+### Position academies and personal tutor
+
+Open **Διάβασε το παιχνίδι** and choose a position. The web app starts with midfield selected. A position is a study perspective that the learner can change, independent of the club roster. Each of the four tracks has four core situations and applies its own coaching questions to the rest of the approved catalogue. A midfielder and a goalkeeper may study the same play from different perspectives. The question on the pitch still names the player making the decision.
+
+| Academy | What the learner looks for |
+| --- | --- |
+| Τερματοφύλακες | A first pass, the angle of approach and how to guide the defence |
+| Αμυντικοί | Cover, the space behind a teammate and how to buy time |
+| Μέσοι | Pressure before receiving, a passing angle and the opposite side |
+| Επιθετικοί | A run off the ball, timing and space for the next action |
+
+The tutor uses rules and original Greek prompts. It starts with due reviews, oldest first. When a recent choice was missed, a new situation about the same concept takes priority over unrelated new material. More distinct missed situations in a topic give that topic more weight. Previous mistakes on a situation stop counting when the latest answer is correct. The track sequence breaks ties. Once no new situations remain, a learner can revisit a missed decision or try a variation on a successful one. A due date never blocks practice.
+
+For example, after a missed shoulder check the tutor can offer a different receiving situation and a single observation cue. After a successful choice it can ask what would change under different pressure. Learners can ask for a hint, a question or a challenge, then choose another approved situation. Viewing a prompt, changing position or studying footage cannot record a result. Only the existing answer action changes progress. Switching positions reuses the same learner progress.
+
+Managers continue to control availability for their school in **Διάβασε το παιχνίδι**. Withdrawing one situation removes it from all four paths at the next authorised read, including its effect on recommendations. Empty schools get no sample lessons. A partial catalogue keeps the original core assignments. Coaches cannot see a learner's individual mistakes, selected position, video or private markers through this feature.
+
+### Private match analysis
+
+Choose **Ανάλυση δικού μου βίντεο** or **Ανάλυσε δικό σου βίντεο** inside a situation. Select an on-device MP4 you have permission to use, up to 100 MiB and three minutes. The system picker may also display cloud locations. Choose a file already on the device. Playback depends on the device's decoder.
+
+1. Pause before the decision and follow the tutor's observation prompt.
+2. Set the decision point, then watch the outcome at normal or half speed.
+3. Compare **Πριν**, **Απόφαση** and **Μετά**. On the web, click or use the arrow keys to position a target in the paused frame. Mark the three moments in chronological order and replay up to the decision or through the outcome.
+
+PlayerX uses a temporary local media handle for manual playback. The clip, its name and the learner's marks are excluded from requests, analytics and the progress record. Leaving the analysis, losing school access or backgrounding the player clears the viewer. Reopen the file to start again. Prompts are based on the situation and the player's answers. No service watches, uploads or grades footage. No conversational provider has been activated.
+
+### Guided reading contract and checks
+
+`GET /api/playerx/reading/guided` returns the eligible lessons and all four ordered tracks together. It takes no learner, position or clip input. Every step must match the topic, edition, revision and attempts in that same read. Existing clients can keep using `GET /api/playerx/reading` and the original answer contract. A new recommendation is read from the server after responding. A failed refresh never causes an automatic resubmission. Roll back clients first if retiring the guided route. There is no new database migration.
+
+Run the isolated `--playerx-auth-fixture`, both native model checks and `node --test tests/playerx-{reading,guided}.test.mjs` from the web project for the web checks. For device testing, use a short synthetic MP4 with no identifying footage. Test a valid clip, an audio-only file, an unsupported codec, a clip over the limits and a cancelled picker. Check the three markers, replay, rotation, backgrounding and school revocation while choosing a video. Confirm the player stops and its previous marks disappear. Use test accounts only.
+
 ### Teaching references
 
 These public materials informed the teaching approach. The situations, Greek text, answer explanations and graphics are original to PlayerX. This feature uses no third-party media, branded scenarios, tracking or runtime integrations.

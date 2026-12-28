@@ -3,29 +3,42 @@
   import {createApiClient} from '../api/client.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
   import ReadingPitch from './ReadingPitch.svelte';
-  import {themes,lessonState,readLessons,readFeedback,answerFor,afterAnswer,nextLesson,
+  import PositionAcademy from './PositionAcademy.svelte';
+  import ReadingTutor from './ReadingTutor.svelte';
+  import MatchFilm from './MatchFilm.svelte';
+  import {themes,lessonState,readFeedback,answerFor,
     reviewDate,scanOrder,type Theme,type Feedback,type Lesson} from './reading.ts';
+  import {matchesLesson,orderedLessons,readGuided,type Guided,type Position,type Track} from './guided.ts';
 
   let {session,onExpired}:{session:string;onExpired:()=>void}=$props();
-  let lessons=$state.raw<Lesson[]>([]);
+  let guided=$state.raw<Guided|null>(null),position=$state<Position>('midfielder');
+  const tracks=$derived(guided?.plan.tracks??[]);
+  const track=$derived(tracks.find(t=>t.position===position));
+  const lessons=$derived(orderedLessons(track,guided?.lessons??[]));
   let topic=$state(''),current=$derived(lessons.find(s=>s.topic===topic));
+  const guide=$derived(track?.steps.find(s=>s.topic===topic));
   let phase=$state<'look'|'choose'|'feedback'>('look'),choice=$state(''),focus=$state(0);
   let seen=$state<number[]>([]),reply=$state<Feedback|null>(null);
-  let loading=$state(true),saving=$state(false),problem=$state(''),filter=$state<'all'|'due'|Theme>('all');
+  let loading=$state(true),saving=$state(false),problem=$state(''),filter=$state<'all'|'due'|'core'|Theme>('all');
   let title=$state<HTMLElement>(),panel=$state<HTMLElement>(),collection=$state<HTMLElement>();
+  let film=$state(false),file=$state.raw<File|null>(null),picker:HTMLInputElement;
+  let selecting:Pick<Lesson,'topic'|'revision'|'version'|'attempts'>|undefined;
   let request:AbortController|undefined;
   const completed=$derived(lessons.filter(s=>s.attempts>0).length);
   const due=$derived(lessons.filter(s=>s.review_due).length);
-  const visible=$derived(lessons.filter(s=>filter==='all'||(filter==='due'?s.review_due:s.category===filter)));
+  const core=$derived(new Set(track?.steps.filter(s=>s.core).map(s=>s.topic)));
+  const visible=$derived(lessons.filter(s=>filter==='all'||(filter==='due'?s.review_due:filter==='core'?core.has(s.topic):s.category===filter)));
   const themesInUse=$derived((Object.keys(themes) as Theme[]).filter(k=>lessons.some(s=>s.category===k)));
-  const following=$derived(nextLesson(lessons,current));
+  const following=$derived(lessons.find(s=>s.topic!==topic));
+  const nextGuide=$derived(track?.steps.find(s=>s.topic===following?.topic));
   const order=$derived(current?scanOrder(current):[]);
   const unvisited=$derived(order.find(m=>!seen.includes(m.number)));
   const steps=['Παρατήρησε','Αποφάσισε','Εξήγηση'];
   const step=$derived(phase==='look'?0:phase==='choose'?1:2);
-  export function pending(){return saving||!!choice&&!reply;}
+  export function pending(){return saving||!!choice&&!reply||!!file;}
   export function mayLeave(){
-    return !pending()||window.confirm(saving?'Η απάντηση υποβάλλεται. Να φύγεις πριν από την επιβεβαίωση;':
+    return !pending()||window.confirm(file?'Το βίντεο και τα σημεία σου θα κλείσουν. Θέλεις να συνεχίσεις;':
+      saving?'Η απάντηση υποβάλλεται. Να φύγεις πριν από την επιβεβαίωση;':
       'Η επιλογή σου δεν έχει υποβληθεί. Θέλεις να φύγεις από τη φάση;');
   }
   async function jump(element:HTMLElement|undefined){
@@ -35,19 +48,32 @@
     focus=number;
     if(!seen.includes(number))seen=[...seen,number];
   }
-  function open(lesson:Lesson,scroll=true){
-    if(saving||!mayLeave())return;
+  function start(lesson:Lesson){
+    film=false;file=null;selecting=undefined;
     topic=lesson.topic;reply=null;phase='look';choice='';seen=[];
     look(scanOrder(lesson)[0].number);
-    if(scroll)void jump(title);
+  }
+  function open(lesson:Lesson){
+    if(saving||!mayLeave())return;
+    start(lesson);void jump(title);
+  }
+  function switchRole(next:Track){
+    if(position===next.position||saving||!mayLeave())return;
+    const first=guided?.lessons.find(s=>s.topic===next.steps[0]?.topic);
+    if(!first)return;
+    filter='all';position=next.position;start(first);
+  }
+  function show(lesson:Lesson){
+    if(lesson.topic!==topic)open(lesson);
+    else void jump(title);
   }
   function decide(){
     if(seen.length<3||saving)return;
     phase='choose';void jump(panel);
   }
   function clear(){
-    request?.abort();lessons=[];choice='';seen=[];topic='';reply=null;phase='look';
-    problem='';loading=true;saving=false;filter='all';
+    request?.abort();guided=null;choice='';seen=[];topic='';reply=null;phase='look';
+    problem='';loading=true;saving=false;filter='all';film=false;file=null;
   }
   function begin(){
     request?.abort();
@@ -55,37 +81,80 @@
     return request;
   }
   function options(operation:AbortController){
-    return {credentials:'omit' as const,redirect:'error' as const,headers:{Authorization:'Bearer '+session},
+    return {credentials:'omit' as const,cache:'no-store' as const,redirect:'error' as const,headers:{Authorization:'Bearer '+session},
       signal:AbortSignal.any([operation.signal,AbortSignal.timeout(15000)])};
   }
   function denied(status:number){
     if(status!==401&&status!==403)return false;
-    clear();loading=false;
+    selecting=undefined;clear();loading=false;
     if(status===401)onExpired();
     else problem='Οι φάσεις δεν είναι διαθέσιμες για τον λογαριασμό σου αυτή τη στιγμή. Έλεγξε την πρόσβαση στη σχολή.';
     return true;
+  }
+  async function read(operation:AbortController){
+    const api=createApiClient({baseUrl:location.origin});
+    const {response,data}=await api.GET('/api/playerx/reading/guided',options(operation));
+    if(operation.signal.aborted||denied(response.status))return null;
+    const page=response.ok?readGuided(data):null;
+    if(!page)throw Error();
+    return page;
   }
   async function load(){
     if(!mayLeave())return;
     clear();
     const operation=begin();
     try{
-      const api=createApiClient({baseUrl:location.origin});
-      const {response,data}=await api.GET('/api/playerx/reading',options(operation));
-      if(operation.signal.aborted||denied(response.status))return;
-      const list=response.ok?readLessons(data):null;
-      if(!list)throw Error();
-      lessons=list;
-      const first=nextLesson(list);
-      if(first)open(first,false);
+      const page=await read(operation);
+      if(!page||operation.signal.aborted)return;
+      guided=page;
+      if(lessons.length)start(lessons[0]);
     }catch{if(!operation.signal.aborted)problem='Δεν φορτώθηκαν οι φάσεις. Έλεγξε τη σύνδεσή σου.';}
     finally{if(!operation.signal.aborted)loading=false;}
   }
+  function chooseClip(){
+    if(!current||!film||saving)return;
+    const {topic,version,revision,attempts}=current;
+    selecting={topic,version,revision,attempts};
+    picker.value='';picker.click();
+  }
+  function closeClip(){
+    if(!mayLeave())return;
+    file=null;film=false;selecting=undefined;void jump(title);
+  }
+  // The system picker may background the page. A file only reaches the viewer
+  // after a fresh check for the original topic, revision and attempt count.
+  async function picked(){
+    // A mobile picker can deliver change just before visibility is restored.
+    // Leave the selection with the system input until the page is in front.
+    if(document.hidden)return;
+    const anchor=selecting;
+    const selected=picker.files?.[0];
+    picker.value='';selecting=undefined;
+    if(!anchor||!selected){
+      if(loading)void load();return;
+    }
+    const operation=begin();loading=true;problem='';
+    try{
+      const page=await read(operation);
+      if(!page||operation.signal.aborted)return;
+      const scene=page.lessons.find(s=>s.topic===anchor.topic);
+      if(!scene||!matchesLesson(scene,anchor))throw Error();
+      const resume=matchesLesson(scene,current);
+      guided=page;
+      if(!resume)start(scene);
+      film=true;file=selected;
+    }catch{
+      if(!operation.signal.aborted){
+        clear();loading=false;problem='Δεν επιβεβαιώθηκε η ίδια φάση. Έλεγξε ξανά την πρόσβασή σου.';
+      }
+    }finally{if(!operation.signal.aborted){loading=false;await tick();void jump(title);}}
+  }
   async function submit(){
     const scene=current;
-    if(!scene||phase!=='choose'||!choice||saving||reply)return;
+    if(!scene||phase!=='choose'||!choice||saving||reply||film)return;
     const operation=begin();
     saving=true;
+    let confirmed=false;
     try{
       const api=createApiClient({baseUrl:location.origin});
       const {response,data}=await api.POST('/api/playerx/reading/answer',{
@@ -97,26 +166,40 @@
       }
       const result=response.ok?readFeedback(data,scene):null;
       if(!result)throw Error();
-      lessons=lessons.map(s=>s.topic===scene.topic?afterAnswer(s,result):s);
-      reply=result;phase='feedback';look(result.target);void jump(panel);
+      confirmed=true;
+      const page=await read(operation);
+      if(!page||operation.signal.aborted)return;
+      const fresh=page.lessons.find(l=>l.topic===scene.topic);
+      if(!matchesLesson(scene,fresh,result.attempts)||fresh?.last_correct!==result.correct)throw Error();
+      guided=page;reply=result;phase='feedback';look(result.target);void jump(panel);
     }catch{
       if(!operation.signal.aborted){
         clear();loading=false;
-        problem='Δεν επιβεβαιώθηκε η απάντησή σου. Έλεγξε την πρόοδο πριν προσπαθήσεις ξανά.';
+        problem=confirmed?'Η απάντησή σου καταγράφηκε. Φόρτωσε ξανά τη διαδρομή σου για να δεις τη συνέχεια.':
+          'Δεν επιβεβαιώθηκε η απάντησή σου. Έλεγξε την πρόοδο πριν προσπαθήσεις ξανά.';
       }
     }finally{if(!operation.signal.aborted)saving=false;}
   }
   onMount(()=>{
+    let fallback:number|undefined;
     const visibility=()=>{
+      window.clearTimeout(fallback);
       if(document.hidden){clear();return;}
-      if(loading)void load();
+      if(selecting&&picker.files?.length){void picked();return;}
+      if(loading&&!selecting)void load();
+      // Some mobile pickers do not signal cancellation.
+      else if(loading)fallback=window.setTimeout(()=>{
+        if(loading&&selecting){selecting=undefined;void load();}
+      },2500);
     };
     visibility();
     document.addEventListener('visibilitychange',visibility);
-    return ()=>{request?.abort();document.removeEventListener('visibilitychange',visibility);};
+    return ()=>{window.clearTimeout(fallback);request?.abort();selecting=undefined;document.removeEventListener('visibilitychange',visibility);};
   });
 </script>
 
+<input hidden type="file" accept="video/mp4" bind:this={picker} aria-label="Βίντεο από τη συσκευή"
+  onchange={picked} oncancel={()=>{selecting=undefined;if(loading&&!document.hidden)void load();}}/>
 <section class="study" aria-labelledby="read-title" aria-busy={loading||saving}>
   <header>
     <div><p class="kicker">PlayerX · Τακτική</p><h1 id="read-title">Διάβασε το παιχνίδι</h1></div>
@@ -132,17 +215,23 @@
   {#if loading}<p role="status">Φόρτωση της διαδρομής σου…</p>
   {:else if problem}
     <p role="alert">{problem}</p><button class="outline" onclick={load}>Έλεγχος προόδου</button>
-  {:else if !current}
+  {:else if !current||!track||!guide}
     <h2>Δεν υπάρχουν διαθέσιμες φάσεις ακόμη</h2>
     <p>Οι φάσεις θα εμφανιστούν εδώ μόλις τις ενεργοποιήσει η σχολή σου.</p>
     <button class="outline" onclick={load}>Ανανέωση</button>
   {:else}
     {@const s=current}
-    <div class="exercise">
+    <PositionAcademy {tracks} active={track} {lessons} current={s} busy={saving} choose={switchRole} start={show}/>
+    <div class="exercise" class:replay={film}>
       <div class="visual">
         <div class="meta"><span>{themes[s.category]}</span><span>{s.position}</span></div>
         <h2 tabindex="-1" bind:this={title}>{s.title}</h2>
         <p class="scene">{s.scene}</p>
+        {#if film}
+          {#key file}
+            <MatchFilm {file} {guide} choose={chooseClip} close={closeClip}/>
+          {/key}
+        {:else}
         <ReadingPitch scene={s} {focus} target={reply?.target??0} onLook={look}/>
         <details>
           <summary>Η φάση με λόγια</summary>
@@ -150,8 +239,23 @@
             <li><b>{m.number} · {m.label}{m.number===s.ball?' · Με την μπάλα':''}</b> {m.cue}</li>
           {/each}</ol>
         </details>
+        {#if phase!=='choose'}
+          <button class="film-toggle" onclick={()=>{film=true;void jump(title);}}>
+            <PublicIcon name="play" size={18}/> Ανάλυσε δικό σου βίντεο
+          </button>
+        {/if}
+        {/if}
       </div>
       <div class="task" tabindex="-1" bind:this={panel}>
+        {#if film}
+          <div class="prompt">
+            <p class="kicker">{track.title} · Ανάλυση βίντεο</p>
+            <h3>Σύγκρινε τις δύο φάσεις</h3>
+            <p>{guide.observe}</p>
+            <ReadingPitch scene={s} {focus} target={reply?.target??0} onLook={look}/>
+            <aside><b>{s.term}</b><p>{s.definition}</p></aside>
+          </div>
+        {:else}
         <ol class="steps" aria-label="Βήματα φάσης">
           {#each steps as label,i}
             <li class:past={step>i} aria-current={step===i?'step':undefined}><span>0{i+1}</span> {label}</li>
@@ -161,6 +265,7 @@
           <div class="prompt">
             <p class="kicker">{s.review_due?'Ώρα για επανάληψη':s.attempts?'Νέα προσπάθεια':'Στόχος της φάσης'}</p>
             <h3>{s.objective}</h3>
+            <p class="why">{guide.reason}</p>
             <p>Επίλεξε αριθμούς στο γήπεδο ή χρησιμοποίησε το επόμενο σημείο. Δες τουλάχιστον τρία σημεία πριν αποφασίσεις.</p>
           </div>
           <div class="actions">
@@ -201,17 +306,29 @@
           <aside><b>Στον επόμενο αγώνα</b><p>{reply.reflection}</p></aside>
           <p>Επανάληψη στις <time datetime={reply.review_at}>{reviewDate(reply.review_at)}</time> · Ώρα Κύπρου</p>
           <div class="actions">
-            {#if following}<button class="primary" onclick={()=>{if(following)open(following);}}>Επόμενη φάση <PublicIcon name="arrow" size={20}/></button>{/if}
+            {#if following&&nextGuide}
+              <p>{nextGuide.reason}</p>
+              <button class="primary" onclick={()=>{if(following)open(following);}}>Συνέχεια · {following.title} <PublicIcon name="arrow" size={20}/></button>
+            {/if}
             <button class="outline" onclick={()=>open(s)}>Δοκίμασε ξανά</button>
           </div>
+        {/if}
+        {#key guide}
+          <ReadingTutor lesson={s} {guide} position={track.title} disabled={saving}
+            following={following&&nextGuide?{lesson:following,step:nextGuide}:undefined}
+            onNext={()=>{if(following)open(following);}}/>
+        {/key}
         {/if}
       </div>
     </div>
     <section class="library" aria-label="Όλες οι φάσεις">
-      <h2 tabindex="-1" bind:this={collection}>Οι φάσεις μου</h2>
+      <h2 tabindex="-1" bind:this={collection}>Οι φάσεις μου · {track.title}</h2>
       <p>Η εξάσκηση δεν αλλάζει τον βαθμό σου. Η επανάληψη εμφανίζεται εδώ σε μία ημέρα αν δυσκολεύτηκες ή σε τρεις αν απάντησες σωστά.</p>
       <div class="filters" role="group" aria-label="Φίλτρα φάσεων">
         <button aria-pressed={filter==='all'} onclick={()=>filter='all'}>Όλες</button>
+        {#if core.size}
+          <button aria-pressed={filter==='core'} onclick={()=>filter='core'}>Βασικές · {core.size}</button>
+        {/if}
         <button aria-pressed={filter==='due'} onclick={()=>filter='due'}>Για επανάληψη · {due}</button>
         {#each themesInUse as id}
           <button aria-pressed={filter===id} onclick={()=>filter=id}>{themes[id]}</button>
@@ -220,9 +337,9 @@
       <div class="lessons">
         {#each visible as item (item.topic)}
           <button class="lesson" aria-current={s.topic===item.topic?'true':undefined}
-            disabled={saving} onclick={()=>{if(s.topic===item.topic)void jump(title);else open(item);}}>
-            <span class="overline">{themes[item.category]} · {item.position}</span>
-            <strong>{item.title}</strong>
+            disabled={saving} onclick={()=>show(item)}>
+            <span class="overline">{core.has(item.topic)?'Βασική φάση':'Εφαρμογή'} · {themes[item.category]}</span>
+            <strong>{item.title}</strong><span>{item.position}</span>
             <span class="state" class:due={item.review_due}>{lessonState(item)}
               {#if item.attempts} · {item.attempts===1?'1 προσπάθεια':item.attempts+' προσπάθειες'}{/if}
             </span>
@@ -260,6 +377,9 @@
   .exercise{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);background:var(--lf-surface);
     border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius)}
   .visual,.task{padding:clamp(18px,2.3vw,34px);min-width:0}
+  .why{border-left:3px solid var(--lf-accent);padding-left:12px;color:var(--lf-text);font-size:1rem}
+  .film-toggle{margin-top:16px;width:100%;color:var(--lf-accent);background:var(--lf-bg)}
+  .exercise.replay{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}
   .scene{font-size:1.03rem;max-width:62ch}
   .task{background:linear-gradient(145deg,var(--lf-accent-wash) -75%,var(--lf-surface) 52%);border-left:1px solid var(--lf-line);scroll-margin-top:12px}
   :is(.task,h2):focus{outline:none}
@@ -291,7 +411,7 @@
   .state{margin-top:auto}
   .lesson[aria-current]{background:var(--lf-accent-wash)}
   @media(max-width:900px){
-    .exercise{grid-template-columns:1fr}.task{border-left:0;border-top:1px solid var(--lf-line)}
+    .exercise,.exercise.replay{grid-template-columns:1fr}.task{border-left:0;border-top:1px solid var(--lf-line)}
     header{margin-top:20px;gap:14px}.summary{flex:1 1 270px}.steps{margin-bottom:18px}
     .visual,.task{padding:clamp(12px,3vw,22px)}
   }
