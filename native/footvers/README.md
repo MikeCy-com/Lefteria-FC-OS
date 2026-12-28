@@ -74,6 +74,8 @@ Prepare the following two files privately on the approved app host. Templates un
 
 Each login uses a fresh state and a random verifier held on the device. Only the S256 challenge, client, club and state reach the consent page. The exact HTTPS callback carries the one-time code and state in its fragment. The pending login expires locally after five minutes and is consumed before exchange. The OS enforces the shorter authorization-code deadline. The iOS Keychain and Android Keystore protect the isolated secrets. No URL receives a bearer token. Rebuilds configured for other origins cannot reuse the original credentials.
 
+Both platforms validate the registered club, callback, issuer and public sources. The only approved primary club is `lefteria_fc`. Academy content is optional. The new Keychain service and Android encrypted files separate both pending logins and sessions by club and both origins. Older draft entries stay untouched and are never restored. Sign in again after upgrading. See [registration changes](../../docs/implementation/footvers-operations.md#changing-a-registration) before changing any host.
+
 ## Personal activity
 
 Open **Δραστηριότητα** from the signed-in feed. The OS returns at most 20 entries per page through `GET /api/mobile/fan-community/social/activity` with `filter` and `offset`. Refresh to pick up later changes. This is a private in-app view. It creates no OS subscription, notification permission or background delivery job.

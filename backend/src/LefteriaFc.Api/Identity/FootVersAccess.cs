@@ -1,7 +1,6 @@
 using System.Data.Common;
 using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Domain.Identity;
-using LefteriaFc.Infrastructure.Identity;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -10,18 +9,15 @@ namespace LefteriaFc.Api.Identity;
 
 internal static class FootVersAccess
 {
-    // A previous OS deployment that only recognises the original audience must
-    // reject a FootVers token as well. A client string alone would not ensure this.
-    internal static string Audience(MobileAuthOptions settings) => settings.Audience + ":footvers";
-
-    internal static async Task ValidateAsync(TokenValidatedContext context, MobileAuthOptions settings)
+    internal static async Task ValidateAsync(TokenValidatedContext context)
     {
         var principal = context.Principal!;
         var services = context.HttpContext.RequestServices;
         var path = context.Request.Path;
-        if (principal.FindFirst("aud")?.Value != Audience(settings) ||
-            principal.FindFirst("client")?.Value != "footvers" ||
-            !services.GetRequiredService<FootVersRegistry>().Enabled || !Allowed(path))
+        // All FootVers claims are single-valued. Never let a first-match
+        // identity read choose between conflicting clients, roles or subjects.
+        if (!Allowed(path) || !principal.HasClaim("client", "footvers") ||
+            principal.Claims.GroupBy(c => c.Type, StringComparer.OrdinalIgnoreCase).Any(group => group.Skip(1).Any()))
         {
             context.Fail("FootVers access denied.");
             return;

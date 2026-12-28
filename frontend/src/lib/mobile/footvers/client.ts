@@ -16,6 +16,13 @@ export function clientId(value: unknown): value is ClientId {
 }
 
 export const FOOTVERS_CONTEXT = Symbol('FootVers client');
+// Academy is an editorial source, not a separate identity realm.
+export const approvedClub = 'lefteria_fc';
+export function webStoragePrefix(client: FootVersClient) {
+  const registration = [client.club_id, client.issuer_origin, client.redirect_uri];
+  return 'footvers.v2.' + encodeURIComponent(JSON.stringify(registration)) + '.';
+}
+
 export const socialHref = (view: 'discover'|'friends'|'activity') =>
   '/app?tab=home&channel=community&view=' + view;
 

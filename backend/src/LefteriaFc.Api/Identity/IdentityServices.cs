@@ -52,9 +52,10 @@ public static class IdentityServices
         }).RemoveAllLoggers();
 
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
-        services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>>((options, configured) =>
+        services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>, FootVersRegistry>((options, configured, registry) =>
         {
             var settings = configured.Value;
+            var footVersAudience = registry.SessionAudience(settings.Audience);
             options.MapInboundClaims = false;
             options.TokenValidationParameters = new TokenValidationParameters
             {
@@ -64,17 +65,30 @@ public static class IdentityServices
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 ValidateIssuer = true, ValidIssuer = settings.Issuer,
                 ValidateAudience = true, ValidAudience = settings.Audience,
-                ValidAudiences = [FootVersAccess.Audience(settings)], IgnoreTrailingSlashWhenValidatingAudience = false,
+                ValidAudiences = footVersAudience is null ? null : [footVersAudience],
+                IgnoreTrailingSlashWhenValidatingAudience = false,
                 ValidateLifetime = true, RequireExpirationTime = true, ClockSkew = TimeSpan.Zero
             };
             options.Events = new JwtBearerEvents
             {
                 OnTokenValidated = async context =>
                 {
-                    if (context.Principal?.HasClaim("aud", FootVersAccess.Audience(settings)) == true ||
-                        context.Principal?.HasClaim("client", "footvers") == true)
+                    // JWT validation permits any matching audience in a list.
+                    // These sessions are issued to exactly one application.
+                    if (context.Principal is not { } principal ||
+                        principal.FindAll("aud").ToArray() is not [{ Value: var audience }])
                     {
-                        await FootVersAccess.ValidateAsync(context, settings);
+                        context.Fail("Invalid mobile audience.");
+                        return;
+                    }
+                    if (footVersAudience is not null && audience == footVersAudience)
+                    {
+                        await FootVersAccess.ValidateAsync(context);
+                        return;
+                    }
+                    if (audience != settings.Audience || principal.FindAll("client").Any())
+                    {
+                        context.Fail("Invalid mobile client.");
                         return;
                     }
                     var role=context.Principal?.FindFirst("role")?.Value;

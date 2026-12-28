@@ -43,6 +43,12 @@ public sealed class FootVersRegistry(string? issuerOrigin, string? appOrigin, bo
 
     public bool Enabled { get; } = tracked && Origin(issuerOrigin) && Origin(appOrigin) && issuerOrigin != appOrigin;
 
+    // Both SMS and player handoff use the same registered recipient. Changing
+    // either origin or the club requires a fresh login, even with the same OS key.
+    public string? SessionAudience(string mobileAudience) => Enabled
+        ? $"{mobileAudience}:footvers:{Uri.EscapeDataString(Club.Id)}:{Uri.EscapeDataString(issuerOrigin!)}:{Uri.EscapeDataString(appOrigin!)}"
+        : null;
+
     public FootVersClient Require(string clientId, string clubId = OrganizationIds.Club)
     {
         if (!Enabled) throw Unavailable();
@@ -97,6 +103,7 @@ public sealed class FootVersService(FootVersRegistry registry, IFootVersStore st
         await LimitAsync("exchange:" + context.ClientKey, ct);
         var challenge = Base64Url.EncodeToString(Digest(input.CodeVerifier));
         var fan = await store.RedeemAsync(client, Digest(input.Code), Digest(input.State), challenge, ct);
+        if (!fan.IsFootVers) throw FootVersRegistry.Denied();
         return new(issuer.Issue(fan));
     }
 

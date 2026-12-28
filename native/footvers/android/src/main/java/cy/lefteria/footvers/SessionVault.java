@@ -12,6 +12,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
@@ -24,6 +25,7 @@ import javax.crypto.spec.GCMParameterSpec;
 final class SessionVault {
     static final String CALLBACK = BuildConfig.ORIGIN + "/app/footvers/callback/android";
     private static final String NAME = "cy.lefteria.footvers";
+    private static final String SCOPE = "footvers-v2|" + ClubApi.CLUB_ID + "|" + BuildConfig.ORIGIN + "|" + BuildConfig.ISSUER;
     private final File directory;
 
     SessionVault(Context context) { directory = context.getNoBackupFilesDir(); }
@@ -39,9 +41,17 @@ final class SessionVault {
         return generator.generateKey();
     }
     private static byte[] context(String name) {
-        return (name + "|" + BuildConfig.ORIGIN + "|" + BuildConfig.ISSUER).getBytes(StandardCharsets.UTF_8);
+        return (SCOPE + "|" + name).getBytes(StandardCharsets.UTF_8);
     }
-    private AtomicFile item(String name) { return new AtomicFile(new File(directory, name + ".sealed")); }
+    // Keep filenames bounded even for long DNS names. Never open or clear legacy unscoped files.
+    private AtomicFile item(String name) {
+        try {
+            String id = encoded(MessageDigest.getInstance("SHA-256").digest(context(name)));
+            return new AtomicFile(new File(directory, "footvers-v2-" + id + ".sealed"));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
     private void save(String name, String value) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key());
@@ -81,6 +91,7 @@ final class SessionVault {
     }
 
     String begin(String club) throws Exception {
+        if (!ClubApi.CLUB_ID.equals(club)) throw new SecurityException();
         String verifier = random(), state = random();
         String challenge = encoded(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
         save("pending", new JSONObject().put("club_id", club).put("state", state)
@@ -93,6 +104,7 @@ final class SessionVault {
         String[] parts = url.split("#", -1);
         if (parts.length != 2 || !CALLBACK.equals(parts[0])) throw new SecurityException();
         JSONObject pending = new JSONObject(load("pending"));
+        if (!ClubApi.CLUB_ID.equals(pending.opt("club_id"))) throw new SecurityException();
         long age = System.currentTimeMillis() - pending.getLong("time");
         String[] fields = parts[1].split("&", -1);
         if (age < 0 || age > 300_000 || fields.length != 2) throw new SecurityException();

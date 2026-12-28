@@ -21,6 +21,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Audience and publishing decisions remain in the club OS. */
 final class ClubApi {
+    static final String CLUB_ID = "lefteria_fc";
     static final String AUTH = "/api/mobile/footvers";
     static final String SOCIAL = "/api/mobile/fan-community/social";
     static final String PROFILE = "/api/mobile/fan-community/profile";
@@ -118,7 +119,8 @@ final class ClubApi {
     private static byte[] transfer(String path, String method, JSONObject input, String token,
                                    boolean image, boolean movie, NativeMedia.Upload upload,
                                    LocationUpload fix, WorldCatalog.Clock clock) throws Exception {
-        if (BuildConfig.ORIGIN.endsWith(".invalid") || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
+        if (BuildConfig.ORIGIN.equals(BuildConfig.ISSUER) || BuildConfig.ORIGIN.endsWith(".invalid")
+                || BuildConfig.ISSUER.endsWith(".invalid")) throw new IOException();
         URI uri = URI.create(path.startsWith("/") ? BuildConfig.ORIGIN + path : path);
         if (!"https".equals(uri.getScheme()) || !(BuildConfig.ORIGIN.equals("https://" + uri.getRawAuthority()))
                 || uri.getRawFragment() != null || uri.getHost() == null ||
@@ -188,16 +190,36 @@ final class ClubApi {
     static JSONObject login(String operation, JSONObject body) throws Exception {
         return json(AUTH + "/" + operation, "POST", body, null);
     }
-    static String registration() throws Exception { return client().getString("club_id"); }
-    private static JSONObject client() throws Exception {
+    static String registration() throws Exception {
+        client();
+        return CLUB_ID;
+    }
+
+    private static final class Client {
+        final String name;
+        final Set<String> sources = new HashSet<>();
+
+        Client(String name) { this.name = name; }
+    }
+
+    private static Client client() throws Exception {
         JSONObject info = json(AUTH + "/clients/android", "GET", null, null);
-        String club = info.getString("club_id");
-        if (!info.getString("client_id").equals("android") || !club.matches("[a-z][a-z0-9_]{1,63}")
-                || info.getString("club_name").trim().isEmpty()
-                || !info.getString("redirect_uri").equals(SessionVault.CALLBACK)
-                || !info.getString("issuer_origin").equals(BuildConfig.ISSUER)) throw new IOException();
-        if (info.getJSONArray("public_organizations").length() == 0) throw new IOException();
-        return info;
+        if (!"android".equals(info.opt("client_id")) || !CLUB_ID.equals(info.opt("club_id"))
+                || !SessionVault.CALLBACK.equals(info.opt("redirect_uri"))
+                || !BuildConfig.ISSUER.equals(info.opt("issuer_origin"))
+                || !(info.opt("club_name") instanceof String name)
+                || name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c)))
+            throw new IOException();
+        Client client = new Client(name);
+        // These are editorial sources only. Academy cannot stand in for the registered club.
+        JSONArray sources = info.getJSONArray("public_organizations");
+        for (int i = 0; i < sources.length(); i++) {
+            if (!(sources.opt(i) instanceof String source)
+                    || !(CLUB_ID.equals(source) || "lefteria_fc_academy".equals(source))
+                    || !client.sources.add(source)) throw new IOException();
+        }
+        if (!client.sources.contains(CLUB_ID)) throw new IOException();
+        return client;
     }
     static void logout(String token) throws Exception {
         if (!json("/api/mobile/auth/training-session/logout", "POST", null, token).getBoolean("revoked"))
@@ -227,16 +249,10 @@ final class ClubApi {
     }
 
     static Page news() throws Exception {
-        JSONObject registration = client();
-        JSONArray organizations = registration.getJSONArray("public_organizations");
-        Set<String> allowed = new HashSet<>();
-        for (int i = 0; i < organizations.length(); i++) {
-            if (organizations.isNull(i) || organizations.getString(i).isEmpty()) throw new IOException();
-            allowed.add(organizations.getString(i));
-        }
+        Client registration = client();
         JSONObject feed = json("/app/fan-feed.json", "GET", null, null);
         Page page = new Page();
-        page.clubName = registration.getString("club_name");
+        page.clubName = registration.name;
         JSONObject mix = feed.optJSONObject("mix");
         page.partial = feed.getBoolean("partial") || mix == null;
         if (mix == null) return page;
@@ -244,7 +260,7 @@ final class ClubApi {
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
             String owner = item.getString("owner"), kind = item.getString("kind");
-            if (!allowed.contains(owner)) continue;
+            if (!registration.sources.contains(owner)) continue;
             String channel = switch (kind) {
                 case "story", "announcement" -> "stories";
                 case "photo" -> "photos";

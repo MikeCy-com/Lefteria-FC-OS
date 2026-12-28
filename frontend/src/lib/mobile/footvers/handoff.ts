@@ -1,16 +1,19 @@
-import { clientId, type FootVersClient } from './client.ts';
+import { approvedClub, clientId, webStoragePrefix, type FootVersClient } from './client.ts';
 import { fanSocialId } from '../fan-social.ts';
 import { sharedPostHref } from '../fan-social-text.ts';
 import { mobileAfterLogin, requestedMatchSlug } from '../guest-navigation.ts';
 
 const proof = /^[A-Za-z0-9_-]{43}$/;
-const pendingKey = 'footvers.sso.v1';
+function webRegistration(client: FootVersClient, origin: string) {
+  return client.client_id === 'web' && client.club_id === approvedClub &&
+    client.redirect_uri === origin + '/app/footvers/callback/web';
+}
 export const authorizePath = '/app/footvers/authorize';
 
 export function authorizationRequest(params:URLSearchParams) {
   const client_id = params.get('client_id'), club_id = params.get('club_id');
   const state = params.get('state'), code_challenge = params.get('code_challenge');
-  if (params.size !== 4 || !clientId(client_id) || !club_id || !/^[a-z][a-z0-9_]{1,63}$/.test(club_id) ||
+  if (params.size !== 4 || !clientId(client_id) || club_id !== approvedClub ||
       !state || !proof.test(state) || !code_challenge || !proof.test(code_challenge)) return null;
   return {client_id,club_id,state,code_challenge};
 }
@@ -37,7 +40,7 @@ export { destination as footVersDestination };
 // Only the verifier and bounded navigation intent stay in the originating tab.
 // The OS receives a challenge, never the verifier, a bearer token or a URL to follow.
 export async function beginHandoff(client:FootVersClient, params:URLSearchParams) {
-  if (client.client_id !== 'web' || location.origin !== new URL(client.redirect_uri).origin)
+  if (!webRegistration(client,location.origin))
     throw new Error('Wrong client');
   const verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
   const state = encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -49,7 +52,7 @@ export async function beginHandoff(client:FootVersClient, params:URLSearchParams
     const values = params.getAll(key);
     if (values.length===1 && /^[a-zA-Z0-9_-]{1,160}$/.test(values[0])) intent.set(key,values[0]);
   }
-  sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,club:client.club_id,created:Date.now(),
+  sessionStorage.setItem(webStoragePrefix(client)+'sso',JSON.stringify({state,verifier,club:client.club_id,created:Date.now(),
     intent:intent.toString()}));
   location.assign(request.href);
 }
@@ -57,8 +60,9 @@ export async function beginHandoff(client:FootVersClient, params:URLSearchParams
 export function takeHandoff(client:FootVersClient, url:URL) {
   const params = new URLSearchParams(url.hash.slice(1));
   const code = params.get('code'), state = params.get('state');
-  if (client.client_id!=='web' || client.redirect_uri!==url.origin+url.pathname || url.search ||
+  if (!webRegistration(client,url.origin) || client.redirect_uri!==url.origin+url.pathname || url.search ||
       params.size!==2 || !code || !proof.test(code) || !state || !proof.test(state)) return null;
+  const pendingKey = webStoragePrefix(client)+'sso';
   const raw = sessionStorage.getItem(pendingKey);
   if (!raw) return null;
   const saved = JSON.parse(raw);

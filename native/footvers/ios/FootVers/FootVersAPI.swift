@@ -10,13 +10,16 @@ enum ClientFailure: Error {
 enum EnvironmentConfig {
     private static let appHost = Bundle.main.object(forInfoDictionaryKey: "AppHost") as? String ?? ""
     private static let issuerHost = Bundle.main.object(forInfoDictionaryKey: "IssuerHost") as? String ?? ""
+    static let clubID = "lefteria_fc"
+    static let editorialSources: Set<String> = [clubID, "lefteria_fc_academy"]
     static let origin = "https://" + appHost
     static let issuer = "https://" + issuerHost
     static let callback = origin + "/app/footvers/callback/ios"
-    static var configured: Bool {
-        appHost != issuerHost && [appHost, issuerHost].allSatisfy {
-            !$0.hasSuffix(".invalid") && $0.range(of: #"^[a-z0-9][a-z0-9.-]*\.[a-z]+$"#, options: .regularExpression) != nil
-        }
+    static let configured = appHost != issuerHost && [appHost, issuerHost].allSatisfy { host in
+        // The registry limits each complete HTTPS origin to 256 bytes.
+        host.utf8.count <= 248 && !host.hasSuffix(".invalid") &&
+            host.range(of: #"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{1,63}\z"#,
+                       options: .regularExpression) != nil
     }
 }
 
@@ -29,8 +32,27 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 struct Registration: Decodable {
-    let client_id, club_id, club_name, issuer_origin, redirect_uri: String
-    let public_organizations: [String]
+    private struct Response: Decodable {
+        let client_id, club_id, club_name, issuer_origin, redirect_uri: String
+        let public_organizations: [String]
+    }
+
+    let clubID, clubName: String
+    let publicOrganizations: Set<String>
+
+    init(from decoder: Decoder) throws {
+        let info = try Response(from: decoder)
+        let name = info.club_name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sources = Set(info.public_organizations)
+        guard EnvironmentConfig.configured, info.client_id == "ios",
+              info.club_id == EnvironmentConfig.clubID, !name.isEmpty,
+              info.redirect_uri == EnvironmentConfig.callback, info.issuer_origin == EnvironmentConfig.issuer,
+              sources.count == info.public_organizations.count, sources.contains(info.club_id),
+              sources.isSubset(of: EnvironmentConfig.editorialSources) else { throw ClientFailure.misconfigured }
+        clubID = info.club_id
+        clubName = name
+        publicOrganizations = sources
+    }
 }
 
 struct PublicFeed: Decodable {
@@ -47,9 +69,9 @@ struct PublicFeed: Decodable {
     let partial: Bool
     let mix: Mix?
 
-    func editorial(ownedBy organizations: Set<String>) -> [Item] {
+    func editorial(for client: Registration) -> [Item] {
         items.filter { item in
-            guard organizations.contains(item.owner), let rules = mix?.scopes[item.owner],
+            guard client.publicOrganizations.contains(item.owner), let rules = mix?.scopes[item.owner],
                   rules.club_share > 0 else { return false }
             switch item.kind {
             case "story", "announcement": return rules.stories > 0
@@ -139,13 +161,7 @@ enum API {
     }()
 
     static func registration() async throws -> Registration {
-        let info: Registration = try await request(auth + "/clients/ios")
-        guard info.client_id == "ios", !info.club_name.isEmpty, !info.public_organizations.isEmpty,
-              info.public_organizations.allSatisfy({ !$0.isEmpty }),
-              info.club_id.range(of: #"^[a-z][a-z0-9_]{1,63}$"#, options: .regularExpression) != nil,
-              info.redirect_uri == EnvironmentConfig.callback,
-              info.issuer_origin == EnvironmentConfig.issuer else { throw ClientFailure.misconfigured }
-        return info
+        try await request(auth + "/clients/ios")
     }
 
     static func request<T: Decodable>(_ path: String, _ method: String = "GET",
@@ -305,24 +321,28 @@ enum API {
 // Both the bearer and the short-lived login verifier are device-only Keychain items.
 // The browser receives a challenge and state. It never sees the verifier or a fan bearer.
 enum Vault {
-    private static func query(_ name: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "cy.lefteria.footvers." + EnvironmentConfig.origin + "|" + EnvironmentConfig.issuer,
-         kSecAttrAccount as String: name]
+    // Both accounts start fresh. Never query or remove the former unbound service.
+    private static let service = ["cy.lefteria.footvers.v2", EnvironmentConfig.clubID,
+                                  EnvironmentConfig.origin, EnvironmentConfig.issuer].joined(separator: "|")
+    private static func query(_ name: String) throws -> [String: Any] {
+        guard EnvironmentConfig.configured else { throw ClientFailure.misconfigured }
+        return [kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: name]
     }
     static func remove(_ name: String) throws {
-        let status = SecItemDelete(query(name) as CFDictionary)
+        let status = SecItemDelete(try query(name) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw ClientFailure.unavailable }
     }
     static func put<T: Encodable>(_ value: T, _ name: String) throws {
-        var item = query(name)
+        var item = try query(name)
         item[kSecValueData as String] = try JSONEncoder().encode(value)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         try remove(name)
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw ClientFailure.unavailable }
     }
     static func get<T: Decodable>(_ name: String) throws -> T? {
-        var item = query(name)
+        var item = try query(name)
         item[kSecReturnData as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(item as CFDictionary, &result)
@@ -345,9 +365,9 @@ struct PendingLogin: Codable {
         return encoded(Data(bytes))
     }
     static func begin(_ info: Registration) throws -> URL {
-        let pending = try PendingLogin(state: random(), verifier: random(), club: info.club_id, created: Date())
+        let pending = try PendingLogin(state: random(), verifier: random(), club: info.clubID, created: Date())
         let challenge = encoded(Data(SHA256.hash(data: Data(pending.verifier.utf8))))
-        var url = URLComponents(string: info.issuer_origin + "/app/footvers/authorize")
+        var url = URLComponents(string: EnvironmentConfig.issuer + "/app/footvers/authorize")
         url?.queryItems = [
             URLQueryItem(name: "client_id", value: "ios"), URLQueryItem(name: "club_id", value: pending.club),
             URLQueryItem(name: "state", value: pending.state), URLQueryItem(name: "code_challenge", value: challenge)
@@ -360,7 +380,7 @@ struct PendingLogin: Codable {
     static func consume(_ url: URL) throws -> [String: String] {
         let parts = url.absoluteString.components(separatedBy: "#")
         guard EnvironmentConfig.configured, parts.count == 2, parts[0] == EnvironmentConfig.callback,
-              let pending: PendingLogin = try Vault.get("pending"),
+              let pending: PendingLogin = try Vault.get("pending"), pending.club == EnvironmentConfig.clubID,
               (0...300).contains(Date().timeIntervalSince(pending.created)) else { throw ClientFailure.invalidCallback }
         let fields = parts[1].components(separatedBy: "&")
         guard fields.count == 2, fields.contains("state=" + pending.state),

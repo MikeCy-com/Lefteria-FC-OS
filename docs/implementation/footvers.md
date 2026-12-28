@@ -26,7 +26,11 @@ Draft source for [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055)
 4. Return only the one-use code and state in the registered URL fragment. The code expires in at most 60 seconds. The returning client verifies state, then sends its proof to `POST /api/mobile/footvers/exchange`. The OS checks the source session and eligibility again and atomically consumes the proof. A successful exchange issues a distinct tracked fan session capped at 24 hours and the original player's expiry.
 5. The FootVers credential has its own audience. Each private operation is limited to fan paths and a tracked fan session. The client cannot switch roles, use a legacy login, authorize another player handoff or open private team, school, finance or family APIs. Sign-out revokes the fan session independently. Ending a player session after successful redemption does not automatically end an already issued fan session.
 
-FootVers SMS registration and sign-in use the purpose-specific `register-fan`, `request-otp` and `verify-otp` endpoints. A newly requested code replaces the pending challenge for that phone across both apps. The purpose binding keeps each code limited to its intended application. Existing signed-in sessions do not need to be replaced. The OS retains its current media publication, audience, age and contact rules.
+FootVers SMS registration and sign-in use the purpose-specific `register-fan`, `request-otp` and `verify-otp` endpoints. A newly requested code replaces the pending challenge for that phone across both apps. The purpose binding keeps each code limited to its intended application. Requesting a new code does not end an existing session. The OS retains its current media publication, audience, age and contact rules.
+
+Both sign-in paths now issue a single FootVers audience bound to the registered club, OS issuer origin and recipient app origin. The API derives the audience from its registry and rejects old unbound tokens. A disabled registry accepts no FootVers audience. Ordinary OS sessions retain their own audience and storage. The standalone browser separates both the login in progress and the stored fan session by club, issuer and registered callback.
+
+Only `lefteria_fc` can be the primary club. Its public feed sources must include the club exactly once and may include `lefteria_fc_academy` once. The Academy is an editorial source. A second club remains blocked pending separate membership, social graph, messaging, media, moderation, notification and financial isolation and review.
 
 ## Optional deployment inputs
 

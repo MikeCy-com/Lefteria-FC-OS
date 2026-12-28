@@ -475,7 +475,12 @@ public final class FootVersActivity extends Activity {
     }
 
     private void exchange(String operation, JSONObject body, String previous) {
-        perform(() -> ClubApi.login(operation, body).getString("token"), credential -> {
+        perform(() -> {
+            // An SMS challenge or player callback can outlive the original registration read.
+            String club = ClubApi.registration();
+            if ("exchange".equals(operation) && !club.equals(body.opt("club_id"))) throw new ClubApi.Denied();
+            return ClubApi.login(operation, body).getString("token");
+        }, credential -> {
             if (!java.util.Objects.equals(previous, vault.restore())) { useGuest(); return; }
             vault.store(credential);
             retry.setVisibility(View.GONE);

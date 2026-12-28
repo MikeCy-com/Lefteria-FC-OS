@@ -69,9 +69,9 @@ final class StreamModel: ObservableObject {
         }
         startup = Task {
             do {
-                let saved = try await Self.savedSession()
-                guard current == revision, ContinuousClock.now < end else { return }
                 let registration = try await API.registration()
+                guard current == revision, ContinuousClock.now < end else { return }
+                let saved = try await Self.savedSession()
                 guard current == revision, ContinuousClock.now < end else { return }
                 let controls = try? await API.settings()
                 guard current == revision, ContinuousClock.now < end else { return }
@@ -80,7 +80,7 @@ final class StreamModel: ObservableObject {
                 guard current == revision else { return }
                 guard ContinuousClock.now < end else { useGuest(); return }
                 channel = destination; token = saved; features = controls
-                clubName = registration.club_name
+                clubName = registration.clubName
                 stopRestore()
             } catch {
                 guard current == revision else { return }
@@ -163,8 +163,8 @@ final class StreamModel: ObservableObject {
             guard let client else { throw ClientFailure.misconfigured }
             let feed: PublicFeed = try await API.request("/app/fan-feed.json")
             guard current == revision else { return }
-            clubName = client.club_name
-            news = feed.editorial(ownedBy: Set(client.public_organizations))
+            clubName = client.clubName
+            news = feed.editorial(for: client)
             if feed.partial || feed.mix == nil { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
         } else {
             guard let session, !session.isEmpty else { throw ClientFailure.unavailable }
@@ -326,12 +326,19 @@ final class StreamModel: ObservableObject {
         let current = revision
         busy = true
         do {
+            // A cold callback or delayed confirmation may outlive the original registration.
+            let client = try await API.registration()
+            guard current == revision else { return }
+            if request.path == API.auth + "/exchange", request.body["club_id"] != client.clubID {
+                throw ClientFailure.invalidCallback
+            }
             let result: Login = try await API.request(request.path, "POST", body: request.body)
             guard current == revision else { return }
             guard !result.token.isEmpty else { throw ClientFailure.unavailable }
             let saved: String? = try Vault.get("session")
             guard saved == request.previous else { throw ClientFailure.conflict }
             try Vault.put(result.token, "session")
+            clubName = client.clubName
             token = result.token; challenge = nil; prompt = false
             busy = false
             await open(.community)

@@ -5,8 +5,8 @@
   import { page } from '$app/state';
   import MobileWelcome from '../../lib/mobile/components/MobileWelcome.svelte';
   import { createMobileAuthController, MOBILE_AUTH_CONTEXT } from '../../lib/mobile/controller.ts';
-  import { browserMobileSessionStorage } from '../../lib/mobile/session.ts';
-  import { FOOTVERS_CONTEXT, type FootVersClient } from '../../lib/mobile/footvers/client';
+  import { browserMobileSessionStorage, createMobileSessionStorage } from '../../lib/mobile/session.ts';
+  import { FOOTVERS_CONTEXT, webStoragePrefix, type FootVersClient } from '../../lib/mobile/footvers/client';
   import { untrack } from 'svelte';
   import type { Snippet } from 'svelte';
 
@@ -18,7 +18,8 @@
   const controller = createMobileAuthController({
     baseUrl: browser ? window.location.origin : '',
     footVers: standalone,
-    storage: browserMobileSessionStorage(standalone ? 'footvers.' + client?.club_id + '.' : '')
+    storage: !standalone ? browserMobileSessionStorage()
+      : client ? browserMobileSessionStorage(webStoragePrefix(client)) : createMobileSessionStorage(null)
   });
   setContext(MOBILE_AUTH_CONTEXT, controller);
   let launching = $state(true);

@@ -2,6 +2,12 @@
 
 Draft [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055) · [Client and player identity](footvers.md) · [Native scope](../../native/footvers/README.md)
 
+## Changing a registration
+
+The new audience format requires a fresh FootVers sign-in after upgrade. Changing either registered origin also requires a fresh sign-in. Keep the existing club registration fixed until a coordinated cutover is approved. Before switching, pause FootVers delivery, allow outstanding FootVers SMS challenges to expire and retire the previous FootVers sessions, pending handoffs and associated delivery registrations under the existing retention controls. Keep the OS sessions separate. The audience check alone does not retire database rows or stop a worker.
+
+Align the API, web origins, native builds and verified callback associations together. Old local session entries are ignored. Do not copy them into the new storage namespace or accept both audiences during rollback. Verify rejection of old sessions and confirm consent, fresh login, revocation and delivery isolation in an isolated environment before enabling delivery. These are release steps. No change of club or delivery activation is included.
+
 ## Access and controls
 
 The OS owns the API, administration, authentication, PostgreSQL and audit trail. The standalone origin exposes fan routes only. A super administrator provisions a dedicated `footvers_manager` through OS user management. Only an active `super_admin` or `footvers_manager` with the current `lefteria_fc` grant can enter `/admin/footvers`. The latter receives the FootVers workspace and their own account controls. No staff role is assigned by this change.
