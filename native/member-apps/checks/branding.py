@@ -33,6 +33,13 @@ project = (ios / 'project.yml').read_text()
 club_target, school_target = project.split('\nschemes:')[0].split('\n  PlayerX:')
 for name in (catalog.name, 'PlayerX-Info.plist', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon'):
     assert name in school_target and name not in club_target
+# The OS owns one approved FootVers emblem. Keep it out of both PlayerX targets.
+icon_path = 'club-assets/drawable-nodpi/footvers.png'
+icon_bytes = Path(icon_path).read_bytes()
+assert icon_bytes[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', icon_bytes[16:24]) == (192,192)
+assert '../' + icon_path in club_target and icon_path not in school_target
+assert "sourceSets.clubOS.res.srcDir('../club-assets')" in gradle
+assert all('sourceSets.clubOS.' in line for line in gradle.splitlines() if 'club-assets' in line)
 club_info = plistlib.loads((ios / 'Info.plist').read_bytes())
 school_info = plistlib.loads((ios / 'PlayerX-Info.plist').read_bytes())
 launch = school_info.pop('UILaunchScreen')

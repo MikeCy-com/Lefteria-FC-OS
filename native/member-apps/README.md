@@ -40,6 +40,8 @@ Android 12 and newer check verified domain state as well as the intended package
 
 **Άνοιγμα FootVers** appears on ordinary club sign-in and member home screens. It leaves SMS, consent and PlayerX links alone. On Android it opens only the installed `cy.lefteria.footvers` package matching the Play app signing certificate. On Apple devices it first opens the verified FootVers Universal Link at `/app/footvers/open`. Neither action carries a member identity. If the app cannot open, the club app offers the published product on the same platform. With publication off it explains that installation is unavailable. After installation tap **Open** in the store or the club button again.
 
+The launcher shows the FootVers icon and the next available action. On return from Google Play, Android rechecks the signed package before offering **Άνοιγμα**. On iOS, the user can retry the Universal Link after visiting the App Store. Returning from a store never opens the app automatically or counts as proof of installation. The icon and launcher are scoped to ClubOS.
+
 Keep the following release settings separate from PlayerX. FootVers registration and the association files are prepared in [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055). The offline preparation tool there produces an Android properties file and a ClubOS Xcode configuration using the same product identities.
 
 | ClubOS build | Required inputs |
@@ -53,7 +55,7 @@ Before rollout test absent, installed, unverified and offline states on signed d
 
 ## Local checks and builds
 
-From this directory, the portable handoff, classroom, manifest and artwork checks require a JDK and Python.
+From this directory, the portable handoff, classroom, FootVers launcher, Play update, manifest and artwork checks require a JDK and Python.
 
 ```sh
 sh checks/run.sh

@@ -33,6 +33,8 @@ private struct MemberView: View {
     @StateObject private var model = MemberSession()
     #if !PLAYER_X
     @StateObject private var updates = AppStoreUpdates(bundleID: "cy.lefteria.os", key: "ClubOSAppStoreID")
+    @State private var visit = FootVersVisit.initial
+    private var readyForUpdates: Bool { lifecycle == .active && model.clubAppActions && !typing }
     #endif
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
@@ -56,7 +58,20 @@ private struct MemberView: View {
                             HStack {
                                 Image("crest-512").resizable().scaledToFit().frame(width:44,height:54).accessibilityHidden(true)
                                 Text("ΛΕΥΤΕΡΙΑ FC OS").font(.title2.bold()).foregroundStyle(accent)
-                                Spacer()
+                                Spacer(minLength: 0)
+                                if readyForUpdates {
+                                    Menu {
+                                        AppStoreUpdateAction(updates: updates, name: "ΛΕΥΤΕΡΙΑ FC OS")
+                                        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                                            Text("Έκδοση \(version)")
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle").font(.title2)
+                                            .frame(minWidth: 44, minHeight: 44)
+                                    }
+                                    .accessibilityLabel("Μενού εφαρμογής")
+                                    .accessibilityHint("Έλεγχος για ενημέρωση του ΛΕΥΤΕΡΙΑ FC OS")
+                                }
                             }.id("header")
                             #endif
                             if model.signedIn && model.screen != .home && model.screen != .checking && model.screen != .blocked {
@@ -69,7 +84,7 @@ private struct MemberView: View {
                             }
                             if model.busy { ProgressView("Παρακαλώ περίμενε…").tint(accent) }
                             #if !PLAYER_X
-                            if model.clubAppActions && !typing {
+                            if readyForUpdates && updates.hasNotice {
                                 AppStoreUpdatePanel(updates: updates, name: "ΛΕΥΤΕΡΙΑ FC OS", accent: accent)
                             }
                             #endif
@@ -86,6 +101,13 @@ private struct MemberView: View {
             }
         }
         .preferredColorScheme(.dark).tint(accent)
+        #if !PLAYER_X
+        .modifier(AppStoreUpdateLifecycle(updates: updates, name: "ΛΕΥΤΕΡΙΑ FC OS", enabled: readyForUpdates))
+        .onChange(of: model.signedIn) { _, _ in visit = .initial }
+        .onChange(of: model.screen) { _, screen in
+            if ![.home, .signIn, .checking].contains(screen) { visit = .initial }
+        }
+        #endif
         .onAppear { model.start() }
         .onChange(of:lifecycle) { _,phase in
             if phase == .background { model.suspend() }
@@ -149,7 +171,7 @@ private struct MemberView: View {
             }
             action("Αποστολή κωδικού SMS",true) { model.sms() }
             #if !PLAYER_X
-            if model.clubAppActions { FootVersLauncher() }
+            if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
             #endif
             if Client.school {
                 action(model.screen == .register ? "Πίσω στη σύνδεση" : "Δημιουργία λογαριασμού") {
@@ -194,7 +216,7 @@ private struct MemberView: View {
             heading(model.name)
             Text(MemberSession.clubRoles[model.role] ?? "").foregroundStyle(accent)
             #if !PLAYER_X
-            if model.clubAppActions { FootVersLauncher() }
+            if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
             #endif
             if model.role == "parent" { action("Μαθήματα για γονείς",true) { model.article(.academy) } }
             if model.role == "player" { action("Άνοιγμα PlayerX",true) { model.launchSchool() } }
@@ -411,15 +433,32 @@ private struct MemberView: View {
 }
 
 #if !PLAYER_X
+// An App Store visit can outlive the card. Keep its non-account outcome on
+// MemberView while the club session rechecks itself on foregrounding.
+private enum FootVersVisit: Equatable {
+    case initial, visiting(UUID), returned, linkFailed, storeFailed
+
+    var retryLinkOnly: Bool {
+        self == .returned || self == .linkFailed || self == .storeFailed
+    }
+
+    var openingStore: Bool {
+        if case .visiting = self { return true }
+        return false
+    }
+}
+
 @MainActor
 private struct FootVersLauncher: View {
+    @ObservedObject var model: MemberSession
+    @Binding var visit: FootVersVisit
     @Environment(\.scenePhase) private var lifecycle
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ticket: UUID?
-    @State private var failed = false
 
     private var ready: Bool {
         lifecycle == .active && UIApplication.shared.applicationState == .active &&
-            Bundle.main.bundleIdentifier == "cy.lefteria.os" && !Client.school
+            Bundle.main.bundleIdentifier == "cy.lefteria.os" && model.clubAppActions && !Client.school
     }
 
     private var installedLink: URL? {
@@ -440,36 +479,108 @@ private struct FootVersLauncher: View {
         return AppStoreRelease.destination(id)
     }
 
+    private var working: Bool { ticket != nil || visit.openingStore }
+
+    private var explanation: String {
+        switch visit {
+        case .visiting:
+            return "Άνοιγμα του App Store…"
+        case .returned:
+            return installedLink == nil ? "Μετά την εγκατάσταση, άνοιξε το FootVers από τη συσκευή σου." :
+                "Αν ολοκλήρωσες την εγκατάσταση, δοκίμασε τώρα να ανοίξεις την εφαρμογή."
+        case .linkFailed:
+            return store == nil ? "Το FootVers δεν άνοιξε. Η εγκατάσταση από το App Store δεν είναι ακόμη διαθέσιμη." :
+                "Το FootVers δεν άνοιξε. Έλεγξε αν ολοκληρώθηκε η εγκατάσταση."
+        case .storeFailed:
+            return "Το App Store δεν άνοιξε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά."
+        case .initial:
+            if store == nil {
+                return installedLink == nil ? "Η εφαρμογή δεν είναι ακόμη διαθέσιμη στο App Store." :
+                    "Προς το παρόν ανοίγει μόνο αν το έχεις ήδη εγκαταστήσει."
+            }
+            return installedLink == nil ? "Βρες την ποδοσφαιρική κοινότητα στο App Store." :
+                "Αν δεν ανοίξει η εφαρμογή, θα μεταφερθείς στο App Store."
+        }
+    }
+
+    private var action: String {
+        if working { return "Άνοιγμα…" }
+        if installedLink == nil { return "Προβολή στο App Store" }
+        return visit.retryLinkOnly ? "Δοκίμασε ξανά" : "Άνοιγμα FootVers"
+    }
+
+    private func openStore() {
+        guard ready, !visit.openingStore, let store else { return }
+        let request = UUID()
+        let outcome = $visit
+        outcome.wrappedValue = .visiting(request)
+        UIApplication.shared.open(store, options: [:]) { opened in
+            guard outcome.wrappedValue == .visiting(request) else { return }
+            outcome.wrappedValue = opened ? .returned : .storeFailed
+        }
+    }
+
     private func open() async {
         guard let request = ticket, !Task.isCancelled else { return }
         defer { if ticket == request { ticket = nil } }
         guard ready else { return }
-        if let link = installedLink,
-           await UIApplication.shared.open(link, options: [.universalLinksOnly: true]) { return }
-        guard ready, ticket == request, !Task.isCancelled else { return }
-        guard let store else { failed = true; return }
-        let opened = await UIApplication.shared.open(store)
-        if ready && ticket == request && !Task.isCancelled { failed = !opened }
+        if let link = installedLink {
+            let retry = visit.retryLinkOnly
+            visit = .initial
+            if await UIApplication.shared.open(link, options: [.universalLinksOnly: true]) { return }
+            guard ready, ticket == request, !Task.isCancelled else { return }
+            // Never bounce the user straight back to the store after a visit.
+            if retry || store == nil { visit = .linkFailed; return }
+        }
+        openStore()
+    }
+
+    private var card: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        return layout {
+            Image("footvers").resizable().scaledToFit().frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("FootVers").font(.headline).foregroundStyle(.white)
+                Text(explanation).font(.subheadline).foregroundStyle(muted)
+                if installedLink != nil || store != nil {
+                    Label(action, systemImage: installedLink == nil ? "arrow.down.app" : "arrow.up.right")
+                        .font(.subheadline.bold()).foregroundStyle(accent)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(14)
+        .background(raised, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.35)) }
+        .contentShape(Rectangle())
     }
 
     var body: some View {
-        Button {
-            guard ready, ticket == nil else { return }
-            failed = false
-            ticket = UUID()
-        } label: {
-            Label(ticket == nil ? "Άνοιγμα FootVers" : "Άνοιγμα…", systemImage: "soccerball")
-        }
-        .buttonStyle(MemberButton(primary: false))
-        .disabled(ticket != nil)
-        .accessibilityHint(store == nil ? "Άνοιγμα της εγκατεστημένης εφαρμογής." :
-            "Αν το FootVers δεν ανοίξει, θα μεταφερθείς στο App Store.")
-        .task(id: ticket) { await open() }
-        .onDisappear { ticket = nil }
-        if failed {
-            Text(store == nil ? "Το FootVers δεν άνοιξε. Η σελίδα εγκατάστασης δεν είναι ακόμη διαθέσιμη." :
-                "Το FootVers και η σελίδα του στο App Store δεν άνοιξαν. Δοκίμασε ξανά αργότερα.")
-                .font(.footnote).foregroundStyle(accent)
+        if installedLink != nil || store != nil {
+            Button {
+                guard ready, !working else { return }
+                ticket = UUID()
+            } label: { card }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .accessibilityLabel(installedLink == nil ? "FootVers στο App Store" : "Άνοιγμα FootVers")
+            .accessibilityHint(explanation)
+            .task(id: ticket) { await open() }
+            .onDisappear { ticket = nil }
+            .onChange(of: visit) { _, result in
+                if ready && result != .initial { UIAccessibility.post(notification: .announcement, argument: explanation) }
+            }
+            if (visit == .linkFailed || visit == .storeFailed) && installedLink != nil && store != nil {
+                Button("Προβολή στο App Store") { openStore() }
+                    .frame(minHeight: 44).disabled(working)
+            }
+        } else {
+            card.accessibilityElement(children: .combine)
         }
     }
 }

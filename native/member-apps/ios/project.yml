@@ -52,6 +52,8 @@ targets:
       - path: Sources
       - path: ../../../frontend/static/os/crest-512.png
         buildPhase: resources
+      - path: ../club-assets/drawable-nodpi/footvers.png
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cy.lefteria.os

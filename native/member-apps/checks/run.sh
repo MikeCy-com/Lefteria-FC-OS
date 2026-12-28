@@ -15,6 +15,11 @@ java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfi
     android/src/main/java/cy/lefteria/member/ClassroomOwner.java checks/ClassroomChecks.java
 java -cp "$temp" cy.lefteria.member.HandoffChecks
 java -cp "$temp" cy.lefteria.member.ClassroomChecks
+java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" \
+    android/src/clubOS/java/cy/lefteria/member/FootVersEntry.java android/checks/FootVersEntryChecks.java \
+    android/src/clubOS/java/cy/lefteria/play/PlayDecision.java android/checks/PlayDecisionChecks.java
+java -cp "$temp" cy.lefteria.member.FootVersEntryChecks
+java -cp "$temp" cy.lefteria.play.PlayDecisionChecks
 python3 - <<'PY'
 from pathlib import Path
 import json, plistlib, xml.etree.ElementTree as ET

@@ -188,9 +188,9 @@ public final class MemberActivity extends Activity {
         stack.addView(field,-1,-2);
         return field;
     }
-    void button(String text, Runnable click) { action(text,click,false); }
+    Button button(String text, Runnable click) { return action(text,click,false); }
     void primary(String text, Runnable click) { action(text,click,true); }
-    private void action(String text, Runnable click, boolean primary) {
+    private Button action(String text, Runnable click, boolean primary) {
         Button b = new Button(this);
         b.setText(text); b.setTextSize(16); b.setAllCaps(false);
         b.setTextColor(primary ? INK : PAPER);
@@ -201,6 +201,7 @@ public final class MemberActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
         params.topMargin = dp(10);
         stack.addView(b,params);
+        return b;
     }
     void choices(JSONArray options, Consumer<Integer> selected) {
         RadioGroup group = new RadioGroup(this);
