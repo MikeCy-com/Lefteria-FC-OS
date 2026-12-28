@@ -22,6 +22,14 @@ Both sign-in paths now issue a single FootVers audience bound to the registered 
 
 Only `lefteria_fc` can be the primary club. Its public feed sources must include the club exactly once and may include `lefteria_fc_academy` once. The Academy is an editorial source. A second club remains blocked pending separate membership, social graph, messaging, media, moderation, notification and financial isolation and review.
 
+## Native editorial feed
+
+The isolated origin serves the public `GET /app/fan-feed.json` resource without cookies or bearer tokens. The OS browser route returns 410. The server verifies both native registrations in parallel before reading club data. They must agree on the primary club, pinned issuer and app origins, and the same duplicate-free set of approved public organizations. Player consent continues to validate only the client requesting the handoff.
+
+The response carries `club_id`, `issuer_origin`, `app_origin` and `public_organizations`. Its mix contains only each registered owner’s club share, story, photo and event weights. Items contain the owner, type, ID, title, summary and optional cover from a public API or upload path on this app origin. No shop, advertising, event location or third-party image destination is returned. Partial editorial outages cannot add another organization. A missing policy or incompatible registration returns an empty 503 response with caching disabled.
+
+For a future approved rollout, update the server projection before either stricter mobile decoder. Older clients can ignore the added scope fields. New clients reject older unscoped responses. If recovery is needed, retain the scoped projection, leave the feed unavailable or revert the affected decoder. Never default an unknown club to ΛΕΥΤΕΡΙΑ FC. Verify both registered sources, a club-only registration, duplicate and foreign owners, stale responses, disabled channels, partial failures and restoration to guest mode on both phones before release.
+
 ## Optional deployment inputs
 
 Use the existing base Compose file unchanged unless enabling a separately reviewed environment. The optional overlay is [compose.footvers.yaml](../../deploy/footvers/compose.footvers.yaml). Its [Caddy configuration](../../deploy/footvers/Caddyfile) imports the original OS site, exposes only the intended fan and public paths on the second origin and routes requests to the same API. The second web process uses the same frontend build with a separate runtime configuration. It exposes no additional service port.

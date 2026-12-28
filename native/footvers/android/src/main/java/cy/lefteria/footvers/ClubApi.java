@@ -288,27 +288,50 @@ final class ClubApi {
                 new JSONObject().put("liked", !card.liked), token);
     }
 
+    // Validate the entire public response against the OS registration before
+    // adding any card. A different, individually valid source set is still wrong.
+    private static JSONObject editorialRules(JSONObject feed, Client registration) throws Exception {
+        if (!CLUB_ID.equals(feed.opt("club_id")) || !BuildConfig.ISSUER.equals(feed.opt("issuer_origin"))
+                || !BuildConfig.ORIGIN.equals(feed.opt("app_origin"))) throw new IOException();
+        JSONArray sources = feed.getJSONArray("public_organizations");
+        Set<String> remaining = new HashSet<>(registration.sources);
+        for (int i = 0; i < sources.length(); i++) {
+            if (!remaining.remove(sources.opt(i))) throw new IOException();
+        }
+        JSONObject scopes = feed.getJSONObject("mix").getJSONObject("scopes");
+        if (!remaining.isEmpty() || scopes.length() != registration.sources.size()) throw new IOException();
+        for (String owner : registration.sources) {
+            JSONObject weights = scopes.getJSONObject(owner);
+            for (String field : new String[]{"club_share", "stories", "photos", "events"}) {
+                if (!(weights.opt(field) instanceof Integer value) || value < 0 || value > 10)
+                    throw new IOException();
+            }
+        }
+        return scopes;
+    }
+
     static Page news() throws Exception {
         Client registration = client();
         JSONObject feed = json("/app/fan-feed.json", "GET", null, null);
+        JSONObject scopes = editorialRules(feed, registration);
         Page page = new Page();
         page.clubName = registration.name;
-        JSONObject mix = feed.optJSONObject("mix");
-        page.partial = feed.getBoolean("partial") || mix == null;
-        if (mix == null) return page;
+        if (!(feed.opt("partial") instanceof Boolean partial)) throw new IOException();
+        page.partial = partial;
         JSONArray items = feed.getJSONArray("items");
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
             String owner = item.getString("owner"), kind = item.getString("kind");
-            if (!registration.sources.contains(owner)) continue;
+            if (!registration.sources.contains(owner)) throw new IOException();
             String channel = switch (kind) {
                 case "story", "announcement" -> "stories";
                 case "photo" -> "photos";
                 case "event" -> "events";
                 default -> null;
             };
-            JSONObject rules = mix.getJSONObject("scopes").optJSONObject(owner);
-            if (rules == null || channel == null || rules.getInt("club_share") <= 0 || rules.getInt(channel) <= 0) continue;
+            JSONObject rules = scopes.getJSONObject(owner);
+            if (channel == null || rules.getInt("club_share") <= 0 || rules.getInt(channel) <= 0)
+                throw new IOException();
             Card card = new Card();
             card.id = owner + ":" + kind + ":" + item.getString("id");
             card.headline = item.getString("title");

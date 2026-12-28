@@ -62,24 +62,37 @@ struct PublicFeed: Decodable {
         var key: String { "\(owner):\(kind):\(id)" }
     }
     struct Mix: Decodable {
-        struct Rules: Decodable { let club_share, stories, photos, events: Int }
-        let scopes: [String: Rules]
-    }
-    let items: [Item]
-    let partial: Bool
-    let mix: Mix?
+        struct Rules: Decodable {
+            let club_share, stories, photos, events: Int
+            var valid: Bool { [club_share, stories, photos, events].allSatisfy { (0...10).contains($0) } }
 
-    func editorial(for client: Registration) -> [Item] {
-        items.filter { item in
-            guard client.publicOrganizations.contains(item.owner), let rules = mix?.scopes[item.owner],
-                  rules.club_share > 0 else { return false }
-            switch item.kind {
-            case "story", "announcement": return rules.stories > 0
-            case "event": return rules.events > 0
-            case "photo": return rules.photos > 0
-            default: return false
+            func permits(_ kind: String) -> Bool {
+                guard club_share > 0 else { return false }
+                switch kind {
+                case "story", "announcement": return stories > 0
+                case "event": return events > 0
+                case "photo": return photos > 0
+                default: return false
+                }
             }
         }
+        let scopes: [String: Rules]
+    }
+    let club_id, issuer_origin, app_origin: String
+    let public_organizations: [String]
+    let items: [Item]
+    let partial: Bool
+    let mix: Mix
+
+    func editorial(for client: Registration) throws -> [Item] {
+        let sources = client.publicOrganizations
+        guard club_id == client.clubID, issuer_origin == EnvironmentConfig.issuer,
+              app_origin == EnvironmentConfig.origin, sources.count == public_organizations.count,
+              Set(public_organizations) == sources, Set(mix.scopes.keys) == sources,
+              mix.scopes.values.allSatisfy({ $0.valid }),
+              items.allSatisfy({ mix.scopes[$0.owner]?.permits($0.kind) == true })
+        else { throw ClientFailure.misconfigured }
+        return items
     }
 }
 

@@ -6,11 +6,10 @@
   import {continuous,deadline,serverNow,type WorldClock} from './world-clock';
   import WorldMap from './WorldMap.svelte';
   import WorldBusiness from './WorldBusiness.svelte';
-  import FootVersAlerts from './FootVersAlerts.svelte';
   import './world.css';
 
   let {controller}:{controller:MobileAuthController}=$props();
-  const tabs={map:'Χάρτης',meet:'Συναντήσεις',pages:'Επιχειρήσεις',alerts:'Ειδοποιήσεις'};
+  const tabs={map:'Χάρτης',meet:'Συναντήσεις',pages:'Επιχειρήσεις'};
   type Section=keyof typeof tabs;
   let section=$state<Section>('map'),world=$state<World|null>(null);
   let busy=$state(false),loading=$state(true),error=$state(''),status=$state('');
@@ -159,7 +158,7 @@
   function change(tab:Section){
     if(tab!=='map' && active)void endSharing();
     section=tab;error='';status='';
-    if(tab!=='alerts')void refresh(true);
+    void refresh(true);
   }
   async function choose(id:string){
     if(!canShowPaid()||!venues.some(b=>b.id===id))return;
@@ -316,7 +315,7 @@
       now=snapshotClock?serverNow(snapshotClock,tick):Date.now();
       if(active){enforceExpiry();updatePosition();}
     },1000);
-    const sync=setInterval(()=>{if(!busy&&section!=='alerts')void refresh();},8000);
+    const sync=setInterval(()=>{if(!busy)void refresh();},8000);
     void refresh();
     return ()=>{closed=true;unsubscribe();handlers.abort();clearInterval(interval);clearInterval(sync);hide();};
   });
@@ -342,9 +341,7 @@
       <button class="secondary" onclick={()=>void blockSharingPartner()}>Διακοπή και αποκλεισμός</button>
     </div>
   {/if}
-  {#if section==='alerts'}
-    <FootVersAlerts {controller}/>
-  {:else if loading}<p role="status">Φόρτωση…</p>
+  {#if loading}<p role="status">Φόρτωση…</p>
   {:else if !world}
     <article><h2>Πρόσβαση στην κοινότητα</h2><p>Οι συναντήσεις, η τοποθεσία και η επαγγελματική προβολή χρειάζονται ενεργό προφίλ ενήλικου μέλους.</p>
     <a class="secondary" href="/app?tab=profile">Το προφίλ μου</a></article>

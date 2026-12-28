@@ -1488,16 +1488,7 @@ export function createMobileAuthController(options: {
       sample:(body:components['schemas']['FootVersPresenceSample'],signal:AbortSignal)=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body}),signal),
       stop:(body:components['schemas']['FootVersPresenceStop'])=>
-        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
-      alertSession:footVersSession,
-      alerts:()=>footVersRequest(async o=>{
-        const result=await api.GET('/api/mobile/footvers/alerts',{...o,cache:'no-store'});
-        if(result.response.status===403)throw new ApiFailure(403,'Δεν υπάρχει πρόσβαση στις ειδοποιήσεις.');
-        return result;
-      }),
-      subscribe:(body:components['schemas']['FootVersAlertSubscription'])=>
-        footVersRequest(o=>api.PUT('/api/mobile/footvers/alerts',{...o,body})),
-      unsubscribe:()=>footVersRequest(o=>api.DELETE('/api/mobile/footvers/alerts',o))
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body}))
     },
     async authorizeFootVers(body:import('./footvers/handoff.ts').AuthorizationRequest) {
       const current = state.user, requestRevision = revision;

@@ -31,3 +31,23 @@ export async function registeredClient(id: ClientId, origin: string, standalone:
       issuer_origin:issuer, redirect_uri:callback };
   } catch { return null; }
 }
+
+// Both platforms consume a single public representation. Never infer the
+// audience of that shared feed from one client or union two source lists.
+export async function nativeFeedScope(origin: string) {
+  const [ios, android] = await Promise.all([
+    registeredClient('ios', origin, true),
+    registeredClient('android', origin, true)
+  ]);
+  if (!ios || !android || ios.club_id !== android.club_id ||
+      ios.issuer_origin !== android.issuer_origin ||
+      ios.public_organizations.length !== android.public_organizations.length ||
+      !ios.public_organizations.every(source => android.public_organizations.includes(source))) return null;
+
+  return {
+    club_id: ios.club_id,
+    issuer_origin: ios.issuer_origin,
+    app_origin: FOOTVERS_APP_ORIGIN,
+    public_organizations: ios.public_organizations
+  };
+}

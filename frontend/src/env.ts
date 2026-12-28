@@ -4,7 +4,7 @@ export const variables = defineEnvVars({
   FOOTVERS_STANDALONE: {
     public: false, static: false,
     schema: (value: string | undefined) => value === 'true',
-    description: 'Dedicated fan web instance only. Never enable on the club instance.'
+    description: 'Isolated native feed and worker retirement process only. Keep off on the OS instance.'
   },
   FOOTVERS_APP_ORIGIN: {
     public: false, static: false,

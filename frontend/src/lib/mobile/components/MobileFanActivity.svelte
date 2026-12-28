@@ -1,14 +1,12 @@
 <script lang="ts">
   import {getContext,onMount} from 'svelte';
   import {FOOTVERS_CONTEXT, socialHref, type FootVersClient} from '../footvers/client';
-  import FootVersAlerts from '../footvers/FootVersAlerts.svelte';
   import {activityFilters,activityKey,type ActivityFilter,type ActivityItem} from '../fan-discovery.ts';
   import type {MobileAuthController} from '../controller.ts';
   import MobileFanSocialComments from './MobileFanSocialComments.svelte';
   import MobileIcon from './MobileIcon.svelte';
   let {controller}:{controller:MobileAuthController}=$props();
   const footVers=getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
-  let showPreferences=$state(false);
 
   const tabs={all:'Όλα',conversation:'Συζητήσεις',mentions:'Αναφορές',reposts:'Αναδημοσιεύσεις'};
   const labels={comment:'σχολίασε την ανάρτησή σου',reply:'απάντησε στο σχόλιό σου',tagged:'σε ανέφερε σε σχόλιο',
@@ -55,10 +53,6 @@
       <a href={socialHref('friends')}><MobileIcon name="messages" size={18}/>Μηνύματα</a>
       <a href="/app?tab=home&channel=community&view=world&panel=meet"><MobileIcon name="calendar" size={18}/>Προσκλήσεις σε συνάντηση</a>
     </nav>
-    <details bind:open={showPreferences}>
-      <summary>Ρυθμίσεις ειδοποιήσεων συσκευής</summary>
-      {#if showPreferences}<FootVersAlerts {controller}/>{/if}
-    </details>
   {/if}
   <header><span>Τελευταίες 30 ημέρες</span>
     {#if !footVers}<a href={socialHref('friends')}><MobileIcon name="messages" size={18}/>Μηνύματα</a>{/if}
@@ -119,9 +113,6 @@
   header button{width:44px}
   nav.inboxes{flex-wrap:wrap;padding-block:.5rem}
   .inboxes a{flex:auto;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius);text-align:center}
-  details{border-bottom:1px solid var(--lf-line)}
-  summary{cursor:pointer;min-height:44px;padding:.75rem 0;font-weight:600;line-height:1.35}
-  summary:focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
   nav{overflow-x:auto;border-bottom:1px solid var(--lf-line);scrollbar-width:thin;padding-bottom:8px}
   nav button{border:1px solid var(--lf-line);border-radius:var(--lf-radius);padding:4px 12px;color:var(--lf-text)}
   nav button[aria-pressed=true]{background:var(--lf-accent);color:var(--lf-on-accent);border-color:transparent}

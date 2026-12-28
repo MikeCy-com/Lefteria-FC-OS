@@ -164,9 +164,9 @@ final class StreamModel: ObservableObject {
             guard let client else { throw ClientFailure.misconfigured }
             let feed: PublicFeed = try await API.request("/app/fan-feed.json")
             guard current == revision else { return }
+            news = try feed.editorial(for: client)
             clubName = client.clubName
-            news = feed.editorial(for: client)
-            if feed.partial || feed.mix == nil { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
+            if feed.partial { notice = "Μερικά νέα δεν είναι διαθέσιμα αυτή τη στιγμή." }
         } else {
             guard let session, !session.isEmpty else { throw ClientFailure.unavailable }
             let view = destination == .community ? "for-you" : "following"

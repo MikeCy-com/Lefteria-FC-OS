@@ -6,7 +6,6 @@ export type World=S['FootVersWorldView'];
 export type Presence=S['FootVersPresence'];
 export type Review=S['FootVersReviewRequest'];
 export type Settings=S['FootVersSettings'];
-export type AlertStatus=S['FootVersAlertStatus'];
 
 export const categories={cafe:'Καφέ',restaurant:'Εστιατόριο',sport:'Αθλητισμός',other:'Άλλο'} as const;
 export const category=(key:string)=>categories[key as keyof typeof categories]??categories.other;
