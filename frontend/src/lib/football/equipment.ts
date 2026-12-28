@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type {FootballResources} from './resources.ts';
 
-export const FOOTBALL_RADIUS=.116;
+import {BALL_RADIUS as FOOTBALL_RADIUS} from './ball-size.ts';
+export {FOOTBALL_RADIUS};
 const ballAssets=new WeakMap<FootballResources,{shape:THREE.BufferGeometry;surface:THREE.MeshStandardMaterial}>();
 const rollAxis=new THREE.Vector3();
 

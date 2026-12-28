@@ -63,7 +63,10 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
   // Keep the planted leg locked through peak extension (40% of the kick).
   // Then release the hip, both feet and the shoulders together into gait.
   const release=kick>0?Math.max(0,((now-model.kickAt)/FOOTBALL_KICK_MS-.4)/.6):1;
-  const strike=1-release*release*(3-2*release);
+  // The recorded foot is already approaching the ball in the last sample
+  // before release. Blend into contact instead of snapping between poses.
+  const wind=active&&footwork?.strikeFoot&&now<model.kickAt?Math.max(0,1-(model.kickAt-now)/50):0;
+  const strike=wind?wind*wind*(3-2*wind):1-release*release*(3-2*release);
   const trap=(1-strike)*(receive+approach*approach*(3-2*approach));
   const give=4*receive*(1-receive)*(1-strike);
   const contact=strike+trap,free=1-contact,run=stride*free,sprint=pace*run;
@@ -71,8 +74,11 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
   const weight=Math.sin(model.identity.id*2.39)*(still-keeper);
   const brace=Math.min(1,Math.max(0,(.1*pace-lean)*8))*free;
   const cut=Math.abs(turn)*free;
+  const load=(footwork?.load??0)*free,scan=(footwork?.scan??0)*free;
   const work=prepareFootwork(model,active?footwork:undefined,seconds,left,right,free);
   if(work){
+    motion.rise*=work.gait.lift;motion.ribs*=work.gait.shoulder;
+    motion.leftDrive*=work.gait.drive;motion.rightDrive*=work.gait.drive;
     // Follow the loaded leg when shuffling. A backpedal reverses the arm
     // drive along with the boots without turning the whole player around.
     motion.shift+=work.lateral*(.48*(left.lift-right.lift)-motion.shift);
@@ -87,31 +93,40 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
   // draw after first touch. Adapt the start of the swing to the last touch.
   // At peak extension either instep reaches the same follow-through.
   const boot=footwork?.strikeFoot,direction=boot?.sign??1;
+  // Open the instep and lift for a cross. Drive over the top of a shot,
+  // following across the body. The instant of impact is shared by all three.
+  const cross=footwork?.strike==='cross'?1:0,shot=footwork?.strike==='shot'?1:0;
+  const extension=.405+.13*shot-.036*cross,lift=.224+.155*cross+.069*shot;
+  const sweep=.063*cross-.11*shot,yaw=.32+.21*cross-.23*shot;
+  const steer=Math.min(1,Math.max(-1,footwork?.firstTouchSide??0))*give;
   const leftKick=direction<0?strike:0,rightKick=strike-leftKick;
   const leftFollow=direction<0?follow:0,rightFollow=follow-leftFollow;
   const reach=boot?.reach??.115,widthAtImpact=(boot?.width??.115)-.101;
   const set=.092*still-.055*keeper+.017*weight+(work?.stagger??0);
   const plantZ=boot?.plantZ??.045;
-  const lf=free*left.forward-set+plantZ*rightKick+.045*trap+reach*leftKick+(.405-reach)*leftFollow;
-  const rf=free*right.forward+set+plantZ*leftKick+reach*rightKick+(.405-reach)*rightFollow+.044*trap-.062*give;
+  const lf=free*left.forward-set+plantZ*rightKick+.045*trap+reach*leftKick+(extension-reach)*leftFollow;
+  const rf=free*right.forward+set+plantZ*leftKick+reach*rightKick+(extension-reach)*rightFollow+.044*trap-.062*give;
   const lt=left.toe*free-.09*leftKick-.2*leftFollow;
   const rt=right.toe*free-.09*rightKick-.2*rightFollow-.11*trap+.055*give;
-  const ly=ankle+left.lift*free+.029*leftKick+.224*leftFollow;
-  const ry=ankle+right.lift*free+.029*rightKick+.224*rightFollow+.017*trap+.013*give;
-  const shift=motion.shift*run-.092*direction*strike-.077*trap+turn*.125+.038*weight+(work?.shift??0);
+  const ly=ankle+left.lift*free+.029*leftKick+lift*leftFollow;
+  const ry=ankle+right.lift*free+.029*rightKick+lift*rightFollow+.017*trap+.013*give;
+  const shift=motion.shift*run-.092*direction*strike-.077*trap+turn*.125+.038*weight+(work?.shift??0)+.03*steer;
   const width=.083*still+.068*keeper-.012*run;
-  const ls=-width+((boot?.plantX??-.157)+.101)*rightKick-.056*trap-widthAtImpact*leftKick-shift+(work?.lx??0);
-  const rs=width+((boot?.plantX??.157)-.101)*leftKick+widthAtImpact*rightKick+.014*trap-shift+(work?.rx??0);
+  const ls=-width+((boot?.plantX??-.157)+.101)*rightKick-.056*trap-widthAtImpact*leftKick-shift+(work?.lx??0)-sweep*leftFollow;
+  const rs=width+((boot?.plantX??.157)-.101)*leftKick+widthAtImpact*rightKick+.014*trap-shift+(work?.rx??0)+sweep*rightFollow+.067*steer;
   let height=.854-.05*keeper-.013*run-.011*sprint+motion.rise*run-.033*brace-.092*cut
-    -.045*contact+.054*follow-.008*give-(work?.drop??0);
+    -.039*load-.045*contact+.054*follow-.008*give-(work?.drop??0)+(work?.gait.height??0)*run;
   height=supportHeight(height,lf,ls,ly);
   height=supportHeight(height,rf,rs,ry);
-  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-.19*still-.055*run-.08*(rightKick+trap)-.32*leftKick-(work?.open??0));
-  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,.19*still+.055*run+.08*leftKick+.32*rightKick+.5*trap+.15*give+(work?.open??0));
+  const open=.19*still+.055*run+(work?.open??0);
+  legPose(model.leftLeg,-1,height,shift,lf,ls,ly,lt,-open-.08*(rightKick+trap)-yaw*leftKick-(work?.leftPlantAngle??0));
+  legPose(model.rightLeg,1,height,shift,rf,rs,ry,rt,open+.08*leftKick+yaw*rightKick+.5*trap+.15*give+.25*steer+(work?.rightPlantAngle??0));
 
-  const pitch=.201+.062*keeper-.033*run+motion.lean*run+lean*free-.076*brace+.083*trap-.12*follow+(work?.pitch??0);
-  const twist=motion.ribs*(.65*run+.35*sprint)+.17*weight+.36*turn+direction*(.212*strike-.79*follow)-.23*trap+.152*give+(work?.twist??0);
-  const roll=-turn*free+motion.shift*run+direction*(.163*strike-.085*follow)+.103*trap-.072*weight+(work?.roll??0);
+  const pitch=.201+.069*load+.062*keeper-.033*run+(motion.lean+(work?.gait.lean??0))*run+lean*free-.076*brace+
+    .083*trap-.12*follow+(work?.pitch??0)+.19*shot*strike-.095*cross*strike;
+  const twist=-.135*scan+motion.ribs*(.65*run+.35*sprint)+.17*weight+.36*turn+
+    direction*(.212*strike-(.79+.31*shot-.14*cross)*follow)-.23*trap+.152*give+(work?.twist??0)+.21*steer;
+  const roll=-turn*free+motion.shift*run+direction*((.163+.125*cross)*strike-.085*follow)+.103*trap-.072*weight+(work?.roll??0);
   model.body.position.set(shift,height,0);
   model.body.rotation.set(pitch,twist,roll,'YXZ');
   model.head.rotation.set(-pitch*.76+.098*contact,-twist*.81+turn*.66,-roll*.77);
@@ -119,6 +134,13 @@ export function animateFootballRig(model:FootballPlayer,now:number,active:boolea
     run,sprint,still,keeper,turn,brace,strike,follow,trap,direction);
   armPose(model.rightArm,1,motion.rightDrive,motion.rightBend,motion.rightSpread,
     run,sprint,still,keeper,turn,brace,strike,follow,trap,direction);
+  if(load>0){
+    model.leftArm.root.rotation.z-=.21*load;
+    model.rightArm.root.rotation.z+=.21*load;
+  }
+  const counter=direction>0?model.leftArm:model.rightArm;
+  counter.root.rotation.z-=direction*strike*(.21*cross+.137*shot);
+  counter.root.rotation.x+=direction*follow*(.39*shot-.21*cross);
   if(work){
     balanceArm(model.leftArm,-1,work.balance,work.shieldLeft);
     balanceArm(model.rightArm,1,work.balance,work.shieldRight);
@@ -132,7 +154,7 @@ const limit=(v:number,maximum:number)=>Math.max(-maximum,Math.min(maximum,v));
 /** After ball placement, aim the head in player space. Look down at a nearby
  * touch and raise the eyes as the ball leaves. Ease back to the running line
  * when the ball is behind, avoiding a left/right snap at the angle wrap. */
-export function focusFootballPlayer(model:FootballPlayer,ball:{x:number;y:number;z:number},seconds:number,active:boolean){
+export function focusFootballPlayer(model:FootballPlayer,ball:{x:number;y:number;z:number},seconds:number,active:boolean,shoulderCheck=0){
   if(!active){gaze.delete(model);return;}
   const {group,body,head}=model;
   const dx=ball.x-group.position.x,dz=ball.z-group.position.z,distance=Math.hypot(dx,dz);
@@ -143,7 +165,7 @@ export function focusFootballPlayer(model:FootballPlayer,ball:{x:number;y:number
   // instep or a pass crossing the runner's line still has their full attention.
   const space=Math.max(0,1-((ahead-1)/.4)**2-(side/.38)**2);
   const scan=space*space*model.stride;
-  const yaw=limit(Math.atan2(side,Math.max(.24,ahead)),.61)*visible*(1-.74*scan);
+  const yaw=limit(Math.atan2(side,Math.max(.24,ahead)),.61)*visible*(1-.74*scan)-.52*shoulderCheck;
   const pitch=limit(Math.atan2(body.position.y+head.position.y-ball.y,distance)*.54,.46)*visible*(1-.76*scan);
   let look=gaze.get(model);
   if(!look){

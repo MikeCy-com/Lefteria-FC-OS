@@ -13,6 +13,25 @@ const drive:Track=[.21,-.57,-1.08,-.83,-.18,.59,.98,.89];
 const bend:Track=[1.43,1.66,1.69,1.56,1.33,1.12,1.05,1.21];
 const spread:Track=[.26,.17,.13,.16,.22,.29,.26,.23];
 
+/** Grade the same support clock from a tall, low-heeled walk to a sprint.
+ * The shoulders can open up beyond running pace while the toe still arrives
+ * at exactly the same point in the measured stride. */
+export function footballGait(speed:number,control:number){
+  const ramp=(a:number,b:number)=>{
+    const t=Math.max(0,Math.min(1,(speed-a)/(b-a)));
+    return t*t*(3-2*t);
+  };
+  const walk=1-ramp(1.65,2.95),run=ramp(3.1,5.1),sprint=ramp(5.5,7.35);
+  return {
+    gather:Math.max(.7*walk,.37*control),heel:.045*sprint,
+    lean:-.074*walk-.022*(1-run)+.056*sprint+.024*control,
+    drive:.9-.18*walk+.1*run+.074*sprint-.21*control,
+    lift:.72-.27*walk+.28*run-.32*control,
+    shoulder:.8-.16*walk+.2*run+.12*sprint-.18*control,
+    height:.027*walk-.033*control
+  };
+}
+
 // Periodic Catmull–Rom preserves the poses and matches velocity across the
 // wrap. Even at a slow walk the timing follows the actual support interval.
 function sample(track:Track,i:number,t:number){

@@ -1,5 +1,6 @@
 /** One academy ground for the school and coaching workspace. Dimensions are centimetres. */
 import * as THREE from 'three';
+import {footballGoal} from './pitch-goal.ts';
 import {FOOTBALL_COLOURS,type FootballResources,type MeshPiece} from './resources.ts';
 export type FootballPitchDimensions={width:number;height:number};
 
@@ -68,6 +69,8 @@ function roofSightlines(width:number,depth:number,sectors:readonly RoofSector[],
 export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions,
   {upperDeck=false}:{upperDeck?:boolean}={}){
   const width=scenario.width/100,depth=scenario.height/100,scale=Math.max(width,depth);
+  const mouth=footballGoal(width,depth);
+  const boxDepth=Math.min(width*.16,depth*.4),spot=mouth.line-boxDepth*.66;
   const {gold,white,ink}=FOOTBALL_COLOURS;
   const linePaint=r.paint('#e5e7d8',1),concrete=r.paint('#788482',1),steel=r.paint('#344147',.52,.38);
   const darkSteel=r.paint('#202d32',.7,.22),seatSurface=r.standard('#ffffff',{roughness:.82});
@@ -125,29 +128,41 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     // Colour comes from photographed short turf; the mowing direction and wear
     // are in world metres, so they do not stretch with camera or device size.
     grass.onBeforeCompile=shader=>{
-      shader.uniforms.pitchWidth={value:width};shader.uniforms.pitchDepth={value:depth};
+      shader.uniforms.pitchCut={value:new THREE.Vector2(mouth.line,Math.PI*Math.max(4,Math.min(10,Math.round(width/5.4)))/mouth.line)};
+      shader.uniforms.pitchWear={value:new THREE.Vector2(spot,mouth.width/2)};
       shader.vertexShader='varying vec3 vFootballGround;\n'+shader.vertexShader;
       shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nvFootballGround=(modelMatrix*vec4(transformed,1.0)).xyz;');
-      shader.fragmentShader='varying vec3 vFootballGround;\nuniform float pitchWidth;\nuniform float pitchDepth;\n'+shader.fragmentShader;
+      shader.fragmentShader='varying vec3 vFootballGround;\nuniform vec2 pitchCut;\nuniform vec2 pitchWear;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         #ifdef USE_MAP
-          float turfLight=mix(.105,dot(sampledDiffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),.63);
-          float mowing=mix(.81,1.09,smoothstep(-.075,.075,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
-          vec2 wear=vec2((abs(vFootballGround.x)-pitchWidth*.41)/1.9,vFootballGround.z/(pitchDepth*.13));
-          float goalWear=exp(-dot(wear,wear));
-          // A second scale of the scanned grass gives the close camera
-          // blade clusters. Hardware mip selection filters it in wide shots.
-          float tips=texture2D(map,vec2(vMapUv.y,-vMapUv.x)*4.7).g;
-          float grain=clamp(.81+tips*1.8,.7,1.45);
-          vec3 healthy=vec3(.18,1.07,.35)*turfLight;
-          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.1+goalWear*.26)*mowing*grain;
+          vec2 ground=vFootballGround.xz;
+          // Opposing cuts catch the light differently. Filter the edge in
+          // screen space to keep long shots stable when the camera travels.
+          float row=(ground.x+pitchCut.x)*pitchCut.y;
+          float edge=max(.085,fwidth(row)*.75);
+          float cut=smoothstep(-edge,edge,sin(row));
+          vec3 bladeTint=mix(vec3(.215,.92,.238),vec3(.38,1.18,.254),cut);
+          // Resample the local scan across and along the grain. Different
+          // scales break up repetition, down to small scuffs around the spots.
+          float nap=texture2D(map,vec2(vMapUv.y,-vMapUv.x)*4.7).g;
+          float patchTone=texture2D(map,mat2(.31,.17,-.17,.31)*vMapUv).g;
+          float turfLight=mix(.11,dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722)),.57);
+          vec2 goalZone=vec2((abs(ground.x)-pitchCut.x+.62)/1.18,ground.y/pitchWear.y);
+          vec2 penaltyZone=vec2(abs(ground.x)-pitchWear.x,ground.y);
+          float wear=.55*exp(-dot(goalZone,goalZone))+.39*exp(-3.2*dot(penaltyZone,penaltyZone))
+            +.24*exp(-1.35*dot(ground,ground));
+          float scuff=clamp(wear*(.5+3.1*nap+1.9*patchTone),0.,.65);
+          float grain=clamp(.76+nap*1.48+patchTone*.96,.78,1.44);
+          vec3 sward=mix(bladeTint,vec3(.94,.83,.44),scuff)*turfLight;
+          diffuseColor.rgb=mix(sward,sampledDiffuseColor.rgb,.085)*grain;
         #endif`);
     };
-    grass.customProgramCacheKey=()=>`academy-turf-v5-${width}-${depth}`;
+    grass.customProgramCacheKey=()=>`academy-turf-v6-${width}-${depth}`;
     const surrounding=r.mesh(r.geometry(new THREE.PlaneGeometry(width+60,depth+60)),r.paint('#52663c',1),scene);
     surrounding.rotation.x=-Math.PI/2;surrounding.position.y=-.018;surrounding.receiveShadow=true;
     const field=r.mesh(r.geometry(new THREE.PlaneGeometry(width+1.6,depth+1.6)),grass,scene);
+    field.name='football-playing-surface';
     field.rotation.x=-Math.PI/2;field.receiveShadow=true;
 
     // Low grass tips give near-foot views a real silhouette without a
@@ -188,7 +203,7 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
 
   function markings(){
     const vertices:number[]=[],normals:number[]=[],uv:number[]=[];
-    function segment(x1:number,z1:number,x2:number,z2:number,line=.075){
+    function segment(x1:number,z1:number,x2:number,z2:number,line=.089){
       const length=Math.hypot(x2-x1,z2-z1);if(length<.0001)return;
       const dx=-(z2-z1)/length*line/2,dz=(x2-x1)/length*line/2;
       const corners=[[x1+dx,.015,z1+dz],[x1-dx,.015,z1-dz],[x2+dx,.015,z2+dz],[x2-dx,.015,z2-dz]];
@@ -198,26 +213,32 @@ export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,
     function arc(cx:number,cz:number,radius:number,start:number,end:number,parts=64){
       for(let i=0;i<parts;i++){const a=start+(end-start)*i/parts,b=start+(end-start)*(i+1)/parts;segment(cx+Math.cos(a)*radius,cz+Math.sin(a)*radius,cx+Math.cos(b)*radius,cz+Math.sin(b)*radius);}
     }
-    const x=width/2-.28,z=depth/2-.28,penalty=depth*.24,boxDepth=width*.16;
-    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,depth*.15,0,Math.PI*2);
+    const x=mouth.line,z=depth/2-.28,penalty=depth*.24;
+    const six=Math.max(penalty*.58,mouth.width*.5+.24);
+    const radius=Math.min(boxDepth*.55,penalty*.8);
+    // Clip the arc where it meets the box. Its centre is the penalty spot.
+    const halfAngle=Math.acos((spot-(x-boxDepth))/radius);
+    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,Math.min(depth*.15,width*.2),0,Math.PI*2);
     for(const side of [-1,1]){
       rectangle(side<0?-x:x-boxDepth,-penalty,side<0?-x+boxDepth:x,penalty);
-      rectangle(side<0?-x:x-boxDepth*.37,-penalty*.58,side<0?-x+boxDepth*.37:x,penalty*.58);
-      arc(side*(x-boxDepth),0,depth*.085,side<0?-Math.PI/2:Math.PI/2,side<0?Math.PI/2:Math.PI*1.5,32);
+      rectangle(side<0?-x:x-boxDepth*.37,-six,side<0?-x+boxDepth*.37:x,six);
+      const direction=side<0?0:Math.PI;
+      arc(side*spot,0,radius,direction-halfAngle,direction+halfAngle,32);
       for(const end of [-1,1])arc(side*x,end*z,.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
     }
     const data=r.geometry(new THREE.BufferGeometry());data.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     data.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));data.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    const lines=r.mesh(data,linePaint,scene);lines.receiveShadow=true;
-    for(const x of [0,-width*.34,width*.34]){
-      const dot=r.mesh(r.geometry(new THREE.CircleGeometry(.075,20)),linePaint,scene);dot.rotation.x=-Math.PI/2;dot.position.set(x,.017,0);dot.receiveShadow=true;
+    const lines=r.mesh(data,linePaint,scene);lines.name='football-pitch-markings';lines.receiveShadow=true;
+    const mark=r.geometry(new THREE.CircleGeometry(.09,24));
+    for(const x of [0,-spot,spot]){
+      const dot=r.mesh(mark,linePaint,scene);dot.rotation.x=-Math.PI/2;dot.position.set(x,.017,0);dot.receiveShadow=true;
     }
   }
 
   function goals(){
-    const goalWidth=Math.min(5.2,depth*.33),height=2.05,netDepth=1.25;
+    const {width:goalWidth,height}=mouth,netDepth=1.25;
     for(const side of [-1,1]){
-      const goal=new THREE.Group();goal.position.x=side*(width/2-.27);scene.add(goal);
+      const goal=new THREE.Group();goal.name='football-goal';goal.position.x=side*mouth.line;scene.add(goal);
       const pieces:MeshPiece[]=[];
       for(const z of [-goalWidth/2,goalWidth/2]){
         pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[.045,height,.045]});

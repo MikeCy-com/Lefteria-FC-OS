@@ -1,28 +1,51 @@
 import {footballFootstep,footballStrideLength} from './motion.ts';
+import {footballGait} from './player-landmarks.ts';
 import type {FootballPlayer} from './players.ts';
 
 /** World displacement since the last draw, in metres. The scene owns the
  * heading and position. Pressure and readiness are presentation weights. */
 export type FootballFootwork={
   dx:number;dz:number;pressure:number;ready:number;carrying:boolean;pressureSide?:number;
+  load?:number;scan?:number;
+  strike?:'pass'|'cross'|'shot';control?:boolean;firstTouchSide?:number;exactDirection?:boolean;
   strikeFoot?:{sign:number;reach:number;width:number;plantX:number;plantZ:number};
 };
 type Step=ReturnType<typeof footballFootstep>;
 const unit=(x:number)=>Math.max(0,Math.min(1,x));
 const cadence=1.75;
 const directions=new WeakMap<FootballPlayer,{side:number;forward:number}>();
+const efforts=new WeakMap<FootballPlayer,{extra:number;control:number}>();
+
+function gait(model:FootballPlayer,input:FootballFootwork,seconds:number){
+  // The shared pace filter reaches full stride at 5.5 m/s. Above that only
+  // heel, chest and arm drive increase. A replay uses the recorded velocity.
+  const speed=input.exactDirection&&Number.isFinite(model.speed)?model.speed:
+    seconds>0?Math.hypot(input.dx,input.dz)/seconds:0;
+  const extra=Math.max(0,speed-5.5),control=input.control&&input.carrying?1:0;
+  if(input.exactDirection){
+    efforts.delete(model);
+    return footballGait(model.pace*5.5+extra,control);
+  }
+  const previous=efforts.get(model)??{extra:0,control:0};
+  const t=1-Math.exp(-14*Math.min(.05,Math.max(0,seconds)));
+  previous.extra+=t*(extra-previous.extra);
+  previous.control+=t*(control-previous.control);
+  efforts.set(model,previous);
+  return footballGait(model.pace*5.5+previous.extra,previous.control);
+}
 
 // A running player can still be looking at the ball on the previous line.
 // Resolve movement in the facing frame, easing direction but never position.
 function direction(model:FootballPlayer,input:FootballFootwork,seconds:number){
   const {dx,dz}=input,distance=Math.hypot(dx,dz);
+  if(input.exactDirection)directions.delete(model);
   let current=directions.get(model);
   if(distance>.00001){
     const c=Math.cos(model.angle),s=Math.sin(model.angle);
     const side=(dx*c-dz*s)/distance,forward=(dx*s+dz*c)/distance;
     if(!current){
       current={side,forward};
-      directions.set(model,current);
+      if(!input.exactDirection)directions.set(model,current);
     }else{
       const t=1-Math.exp(-26*Math.min(.05,Math.max(0,seconds)));
       current.side+=t*(side-current.side);
@@ -63,10 +86,11 @@ function sideStep(step:Step,shufflePhase:number,pace:number,stride:number,side:n
 
 // Fold the heel behind the hips and drive the knee through. Leave the low
 // part of the swing unchanged where either instep could touch the ball.
-function recovery(step:Step,drive:number){
+function recovery(step:Step,drive:number,gait:ReturnType<typeof footballGait>){
   const high=unit((step.lift-.04)/.144);
   const bend=high*high*(3-2*high)*drive;
-  step.lift+=.096*bend;
+  step.lift+=(.096+gait.heel)*bend;
+  step.lift-=gait.gather*Math.max(0,step.lift-.04)*unit(high*3);
   step.toe+=.31*bend*unit(.55-step.forward*2);
 }
 
@@ -74,7 +98,7 @@ export function prepareFootwork(model:FootballPlayer,input:FootballFootwork|unde
   left:Step,right:Step,free:number){
   if(!input||model.identity.kit==='keeper'||!Number.isFinite(input.dx+input.dz+input.ready+
     input.pressure+(input.pressureSide??0)+model.angle+seconds)){
-    directions.delete(model);
+    directions.delete(model);efforts.delete(model);
     return;
   }
   const {phase,stride,pace,lean,turn}=model;
@@ -104,27 +128,30 @@ export function prepareFootwork(model:FootballPlayer,input:FootballFootwork|unde
     left.forward*=1-gather*unit(-left.forward/.18);
     right.forward*=1-gather*unit(-right.forward/.18);
   }
-  recovery(left,drive);recovery(right,drive);
+  const gaitPose=gait(model,input,seconds);
+  recovery(left,drive,gaitPose);recovery(right,drive,gaitPose);
 
   // The outside leg provides the base for a cut. Widen it most as the hips
   // pass over the boot, leaving either advancing toe on the dribble line.
   const space=1-.82*slide*stride;
   const base=(.104+.051*pace)*slide*stride+space*(.047*defence+.024*ready+.035*retreat*stride);
-  lx-=base+.133*space*Math.max(0,bank)*unit(1-left.forward*5);
-  rx+=base+.133*space*Math.max(0,-bank)*unit(1-right.forward*5);
+  const leftBase=space*(.144*Math.max(0,bank)+.063*shield*stride)*unit(1-left.forward*5);
+  const rightBase=space*(.144*Math.max(0,-bank)+.063*shield*stride)*unit(1-right.forward*5);
+  lx-=base+leftBase;rx+=base+rightBase;
   const shieldLeft=shield*(.22+.78*Math.max(0,-threat));
   const shieldRight=shield*(.22+.78*Math.max(0,threat));
   return {
-    lx:lx*free,rx:rx*free,
+    gait:gaitPose,lx:lx*free,rx:rx*free,
+    leftPlantAngle:leftBase*free,rightPlantAngle:rightBase*free,
     lateral:slide*slide*stride*free,reverse:retreat*free,
     stagger:.109*opening-.092*Math.abs(opening)+.048*check*lead,
     open:.13*defence+.081*ready+.072*check,
-    shift:-.038*bank-.035*threat*shield+.043*opening+.021*side*check,
-    drop:.034*start+.022*brake+.033*load+.054*defence+.025*check+.011*shield,
+    shift:-.038*bank-.052*threat*shield+.043*opening+.021*side*check,
+    drop:.034*start+.022*brake+.033*load+.058*defence+.025*check+.021*shield,
     pitch:.106*start-.051*brake+.058*defence-.085*retreat*stride*free+.042*shield,
     twist:.152*bank+.16*opening+.113*check*side-.16*threat*shield,
     roll:-.118*bank-.075*side*check+.058*threat*shield,
-    balance:unit(.69*defence+.34*ready+.46*check+.36*load+.16*brake),
+    balance:unit(.69*defence+.34*ready+.46*check+.36*load+.16*brake+.19*shield),
     shieldLeft,shieldRight
   };
 }

@@ -59,6 +59,13 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
     const distance=radius/Math.sin(halfAngle)*1.04;
     return {fov,position:{x:0,y:distance*.86,z:distance*.51},target:{x:0,y:.25,z:0}};
   }
+  if(mode==='goal'){
+    // Above and just outside the attacking net. Rise for a narrow screen.
+    const extra=Math.max(0,1/Math.max(.34,aspect)-1);
+    const line=scenario.width/200;
+    return {fov:51,position:{x:line+5.4+3.1*extra,y:5.25+extra*3,z:1.55},
+      target:{x:Math.min(line-2,centre.x+.22*(line-centre.x)),y:.75,z:centre.z*.82}};
+  }
   if(mode==='broadcast'){
     // Keep active play in a stable television-style frame. A portrait display
     // looks more along the field, leaving useful space ahead of the carrier;
@@ -96,4 +103,17 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
     target:{x:centre.x+dx*8,y:1.6-Math.tan(tilt+.22)*8,z:centre.z+dz*8}};
   return {fov:58,position:{x:centre.x-dx*5.2,y:4.5,z:centre.z-dz*5.2},
     target:{x:centre.x+dx*4,y:.6-Math.tan(tilt)*5,z:centre.z+dz*4}};
+}
+
+/** Look toward the attacking end on narrow screens. Both touch aiming
+ * and steering use the resulting view, with the goal in the upper half. */
+export function practiceCameraPose(mode:FootballCamera,scenario:Pick<PassingScenario,'width'|'height'>,
+  focus:Point,aspect:number,yaw=0,pitch=0):FootballCameraPose{
+  if(mode==='broadcast'&&aspect<1.17){
+    const c=scenarioToWorld(focus,scenario);
+    const dist=Math.max(24,18/Math.max(.38,aspect));
+    const x=Math.max(-4,Math.min(5,c.x*.42+1.6)),z=c.z*.4;
+    return {fov:51,position:{x:x-dist*.697,y:dist*.701,z:z+dist*.15},target:{x,y:.35,z}};
+  }
+  return footballCameraPose(mode,scenario,focus,aspect,yaw,pitch);
 }

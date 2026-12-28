@@ -1,13 +1,7 @@
 import * as THREE from 'three';
 import type {FootballResources} from '../football/resources.ts';
 
-/**
- * Distant concourse behind the open ends of the stands. All four walls face
- * the pitch, so an outside TV camera sees straight through the near side.
- * One mipmapped surface and eight triangles, with no shadows or pick targets.
- */
-export function addFootballConcourse(scene:THREE.Scene,r:FootballResources,width:number,depth:number){
-  const {map}=r.canvasMap(1536,512,paint=>{
+export function paintConcourse(paint:CanvasRenderingContext2D){
     let seed=903;
     const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     function strip(x:number,y:number,w:number,h:number,colour:string){
@@ -61,7 +55,15 @@ export function addFootballConcourse(scene:THREE.Scene,r:FootballResources,width
     shade.addColorStop(1,'rgba(7,15,23,.72)');
     paint.fillStyle=shade;paint.fillRect(0,0,1536,512);
     strip(0,0,1536,6,'#76878a');strip(0,19,1536,5,'#465759');
-  });
+}
+
+/**
+ * Distant concourse behind the open ends of the stands. All four walls face
+ * the pitch, so an outside TV camera sees straight through the near side.
+ * One mipmapped surface and eight triangles, with no shadows or pick targets.
+ */
+export function addFootballConcourse(scene:THREE.Scene,r:FootballResources,width:number,depth:number){
+  const {map}=r.canvasMap(1536,512,paintConcourse);
   map.wrapS=THREE.RepeatWrapping;
   const x=width/2+12,z=depth/2+12,h=8.5;
   const positions:number[]=[],uv:number[]=[],index:number[]=[];

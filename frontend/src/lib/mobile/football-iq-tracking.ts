@@ -1,29 +1,11 @@
 /** Pose-space tracking only. Inputs are metres, radians and presentation time. */
 import * as THREE from 'three';
 import {FOOTBALL_RADIUS,rollFootballBall} from '../football/equipment.ts';
-import {footballDribbleTouch,footballSegmentProgress,FOOTBALL_KICK_MS,FOOTBALL_SEGMENT_MS} from '../football/motion.ts';
+import {footballSegmentProgress,FOOTBALL_KICK_MS,FOOTBALL_SEGMENT_MS} from '../football/motion.ts';
 import type {FootballPlayer} from '../football/players.ts';
 
-/** Diagonal stick intent is encoded as alternating cardinal commands. Look
- * along the two steps together instead of whipping 90 degrees on every tick.
- * A reversal, a stop or a new direction after a break has no old momentum. */
-export function travelHeading(dx:number,dz:number,priorX:number,priorZ:number){
-  const length=Math.hypot(dx,dz),before=Math.hypot(priorX,priorZ);
-  if(before>.005&&length>.005&&Math.abs(dx*priorX+dz*priorZ)<.05*length*before){
-    return Math.atan2(dx/length+priorX/before,dz/length+priorZ/before);
-  }
-  return Math.atan2(dx,dz);
-}
-
-/** Shortest turn with a bounded angular speed and exponential finish. Solve
- * both portions of the turn if the speed limit ends inside a render frame. */
-export function turnFootballer(heading:number,target:number,seconds:number){
-  const gap=Math.atan2(Math.sin(target-heading),Math.cos(target-heading));
-  const rate=17,limit=12,threshold=limit/rate;
-  const linear=Math.min(Math.max(0,seconds),Math.max(0,(Math.abs(gap)-threshold)/limit));
-  const remaining=(Math.abs(gap)-limit*linear)*Math.exp(-rate*Math.max(0,seconds-linear));
-  return heading+Math.sign(gap)*(Math.abs(gap)-remaining);
-}
+import {bootOffset,travelHeading,type Owner as FootOwner} from './football-iq-stride.ts';
+export {bootOffset,travelHeading,turnFootballer} from './football-iq-stride.ts';
 
 /** A diagonal button hold is sent as X, Z, X, Z. Consecutive midpoints
  * describe its straight centre line, even at unequal display rates. Only
@@ -199,33 +181,7 @@ export function guardTouchline(position:THREE.Vector3,look:THREE.Vector3,ball:TH
   position.x+=shiftX;position.z+=shiftZ;look.x+=shiftX;look.z+=shiftZ;
 }
 
-type Owner=Pick<FootballPlayer,'group'|'angle'|'stride'|'phase'|'moving'>&Partial<Pick<FootballPlayer,'pace'|'turn'>>;
-
-/** The centre of the ball is a boot length, ankle lead and one radius
- * ahead of the hip. The push peaks just before the right foot lands. */
-export function bootOffset(out:THREE.Vector3,owner:Owner,moving:boolean,pressure=0,pressureSide=0){
-  const stride=moving?owner.stride:0;
-  const touch=footballDribbleTouch(owner.phase+.66*Math.PI,stride);
-  // The right boot meets the ball just before phase 0.5. Let the ball
-  // run out in front after the touch, then let the runner catch it. This
-  // opens up a longer stride at speed, without changing the contact point.
-  const time=THREE.MathUtils.euclideanModulo(owner.phase/(2*Math.PI)-.45,1);
-  const u=Math.min(1,time/.70);
-  const drive=(owner.pace??0)*stride*u*u*(1-u)**3/.03456;
-  const open=touch.forward+.12+.125*stride+.32*drive;
-  // With less room use both insteps. The advancing ankle reaches the ball
-  // just before each foot lands. Send the next touch across the body and
-  // keep it on the far side of the challenge. Side is already pressure weighted.
-  const cut=THREE.MathUtils.clamp((owner.turn??0)/.16,-1,1);
-  const tight=pressure+(1-pressure)*cut*cut;
-  const instep=Math.cos(owner.phase-.94*Math.PI);
-  const close=.43+(.174+.126*instep*instep)*stride;
-  const forward=open+(close-open)*tight;
-  const side=touch.side+stride*(tight*(.109*instep-touch.side)+.063*cut-.119*pressureSide);
-  const sin=Math.sin(owner.angle),cos=Math.cos(owner.angle);
-  return out.set(sin*forward+cos*side,FOOTBALL_RADIUS+.014*drive*(1-tight),cos*forward-sin*side);
-}
-
+type Owner=FootOwner&Pick<FootballPlayer,'group'>;
 /** Keep one continuous rendered path through release, free travel, trapping
  * and dribbling. The scorer always owns possession and all endpoints. */
 export function createBallTrack(ball:THREE.Group){

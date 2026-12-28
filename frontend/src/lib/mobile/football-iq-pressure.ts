@@ -1,10 +1,11 @@
 /** Presentation only. Rule V1 alone decides who presses, how far they move
  * and whether they intercept. All distances below are in rendered metres. */
-import type {FootballAthlete} from './football-iq-athlete.ts';
+import type {Actor} from './football-iq-engine.ts';
 import type {FootballFootwork} from '../football/players.ts';
 import {FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS,FOOTBALL_SEGMENT_MS} from '../football/motion.ts';
 
 type Point={x:number;z:number};
+type FootballAthlete={actor:Actor;group:{position:Point};angle:number;targetAngle:number;kickAt:number;receiveAt:number};
 type Stance={heading:number;footwork:FootballFootwork;pressureSide:number};
 type Weights={pressure:number;ready:number;side:number};
 type State=Weights&{heading:number;carrying:boolean;settling:boolean};
