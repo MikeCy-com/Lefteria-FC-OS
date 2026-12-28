@@ -71,7 +71,6 @@
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import {threadHref} from '../../../lib/mobile/fan-stories.ts';
-  import {sharedPostHref} from '../../../lib/mobile/fan-social-text.ts';
   import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
   import FootVersWorld from '../../../lib/mobile/footvers/FootVersWorld.svelte';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
@@ -84,7 +83,7 @@
   import { TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, clubPrimaryTabs, clubTab, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, rosterReturnHref, publicAppHref, isPublicAppTab, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
-  import { footVersTab, playerEntry, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
+  import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
   let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
     footVersClient:FootVersClient|null}}=$props();
   const footVers = $derived(data.isFootVers);
@@ -94,23 +93,6 @@
   let accountProfile=$state<{openAvatar:()=>void}>();
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
-  // One explicit handoff. Only a pinned, registered client can supply the
-  // destination. Never transfer an OS query, callback or private session.
-  const launch = $derived.by(()=>{
-    const client = data.footVersClient;
-    if (footVers || !client) return null;
-    if (role==='player' && user?.current_role_available) return playerEntry(client);
-    const home = new URL('/app',client.redirect_uri);
-    const params=page.url.searchParams, channel=params.get('channel'), view=params.get('view');
-    if (params.size===1 && params.get('mode')==='register') return new URL('/app/login?mode=register',home).href;
-    const shared=params.get('shared');
-    if (channel==='community' && params.getAll('shared').length===1 && fanSocialId(shared))
-      return new URL(sharedPostHref(shared),home).href;
-    if (channel==='members') return new URL(socialHref('friends'),home).href;
-    if (channel==='community' && (view==='friends' || view==='activity' || view==='discover'))
-      return new URL(socialHref(view),home).href;
-    return home.href;
-  });
   // A restore timeout must not turn a private launch URL into an automatic
   // login redirect. Render a public home immediately, even while offline.
   // Keep the URL for a later reload. Explicit sign-in uses its own route.
@@ -503,22 +485,7 @@
 
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, footVers ? 'fan' : role==='fan' ? undefined : role)} | {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}</title><meta name="robots" content="noindex" /></svelte:head>
 
-{#snippet footVersEntry()}
-  {#if !footVers}
-    <section class="app-surface footvers-launch" aria-label="FootVers">
-      <img width="80" height="80" src="/footvers/logo-512.png" alt="FootVers"/>
-      <div>
-        <small>powered by ΛΕΥΤΕΡΙΑ FC</small>
-        <p>Η εφαρμογή για φίλους του ποδοσφαίρου. Μοιράσου στιγμές, στείλε μηνύματα και κανόνισε συναντήσεις.</p>
-      </div>
-      {#if launch}
-        <a data-sveltekit-reload rel="noreferrer" href={launch}>Άνοιγμα FootVers <MobileIcon name="arrow" size={18}/></a>
-      {:else}
-        <small role="status">Το FootVers δεν είναι διαθέσιμο αυτή τη στιγμή.</small>
-      {/if}
-    </section>
-  {/if}
-{/snippet}
+{#snippet footVersEntry()}{/snippet}
 
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack || !!rosterBack || !!communityBack} userName={user.name}
@@ -1115,17 +1082,6 @@
   .management-territory small {color:var(--lf-muted);}
 
   .content-card { margin-bottom:16px; }
-  .footvers-launch{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 16px;padding:16px;margin-block:12px}
-  .footvers-launch img{border-radius:var(--lf-radius);width:clamp(60px,18vw,88px);height:auto}
-  .footvers-launch p{margin:4px 0 0;max-width:54ch;font:500 .9375rem/1.45 var(--lf-body)}
-  .footvers-launch small{color:var(--lf-muted)}
-  .footvers-launch :is(a,[role=status]){grid-column:1/-1}
-  .footvers-launch a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 16px;color:var(--lf-accent);background:var(--lf-bg);border:1px solid var(--lf-brand-edge);border-radius:var(--lf-radius);font-weight:700;text-decoration:none}
-  .footvers-launch a:is(:hover,:focus-visible){color:var(--lf-accent-bright);border-color:currentColor}
-  @media(min-width:840px){
-    .footvers-launch{grid-template-columns:auto 1fr auto}
-    .footvers-launch :is(a,[role=status]){grid-column:auto}
-  }
   .content-card h1 { font-size:clamp(28px,4vw,40px); }
   .content-card h2 { font-size:clamp(22px,3vw,30px); }
   .development { min-height:170px; }

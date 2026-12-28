@@ -2,25 +2,15 @@
 
 Draft source for [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055). See [ADR 0008](../architecture/architecture-decisions/0008-footvers-clients.md) and [native delivery](../../native/footvers/README.md). Nothing in this increment enables a host, applies a migration, signs a build or submits a store release.
 
-## What changes for a member
+## Native-only distribution
 
-| Entry | Result when configured |
-| --- | --- |
-| Club home | One short introduction and Άνοιγμα FootVers when the destination is registered. Eligible players can authorize the handoff. Other members open the separate client. Initial authorized club role selection and sign-out remain. In-session role switching, fan tabs and social creation are removed from the OS navigation. Family invitations, learning access and club work stay in the OS. |
-| FootVers web at `/app` | Independent Greek navigation, Feed, search, create, messages and profile. Reuses the PR's existing server-backed fan workflows, including stories and post sharing. Guests can browse published club content. |
-| Native Apple and Android clients | Public editorial feed, authenticated social feeds, likes, blocking, SMS signup and sign-in, player consent, profile editing, posts, stories, replies, post sharing and sign-out. The [native delivery checklist](../../native/footvers/README.md) tracks feature parity, moderation, signing and store readiness. |
-| OS administration | Existing club publishing, monitoring, campaigns and moderation continue in the OS. The [FootVers panel](footvers-operations.md) runs inside that same admin application at `/admin/footvers`. |
+FootVers is available only through the iOS and Android projects. The club web app stays ΛΕΥΤΕΡΙΑ FC OS, including its restricted FootVers management panel and explicit player consent. There is no browser fan launch or install path. Former standalone pages return HTTP 410. The retirement worker unregisters itself on update without deleting OS data. Previously open clients may require a reload.
 
-## Guest start and stadium
-
-- Initial session restoration has a five-second budget. A timeout does not sign a member out, erase a saved credential or grant access. Retry from the guest view. Explicit SMS and player sign-in still require verification.
-- On the web, the first public feed read shares the remaining navigation budget, including the response body. Retry starts a fresh read. When the feed is empty or unavailable, guests can go directly to the stadium. The public club preview remains subject to its own publication rules.
-- A standalone registration outage on bare `/app` or `/app/` keeps HTTP 503. If local assets load, the error page offers the stadium and a manual reload without creating a session or showing club data. A previously active FootVers worker also bounds that exact home document request to five seconds. If the document cannot arrive, it supplies only an uncached, script-free pitch with a viewpoint toggle and retry. A first visit without a document, blocked scripts, stalled assets or a suspended browser cannot be guaranteed to open within five seconds. Callbacks, query links and the OS do not use this fallback.
-- `/app?view=arena` renders a fictional stadium and skyline on the device. Drag or use the keyboard and camera controls to explore. Web camera changes use a short arc unless reduced motion is requested. There is no continuous render loop. The map backdrop is separate, never takes locations, and falls back to the flat map if 3D is unavailable. The venue picker stays flat. Native clients have their own perspective views. These are screen-based experiences without headset access or camera permissions.
+The isolated host retains verified app associations, the existing mobile APIs and the public JSON feed. Its internal frontend process provides JSON and the retirement worker only. Keep web push disabled and retire existing browser delivery registrations before cutover. Native push remains separate work. Older browser design notes are historical.
 
 ## Identity and access
 
-1. Read `GET /api/mobile/footvers/clients/{clientId}` for `web`, `ios` or `android`. Require the expected issuer, club and exact registered callback. Each native application pins its approved hosts at build time.
+1. Read `GET /api/mobile/footvers/clients/{clientId}` for `ios` or `android`. Require the expected issuer, club and exact registered callback. Each native application pins its approved hosts at build time.
 2. Start a fresh state and S256 verifier on the originating client. Open the club's `/app/footvers/authorize` with the challenge, state, client and club. The system browser may need an OS sign-in if its player session is unavailable. An active player must explicitly approve the named destination.
 3. The OS calls `POST /api/mobile/footvers/authorize`. A tracked player session, an existing active fan identity, one unambiguous own-player roster link and adult eligibility are required. Shared guardian access, ambiguous records and suspended fans cannot use this shortcut. No child account or public player link is created.
 4. Return only the one-use code and state in the registered URL fragment. The code expires in at most 60 seconds. The returning client verifies state, then sends its proof to `POST /api/mobile/footvers/exchange`. The OS checks the source session and eligibility again and atomically consumes the proof. A successful exchange issues a distinct tracked fan session capped at 24 hours and the original player's expiry.

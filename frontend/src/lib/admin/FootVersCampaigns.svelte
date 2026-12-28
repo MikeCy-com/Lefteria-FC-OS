@@ -1,6 +1,8 @@
 <script lang="ts">
+  import {deliveryFilters,deliveryLabel,type DeliveryReport} from './footvers-delivery';
   import {category,money,promotion,stateLabel,when,type Business,type Campaign,type Review} from '../mobile/footvers/world';
-  let {businesses,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh}:{
+  let {businesses,delivery,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh,kind=$bindable(),filter=$bindable()}:{
+    delivery:DeliveryReport;kind:string;filter:string;
     businesses:Business[];review:(command:Review)=>Promise<boolean>;busy:boolean;campaignsOnly:boolean;
     clubId:string;paymentStatus:string;paidUntil:string;refresh:()=>Promise<void>
   }=$props();
@@ -10,14 +12,14 @@
     :paymentStatus==='incomplete'?'Οι καταχωρίσεις πληρωμών και επιστροφών δεν συμφωνούν με το λογιστήριο.'
     :paymentStatus==='stale'?'Η τελευταία επιβεβαίωση έληξε. Ανανέωσε τα στοιχεία.'
     :'Δεν υπάρχει επιβεβαίωση από το λογιστήριο.');
-  let selected=$state(''),query=$state(''),filter=$state('all'),amount=$state(''),reference=$state('');
-  const stateFilters=$derived(campaignsOnly ? ['pending','quoted','active','expired','rejected','revoked'] : ['pending','approved','rejected','revoked']);
+  let selected=$state(''),query=$state(''),amount=$state(''),reference=$state('');
+  const stateFilters=$derived(campaignsOnly ? deliveryFilters : ['pending','approved','rejected','revoked']);
   const filtered=$derived(businesses.filter(b=>(b.name+' '+b.address).toLocaleLowerCase('el').includes(query.trim().toLocaleLowerCase('el')))
     .filter(b=>campaignsOnly ? b.campaigns.some(match) : filter==='all'||filter===b.state));
   const price=$derived(/^\d{1,6}([.,]\d{1,2})?$/.test(amount)? Math.round(Number(amount.replace(',','.'))*100) : 0);
   const validInvoice = $derived(/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim()));
-  const campaignState = (state:string) => state==='quoted'?'Προς επαλήθευση':stateLabel(state);
-  function match(c:Campaign) { return filter==='all'||filter===c.state; }
+  function status(c:Campaign) { return delivery.states.get(c.id) ?? 'refresh'; }
+  function match(c:Campaign) { return (kind==='all'||c.kind===kind) && (filter==='all'||filter===status(c)); }
   function select(id='') { selected=id; amount='';reference=''; }
   async function act(record:Business|Campaign,decision:'approve'|'reject'|'revoke'|'quote'|'settle') {
     const target='campaigns' in record?'business':'campaign';
@@ -56,9 +58,19 @@
   <p>{campaignsOnly?'Όρισε τιμή για διαφήμιση ή θέση στον χάρτη. Η προβολή ξεκινά μόνο με επαληθευμένη πληρωμή για τη συγκεκριμένη προσφορά. Εδώ δεν γίνεται χρέωση.':'Έλεγξε το όνομα, τη διεύθυνση και τα στοιχεία της σελίδας. Η έγκριση δεν ενεργοποιεί πληρωμένη προβολή.'}</p>
   <div class="tools">
     <label>Αναζήτηση<input type="search" bind:value={query} oninput={()=>select()} placeholder="Όνομα ή διεύθυνση"/></label>
+    {#if campaignsOnly}
+      <label>Είδος προβολής<select bind:value={kind} onchange={()=>select()}>
+        <option value="all">Όλα</option>
+        {#each delivery.groups as group}<option value={group.kind}>{group.title}</option>{/each}
+      </select></label>
+    {/if}
     <label>Κατάσταση<select bind:value={filter} onchange={()=>select()}><option value="all">Όλες</option>
-      {#each stateFilters as key}<option value={key}>{campaignState(key)}</option>{/each}</select></label>
+      {#each stateFilters as key}<option value={key}>{deliveryLabel(key)}</option>{/each}</select></label>
   </div>
+  {#if campaignsOnly}
+    <p role="status">Προβολές που ταιριάζουν στα φίλτρα · {filtered.reduce((n,b)=>n+b.campaigns.filter(match).length,0)}</p>
+    <small>Η αναζήτηση καλύπτει μόνο τις σελίδες που φορτώθηκαν, έως 200 σελίδες και 30 προβολές ανά σελίδα.</small>
+  {/if}
   {#each filtered as b (b.id)}
     <article>
       <header><span>{category(b.category)}</span><b>{stateLabel(b.state)}</b></header>
@@ -77,8 +89,7 @@
         {#each b.campaigns.filter(match) as c (c.id+':'+c.revision)}
           <div class="placement">
             <header><strong>{promotion(c.kind)} · {c.days} ημέρες</strong>
-              <b>{c.state!=='active'?campaignState(c.state):paymentStatus==='refresh'?'Χρειάζεται ανανέωση':
-                paymentReady && c.sponsored?'Ενεργή':'Σε παύση'}</b>
+              <b>{deliveryLabel(status(c))}</b>
             </header>
             <p>{c.copy}</p>
             <small>{c.amount_cents?money(c.amount_cents):'Χωρίς τιμή'}{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>

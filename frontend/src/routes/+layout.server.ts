@@ -1,4 +1,3 @@
-import { FOOTVERS_STANDALONE } from '$app/env/private';
 import { isPublicReadRoute } from '../lib/public/refresh-football';
 import { readWebsitePages } from '../lib/server/website-pages';
 
@@ -9,7 +8,7 @@ export async function load({url,depends}: {url: URL; depends?: (id:'public:footb
     /^\/academy\/[^/]+\/training$/.test(url.pathname);
   if(url.pathname==='/' || isPublicReadRoute(url.pathname)) depends?.('public:football');
   if (/^\/(admin|app|api)(\/|$)/.test(url.pathname))
-    return {isFootVers:FOOTVERS_STANDALONE,websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
+    return {isFootVers:false,websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
   // An unavailable homepage configuration must not look like a verified
   // empty CMS. A missing schedule must never enable a campaign by default.
   const strict = url.pathname === '/';

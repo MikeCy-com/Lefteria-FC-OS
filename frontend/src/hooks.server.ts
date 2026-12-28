@@ -8,9 +8,8 @@ export const handle:IndexingHook=async({event,resolve})=>{
  const { pathname, origin } = event.url;
  if (FOOTVERS_STANDALONE) {
    if (!FOOTVERS_APP_ORIGIN || origin !== FOOTVERS_APP_ORIGIN) return new Response(null,{status:503});
-   if (pathname === '/') return new Response(null,{status:307,headers:{location:'/app','cache-control':'no-store'}});
-   // The separate edge proxies API and static assets. No OS, CMS or admin routes here.
-   if (pathname !== '/app' && !pathname.startsWith('/app/')) return new Response(null,{status:404});
+   // The separate host serves the native clients' public JSON only.
+   if (pathname !== '/app/fan-feed.json') return new Response(null,{status:410,headers:{'Cache-Control':'no-store'}});
  }
  const response=await resolve(event);
  if (FOOTVERS_STANDALONE || pathname.startsWith('/app/footvers/')) {

@@ -53,7 +53,7 @@ import /etc/caddy/club.Caddyfile
 
   @surface {
     method GET HEAD
-    path / /app /app/* /_app/* /footvers/* /footvers-worker.js /mobile/* /os/* /club/* /football/* /third-party/* /favicon.ico
+    path /app/fan-feed.json /footvers-worker.js
   }
   handle @surface {
     reverse_proxy footvers-web:3000 {
@@ -63,6 +63,6 @@ import /etc/caddy/club.Caddyfile
     }
   }
   handle {
-    respond 404
+    respond 410
   }
 }

@@ -25,7 +25,7 @@ async function publishedMix(){
 
 // This endpoint exposes published club content only. Both upstream clients omit credentials.
 export async function GET({url}:{url:URL}) {
-  const client = FOOTVERS_STANDALONE ? await registeredClient('web',url.origin,true) : null;
+  const client = FOOTVERS_STANDALONE ? await registeredClient('ios',url.origin,true) : null;
   if (FOOTVERS_STANDALONE && !client)
     return json({items:[],mix:null,partial:true},{status:503,headers:{'cache-control':'no-store'}});
   const sources:PublicOrganization[] = client?.public_organizations ?? ['lefteria_fc','lefteria_fc_academy'];

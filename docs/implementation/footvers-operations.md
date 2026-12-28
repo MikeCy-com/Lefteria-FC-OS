@@ -22,6 +22,17 @@ An eligible adult can submit a business with its public address and map point, t
 
 ### Operator flow
 
+The overview separates **Διαφημίσεις** and **Θέσεις στον χάρτη**. Open a card to see that kind in **Προβολή & χάρτης**, then choose a status. Counts and search cover only the loaded snapshot of up to 200 business pages with at most 30 campaigns each. They do not measure views, revenue or all historical records.
+
+| Display | Interpretation |
+| --- | --- |
+| Ενεργή | At the last read the OS marked this placement as sponsored, the business was approved and the saved switch was on. Both the placement and the signed payment window must still be in time. |
+| Σε παύση | An active record lacks a current delivery condition. Check the saved switch, business approval and reconciliation status. Never infer a refund or a payment from this label. |
+| Χρειάζεται ανανέωση | The client cannot confirm the time window. A dash replaces an uncertain active count. Refresh before making a decision. |
+| Έληξε | The OS reported expiry or the conservative server clock reached the placement deadline. |
+
+These are snapshot labels. A change made elsewhere, including a reversal, needs a fresh read to appear. The server independently checks payment evidence. Operators can still stop an active record during a payment hold. Saving a feature switch reloads the snapshot. If the read fails, refresh before relying on counts.
+
 1. In **FootVers → Προβολή & χάρτης**, review the approved business, placement type, text and duration. Save the total EUR quote. **Προς επαλήθευση** means a quote exists. It says nothing about whether payment has arrived.
 2. Open **Έλεγχος πληρωμής → Στοιχεία προσφοράς**. The independent finance system needs the club, business and placement IDs, quote revision, placement kind, days, currency and exact amount in cents. The reviewer has no permission to provide a payment event. No account, card, customer, friend or location data belongs in the evidence.
 3. After the finance authority confirms final settlement, its signed event has been reconciled and a current checkpoint covers it, enter the exact invoice reference. **Επαλήθευση και έναρξη** asks the server to match the credit and start the placement atomically. Only one campaign can use a credit or invoice, including after withdrawal or expiry. The amount submitted by the browser must match the locked quote. An unverified, mismatched, previously used or reversed credit cannot start delivery.

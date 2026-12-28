@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
+  import {page} from '$app/state';
   import {createApiClient} from '../api/client';
   import type {AdminAuthController} from './controller';
   import AdminFanNetworkReview from './AdminFanNetworkReview.svelte';
@@ -9,13 +10,21 @@
   import FootVersReports from './FootVersReports.svelte';
   import FootVersCampaigns from './FootVersCampaigns.svelte';
   import type {Settings,Business,Review} from '../mobile/footvers/world';
-  import {continuous,deadline,responseClock,type WorldClock} from '../mobile/footvers/world-clock';
+  import {continuous,deadline,responseClock,serverNow,type WorldClock} from '../mobile/footvers/world-clock';
+  import {deliveryFilters,deliveryReport} from './footvers-delivery';
 
   let {auth,section}:{auth:AdminAuthController;section:string}=$props();
   const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
   const tabs={overview:'Επισκόπηση',settings:'Ρυθμίσεις',members:'Μέλη & μηνύματα',content:'Αναρτήσεις & σχόλια',
     reports:'Αναφορές',safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης'};
   const current=$derived(Object.hasOwn(tabs,section)?section:'overview');
+  // Keep only non-sensitive filters while a refresh replaces the private form.
+  const requestedKind=$derived(page.url.searchParams.get('kind'));
+  const requestedStatus=$derived(page.url.searchParams.get('status')??'');
+  let kind=$derived<string>(current==='campaigns' && (requestedKind==='ad'||requestedKind==='listing')
+    ? requestedKind : 'all');
+  let filter=$derived(current==='campaigns' && deliveryFilters.includes(requestedStatus)
+    ? requestedStatus : 'all');
   const keys=[
     ['registration','Εγγραφές με SMS','Δημιουργία νέου προφίλ χωρίς εγγραφή σε ομάδα.'],
     ['posts','Αναρτήσεις','Νέες δημοσιεύσεις με τους ισχύοντες ελέγχους περιεχομένου.'],
@@ -30,7 +39,9 @@
   let stored=$state<Settings|null>(null),draft=$state<Settings|null>(null);
   let businesses=$state<Business[]|null>(null), busy=$state(false), denied=$state(false);
   let paymentStatus=$state('missing'),paidUntil=$state('');
-  let paymentClock:WorldClock|null=null;
+  let paymentClock=$state.raw<WorldClock|null>(null);
+  let observed=$state<number|null>(null);
+  const delivery=$derived(businesses && stored ? deliveryReport(businesses,stored,paymentStatus,observed) : null);
   let error=$state(''), notice=$state(''), commerceError=$state('');
   const dirty=$derived(keys.some(([key])=>stored?.[key]!==draft?.[key]));
   const changed=$derived(keys.filter(([key])=>stored?.[key]!==draft?.[key]));
@@ -62,22 +73,29 @@
       now<Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
   }
   function expirePayment(){
+    const tick=performance.now();
+    observed=paymentClock && continuous(paymentClock,tick) && tick<paymentClock.sent+300_000
+      ? serverNow(paymentClock,tick) : null;
     if(paymentStatus==='current' && !paymentCurrent())paymentStatus='refresh';
   }
   $effect(()=>{
-    if(paymentStatus!=='current' || !paymentClock || denied)return;
-    const end=Math.min(paymentClock.sent+300_000,deadline(paymentClock,Date.parse(paidUntil)));
-    const timer=setTimeout(()=>paymentStatus='refresh',Math.max(0,end-performance.now()));
+    if(!paymentClock || observed===null || denied || !delivery)return;
+    const end=Math.min(paymentClock.sent+300_000,
+      paymentStatus==='current'?deadline(paymentClock,Date.parse(paidUntil)):Infinity,
+      Number.isFinite(delivery.nextExpiry)?deadline(paymentClock,delivery.nextExpiry):Infinity);
+    const timer=setTimeout(expirePayment,Math.max(1,Math.ceil(end-performance.now())));
     document.addEventListener('visibilitychange',expirePayment);
     window.addEventListener('focus',expirePayment);
+    window.addEventListener('pageshow',expirePayment);
     return ()=>{
       clearTimeout(timer);
       document.removeEventListener('visibilitychange',expirePayment);
       window.removeEventListener('focus',expirePayment);
+      window.removeEventListener('pageshow',expirePayment);
     };
   });
   async function loadCommerce(){
-    commerceError=''; businesses=null; paymentStatus='missing'; paymentClock=null; paidUntil='';
+    commerceError=''; businesses=null; paymentStatus='missing'; paymentClock=null; observed=null; paidUntil='';
     try{
       const sent=performance.now(),wall=Date.now();
       const response=await api.GET('/api/admin/footvers/world',options);
@@ -118,6 +136,9 @@
       if(!stored || saved.revision<=stored.revision || keys.some(([k])=>draft?.[k]!==saved[k]))
         throw Error('Ανανέωσε τη σελίδα για επιβεβαίωση.');
       stored=saved;draft={...saved};notice='Οι αλλαγές αποθηκεύτηκαν.';
+      // Old sponsorship flags precede this switch change. Never promote them
+      // back to active on the strength of the saved settings alone.
+      await loadCommerce();
     }catch(e){error=e instanceof Error?e.message:'Δεν επιβεβαιώθηκε η αποθήκευση.';}
     finally{busy=false;}
   }
@@ -170,10 +191,26 @@
         <section class="cards">
           <a href="?section=settings"><small>Ενεργές λειτουργίες</small><strong>{keys.filter(([key])=>stored?.[key]).length} / {keys.length}</strong><span>Ρυθμίσεις →</span></a>
           <a href="?section=business"><small>Σελίδες προς έλεγχο</small><strong>{businesses?.filter(b=>b.state==='pending').length??'—'}</strong><span>Επιχειρήσεις →</span></a>
-          <a href="?section=campaigns"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση →</span></a>
-          <a href="?section=campaigns"><small>Προς επαλήθευση</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών →</span></a>
+          <a href="?section=campaigns&status=pending"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση →</span></a>
+          <a href="?section=campaigns&status=quoted"><small>Προς επαλήθευση</small><strong>{businesses?campaigns.filter(c=>c.state==='quoted').length:'—'}</strong><span>Έλεγχος πληρωμών →</span></a>
         </section>
         {#if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
+        {#if delivery}
+          <h2>Πληρωμένες προβολές</h2>
+          <div class="cards">
+            {#each delivery.groups as group}
+              <a href="?section=campaigns&kind={group.kind}">
+                <b>{group.title}</b>
+                <small>{group.enabled?'Η λειτουργία είναι ανοικτή':'Η λειτουργία είναι κλειστή'}</small>
+                <strong>Ενεργές · {group.refresh ? '—' : group.active}</strong>
+                <small>Σε παύση · {group.paused} / Έληξαν · {group.expired}</small>
+                {#if group.refresh}<small>Για ανανέωση · {group.refresh}</small>{/if}
+                <span>Έλεγχος προβολών →</span>
+              </a>
+            {/each}
+          </div>
+          <p>Μόνο οι εγγραφές που φορτώθηκαν, έως 200 σελίδες και 30 προβολές ανά σελίδα.</p>
+        {/if}
         <h2>Κοινότητα και ασφάλεια</h2>
         <div class="tasks">
           <a href="?section=members">Προφίλ και δυνατότητα επικοινωνίας <span>→</span></a>
@@ -206,8 +243,8 @@
       {:else if current==='safety'}<AdminFanModerationPolicy {auth} footVers/>
       {:else if current==='reports'}<FootVersReports {auth} onDenied={()=>{denied=true;stored=null;draft=null;businesses=null;}}/>
       {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
-      {:else if businesses}
-        {#key current}<FootVersCampaigns {businesses} {busy} {review} {paymentStatus} {paidUntil}
+      {:else if businesses && delivery}
+        {#key current}<FootVersCampaigns {businesses} {delivery} {busy} {review} {paymentStatus} {paidUntil} bind:kind bind:filter
           clubId={params.query.organization_id} refresh={refreshCommerce} campaignsOnly={current==='campaigns'}/>{/key}
       {:else if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
     {/if}

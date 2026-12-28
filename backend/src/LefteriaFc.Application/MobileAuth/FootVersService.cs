@@ -52,7 +52,7 @@ public sealed class FootVersRegistry(string? issuerOrigin, string? appOrigin, bo
     public FootVersClient Require(string clientId, string clubId = OrganizationIds.Club)
     {
         if (!Enabled) throw Unavailable();
-        if (clientId is not ("web" or "ios" or "android") || clubId != Club.Id)
+        if (clientId is not ("ios" or "android") || clubId != Club.Id)
             throw Denied();
         return new(clientId, Club.Id, Club.Name, issuerOrigin!, $"{appOrigin}/app/footvers/callback/{clientId}",
             [.. Club.PublicOrganizations]);
