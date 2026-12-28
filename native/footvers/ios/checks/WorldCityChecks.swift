@@ -15,6 +15,7 @@ struct WorldCityChecks {
         boards()
         pair()
         try reconstruction()
+        try located()
         var broken = Data(bytes.prefix(96))
         broken.replaceSubrange(4..<8, with: [3, 0, 0, 0])
         precondition(CityMesh(broken) != nil)
@@ -87,7 +88,7 @@ struct WorldCityChecks {
         precondition(!WorldScanList(enabled: false, can_submit: true, items: [item]).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: false, items: []).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: true, items: [item, item]).valid)
-        print("FootVers · \(mesh.count) vertices. Scene, projection, fresh billboards, private paired markers and deadlines, 4K crop, JPEG privacy and private reconstruction choices passed.")
+        print("FootVers · \(mesh.count) vertices. Scene, projection, fresh billboards, private paired markers and deadlines, 4K crop, JPEG privacy and private reconstruction, shot timing, GPS consent and located payload checks passed.")
     }
 
     static func texture(_ file: URL, vertices: Int) throws {
@@ -210,6 +211,127 @@ struct WorldCityChecks {
         let offscreen = PairMarkers(me: center, peer: CGPoint(x: -1, y: 40), in: screen)
         precondition(offscreen.me == center && offscreen.peer == nil && offscreen.together == nil)
         precondition(PairMarkers.initials("  Αντώνης   Κυριάκου ") == "ΑΚ")
+    }
+
+    static func located() throws {
+        let start: Int64 = 1_800_000_000_000
+        let clock = ScanExposureClock(host: 200, epoch: Double(start) / 1000)
+        // The shutter opens between the tap and a late completion. Neither
+        // bound is an acceptable substitute for the physical timestamp.
+        func shutter(_ value: Double, after: Double = 4, jump: Double = 0) -> Int64? {
+            clock.exposure(at: value, requested: 201, returned: 200 + after, wall: clock.epoch + after + jump)
+        }
+        precondition(shutter(201.25) == start + 1250)
+        precondition(shutter(200.9) == nil && shutter(204.01) == nil && shutter(.nan) == nil)
+        precondition(shutter(202, after: 22) == nil && shutter(202, jump: 1) == nil)
+        precondition(ScanExposureClock.milliseconds(.infinity) == nil && ScanExposureClock.milliseconds(-1) == nil)
+
+        func observation(_ offset: Int64, east: Double = 0, north: Double = 0,
+                         accuracy: Double = 10) -> ScanObservation {
+            ScanObservation(latitude: 34.7013 + north / 110_940, longitude: 33.023 + east / 91_620,
+                            accuracy: accuracy, observed: start + offset)
+        }
+        for error in [0, -1, 10.01, .nan, .infinity] { precondition(!observation(0, accuracy: error).precise) }
+        for edge in [-691.0, 691, .nan, .infinity] {
+            precondition(!observation(0, east: edge).precise && !observation(0, north: edge).precise)
+        }
+        precondition(observation(0, east: -689, north: 689).precise)
+        // The soft hint changes with horizontal accuracy and the smallest
+        // triangle height, including when the longest side is not first.
+        let left = observation(0, accuracy: 1), right = observation(2_000, east: 8, accuracy: 1)
+        let centre = observation(1_000, east: 4, north: 2.1, accuracy: 1)
+        precondition(ScanPlacementHint.assess([left]) == nil)
+        precondition(ScanPlacementHint.assess([left, right]) == .spaced)
+        precondition(ScanPlacementHint.assess([left, observation(1_000, east: 2.9, accuracy: 0.1)]) == .close)
+        precondition(ScanPlacementHint.assess([left, centre, right]) == .triangle)
+        precondition(ScanPlacementHint.assess([right, centre, left]) == .triangle)
+        precondition(ScanPlacementHint.assess([left, right, observation(3_000, east: 4, north: 1.9, accuracy: 1)]) == .aligned)
+        precondition(ScanPlacementHint.assess([left, right, observation(3_000, east: 4, north: 4, accuracy: 3)]) == .close)
+        let a0 = observation(0, accuracy: 0.1), a1 = observation(1_000, east: 8, accuracy: 0.1)
+        precondition(ScanPlacementHint.assess([a0, observation(1_000, east: 1.9, accuracy: 0.1)]) == .close)
+        precondition(ScanPlacementHint.assess([a0, a1, observation(2_000, east: 4, north: 0.74, accuracy: 0.1)]) == .aligned)
+        precondition(ScanPlacementHint.assess([a0, a1, observation(2_000, east: 4, north: 0.76, accuracy: 0.1)]) == .triangle)
+        precondition(!observation(-1).usable(started: start, at: start))
+        precondition(!observation(1).usable(started: start, at: start))
+        precondition(!observation(0).usable(started: start, at: start + 3_001))
+        func shot(_ data: ScanObservation, _ captured: Int64, _ previous: [ScanFix] = []) -> ScanFix? {
+            ScanFix(data, started: start, captured: start + captured, previous: previous)
+        }
+        let a = shot(observation(0), 3_000)!
+        let b = shot(observation(20_000, east: 55), 20_000, [a])!
+        let c = shot(observation(182_000, east: 80), 183_000, [a, b])!
+        precondition(shot(observation(0), 3_000, [a]) == nil)
+        precondition(shot(observation(19_999), 20_001, [a, b]) == nil)
+        precondition(shot(observation(2_999), 3_000, [a]) == nil)
+        precondition(shot(observation(182_000), 183_001, [a, b]) == nil)
+        precondition(shot(observation(182_000, east: 101), 183_000, [a, b]) == nil)
+        precondition(ScanPlacementHint.assess([a.observation, b.observation, c.observation]) == .close)
+        precondition(ScanFix.valid([a,b,c], now: start + 600_000))
+        precondition(!ScanFix.valid([a,b,c], now: start + 600_001))
+        precondition(ScanFix.valid([a,b,c], now: start + 153_000))
+        precondition(!ScanFix.valid([a,b,c], now: start + 152_999))
+
+        let id = UUID()
+        let photos = [a,b,c].enumerated().map { LocatedFrame(jpeg: Data([UInt8($0.offset)]), fix: $0.element) }
+        let listing = Data(#"{"enabled":true,"can_submit":true,"can_reconstruct":true,"can_locate":true,"items":[]}"#.utf8)
+        let pilot = try JSONDecoder().decode(WorldScanList.self, from: listing)
+        func submit(_ list: WorldScanList = pilot, frames: [LocatedFrame] = photos,
+                    _ rights: Bool = true, _ process: Bool = true, _ position: Bool = true,
+                    at: Int64 = 200_000) -> [String: Any]? {
+            list.locatedUpload(id: id, shots: frames, consent: rights, reconstruct: process,
+                               locationConsent: position, now: start + at)
+        }
+        precondition(submit(pilot, false) == nil && submit(pilot, true, false) == nil)
+        precondition(submit(pilot, true, true, false) == nil)
+        precondition(submit(frames: [photos[0],photos[1]]) == nil && submit(frames: photos.reversed()) == nil)
+        precondition(submit(frames: [photos[0],photos[1],LocatedFrame(jpeg: photos[0].jpeg, fix: c)]) == nil)
+        precondition(submit(at: 600_001) == nil)
+        precondition(submit(.init(enabled: true, can_submit: true, items: [], can_reconstruct: true)) == nil)
+        precondition(submit(.init(enabled: false, can_submit: true, items: [], can_reconstruct: true, can_locate: true)) == nil)
+        precondition(submit(.init(enabled: true, can_submit: false, items: [], can_reconstruct: true, can_locate: true)) == nil)
+        precondition(submit(.init(enabled: true, can_submit: true, items: [], can_reconstruct: false, can_locate: true)) == nil)
+        let body = submit()!
+        let encoded = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
+        let replay = try JSONSerialization.data(withJSONObject: submit(at: 599_999)!, options: .sortedKeys)
+        precondition(encoded == replay && body["id"] as? String == id.uuidString.lowercased())
+        precondition(body["location_consent"] as? Bool == true && body["reconstruct"] as? Bool == true)
+        precondition(body["frames"] as? [String] == ["AA==","AQ==","Ag=="])
+        let fixes = body["fixes"] as! [[String:Any]]
+        precondition(fixes.compactMap { $0["captured_ms"] as? Int64 } == [a,b,c].map(\.captured))
+        precondition(fixes.compactMap { $0["observed_ms"] as? Int64 } == [a,b,c].map(\.observation.observed))
+        precondition(fixes.compactMap { $0["longitude"] as? Double } == [a,b,c].map(\.observation.longitude))
+        precondition(Set(fixes[0].keys) == ["latitude", "longitude", "accuracy_m", "observed_ms", "captured_ms"])
+        let gallery = pilot.upload(id: UUID(), frames: ["a","b","c"], consent: true, reconstruct: true)!
+        precondition(Set(gallery.keys) == ["id","site","consent","reconstruct","frames"])
+
+        var item = WorldScanList.Pending(id: id, state: "pending", created_at: .now, reconstruction: "queued",
+                                         tile: 0, registered: true)
+        precondition(item.tileNumber == 1 && item.placement == nil)
+        item.reconstruction = "ready"
+        item.point_count = 64
+        precondition(item.placement == true)
+        item.tile = 783
+        item.registered = false
+        precondition(item.tileNumber == 784 && item.placement == false)
+        let retained = WorldScanList(enabled: true, can_submit: false, items: [item],
+                                     can_reconstruct: false, can_locate: false).statusOnly
+        precondition(retained.items.first?.id == id && retained.items.first?.stage == .ready(64))
+        precondition(retained.items.first?.tile == nil && retained.items.first?.registered == nil)
+        let received = ContinuousClock.now
+        func label(age: TimeInterval, elapsed: Int = 0) -> ScanMapLabel? {
+            ScanMapLabel(item, server: item.created_at.addingTimeInterval(age), started: received,
+                         now: received.advanced(by: .seconds(elapsed)))
+        }
+        precondition(label(age: -1) == nil && label(age: 86_400) == nil)
+        precondition(label(age: 300, elapsed: 29)?.cell == 784 && label(age: 300, elapsed: 30) == nil)
+        precondition(label(age: 86_398)?.until == received.advanced(by: .seconds(2)))
+        precondition(label(age: 86_398, elapsed: 1)?.fit == false && label(age: 86_398, elapsed: 2) == nil)
+        for outOfRange in [-1,784] {
+            item.tile = outOfRange
+            precondition(item.tileNumber == nil && item.placement == nil)
+        }
+        precondition(submit(.init(enabled: true, can_submit: true, items: [item],
+                                  can_reconstruct: true, can_locate: true)) == nil)
     }
 
     static func reconstruction() throws {

@@ -13,7 +13,7 @@ the authorized FootVers API. There is no new web route or OS admin surface.
 | Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Focus on yourself, your friend or both. Distinct markers stay legible at close range. The view shows an approximate straight-line distance, sample age and remaining share time. Stop, block, background, stale signals and permission loss end or hide the view. When the district or screen cannot fit both positions, use the relative view. No location trail, advertising layer or public presence directory. |
 | Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Preview the offer, cycle through eligible signs, focus on one or close. Explicitly open the details to reach the venue page and its available Reels. A standalone ad cannot create a pin. |
 | Reels | Play a current approved business post on demand. Check its revision and media eligibility before presenting it. Expired and withdrawn content fails closed. The existing feed and publication review remain authoritative. |
-| Contributions | Choose exactly three overlapping photos of the approved site, inspect the crops and explicitly consent. A second optional choice requests private 3D processing. The contributor can check progress and withdraw. Older submissions remain excluded. No gallery or image download is exposed. |
+| Contributions | Use the rear camera for three overlapping photos with a separate precise-location opt-in, or choose three gallery photos without location. Inspect the crops and confirm submission. Only the contributor sees the private status and can withdraw. |
 
 The pilot uses [existing page, funding and impression rules](../../../docs/implementation/footvers-business.md).
 The camera-facing signs stay at public business coordinates. Their layout avoids
@@ -140,9 +140,9 @@ Metadata removal does not anonymize what is visible in pixels.
 
 | Mobile route under `/api/mobile/footvers/world` | Request and result |
 | --- | --- |
-| `GET /scans` | Own IDs, times, state, pilot eligibility and `can_reconstruct`. Each item carries optional `reconstruction` status and `point_count` on success. |
-| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Add `reconstruct: true` only with separate consent. Reuse the same ID, choice and frames for retries. |
-| `POST /scans/withdraw` | Own `id` only. Remove the pixels, digests, processing lease and private 3D result immediately, including when the site is disabled or adult eligibility lapses. |
+| `GET /scans` | Own IDs, times, state, pilot eligibility, `can_reconstruct` and `can_locate`. Items can include `reconstruction`, `point_count`, a private capture `tile` and `registered` on success. |
+| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Add `reconstruct: true` only with separate consent. For a live scan include the location fields below. Retry only the same ID, choices, frames and fixes while fresh. |
+| `POST /scans/withdraw` | Own `id` only. Remove the pixels, digests, processing lease, location, cell coverage and private 3D result immediately, including when the site is disabled or adult eligibility lapses. |
 
 The [private reconstruction pilot](../../../ops/fan-reconstruction/README.md)
 computes a sparse point cloud in relative camera coordinates. No private point
@@ -150,7 +150,47 @@ coordinates, camera pose or source image are returned by the mobile API.
 New processing requires an eligible site, explicit opt-in and separate API,
 database and worker settings. Older uploads are never queued automatically.
 
-Both apps use system photo selection and crop without enlarging. Each rendered
+### Live camera and location
+
+The live option requires `can_submit`, `can_reconstruct` and `can_locate`. A missing
+flag hides that option. Start from the scan screen, allow camera and precise
+foreground location, and agree to private reconstruction and location use.
+No permission starts a friend-sharing session. The scanner never uses a shared
+position, saved photo metadata or a previous visit as a new camera location.
+
+Use the same rear lens, zoom and orientation. Stop at three safe, public
+viewpoints on a shallow arc. Keep more than half of the same subject in view.
+Never watch the screen while walking. The guide reports horizontal uncertainty.
+The Android path requires a REALTIME sensor clock and matching Camera2 exposure,
+result and JPEG timestamps. The iOS path converts the AVFoundation photo time
+to the host clock. A camera without a usable clock or 4K capture size cannot
+create located frames. Cancel, permission loss and backgrounding end capture.
+Unlocated gallery submissions remain a separate choice.
+
+Only a live upload with `consent`, `reconstruct` and `location_consent` all true
+may send `fixes`. Each of three entries in JPEG order contains numeric
+`latitude`, `longitude`, `accuracy_m`, `observed_ms` and `captured_ms`.
+The last two are integer Unix milliseconds. Each new observation precedes or
+coincides with its exposure by at most 3 seconds. Both sequences increase.
+The accuracy radius must be positive, at most 10 metres and wholly inside the
+1.4 km square. The three positions must be within 100 metres of each other.
+Finish shooting within three minutes and submit within ten minutes of the
+first reading. Server clock tolerance is 30 seconds into the future.
+
+The service converts the three observations to the map's east/north metres.
+These remain sensitive location data. Keep only the three positions, accuracy
+radii and a replay digest in the private job. The median east and north
+identify a 50 m capture cell, numbered west to east from the southwest corner,
+starting at zero in the API and one in the app. A successful fit also groups
+surface observations by the cells they cover. A member can see the capture
+cell and whether placement succeeded. The API never serves the measurements,
+surface cells, fitted coordinates or other contributors' locations.
+A phone's uncertainty estimate and client timestamps cannot prove a location.
+Treat every fit as a candidate for review.
+
+### Image limits and expiry
+
+Both apps crop without enlarging. Each rendered
 JPEG must be exactly 3840 × 2160 or 2160 × 3840 and at most 3 MiB. The server
 checks segment lengths, metadata and dimensions, fully decodes, re-encodes and
 rejects identical outputs. The exact upload POST has a 13 MiB cap. Ordinary
@@ -162,14 +202,14 @@ concurrent uploads per API instance bound work. Pending records disappear from
 reads at 24 hours. An hourly job purges expired data even with the site disabled.
 A withdrawal retains an ID and owner against quota abuse until original expiry.
 Monitor purge success and retention in backups. Do not log request bodies, SQL
-bind values, image digests, friend positions or access tokens.
+bind values, scan fixes, image digests, friend positions or access tokens.
 
 ### Isolated validation and recovery
 
 1. Follow the [FootVers operations guide](../../../docs/implementation/footvers-operations.md)
    for the baseline and role grants. Apply `20261228175500_FootVersWorldUhd`,
-   `20261228180000_FootVersWorldScans` and
-   `20261228190000_FootVersWorldReconstruction` in order. Apply the updated
+   `20261228180000_FootVersWorldScans`, `20261228190000_FootVersWorldReconstruction`
+   and `20261228213000_FootVersScanAnchors` in order. Apply the updated
    `footvers-profile-grants.sql` after World grants. Neither app nor staff runtime
    has direct scan table access.
 2. Keep intake disabled outside an approved disposable test. In that test only,
@@ -178,8 +218,12 @@ bind values, image digests, friend positions or access tokens.
    gates deny new submissions. Stop new intake by switching off either gate.
    Keep the expiry job and owner withdrawal available. For opt-in processing,
    follow the [private worker guide](../../../ops/fan-reconstruction/worker.md).
-   Disable processing in the database before rollback and wait for private
-   results to be withdrawn or purged.
+   The additional precise pilot requires both `FootVers__WorldScans__PreciseLocation=true`
+   and `location_enabled=true` on the same database site. Both default off.
+   Close location and reconstruction before rollback, stop new workers and
+   allow located scans to be withdrawn or purged. The anchor migration refuses
+   reversal while location is enabled or any anchor remains. Restore prior
+   grant scripts and a compatible worker with the prior deployment.
 3. Validate with synthetic images and two separate eligible fixture accounts.
    Exercise denial, duplicate retry, changed retry, cross-account withdrawal,
    consent loss, metadata rejection, caps and expiry. Close the site and let every
@@ -208,6 +252,8 @@ python3 native/footvers/world/tools/inspect_scene.py
   java -cp build/limassol-checks cy.lefteria.footvers.ReelDownloadChecks)
 (cd native/footvers/android && javac --release 17 -d build/limassol-checks \
   src/main/java/cy/lefteria/footvers/BoardLayout.java \
+  src/main/java/cy/lefteria/footvers/LimassolGeometry.java \
+  src/main/java/cy/lefteria/footvers/ScanLocation.java \
   src/main/java/cy/lefteria/footvers/ScanProcessing.java checks/WorldPolicyChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.WorldPolicyChecks)
 (cd native/footvers/android && javac --release 17 -d build/limassol-checks \
