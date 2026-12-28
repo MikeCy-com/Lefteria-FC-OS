@@ -561,11 +561,28 @@ private struct ReportSheet: View {
 private struct Stream: View {
     let notifications: FootVersAlertDelegate
     @StateObject private var model = StreamModel()
+    @StateObject private var updates = AppStoreUpdates(bundleID: "cy.lefteria.footvers", key: "FootVersAppStoreID")
     @State private var alertsOpen = false
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var blocking: Post?
     @State private var panel: MemberPanel?
+
+    private var readyForUpdates: Bool {
+        phase == .active && !model.launching && !model.busy && !model.prompt && !model.confirmingChange &&
+            model.challenge == nil && model.reportTarget == nil && !alertsOpen && blocking == nil && panel == nil
+    }
+
+    private func receive(_ url: URL) {
+        // A launcher link simply foregrounds this app. It has no authorization
+        // payload and must never consume a pending player login, even at launch.
+        if EnvironmentConfig.configured && url.absoluteString == EnvironmentConfig.origin + "/app/footvers/open" {
+            model.launch()
+            return
+        }
+        guard url.path == "/app/footvers/callback/ios" else { return }
+        Task { await model.finish(url: url) }
+    }
 
     @ViewBuilder private var sponsored: some View {
         if let token = model.token, model.channel == .community, !model.launching, model.features?.ads == true {
@@ -600,6 +617,10 @@ private struct Stream: View {
                 MemberTools(settings: model.features, selection: $panel).disabled(model.busy)
             }
             ScrollView {
+                if readyForUpdates {
+                    AppStoreUpdatePanel(updates: updates, name: "FootVers", accent: gold)
+                        .padding(.horizontal).frame(maxWidth: 680)
+                }
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let notice = model.notice { Text(notice).foregroundStyle(gold) }
                     if model.canRetryLaunch {
@@ -731,7 +752,7 @@ private struct Stream: View {
         }
         .overlay { if phase != .active { ink.ignoresSafeArea() } }
         .task { model.launch() }
-        .onOpenURL { url in Task { await model.finish(url: url) } }
+        .onOpenURL(perform: receive)
         .onChange(of: phase) { _, value in
             if value == .background { wasBackgrounded = true; blocking = nil; model.background() }
             if value == .active && wasBackgrounded {

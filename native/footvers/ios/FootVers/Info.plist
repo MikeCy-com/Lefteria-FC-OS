@@ -28,5 +28,6 @@
   <string>Μοιράσου προσωρινά τη θέση σου με τον φίλο που επέλεξες, μόνο όσο είναι ανοιχτός ο χάρτης. Η ταχύτητα κοινοποιείται μόνο με ξεχωριστή επιλογή.</string>
   <key>AppHost</key><string>$(FOOTVERS_HOST)</string>
   <key>IssuerHost</key><string>$(FOOTVERS_ISSUER)</string>
+  <key>FootVersAppStoreID</key><string>$(FOOTVERS_APP_STORE_ID)</string>
 </dict>
 </plist>

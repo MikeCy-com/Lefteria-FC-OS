@@ -9,6 +9,9 @@ services:
   web:
     environment:
       FOOTVERS_ISSUER_ORIGIN: ${PUBLIC_ORIGIN:?Set the verified club app origin}
+      FOOTVERS_APP_STORE_ID: "${FOOTVERS_APP_STORE_ID:-}"
+      FOOTVERS_APP_STORE_PUBLISHED: "${FOOTVERS_APP_STORE_PUBLISHED:-false}"
+      FOOTVERS_PLAY_PUBLISHED: "${FOOTVERS_PLAY_PUBLISHED:-false}"
       FOOTVERS_APP_ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
   footvers-web:
     build:
@@ -35,6 +38,9 @@ services:
       FOOTVERS_STANDALONE: "true"
       FOOTVERS_APP_ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
       FOOTVERS_ISSUER_ORIGIN: ${PUBLIC_ORIGIN:?Set the verified club app origin}
+      FOOTVERS_APP_STORE_ID: "${FOOTVERS_APP_STORE_ID:-}"
+      FOOTVERS_APP_STORE_PUBLISHED: "${FOOTVERS_APP_STORE_PUBLISHED:-false}"
+      FOOTVERS_PLAY_PUBLISHED: "${FOOTVERS_PLAY_PUBLISHED:-false}"
       INTERNAL_API_ORIGIN: http://api:8080
   proxy:
     environment:

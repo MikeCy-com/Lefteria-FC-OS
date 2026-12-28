@@ -28,6 +28,8 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import cy.lefteria.play.PlayUpdates;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -50,6 +52,7 @@ public final class FootVersActivity extends Activity {
     private final ThreadPoolExecutor launches = new ThreadPoolExecutor(0, 2, 10, TimeUnit.SECONDS,
             new java.util.concurrent.SynchronousQueue<>());
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final PlayUpdates updates = new PlayUpdates(this, "cy.lefteria.footvers", BuildConfig.VERSION_CODE);
     private final Runnable timeout = this::useGuest;
     private Future<?> startup;
     private final ThreadPoolExecutor photos = new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS,
@@ -61,7 +64,7 @@ public final class FootVersActivity extends Activity {
     private LinearLayout tools, arena;
     private JSONObject settings;
     private String clubName = "τον σύλλογο";
-    private Button account, refresh, more, retry, activity, predictions, notifications, pages;
+    private Button account, refresh, more, retry, activity, predictions, notifications, pages, updateCheck;
     private NativeAlerts alerts;
     private SponsoredSpot sponsored;
     private boolean resumed, feedPresented;
@@ -83,7 +86,7 @@ public final class FootVersActivity extends Activity {
         vault = new SessionVault(this);
         alerts = new NativeAlerts(this, requests, () -> token, () -> failed(new ClubApi.SessionExpired()));
         View content = layout();
-        if (!received(getIntent())) restore(end);
+        if (!received(getIntent(), true)) restore(end);
         // A player callback is an interactive exchange, outside the startup budget.
         if (state == null && startup != null) {
             contentAfterLaunch = content;
@@ -167,17 +170,28 @@ public final class FootVersActivity extends Activity {
         if (contentAfterLaunch == null) return;
         setContentView(contentAfterLaunch);
         contentAfterLaunch = null;
+        updateVisibility();
     }
 
     @Override protected void onNewIntent(Intent incoming) {
         super.onNewIntent(incoming);
-        received(incoming);
+        received(incoming, false);
     }
 
-    private boolean received(Intent incoming) {
+    private boolean received(Intent incoming, boolean cold) {
         if (!Intent.ACTION_VIEW.equals(incoming.getAction()) || incoming.getData() == null) return false;
         String link = incoming.getDataString();
         setIntent(new Intent(this, FootVersActivity.class));
+        // Android's manifest path also matches links with a query or fragment.
+        // Only the exact public URI can open the saved home. Never consume a player grant here.
+        if ("/app/footvers/open".equals(incoming.getData().getPath())) {
+            if ((BuildConfig.ORIGIN + "/app/footvers/open").equals(link)) return false;
+            if (cold) {
+                message("Ο σύνδεσμος δεν είναι έγκυρος. Δοκίμασε ξανά για να ανοίξεις το FootVers.");
+                retry.setVisibility(View.VISIBLE);
+            }
+            return true;
+        }
         if (token != null || !link.startsWith(SessionVault.CALLBACK + "#")) return false;
         // An app link may arrive during a guest feed read or on a cold launch.
         final JSONObject body;
@@ -196,11 +210,13 @@ public final class FootVersActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        updateVisibility();
         showSponsored();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        updates.foreground(false);
         sponsored.reset();
         super.onPause();
     }
@@ -237,6 +253,7 @@ public final class FootVersActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        updates.detach();
         sponsored.close();
         alerts.close();
         reportScope = null;
@@ -263,6 +280,7 @@ public final class FootVersActivity extends Activity {
     }
 
     private void updateControls() {
+        updateVisibility();
         account.setText(token == null ? "Σύνδεση" : "Έξοδος");
         account.setEnabled(!busy);
         activity.setVisibility(token == null ? View.GONE : View.VISIBLE);
@@ -290,6 +308,14 @@ public final class FootVersActivity extends Activity {
             tabs[i].setTextColor(i == selected ? GOLD : WHITE);
             tabs[i].setEnabled(!busy);
         }
+    }
+
+    private void updateVisibility() {
+        boolean ready = resumed && !busy && contentAfterLaunch == null
+                && (challengedPhone == null || dialog == null || !dialog.isShowing())
+                && (changeDialog == null || !changeDialog.isShowing());
+        updateCheck.setEnabled(ready);
+        updates.foreground(ready);
     }
 
     private void message(String text) {
@@ -470,6 +496,7 @@ public final class FootVersActivity extends Activity {
                 .setView(field)
                 .setPositiveButton(initial ? "Αποστολή SMS" : "Επιβεβαίωση", null)
                 .setNegativeButton("Ακύρωση", (d, index) -> challengedPhone = null).show();
+        dialog.setOnDismissListener(ignored -> updateVisibility());
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String input = field.getText().toString().trim();
@@ -509,7 +536,10 @@ public final class FootVersActivity extends Activity {
                 .setOnCancelListener(d -> useGuest())
                 .create();
         changeDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        changeDialog.setOnDismissListener(d -> { if (d == changeDialog) changeDialog = null; });
+        changeDialog.setOnDismissListener(d -> {
+            if (d == changeDialog) changeDialog = null;
+            updateVisibility();
+        });
         changeDialog.show();
     }
 
@@ -739,6 +769,7 @@ public final class FootVersActivity extends Activity {
         tool("Χάρτης", "world", null);
         tool("Προφίλ", "profile", null);
         root.addView(tools);
+        updates.attach(root);
         notice = text("", 15, GOLD, Typeface.NORMAL);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         notice.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -768,6 +799,8 @@ public final class FootVersActivity extends Activity {
         pageLinks.addView(pages, new LinearLayout.LayoutParams(0, -2, 1));
         pageLinks.addView(notifications, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(pageLinks, -1, -2);
+        updateCheck = button("Έλεγχος ενημέρωσης FootVers", v -> updates.checkNow());
+        header.addView(updateCheck, -1, -2);
         sponsored = new SponsoredSpot(this, () -> resumed && !busy && selected == 1 && token != null
                 && enabled("ads"), business -> startActivityForResult(new Intent(this, CommunityActivity.class)
                         .setAction("pages").putExtra("business", business.toString()), 777));

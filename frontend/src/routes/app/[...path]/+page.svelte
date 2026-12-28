@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FootVersLauncher from '../../../lib/mobile/components/FootVersLauncher.svelte';
   import { getContext, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -85,7 +86,7 @@
 
   import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
   let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
-    footVersClient:FootVersClient|null}}=$props();
+    footVersLaunch?:{open:string}|null;footVersClient:FootVersClient|null}}=$props();
   const footVers = $derived(data.isFootVers);
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
@@ -485,7 +486,11 @@
 
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, footVers ? 'fan' : role==='fan' ? undefined : role)} | {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}</title><meta name="robots" content="noindex" /></svelte:head>
 
-{#snippet footVersEntry()}{/snippet}
+{#snippet footVersEntry()}
+  {#if !footVers && data.footVersLaunch}
+    <FootVersLauncher href={data.footVersLaunch.open}/>
+  {/if}
+{/snippet}
 
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack || !!rosterBack || !!communityBack} userName={user.name}

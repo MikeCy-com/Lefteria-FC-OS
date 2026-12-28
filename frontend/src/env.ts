@@ -4,12 +4,27 @@ export const variables = defineEnvVars({
   FOOTVERS_STANDALONE: {
     public: false, static: false,
     schema: (value: string | undefined) => value === 'true',
-    description: 'Isolated native feed and worker retirement process only. Keep off on the OS instance.'
+    description: 'Isolated native feed, app launch fallback and worker retirement process. Keep off on the OS instance.'
   },
   FOOTVERS_APP_ORIGIN: {
     public: false, static: false,
     schema: (value: string | undefined) => value || '',
     description: 'Pinned HTTPS origin of FootVers. Empty disables the handoff.'
+  },
+  FOOTVERS_APP_STORE_ID: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value || '',
+    description: 'Numeric Apple ID of the published FootVers listing. Empty keeps the App Store link off.'
+  },
+  FOOTVERS_APP_STORE_PUBLISHED: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value === 'true',
+    description: 'Enable the confirmed FootVers App Store product only after publication.'
+  },
+  FOOTVERS_PLAY_PUBLISHED: {
+    public: false, static: false,
+    schema: (value: string | undefined) => value === 'true',
+    description: 'Enable the confirmed cy.lefteria.footvers Google Play listing.'
   },
   FOOTVERS_ISSUER_ORIGIN: {
     public: false, static: false,

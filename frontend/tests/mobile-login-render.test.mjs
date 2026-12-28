@@ -23,7 +23,8 @@ async function withSignInViews(check) {
   try {
     const { default: MobileLogin } = await import('../src/lib/mobile/components/MobileLogin.svelte');
     const { default: AdminSignIn } = await import('../src/lib/admin/AdminSignIn.svelte');
-    await check({ MobileLogin, AdminSignIn });
+    const { default: FootVersLauncher } = await import('../src/lib/mobile/components/FootVersLauncher.svelte');
+    await check({ MobileLogin, AdminSignIn, FootVersLauncher });
   } finally {
     hooks.deregister();
   }
@@ -59,7 +60,7 @@ test('each member access step has one visible task heading and keeps guest acces
       ['choose_role', 'Επίλεξε ρόλο', 'choose-role-step']
     ]) {
       const { body } = render(MobileLogin, { props: {
-        ...actions, step, identities: [{ role: 'fan', name: 'Δοκιμή' }], returnTab: 'matches'
+        ...actions, step, footVers: step === 'fan_register', identities: [{ role: 'fan', name: 'Δοκιμή' }], returnTab: 'matches'
       } });
       assert.equal(body.match(/<h1\b/g)?.length, 1, step);
       assert.ok(body.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0].includes(title), step);
@@ -105,7 +106,7 @@ test('short session remains the default and longer sessions are optional', () =>
     assert.doesNotMatch(staff, /data-testid="admin-owner-setup"/);
   }));
 
-test('fan account links open only the existing registration step and keep athlete intake separate', () => {
+test('the club sign-in offers the native handoff and keeps athlete intake separate', () => {
   const source = file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
   for (const path of ['routes/login/+page.svelte', 'lib/public/PublicFooter.svelte']) {
     const view = source(path);
@@ -113,10 +114,26 @@ test('fan account links open only the existing registration step and keep athlet
     assert.match(view, /\/academy\/registration/);
   }
   const login = source('routes/app/login/+page.svelte');
-  assert.match(login, /\$controller.status === 'anonymous' && \$controller.step === 'phone'/);
+  assert.ok(login.includes("$controller.status === 'anonymous' && !$controller.busy"));
   assert.match(login, /page.url.searchParams.get\('mode'\) === 'register'/);
-  assert.match(login, /controller.changeStep\('fan_register'\)/);
-  assert.match(login, /url.searchParams.delete\('mode'\)/);
-  assert.match(login, /controller.registerFan\(registration\)/);
+  assert.ok(login.includes("goto('/app?mode=register', { replace: true })"));
+  assert.doesNotMatch(login, /controller\.changeStep\('fan_register'\)|controller\.registerFan\(/);
+  assert.match(login, /data\.footVersLaunch && \$controller\.step\s*===\s*'phone' && !page\.url\.search/);
+  assert.ok(login.includes('<FootVersLauncher href={data.footVersLaunch.open} compact'));
   assert.match(source('routes/register/+server.ts'), /redirect\(307, '\/academy\/registration'\)/);
 });
+
+test('rendered launcher offers one account-free open link and an explicit store choice', () =>
+  withSignInViews(({ MobileLogin, FootVersLauncher }) => {
+    const signIn = render(MobileLogin, { props: { ...actions, step: 'phone' } }).body;
+    assert.doesNotMatch(signIn, /fan-register-link|fan-register-step/);
+    const href = 'https://native.example.org/app/footvers/open';
+    for (const compact of [false, true]) {
+      const { body } = render(FootVersLauncher, { props: { href, compact } });
+      assert.deepEqual([...body.matchAll(/href="([^"]+)"/g)].map(match=>match[1]),
+        [href, '/app/footvers/install']);
+      assert.match(body, /rel="noreferrer"/);
+      assert.match(body, /Άνοιγμα FootVers/);
+      assert.doesNotMatch(body, /callback|authorize|target="_blank"|[?&](?:code|state|phone)=/);
+    }
+  }));

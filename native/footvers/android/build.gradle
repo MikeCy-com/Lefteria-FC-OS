@@ -2,6 +2,7 @@ plugins { id 'com.android.application' version '8.13.2' }
 
 dependencies {
     implementation 'com.google.firebase:firebase-messaging:26.0.3'
+    releaseImplementation 'com.google.android.play:app-update:2.1.0'
 }
 
 def host = providers.gradleProperty('footversHost').orElse('app.unconfigured.invalid').get()

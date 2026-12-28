@@ -1,6 +1,6 @@
 # FootVers for iPhone, iPad and Android
 
-FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ FC OS. The SwiftUI and Android projects render their own views and retain a separate fan login. The web browser only opens the OS player consent journey. The club app, administration, player identity and PostgreSQL stay in the OS.
+FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ FC OS. The SwiftUI and Android projects render their own views and retain a separate fan login. The browser can open the OS player consent journey or direct someone to an official app store. The club app, administration, player identity and PostgreSQL stay in the OS.
 
 This draft targets both the Apple App Store and Google Play. The Android debug project can be assembled without a release key. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
 
@@ -69,12 +69,36 @@ Both clients begin with reserved, unconfigured hosts and reject login until thei
 
 Prepare the following two files privately on the approved app host. Templates under `associations/` contain placeholders only. Serve JSON directly over HTTPS with no redirect or sign-in requirement.
 
-- Publish `apple-app-site-association.template` at `/.well-known/apple-app-site-association`. Replace `APP_ID_PREFIX` with the Apple App ID prefix for the signed identifier. Enable Associated Domains on the App ID and in the provisioning profile. The single accepted path is `/app/footvers/callback/ios`.
-- Publish `assetlinks.json.template` at `/.well-known/assetlinks.json`. Use the SHA-256 fingerprint of the **Play app signing certificate** for store installs. Use a separate hostname for internal signing certificates. The Android manifest claims only `/app/footvers/callback/android`.
+- Publish `apple-app-site-association.template` at `/.well-known/apple-app-site-association`. Replace `APP_ID_PREFIX` with the Apple App ID prefix for the signed identifier. Enable Associated Domains on the App ID and in the provisioning profile. The exact paths are `/app/footvers/open` for opening the app and `/app/footvers/callback/ios` for player consent.
+- Publish `assetlinks.json.template` at `/.well-known/assetlinks.json`. Use the SHA-256 fingerprint of the **Play app signing certificate** for store installs. Use a separate hostname for internal signing certificates. The Android manifest claims `/app/footvers/open` and the separate `/app/footvers/callback/android`.
 
 Each login uses a fresh state and a random verifier held on the device. Only the S256 challenge, client, club and state reach the consent page. The exact HTTPS callback carries the one-time code and state in its fragment. The pending login expires locally after five minutes and is consumed before exchange. The OS enforces the shorter authorization-code deadline. The iOS Keychain and Android Keystore protect the isolated secrets. No URL receives a bearer token. Rebuilds configured for other origins cannot reuse the original credentials.
 
 Both platforms validate the registered club, callback, issuer and public sources. The only approved primary club is `lefteria_fc`. Academy content is optional. The new Keychain service and Android encrypted files separate both pending logins and sessions by club and both origins. Older draft entries stay untouched and are never restored. Sign in again after upgrading. See [registration changes](../../docs/implementation/footvers-operations.md#changing-a-registration) before changing any host.
+
+## Prepare installation and update settings
+
+The listings are unpublished. Use the [launch settings template](../../deploy/footvers/launch.env.example) outside the checkout. Both publication switches start off. Supply only the two approved HTTPS origins and public product identifiers. Leave the other platform blank to prepare a single platform. Use the Play app signing fingerprint, never the upload certificate. For Apple, supply the App ID prefix and distinct numeric FootVers and ClubOS product IDs. Keep all private signing material separate.
+
+Run from the root with Node 24. The offline tool rejects incomplete settings and existing destination directories. It never signs, uploads, changes a service or queries a store.
+
+```sh
+node deploy/footvers/prepare-launch.mjs "$SETTINGS_FILE" "$NEW_DIRECTORY"
+node --test frontend/tests/footvers-launch.test.mjs
+```
+
+| Generated file | Use after review |
+| --- | --- |
+| `associations/` | Serve only the completed JSON documents on the app origin using `FOOTVERS_ASSOCIATIONS_DIR`. Preserve the other platform's approved file when preparing only one. Verify unauthenticated HTTPS 200 and JSON content types without redirects. |
+| `web.env` | Merge the values into the club and isolated web configuration. Keep the existing API and deployment settings. The Apple product ID stays empty until `FOOTVERS_APP_STORE_PUBLISHED=true`. |
+| `android.properties` | Supply these Gradle properties on the build runner for the two native projects. Keep the separate school host, signing and version settings. |
+| `ClubOS.xcconfig`, `FootVers.xcconfig` | Apply each only to its own Xcode build with `-xcconfig`. When using `archive.sh`, provide the matching host, issuer and numeric ID as environment settings. |
+
+Before each platform opens, check a signed test install from the club sign-in and member home. Exercise cold launch, warm launch, cancelled consent, switching back and no network. Remove FootVers and verify the unavailable message. Once the actual product is public for the intended audience, set just that platform's publication switch, regenerate into a new directory and use those settings for the club build and web processes. With FootVers absent, verify the correct product, install, tap **Open**, then retest the club button. A build distributed with a disabled switch needs a new club build to enable that link.
+
+Each app checks its own store on startup and foreground when ordinary controls are visible. Google Play supplies the available version code for the installed package. Apple lookup uses the current storefront, validates product and bundle, compares numeric marketing versions and checks the minimum iOS version. The notice opens the store on request. **Later** defers that release for 24 hours. iOS can also skip that release. A manual check bypasses the routine six-hour interval. An unavailable store never blocks use of the app.
+
+For subsequent updates raise the Play version code and the Apple marketing version and build number for the affected app. No separate latest-version entry is needed. Verify with a signed older install, an eligible store account and the actual release. Confirm equal and newer installed versions stay quiet. Test manual checks, deferral, device accessibility, return from the store, and the next release. Debug Android deliberately performs no Play lookup. To withdraw a link, disable its switch, clear the web target and issue a corrected club build. Retain the login associations. Manage a faulty rollout in the relevant store.
 
 ## First-team score predictions
 
@@ -139,7 +163,7 @@ Use the [OS delivery and rollback checklist](../../docs/implementation/footvers-
 Use a macOS signing runner with Xcode, XcodeGen, the iOS SDK accepted by App Store Connect and a locally provisioned Apple signing identity. The deployment target is iOS 17. Run from `native/footvers/ios`.
 
 - `sh prepare.sh` copies the FootVers icon and logo, club crest and loading poster into the asset catalog, adds the GIF to the app resources and generates the Xcode project and shared scheme.
-- Set `FOOTVERS_HOST`, `FOOTVERS_ISSUER`, `FOOTVERS_APPLE_TEAM`, `FOOTVERS_BUILD` and optionally `FOOTVERS_VERSION` in the signing environment.
+- Set `FOOTVERS_HOST`, `FOOTVERS_ISSUER`, `FOOTVERS_APP_STORE_ID`, `FOOTVERS_APPLE_TEAM`, `FOOTVERS_BUILD` and optionally `FOOTVERS_VERSION` in the signing environment.
 - `sh archive.sh` regenerates the project and creates `build/FootVers.xcarchive`. Export locally with the command below or use Xcode Organizer after approval. Keep the archive and signing material outside source control.
 
 ```sh

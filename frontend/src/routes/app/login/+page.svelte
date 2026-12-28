@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FootVersLauncher from '../../../lib/mobile/components/FootVersLauncher.svelte';
   import { returnToConsent } from '../../../lib/mobile/footvers/handoff';
   import { getContext } from 'svelte';
   import { goto } from '$app/navigation';
@@ -10,7 +11,7 @@
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
   import type { RememberDays } from '../../../lib/mobile/components/component-types.ts';
 
-  let { data }: { data: { matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
+  let { data }: { data: { footVersLaunch?: {open:string}|null; matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let phone = $state('');
   let rememberDays = $state<RememberDays>(null);
@@ -59,7 +60,14 @@
     onChooseRole={async (role, selection) => { await controller.chooseRole(role, selection); }}
     onRegisterFan={() => {}}
     onStepChange={(step) => controller.changeStep(step)}>
-    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton compact /></div>{/snippet}
+    {#snippet install()}
+      <div class="install-options" data-testid="mobile-login-os-install">
+        {#if data.footVersLaunch && $controller.step==='phone' && !page.url.search}
+          <FootVersLauncher href={data.footVersLaunch.open} compact/>
+        {/if}
+        <AppInstallButton compact/>
+      </div>
+    {/snippet}
   </MobileLogin>
 {:else}
   <main class="lf-mobile-theme login-status">
@@ -76,6 +84,7 @@
 {/if}
 
 <style>
+  .install-options{display:grid;gap:12px;inline-size:min(100%,400px)}
   .login-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; }
   .login-status .recovery{display:grid;gap:12px;justify-items:center;width:min(100%,400px);text-align:center;border-top:3px solid var(--lf-accent)}
   .recovery h1{font:700 26px/1.2 var(--lf-heading)}

@@ -4,9 +4,9 @@ Draft source for [#1055](https://github.com/MikeCy-com/Lefteria-FC-OS/pull/1055)
 
 ## Native-only distribution
 
-FootVers is available only through the iOS and Android projects. The club web app stays ΛΕΥΤΕΡΙΑ FC OS. It retains explicit player consent, statistics, payments and method settings. Staff operate the [separate FootVers console](footvers-profiles.md) at `/footvers-admin`. There is no browser fan launch or install path. Former standalone pages return HTTP 410. The retirement worker unregisters itself on update without deleting OS data. Previously open clients may require a reload.
+FootVers is available only through the iOS and Android projects. The club web app stays ΛΕΥΤΕΡΙΑ FC OS. It retains explicit player consent, statistics, payments and method settings. Staff operate the [separate FootVers console](footvers-profiles.md) at `/footvers-admin`. The OS offers a native launcher and a public store chooser. Neither serves a social client. Former standalone pages return HTTP 410. The retirement worker unregisters itself on update without deleting OS data. Previously open clients may require a reload.
 
-The isolated host retains verified app associations, the existing mobile APIs and the public JSON feed. Its internal frontend process provides JSON and the retirement worker only. Keep web push disabled and retire existing browser delivery registrations before cutover. Native push remains separate work. Older browser design notes are historical.
+The isolated host retains verified app associations, the existing mobile APIs and the public JSON feed. Its internal frontend process provides JSON, the retirement worker and an exact launch redirect. Keep web push disabled and retire existing browser delivery registrations before cutover. Native push remains separate work. Older browser design notes are historical.
 
 ## Identity and access
 
@@ -21,6 +21,12 @@ FootVers SMS registration and sign-in use the purpose-specific `register-fan`, `
 Both sign-in paths now issue a single FootVers audience bound to the registered club, OS issuer origin and recipient app origin. The API derives the audience from its registry and rejects old unbound tokens. A disabled registry accepts no FootVers audience. Ordinary OS sessions retain their own audience and storage. The OS browser handles player consent only. It cannot initiate a web fan exchange or restore a browser fan session.
 
 Only `lefteria_fc` can be the primary club. Its public feed sources must include the club exactly once and may include `lefteria_fc_academy` once. The Academy is an editorial source. A second club remains blocked pending separate membership, social graph, messaging, media, moderation, notification and financial isolation and review.
+
+## Opening FootVers
+
+The OS sign-in and home buttons use a plain user-initiated HTTPS navigation to the isolated origin at `/app/footvers/open`. The app associations let an installed client open directly. For browser requests only, GET and HEAD select the published platform product. Other devices, an unavailable product or an ambiguous browser receive the public OS page `/app/footvers/install#choose`. Touch iPads using a desktop user agent can continue to Apple from this page. The manual installation link stays on the chooser. A missing product has a plain availability message. After installing, use **Open** in the store or press the club button again.
+
+The launcher sends no sign-in credentials. A query, unclaimed callback or arbitrary path on the isolated host cannot select a destination. The edge strips cookies and authorization. The response disables storage and referrers. Consent and SMS continue on their own routes. See [launch preparation](../../native/footvers/README.md#prepare-installation-and-update-settings) for the store switches, native builds and recovery.
 
 ## Native editorial feed
 
@@ -38,7 +44,9 @@ Use the existing base Compose file unchanged unless enabling a separately review
 | --- | --- |
 | `PUBLIC_ORIGIN` | Existing club HTTPS origin. Also supplies `FootVers__IssuerOrigin` and `FOOTVERS_ISSUER_ORIGIN`. |
 | `FOOTVERS_APP_ORIGIN` | A distinct, verified HTTPS origin, also used as `FootVers__AppOrigin`. Both origins must be canonical, lowercase, with no trailing slash, custom port, query or path. |
-| `FOOTVERS_STANDALONE=true` | Only on the isolated JSON and worker process. Keep this unset on the club instance. |
+| `FOOTVERS_STANDALONE=true` | Only on the isolated JSON, launch redirect and worker process. Keep this unset on the club instance. |
+| `FOOTVERS_PLAY_PUBLISHED` | Default `false`. Set to `true` only for an available Google Play listing for `cy.lefteria.footvers`. |
+| `FOOTVERS_APP_STORE_ID`, `FOOTVERS_APP_STORE_PUBLISHED` | Both web processes require a numeric Apple product ID and the explicit value `true` for publication. The switch defaults off, even if an ID is supplied. |
 | `MOBILE_TRAINING_SESSION_TRACKING_ENABLED=true` | Enables the OS tracked mobile sessions required for authorization. Legacy player sessions must sign in again before using SSO. |
 | `FOOTVERS_ASSOCIATIONS_DIR` | Private configuration directory containing the two completed public domain association documents. Never put signing keys here. |
 
