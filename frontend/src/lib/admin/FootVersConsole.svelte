@@ -12,6 +12,7 @@
   import type {PublicIconName} from '../public/icon-types';
   import FootVersReports from './FootVersReports.svelte';
   import FootVersCampaigns from './FootVersCampaigns.svelte';
+  import FootVersAdvertising from './FootVersAdvertising.svelte';
   import type {Settings,Business,Review} from '../mobile/footvers/world';
   import {continuous,deadline,responseClock,serverNow,type WorldClock} from '../mobile/footvers/world-clock';
   import {deliveryFilters,deliveryReport} from './footvers-delivery';
@@ -19,9 +20,9 @@
   let {auth,section}:{auth:AdminAuthController;section:string}=$props();
   const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
   const tabs:Record<string,string>={overview:'Επισκόπηση',pages:'Επίσημες σελίδες',members:'Μέλη & μηνύματα',content:'Αναρτήσεις & σχόλια',
-    reports:'Αναφορές',safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης',settings:'Ρυθμίσεις'};
+    reports:'Αναφορές',safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης',advertising:'Τιμή & πιστώσεις',settings:'Ρυθμίσεις'};
   const icons:Record<string,PublicIconName>={overview:'home',pages:'shield',members:'users',content:'news',reports:'bell',safety:'lock',
-    business:'bag',campaigns:'pin',settings:'more'};
+    business:'bag',campaigns:'pin',advertising:'scale',settings:'more'};
   const current=$derived(Object.hasOwn(tabs,section)?section:'overview');
   const needsCommerce=$derived(['overview','business','campaigns'].includes(current));
   const needsSettings=$derived(needsCommerce || current==='settings');
@@ -219,6 +220,7 @@
       {#if notice}<p class="admin-success" role="status">{notice}</p>{/if}
       {#if busy}<p role="status">Ενημέρωση στοιχείων…</p>{/if}
       {#if current==='pages'}<FootVersOfficialPages {auth} onDenied={deny}/>
+      {:else if current==='advertising'}<FootVersAdvertising {auth} onDenied={deny}/>
       {:else if current==='members'}<AdminFanNetworkReview footVers/>
       {:else if current==='safety'}<AdminFanModerationPolicy {auth} footVers/>
       {:else if current==='reports'}<FootVersReports {auth} onDenied={deny}/>
@@ -248,6 +250,7 @@
               {/each}
             </div>
             <p>Μόνο οι εγγραφές που φορτώθηκαν, έως 200 σελίδες και 30 προβολές ανά σελίδα.</p>
+            <div class="tasks"><a href="?section=advertising"><PublicIcon name="scale" size={19}/>Τιμή ανά εμφάνιση και αιτήματα πίστωσης διαφημίσεων</a></div>
           {/if}
           <h2>Κοινότητα</h2>
           <div class="tasks">

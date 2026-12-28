@@ -125,6 +125,7 @@ final class BusinessPosts {
                 if (slice.owner) {
                     if (slice.eligible) screen.primary(header, "Προσθήκη ανάρτησης", () -> browse(0, true, false, ""));
                     else header.addView(page.label(WorldOwners.REQUIREMENTS, 15, WHITE));
+                    header.addView(page.action(AdWallet.LINK, () -> new AdWallet(page, business, slice.name, reload).open()));
                     header.addView(page.action("Στατιστικά σελίδας",
                             () -> new BusinessInsights(page, business, reload).open()));
                 }

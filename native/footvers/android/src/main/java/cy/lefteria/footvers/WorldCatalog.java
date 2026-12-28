@@ -142,6 +142,7 @@ final class WorldCatalog {
         final Instant expiry;
         final boolean sponsored, ownerPaused, fundingReceived;
         final AdFunds.Allocation allocation;
+        final long unit;
         final UUID delivery;
 
         Campaign(JSONObject source) throws Exception {
@@ -163,6 +164,7 @@ final class WorldCatalog {
             allocation = "ad".equals(kind) && (!source.isNull("spend_cents") || !source.isNull("reserved_cents")
                     || !source.isNull("funding_due_cents")) ? AdFunds.Allocation.read(source, budget) : null;
             fundingReceived = allocation != null && AdFunds.flag(source, "funding_received");
+            unit = allocation == null || source.isNull("unit_cost_cents") ? 0 : AdFunds.unit(source);
             post = source.isNull("post_id") ? null : PostComments.uuid(source.get("post_id"));
             postRevision = source.isNull("post_revision") ? null : source.getInt("post_revision");
             audience = source.isNull("audience") ? null : AdAudience.read(source.getJSONObject("audience"));
@@ -185,6 +187,7 @@ final class WorldCatalog {
         final double lat, lon;
         final boolean mine;
         final AdFunds.Balance balance;
+        final long newUnit;
         final int revision;
         final Clock clock;
         final List<Campaign> campaigns = new ArrayList<>();
@@ -194,6 +197,7 @@ final class WorldCatalog {
             if (!(source.get("mine") instanceof Boolean owned)) throw new IOException();
             mine = owned;
             balance = mine ? AdFunds.Balance.read(source) : null;
+            newUnit = mine && !source.isNull("unit_cost_cents") ? AdFunds.unit(source) : 0;
             id = UUID.fromString(source.getString("id"));
             name = source.getString("name");
             address = source.getString("address");
@@ -291,7 +295,7 @@ final class WorldCatalog {
             case "reversed" -> "Αντιστροφή πληρωμής";
             case "hidden" -> "Κρυφή";
             case "paused", "held" -> "Σε παύση";
-            case "exhausted" -> "Εξαντλήθηκε ο προϋπολογισμός";
+            case "exhausted" -> "Το όριο δεν καλύπτει άλλη εμφάνιση";
             case "unfunded" -> "Αναμονή χρηματοδότησης";
             case "ended" -> "Ολοκληρώθηκε";
             case "approved" -> "Εγκεκριμένη";

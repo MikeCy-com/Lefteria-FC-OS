@@ -12,6 +12,12 @@ public sealed partial class PostgresFootVersWorldStore
         Guid? peer, object? change, CancellationToken ct) => Read<TResult>(async () =>
     {
         var body = change is null ? null : JsonSerializer.Serialize(change, change.GetType(), Json);
+        if (operation is "ad-wallet" or "ad-top-up" or "ad-top-up-cancel")
+            return await db.Database.SqlQuery<string>($"""
+                SELECT club.footvers_wallet({session.DeviceSessionId}, {session.TrainingGeneration},
+                    {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
+                    {operation}, CAST({body} AS jsonb))::text AS "Value"
+                """).SingleAsync(ct);
         if (operation is "ad-report" or "ad-budget-preview" or "ad-change")
             return await db.Database.SqlQuery<string>($"""
                 SELECT club.footvers_ad_manage({session.DeviceSessionId}, {session.TrainingGeneration},
@@ -48,6 +54,7 @@ public sealed partial class PostgresFootVersWorldStore
         command.CommandText = operation switch
         {
             FootVersStaffOperation.Verification => "SELECT club.footvers_business_verification(@digest,@club,@change)::text",
+            FootVersStaffOperation.Advertising => "SELECT club.footvers_advertising_admin(@digest,@club,@change)::text",
             FootVersStaffOperation.Finance => "SELECT club.footvers_finance(@digest,@club,@change)::text",
             FootVersStaffOperation.Pages => "SELECT club.footvers_page_admin(@digest,@club,@change)::text",
             _ => throw new FootVersWorldException(FootVersFailure.Denied)

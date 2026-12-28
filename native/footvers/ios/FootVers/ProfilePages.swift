@@ -468,6 +468,7 @@ struct CommunityPages: View {
                     Label("Αναρτήσεις σελίδας", systemImage: "rectangle.stack").frame(minHeight: 44)
                 }
                 if page.owned {
+                    WalletButton { destination = .wallet(id, page.name) }
                     Button { destination = .insights(id) } label: {
                         Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
                     }

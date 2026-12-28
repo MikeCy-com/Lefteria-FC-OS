@@ -3,14 +3,17 @@ import SwiftUI
 enum BusinessDestination: Hashable {
     case posts(UUID)
     case insights(UUID)
-    case ad(UUID, UUID)
+    case ad(UUID, UUID, String)
+    case wallet(UUID, String)
 
     @MainActor @ViewBuilder func screen(token: String) -> some View {
         switch self {
         case .posts(let id): BusinessPosts(token: token, business: id).id(id)
         case .insights(let id): BusinessInsights(token: token, business: id).id(id)
-        case .ad(let page, let campaign):
-            AdManagement(token: token, business: page, campaign: campaign).id(campaign)
+        case .ad(let page, let campaign, let name):
+            AdManagement(token: token, business: page, campaign: campaign, pageName: name).id(campaign)
+        case .wallet(let page, let name):
+            AdWalletScreen(token: token, business: page, name: name).id(page)
         }
     }
 }
@@ -86,7 +89,7 @@ struct BusinessInsights: View {
     let business: UUID
     @State private var days = 30
     @State private var offset = 0
-    @State private var campaign: UUID?
+    @State private var destination: BusinessDestination?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -97,13 +100,11 @@ struct BusinessInsights: View {
                 Text("Από την αρχή").tag(0)
             }.pickerStyle(.menu).frame(minHeight: 44)
             BusinessReportList(token: token, business: business, days: days, offset: offset,
-                               move: { offset = $0 }, manage: { campaign = $0 })
+                               move: { offset = $0 }, manage: { destination = $0 })
                 .id("\(business)/\(days)/\(offset)")
         }
         .navigationTitle("Στατιστικά")
-        .navigationDestination(item: $campaign) { id in
-            AdManagement(token: token, business: business, campaign: id).id(id)
-        }
+        .navigationDestination(item: $destination) { $0.screen(token: token) }
     }
 }
 
@@ -113,20 +114,20 @@ private struct BusinessReportList: View {
     let business: UUID
     let days, offset: Int
     let move: (Int) -> Void
-    let manage: (UUID) -> Void
+    let manage: (BusinessDestination) -> Void
     @StateObject private var data = PageResource<BusinessReport>()
 
     private func read() async throws -> PageSnapshot<BusinessReport> {
         try await BusinessReport.load(token: token, business: business, days: days, offset: offset)
     }
 
-    private func entries(_ title: String, _ rows: [BusinessReport.Entry]) -> some View {
+    private func entries(_ title: String, _ rows: [BusinessReport.Entry], pageName: String) -> some View {
         Section(title) {
             if rows.isEmpty { Text("Δεν υπάρχουν στοιχεία σε αυτή τη σελίδα.").foregroundStyle(.secondary) }
             ForEach(rows) { row in
                 PerformanceEntry(row: row)
                 if row.kind == "ad" || row.kind == "boost" {
-                    Button { manage(row.id) } label: {
+                    Button { manage(.ad(business, row.id, pageName)) } label: {
                         Label("Συνολική απόδοση και διαχείριση", systemImage: "chart.bar.xaxis")
                             .frame(minHeight: 44)
                     }
@@ -143,6 +144,7 @@ private struct BusinessReportList: View {
             if let report = data.value {
                 Section {
                     Text(report.name).font(.title2.bold())
+                    WalletButton { manage(.wallet(business, report.name)) }
                     LabeledContent("Ακόλουθοι τώρα") { Text(report.followers, format: .number).monospacedDigit() }
                 } footer: {
                     Text("Οι αποστολές μετρούν διαφημίσεις που έφτασαν στην εφαρμογή. Οι εμφανίσεις μετρούν προβολές στην οθόνη. Οι αλληλεπιδράσεις μετρούν από τη σύνδεση της ανάρτησης με τη σελίδα.")
@@ -154,8 +156,8 @@ private struct BusinessReportList: View {
                 } footer: {
                     Text("Στις νέες διαφημίσεις η δαπάνη προκύπτει από τις επιβεβαιωμένες εμφανίσεις. Οι παλαιότερες διαφημίσεις και οι καταχωρίσεις χάρτη διατηρούν τη σταθερή τιμή τους.")
                 }
-                entries("Αναρτήσεις", report.posts)
-                entries("Διαφημίσεις και προωθήσεις", report.ads)
+                entries("Αναρτήσεις", report.posts, pageName: report.name)
+                entries("Διαφημίσεις και προωθήσεις", report.ads, pageName: report.name)
                 BusinessPaging(offset: offset, next: report.next_offset, move: move)
             } else if !data.busy {
                 Button("Δοκίμασε ξανά") { Task { await data.run(read) } }.frame(minHeight: 44)

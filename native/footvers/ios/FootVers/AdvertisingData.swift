@@ -132,10 +132,29 @@ struct AdDraft: Equatable {
     }
 }
 
+enum AdPricing {
+    static func valid(_ unit: Int) -> Bool { (1...10_000_000).contains(unit) }
+
+    static func meetsMinimum(cap: Int, spent: Int, unit: Int, running: Bool) -> Bool {
+        guard valid(unit), (1...10_000_000).contains(cap), (0...cap).contains(spent) else { return false }
+        return (running && cap == spent) || cap - spent >= unit
+    }
+
+    // Only the sub-impression remainder of a fully funded run is released.
+    // Pending credit and unfunded limits are not reusable funds.
+    static func remainder(cap: Int?, spent: Int?, reserve: Int?, due: Int?, unit: Int?) -> Int? {
+        guard let cap, let spent, let unit, valid(unit), reserve == 0, due == 0,
+              spent > 0, cap > spent, cap - spent < unit else { return nil }
+        return cap - spent
+    }
+}
+
 // Values shown to the advertiser come from a single server preview. Only
 // the estimate ID and requested cap are sent back, never these balances.
 struct AdFundingPlan {
     let spent, credit, due, unitCost: Int
+    var viewLimit: Int { (credit + due) / unitCost }
+    var remainder: Int { (credit + due) % unitCost }
     var explanation: String {
         if due > 0 {
             return "Η προσφορά αφορά μόνο τη διαφορά των \(BusinessAmount.euros(due)). Μέχρι να επαληθευτεί και να εγκριθεί η πληρωμή, η δαπάνη περιορίζεται στο χρηματοδοτημένο ποσό."
@@ -190,7 +209,7 @@ struct AdReachReceipt {
               let spent = result.spend_cents, (0...cap).contains(spent),
               let credit = result.credit_cents, (0...(cap - spent)).contains(credit),
               let due = result.funding_due_cents, due == cap - spent - credit,
-              let unit = result.unit_cost_cents, unit == 1 else { throw ClientFailure.unavailable }
+              let unit = result.unit_cost_cents, AdPricing.valid(unit) else { throw ClientFailure.unavailable }
         let funding = AdFundingPlan(spent: spent, credit: credit, due: due, unitCost: unit)
         let clock = try WorldTime(response.date, started: started)
         let deadline = min(clock.deadline(expires), started.advanced(by: .seconds(300)))
@@ -219,7 +238,7 @@ struct AdRequest {
         let response = try await API.worldResponse(.reach, token: token, body: body)
         guard let receipt = try AdReachReceipt.decode(response, started: started, broad: draft.audience.broad, cap: cap)
         else { return nil }
-        guard receipt.funding.spent == 0 else { throw ClientFailure.unavailable }
+        guard receipt.funding.spent == 0, cap >= receipt.funding.unitCost else { throw ClientFailure.unavailable }
         return Self(draft: draft, receipt: receipt, token: token)
     }
 

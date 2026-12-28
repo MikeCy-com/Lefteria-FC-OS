@@ -32,10 +32,19 @@ internal static class FootVersProfileChecks
         var pricing = new FootVersAdBudgetPreview(page, boost.Id, 3, 5, 8000);
         var pause = new FootVersAdChange(page, boost.Id, 3, 5, "pause");
         var budget = pause with { Action = "budget", BudgetCents = 8000, EstimateId = proof };
+        var wallet = new FootVersWalletRequest(page, "payments");
+        var topUp = new FootVersTopUp(page, proof, 2500, "bank_transfer");
+        var cancel = new FootVersCancelTopUp(page, proof);
+        var verify = new FootVersVerifyDeposit(page, proof, 2500, "INV-ABC");
+        var price = new FootVersSetAdPrice(1, 3);
+        var credit = pause with { Action = "apply-credit", ExpectedCreditCents = 1500 };
         foreach (var invalid in new[] { fan with { IsFootVers = false }, fan with { TrainingGeneration = 0 },
             fan with { Role = MobileRole.Player }, fan with { Role = MobileRole.Parent },
             fan with { ExpiresAt = clock.GetUtcNow().AddMinutes(-1) } })
         {
+            Reject(() => service.WalletAsync(invalid, wallet, ct), FootVersFailure.Denied);
+            Reject(() => service.TopUpAsync(invalid, topUp, ct), FootVersFailure.Denied);
+            Reject(() => service.CancelTopUpAsync(invalid, cancel, ct), FootVersFailure.Denied);
             Reject(() => service.ProfileAsync(invalid, null, null, ct), FootVersFailure.Denied);
             Reject(() => service.PagesAsync(invalid, null, ct), FootVersFailure.Denied);
             Reject(() => service.BusinessChangeAsync(invalid, boost, ct), FootVersFailure.Denied);
@@ -111,10 +120,27 @@ internal static class FootVersProfileChecks
         foreach (var bad in new[] { pause with { Revision = 0 }, pause with { ControlRevision = 0 },
             pause with { Action = "settle" }, pause with { BusinessId = Guid.Empty }, pause with { CampaignId = Guid.Empty },
             pause with { BudgetCents = 1 }, pause with { EstimateId = proof }, budget with { Action = "stop" },
-            budget with { Action = "replace" },
+            budget with { Action = "replace" }, budget with { ExpectedCreditCents = 1 },
+            pause with { ExpectedCreditCents = 1 }, credit with { ExpectedCreditCents = null },
+            credit with { ExpectedCreditCents = 0 }, credit with { ExpectedCreditCents = 10_000_001 },
+            credit with { EstimateId = proof }, credit with { BudgetCents = 1 },
             budget with { EstimateId = null }, budget with { EstimateId = Guid.Empty }, budget with { BudgetCents = null },
             budget with { BudgetCents = 0 }, budget with { BudgetCents = 10_000_001 } })
             Reject(() => service.AdChangeAsync(fan, bad, ct));
+        foreach (var request in new[] { wallet with { BusinessId = Guid.Empty }, wallet with { Filter = "members" },
+            wallet with { Before = "" }, wallet with { Before = new string('a', 121) }, wallet with { Before = "1/2" } })
+            Reject(() => service.WalletAsync(fan, request, ct));
+        foreach (var request in new[] { topUp with { BusinessId = Guid.Empty }, topUp with { RequestId = Guid.Empty },
+            topUp with { Method = "cash" }, topUp with { AmountCents = 0 }, topUp with { AmountCents = 10_000_001 } })
+            Reject(() => service.TopUpAsync(fan, request, ct));
+        Reject(() => service.CancelTopUpAsync(fan, cancel with { RequestId = Guid.Empty }, ct));
+        Reject(() => service.AdvertisingAsync("synthetic", Guid.Empty, ct));
+        foreach (var request in new[] { price with { Revision = 0 }, price with { UnitCostCents = 0 },
+            price with { UnitCostCents = 10_000_001 } })
+            Reject(() => service.SetAdPriceAsync("synthetic", request, ct));
+        foreach (var request in new[] { verify with { BusinessId = Guid.Empty }, verify with { RequestId = Guid.Empty },
+            verify with { AmountCents = 0 }, verify with { InvoiceReference = "INV-invalid" } })
+            Reject(() => service.VerifyDepositAsync("synthetic", request, ct));
         if (store.Calls != 0) throw new InvalidOperationException("Rejected request reached persistence.");
 
         var basic = service.ProfileAsync(fan, null, null, ct).GetAwaiter().GetResult();
@@ -151,7 +177,7 @@ internal static class FootVersProfileChecks
         if (report.BusinessId != page || report.CampaignId != boost.Id || report.ControlRevision != 5 ||
             report.CostPerInteractionCents != 1.25m || estimate.Status != "estimated")
             throw new InvalidOperationException("Unexpected campaign report or estimate.");
-        foreach (var change in new[] { pause, pause with { Action = "resume" }, pause with { Action = "stop" }, budget })
+        foreach (var change in new[] { pause, pause with { Action = "resume" }, pause with { Action = "stop" }, budget, credit })
         {
             var result = service.AdChangeAsync(fan, change, ct).GetAwaiter().GetResult();
             if (!result.Updated || result.CampaignId != boost.Id ||
@@ -159,8 +185,13 @@ internal static class FootVersProfileChecks
                 throw new InvalidOperationException("Unexpected campaign action or owner scope.");
         }
 
+        if (service.WalletAsync(fan, wallet, ct).GetAwaiter().GetResult().BusinessId != page ||
+            !service.TopUpAsync(fan, topUp, ct).GetAwaiter().GetResult().Updated ||
+            !service.CancelTopUpAsync(fan, cancel, ct).GetAwaiter().GetResult().Updated ||
+            store.Fan != fan.IdentityId || store.Peer is not null)
+            throw new InvalidOperationException("Unexpected wallet action or owner scope.");
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        foreach (var input in new object[] { detail, pricing, pause, budget, audience, preview, new FootVersSetPreferences(1, false, null, []),
+        foreach (var input in new object[] { wallet, topUp, cancel, verify, price, credit, detail, pricing, pause, budget, audience, preview, new FootVersSetPreferences(1, false, null, []),
             boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
         foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "spend_cents",
             "reserved_cents", "available_cents", "funding_due_cents", "unit_cost_cents", "credit_cents", "estimated_lower", "owner_paused", "viewer", "birth_date", "gps", "reach", "age" })
@@ -208,6 +239,10 @@ internal static class FootVersProfileChecks
                 "set-preferences" when change is FootVersSetPreferences prefs => new FootVersAdPreferences(
                     prefs.Revision + 1, true, prefs.Enabled, prefs.District, prefs.Interests),
                 "reach" when change is FootVersReachRequest => new FootVersReachEstimate("too_small", null, null, null, null),
+                "ad-wallet" when change is FootVersWalletRequest row => new FootVersAdWallet(
+                    row.BusinessId, 2500, 0, 0, 0, false, 3, true, true, false, null, [], null),
+                "ad-top-up" when change is FootVersTopUp => new FootVersWorldUpdate(true),
+                "ad-top-up-cancel" when change is FootVersCancelTopUp => new FootVersWorldUpdate(true),
                 "ad-report" when change is FootVersAdReportRequest row => new FootVersAdReport(
                     row.BusinessId, row.CampaignId, 3, 5, "ad", "Match", 3, "active", DateTimeOffset.UtcNow.AddDays(1),
                     100, 100, 50, 90, 60, 80, 1.25m, true, false, true, true, null),

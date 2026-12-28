@@ -12,7 +12,7 @@ public sealed record FootVersAdBudgetPreview(Guid BusinessId, Guid CampaignId, i
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersAdChange(Guid BusinessId, Guid CampaignId, int Revision, int ControlRevision,
-    string Action, int? BudgetCents = null, Guid? EstimateId = null);
+    string Action, int? BudgetCents = null, Guid? EstimateId = null, int? ExpectedCreditCents = null);
 
 public sealed record FootVersAdChanged(bool Updated, Guid CampaignId);
 
@@ -23,7 +23,7 @@ public sealed record FootVersAdReport(Guid BusinessId, Guid CampaignId, int Revi
     int? EstimatedLower, int? EstimatedUpper, long Reach, long Interactions, decimal? CostPerInteractionCents,
     bool CanPause, bool CanResume, bool CanStop, bool CanChangeBudget, Guid? ReplacementId,
     int ReservedCents = 0, long AvailableCents = 0, int FundingDueCents = 0, bool FundsHeld = false,
-    int? UnitCostCents = null, bool FundingReceived = false);
+    int? UnitCostCents = null, bool FundingReceived = false, bool CanApplyCredit = false);
 
 public sealed partial class FootVersWorldService
 {
@@ -46,8 +46,11 @@ public sealed partial class FootVersWorldService
         if (request.BusinessId == Guid.Empty || request.CampaignId == Guid.Empty || request.Revision < 1 ||
             request.ControlRevision < 1 || !(request.Action switch
             {
-                "pause" or "resume" or "stop" => request.BudgetCents is null && request.EstimateId is null,
-                "budget" => request.BudgetCents is >= 1 and <= 10_000_000 &&
+                "pause" or "resume" or "stop" => request.BudgetCents is null && request.EstimateId is null &&
+                    request.ExpectedCreditCents is null,
+                "apply-credit" => request.BudgetCents is null && request.EstimateId is null &&
+                    request.ExpectedCreditCents is >= 1 and <= 10_000_000,
+                "budget" => request.ExpectedCreditCents is null && request.BudgetCents is >= 1 and <= 10_000_000 &&
                     request.EstimateId is not null && request.EstimateId != Guid.Empty,
                 _ => false
             })) throw BadRequest();

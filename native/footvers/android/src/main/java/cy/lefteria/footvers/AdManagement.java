@@ -28,13 +28,15 @@ final class AdManagement {
     private final ProfilePages screen;
     private final World world;
     private final UUID business, campaign;
+    private final String name;
     private final Runnable parent;
     private final NumberFormat euro = NumberFormat.getCurrencyInstance(GREEK);
     private final NumberFormat number = NumberFormat.getIntegerInstance(GREEK);
 
-    AdManagement(CommunityActivity page, UUID business, UUID campaign, Runnable parent) {
+    AdManagement(CommunityActivity page, UUID business, String name, UUID campaign, Runnable parent) {
         this.page = page;
         this.business = business;
+        this.name = name;
         this.campaign = campaign;
         this.parent = parent;
         screen = new ProfilePages(page);
@@ -49,7 +51,7 @@ final class AdManagement {
         final boolean boost, pause, resume, stop, changeBudget, fundingReceived;
         final int revision, controlRevision, days;
         final Integer budget, lower, upper;
-        final long spend, reach, interactions, unit;
+        final long spend, reach, interactions, unit, applicable;
         final AdFunds.Balance balance;
         final AdFunds.Allocation allocation;
         final BigDecimal cost;
@@ -103,6 +105,8 @@ final class AdManagement {
             resume = flag(data, "can_resume") && (allocation == null || !balance.held());
             stop = flag(data, "can_stop");
             changeBudget = flag(data, "can_change_budget") && allocation != null && !balance.held() && !fundingReceived;
+            applicable = AdFunds.flag(data, "can_apply_credit") && allocation != null && !balance.held()
+                    && !fundingReceived && hasFundingRequest() ? Math.min(balance.available(), allocation.due()) : 0;
             replacement = data.isNull("replacement_id") ? null : PostComments.uuid(data.get("replacement_id"));
             if (campaign.equals(replacement) || pause && resume || resume && !state.equals("paused"))
                 throw new IOException();
@@ -137,12 +141,14 @@ final class AdManagement {
         }
 
         String status() {
+            if (state.equals("unfunded") && fundingReceived) return "Αναμονή έγκρισης";
             if (allocation != null && state.equals("quoted"))
                 return fundingReceived || allocation.due() == 0 ? "Προς έγκριση" : "Αναμονή χρηματοδότησης";
             if (allocation != null && state.equals("active")) {
                 if (balance.held()) return "Πίστωση υπό έλεγχο";
-                if (spend >= budget) return WorldCatalog.state("exhausted");
-                if (allocation.reserved() == 0) return WorldCatalog.state("unfunded");
+                if (allocation.exhausted()) return WorldCatalog.state("exhausted");
+                if (allocation.reserved() < unit)
+                    return fundingReceived ? "Αναμονή έγκρισης" : WorldCatalog.state("unfunded");
             }
             return switch (state) {
                 case "paused" -> "Σε παύση από εσένα";
@@ -162,7 +168,7 @@ final class AdManagement {
             };
             return "Το όριο αλλάζει στην ίδια διαφήμιση. Διατηρούνται " +
                     (boost ? "η ανάρτηση" : "το κείμενο") +
-                    ", το κοινό, οι ημερομηνίες, η αρχική εκτίμηση και τα στατιστικά." + next;
+                    ", η τιμή ανά εμφάνιση, το κοινό, οι ημερομηνίες, η αρχική εκτίμηση και τα στατιστικά." + next;
         }
     }
 
@@ -223,15 +229,17 @@ final class AdManagement {
         String date = report.expiry == null ? "" : " · Αρχική λήξη " + WorldCatalog.local(report.expiry);
         header.addView(page.label(report.days + " ημ." + date, 15, WHITE));
         if (report.allocation != null) {
-            report.allocation.show(page, header, euro, report.budget, report.fundingReceived);
+            report.allocation.show(page, header, euro, report.budget, report.fundingReceived, report.unit);
             if (showReference)
                 AdFunds.showQuoteReference(page, header, report.campaign, report.revision);
-            header.addView(page.label(AdFunds.rate(euro, report.unit), 14, GOLD));
         } else {
             header.addView(page.label("Παλαιότερη διαφήμιση με σταθερή τιμή", 15, WHITE));
             if (report.budget != null) metric(page, header, "Προϋπολογισμός", money(report.budget));
         }
         report.balance.show(page, header, euro);
+        if (report.applicable > 0) screen.primary(header, "Χρήση πίστωσης · " + money(report.applicable),
+                () -> applyCredit(report));
+        header.addView(page.action(AdWallet.LINK, () -> new AdWallet(page, business, name, this::refresh).open()));
         if (report.state.equals("held") || report.state.equals("paused") && !report.resume)
             header.addView(page.label("Η προβολή δεν είναι διαθέσιμη αυτή τη στιγμή. Ανανέωσε για να ελέγξεις αν μπορεί να συνεχιστεί.", 15, WHITE));
         if (report.pause || report.resume || report.state.equals("paused"))
@@ -279,7 +287,7 @@ final class AdManagement {
         if (report.replacement != null) {
             page.paragraph("Η αρχική δαπάνη και η εκτίμηση παραμένουν σε αυτή τη διαφήμιση.");
             page.button("Προβολή διαφήμισης που τη διαδέχτηκε", () ->
-                    new AdManagement(page, business, report.replacement, parent).open(null));
+                    new AdManagement(page, business, name, report.replacement, parent).open(null));
         }
         if (!report.stop && !report.changeBudget) return;
         LinearLayout actions = screen.panel(WHITE);
@@ -294,6 +302,20 @@ final class AdManagement {
         }));
     }
 
+    private void applyCredit(Report report) {
+        long due = report.allocation.due() - report.applicable;
+        String effect = switch (report.state) {
+            case "paused" -> "Η διαφήμιση παραμένει σε παύση.";
+            case "quoted" -> due == 0 ? "Η κάλυψη του ποσού μπορεί να ξεκινήσει τη διαφήμιση."
+                    : "Η διαφήμιση θα περιμένει την πλήρη κάλυψη του ποσού.";
+            default -> "Η αρχική λήξη δεν αλλάζει.";
+        };
+        world.confirm("Χρήση πίστωσης σελίδας;", name + "\n" + report.label +
+                "\n\nΑπό το υπόλοιπο της σελίδας · " + money(report.applicable) +
+                "\nΠοσό που απομένει προς κάλυψη · " + money(due) +
+                "\n\n" + effect + " Δεν γίνεται νέα χρέωση.", () -> change(report, "apply-credit"));
+    }
+
     private void budget(Report report) {
         ProfilePages form = new ProfilePages(page);
         form.begin("Αλλαγή προϋπολογισμού", this::refresh, this::refresh);
@@ -303,6 +325,7 @@ final class AdManagement {
         metric(page, current, "Δαπάνη μέχρι τώρα", money(report.spend));
         metric(page, current, "Δεσμευμένο υπόλοιπο", money(report.allocation.reserved()));
         metric(page, current, "Πίστωση σελίδας", money(report.balance.available()));
+        current.addView(page.label("Σταθερή τιμή · " + AdFunds.rate(euro, report.unit), 14, GOLD));
         page.paragraph(report.budgetTerms() + " Ο υπολογισμός δεν αλλάζει τη διαφήμιση.");
         new AdReach(world, form, report, euro,
                 (cents, estimate, end) -> change(report, "budget", cents, estimate, end)).render();
@@ -316,6 +339,10 @@ final class AdManagement {
         screen.request(() -> {
             try {
                 JSONObject body = report.versioned().put("action", action);
+                if (action.equals("apply-credit")) {
+                    if (report.applicable <= 0 || !report.hasFundingRequest()) throw new ClubApi.Changed();
+                    body.put("expected_credit_cents", report.applicable);
+                }
                 if (action.equals("budget")) {
                     if (estimate == null || deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Changed();
                     body.put("budget_cents", cents).put("estimate_id", estimate.toString());
@@ -328,11 +355,14 @@ final class AdManagement {
                     case "pause" -> "Η παύση καταχωρίστηκε.";
                     case "resume" -> "Η εντολή συνέχισης καταχωρίστηκε.";
                     case "stop" -> "Η διαφήμιση σταμάτησε οριστικά.";
+                    case "apply-credit" -> "Η πίστωση εφαρμόστηκε στη διαφήμιση.";
                     case "budget" -> "Το όριο της διαφήμισης ενημερώθηκε.";
                     default -> throw new ClubApi.Changed();
                 };
             } catch (ClubApi.SessionExpired session) {
                 throw session;
+            } catch (ClubApi.Changed stale) {
+                return "Τα ποσά ή η κατάσταση άλλαξαν. Έλεγξε τα νέα στοιχεία πριν συνεχίσεις.";
             } catch (ClubApi.Limited limited) {
                 return "Έφτασες το όριο ενεργειών. Δοκίμασε αργότερα.";
             } catch (Exception staleOrUnknown) {

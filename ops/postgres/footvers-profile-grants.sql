@@ -43,17 +43,21 @@ REVOKE ALL ON TABLE club.footvers_credit_keys,club.footvers_method_policy,
 REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(text,uuid),
   club.footvers_record_profile_credit(jsonb),club.footvers_finance(text,text,jsonb),
   club.footvers_page_admin(text,text,jsonb),club.footvers_business_verification(text,text,jsonb),
+  club.footvers_advertising_admin(text,text,jsonb),
   club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
+  club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
+  club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.footvers_business_verification(text,text,jsonb),
+  club.footvers_advertising_admin(text,text,jsonb),
   club.footvers_finance(text,text,jsonb),club.footvers_page_admin(text,text,jsonb)
   TO :"admin_auth_role";
 DO $verify$
@@ -66,9 +70,11 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_proc p WHERE oid IN (
       'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
+      'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'footvers.reset_ad_preferences()'::regprocedure,
       'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
+      'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
       'footvers.cancel_business_check()'::regprocedure,'footvers.detach_source()'::regprocedure,
       'footvers.record_social()'::regprocedure)
       AND (NOT p.prosecdef OR p.proowner<>(SELECT nspowner FROM pg_namespace WHERE nspname='footvers')
@@ -78,10 +84,22 @@ BEGIN
         ((tgrelid='footvers.business_events'::regclass AND tgname='footvers_charge_impression'
           AND tgfoid='footvers.charge_impression()'::regprocedure AND tgtype=5)
         OR (tgrelid='footvers.footvers_campaigns'::regclass AND tgname='footvers_start_meter'
-          AND tgfoid='footvers.start_meter()'::regprocedure AND tgtype=7))
-        AND tgenabled IN ('O','A') AND NOT tgisinternal)<>2
-    OR (SELECT count(*) FROM pg_class WHERE oid IN ('footvers.ad_debits'::regclass,'footvers.ad_funding'::regclass)
-      AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>2
+          AND tgfoid='footvers.start_meter()'::regprocedure AND tgtype=7)
+        OR (tgrelid='footvers.ad_debits'::regclass AND tgname='footvers_day_spend'
+          AND tgfoid='footvers.add_daily_spend()'::regprocedure AND tgtype=5)
+        OR (tgrelid='club.footvers_payment_reversals'::regclass AND tgname='footvers_deposit_reversal'
+          AND tgfoid='footvers.reverse_deposit()'::regprocedure AND tgtype=5)
+        OR (tgrelid='footvers.deposit_credits'::regclass AND tgname='footvers_reserve_credit'
+          AND tgfoid='club.footvers_reserve_credit()'::regprocedure AND tgtype=7)
+        OR (tgrelid='footvers.deposit_credits'::regclass AND tgname='footvers_checkpoint_change'
+          AND tgfoid='club.footvers_invalidate_checkpoint()'::regprocedure AND tgtype=29)
+        OR (tgrelid='footvers.footvers_campaigns'::regclass AND tgname='footvers_lock_price'
+          AND tgfoid='footvers.keep_ad_audience()'::regprocedure AND tgtype=19))
+        AND tgenabled IN ('O','A') AND NOT tgisinternal)<>7
+    OR (SELECT count(*) FROM pg_class WHERE oid IN ('footvers.ad_debits'::regclass,'footvers.ad_funding'::regclass,
+        'footvers.ad_prices'::regclass,'footvers.ad_tariff'::regclass,'footvers.deposit_requests'::regclass,
+        'footvers.deposit_credits'::regclass,'footvers.ad_daily'::regclass)
+      AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>7
     THEN RAISE EXCEPTION 'footvers_ad_meter_missing'; END IF;
   FOREACH candidate IN ARRAY ARRAY[app,staff] LOOP
     IF has_schema_privilege(candidate,'footvers','USAGE,CREATE')
@@ -89,8 +107,10 @@ BEGIN
       OR has_function_privilege(candidate,member_call,'EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_business_verification(text,text,jsonb)','EXECUTE')<>(candidate=staff)
+      OR has_function_privilege(candidate,'club.footvers_advertising_admin(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace='footvers'::regnamespace
         AND has_function_privilege(candidate,p.oid,'EXECUTE'))
       OR has_function_privilege(candidate,'club.footvers_finance(text,text,jsonb)','EXECUTE')<>(candidate=staff)
@@ -102,7 +122,8 @@ BEGIN
     FOREACH relation IN ARRAY ARRAY['club.footvers_credit_keys','club.footvers_profile_credits',
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
       'footvers.ad_preferences','footvers.ad_estimates','footvers.ad_control_history',
-      'footvers.ad_funding','footvers.ad_debits',
+      'footvers.ad_funding','footvers.ad_debits','footvers.ad_prices','footvers.ad_tariff',
+      'footvers.deposit_requests','footvers.deposit_credits','footvers.ad_daily',
       'footvers.business_checks','footvers.page_posts','footvers.business_events','footvers.page_receipts',
       'footvers.shared_matches','footvers.directory_opt_ins','footvers.page_follows','footvers.matches'] LOOP
       IF has_any_column_privilege(candidate,relation,'SELECT,INSERT,UPDATE,REFERENCES')

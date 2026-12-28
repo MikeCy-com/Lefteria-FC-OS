@@ -7,11 +7,11 @@ namespace LefteriaFc.Application.FootVersWorld;
 // A business never receives the identities of viewers, invitees or visitors.
 public sealed record FootVersBusiness(Guid Id, string Name, string Address, string Description, string Category,
     double Latitude, double Longitude, string State, int Revision, bool Mine, FootVersCampaign[] Campaigns,
-    long? AvailableCents = null, bool FundsHeld = false);
+    long? AvailableCents = null, bool FundsHeld = false, int? UnitCostCents = null);
 public sealed record FootVersCampaign(Guid Id, string Kind, string Copy, int Days, string State, int Revision,
     int? AmountCents, DateTimeOffset? ExpiresAt, bool Sponsored, int? BudgetCents = null, Guid? PostId = null, int? PostRevision = null,
     FootVersAdAudience? Audience = null, bool OwnerPaused = false, Guid? DeliveryId = null,
-    int? FundingDueCents = null, int? ReservedCents = null, int? SpendCents = null, bool FundingReceived = false);
+    int? FundingDueCents = null, int? ReservedCents = null, int? SpendCents = null, bool FundingReceived = false, int? UnitCostCents = null);
 public sealed record FootVersFriend(Guid MemberId, string DisplayName);
 public sealed record FootVersMeetup(Guid Id, Guid BusinessId, string BusinessName, string Address, Guid MemberId,
     string DisplayName, DateTimeOffset StartsAt, bool Incoming, string State);

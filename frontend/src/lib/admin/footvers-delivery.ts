@@ -8,7 +8,7 @@ export function deliveryLabel(state: string) {
     case 'funding': return 'Προς έλεγχο παραστατικού';
     case 'paused': return 'Σε παύση';
     case 'exhausted': return 'Εξαντλήθηκε το όριο';
-    case 'unfunded': return 'Χωρίς διαθέσιμα χρήματα';
+    case 'unfunded': return 'Αναμονή χρηματοδότησης';
     case 'refresh': return 'Χρειάζεται ανανέωση';
     default: return stateLabel(state);
   }
@@ -27,8 +27,10 @@ function classify(b: Business, c: Campaign, saved: Settings, payment: string, no
     if (b.funds_held===true || payment!=='current') return 'paused';
     const funds=adFunds(c);
     if (!funds || pageCredit(b)===null || b.funds_held!==false) return 'refresh';
-    if (funds.spent===funds.cap) return 'exhausted';
-    if (funds.reserved===0) return 'unfunded';
+    // A fully funded residual below one whole impression is released to the
+    // page. This can exhaust an ad even when spend is below the nominal cap.
+    if (funds.reserved===0 && funds.due===0) return 'exhausted';
+    if (funds.reserved<funds.rate) return funds.due>0 ? 'unfunded' : 'refresh';
   }
   const enabled = c.kind === 'ad' ? saved.ads : c.kind === 'listing' && saved.paid_listings;
   return payment === 'current' && enabled && b.state === 'approved' && c.sponsored === true

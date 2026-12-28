@@ -467,6 +467,7 @@ final class ProfilePages {
                 UUID business = UUID.fromString(id);
                 page.button("Αναρτήσεις σελίδας", () -> new BusinessPosts(page, business, reload).open(false));
                 if (selected.owned) {
+                    page.button(AdWallet.LINK, () -> new AdWallet(page, business, selected.name, reload).open());
                     page.button("Στατιστικά σελίδας", () -> new BusinessInsights(page, business, reload).open());
                     page.button("Διαχείριση προβολών", () -> new World(page).show(2, ""));
                 }

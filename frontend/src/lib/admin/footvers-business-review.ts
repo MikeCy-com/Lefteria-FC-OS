@@ -7,7 +7,7 @@ export type ListedMember = {
 };
 type Verification = components['schemas']['FootVersBusinessVerification'] & {member_revision:number; revision:number};
 
-const validId = (value:unknown) => networkId(value) && value!=='00000000-0000-0000-0000-000000000000';
+export const validId = (value:unknown) => networkId(value) && value!=='00000000-0000-0000-0000-000000000000';
 const integer = (value:unknown, min:number):value is number =>
   typeof value==='number' && Number.isSafeInteger(value) && value>=min && value<=2_147_483_647;
 
@@ -30,20 +30,23 @@ export function verificationChange(member:ListedMember, state:Verification|null,
   return {...prior,verified:!prior.verified};
 }
 
-const validCents = (value:unknown):value is number => integer(value,1) && value<=10_000_000;
+export const validInvoiceReference = (value:string) => /^INV-[A-Z0-9-]{3,60}$/.test(value.trim());
+export const validCents = (value:unknown):value is number => integer(value,1) && value<=10_000_000;
 // Old fixed-price ads may have a budget too. The metered projection is
 // identified by its counters, including zero. A partial response must never
 // revert to invoicing the original face amount.
 export function meteredAd(c:Campaign) {
   return c.kind==='ad' && (c.funding_due_cents!=null || c.reserved_cents!=null ||
-    c.spend_cents!=null || c.funding_received===true);
+    c.spend_cents!=null || c.unit_cost_cents!=null || c.funding_received===true);
 }
 
 export function adFunds(c:Campaign) {
-  const {budget_cents:cap,spend_cents:spent,reserved_cents:reserved,funding_due_cents:due}=c;
-  if (c.kind!=='ad' || !validCents(cap) || !integer(spent,0) || !integer(reserved,0) ||
-      !integer(due,0) || spent+reserved+due>cap) return null;
-  return {cap,spent,reserved,due,received:c.funding_received===true};
+  const {budget_cents:cap,spend_cents:spent,reserved_cents:reserved,funding_due_cents:due,unit_cost_cents:rate}=c;
+  // A rate belongs to the submitted ad. Neither the current page price nor
+  // a fixed-price invoice can supply a missing rate for a metered campaign.
+  if (c.kind!=='ad' || !validCents(cap) || !validCents(rate) || !integer(spent,0) ||
+      !integer(reserved,0) || !integer(due,0) || spent+reserved+due>cap || spent%rate!==0 || cap<rate) return null;
+  return {cap,spent,reserved,due,rate,remainder:cap%rate,received:c.funding_received===true};
 }
 
 export function pageCredit(b:Business) {

@@ -20,7 +20,7 @@ struct AdBudgetEditor: View {
     }
     private var changed: Bool {
         guard let cents = BusinessAmount.cents(budget) else { return false }
-        return cents >= report.spend_cents && cents != report.budget_cents
+        return report.validCap(cents)
     }
     private var ready: AdBudgetPreview? {
         guard active, let estimate, estimate.valid(for: report, token: token, input: budget) else { return nil }
@@ -81,7 +81,7 @@ struct AdBudgetEditor: View {
         } else {
             effect = plan.explanation
         }
-        return "Το νέο συνολικό όριο είναι \(amount), μαζί με τη δαπάνη των \(BusinessAmount.euros(plan.spent)). \(effect) Η διαφήμιση, οι ημερομηνίες και τα στατιστικά της παραμένουν ίδια. Δεν χρεώνεται κάρτα."
+        return "Το νέο συνολικό όριο είναι \(amount), μαζί με τη δαπάνη των \(BusinessAmount.euros(plan.spent)). Η τιμή παραμένει \(BusinessAmount.euros(plan.unitCost)) ανά εμφάνιση. \(effect) Η διαφήμιση, οι ημερομηνίες και τα στατιστικά της παραμένουν ίδια. Δεν χρεώνεται κάρτα."
     }
 
     @ViewBuilder private var previewControls: some View {
@@ -124,12 +124,23 @@ struct AdBudgetEditor: View {
                     if let cents = report.budget_cents {
                         Text("Τρέχων προϋπολογισμός · \(BusinessAmount.euros(cents))").font(.subheadline)
                     }
+                    if let rate = report.unit_cost_cents {
+                        Text("Σταθερή τιμή ανά εμφάνιση · \(BusinessAmount.euros(rate))").font(.footnote)
+                    }
                     BusinessBudgetEditor(raw: $budget)
                     if let cents = BusinessAmount.cents(budget), cents < report.spend_cents {
                         Text("Το όριο πρέπει να καλύπτει τουλάχιστον τα \(BusinessAmount.euros(report.spend_cents)) που έχουν ήδη δαπανηθεί.")
                             .font(.footnote).foregroundStyle(gold)
                     } else if let cents = BusinessAmount.cents(budget), cents == report.budget_cents {
                         Text("Βάλε διαφορετικό ποσό για τον νέο προϋπολογισμό.").font(.footnote).foregroundStyle(gold)
+                    } else if let amount = BusinessAmount.cents(budget), !report.validCap(amount),
+                              let rate = report.unit_cost_cents {
+                        Text("Το όριο πρέπει να καλύπτει άλλη μία εμφάνιση. Ελάχιστο ποσό για συνέχιση · \(BusinessAmount.euros(report.spend_cents + rate)).")
+                            .font(.footnote).foregroundStyle(gold)
+                        if report.running && report.spend_cents > 0 {
+                            Text("Για να μη γίνουν άλλες εμφανίσεις, βάλε ακριβώς \(BusinessAmount.euros(report.spend_cents)).")
+                                .font(.footnote)
+                        }
                     }
                     previewControls
                 }

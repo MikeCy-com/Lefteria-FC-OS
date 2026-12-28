@@ -164,8 +164,9 @@ private struct WorldOwnerPage: View {
         if campaign.paused { return "paused" }
         if campaign.metered {
             if page.funds_held == true { return "held" }
-            if let cap = campaign.budget_cents, let spent = campaign.spend_cents, spent >= cap { return "exhausted" }
-            if campaign.reserved_cents == 0 { return "unfunded" }
+            if let reserve = campaign.reserved_cents, let rate = campaign.unit_cost_cents, reserve < rate {
+                return campaign.funding_due_cents == 0 ? "exhausted" : "unfunded"
+            }
         }
         return campaign.sponsored && world.deliveryCurrent && world.ads ? "active" : "held"
     }
@@ -177,8 +178,16 @@ private struct WorldOwnerPage: View {
                 AdSpendingLines(spent: spent, reserved: reserve, due: due,
                                 awaitingApproval: campaign.funding_received == true)
                     .font(.subheadline)
+                if let rate = campaign.unit_cost_cents, AdPricing.valid(rate) {
+                    Text("Σταθερή τιμή ανά εμφάνιση · \(BusinessAmount.euros(rate))").font(.footnote)
+                    if campaign.state == "active", campaign.open(at: world.clock.now),
+                       let remainder = AdPricing.remainder(cap: campaign.budget_cents, spent: spent,
+                                                          reserve: reserve, due: due, unit: rate) {
+                        ReleasedAdCredit(amount: remainder)
+                    }
+                }
                 if due > 0 && campaign.funding_received != true {
-                    Text("Για το πλήρες όριο χρειάζεται έγκριση της διαφοράς.")
+                    Text("Άνοιξε τη διαχείριση για να ελέγξεις αν μπορείς να καλύψεις τη διαφορά με πίστωση της σελίδας.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } else {
@@ -226,7 +235,7 @@ private struct WorldOwnerPage: View {
                 Text("Η προβολή είναι προσωρινά εκτός δημοσίευσης.").font(.footnote)
             }
             if campaign.kind == "ad" {
-                Button { store.destination = .ad(page.id, campaign.id) } label: {
+                Button { store.destination = .ad(page.id, campaign.id, page.name) } label: {
                     Label("Απόδοση και διαχείριση", systemImage: "chart.bar.xaxis")
                         .frame(minHeight: 44)
                 }.buttonStyle(.bordered)
@@ -256,6 +265,7 @@ private struct WorldOwnerPage: View {
             } else if page.funds_held == true {
                 Text("Η πίστωση της σελίδας δεν είναι διαθέσιμη μέχρι να ολοκληρωθεί ο έλεγχος.")
             }
+            WalletButton { store.destination = .wallet(page.id, page.name) }
             Button { store.destination = .insights(page.id) } label: {
                 Label("Στατιστικά σελίδας", systemImage: "chart.bar").frame(minHeight: 44)
             }
@@ -319,7 +329,8 @@ private struct NewWorldCampaign: View {
                   latest.supports(kind), !owned.campaigns.contains(where: { $0.kind == kind && $0.open(at: latest.clock.now) }),
                   WorldText.valid(copy, 1, 200) else { return nil }
             if let ad {
-                guard owned.funds_held != true, owned.available_cents == page.available_cents else { return nil }
+                guard owned.funds_held != true, owned.available_cents == page.available_cents,
+                      owned.unit_cost_cents == nil || owned.unit_cost_cents == ad.funding.unitCost else { return nil }
                 return ad.body(token: store.token, business: owned.id, source: .copy(copy))
             }
             guard (1...90).contains(days) else { return nil }
@@ -339,7 +350,7 @@ private struct NewWorldCampaign: View {
                 TextField("Κείμενο έως 200 χαρακτήρες", text: $copy, axis: .vertical).lineLimit(2...4)
                 if selection == "ad", kinds.contains("ad") {
                     AdCampaignEditor(token: store.token, business: page.id, source: .copy(copy),
-                                     pageCredit: page.available_cents) { ad in
+                                     pageCredit: page.available_cents, pageRate: page.unit_cost_cents) { ad in
                         Task { await send(ad) }
                     }
                 } else if selection == "listing", kinds.contains("listing") {

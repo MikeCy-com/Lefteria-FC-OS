@@ -88,7 +88,12 @@ internal static class PaymentStatement
         }
 
         string[] fields = ["aud", "issuer", "club_id", "state", "payment_id", "occurred_at"];
-        if (profile && state == "paid")
+        // An independent page deposit is never a placement or a profile term.
+        var deposit = !profile && state == "paid" && Text(body, "kind") == "ad_balance";
+        if (deposit)
+            fields = [.. fields, "request_id", "business_id", "kind", "method", "amount_cents",
+                "currency", "invoice_reference"];
+        else if (profile && state == "paid")
             fields = [.. fields, "fan_id", "kind", "method", "paid_until", "amount_cents", "currency", "invoice_reference"];
         else if (state == "paid")
             fields = [.. fields, "campaign_id", "business_id", "kind", "quote_revision", "days", "amount_cents",
@@ -102,12 +107,20 @@ internal static class PaymentStatement
         {
             var kind = Text(body, "kind");
             var invoice = Text(body, "invoice_reference");
-            if ((profile ? kind != "dedicated" : kind is not ("ad" or "listing")) || Text(body, "currency") != "EUR" ||
+            if ((profile ? kind != "dedicated" : kind is not ("ad" or "listing" or "ad_balance")) || Text(body, "currency") != "EUR" ||
                 invoice.Length is < 7 or > 64 || !invoice.StartsWith("INV-", StringComparison.Ordinal) ||
                 !invoice.Skip(4).All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '-'))
                 throw new InvalidDataException();
 
-            if (profile)
+            if (deposit)
+            {
+                var method = Text(body, "method");
+                if (method is not ("bank_transfer" or "card")) throw new InvalidDataException();
+                record["business_id"] = Id(body, "business_id");
+                record["request_id"] = Id(body, "request_id");
+                record["method"] = method;
+            }
+            else if (profile)
             {
                 var method = Text(body, "method");
                 var end = Text(body, "paid_until");

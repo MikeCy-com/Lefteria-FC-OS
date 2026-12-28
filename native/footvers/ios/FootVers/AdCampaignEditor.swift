@@ -47,9 +47,18 @@ struct AdCampaignEditor: View {
     let business: UUID
     let source: AdDraft.Source
     var pageCredit: Int? = nil
+    var pageRate: Int? = nil
     let send: (AdRequest) -> Void
     @EnvironmentObject private var account: StreamModel
     @Environment(\.scenePhase) private var phase
+    // A post is outside the World response. Look up pricing only while its
+    // boost form is open and retain no payments or history in this editor.
+    private struct Terms {
+        let rate, credit: Int
+        let held: Bool
+    }
+    @StateObject private var terms = PageResource<Terms>()
+    @State private var pricingRefresh: UUID?
     @State private var days = 7
     @State private var budget = ""
     @State private var audience = AdAudience()
@@ -63,13 +72,29 @@ struct AdCampaignEditor: View {
     }
 
     private var active: Bool { phase == .active && !token.isEmpty && token == account.token }
+    private var rate: Int? { pageRate ?? terms.value?.rate }
+    private var credit: Int? { pageCredit ?? terms.value?.credit }
+    private var canEstimate: Bool {
+        guard active, draft.body != nil, let rate, AdPricing.valid(rate), terms.value?.held != true,
+              let cap = BusinessAmount.cents(budget) else { return false }
+        return cap >= rate
+    }
+
+    private func readTerms() async throws -> PageSnapshot<Terms> {
+        let result = try await AdWallet.load(token: token, business: business)
+        let wallet = result.value
+        return PageSnapshot(value: Terms(rate: wallet.unit_cost_cents, credit: wallet.available_cents, held: wallet.funds_held),
+                            until: result.until)
+    }
+
     private var title: String {
         if case .post = source { return "Αίτημα προώθησης" }
         return "Αίτημα διαφήμισης"
     }
     private var duration: String { days == 1 ? "1 ημέρα" : "\(days) ημέρες" }
     private var ready: AdRequest? {
-        guard active, let preview, preview.valid(for: token, draft: draft) else { return nil }
+        guard canEstimate, let preview, preview.funding.unitCost == rate,
+              preview.valid(for: token, draft: draft) else { return nil }
         return preview
     }
 
@@ -81,13 +106,18 @@ struct AdCampaignEditor: View {
     }
 
     private func forecast() async {
-        guard let ticket = pending, active, !Task.isCancelled else { return }
+        guard let ticket = pending, canEstimate, !Task.isCancelled else { return }
         let input = draft
         do {
             let response = try await AdRequest.forecast(token: token, draft: input)
             guard !Task.isCancelled, active, ticket == pending, input == draft else { return }
             pending = nil
             if let response {
+                guard response.funding.unitCost == rate else {
+                    invalidate("Η τιμή ανά εμφάνιση άλλαξε. Έλεγξε τη νέα τιμή και υπολόγισε ξανά την απήχηση.")
+                    if pageRate == nil { pricingRefresh = UUID() }
+                    return
+                }
                 preview = response
                 UIAccessibility.post(notification: .announcement, argument: summary(response))
             } else {
@@ -101,8 +131,9 @@ struct AdCampaignEditor: View {
                 NotificationCenter.default.post(name: lostSession, object: nil)
             case ClientFailure.limited:
                 notice = "Έφτασες το όριο εκτιμήσεων. Περίμενε λίγο και δοκίμασε ξανά."
-            case ClientFailure.conflict:
-                notice = "Η εκτίμηση δεν είναι πλέον διαθέσιμη. Έλεγξε το αίτημα και υπολόγισε ξανά."
+            case ClientFailure.conflict, ClientFailure.invalidInput:
+                notice = "Η εκτίμηση δεν είναι πλέον διαθέσιμη. Έλεγξε την τιμή και τον προϋπολογισμό και υπολόγισε ξανά."
+                if pageRate == nil { pricingRefresh = UUID() }
             default: notice = communityNotice(error)
             }
         }
@@ -118,7 +149,7 @@ struct AdCampaignEditor: View {
             ProgressView("Υπολογισμός απήχησης…").frame(minHeight: 44)
         } else {
             Button {
-                guard active, draft.body != nil, pending == nil else { return }
+                guard canEstimate, pending == nil else { return }
                 invalidate()
                 pending = UUID()
                 UIAccessibility.post(notification: .announcement, argument: "Υπολογισμός απήχησης")
@@ -127,7 +158,7 @@ struct AdCampaignEditor: View {
                     .frame(minHeight: 44)
             }
             .buttonStyle(.bordered)
-            .disabled(!active || draft.body == nil)
+            .disabled(!canEstimate)
         }
         if let notice { Text(notice).font(.callout).foregroundStyle(gold) }
         if let ready {
@@ -154,9 +185,44 @@ struct AdCampaignEditor: View {
     }
 
     var body: some View {
+        if let pageRate {
+            if AdPricing.valid(pageRate) { form }
+            else { Text("Η τιμή ανά εμφάνιση δεν είναι διαθέσιμη. Ανανέωσε τη σελίδα.") }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                if let pricing = terms.value {
+                    if pricing.held {
+                        PageAdCredit(cents: pricing.credit, held: true)
+                    } else { form }
+                } else if let notice = terms.notice {
+                    Text(notice).font(.callout).foregroundStyle(gold)
+                    Button("Ανανέωση τιμής") { Task { await terms.run(readTerms) } }.frame(minHeight: 44)
+                } else {
+                    ProgressView("Ενημέρωση τιμής…")
+                }
+            }
+            .task(id: pricingRefresh) {
+                guard pricingRefresh != nil, active else { return }
+                await terms.run(readTerms)
+            }
+            .modifier(FreshPage(data: terms, token: token, read: readTerms))
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
             Stepper("Ημέρες · \(days)", value: $days, in: 1...90)
+            if let rate {
+                LabeledContent("Τιμή ανά εμφάνιση", value: BusinessAmount.euros(rate)).font(.headline)
+                if let credit {
+                    LabeledContent("Διαθέσιμη πίστωση", value: BusinessAmount.euros(credit)).font(.subheadline)
+                }
+            }
             BusinessBudgetEditor(raw: $budget)
+            if let rate, let cap = BusinessAmount.cents(budget), cap < rate {
+                Text("Για μία εμφάνιση χρειάζεσαι τουλάχιστον \(BusinessAmount.euros(rate)).")
+                    .font(.footnote).foregroundStyle(gold)
+            }
             Text("Η πίστωση της σελίδας καλύπτει πρώτα το αίτημα. Η προβολή απαιτεί έγκριση.")
                 .font(.footnote).foregroundStyle(.secondary)
             Divider()
@@ -180,7 +246,10 @@ struct AdCampaignEditor: View {
             invalidate("Η εκτίμηση έληξε. Υπολόγισε ξανά την απήχηση.")
         }
         .onChange(of: draft) { _, _ in invalidate() }
-        .onChange(of: pageCredit) { _, _ in
+        .onChange(of: rate) { _, _ in
+            invalidate("Η τιμή ανά εμφάνιση άλλαξε. Έλεγξε τη νέα τιμή και υπολόγισε ξανά την απήχηση.")
+        }
+        .onChange(of: credit) { _, _ in
             if preview != nil || pending != nil { invalidate("Η πίστωση άλλαξε. Υπολόγισε ξανά την απήχηση.") }
         }
         .onChange(of: active) { _, visible in if !visible { invalidate() } }
@@ -201,7 +270,7 @@ struct AdCampaignEditor: View {
             Button("Ακύρωση", role: .cancel) {}
         } message: {
             if let ready, let cents = BusinessAmount.cents(budget) {
-                Text("\(duration) · \(BusinessAmount.euros(cents)) συνολικά\n\(audience.summary)\n\(summary(ready))\nΑπό πίστωση σελίδας · \(BusinessAmount.euros(ready.funding.credit))\n\(ready.funding.explanation) Η υποβολή δεν χρεώνει κάρτα.")
+                Text("\(duration) · \(BusinessAmount.euros(cents)) συνολικά\n\(BusinessAmount.euros(ready.funding.unitCost)) ανά εμφάνιση με την αποδοχή του αιτήματος\n\(audience.summary)\n\(summary(ready))\nΑπό πίστωση σελίδας · \(BusinessAmount.euros(ready.funding.credit))\n\(ready.funding.explanation) Η υποβολή δεν χρεώνει κάρτα.")
             }
         }
     }

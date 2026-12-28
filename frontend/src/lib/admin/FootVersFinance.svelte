@@ -12,7 +12,7 @@
   const scope = new AbortController();
   const when = new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'});
   const euros = new Intl.NumberFormat('el-CY',{currency:'EUR',style:'currency'});
-  const kinds = new Map([['ad','Διαφήμιση'],['listing','Θέση στον χάρτη'],['dedicated','Ενισχυμένο προφίλ']]);
+  const kinds = new Map([['ad','Διαφήμιση'],['ad_balance','Πίστωση διαφημίσεων'],['listing','Θέση στον χάρτη'],['dedicated','Ενισχυμένο προφίλ']]);
   const methods = new Map([['card','Κάρτα'],['bank_transfer','Τραπεζική μεταφορά'],['unknown','Δεν αναφέρεται']]);
   let data = $state.raw<Finance | null>(null);
   let card = $state(false), transfer = $state(false), busy = $state(false), denied = $state(false);

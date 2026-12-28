@@ -49,8 +49,10 @@ final class WorldOwners {
             boolean canAdvertise = data.canCreateBusiness && data.advertising && !item.balance.held()
                     && item.campaigns.stream().noneMatch(entry -> entry.kind.equals("ad") && entry.open(data.clock.current()));
             item.balance.show(page, card, euro);
+            card.addView(page.action(AdWallet.LINK, () -> new AdWallet(page, item.id, item.name, this::refresh).open()));
             if (item.state.equals("approved") && canAdvertise) {
-                card.addView(page.action("Νέα διαφήμιση", () -> quote(item.id, item.name, "ad", null, this::refresh)));
+                if (item.newUnit > 0) card.addView(page.label("Νέες διαφημίσεις · " + AdFunds.rate(euro, item.newUnit), 14, GOLD));
+                card.addView(page.action("Νέα διαφήμιση", () -> quote(item.id, item.name, "ad", null, this::refresh, item.newUnit)));
                 card.addView(page.action("Αναρτήσεις και προώθηση",
                         () -> new BusinessPosts(page, item.id, this::refresh).open(false)));
             }
@@ -65,7 +67,7 @@ final class WorldOwners {
                 String expiry = campaign.expiry == null ? "" : " · Λήξη " + local(campaign.expiry);
                 if (campaign.allocation != null) {
                     card.addView(page.label(campaign.copy + "\n" + campaign.days + " ημ." + expiry, 15, WHITE));
-                    campaign.allocation.show(page, card, euro, campaign.budget, campaign.fundingReceived);
+                    campaign.allocation.show(page, card, euro, campaign.budget, campaign.fundingReceived, campaign.unit);
                 } else {
                     String total = campaign.cents == null ? "Χωρίς τιμή" : AdFunds.money(euro, campaign.cents);
                     String legacy = campaign.kind.equals("ad") && campaign.cents != null ? "Σταθερή τιμή · " : "";
@@ -87,7 +89,7 @@ final class WorldOwners {
                 if (campaign.kind.equals("ad")) {
                     Runnable fallback = open && !data.canCreateBusiness ? () -> withdrawAd(item, campaign) : null;
                     card.addView(page.action("Απόδοση και διαχείριση",
-                            () -> new AdManagement(page, item.id, campaign.id, this::refresh).open(fallback)));
+                            () -> new AdManagement(page, item.id, item.name, campaign.id, this::refresh).open(fallback)));
                 } else if (open) {
                     canList = false;
                     card.addView(page.action("Απόσυρση προβολής",
@@ -118,8 +120,9 @@ final class WorldOwners {
             if (!campaign.current(clock.current())) status = state("expired");
             else if (campaign.ownerPaused) status = "Σε παύση από εσένα";
             else if (campaign.allocation != null && held) status = "Πίστωση υπό έλεγχο";
-            else if (campaign.allocation != null && campaign.allocation.spent() >= campaign.budget) status = state("exhausted");
-            else if (campaign.allocation != null && campaign.allocation.reserved() == 0) status = state("unfunded");
+            else if (campaign.allocation != null && campaign.allocation.exhausted()) status = state("exhausted");
+            else if (campaign.allocation != null && campaign.allocation.reserved() < Math.max(1, campaign.unit))
+                status = campaign.fundingReceived ? "Αναμονή έγκρισης" : state("unfunded");
             else if (!campaign.sponsored) status = campaign.kind.equals("ad") ? "Προσωρινά σε αναστολή" : "Σε παύση";
             else if (!clock.paid()) status = "Χρειάζεται ανανέωση";
             else {
@@ -205,10 +208,23 @@ final class WorldOwners {
     }
 
     void quote(UUID business, String name, String kind, ClubApi.Card post, Runnable back) {
+        quote(business, name, kind, post, back, 0);
+    }
+
+    private void quote(UUID business, String name, String kind, ClubApi.Card post, Runnable back, long unit) {
         boolean listing = kind.equals("listing");
         String title = listing ? "Χάρτης" : post == null ? "Διαφήμιση" : "Προώθηση ανάρτησης";
         ProfilePages screen = new ProfilePages(page);
         screen.begin(title, back, back);
+        if (!listing && unit == 0) {
+            screen.request(() -> AdAccount.load(business, "spending", null, page.token), account -> {
+                if (account.balance.held()) {
+                    account.balance.show(page, screen.panel(GOLD), euro);
+                    page.button(AdWallet.LINK, () -> new AdWallet(page, business, name, back).open());
+                } else quote(business, name, kind, post, back, account.price);
+            });
+            return;
+        }
         world.heading(name);
         if (post != null) {
             page.paragraph(post.body.trim().isEmpty() ? "Ανάρτηση με πολυμέσα" : post.body);
@@ -220,7 +236,7 @@ final class WorldOwners {
         EditText days = page.input("Ημέρες προβολής (1–90)", "7", 2);
         days.setInputType(InputType.TYPE_CLASS_NUMBER);
         if (!listing) {
-            new AdReach(world, screen, business, name, post, copy, days, euro).render();
+            new AdReach(world, screen, business, name, post, copy, days, euro, unit).render();
         } else {
             UUID id = UUID.randomUUID();
             page.button("Ζήτησε προσφορά", () -> {

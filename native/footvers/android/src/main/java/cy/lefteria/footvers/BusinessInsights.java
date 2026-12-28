@@ -53,7 +53,8 @@ final class BusinessInsights {
                         .put("offset", offset), page.token), data -> {
             if (!business.equals(PostComments.uuid(data.get("business_id"))) || count(data, "days") != days)
                 throw new ClubApi.Denied();
-            screen.heading(page.fields, data.getString("name"), WHITE);
+            String name = data.getString("name");
+            screen.heading(page.fields, name, WHITE);
             page.paragraph("Ακόλουθοι τώρα · " + integer.format(count(data, "followers")));
             page.fields.addView(page.label("Περίοδος", 14, GOLD));
             for (int i = 0; i < PERIODS.length; i += 2) {
@@ -82,7 +83,7 @@ final class BusinessInsights {
                 if (rows.length() > 20) throw new IOException();
                 if (offset > 0) page.button("Προηγούμενα", () -> show(days, offset - 20, tab));
                 if (rows.length() == 0) page.paragraph("Δεν υπάρχουν στοιχεία σε αυτή τη σελίδα.");
-                for (int i = 0; i < rows.length(); i++) row(rows.getJSONObject(i), tab, reload);
+                for (int i = 0; i < rows.length(); i++) row(rows.getJSONObject(i), tab, name, reload);
                 int next = BusinessPosts.next(data, offset);
                 if (next >= 0) page.button("Επόμενα", () -> show(days, next, tab));
             }
@@ -102,7 +103,7 @@ final class BusinessInsights {
         row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    private void row(JSONObject item, int tab, Runnable reload) throws Exception {
+    private void row(JSONObject item, int tab, String name, Runnable reload) throws Exception {
         String kind = item.getString("kind");
         if ((tab == 1) != "post".equals(kind)) throw new IOException();
         String type = switch (kind) {
@@ -123,7 +124,7 @@ final class BusinessInsights {
         summary(panel, numbers, count(item, "spend_cents"));
         if ("ad".equals(kind) || "boost".equals(kind)) {
             panel.addView(page.action("Συνολική απόδοση και διαχείριση",
-                    () -> new AdManagement(page, business, id, reload).open(null)));
+                    () -> new AdManagement(page, business, name, id, reload).open(null)));
         }
         LinearLayout extra = new LinearLayout(page);
         extra.setOrientation(LinearLayout.VERTICAL);

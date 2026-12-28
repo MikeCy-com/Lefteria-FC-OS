@@ -40,7 +40,8 @@ final class AdReach {
     private final ApplyBudget applyBudget;
     private EditText budget;
     private AdAudience.Picker filters;
-    private TextView status;
+    private TextView status, rate;
+    private long currentUnit;
     private Button submit;
     private Estimate preview;
     private Dialog confirmation;
@@ -48,7 +49,7 @@ final class AdReach {
     private final Runnable expiry = () -> invalidate(EXPIRED);
 
     AdReach(World world, ProfilePages screen, UUID business, String name, ClubApi.Card post,
-            EditText copy, EditText days, NumberFormat euro) {
+            EditText copy, EditText days, NumberFormat euro, long unit) {
         this.world = world;
         this.page = world.page;
         this.screen = screen;
@@ -59,6 +60,7 @@ final class AdReach {
         this.copy = copy;
         this.days = days;
         this.euro = euro;
+        currentUnit = unit;
         original = null;
         applyBudget = null;
     }
@@ -69,6 +71,7 @@ final class AdReach {
         page = world.page;
         this.screen = screen;
         this.original = original;
+        currentUnit = original.unit;
         this.applyBudget = applyBudget;
         this.euro = euro;
         business = original.business;
@@ -79,6 +82,12 @@ final class AdReach {
     }
 
     void render() {
+        if (original == null) {
+            rate = page.label("", 15, GOLD);
+            rate.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            page.fields.addView(rate);
+            price(currentUnit);
+        }
         budget = page.input(original == null ? "Συνολικός προϋπολογισμός (€)" : "Νέος συνολικός προϋπολογισμός (€)", "", 9);
         budget.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         if (original == null) {
@@ -106,6 +115,22 @@ final class AdReach {
         if (copy != null) copy.addTextChangedListener(changes);
         if (days != null) days.addTextChangedListener(changes);
         budget.addTextChangedListener(changes);
+    }
+
+    private void price(long unit) {
+        currentUnit = unit;
+        rate.setText("Τρέχουσα τιμή · " + AdFunds.rate(euro, unit) +
+                " Η τιμή της εκτίμησης κλειδώνει με την επιτυχή υποβολή.");
+    }
+
+    private void refreshPrice(String message) {
+        invalidate(message);
+        screen.request(() -> AdAccount.load(business, "spending", null, page.token), account -> {
+            if (account.balance.held()) throw new ClubApi.Changed();
+            price(account.price);
+            status.setText(message + "\n" + AdFunds.rate(euro, account.price));
+            reveal(status);
+        });
     }
 
     private void edited() {
@@ -157,10 +182,16 @@ final class AdReach {
         final UUID id;
         final long deadline;
         final AdFunds.Preview funds;
+        final boolean checkPrice;
 
         Estimate(Draft draft, String message) {
+            this(draft, message, false);
+        }
+
+        Estimate(Draft draft, String message, boolean checkPrice) {
             this.draft = draft;
             result = message;
+            this.checkPrice = checkPrice;
             id = null;
             deadline = 0;
             funds = null;
@@ -168,6 +199,7 @@ final class AdReach {
 
         Estimate(Draft draft, JSONObject data, WorldCatalog.Clock clock, long sent) throws Exception {
             this.draft = draft;
+            checkPrice = false;
             clock.validate();
             boolean noRange = data.isNull("lower") && data.isNull("upper");
             switch (data.getString("status")) {
@@ -222,8 +254,12 @@ final class AdReach {
             budget.requestFocus();
             return;
         }
-        if (original != null && cents < original.spend) {
-            budget.setError("Το όριο δεν μπορεί να είναι μικρότερο από τη δαπάνη των " + AdFunds.money(euro, original.spend) + ".");
+        if (original != null && cents < original.spend + currentUnit && cents != original.spend) {
+            String floor = original.spend > 0 ? AdFunds.money(euro, original.spend) + " για να σταματήσουν οι εμφανίσεις ή " : "";
+            budget.setError(original.spend + currentUnit > 10_000_000
+                    ? "Το μόνο διαθέσιμο όριο είναι η τρέχουσα δαπάνη των " + AdFunds.money(euro, original.spend) + "."
+                    : "Όρισε " + floor + "τουλάχιστον " + AdFunds.money(euro, original.spend + currentUnit) +
+                    " για μία ακόμη εμφάνιση.");
             budget.requestFocus();
             return;
         }
@@ -240,7 +276,9 @@ final class AdReach {
             } catch (ClubApi.Limited limited) {
                 return new Estimate(draft, "Έφτασες το όριο υπολογισμών. Δοκίμασε ξανά αργότερα.");
             } catch (ClubApi.InputError invalid) {
-                return new Estimate(draft, "Έλεγξε τα στοιχεία και τις επιλογές σου πριν υπολογίσεις ξανά.");
+                if (original == null) return new Estimate(draft,
+                        "Έλεγξε τα στοιχεία και το όριο. Χρειάζεται ποσό για μία τουλάχιστον εμφάνιση.", true);
+                return new Estimate(draft, "Έλεγξε το νέο όριο. Ανανέωσε τη διαφήμιση αν η δαπάνη άλλαξε.");
             } catch (ClubApi.Changed | ClubApi.SessionExpired | ClubApi.Denied stale) {
                 throw stale;
             } catch (IOException unavailable) {
@@ -249,13 +287,22 @@ final class AdReach {
         }, reply -> {
             if (filters != null) filters.enable(true);
             if (draft.version != edits) return;
-            if (reply.id == null) { invalidate(reply.result); reveal(status); return; }
+            if (reply.id == null) {
+                if (reply.checkPrice) refreshPrice(reply.result);
+                else { invalidate(reply.result); reveal(status); }
+                return;
+            }
             if (original != null && (reply.funds.spent() < original.spend || reply.funds.unit() != original.unit))
                 throw new ClubApi.Changed();
+            if (reply.funds.spent() + reply.funds.unit() > draft.cents && reply.funds.spent() != draft.cents)
+                throw new ClubApi.Changed();
+            boolean repriced = original == null && currentUnit != reply.funds.unit();
+            if (repriced) price(reply.funds.unit());
             long remaining = reply.deadline - SystemClock.elapsedRealtime();
             if (remaining <= 0) { invalidate(EXPIRED); return; }
             preview = reply;
-            status.setText(overview(reply) + "\nΗ εκτίμηση ισχύει έως 5 λεπτά.");
+            status.setText((repriced ? "Η τιμή ανά εμφάνιση άλλαξε. Έλεγξε τη νέα εκτίμηση.\n" : "") +
+                    overview(reply) + "\nΗ εκτίμηση ισχύει έως 5 λεπτά.");
             submit.setVisibility(View.VISIBLE);
             reveal(submit);
             page.timer.postDelayed(expiry, remaining);
@@ -321,9 +368,19 @@ final class AdReach {
                 if (estimate.deadline <= SystemClock.elapsedRealtime()) throw new ClubApi.Changed();
                 JSONObject body = estimate.draft.request().put("id", id.toString()).put("estimate_id", estimate.id.toString());
                 if (postId == null) body.put("kind", "ad");
-                WorldCatalog.submit(postId == null ? "/campaigns" : "/boost", body, page.token);
+                try {
+                    WorldCatalog.submit(postId == null ? "/campaigns" : "/boost", body, page.token);
+                } catch (ClubApi.Changed stale) {
+                    return false;
+                }
                 return true;
-            }, ignored -> world.show(2, "Η διαφήμιση υποβλήθηκε για έγκριση."));
+            }, accepted -> {
+                if (accepted) world.show(2, "Η διαφήμιση υποβλήθηκε για έγκριση.");
+                else {
+                    filters.enable(true);
+                    refreshPrice("Η εκτίμηση ή τα στοιχεία άλλαξαν. Έλεγξε την τιμή και υπολόγισε ξανά.");
+                }
+            });
         });
     }
 }

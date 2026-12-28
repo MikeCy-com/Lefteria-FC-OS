@@ -5,15 +5,21 @@ import UIKit
 struct AdManagement: View {
     let token: String
     let business, campaign: UUID
+    let pageName: String
     @State private var history: [UUID] = []
+    @State private var showWallet = false
 
     var body: some View {
         let current = history.last ?? campaign
         AdReportScreen(token: token, business: business, campaign: current,
                        hasPrevious: !history.isEmpty,
+                       wallet: { showWallet = true },
                        previous: { _ = history.popLast() },
                        next: { if $0 != campaign && !history.contains($0) { history.append($0) } })
             .id(current)
+            .navigationDestination(isPresented: $showWallet) {
+                AdWalletScreen(token: token, business: business, name: pageName).id(business)
+            }
             .navigationTitle("Διαχείριση διαφήμισης")
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -24,6 +30,7 @@ private struct AdReportScreen: View {
     let token: String
     let business, campaign: UUID
     let hasPrevious: Bool
+    let wallet: () -> Void
     let previous: () -> Void
     let next: (UUID) -> Void
     @EnvironmentObject private var account: StreamModel
@@ -92,9 +99,9 @@ private struct AdReportScreen: View {
                     }
                     if !report.allowsResume { Text("Η συνέχιση δεν είναι διαθέσιμη αυτή τη στιγμή.") }
                 } else if report.state == "exhausted" {
-                    Text("Η προβολή σταμάτησε στο όριο. Για νέες εμφανίσεις χρειάζεται μεγαλύτερος προϋπολογισμός.")
+                    Text("Το υπόλοιπο του ορίου δεν καλύπτει άλλη εμφάνιση. Για να συνεχιστεί η προβολή, αύξησε τον προϋπολογισμό.")
                 } else if report.state == "unfunded" {
-                    Text("Το χρηματοδοτημένο ποσό εξαντλήθηκε. Η προβολή περιμένει την έγκριση πρόσθετης χρηματοδότησης.")
+                    Text("Το διαθέσιμο ποσό της διαφήμισης δεν καλύπτει άλλη εμφάνιση. Απαιτείται πρόσθετη χρηματοδότηση.")
                 } else if report.state == "stopped" && report.metered {
                     Text("Η διαφήμιση σταμάτησε οριστικά. Τυχόν αχρησιμοποίητο ποσό αποδεσμεύτηκε για την ίδια σελίδα.")
                 } else if report.state == "held" {
@@ -126,10 +133,11 @@ private struct AdReportScreen: View {
             if let notice = data.notice { Text(notice).foregroundStyle(gold) }
             if operation == nil, let report = data.value {
                 overview(report)
-                if let available = report.available_cents, let held = report.funds_held {
-                    Section {
+                Section {
+                    if let available = report.available_cents, let held = report.funds_held {
                         PageAdCredit(cents: available, held: held)
                     }
+                    WalletButton(open: wallet)
                 }
                 AdLifetimePerformance(report: report)
                 AdControlButtons(report: report) { change($0, version: report.version) }
@@ -204,9 +212,10 @@ private struct AdLifetimePerformance: View {
             if let unit = report.unit_cost_cents, let reserved = report.reserved_cents, let due = report.funding_due_cents {
                 AdSpendingLines(spent: report.spend_cents, reserved: reserved, due: due,
                                 awaitingApproval: report.awaitingApproval)
-                Text("\(BusinessAmount.euros(unit)) ανά επιβεβαιωμένη εμφάνιση διαφήμισης. Το δεσμευμένο υπόλοιπο καλύπτει επόμενες εμφανίσεις.")
+                if let remainder = report.releasedRemainder { ReleasedAdCredit(amount: remainder) }
+                Text("Σταθερή τιμή \(BusinessAmount.euros(unit)) ανά επιβεβαιωμένη εμφάνιση. Η τιμή της συγκεκριμένης διαφήμισης διατηρείται και μετά από αλλαγή ορίου.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if due > 0 && !report.awaitingApproval {
+                if due > 0 && !report.awaitingApproval && report.creditToUse == nil {
                     Text("Για το πλήρες όριο χρειάζεται έγκριση της διαφοράς. Μέχρι τότε η δαπάνη περιορίζεται στο χρηματοδοτημένο ποσό.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -230,8 +239,29 @@ private struct AdControlButtons: View {
     let report: AdReport
     let send: (AdAction) -> Void
     @State private var confirmStop = false
+    @State private var creditConfirmation: Int?
 
     var body: some View {
+        if let amount = report.creditToUse {
+            Section("Χρήση πίστωσης σελίδας") {
+                Button { creditConfirmation = amount } label: {
+                    Label("Χρήση \(BusinessAmount.euros(amount))", systemImage: "wallet.pass")
+                        .frame(minHeight: 44)
+                }
+                .onChange(of: report.version) { _, _ in creditConfirmation = nil }
+                .onChange(of: report.creditToUse) { _, _ in creditConfirmation = nil }
+                .alert("Χρήση πίστωσης στη διαφήμιση;", isPresented: Binding(
+                    get: { creditConfirmation != nil }, set: { if !$0 { creditConfirmation = nil } }
+                ), presenting: creditConfirmation) { confirmed in
+                    Button("Εφαρμογή πίστωσης") {
+                        if confirmed == report.creditToUse { send(.applyCredit(confirmed)) }
+                    }
+                    Button("Ακύρωση", role: .cancel) {}
+                } message: { confirmed in
+                    Text("Θα δεσμευτούν \(BusinessAmount.euros(confirmed)) από την πίστωση της σελίδας χωρίς νέα χρέωση. Μια εγκεκριμένη διαφήμιση μπορεί να αρχίσει να προβάλλεται αμέσως μόλις υπάρχει επαρκής πίστωση. Τυχόν παύση παραμένει σε ισχύ.")
+                }
+            }
+        }
         if report.can_pause || report.allowsResume || report.can_stop {
             Section("Έλεγχος προβολής") {
                 if report.can_pause {

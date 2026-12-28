@@ -8,6 +8,9 @@ enum WorldRoute: String {
     case pagePost = "/page-post"
     case boost = "/boost"
     case reach = "/reach"
+    case adWallet = "/ad-wallet"
+    case adTopUp = "/ad-top-up"
+    case cancelTopUp = "/ad-top-up/cancel"
     case adReport = "/ad-report"
     case adBudgetPreview = "/ad-budget-preview"
     case adChange = "/ad-change"
@@ -50,7 +53,7 @@ struct WorldCampaign: Decodable, Identifiable {
     let sponsored: Bool
     let owner_paused: Bool?
     let delivery_id: UUID?
-    let funding_due_cents, reserved_cents, spend_cents: Int?
+    let funding_due_cents, reserved_cents, spend_cents, unit_cost_cents: Int?
     let funding_received: Bool?
 
     var metered: Bool {
@@ -63,8 +66,11 @@ struct WorldCampaign: Decodable, Identifiable {
         state == "pending" || state == "quoted" || (state == "active" && (expires_at ?? .distantPast) > time)
     }
     func shown(_ placement: String, at time: Date) -> Bool {
-        kind == placement && sponsored && !paused && state == "active" && (expires_at ?? .distantPast) > time &&
-            (!metered || (reserved_cents ?? 0) > 0)
+        guard kind == placement, sponsored, !paused, state == "active", (expires_at ?? .distantPast) > time
+        else { return false }
+        guard metered else { return true }
+        guard let rate = unit_cost_cents, AdPricing.valid(rate), let reserve = reserved_cents else { return false }
+        return reserve >= rate
     }
 }
 
@@ -75,7 +81,7 @@ struct WorldBusiness: Decodable, Identifiable {
     let revision: Int
     let mine: Bool
     let campaigns: [WorldCampaign]
-    let available_cents: Int?
+    let available_cents, unit_cost_cents: Int?
     let funds_held: Bool?
 
     var point: WorldPoint? { WorldPoint(latitude, longitude) }
@@ -149,7 +155,7 @@ enum WorldText {
         ["pending":"Σε αναμονή", "approved":"Εγκεκριμένη", "rejected":"Απορρίφθηκε",
          "revoked":"Αποσύρθηκε", "quoted":"Προσφορά σε αναμονή πληρωμής", "active":"Ενεργή",
          "expired":"Έληξε", "paused":"Σε παύση", "held":"Προσωρινά εκτός προβολής",
-         "exhausted":"Το όριο δαπάνης καλύφθηκε", "unfunded":"Χρειάζεται χρηματοδότηση",
+         "exhausted":"Το όριο δεν καλύπτει άλλη εμφάνιση", "unfunded":"Χρειάζεται χρηματοδότηση",
          "stopped":"Διακόπηκε οριστικά", "replaced":"Αντικαταστάθηκε", "reversed":"Αντιλογισμός",
          "accepted":"Επιβεβαιώθηκε", "cancelled":"Ακυρώθηκε",
          "declined":"Δεν έγινε δεκτή"][key] ?? "Μη διαθέσιμη"

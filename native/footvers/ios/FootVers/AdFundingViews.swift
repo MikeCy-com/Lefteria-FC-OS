@@ -47,6 +47,16 @@ struct AdSpendingLines: View {
     }
 }
 
+struct ReleasedAdCredit: View {
+    let amount: Int
+
+    var body: some View {
+        Label("Το υπόλοιπο των \(BusinessAmount.euros(amount)) δεν κάλυπτε άλλη εμφάνιση και αποδεσμεύτηκε για την ίδια σελίδα.",
+              systemImage: "wallet.pass")
+            .font(.footnote).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct AdPreviewFunding: View {
     let plan: AdFundingPlan
     let editing: Bool
@@ -59,7 +69,17 @@ struct AdPreviewFunding: View {
             LabeledContent(editing ? "Από δεσμευμένο και διαθέσιμο υπόλοιπο" : "Από πίστωση σελίδας",
                            value: BusinessAmount.euros(plan.credit))
             LabeledContent("Επιπλέον πληρωμή", value: BusinessAmount.euros(plan.due)).fontWeight(.semibold)
-            Text("\(BusinessAmount.euros(plan.unitCost)) ανά επιβεβαιωμένη εμφάνιση διαφήμισης. Τα κλικ και οι άλλες ενέργειες δεν χρεώνονται χωριστά.")
+            LabeledContent("Ανά επιβεβαιωμένη εμφάνιση", value: BusinessAmount.euros(plan.unitCost))
+            LabeledContent(editing ? "Μέγιστες νέες εμφανίσεις" : "Μέγιστες εμφανίσεις") {
+                Text(plan.viewLimit, format: .number)
+            }
+            if plan.remainder > 0 {
+                Text("Με πλήρη χρηματοδότηση, το υπόλοιπο των \(BusinessAmount.euros(plan.remainder)) που δεν καλύπτει άλλη εμφάνιση αποδεσμεύεται για την ίδια σελίδα.")
+            }
+            Text(editing ? "Η τιμή ανά εμφάνιση παραμένει η ίδια." :
+                 "Η τιμή ανά εμφάνιση οριστικοποιείται με την αποδοχή του αιτήματος.")
+                .foregroundStyle(.secondary)
+            Text("Το μέγιστο αφορά πλήρη χρηματοδότηση. Τα κλικ και οι άλλες ενέργειες δεν χρεώνονται χωριστά.")
                 .foregroundStyle(.secondary)
         }
         .font(.footnote)

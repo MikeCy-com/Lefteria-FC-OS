@@ -1,6 +1,6 @@
 <script lang="ts">
   import {deliveryFilters,deliveryLabel,type DeliveryReport} from './footvers-delivery';
-  import {adFunds,campaignAmount,campaignAudience,meteredAd,pageCredit,validCampaignTerms} from './footvers-business-review';
+  import {adFunds,campaignAmount,campaignAudience,meteredAd,pageCredit,validCampaignTerms,validCents,validInvoiceReference} from './footvers-business-review';
   import {category,money,promotion,stateLabel,when,type Business,type Campaign,type Review} from '../mobile/footvers/world';
   let {businesses,delivery,review,busy,campaignsOnly,clubId,paymentStatus,paidUntil,refresh,kind=$bindable(),filter=$bindable()}:{
     delivery:DeliveryReport;kind:string;filter:string;
@@ -18,7 +18,7 @@
   const filtered=$derived(businesses.filter(b=>(b.name+' '+b.address).toLocaleLowerCase('el').includes(query.trim().toLocaleLowerCase('el')))
     .filter(b=>campaignsOnly ? b.campaigns.some(match) : filter==='all'||filter===b.state));
   const price=$derived(/^\d{1,6}([.,]\d{1,2})?$/.test(amount)? Math.round(Number(amount.replace(',','.'))*100) : 0);
-  const validInvoice = $derived(/^INV-[A-Z0-9-]{3,60}$/.test(reference.trim()));
+  const validInvoice = $derived(validInvoiceReference(reference));
   function title(c:Campaign) { return c.post_id ? 'Προώθηση ανάρτησης' : promotion(c.kind); }
   function status(c:Campaign) { return delivery.states.get(c.id) ?? 'refresh'; }
   function enabled(c:Campaign) { return delivery.groups.some(group=>group.kind===c.kind && group.enabled); }
@@ -43,7 +43,7 @@
         const coverage=funds.due===0
           ? 'Η πίστωση της σελίδας καλύπτει το όριο. Η έγκριση μπορεί να ενεργοποιήσει την προβολή χωρίς νέο παραστατικό.'
           : 'Η διαφορά των '+money(funds.due)+' χρειάζεται ξεχωριστή επαλήθευση.';
-        return 'Να εγκριθεί το συνολικό όριο των '+money(funds.cap)+';\n'+coverage;
+        return 'Να εγκριθεί το συνολικό όριο των '+money(funds.cap)+';\nΣταθερή τιμή ανά εμφάνιση '+money(funds.rate)+'.\n'+coverage;
       }
       if (decision==='settle') {
         if (c && closed(c))
@@ -122,6 +122,9 @@
         {#if credit!==null}
           <p>{b.funds_held===false && paymentReady?'Διαθέσιμη πίστωση':'Πίστωση'} για διαφημίσεις αυτής της σελίδας · <strong>{money(credit)}</strong></p>
         {/if}
+        {#if validCents(b.unit_cost_cents)}
+          <small>Νέες διαφημίσεις · {money(b.unit_cost_cents)} ανά επιβεβαιωμένη εμφάνιση</small>
+        {/if}
         {#if b.funds_held===true}
           <p class="admin-error" role="status">Η πίστωση παραμένει σε αναμονή μέχρι να συμφωνήσουν οι κινήσεις με το λογιστήριο. Η διακοπή προβολής παραμένει διαθέσιμη.</p>
         {:else if (credit===null || b.funds_held!==false) && b.campaigns.some(meteredAd)}
@@ -179,18 +182,31 @@
                 <div><dt>Δεσμευμένο υπόλοιπο</dt><dd>{money(funds.reserved)}</dd></div>
                 <div><dt>{funds.received?'Προς έλεγχο':'Πρόσθετο ποσό'}</dt><dd>{money(funds.due)}</dd></div>
               </dl>
-              <small>{money(1)} ανά επιβεβαιωμένη χορηγούμενη εμφάνιση · Χωρίς επιπλέον χρέωση για αλληλεπιδράσεις{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
+              <p>Σταθερή τιμή αυτής της διαφήμισης · <strong>{money(funds.rate)}</strong> ανά επιβεβαιωμένη χορηγούμενη εμφάνιση</p>
+              <small>Χωρίς επιπλέον χρέωση για αλληλεπιδράσεις{c.expires_at?' · Λήξη '+when(c.expires_at):''}</small>
+              {#if funds.remainder>0}
+                {#if closed(c)}
+                  <p>Από το συνολικό όριο, τα {money(funds.remainder)} δεν αντιστοιχούσαν σε ολόκληρη εμφάνιση και δεν χρεώθηκαν.</p>
+                {:else if c.state==='active' && funds.due===0 && funds.spent+funds.reserved+funds.remainder===funds.cap}
+                  <p>Τα {money(funds.remainder)} που δεν καλύπτουν ολόκληρη εμφάνιση αποδεσμεύτηκαν στην πίστωση της σελίδας.</p>
+                {:else}
+                  <p>Με πλήρη χρηματοδότηση, τα {money(funds.remainder)} που περισσεύουν από το όριο μένουν στην πίστωση της σελίδας. Χρεώνονται μόνο ολόκληρες εμφανίσεις.</p>
+                {/if}
+              {/if}
               {#if c.state==='pending' && funds.due===0 && stage==='quote'}
                 <p>Η πίστωση της σελίδας καλύπτει όλο το όριο. Η έγκριση μπορεί να ενεργοποιήσει την προβολή χωρίς νέο παραστατικό.</p>
               {:else if status(c)==='exhausted'}
-                <p>Η προβολή σταμάτησε στο όριο. Η επιχείρηση μπορεί να το αυξήσει πριν από τη λήξη.</p>
+                <p>Το όριο δεν καλύπτει άλλη εμφάνιση. Η επιχείρηση μπορεί να το αυξήσει πριν από τη λήξη.</p>
               {:else if closed(c) && funds.received && funds.due>0}
                 <p>Το παραστατικό των {money(funds.due)} εκκρεμεί από πριν τη διακοπή ή τη λήξη. Η επαλήθευση προσθέτει πίστωση μόνο σε αυτή τη σελίδα. Η προβολή δεν ξεκινά ξανά.</p>
               {:else if (c.state==='quoted' || c.state==='active') && !closed(c) && funds.due>0}
                 {#if funds.received}
                   <p>Εκκρεμεί έλεγχος παραστατικού μόνο για τη διαφορά των {money(funds.due)}.</p>
                 {:else}
-                  <p>Αναμένεται επιβεβαίωση από το λογιστήριο για τη διαφορά των {money(funds.due)}.</p>
+                  <p>Εκκρεμεί κάλυψη της διαφοράς των {money(funds.due)}.</p>
+                  {#if credit!==null && credit>0 && b.funds_held===false && paymentReady}
+                    <p>Η επιχείρηση μπορεί να ελέγξει στην εφαρμογή αν μπορεί να χρησιμοποιήσει την πίστωση της σελίδας.</p>
+                  {/if}
                 {/if}
                 {#if status(c)==='active'}<p>Μέχρι τότε, η δαπάνη περιορίζεται στο δεσμευμένο υπόλοιπο.</p>{/if}
               {/if}

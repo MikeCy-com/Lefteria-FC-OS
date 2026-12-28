@@ -216,6 +216,7 @@ private struct BusinessPostRow: View {
     let perform: (BusinessPostAction) -> Void
     @EnvironmentObject private var account: StreamModel
     @State private var expanded = false
+    @State private var boosting = false
     @State private var report = false
     @State private var block = false
     @State private var confirmLink = false
@@ -252,10 +253,12 @@ private struct BusinessPostRow: View {
                     .frame(minHeight: 44)
             }
             if page.eligible && !available && canBoost {
-                DisclosureGroup {
-                    Text("Κάθε σελίδα μπορεί να έχει μία εκκρεμή ή ενεργή διαφήμιση.").font(.footnote)
-                    AdCampaignEditor(token: token, business: page.business_id, source: .post(post.id, post.revision)) {
-                        perform(.boost($0))
+                DisclosureGroup(isExpanded: $boosting) {
+                    if boosting {
+                        Text("Κάθε σελίδα μπορεί να έχει μία εκκρεμή ή ενεργή διαφήμιση.").font(.footnote)
+                        AdCampaignEditor(token: token, business: page.business_id, source: .post(post.id, post.revision)) {
+                            perform(.boost($0))
+                        }
                     }
                 } label: {
                     Label("Προώθηση ανάρτησης", systemImage: "megaphone").frame(minHeight: 44)

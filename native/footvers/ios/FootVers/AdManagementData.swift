@@ -20,13 +20,31 @@ struct AdReport: Decodable {
     let can_pause, can_resume, can_stop, can_change_budget: Bool
     let replacement_id: UUID?
     let reserved_cents, available_cents, funding_due_cents, unit_cost_cents: Int?
-    let funds_held, funding_received: Bool?
+    let funds_held, funding_received, can_apply_credit: Bool?
 
     var metered: Bool { unit_cost_cents != nil }
     var awaitingApproval: Bool { metered && funding_received == true }
     var allowsBudget: Bool { can_change_budget && metered && !awaitingApproval && funds_held == false }
     var allowsResume: Bool { can_resume && (!metered || funds_held == false) }
     var held: Bool { metered && funds_held == true }
+
+    var creditToUse: Int? {
+        guard can_apply_credit == true, metered, !awaitingApproval, funds_held == false,
+              let available = available_cents, let due = funding_due_cents,
+              available > 0, due > 0 else { return nil }
+        return min(available, due)
+    }
+    var releasedRemainder: Int? {
+        guard ["active", "paused", "exhausted"].contains(state) else { return nil }
+        return AdPricing.remainder(cap: budget_cents, spent: spend_cents, reserve: reserved_cents,
+                                   due: funding_due_cents, unit: unit_cost_cents)
+    }
+    var running: Bool { ["active", "held", "paused", "unfunded", "exhausted"].contains(state) }
+
+    func validCap(_ amount: Int) -> Bool {
+        guard let unit = unit_cost_cents, budget_cents != amount else { return false }
+        return AdPricing.meetsMinimum(cap: amount, spent: spend_cents, unit: unit, running: running)
+    }
 
     var version: Version {
         Version(business: business_id, campaign: campaign_id, commercial: revision, control: control_revision, state: state)
@@ -63,10 +81,10 @@ struct AdReport: Decodable {
               replacement_id != campaign_id else { return false }
         if let budget_cents, !(1...10_000_000).contains(budget_cents) { return false }
         if metered {
-            guard unit_cost_cents == 1, funds_held != nil, let available_cents, available_cents >= 0,
+            guard let unit_cost_cents, AdPricing.valid(unit_cost_cents), funds_held != nil, let available_cents, available_cents >= 0,
                   let budget_cents, spend_cents <= budget_cents,
                   let reserved_cents, (0...(budget_cents - spend_cents)).contains(reserved_cents),
-                  let funding_due_cents, (0...budget_cents).contains(funding_due_cents) else { return false }
+                  let funding_due_cents, (0...(budget_cents - spend_cents - reserved_cents)).contains(funding_due_cents) else { return false }
         }
         if let lower = estimated_lower, let upper = estimated_upper { return lower >= 0 && upper >= lower }
         return estimated_lower == nil && estimated_upper == nil
@@ -82,7 +100,7 @@ struct AdReport: Decodable {
         guard result.business_id == business, result.campaign_id == campaign, result.valid
         else { throw ClientFailure.unavailable }
         var deadline = start.advanced(by: .seconds(60))
-        if ["active", "held", "paused", "exhausted", "unfunded"].contains(result.state), let expiry = result.expires_at {
+        if result.running, let expiry = result.expires_at {
             let time = try WorldTime(response.date, started: start)
             deadline = min(deadline, time.deadline(expiry))
         }
@@ -92,7 +110,7 @@ struct AdReport: Decodable {
 
     func budgetPreview(token: String, input: String) async throws -> AdBudgetPreview? {
         guard !token.isEmpty, allowsBudget, let amount = BusinessAmount.cents(input),
-              amount >= spend_cents, amount != budget_cents
+              validCap(amount)
         else { throw ClientFailure.invalidInput }
         var body = terms
         body["budget_cents"] = amount
@@ -101,7 +119,9 @@ struct AdReport: Decodable {
         // The server holds the original creative, duration and audience. This
         // request cannot introduce a new source, change targeting or change days.
         guard let receipt = try AdReachReceipt.decode(response, started: start, broad: nil, cap: amount) else { return nil }
-        guard receipt.funding.spent >= spend_cents else { throw ClientFailure.conflict }
+        guard receipt.funding.unitCost == unit_cost_cents, receipt.funding.spent >= spend_cents,
+              AdPricing.meetsMinimum(cap: amount, spent: receipt.funding.spent,
+                                    unit: receipt.funding.unitCost, running: running) else { throw ClientFailure.conflict }
         return AdBudgetPreview(version: version, token: token, input: input, cents: amount, receipt: receipt)
     }
 
@@ -123,6 +143,10 @@ struct AdReport: Decodable {
         case .stop:
             guard can_stop else { throw ClientFailure.conflict }
             body["action"] = "stop"
+        case .applyCredit(let amount):
+            guard creditToUse == amount else { throw ClientFailure.conflict }
+            body["action"] = "apply-credit"
+            body["expected_credit_cents"] = amount
         case .budget(let preview):
             guard preview.valid(for: self, token: token, input: preview.input) else { throw ClientFailure.conflict }
             body["action"] = "budget"
@@ -142,21 +166,22 @@ struct AdBudgetPreview {
     let receipt: AdReachReceipt
 
     func valid(for report: AdReport, token: String, input: String) -> Bool {
-        report.version == version && report.allowsBudget && report.budget_cents != cents &&
-            report.spend_cents <= receipt.funding.spent && receipt.funding.spent <= cents &&
+        report.version == version && report.allowsBudget && report.validCap(cents) &&
+            report.spend_cents <= receipt.funding.spent && report.unit_cost_cents == receipt.funding.unitCost &&
             self.token == token && self.input == input && BusinessAmount.cents(input) == cents &&
             ContinuousClock.now < receipt.deadline
     }
 }
 
 enum AdAction {
-    case pause, resume, stop, budget(AdBudgetPreview)
+    case pause, resume, stop, budget(AdBudgetPreview), applyCredit(Int)
 
     var confirmation: String {
         switch self {
         case .pause: return "Η διαφήμιση τέθηκε σε παύση. Η ημερομηνία λήξης παραμένει ίδια."
         case .resume: return "Η παύση σου άρθηκε."
         case .stop: return "Η διαφήμιση σταμάτησε οριστικά."
+        case .applyCredit(let amount): return "Εφαρμόστηκε πίστωση \(BusinessAmount.euros(amount)) από τη σελίδα."
         case .budget(let preview): return "Το όριο της ίδιας διαφήμισης ενημερώθηκε σε \(BusinessAmount.euros(preview.cents))."
         }
     }
