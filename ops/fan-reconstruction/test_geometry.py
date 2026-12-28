@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
@@ -60,7 +61,9 @@ class Reconstruction(unittest.TestCase):
         self.assertLess(len(process.stdout), 1024 * 1024)
         result = json.loads(process.stdout)
         self.assertEqual(result["status"], "ready")
-        self.assertGreaterEqual(len(result["points"]), 32)
+        # This fixed four-depth fixture yields 306 sparse tracks with the
+        # pinned dependencies. Exercise the optional stage in the real CLI.
+        self.assertGreater(len(result["points"]), 500)
         self.assertLessEqual(len(result["points"]), 3200)
         points = np.array(result["points"])
         self.assertEqual(points.shape[1], 6)
@@ -72,6 +75,41 @@ class Reconstruction(unittest.TestCase):
         errors = [np.median(np.min(abs(z[:, None] * baseline - [7.5, 9, 12, 17]), axis=1))
                   for baseline in (.33, .39, .72)]
         self.assertLess(min(errors), .25)
+
+    def test_details_use_corresponding_depth_and_reject_occlusion(self):
+        # Check only the additional samples. Assign the expected depth by the
+        # physical mark in the first image, never by the closest depth value.
+        photos = list(geo.frames(io.BytesIO(packet(self.frames))))
+        images = [photos[n] for n in (0, 2, 1)]
+        k = geo.camera(np.array([1600, 900]))
+        marks = np.array([(x + 32.5, y + 32.5, z) for x, y, z, _ in targets()])
+        centres = (marks[:, :2] + .5) / 2.4 - .5
+        depths = marks[:, 2] / .72
+        r = np.eye(3)
+        t = np.array([[-1.], [0.], [0.]])
+        tv = t * .33 / .72
+        anchors = np.array([centres + offset[:2, 0] * k[0, 0] / depths[:, None]
+                            for offset in (0*t, t, tv)])
+        for occluded in (False, True):
+            if occluded:
+                images[2][:, :1920] = 159
+            extra = geo.details(images, anchors, depths, k, r, t, r, tv)
+            self.assertGreater(len(extra), 300)
+            self.assertLessEqual(len(extra) + len(depths), geo.MAX_FEATURES)
+            xyz = np.asarray(extra)[:, :3]
+            uv, _ = geo.project(xyz, k, r, 0*t)
+            nearest = np.argmin(((uv[:, None] - centres[None]) ** 2).sum(axis=2), axis=1)
+            expected = marks[nearest, 2]
+            self.assertEqual(set(expected), {7.5, 9., 12., 17.})
+            error = abs(xyz[:, 2] * .72 - expected)
+            self.assertLess(np.median(error), .04)
+            self.assertLess(np.quantile(error, .99), .15)
+            self.assertLess(np.mean(error > .25), .01)
+            if occluded:
+                third, _ = geo.project(xyz, k, r, tv)
+                self.assertTrue((third[:, 0] >= 800).all())
+        images[2][:] = 159
+        self.assertEqual(geo.details(images, anchors, depths, k, r, t, r, tv), [])
 
     def test_repeated_planar_or_mixed_orientation_requires_recapture(self):
         for batch in ([self.frames[0]] * 3, list(samples(flat=True)),
@@ -94,6 +132,34 @@ class Reconstruction(unittest.TestCase):
                 geo.reconstruct(invalid, colours, size)
         cloud = geo.reconstruct(views, colours, size)
         self.assertGreater(len(cloud), 150)
+        with patch.object(geo, 'details', side_effect=cv.error()) as detail:
+            self.assertEqual(geo.reconstruct(views, colours, size, [None]*3), cloud)
+            detail.assert_called_once()
+            with self.assertRaises(geo.Insufficient):
+                geo.reconstruct(np.array([views[0], views[0], views[2]]), colours, size, [None]*3)
+            detail.assert_called_once()
+
+    def test_refinement_cannot_rescue_or_replace_a_better_fit(self):
+        rng = np.random.default_rng(128)
+        views = rng.random((3, 100, 2)) * [1600, 900]
+        rgb = np.zeros((100, 3), dtype=np.uint8)
+        size = np.array([1600, 900])
+        first = geo.Solution(np.arange(100), np.ones((100, 3)), np.eye(3), np.zeros(3),
+                             np.eye(3), np.zeros(3), np.ones(100))
+        with patch.object(geo, 'solve', side_effect=[geo.Insufficient(), first]) as solve:
+            with self.assertRaises(geo.Insufficient):
+                geo.reconstruct(views, rgb, size)
+            solve.assert_called_once()
+        better = first._replace(xyz=first.xyz*2, errors=first.errors*.5)
+        for candidate in (geo.Insufficient(), cv.error(), better._replace(errors=first.errors*2),
+                          better._replace(indices=better.indices[:70], xyz=better.xyz[:70],
+                                          errors=better.errors[:70])):
+            with patch.object(geo, 'solve', side_effect=[first, candidate]):
+                points = geo.reconstruct(views, rgb, size)
+                self.assertEqual(len(points), 100)
+                self.assertTrue(all(p[2] == 1 for p in points))
+        with patch.object(geo, 'solve', side_effect=[first, better]):
+            self.assertTrue(all(p[2] == 2 for p in geo.reconstruct(views, rgb, size)))
 
     def test_untrusted_envelope(self):
         valid = packet(self.frames)
