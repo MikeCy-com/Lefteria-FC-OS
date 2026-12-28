@@ -12,6 +12,7 @@ public static partial class MobileIdentityEndpoints
     {
         var group = endpoints.MapGroup("/api/admin/footvers/moderation")
             .RequireAuthorization(WebAdminServices.Policy).WithTags("Fan content moderation");
+        MapFootVersReports(endpoints, group);
         group.MapGet("/policy", (string organization_id, HttpContext http, WebAdminService service, IWebAdminSecrets secrets,
             WebAdminConnections db, CancellationToken ct) => SocialContentPolicy(http, service, secrets, db, null, ct))
             .WithName("FootVersReadFanContentPolicy").Produces<FanContentPolicy>().Produces(401).Produces(403).Produces(503);

@@ -434,6 +434,15 @@ export function createMobileAuthController(options: {
       throw new ApiFailure(403,'Η δημοσκόπηση δεν είναι διαθέσιμη για αυτόν τον λογαριασμό.');
   }
   type FootVersOptions={headers:{Authorization:string};redirect:'error';signal:AbortSignal;credentials:'omit'};
+  // Keep sensitive editors scoped to this login, even across a same-account sign-in.
+  function footVersSession(){
+    const actor=state.user?.id,credential=token;
+    const current=()=>!!options.footVers && !!actor && !!credential && token===credential &&
+      state.status==='authenticated' && state.user?.id===actor && state.user.role==='fan' &&
+      state.user.current_role_available;
+    return current() ? current : null;
+  }
+
   async function footVersRequest<T>(send:(o:FootVersOptions)=>Promise<{response:Response;data?:T;error?:unknown}>,signal?:AbortSignal):Promise<T>{
     requireCommunityFan();
     if(!options.footVers) throw Error('Η ενέργεια είναι διαθέσιμη μόνο στο FootVers.');
@@ -1464,6 +1473,19 @@ export function createMobileAuthController(options: {
   return {
     subscribe: store.subscribe,
     getState: () => state,
+    footVersSession,
+    async reportFootVersPost(postId:string,version:number,reason:string,signal:AbortSignal){
+      if(!fanSocialId(postId)||!Number.isSafeInteger(version)||version<1)throw Error();
+      const receipt=await footVersRequest(async options=>{
+        const result=await api.POST('/api/mobile/fan-community/social/posts/{postId}/reports',{
+          ...options,params:{path:{postId}},body:{expected_version:version,reason}
+        });
+        if([403,404,409,429].includes(result.response.status))
+          throw new ApiFailure(result.response.status,'Η αναφορά δεν επιβεβαιώθηκε.');
+        return result;
+      },signal);
+      if(receipt?.accepted!==true)throw Error();
+    },
     world:{
       read:(signal?:AbortSignal)=>timedWorld(o=>api.GET('/api/mobile/footvers/world',o),signal),
       createBusiness:(body:components['schemas']['FootVersBusinessRequest'])=>
@@ -1482,15 +1504,7 @@ export function createMobileAuthController(options: {
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body}),signal),
       stop:(body:components['schemas']['FootVersPresenceStop'])=>
         footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body})),
-      // Bind the editor to one login, even if the same fan signs in again.
-      // The general request revision also changes on unrelated profile actions.
-      alertSession(){
-        const actor=state.user?.id,credential=token;
-        const current=()=>!!options.footVers && !!actor && !!credential && token===credential &&
-          state.status==='authenticated' && state.user?.id===actor && state.user.role==='fan' &&
-          state.user.current_role_available;
-        return current() ? current : null;
-      },
+      alertSession:footVersSession,
       alerts:()=>footVersRequest(async o=>{
         const result=await api.GET('/api/mobile/footvers/alerts',{...o,cache:'no-store'});
         if(result.response.status===403)throw new ApiFailure(403,'Δεν υπάρχει πρόσβαση στις ειδοποιήσεις.');

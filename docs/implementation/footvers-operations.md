@@ -10,6 +10,18 @@ The panel covers member and message review, content, policy, business approval, 
 
 An eligible adult can submit a business with its public address and map point, then request sponsored placement. Operators review the page and campaign, quote a price in EUR and confirm a unique paid invoice reference after independent settlement verification. Do not treat a submitted request or a quoted price as payment. There is no automatic checkout, charge or refund here. Meetings are invitations between friends at an eligible active venue. A venue does not receive the guest list.
 
+## Fan reports
+
+In the FootVers web community, select **Αναφορά** beside another fan’s published post. Pick one reason and submit. The OS checks the current FootVers session, exact post revision, audience, blocks, topic preferences and suspension. Reports do not change publication or trigger a notification. Reporting stays separate from publishing permissions. This first flow covers regular fan posts only. Native controls and reports about members, stories, comments, messages and advertising remain outstanding.
+
+In **FootVers → Αναφορές**, review child safety first, then the oldest open groups. The queue lists up to 20 posts per page. Counts are by reason. They are not a count of distinct people. Open protected media only when necessary. The queue returns the existing moderator view of the current post and omits the reporting account. Do not copy sensitive content into review notes or external channels.
+
+- **Κλείσιμο χωρίς αφαίρεση** records the operator and closes only the reviewed batch. A concurrent report or revision change requires a refresh. New reports may reopen a post.
+- **Αφαίρεση ανάρτησης** uses the existing revision-checked moderation decision. Changed, withdrawn or removed versions leave the current queue. Their reports are not applied to replacement content.
+- If the response is uncertain, refresh before deciding again. A repeated submission by the same fan for the same version and reason receives the same receipt without a second entry. A different reason, including a child-safety escalation, can still be submitted. Limits are 20 new entries per rolling hour and 75 per rolling day across the account.
+
+The restricted table keeps a reporter ID for duplicate and rate checks, a reference to the post and revision, a reason code, timestamps and decision metadata. It stores no free text or copies of media. Hard deletion of a reporter clears the reference. Hard deletion of the post deletes its reports. Confirm retention, escalation coverage and recovery before activation.
+
 ## Live map and notifications
 
 Open the map from the FootVers web navigation or the [native member tools](../../native/footvers/README.md). The web street layer is optional. The native apps draw local maps with a metric scale and no external tiles. Public map tiles can expose the requested area and device network address to the provider. Keep the layer off when focusing on a private position. Review tile capacity and provider terms before rollout. There is no routing or headset experience.
@@ -50,10 +62,12 @@ Only the founding club is enabled. A second club needs approved issuer, roster a
 
 ## Activation and recovery
 
-1. Keep the public origin and delivery flags disabled. Verify the isolated baseline, backup and restore plan. Apply the migrations in order, `20261228001000_FootVersPlayerHandoff`, `20261228004000_FootVersControls`, `20261228005000_FootVersWorld`, `20261228006000_FootVersAlerts` and `20261228007000_FootVersAlertPreferences`. Coordinate the API, grants and web update because the previous subscription function is removed.
-2. Apply the existing identity, fan and web admin grant setup. Run the scripts under `ops/postgres` as migration owner with distinct existing `app_role` and `admin_auth_role` variables, in order, `footvers-grants.sql`, `footvers-control-grants.sql`, `footvers-world-grants.sql`, `footvers-alert-grants.sql`. Verify function allowlists, denied table access, initial settings and unchanged accounts.
+1. Keep the public origin and delivery flags disabled. Verify the isolated baseline, backup and restore plan. Apply the migrations in order, `20261228001000_FootVersPlayerHandoff`, `20261228004000_FootVersControls`, `20261228005000_FootVersWorld`, `20261228006000_FootVersAlerts`, `20261228007000_FootVersAlertPreferences` and `20261228035000_FootVersPostReports`. Coordinate the API, grants and web update because the previous subscription function is removed.
+2. Apply the existing identity, fan and web admin grant setup. Run the scripts under `ops/postgres` as migration owner with distinct existing `app_role` and `admin_auth_role` variables, in order, `footvers-grants.sql`, `footvers-control-grants.sql`, `footvers-world-grants.sql`, `footvers-alert-grants.sql` and `footvers-report-grants.sql`. Verify function allowlists, denied table access, initial settings and unchanged accounts.
 3. Before activation verify revoked and wrong-club access, MFA compatibility, role changes, session expiry, invoice replay, withdrawal, block, youth restrictions, consent expiry, map visibility and push removal. Use isolated data and provider fakes. Complete native signing, device checks and independent review before any release.
 4. For recovery disable the affected controls, stop delivery, remove the optional routing overlay and revoke affected sessions. Keep records, invoices and history intact. The staff migration requires forward recovery. Restore a verified baseline only in an isolated rehearsal or use a reviewed corrective migration.
+
+Report recovery is forward only. Restrict access to report routes during repair, preserve the private table and decision history, and apply a reviewed corrective migration. Rehearse on an isolated database. Check that the mobile role can only submit and the admin connection can only list and dismiss through the guarded functions. Both must lack direct table and sequence access. Verify wrong club and role, blocked and deleted posts, concurrent dismissal, changed revisions, duplicate reasons, escalation after dismissal and audit records with synthetic data before enabling the flow.
 
 Alert preferences require forward recovery. Keep dispatch disabled during repair and preserve individual choices. Restoring the combined subscription could re-enable a muted category. In an isolated rehearsal verify that registrations retain their category choices, inactive rows have no address or lease, and runtime roles cannot read the device table. Use two devices with opposite selections and check stale writes, unsubscribe during a lease, expired sessions, blocks, withdrawn sources and invalidated venues before enabling delivery.
 

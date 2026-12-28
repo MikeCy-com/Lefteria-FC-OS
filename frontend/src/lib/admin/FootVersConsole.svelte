@@ -6,13 +6,14 @@
   import AdminFanNetworkReview from './AdminFanNetworkReview.svelte';
   import AdminFanModerationPolicy from './AdminFanModerationPolicy.svelte';
   import AdminFanContentReview from './AdminFanContentReview.svelte';
+  import FootVersReports from './FootVersReports.svelte';
   import FootVersCampaigns from './FootVersCampaigns.svelte';
   import type {Settings,Business,Review} from '../mobile/footvers/world';
 
   let {auth,section}:{auth:AdminAuthController;section:string}=$props();
   const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
   const tabs={overview:'Επισκόπηση',settings:'Ρυθμίσεις',members:'Μέλη & μηνύματα',content:'Αναρτήσεις & σχόλια',
-    safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης'};
+    reports:'Αναφορές',safety:'Κανόνες ελέγχου',business:'Επιχειρήσεις',campaigns:'Προβολή & χάρτης'};
   const current=$derived(Object.hasOwn(tabs,section)?section:'overview');
   const keys=[
     ['registration','Εγγραφές με SMS','Δημιουργία νέου προφίλ χωρίς εγγραφή σε ομάδα.'],
@@ -128,6 +129,7 @@
         <div class="tasks">
           <a href="?section=members">Προφίλ και δυνατότητα επικοινωνίας <span>→</span></a>
           <a href="?section=content">Έλεγχος αναρτήσεων και σχολίων <span>→</span></a>
+          <a href="?section=reports">Αναφορές φιλάθλων <span>→</span></a>
           <a href="?section=safety">Λέξεις, φράσεις και φίλτρα <span>→</span></a>
           {#if $auth.session?.user.role==='super_admin'}
             <a href="/admin/users">Ανάθεση ρόλου διαχειριστή FootVers <span>→</span></a>
@@ -153,6 +155,7 @@
         </footer>
       {:else if current==='members'}<AdminFanNetworkReview footVers/>
       {:else if current==='safety'}<AdminFanModerationPolicy {auth} footVers/>
+      {:else if current==='reports'}<FootVersReports {auth} onDenied={()=>{denied=true;stored=null;draft=null;businesses=null;}}/>
       {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
       {:else if businesses}
         {#key current}<FootVersCampaigns {businesses} {busy} {review} campaignsOnly={current==='campaigns'}/>{/key}

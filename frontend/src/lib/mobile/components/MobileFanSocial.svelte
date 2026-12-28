@@ -11,7 +11,9 @@
   import {feedStage} from '../feed-stage.ts';
   import MobileFeedFixture from './MobileFeedFixture.svelte';
   import MobileFeedPublication from './MobileFeedPublication.svelte';
-  import {onMount,tick} from 'svelte';
+  import {getContext,onMount,tick} from 'svelte';
+  import {FOOTVERS_CONTEXT,type FootVersClient} from '../footvers/client';
+  import FootVersReport from '../footvers/FootVersReport.svelte';
   import {isPollList,type ClubPoll} from '../../engagement/polls.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {ClubHomePreview} from '../club-home.ts';
@@ -89,8 +91,22 @@
   const title=$derived(author?member?.display_name??'Δημοσιεύσεις μέλους':official?(official==='lefteria_fc'?'Λευτεριά FC':'Ακαδημία Λευτεριάς'):view==='mine'?'Οι στιγμές μου':view==='following'?'Ακολουθείς':'Για εσένα');
   const authorImage=$derived(author?posts.find(post=>post.author.member_id===author&&post.author.avatar_url)?.author.avatar_url:null);
   let reelComments=$state<string|null>(null),likingReel=$state<string|null>(null);
+  const footVers=getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
+  let reporting=$state<{post:FanSocialPost;valid:()=>boolean}|null>(null);
+  function openReport(post:FanSocialPost){
+    const valid=controller.footVersSession();
+    if(footVers && valid && !post.own && !post.is_story && post.state==='published')reporting={post,valid};
+  }
+  $effect(()=>{
+    const selected=reporting;
+    if(!selected)return;
+    const {id,revision}=selected.post;
+    if(!$controller.user?.current_role_available || !selected.valid() ||
+       !posts.some(p=>p.id===id && p.revision===revision && p.state==='published' && !p.own && !p.is_story))
+      reporting=null;
+  });
   let sharing=$state<FanSocialPost|null>(null);
-  const mutedMedia=$derived(viewingStory||composer||!!comments||!!confirmDelete||!!reelComments||!!sharing);
+  const mutedMedia=$derived(viewingStory||composer||!!comments||!!confirmDelete||!!reelComments||!!sharing||!!reporting);
   $effect(()=>{
     const selected=sharing;
     if(!selected)return;
@@ -110,7 +126,7 @@
     if(!day)return;
     if(!item||item.id!==currentDay?.id){
       loadVersion++;comments=null;reelComments=null;likingReel=null;confirmDelete=null;
-      sharing=null;notice='';error='';
+      reporting=null;sharing=null;notice='';error='';
     }
     currentDay=item;posts=post?[post]:[];reels=reel?[reel]:[];loading=false;
   }
@@ -225,7 +241,7 @@
     if(viewport)viewport.scrollTop=0;
     const revision=++loadVersion;loading=true;ballots={};reelCursor=null;loadingMore=false;error='';publicError='';order=[];request?.abort();request=new AbortController();const abort=request;
     adVersion++;adRequest?.abort();adRequest=null;adLease=null;adError='';scheduleAdDeadline();
-    sharing=null;notice='';
+    reporting=null;sharing=null;notice='';
     if(showDay&&revision>1)dayVersion++;
     if(mail){
       posts=[];next=null;
@@ -561,6 +577,9 @@
                         <button type="button" data-danger disabled={!!busy} onclick={()=>confirmDelete=deletionKey($controller.user?.id,post)}>{post.is_story?'Διαγραφή ιστορίας':'Διαγραφή ανάρτησης'}</button>
                       {/snippet}
                     </RecordActions>
+                {:else if footVers && !post.is_story && post.state==='published'}
+                  <button class="report-post" type="button" disabled={loading||!!busy}
+                    aria-label={'Αναφορά ανάρτησης · '+post.author.display_name} onclick={()=>openReport(post)}>Αναφορά</button>
                 {/if}
               </header>
               {#if post.video||post.images.length}
@@ -633,6 +652,13 @@
       onChanged={()=>void changeReel(reelId)}/>
   {/key}
 {/if}
+{#if reporting}
+  {@const selected=reporting}
+  {#key selected}
+    <FootVersReport {controller} post={selected.post} valid={selected.valid} onClose={()=>reporting=null}
+      onUnavailable={()=>{reporting=null;notice='Η ανάρτηση δεν είναι πλέον διαθέσιμη.';void refreshPost(selected.post.id);}}/>
+  {/key}
+{/if}
 {#if sharing}
   {@const selected=sharing}
   <MobileFanShareSheet {controller} post={selected} onClose={()=>sharing=null}
@@ -644,6 +670,8 @@
   <MobileFanSocialComments {controller} postId={comments} mentionsFirst={view==='mentions'&&!!myReference&&!targetPost?.signals?.mentions.some(row=>row.member_id===myReference)} onClose={()=>comments=null} onChanged={()=>comments&&void refreshPost(comments)} onUnavailable={()=>comments&&unavailable(comments)}/>{/if}
 
 <style>
+  .report-post{border:0;min-height:44px;padding:0 12px;border-radius:var(--lf-radius);color:var(--lf-text);background:var(--lf-accent-wash);font:inherit;font-weight:600;cursor:pointer}
+  .report-post:focus-visible{outline:2px solid var(--lf-accent)}
   .community{display:grid;grid-template-columns:190px minmax(0,620px) minmax(180px,230px);gap:24px;width:min(100%,1120px);margin:auto;color:var(--lf-text);grid-column:1/-1}.community-main{min-width:0}.community-rail,.community-side{align-self:start;position:sticky;top:24px}.community-rail{display:grid;gap:4px;padding-top:12px}.rail-brand{display:flex;align-items:center;gap:10px;padding:0 6px 24px;color:var(--lf-accent)}.rail-brand span{font:600 19px/1.1 var(--lf-heading)}.rail-brand strong{color:var(--lf-text);font-weight:800}.community a{text-decoration:none;color:inherit}.community-rail>a,.community-side nav a{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:var(--lf-radius);font-size:13px;font-weight:600}.community-rail>a.chosen{color:var(--lf-accent);background:var(--lf-accent-wash)}.community-rail>a.create{margin-top:16px;background:var(--lf-accent);color:var(--lf-on-accent);justify-content:center}.rail-shop{margin-top:24px;border:1px solid var(--lf-line)}.rail-shop small{display:block;color:var(--lf-muted);font-size:10px;margin-top:3px}.rail-note{font-size:11px;line-height:1.6;color:var(--lf-muted);padding:16px 10px}.community-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 16px}.eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--lf-accent)}h1{font:800 var(--lf-page-title)/1.1 var(--lf-heading);margin:4px 0 0}.top-actions{display:flex;gap:4px}.top-actions a,.top-actions button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px}.feed-tabs{display:flex;gap:20px;overflow-x:auto;border-bottom:1px solid var(--lf-line);margin-bottom:14px}.feed-tabs a{flex:none;min-height:46px;align-content:center;border-bottom:2px solid transparent;font-size:13px;font-weight:700;color:var(--lf-muted)}.feed-tabs a[aria-current]{color:var(--lf-text);border-color:var(--lf-accent)}button{min-height:44px;padding:8px 12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:default}.feed-viewport{display:flex;flex-direction:column;gap:16px;outline-offset:3px}.feed-card{position:relative;flex:none;min-width:0;overflow:hidden;border:1px solid var(--lf-line);border-radius:14px;background:var(--lf-surface)}.card-author{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px}.card-author>a{display:flex;align-items:center;gap:10px;min-width:0}.card-author strong{display:block;font-size:13px;overflow-wrap:anywhere}.card-author small{display:block;font-size:10px;color:var(--lf-muted);margin-top:3px}.avatar{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;border:1px solid var(--lf-line);background:var(--lf-bg);overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover}.avatar.official{color:var(--lf-accent);border-color:var(--lf-brand-edge)}.post-state{font-size:10px;color:var(--lf-accent);text-align:right}.post-state small{font-size:9px}.creator-media,.official-video{height:clamp(280px,58dvh,580px);min-height:0;background:var(--lf-bg)}.text-moment{display:grid;align-content:center;justify-items:center;min-height:300px;padding:32px;background:radial-gradient(ellipse at top, var(--lf-accent-wash),transparent 80%)}.text-moment>p{font:700 clamp(24px,4vw,36px)/1.2 var(--lf-heading);white-space:pre-wrap;overflow-wrap:anywhere;width:100%;text-align:center}.text-moment :global(svg){color:var(--lf-accent);opacity:.7}.creator-caption{padding:10px 16px 12px}.creator-caption>p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}.delete-confirm{position:absolute;inset:auto 0 0;z-index:3;padding:24px;background:var(--lf-bg);border-top:2px solid var(--lf-accent)}.delete-confirm p{font-size:13px}.delete-confirm>div{display:flex;gap:10px}.official-video>a{display:grid;height:100%;place-content:center;justify-items:center;gap:20px;padding:24px;text-align:center;background:radial-gradient(ellipse at top,var(--lf-accent-wash),transparent 80%)}.official-video :global(svg){color:var(--lf-accent)}.official-video strong{font:700 32px/1.1 var(--lf-heading)}.official-video span{font-size:12px;color:var(--lf-muted)}.reel-caption{display:flex;align-items:center;justify-content:space-between;padding:18px;gap:12px}.reel-caption h2{font:800 clamp(24px,3vw,32px)/1.08 var(--lf-heading);margin:0;overflow-wrap:anywhere}.reel-caption p{font-size:12px;line-height:1.5;margin:6px 0;color:var(--lf-muted)}.reel-caption small{font-size:11px;color:var(--lf-accent)}.reel-caption> :global(svg){flex:none;color:var(--lf-accent)}.feed-polls:empty{display:none}.load-more{width:100%;margin-bottom:16px}.feed-empty{display:grid;place-content:center;justify-items:center;gap:10px;padding:24px 12px;text-align:center;border:1px dashed var(--lf-line);background:var(--lf-surface)}.feed-empty h2{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);margin:0}.feed-empty p{max-width:28rem;color:var(--lf-muted);font-size:13px;line-height:1.6;margin:0}.feed-empty>a{min-height:44px;padding:10px 16px;background:var(--lf-accent);color:var(--lf-on-accent);border-radius:var(--lf-radius);font-size:13px;font-weight:700}.feed-empty :global(svg){color:var(--lf-accent)}.feed-warning,.feed-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);font-size:11px;background:var(--lf-surface)}.feed-warning p{margin:0;flex:1}.feed-warning button,.feed-notice button{min-height:36px;font-size:11px}.feed-warning a{color:var(--lf-accent)}.feed-notice button{margin-left:auto}.mine-intro{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:16px}.mine-intro p{font-size:12px;line-height:1.5;color:var(--lf-muted);margin:0}.mine-intro>a{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;color:var(--lf-accent);font-size:12px}.creator-profile{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:20px 0;border-bottom:1px solid var(--lf-line);margin-bottom:16px}.creator-profile h2{font:700 30px/1 var(--lf-heading);margin:0 0 6px}.creator-profile p,.creator-profile span{font-size:12px;color:var(--lf-muted);margin:4px 0}.creator-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--lf-surface);color:var(--lf-accent)}.creator-actions{display:flex;gap:10px;flex-wrap:wrap;width:100%;font-size:12px}.creator-actions a{min-height:44px;align-content:center;color:var(--lf-accent)}.community-side{padding-top:18px}.side-card{padding:24px 18px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:linear-gradient(145deg,var(--lf-accent-wash),transparent)}.side-card h2{font:800 36px/.95 var(--lf-heading);margin:16px 0}.side-card p{font-size:12px;color:var(--lf-muted);line-height:1.6}.side-card a{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-top:16px;font-size:12px;font-weight:700;color:var(--lf-accent)}.community-side nav{display:grid;gap:4px;margin-top:20px}.community-side nav a{font-size:11px;font-weight:400;padding-inline:0;color:var(--lf-muted)}.community-side nav :global(svg){color:var(--lf-accent);width:18px}.community-side>p{font:700 16px/1.4 var(--lf-heading);margin-top:28px}.community-side>p span{font:400 10px/1.5 var(--lf-body);color:var(--lf-muted)}
   @media(max-width:1250px){.community{grid-template-columns:170px minmax(0,620px);justify-content:center;gap:20px}.community-side{display:none}}
   @media(max-width:1023px){.community{grid-template-columns:minmax(0,680px);gap:0;max-width:680px}.community-rail{display:none}}
