@@ -1,3 +1,9 @@
+<script module lang="ts">
+  // Used only by client effects. Returning from the arena remounts this
+  // component, but must not reuse the original page's expired deadline.
+  let firstFeedRead = true;
+</script>
+
 <script lang="ts">
   import '../feed-stage.css';
   import {guestMix} from '../fan-social-feed.ts';
@@ -60,6 +66,7 @@
     publicProductFacts(selected.priceEur,selected.inStock,selected.sizes):null);
   const euro=new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'});
   const stage = $derived(guest && !filter && !selectedKey);
+  const guestHome = $derived(stage && page.data.isFootVers === true);
   const guestCards=$derived(stage?guestMix({publications:feed?.items??[],preview:preview??null},discovery,locked):[]);
   const filtered = $derived((feed?.items ?? []).filter(item => filter ? item.kind === filter : !guest || item.kind!=='sponsor'));
   const listSize=$derived(stage?guestCards.length:filtered.length);
@@ -143,6 +150,36 @@
     if(!card)return null;
     return {host,card,offset:card.getBoundingClientRect().top-top};
   }
+  async function readPublications(signal: AbortSignal): Promise<FanPublishingFeed> {
+    const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal });
+    if (!result.ok) throw new Error('Publications unavailable');
+    return result.json();
+  }
+  async function readGuestHome(signal: AbortSignal, initial: boolean) {
+    const navigation = initial && performance.getEntriesByType('navigation')[0];
+    const launch = initial && (!navigation || navigation.name.split('#')[0] === location.href.split('#')[0]);
+    const deadline = (launch ? 0 : performance.now()) + 5_000;
+    const remaining = deadline - performance.now();
+    if (signal.aborted || remaining <= 0) throw new Error('Guest feed unavailable');
+    // Keep ownership of the request on timeout so loadFeed can end loading
+    // and offer recovery. Bound the body too, even if cancellation is ignored.
+    const transport = new AbortController();
+    const cancel = () => transport.abort();
+    signal.addEventListener('abort', cancel, { once:true });
+    const timer = setTimeout(cancel, remaining);
+    try {
+      const data = await Promise.race([
+        readPublications(transport.signal),
+        new Promise<never>((_, reject) => transport.signal.addEventListener('abort',
+          () => reject(new Error('Guest feed cancelled')), { once:true }))
+      ]);
+      if (performance.now() >= deadline) throw new Error('Guest feed elapsed');
+      return data;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
+  }
   async function loadFeed(anchor:ReturnAnchor|null=null,passive?:AbortSignal) {
     pending?.abort();
     const requestedKey=selectedKey,requestedRoute=routeKey,requestedGuest=guest,requestedController=controller;
@@ -158,9 +195,9 @@
     let restore=false;
     const signal=passive?AbortSignal.any([passive,request.signal]):request.signal;
     try {
-      const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal });
-      if (!result.ok) throw new Error('Publications unavailable');
-      const data: FanPublishingFeed = await result.json();
+      const initial = firstFeedRead;
+      firstFeedRead = false;
+      const data = guestHome && !passive ? await readGuestHome(signal, initial) : await readPublications(signal);
       if (isCurrent()) {
         if(!Array.isArray(data.items)||new Set(data.items.map(publicationKey)).size!==data.items.length)throw new Error('Ambiguous publications');
         if(anchor){
@@ -231,6 +268,12 @@
     };
   });
 </script>
+
+{#snippet arenaEntry()}
+  {#if guestHome}
+    <a class="arena-link" href="/app?view=arena">Μπες στο στάδιο 3D <MobileIcon name="arrow" size={18}/></a>
+  {/if}
+{/snippet}
 
 {#snippet feedPolls()}
   {#if controller && !filter}
@@ -324,6 +367,7 @@
       {#if loading||(!failed&&loadedRoute!==routeKey)}<p role="status">Φόρτωση δημοσιεύσεων…</p>
       {:else if failed}
         <p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p>
+        {@render arenaEntry()}
         <button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
         {#if guest && preview && !filter}<MobileClubPreview {preview}/>{/if}
       {:else}
@@ -337,6 +381,7 @@
             {/if}
           {:else}
             {#if !feed?.partial}<p role="status">Δεν υπάρχουν ακόμη δημόσιες αναρτήσεις.</p>{/if}
+            {@render arenaEntry()}
           {/each}
         {:else}
         <div class="stream">
@@ -385,6 +430,9 @@
 
 <style>
   .feed-window { display:contents; }
+  .arena-link { display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px;
+    border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); font:700 1rem var(--lf-heading); }
+  .arena-link:focus-visible { outline:2px solid var(--lf-on-accent); outline-offset:-4px; }
   .guest .feed-tools { grid-template-columns:minmax(0,1fr) auto auto;align-items:center; }
   .guest-login { display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;color:var(--lf-accent);font-weight:600; }
   .all-reels {display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--lf-accent);font:600 1rem var(--lf-heading);}

@@ -247,33 +247,64 @@ export function openArena(canvas:HTMLCanvasElement) {
   scene.fog=new T.FogExp2(0x15344a,.0013);
   const camera=new T.PerspectiveCamera(54,1,.4,1800);
   const dispose=build(scene);
-  let frame=0;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  type View={yaw:number; distance:number; height:number; aim:number; fov:number};
+  let view:View|undefined;
+  let flight:{from:View; start:number}|undefined;
+  let frame=0,previousWidth=0,previousHeight=0;
   let lens:Lens='Arena',angle=0,zoom=1;
-  let previousWidth=0,previousHeight=0;
-  function draw(next:Lens, bearing:number, magnification:number) {
+
+  function draw(next:Lens,bearing:number,magnification:number) {
+    if(next!==lens) {
+      flight=view && next!=='Map' && lens!=='Map' && !document.hidden && !reduced.matches
+        ? {from:view,start:performance.now()} : undefined;
+    } else if(angle!==bearing || zoom!==magnification) {
+      // Manual rotation and zoom always take precedence.
+      flight=undefined;
+    }
     lens=next;angle=bearing;zoom=magnification;
-    if(frame)return;
-    frame=requestAnimationFrame(()=>{
-      frame=0;
-      const w=canvas.clientWidth,h=canvas.clientHeight;
-      if(!w||!h)return;
-      if(previousWidth!==w || previousHeight!==h) {
-        renderer.setPixelRatio(Math.min(2,window.devicePixelRatio,1440/Math.max(w,h)));
-        renderer.setSize(w,h,false);
-        previousWidth=w;previousHeight=h;
-      }
-      camera.aspect=w/h;
-      const city=lens==='City',pitch=lens==='Pitch',map=lens==='Map';
-      const elevation = pitch ? .148 : city ? .43 : map ? Math.PI/4 : .76;
-      const azimuth=angle+(pitch?1.76:city?-.65:map?0:.46);
-      const radius=pitch?55:Math.max(1,1/camera.aspect)*(city?264:map?204:211)/zoom;
-      const distance=radius*Math.cos(elevation);
-      camera.position.set(distance*Math.sin(azimuth),radius*Math.sin(elevation),distance*Math.cos(azimuth));
-      camera.fov=pitch?76/zoom:54;
-      camera.lookAt(0,pitch?10:0,0);
-      camera.updateProjectionMatrix();
-      renderer.render(scene,camera);
-    });
+    if(!frame)frame=requestAnimationFrame(render);
+  }
+
+  function render(now:number) {
+    frame=0;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    if(previousWidth!==w || previousHeight!==h) {
+      renderer.setPixelRatio(Math.min(2,window.devicePixelRatio,1440/Math.max(w,h)));
+      renderer.setSize(w,h,false);
+      previousWidth=w;previousHeight=h;
+    }
+    camera.aspect=w/h;
+    const city=lens==='City',pitch=lens==='Pitch',map=lens==='Map';
+    const elevation=pitch ? .148 : city ? .43 : map ? Math.PI/4 : .76;
+    const radius=pitch?55:Math.max(1,1/camera.aspect)*(city?264:map?204:211)/zoom;
+    view={
+      yaw:angle+(pitch?1.76:city?-.65:map?0:.46),
+      distance:radius*Math.cos(elevation),height:radius*Math.sin(elevation),
+      aim:pitch?10:0,fov:pitch?76/zoom:54
+    };
+    if(flight && !reduced.matches && !document.hidden && now-flight.start<650) {
+      // Travel on the shortest arc. Rise above the stands before flying out
+      // from pitch level, descend last when returning to the field.
+      const {from,start}=flight;
+      const t=T.MathUtils.smoothstep(now-start,0,650);
+      const turn=view.yaw-from.yaw;
+      const mix=T.MathUtils.lerp;
+      view={
+        yaw:from.yaw+t*Math.atan2(Math.sin(turn),Math.cos(turn)),
+        distance:mix(from.distance,view.distance,t),
+        height:mix(from.height,view.height,t)+50*Math.sin(Math.PI*t),
+        aim:mix(from.aim,view.aim,t),fov:mix(from.fov,view.fov,t)
+      };
+      frame=requestAnimationFrame(render);
+    } else flight=undefined;
+    const {yaw,distance,height,aim,fov}=view;
+    camera.position.set(distance*Math.sin(yaw),height,distance*Math.cos(yaw));
+    camera.fov=fov;
+    camera.lookAt(0,aim,0);
+    camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
   }
   return {draw,close(){cancelAnimationFrame(frame);dispose();renderer.dispose();}};
 }

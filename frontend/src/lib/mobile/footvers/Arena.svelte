@@ -3,8 +3,8 @@
   import type { Lens, openArena } from './arena';
   import MobileIcon from '../components/MobileIcon.svelte';
 
-  let {guest=false, backdrop=false, unavailable}:{
-    guest?:boolean; backdrop?:boolean; unavailable?:()=>void;
+  let {guest=false, backdrop=false, localOnly=false, unavailable}:{
+    guest?:boolean; backdrop?:boolean; localOnly?:boolean; unavailable?:()=>void;
   }=$props();
   const views = [
     {key:'Arena', title:'Στάδιο', icon:'M2 9a10 4 0 1 0 20 0a10 4 0 1 0-20 0M2 9l2 8q8 5 16 0l2-8M7 13l1 5m9-5-1 5'},
@@ -46,17 +46,20 @@
     let closed=false;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const resize=new ResizeObserver(draw);
+    const loading=window.setTimeout(fallback,5000);
     function stop() {
+      window.clearTimeout(loading);
       cancelAnimationFrame(animation);
       resize.disconnect();arena?.close();arena=undefined;
     }
     function fallback(){
-      if(closed)return;
+      if(closed||failed)return;
       stop();failed=true;unavailable?.();
     }
     canvas.addEventListener('webglcontextlost',fallback);
     void import('./arena').then(({openArena})=>{
-      if(closed)return;
+      window.clearTimeout(loading);
+      if(closed||failed)return;
       arena=openArena(canvas);
       resize.observe(canvas);
       // A single short camera arrival. No perpetual render loop and no
@@ -86,8 +89,8 @@
     {#if failed}
       <div class="fallback" role="status">
         <img src="/footvers/logo-512.png" width="104" height="104" alt="FootVers"/>
-        <p>Η προβολή 3D δεν είναι διαθέσιμη σε αυτή τη συσκευή.</p>
-        <a href="/app">Επιστροφή στο Feed</a>
+        <p>Η προβολή 3D δεν είναι διαθέσιμη αυτή τη στιγμή.</p>
+        {#if !localOnly}<a href="/app">Επιστροφή στο Feed</a>{/if}
       </div>
     {:else if !arena}
       <div class="fallback" role="status">Ανοίγει το στάδιο…</div>
@@ -119,9 +122,11 @@
           {/each}
         </div>
       {/if}
-      <a class="meet" href={guest?'/app/login?fv_view=world':'/app?tab=home&channel=community&view=world'}>
-        <MobileIcon name="users" size={21}/>{guest?'Συνδέσου για τον χάρτη φίλων':'Άνοιξε τον χάρτη φίλων'}<MobileIcon name="arrow" size={18}/>
-      </a>
+      {#if !localOnly}
+        <a class="meet" href={guest?'/app/login?fv_view=world':'/app?tab=home&channel=community&view=world'}>
+          <MobileIcon name="users" size={21}/>{guest?'Συνδέσου για τον χάρτη φίλων':'Άνοιξε τον χάρτη φίλων'}<MobileIcon name="arrow" size={18}/>
+        </a>
+      {/if}
     </div>
   {/if}
 </div>
