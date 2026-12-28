@@ -35,7 +35,8 @@ END $guard$;
 
 -- Apply after the existing FootVers feature grants. The two runtime accounts
 -- receive only the explicit member or staff entry points. The offline issuer is separate.
-REVOKE ALL ON SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON SCHEMA footvers,footvers_worker FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA footvers_worker FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON ALL TABLES IN SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA footvers FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON TABLE club.footvers_credit_keys,club.footvers_method_policy,
@@ -49,6 +50,7 @@ REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(te
   club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[]),
+  club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean),
   club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -57,6 +59,7 @@ GRANT EXECUTE ON FUNCTION club.footvers_business_action(uuid,bigint,uuid,text,ti
   club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[]),
+  club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean),
   club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   TO :"app_role";
@@ -77,6 +80,9 @@ BEGIN
       'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[])'::regprocedure,
+      'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean)'::regprocedure,
+      'footvers_worker.claim(text)'::regprocedure,'footvers_worker.finish(text,uuid,text,jsonb)'::regprocedure,
+      'footvers.forget_reconstruction()'::regprocedure,'footvers.close_reconstruction()'::regprocedure,
       'club.footvers_purge_scans()'::regprocedure,
       'footvers.reset_ad_preferences()'::regprocedure,
       'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
@@ -116,6 +122,10 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_ad_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[])','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean)','EXECUTE')<>(candidate=app)
+      OR has_schema_privilege(candidate,'footvers_worker','USAGE,CREATE')
+      OR has_function_privilege(candidate,'footvers_worker.claim(text)','EXECUTE')
+      OR has_function_privilege(candidate,'footvers_worker.finish(text,uuid,text,jsonb)','EXECUTE')
       OR has_function_privilege(candidate,'club.footvers_purge_scans()','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_business_verification(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_advertising_admin(text,text,jsonb)','EXECUTE')<>(candidate=staff)
@@ -129,7 +139,7 @@ BEGIN
       THEN RAISE EXCEPTION 'footvers_page_grants_overlap'; END IF;
     FOREACH relation IN ARRAY ARRAY['club.footvers_credit_keys','club.footvers_profile_credits',
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
-      'footvers.world_scans','footvers.world_scan_frames','footvers.world_scan_pilot',
+      'footvers.world_scans','footvers.world_scan_frames','footvers.world_scan_pilot','footvers.world_reconstructions',
       'footvers.ad_preferences','footvers.ad_estimates','footvers.ad_control_history',
       'footvers.ad_funding','footvers.ad_debits','footvers.ad_prices','footvers.ad_tariff',
       'footvers.deposit_requests','footvers.deposit_credits','footvers.ad_daily',

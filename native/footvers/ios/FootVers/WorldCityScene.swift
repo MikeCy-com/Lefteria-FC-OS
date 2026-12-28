@@ -1,5 +1,40 @@
 import SwiftUI
 import SceneKit
+import ImageIO
+import MetalKit
+
+// Load the matching pair once, away from the render thread. A directly
+// supplied Metal texture keeps the FVU1 top row and its sRGB colour space.
+private struct CityAtlas {
+    let coordinates: CityTextureCoordinates
+    let texture: MTLTexture
+
+    init?(vertices: Int) {
+        guard let uv = Bundle.main.url(forResource: "limassol", withExtension: "fvu"),
+              let photo = Bundle.main.url(forResource: "limassol", withExtension: "jpg"),
+              let size = try? uv.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size == 8 + vertices * 4,
+              let length = try? photo.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              (1...33_554_432).contains(length),
+              let uvData = try? Data(contentsOf: uv, options: .mappedIfSafe),
+              let pairs = CityTextureCoordinates(uvData, vertices: vertices),
+              let jpeg = try? Data(contentsOf: photo, options: .mappedIfSafe),
+              let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              properties[kCGImagePropertyPixelWidth] as? Int == 4096,
+              properties[kCGImagePropertyPixelHeight] as? Int == 4096,
+              let device = MTLCreateSystemDefaultDevice() else { return nil }
+        let loader = MTKTextureLoader(device: device)
+        let options: [MTKTextureLoader.Option: Any] = [
+            .origin: MTKTextureLoader.Origin.topLeft.rawValue,
+            .SRGB: true, .generateMipmaps: true
+        ]
+        guard let atlas = try? loader.newTexture(data: jpeg, options: options),
+              atlas.width == 4096, atlas.height == 4096, atlas.mipmapLevelCount > 1 else { return nil }
+        coordinates = pairs
+        texture = atlas
+    }
+}
 
 // Only static public geometry is shared. The renderer never receives a user,
 // a token, a business, a private position or a media reference.
@@ -13,8 +48,11 @@ final class CityGeometry: ObservableObject {
     func prepare() async {
         guard !started else { return }
         started = true
-        let result = await Task.detached(priority: .userInitiated) { CityMesh.bundled() }.value
-        guard let mesh = result else { failed = true; return }
+        let result = await Task.detached(priority: .userInitiated) { () -> (CityMesh, CityAtlas?)? in
+            guard let mesh = CityMesh.bundled() else { return nil }
+            return (mesh, CityAtlas(vertices: mesh.count))
+        }.value
+        guard let (mesh, atlas) = result else { failed = true; return }
         let vertices = SCNGeometrySource(data: mesh.data, semantic: .vertex, vectorCount: mesh.count,
                                          usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
                                          dataOffset: 48, dataStride: 16)
@@ -22,11 +60,27 @@ final class CityGeometry: ObservableObject {
                                       usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4,
                                       dataOffset: 0, dataStride: 16)
         let faces = SCNGeometryElement(indices: Array(0..<UInt32(mesh.count)), primitiveType: .triangles)
-        let city = SCNGeometry(sources: [vertices, colors], elements: [faces])
+        var sources = [vertices, colors]
         let finish = SCNMaterial()
         finish.lightingModel = .constant
         finish.diffuse.contents = UIColor.white
         finish.isDoubleSided = true
+        if let atlas {
+            sources.append(SCNGeometrySource(data: atlas.coordinates.pairs, semantic: .texcoord,
+                                            vectorCount: mesh.count, usesFloatComponents: true,
+                                            componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8))
+            // Modulate the baked vertex pigment. Neutral texels stay white.
+            let detail = finish.multiply
+            detail.contents = atlas.texture
+            detail.mappingChannel = 0
+            detail.wrapS = .clamp
+            detail.wrapT = .clamp
+            detail.minificationFilter = .linear
+            detail.magnificationFilter = .linear
+            detail.mipFilter = .linear
+            detail.maxAnisotropy = 8
+        }
+        let city = SCNGeometry(sources: sources, elements: [faces])
         city.materials = [finish]
         model = city
     }
@@ -36,8 +90,9 @@ final class CityGeometry: ObservableObject {
 struct WorldCityScene: UIViewRepresentable {
     let model: SCNGeometry
     @Binding var lens: CityLens
+    @Binding var navigating: Bool
 
-    func makeCoordinator() -> Navigation { Navigation($lens) }
+    func makeCoordinator() -> Navigation { Navigation($lens, $navigating) }
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView(frame: .zero)
@@ -91,9 +146,24 @@ struct WorldCityScene: UIViewRepresentable {
     @MainActor
     final class Navigation: NSObject, UIGestureRecognizerDelegate {
         @Binding private var lens: CityLens
+        @Binding private var navigating: Bool
+        private var gestures = Set<ObjectIdentifier>()
         var last: CityLens?
 
-        init(_ value: Binding<CityLens>) { _lens = value }
+        init(_ value: Binding<CityLens>, _ moving: Binding<Bool>) {
+            _lens = value
+            _navigating = moving
+        }
+
+        private func track(_ gesture: UIGestureRecognizer) {
+            let key = ObjectIdentifier(gesture)
+            switch gesture.state {
+            case .began, .changed: gestures.insert(key)
+            default: gestures.remove(key)
+            }
+            let moving = !gestures.isEmpty
+            if navigating != moving { navigating = moving }
+        }
 
         func attach(_ view: UIView) {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(move(_:)))
@@ -111,6 +181,7 @@ struct WorldCityScene: UIViewRepresentable {
         }
 
         @objc private func move(_ action: UIPanGestureRecognizer) {
+            track(action)
             guard let view = action.view, view.bounds.width > 0 else { return }
             let delta = action.translation(in: view)
             let scale = lens.width / Double(view.bounds.width)
@@ -119,11 +190,13 @@ struct WorldCityScene: UIViewRepresentable {
         }
 
         @objc private func scale(_ action: UIPinchGestureRecognizer) {
+            track(action)
             lens.zoom(Double(action.scale))
             action.scale = 1
         }
 
         @objc private func orbit(_ action: UIRotationGestureRecognizer) {
+            track(action)
             lens.rotate(-Double(action.rotation))
             action.rotation = 0
         }

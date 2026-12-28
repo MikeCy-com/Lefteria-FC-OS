@@ -42,6 +42,7 @@ internal static partial class FootVersWorldScanChecks
         var registry = new FootVersRegistry("https://issuer.example", "https://app.example", true);
         FootVersScanService Service(string? site) => new(store, images, new(site), registry, TimeProvider.System);
         var enabled = Service(Site);
+        var reconstruction = new FootVersScanService(store, images, new(Site, true), registry, TimeProvider.System);
         var disabled = Service(null);
         Task<FootVersScanUpload> MustNotRead(CancellationToken _) => throw new InvalidOperationException("Read denied body.");
         await Reject(() => disabled.SubmitAsync(session, MustNotRead, default), FootVersFailure.Denied);
@@ -62,10 +63,18 @@ internal static partial class FootVersWorldScanChecks
         await Reject(() => enabled.SubmitAsync(session, _ => Task.FromResult(
             new FootVersScanUpload(Id, Site, true, [wide.ToArray(), wide.ToArray(), third.ToArray()])), default),
             FootVersFailure.Conflict);
+        await Reject(() => enabled.SubmitAsync(session, _ => Task.FromResult(
+            new FootVersScanUpload(Id, Site, true, [wide.ToArray(), tall.ToArray(), third.ToArray()], true)), default),
+            FootVersFailure.Denied);
         Require(store.Saved is null);
         var body = JsonSerializer.Serialize(new { id = Id, site = Site, consent = true, frames = new[] { wide, tall, third } });
         var result = await enabled.SubmitAsync(session, _ => Read(body), default);
         Require(result.Updated && store.Saved is { Length: 3 } && store.Saved.All(f => f.All(b => b == 0)));
+        Require(!store.Reconstruct && !(await enabled.ReadAsync(session, default)).CanReconstruct);
+        Require((await reconstruction.ReadAsync(session, default)).CanReconstruct);
+        var explicitConsent = body[..^1] + ",\"reconstruct\":true}";
+        await reconstruction.SubmitAsync(session, _ => Read(explicitConsent), default);
+        Require(store.Reconstruct);
         Require(!(await disabled.ReadAsync(session, default)).Enabled);
         Require((await disabled.WithdrawAsync(session, new(Id), default)).Updated);
         await Reject(() => disabled.WithdrawAsync(session, new(Guid.Empty), default), FootVersFailure.Invalid);
@@ -77,7 +86,12 @@ internal static partial class FootVersWorldScanChecks
         var valid = JsonSerializer.Serialize(new { id = Id, site = Site, consent = true, frames = new[] { "/w==", "AA==", "YQ==" } });
         using var sample = await Read(valid.Replace("/", "\\/", StringComparison.Ordinal));
         Require(sample.Id == Id && sample.Frames[0].SequenceEqual(new byte[] { 255 }));
+        Require(!sample.Reconstruct);
+        using var declined = await Read(valid[..^1] + ",\"reconstruct\":false}");
+        Require(!declined.Reconstruct);
         foreach (var malformed in new[] {
+            valid[..^1] + ",\"reconstruct\":false,\"reconstruct\":true}",
+            valid[..^1] + ",\"reconstruct\":null}", valid[..^1] + ",\"reconstruct\":1}",
             valid[..^1], valid + "{}", valid.Replace("true", "false", StringComparison.Ordinal),
             valid.Replace(Site, "other", StringComparison.Ordinal), valid.Replace(Id.ToString(), Guid.Empty.ToString(), StringComparison.Ordinal),
             valid.Replace("/w==", "A A==", StringComparison.Ordinal), valid.Replace("/w==", "----", StringComparison.Ordinal),
@@ -132,6 +146,7 @@ internal static partial class FootVersWorldScanChecks
     private sealed class TestStore : IFootVersScanStore
     {
         public int Preparations { get; private set; }
+        public bool Reconstruct { get; private set; }
         public bool Approved { get; set; }
         public byte[][]? Saved { get; private set; }
 
@@ -143,18 +158,19 @@ internal static partial class FootVersWorldScanChecks
         }
 
         public Task<FootVersWorldUpdate> SubmitScanAsync(MobileSession session, Guid id, string site, byte[][] frames,
-            CancellationToken ct)
+            bool reconstruct, CancellationToken ct)
         {
             Require(Approved && site == Site && id == Id && frames.Length == 3);
             using var landscape = SKBitmap.Decode(frames[0]);
             using var portrait = SKBitmap.Decode(frames[1]);
             Require(landscape.Width == 3840 && landscape.Height == 2160 && portrait.Width == 2160 && portrait.Height == 3840);
+            Reconstruct = reconstruct;
             Saved = frames;
             return Task.FromResult(new FootVersWorldUpdate(true));
         }
 
-        public Task<FootVersScanView> ReadScansAsync(MobileSession session, string? site, CancellationToken ct) =>
-            Task.FromResult(new FootVersScanView(site == Site, false, []));
+        public Task<FootVersScanView> ReadScansAsync(MobileSession session, string? site, bool reconstructionEnabled, CancellationToken ct) =>
+            Task.FromResult(new FootVersScanView(site == Site, site == Site, [], reconstructionEnabled));
 
         public Task<FootVersWorldUpdate> WithdrawScanAsync(MobileSession session, Guid id, CancellationToken ct) =>
             Task.FromResult(new FootVersWorldUpdate(id == Id));

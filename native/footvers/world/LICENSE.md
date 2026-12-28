@@ -6,8 +6,11 @@ available under the [Open Database License 1.0](https://opendatacommons.org/lice
 
 The source is the [Geofabrik Cyprus extract](https://download.geofabrik.de/europe/cyprus.html).
 The snapshot timestamp and hashes are in [provenance.json](provenance.json).
-The [machine-readable district](assets/limassol.fvw), its [format](README.md)
-and [transformation](tools/city.py) accompany the source. Geometry has been
+The [machine-readable district](assets/limassol.fvw), [texture coordinates](assets/limassol.fvu),
+[atlas](assets/limassol.jpg), [format](README.md)
+and [transformation](tools/city.py)
+with [materials](tools/materials.py) and [street details](tools/streets.py)
+accompany the source. Geometry has been
 clipped, projected, triangulated and decorated with illustrative cartography.
 The district data license does not apply to separate app code, business data,
 private location signals, submitted photographs or club marks.

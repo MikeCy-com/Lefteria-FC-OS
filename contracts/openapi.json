@@ -9891,6 +9891,21 @@
             "format": "uuid",
             "type": "string"
           },
+          "point_count": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "reconstruction": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "state": {
             "type": "string"
           }
@@ -9919,6 +9934,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "reconstruct": {
+            "default": false,
+            "type": "boolean"
+          },
           "site": {
             "type": "string"
           }
@@ -9933,6 +9952,9 @@
       },
       "FootVersScanView": {
         "properties": {
+          "can_reconstruct": {
+            "type": "boolean"
+          },
           "can_submit": {
             "type": "boolean"
           },
@@ -9949,7 +9971,8 @@
         "required": [
           "enabled",
           "can_submit",
-          "items"
+          "items",
+          "can_reconstruct"
         ],
         "type": "object"
       },

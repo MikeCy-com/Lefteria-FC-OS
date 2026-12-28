@@ -22,10 +22,10 @@ internal static partial class FootVersWorldScanChecks
             "CREATE TEMP TABLE scan_inputs ON COMMIT DROP AS SELECT @frames AS images", connection, transaction);
         setup.Parameters.AddWithValue("frames", NpgsqlDbType.Array | NpgsqlDbType.Bytea, frames);
         await setup.ExecuteNonQueryAsync();
-        await using var checks = new NpgsqlCommand(DatabaseChecks, connection, transaction);
+        await using var checks = new NpgsqlCommand(DatabaseChecks + "\n" + ReconstructionChecks, connection, transaction);
         await checks.ExecuteNonQueryAsync();
         await transaction.RollbackAsync();
-        Console.WriteLine("PASS FootVers private scan gates, adult eligibility, isolation, replay, quota and expiry.");
+        Console.WriteLine("PASS FootVers private scan gates, adult eligibility, isolation, replay, quota and reconstruction lifecycle.");
     }
 
     private const string DatabaseChecks = """

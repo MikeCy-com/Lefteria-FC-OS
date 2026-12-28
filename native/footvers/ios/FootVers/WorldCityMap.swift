@@ -19,37 +19,33 @@ struct CityPair {
         let span = hypot(peer.east - me.east, peer.north - me.north)
         let ratio = max(1, Double(size.width) / max(1, Double(size.height) - 100))
         return CityLens(east: (me.east + peer.east) / 2, north: (me.north + peer.north) / 2,
-                        width: min(2200, max(150, span * 1.65 * ratio)), elevation: 68)
+                        width: min(2200, max(150, span * 1.65 * ratio)), bearing: 0, elevation: 68)
     }
-}
-
-private struct CityPin: Identifiable {
-    let id: UUID
-    let name: String
-    let point: CGPoint
-    let selected: Bool
 }
 
 @MainActor
 struct WorldCityMap: View {
     @ObservedObject var city = CityGeometry.shared
     @Binding var lens: CityLens
-    var venues: [WorldBusiness] = []
+    var signs: [CitySign] = []
     var selected: UUID?
     var pair: CityPair?
-    var select: (UUID) -> Void = { _ in }
+    var select: (CitySelection) -> Void = { _ in }
+    var expanded = false
+    var resize: (() -> Void)?
+    @State private var navigating = false
 
-    private func pins(_ size: CGSize) -> [CityPin] {
-        let bounds = CGRect(origin: .zero, size: size)
-        var occupied: [CGRect] = []
-        var result: [CityPin] = []
-        let ordered = venues.filter { $0.id == selected } + venues.filter { $0.id != selected }
-        for venue in ordered {
-            guard let source = venue.point?.city, let center = lens.project(source, in: size) else { continue }
-            let frame = CGRect(x: center.x - 64, y: center.y - 61, width: 128, height: 61)
-            guard bounds.contains(frame), !occupied.contains(where: { $0.intersects(frame) }) else { continue }
-            occupied.append(frame)
-            result.append(CityPin(id: venue.id, name: venue.name, point: center, selected: venue.id == selected))
+    private func placements(_ size: CGSize) -> [CitySignPosition] {
+        guard pair == nil else { return [] }
+        var layout = CitySignLayout(size)
+        var result: [CitySignPosition] = []
+        let focused = signs.filter { $0.id.venue.id == selected }
+        let rest = signs.filter { $0.id.venue.id != selected }
+        let ordered = focused + rest.filter { $0.copy != nil } + rest.filter { $0.copy == nil }
+        for sign in ordered {
+            guard let base = lens.project(sign.anchor, in: size),
+                  let rect = layout.place(at: base, advert: sign.copy != nil) else { continue }
+            result.append(.init(sign: sign, frame: rect, selected: sign.id.venue.id == selected))
         }
         return result
     }
@@ -86,29 +82,6 @@ struct WorldCityMap: View {
         .background(Color.white.opacity(0.08))
     }
 
-    private func billboard(_ pin: CityPin) -> some View {
-        Button { select(pin.id) } label: {
-            VStack(spacing: 0) {
-                VStack(spacing: 1) {
-                    Text("Χορηγούμενο").font(.caption2.weight(.medium))
-                    Text(pin.name).font(.caption.bold())
-                }
-                .lineLimit(1).padding(.horizontal, 4)
-                .frame(width: 122, height: 44)
-                .foregroundStyle(pin.selected ? Color.black : Color.white)
-                .background(pin.selected ? gold : Color.black.opacity(0.91), in: RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).stroke(gold) }
-                Rectangle().fill(gold).frame(width: 2, height: 10)
-                Circle().fill(gold).frame(width: 6, height: 6)
-            }
-            .shadow(color: .black.opacity(0.5), radius: 3)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Χορηγούμενος χώρος · " + pin.name)
-        .accessibilityHint("Εμφάνιση κάρτας χώρου")
-        .position(x: pin.point.x, y: pin.point.y - 27)
-    }
-
     private func dot(_ at: CityPoint, me: Bool, size: CGSize) -> some View {
         let location = lens.project(at, in: size)
         return Group {
@@ -129,7 +102,7 @@ struct WorldCityMap: View {
         GeometryReader { area in
             ZStack {
                 if let mesh = city.model {
-                    WorldCityScene(model: mesh, lens: $lens)
+                    WorldCityScene(model: mesh, lens: $lens, navigating: $navigating)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Χάρτης Τσιρείου")
                         .accessibilityHint("Σύρε για μετακίνηση. Με δύο δάχτυλα κάνε μεγέθυνση ή περιστροφή.")
@@ -143,7 +116,11 @@ struct WorldCityMap: View {
                             dot(pair.peer, me: false, size: area.size)
                         }
                     } else {
-                        ForEach(pins(area.size)) { billboard($0) }
+                        ForEach(placements(area.size)) { marker in
+                            WorldCitySign(placement: marker, select: select)
+                                .allowsHitTesting(!navigating)
+                                .accessibilityHidden(navigating)
+                        }
                     }
                     VStack(spacing: 0) {
                         HStack {
@@ -156,6 +133,11 @@ struct WorldCityMap: View {
                             if let pair {
                                 control("Εστίαση και στις δύο θέσεις", "scope") { lens = pair.centered(in: area.size) }
                                     .background(.black.opacity(0.8), in: Circle())
+                            } else if let resize {
+                                control(expanded ? "Σύμπτυξη χάρτη" : "Μεγάλος χάρτης",
+                                        expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                        action: resize)
+                                    .background(.black.opacity(0.82), in: Circle())
                             }
                         }
                         Spacer()
@@ -196,5 +178,6 @@ struct WorldCityMap: View {
         .background(Color.white.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .task { await city.prepare() }
+        .onDisappear { navigating = false }
     }
 }

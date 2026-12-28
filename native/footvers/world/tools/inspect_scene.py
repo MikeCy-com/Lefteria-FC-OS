@@ -35,10 +35,24 @@ def validate():
     if stands != 3 or not centre:
         raise ValueError('missing stadium landmarks')
     print(f'Validated {count//3:,} triangles around the Tsirion pitch')
-    return payload
+    uv = (ROOT / 'assets/limassol.fvu').read_bytes()
+    atlas = (ROOT / 'assets/limassol.jpg').read_bytes()
+    if (len(uv) != 8 + count * 4 or uv[:8] != struct.pack('<4sI', b'FVU1', count)
+            or hashlib.sha256(uv).hexdigest() != source['uv_sha256']
+            or hashlib.sha256(atlas).hexdigest() != source['atlas_sha256']
+            or atlas[:2] != b'\xff\xd8' or atlas[-2:] != b'\xff\xd9'):
+        raise ValueError('bad district texture coordinates or atlas')
+    import cv2 as cv
+    import numpy as np
+    image = cv.imdecode(np.frombuffer(atlas, np.uint8), cv.IMREAD_COLOR)
+    if image is None or image.shape != (4096,4096,3):
+        raise ValueError('expected 4096x4096 RGB')
+    return payload, uv[8:], image
 
 
-def render(payload, target, width):
+def draw(resource, width, view_name, offset=0., samples=4):
+    """Render bottom-up RGB in memory. An optional lateral baseline supports camera QA."""
+    payload, uv, atlas = resource
     import moderngl
     import numpy as np
     height = width * 9 // 16
@@ -47,54 +61,88 @@ def render(payload, target, width):
         uniform mat4 camera;
         in vec3 position;
         in vec4 tint;
+        in vec2 a_uv;
+        out vec2 tex;
         out vec4 paint;
         void main() {
             gl_Position = camera * vec4(position,1);
             paint = tint;
+            tex = a_uv;
         }
     """,fragment_shader="""#version 330
         in vec4 paint;
+        in vec2 tex;
+        uniform sampler2D diffuse;
         out vec4 result;
-        void main() { result=paint; }
+        void main() { result=paint*texture(diffuse,tex); }
     """)
     def unit(v):
         return v/np.linalg.norm(v)
     focus = np.array([-11., -39., 0.])
-    eye = focus + np.array([202.,-192.,202.])
+    if view_name == 'district':
+        eye = focus + np.array([260.,-291.,213.])
+    elif view_name == 'street':
+        eye = np.array([-87., 57., 62.])
+        focus = np.array([-158.,140.,6.])
+    elif view_name == 'terrace':
+        eye = focus + np.array([39.,-106.,47.])
+        focus += np.array([0.,28.,-3.])
+    else:
+        eye = focus + np.array([170.,-186.,154.])
     forward = unit(focus-eye)
     right = unit(np.cross(forward,[0,0,1]))
+    eye += offset*right
     view = np.eye(4)
     view[:3,:3] = [right, np.cross(right,forward), -forward]
     view[:3,3] = view[:3,:3] @ -eye
     near, far = 4., 1800.
-    k = 1 / math.tan(math.radians(21.))
+    k = math.sqrt(3)*width/height if view_name == "street" else 1 / math.tan(math.radians(21.))
     projection = np.array([[k*height/width,0,0,0],[0,k,0,0],
                            [0,0,-(far+near)/(far-near),-2*near*far/(far-near)],[0,0,-1,0]])
     program['camera'].write((projection@view).astype('f4').T.tobytes())
-    mesh=gl.vertex_array(program,[(gl.buffer(payload),'3f 4f1','position','tint')])
-    scene=gl.simple_framebuffer((width,height), samples=4)
+    tex = gl.texture((4096,4096),3,atlas[:,:,::-1].tobytes())
+    tex.repeat_x = tex.repeat_y = False
+    tex.build_mipmaps()
+    tex.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+    tex.use(0)
+    program['diffuse'].value = 0
+    coords = np.frombuffer(uv, '<u2').astype('f4')/65535.
+    mesh = gl.vertex_array(program, [(gl.buffer(payload),'3f 4f1','position','tint'),
+                                     (gl.buffer(coords),'2f','a_uv')])
+    scene=gl.simple_framebuffer((width,height), samples=samples)
     scene.use()
     gl.enable(moderngl.DEPTH_TEST)
     scene.clear(.05,.07,.08)
     mesh.render(moderngl.TRIANGLES)
-    image=gl.simple_framebuffer((width,height))
-    gl.copy_framebuffer(image,scene)
+    image=scene
+    if samples:
+        image=gl.simple_framebuffer((width,height))
+        gl.copy_framebuffer(image,scene)
+    rgb=image.read(components=3,alignment=1)
+    gl.release()
+    return rgb
+
+
+def render(resource, target, width, view_name):
+    height = width * 9 // 16
+    rgb = draw(resource, width, view_name)
     # Burn in data provenance on every standalone map output.
     fs=width//96
-    legend=(f"vflip,drawtext=text='TSIRION    /    LIMASSOL      •      3D MAP STUDY':fontcolor=white:"
+    legend=(f"vflip,drawtext=text='TSIRION    /    LIMASSOL      •      FOOTVERS WORLD':fontcolor=white:"
             f"font='DejaVu Sans':fontsize={fs}:x={fs}:y={fs}:box=1:boxborderw={fs//2}:boxcolor=black@0.8,"
-            f"drawtext=text='© OpenStreetMap contributors   •   www.openstreetmap.org/copyright   •   Estimated heights':"
+            f"drawtext=text='© OpenStreetMap contributors   •   www.openstreetmap.org/copyright   •   Illustrative detail':"
             f"font='DejaVu Sans':fontsize={fs*3//4}:x={fs}:y=h-{fs*2}:fontcolor=white:box=1:boxborderw={fs//3}:boxcolor=black@0.8")
     subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-f','rawvideo','-pixel_format','rgb24',
                     '-video_size',f'{width}x{height}','-i','pipe:0','-vf',legend,'-frames:v','1',
-                    '-threads','2',str(target)],input=image.read(components=3,alignment=1),check=True)
+                    '-threads','2',str(target)],input=rgb,check=True)
 
 
 if __name__ == '__main__':
     args=argparse.ArgumentParser()
     args.add_argument('--png',type=Path)
     args.add_argument('--width',type=int,choices=[1024,3840],default=3840)
+    args.add_argument('--view',choices=['stadium','district','terrace','street'],default='stadium')
     options=args.parse_args()
     mesh=validate()
     if options.png:
-        render(mesh,options.png,options.width)
+        render(mesh,options.png,options.width,options.view)

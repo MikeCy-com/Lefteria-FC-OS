@@ -220,6 +220,17 @@ final class WorldCatalog {
             }
             return null;
         }
+
+        BoardLayout.Offer board() {
+            if (mine || !clock.fresh()) return null;
+            Instant at = clock.current();
+            Campaign listing = live("listing", at), ad = live("ad", at);
+            if (listing == null || ad == null) return null;
+            long end = Math.min(clock.deliveryEnd(), Math.min(clock.deadline(listing.expiry), clock.deadline(ad.expiry)));
+            BoardLayout.Offer offer = new BoardLayout.Offer(id, revision, listing.id, listing.revision,
+                    ad.id, ad.revision, ad.delivery, ad.copy, end);
+            return offer.current(SystemClock.elapsedRealtime()) ? offer : null;
+        }
     }
 
     boolean canInvite(UUID venue, UUID friend, Instant start) {

@@ -6,12 +6,20 @@ struct WorldMap: View {
     @ObservedObject var live: WorldPresence
     let world: WorldSnapshot
     @State private var selected: UUID?
+    @State private var activated: CitySelection?
+    @State private var expanded = false
     @State private var filter = ""
     @State private var query = ""
     @State private var blocking: WorldFriend?
+    @State private var consentChoice: WorldConsent?
     @State private var lens = CityLens()
     @State private var overview = false
     @State private var watching: UUID?
+
+    private var mapAvailable: Bool {
+        store.foreground && store.section == .map && store.destination == nil && !store.busy &&
+            !live.sharing && !live.starting && blocking == nil && consentChoice == nil
+    }
 
     private var venues: [WorldBusiness] {
         world.venues(at: world.clock.now).filter { venue in
@@ -33,7 +41,8 @@ struct WorldMap: View {
                 directory
             }
         }
-        .onDisappear { live.end() }
+        .onDisappear { live.end(); activated = nil; consentChoice = nil }
+        .onChange(of: live.starting) { _, starting in if starting { activated = nil } }
         .alert(item: $blocking) { friend in
             Alert(title: Text("Αποκλεισμός χρήστη;"),
                   message: Text("\(friend.label)\nΗ κοινοποίηση έχει ήδη σταματήσει. Ο αποκλεισμός θα διακόψει και την επικοινωνία."),
@@ -43,14 +52,20 @@ struct WorldMap: View {
     }
 
     private var directory: some View {
-        ScrollViewReader { proxy in listings(proxy) }
+        GeometryReader { area in
+            ScrollViewReader { proxy in listings(proxy, height: area.size.height) }
+        }
     }
 
-    private func view(_ id: UUID, using proxy: ScrollViewProxy) {
-        guard store.foreground, !live.sharing, !live.starting, let latest = store.snapshot,
+    private func view(_ id: UUID, expected: CitySelection? = nil, using proxy: ScrollViewProxy) {
+        guard mapAvailable, let latest = store.snapshot,
               let venue = latest.venues(at: latest.clock.now).first(where: { $0.id == id }),
-              venues.contains(where: { $0.id == id && $0.revision == venue.revision }) else { return }
+              let shown = venues.first(where: { $0.id == id }),
+              let current = latest.selection(for: venue), world.selection(for: shown) == current,
+              expected == nil || expected == current else { return }
         selected = id
+        activated = current
+        watching = nil
         if let source = venue.point?.city {
             lens.east = source.east
             lens.north = source.north
@@ -58,10 +73,17 @@ struct WorldMap: View {
         proxy.scrollTo("selected-venue", anchor: .top)
     }
 
-    private func city(_ visible: [WorldBusiness], proxy: ScrollViewProxy) -> some View {
-        Section {
-            WorldCityMap(lens: $lens, venues: visible, selected: selected, select: { view($0, using: proxy) })
-                .frame(height: 440).id("city")
+    private func city(_ visible: [WorldBusiness], proxy: ScrollViewProxy, height: CGFloat) -> some View {
+        let signs = mapAvailable ? visible.compactMap { world.sign(for: $0) } : []
+        let resize: (() -> Void)? = height > 470 ? {
+            expanded.toggle()
+            proxy.scrollTo("city", anchor: .top)
+        } : nil
+        return Section {
+            WorldCityMap(lens: $lens, signs: signs, selected: selected, select: { target in
+                view(target.venue.id, expected: target, using: proxy)
+            }, expanded: expanded, resize: resize)
+                .frame(height: expanded ? max(440, height - 12) : 440).id("city")
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -69,20 +91,20 @@ struct WorldMap: View {
             Label("Λεμεσός · Τσίρειο", systemImage: "view.3d")
                 .font(.headline).foregroundStyle(gold).textCase(nil)
         } footer: {
-            Text("Περιοχή 1,4 × 1,4 χλμ. · Ενδεικτικά ύψη κτιρίων. Σύρε για μετακίνηση. Με δύο δάχτυλα άλλαξε κλίμακα ή περίστρεψε τον χάρτη.")
+            Text("Περιοχή 1,4 × 1,4 χλμ. · Ενδεικτικά ύψη, προσόψεις και οχήματα. Σύρε για μετακίνηση. Με δύο δάχτυλα άλλαξε κλίμακα ή περίστρεψε τον χάρτη.")
         }
     }
 
-    private func listings(_ proxy: ScrollViewProxy) -> some View {
+    private func listings(_ proxy: ScrollViewProxy, height: CGFloat) -> some View {
         let visible = venues
         let current = visible.first { $0.id == selected } ?? visible.first
         return List {
-            city(visible, proxy: proxy)
+            city(visible, proxy: proxy, height: height)
             if let note = live.note {
                 Text(note).foregroundStyle(gold).font(.callout)
             }
             if world.sharingEnabled {
-                WorldConsentForm(live: live, friends: world.friends)
+                WorldConsentForm(live: live, friends: world.friends, confirm: $consentChoice)
             }
             if world.listings && world.deliveryCurrent {
                 Section {
@@ -137,14 +159,15 @@ struct WorldMap: View {
         .businessViewport()
         .pickerStyle(.menu)
         .onChange(of: visible.map(\.id)) { _, ids in
-            if let selected, !ids.contains(selected) { self.selected = nil }
+            if let selected, !ids.contains(selected) { self.selected = nil; activated = nil }
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refresh() }
     }
 
     @ViewBuilder private func venueCard(_ current: WorldBusiness, proxy: ScrollViewProxy) -> some View {
-        if let listing = current.live("listing", at: world.clock.now) {
+        if let listing = current.live("listing", at: world.clock.now),
+           let target = world.selection(for: current) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Χορηγούμενη καταχώριση · \(current.kind)").font(.caption).foregroundStyle(gold)
                 Text(current.name).font(.title2.bold())
@@ -157,23 +180,24 @@ struct WorldMap: View {
                     Text("Εκτός χάρτη Τσιρείου · Δες όλους τους χώρους σε 2D.").font(.caption)
                 }
             }
-            .modifier(BusinessExposure(token: store.token, signal: watching == nil ? current.exposure(listing) : nil,
+            .modifier(BusinessExposure(token: store.token, signal: mapAvailable && watching == nil ? current.exposure(listing) : nil,
                                        until: world.exposureDeadline(listing)))
             .id("selected-venue")
-            WorldPageLink(store: store, page: current, campaign: listing)
-            WorldReels(store: store, venue: current, listing: listing, watching: $watching)
-                .id("\(current.id)-\(current.revision)-\(listing.id)-\(listing.revision)")
-            if selected == current.id, world.ads, world.deliveryCurrent,
-               let ad = current.live("ad", at: world.clock.now), ad.delivery_id != nil {
+            WorldPageLink(store: store, page: current, campaign: listing, requiredSelection: target)
+            if selected == current.id, activated == target, let offer = target.offer,
+               let ad = current.live("ad", at: world.clock.now), ad.id == offer.campaign.id,
+               ad.revision == offer.campaign.revision, ad.delivery_id == offer.delivery {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Διαφήμιση · \(current.name)", systemImage: "megaphone.fill")
                         .foregroundStyle(gold).font(.caption.bold())
                     Text(ad.copy)
-                    WorldPageLink(store: store, page: current, campaign: ad)
+                    WorldPageLink(store: store, page: current, campaign: ad, requiredSelection: target)
                 }
-                .modifier(BusinessExposure(token: store.token, signal: watching == nil ? current.exposure(ad) : nil,
-                                           until: world.exposureDeadline(ad)))
+                .modifier(BusinessExposure(token: store.token, signal: mapAvailable && watching == nil ? current.exposure(ad) : nil,
+                                           until: min(world.exposureDeadline(listing), world.exposureDeadline(ad))))
             }
+            WorldReels(store: store, venue: current, listing: listing, watching: $watching)
+                .id("\(current.id)-\(current.revision)-\(listing.id)-\(listing.revision)")
             if world.meetingsEnabled {
                 Button { store.select(.meet, venue: current.id) } label: {
                     Label("Συνάντηση εδώ", systemImage: "calendar.badge.plus")
@@ -186,6 +210,7 @@ struct WorldMap: View {
                     lens.north = source.north
                     lens.width = 300
                     selected = current.id
+                    activated = nil
                     proxy.scrollTo("city", anchor: .top)
                 } label: { Label("Εστίαση στον χάρτη", systemImage: "scope") }
             }
@@ -214,10 +239,10 @@ struct WorldFriendOptions: View {
 private struct WorldConsentForm: View {
     @ObservedObject var live: WorldPresence
     let friends: [WorldFriend]
+    @Binding var confirm: WorldConsent?
     @State private var member: UUID?
     @State private var minutes = 5
     @State private var speed = false
-    @State private var confirm: WorldConsent?
     @State private var showing = false
 
 
@@ -247,6 +272,7 @@ private struct WorldConsentForm: View {
             }
             .onChange(of: showing) { _, open in if !open { speed = false; member = nil } }
             .onChange(of: member) { _, _ in speed = false }
+            .onDisappear { confirm = nil }
             .alert(item: $confirm) { choice in
                 let subject = choice.speed ? "θέση και ταχύτητα" : "μόνο θέση"
                 return Alert(title: Text("Κοινοποίηση για \(choice.minutes) λεπτά;"),

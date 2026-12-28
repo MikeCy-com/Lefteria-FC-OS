@@ -12,8 +12,11 @@ public static partial class FootVersWorldEndpoints
 {
     private static void AddScans(IServiceCollection services)
     {
-        services.AddSingleton(sp => new FootVersScanPilot(
-            sp.GetRequiredService<IConfiguration>()["FootVers:WorldScans:Site"]));
+        services.AddSingleton(sp =>
+        {
+            var pilot = sp.GetRequiredService<IConfiguration>().GetSection("FootVers:WorldScans");
+            return new FootVersScanPilot(pilot["Site"], pilot["Reconstruction"] == "true");
+        });
         services.AddSingleton<IFootVersScanSanitizer, SkiaFootVersScanSanitizer>();
         services.AddScoped<IFootVersScanStore>(sp => sp.GetRequiredService<PostgresFootVersWorldStore>());
         services.AddScoped<FootVersScanService>();
@@ -66,6 +69,7 @@ public static class FootVersScanReader
         Guid id = default;
         var site = false;
         var consent = false;
+        bool? reconstruct = null;
         byte[][]? frames = null;
         try
         {
@@ -88,6 +92,11 @@ public static class FootVersScanReader
                     if (!reader.Read() || reader.TokenType != JsonTokenType.True) throw Invalid();
                     consent = true;
                 }
+                else if (reader.ValueTextEquals("reconstruct"u8) && reconstruct is null)
+                {
+                    if (!reader.Read() || reader.TokenType is not (JsonTokenType.True or JsonTokenType.False)) throw Invalid();
+                    reconstruct = reader.GetBoolean();
+                }
                 else if (reader.ValueTextEquals("frames"u8) && frames is null)
                 {
                     if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray) throw Invalid();
@@ -103,7 +112,7 @@ public static class FootVersScanReader
             }
             if (reader.TokenType != JsonTokenType.EndObject || reader.Read() || id == default ||
                 !site || !consent || frames is null) throw Invalid();
-            var upload = new FootVersScanUpload(id, FootVersScanLimits.Site, true, frames);
+            var upload = new FootVersScanUpload(id, FootVersScanLimits.Site, true, frames, reconstruct ?? false);
             frames = null; // Ownership passes to the service.
             return upload;
         }

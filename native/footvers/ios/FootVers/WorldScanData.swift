@@ -1,20 +1,52 @@
 import Foundation
 
 struct WorldScanList: Decodable {
+    enum Stage: Equatable {
+        case queued, processing, ready(Int), insufficient, failed, unavailable
+    }
+
     struct Pending: Identifiable, Decodable {
         let id: UUID
         let state: String
         let created_at: Date
+        var reconstruction: String?
+        var point_count: Int?
+
+        // An unknown processing status must not take away the withdrawal
+        // action. Never present an unsupported count as a successful result.
+        var stage: Stage? {
+            switch (reconstruction, point_count) {
+            case (nil, nil): return nil
+            case ("queued", nil): return .queued
+            case ("processing", nil): return .processing
+            case ("ready", let count?) where (32...4096).contains(count): return .ready(count)
+            case ("insufficient", nil): return .insufficient
+            case ("failed", nil): return .failed
+            default: return .unavailable
+            }
+        }
     }
 
     let enabled, can_submit: Bool
     let items: [Pending]
+    var can_reconstruct: Bool?
 
     var valid: Bool {
         items.count <= 2 && Set(items.map(\.id)).count == items.count &&
             items.allSatisfy { $0.state == "pending" }
     }
     var accepts: Bool { valid && enabled && can_submit && items.count < 2 }
+    var offersReconstruction: Bool { accepts && can_reconstruct == true }
+
+    func upload(id: UUID, frames: [String], consent: Bool, reconstruct: Bool) -> [String: Any]? {
+        guard accepts, consent, frames.count == 3, !items.contains(where: { $0.id == id }),
+              !reconstruct || offersReconstruction else { return nil }
+        var body: [String: Any] = [
+            "id": id.uuidString.lowercased(), "site": "limassol-tsirion", "consent": true, "frames": frames
+        ]
+        if reconstruct { body["reconstruct"] = true }
+        return body
+    }
 }
 
 // Fit an exact integer 16:9 rectangle inside the decoded, oriented image.

@@ -19,6 +19,9 @@ from shapely import make_valid
 from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.polygon import orient
 
+import materials as mat
+import streets
+
 LAT, LON, NORTH, EAST, R = 34.7013, 33.023, 110940., 91620., 700.
 AREA = box(-R, -R, R, R)
 PITCH = 197851261
@@ -47,21 +50,36 @@ def colour(hexcode, k=1):
 class Scene:
     def __init__(self):
         self.payload = bytearray()
+        self.uv = bytearray()
+        self.lights = mat.Lighting()
         self.stats = Counter()
+        self.roads = []
+        self.trees = []
+        self.keep_out = []
+        self.parks = []
+        self.lots = []
+        self.stands = []
+        self.light_feet = []
 
-    def triangle(self, a, b, c, rgb):
-        for x, y, z in (a, b, c):
+    def triangle(self, a, b, c, rgb, tex=None):
+        for (x, y, z), (u, v) in zip((a, b, c), tex or (mat.WHITE,)*3, strict=True):
             if not (-R <= x <= R and -R <= y <= R and -2 <= z <= 160):
                 raise ValueError('vertex outside district')
             self.payload.extend(VERTEX.pack(x, y, z, *rgb, 255))
+            self.uv.extend(struct.pack('<HH', round(u * 65535 / mat.SIZE), round(v * 65535 / mat.SIZE)))
         if len(self.payload) > LIMIT * VERTEX.size:
             raise ValueError('district exceeds mobile budget')
 
-    def quad(self, a, b, c, d, rgb):
-        self.triangle(a, b, c, rgb)
-        self.triangle(a, c, d, rgb)
+    def quad(self, a, b, c, d, rgb, tex=None):
+        u, v, w, t = tex or (mat.WHITE,)*4
+        self.triangle(a, b, c, rgb, (u, v, w))
+        self.triangle(a, c, d, rgb, (u, w, t))
 
-    def surface(self, shape, z, shade):
+    def panel(self, a, b, c, d, rgb, rect, left=0, right=1, top=0, bottom=1):
+        uv = [mat.tile(rect, i, j) for i, j in ((left,bottom),(right,bottom),(right,top),(left,top))]
+        self.quad(a, b, c, d, rgb, uv)
+
+    def surface(self, shape, z, shade, mapping=mat.ground):
         rgb = colour(shade) if isinstance(shade, str) else shade
         for part in parts(shape.intersection(AREA)):
             rings = [list(r.coords)[:-1] for r in [part.exterior, *part.interiors]]
@@ -69,7 +87,8 @@ class Scene:
             ends = np.cumsum([len(ring) for ring in rings], dtype='uint32')
             indices = mapbox_earcut.triangulate_float64(xy, ends)
             for i, j, k in indices.reshape((-1, 3)):
-                self.triangle((*xy[i], z), (*xy[j], z), (*xy[k], z), rgb)
+                uv = tuple(mapping(*xy[m]) for m in (i,j,k)) if mapping else None
+                self.triangle((*xy[i], z), (*xy[j], z), (*xy[k], z), rgb, uv)
 
     def road(self, path, tags):
         kind = tags.get('highway')
@@ -82,13 +101,30 @@ class Scene:
         if road.is_empty or not road.intersects(AREA):
             return
         self.stats['street_and_path_segments'] += 1
-        z = .83 if tags.get('bridge') == 'yes' else .23
+        self.roads.append((road,w,kind))
+        bridge = tags.get('bridge') == 'yes'
+        z = .83 if bridge else .23
         if w >= 4:
-            self.surface(road.buffer(w/2+.92, cap_style=3, join_style=3), z-.08, '728490')
+            self.surface(road.buffer(w/2+1.12, cap_style=3, join_style=3), z-.08, 'ADB2BB')
         self.surface(road.buffer(w/2, cap_style=3, join_style=3), z,
-                     '465361' if w >= 7 else '394856' if w >= 4 else '637C83')
+                     '555967' if w >= 7 else '5F636D' if w >= 4 else '9C998D')
         if w >= 7:
-            self.surface(road.buffer(.18, cap_style=2, join_style=3), z+.07, 'E4B66E')
+            for t in (w/2-.35, .35-w/2):
+                edge = road.offset_curve(t, join_style=3)
+                self.surface(edge.buffer(.087, cap_style=2, join_style=3), z+.04, 'E5CF9D')
+            # Keep the stroke rhythm in real metres, including high curvature.
+            for start in range(1, min(3000, int(road.length)), 7):
+                end = min(start+3.1,road.length)
+                if end-start < .8:
+                    break
+                x,y = road.interpolate(start).coords[0]
+                u,v = road.interpolate(end).coords[0]
+                if max(map(abs,(x,y,u,v))) < R-1:
+                    nx,ny = .115*(v-y)/(end-start), .115*(x-u)/(end-start)
+                    corners=[(x+nx,y+ny),(u+nx,v+ny),(u-nx,v-ny),(x-nx,y-ny)]
+                    self.quad(*[(m,n,z+.06) for m,n in corners],colour('F4F4ED'),
+                              [mat.ground(m,n) for m,n in corners])
+                    self.stats['lane_dashes'] += 1
 
     def building(self, poly, tags, way):
         try:
@@ -107,9 +143,11 @@ class Scene:
         h = max(2.6, min(h, 150))
         stand = way in STANDS
         if stand:
+            self.stands.append(poly)
             self.stats['grandstands'] += 1
         self.stats['building_parts'] += 1
-        # A low directional shadow, with surface centres retained even at the boundary.
+        self.keep_out.append(poly.buffer(5) if stand else poly)
+        west, south, east, north = poly.bounds
         for ring in (poly.exterior, *poly.interiors):
             for (x,y), (u,v) in zip(ring.coords, list(ring.coords)[1:]):
                 dx, dy = u-x, v-y
@@ -118,30 +156,41 @@ class Scene:
                     continue
                 normal = (.78*dy+.62*dx)/distance
                 if normal < -.08:
-                    self.surface(Polygon([(x,y),(u,v),(u-h*.51,v+h*.41),(x-h*.51,y+h*.41)]),
-                                 .13,'122332')
+                    self.lights.shadow([(x,y),(u,v),(u-h*.85,v+h*.55),(x-h*.85,y+h*.55)], 82)
                 if stand:
                     continue
-                tint = .84+.36*normal
-                self.quad((x,y,0),(u,v,0),(u,v,h),(x,y,h),colour('607A8E',tint))
-                # Thin parapets and recessed-looking floor bands aid depth perception.
-                if min(R-abs(t) for t in (x,y,u,v)) < .1 or distance < 3.2:
-                    continue
-                ex,ey = .035*dy/distance, -.035*dx/distance
-                def band(z1,z2,inset,rgb):
-                    a,b = x+ex+dx*inset,y+ey+dy*inset
-                    c,d = u+ex-dx*inset,v+ey-dy*inset
-                    self.quad((a,b,z1),(c,d,z1),(c,d,z2),(a,b,z2),rgb)
-                band(h-.32,h,0,colour('D7DCD8',tint))
-                if distance > 5 and abs(x)+abs(y) < 730:
-                    for floor in range(min(9,round(h/3.4))):
-                        z = .98+3.4*floor
-                        if z+1.24 < h-.4:
-                            band(z,z+1.24,.11,colour('354F66' if (way+floor)%8 else 'FFD495',tint))
+                warm = normal > .08
+                tint = colour('FFF1E3' if warm else 'B7CAED', .82+.21*normal)
+                bays = max(1, round(distance/3.15))
+                floors = min(9, max(1,round(h/3.4)))
+                cols = max(1, math.ceil(bays/6))
+                for i in range(cols):
+                    a,b = x+dx*i/cols,y+dy*i/cols
+                    c,d = x+dx*(i+1)/cols,y+dy*(i+1)/cols
+                    for j in range(0,floors,2):
+                        lo,hi = j*h/floors, min(floors,j+2)*h/floors
+                        if distance >= 2.45 and tags.get('building') != 'roof':
+                            face = mat.FACES[(way+i+int(distance))%4]
+                            self.panel((a,b,lo),(c,d,lo),(c,d,hi),(a,b,hi), tint, face,
+                                       0,min(1,round(bays/cols)/6),0,min(1,(floors-j)/2))
+                            self.stats['facade_panels'] += 1
+                        else:
+                            self.quad((a,b,lo),(c,d,lo),(c,d,hi),(a,b,hi),colour('B2ACAC',.76+.22*normal))
+                # Depth at the roofline, even in the reduced-memory fallback.
+                if distance > 2.6:
+                    self.quad((x,y,h),(u,v,h),(u,v,h+.37),(x,y,h+.37),
+                              colour('D6D1CA',.84+.19*normal))
         if stand:
+            self.surface(poly.buffer(6,quad_segs=3),.084,'C4BBB0')
+            self.surface(poly.buffer(4.7,quad_segs=3),.087,'ABA7A0')
+            self.lights.shadow([(x-9,y+6) for x,y in poly.exterior.coords],114)
             self.terrace(poly,way,h)
         else:
-            self.surface(poly, h, colour('9BB1BF', .91+(way%7)*.021))
+            def rooftop(x,y):
+                return mat.tile(mat.ROOF,(x-west)/(east-west),(y-south)/(north-south))
+            self.surface(poly, h, colour('D6D2CE' if way%3 else 'DAB19D', .72+(way%7)*.035), rooftop)
+            if poly.area>72 and abs(poly.centroid.x)+abs(poly.centroid.y)<700:
+                streets.rooftop(self,poly,h,way)
 
     def terrace(self, poly, way, h):
         # The four corner controls identify the inner and outer mapped arcs.
@@ -170,29 +219,76 @@ class Scene:
             left,right = rail(i),rail(i+1)
             def strip(t,z,u,w,tint):
                 self.quad(left(t,z),right(t,z),right(u,w),left(u,w),colour(tint))
-            strip(0,0,0,1.4,'1D3346')
+            strip(0,0,0,1.4,'1D2734')
+            # The solid fascia has no commercial inventory. Live placements are
+            # separately validated native overlays, never part of these textures.
+            strip(0,1.28,0,1.74,'AD801C' if i%7 else '1C2330')
+            strip(0,1.74,0,1.83,'FFF7BB')
             for j in range(rows):
                 t,u = j/rows,(j+1)/rows
                 z,w = 1.4+t*(h-1.4),1.4+u*(h-1.4)
                 stair = i%8 == 0 or j in (0,10)
-                seat = ('2675A6' if (i//8)%2 else '2F88B8') if j < 10 else '4CA2C3'
-                strip(t,z,u,z,'DDDCD2' if stair else seat)
-                strip(u,z,u,w,'848F95' if stair else '173C58')
+                if stair:
+                    strip(t,z,u,z,'B6A594')
+                    strip(u,z,u,w,'81756C')
+                else:
+                    # Inset horizontal and vertical faces with a common row index.
+                    v = j%10
+                    shade = colour('FFF6E0', .98-(.15 if j>=12 else 0))
+                    self.panel(left(t,z),right(t,z),right(u,z),left(u,z),shade,mat.SEATS,
+                               (i%4)/4,(i%4+1)/4,v/10,(v+1)/10)
+                    self.panel(left(u,z),right(u,z),right(u,w),left(u,w),colour('C7BBAB'),
+                               mat.SEATS,(i%4)/4,(i%4+1)/4,v/10,(v+1)/10)
                 if i in (0,sections-1):
                     edge = left if i==0 else right
-                    self.quad(edge(t,0),edge(u,0),edge(u,z),edge(t,z),colour('6F8291'))
-            strip(1,0,1,h,'C3D0D0' if i%2 else '526D7F')
-            strip(0,1.4,0,1.85,'F9BC32')
-            if i%4==0:
-                strip(.98,h,.98,h+3.6,'69828D')
-            strip(.62,h+4.1,1,h+3.6,'F8E8BF' if i%2 else 'E0D6B8')
-            strip(.62,h+4.1,.62,h+3.67,'EAB345')
+                    self.quad(edge(t,0),edge(u,0),edge(u,z),edge(t,z),
+                              colour('A99F93' if j%4 else '625F5C'))
+                    streets.beam(self,edge(t,z+1.23),edge(u,w+1.23),.067,(220,217,199))
+                    if j%2==0:
+                        streets.beam(self,edge(t,z),edge(t,z+1.23),.067,(176,173,170))
+            self.panel(left(1,0),right(1,0),right(1,h+1.5),left(1,h+1.5),
+                       colour('FFEDD7'),mat.COLONNADE,(i%4)/4,(i%4+1)/4)
+            strip(1.018,.1,1.018,.64,'4D5059')
+            strip(1.01,3.8,1.01,4.27,'3F414B')
+            strip(1.01,4.2,1.01,4.31,'FACC6C')
+            strip(1,h+1.5,1.01,h+1.8,'FFE5A6')
+            strip(1.01,h+1.8,1.01,h+2.6,'4B5161')
+            # Sawtooth canopy follows the two mapped arcs. The dimensions are
+            # illustrative, including steel trusses and warm rim lighting.
+            def fold(index):
+                return abs((index%6)-3)*.65
+            zi,zj = h+7.4-fold(i),h+7.4-fold(i+1)
+            u,v = (i%6)/6,(i%6+1)/6
+            for t,b,z0,z1 in ((.17, .86, 1.7, 0),(.86,1.09,0,-1.7)):
+                self.panel(left(t,zi+z0), right(t,zj+z0),right(b,zj+z1),left(b,zi+z1),
+                           colour('F8E8BF' if i%6 < 3 else 'C3C8DF'),mat.CANOPY,u,v,t/1.1,b/1.1)
+            for t, rise in ((.17,1.7),(1.09,-1.7)):
+                self.quad(left(t,zi+rise),right(t,zj+rise),right(t,zj+rise-.45),
+                          left(t,zi+rise-.45),colour('E7D2BD'))
+            streets.beam(self,left(.175,zi+1.02),right(.175,zj+1.02),.12,(255,245,206))
+            if i%3==0:
+                for j in range(5):
+                    a,b = .22+j*.14, .22+(j+1)*.14
+                    streets.beam(self,left(a,zi+1.34-j*.36),left(b,zi-.18-(j+1)*.60),
+                                 .055,(198,196,195))
+                    streets.beam(self,left(b,zi-.18-(j+1)*.60),left(b,zi+1.34-(j+1)*.36),
+                                 .055,(169,168,173))
+                streets.beam(self,left(.975,0),left(.975,zi-.7),.28,(106,108,116))
+                streets.beam(self,left(.975,zi-3.5),left(.22,zi+.86),.13,(129,129,128))
+                streets.beam(self,left(.975,zi-.7),left(.17,zi+1.6),.14,(247,238,208))
+                streets.beam(self,left(1.022,1),left(1.022,h+1.5),.09,(255,177,70))
+                self.lights.pool(left(1.12,0)[:2],3.2,214)
+            if i%6==0:
+                streets.beam(self,left(.17,zi+1.87),left(1.09,zi-1.48),.17,(246,240,223))
+                streets.beam(self,left(.17,zi+1.87),left(.86,zi+.1),.18,(224,218,206))
 
     def pitch(self, polygon, way, tags):
+        self.keep_out.append(polygon)
         soccer = tags.get('sport') == 'soccer'
         self.stats['pitches'] += 1
-        self.surface(polygon,.34,'12965D' if soccer else '276452')
+        self.surface(polygon,.34,'52864C' if soccer else '608258')
         if not soccer:
+            self.surface(polygon.difference(polygon.buffer(-.62,quad_segs=2)),.37,'A2A691')
             return
         rect = list(polygon.minimum_rotated_rectangle.exterior.coords)
         x,y = polygon.centroid.coords[0]
@@ -205,12 +301,17 @@ class Scene:
         def at(a,b):
             return x+a*ux-b*uy, y+a*uy+b*ux
         a,b = min(52.5,.465*length),min(34,.465*width)
+        def turf(px,py):
+            along = (px-x)*ux+(py-y)*uy
+            across = (py-y)*ux-(px-x)*uy
+            return mat.tile(mat.PITCH_TILE,.5+along/length,.5+across/width)
+        self.surface(polygon,.36, '70BE42' if way == PITCH else '558A43',turf)
         def stripe(points):
-            self.surface(LineString([at(*p) for p in points]).buffer(.18,join_style=2,cap_style=2),.53,'EEFFE4')
+            self.surface(LineString([at(*p) for p in points]).buffer(.18,join_style=2,cap_style=2),.53,'EEFFE4',None)
         for index in range(0,16,2):
             lo = -a+index*a/8
             hi = lo+a/8
-            self.surface(Polygon([at(lo,-b),at(lo,b),at(hi,b),at(hi,-b)]).intersection(polygon),.43,'22AB60')
+            self.surface(Polygon([at(lo,-b),at(lo,b),at(hi,b),at(hi,-b)]).intersection(polygon),.43,'8BCC50' if way == PITCH else '61984D',turf)
         stripe([(-a,b),(a,b),(a,-b),(-a,-b),(-a,b)])
         stripe([(0,b),(0,-b)])
         radius = min(9.15,b*.33)
@@ -231,16 +332,35 @@ class Scene:
                 for n in range(-9,10):
                     v = n*.4
                     self.quad(post(v,.52,1.6),post(v+.075,.52,1.6),post(v+.075,2.96,.6),post(v,2.96,.6),colour('E4F2EF'))
+            for side in (-1,1):
+                # Penalty spots, centre mark and short curved 'D' outside the box.
+                from shapely.geometry import Point
+                self.surface(Point(at(side*(a-11),0)).buffer(.41),.535,'EEFFE4',None)
+                delta=math.acos(min(1,(a*.31-11)/9.15))
+                arc=np.linspace(-delta,delta,21)
+                stripe([(side*(a-11-9.15*math.cos(r)),9.15*math.sin(r)) for r in arc])
+            self.surface(Point(at(0,0)).buffer(.44),.535,'EEFFE4',None)
             # A cartographic running-track symbol, separate from the measured pitch and stands.
             axis=LineString([at(-42,0),at(42,0)])
-            self.surface(axis.buffer(45).difference(axis.buffer(38)),.12,'A35B45')
-            for n in range(6):
-                r=38.5+1.2*n
-                self.surface(axis.buffer(r,quad_segs=12).difference(axis.buffer(r-.14,quad_segs=12)),.18,'E6A487')
+            self.keep_out.append(axis.buffer(58))
+            self.surface(axis.buffer(55),.061,'838283')
+            self.surface(axis.buffer(51),.064,'BDAE9D')
+            self.surface(axis.buffer(49),.068,'7D7671')
+            def oval(px,py):
+                return mat.tile(mat.TRACK,.5+(px-x)/206,.5+(py-y)/206)
+            self.surface(axis.buffer(48),.10,'833D33',oval)
+            self.surface(axis.buffer(38),.125,'628440',oval)
+            self.surface(axis.buffer(46.4).difference(axis.buffer(38)),.14,'B65440',oval)
+            for n in range(9):
+                r=38+1.05*n
+                self.surface(axis.buffer(r,quad_segs=12).difference(axis.buffer(r-.14,quad_segs=12)),.18,'F1B493',None)
+            streets.stadium(self,at)
 
     def add(self, way, tags, path):
         if len(path)<2:
             return
+        if tags.get('natural') == 'tree_row':
+            self.trees.append(LineString(path))
         if tags.get('highway'):
             self.road(path, tags)
         if path[0] != path[-1] or len(path)<4:
@@ -251,20 +371,30 @@ class Scene:
             elif tags.get('leisure') == 'pitch':
                 self.pitch(poly,way,tags)
             elif tags.get('leisure') == 'stadium':
-                self.surface(poly,.045,'394946')
+                self.surface(poly,.045,'A8A099')
             elif tags.get('leisure') in ('park','garden') or tags.get('natural') == 'wood':
-                self.surface(poly,.072,'234F40')
+                self.surface(poly,.072,'4C7048')
+                self.parks.append(poly)
             elif tags.get('amenity') == 'parking':
-                self.surface(poly,.09,'344657')
+                self.surface(poly,.09,'606270')
+                self.lots.append(poly)
 
     def output(self, timestamp, digest, path):
+        streets.furnish(self)
         n = len(self.payload)//VERTEX.size
         if self.stats['centre_pitch'] != 1 or self.stats['grandstands'] != 2:
             raise ValueError('landmark footprints have changed, review before rebuilding')
         data = HEADER.pack(b'FVW1',n,LAT,LON,NORTH,EAST,R)+self.payload
-        record = dict(timestamp=timestamp, extract_sha256=digest, mesh_sha256=hashlib.sha256(data).hexdigest(),
+        atlas = self.lights.bake()
+        uvs = struct.pack('<4sI', b'FVU1', n) + self.uv
+        if len(uvs) != 8 + n*4:
+            raise ValueError('texture coordinate count')
+        record = dict(atlas_sha256=hashlib.sha256(atlas).hexdigest(),
+                      uv_sha256=hashlib.sha256(uvs).hexdigest(),timestamp=timestamp, extract_sha256=digest, mesh_sha256=hashlib.sha256(data).hexdigest(),
                       vertices=n, **self.stats)
         path.mkdir(parents=True,exist_ok=True)
+        (path/'limassol.fvu').write_bytes(uvs)
+        (path/'limassol.jpg').write_bytes(atlas)
         (path/'limassol.fvw').write_bytes(data)
         (path.parent/'provenance.json').write_text(json.dumps(record,indent=2,sort_keys=True)+'\n')
         print(record)
@@ -274,7 +404,7 @@ class BuildingsAndStreets(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
         self.scene=Scene()
-        self.scene.surface(AREA,0,'213341')
+        self.scene.surface(AREA,0,'908676')
 
     def way(self,w):
         t=w.tags

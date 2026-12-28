@@ -11,12 +11,19 @@ the authorized FootVers API. There is no new web route or OS admin surface.
 | --- | --- |
 | 3D city | Explore the 1.4 × 1.4 km district by panning, rotating, changing pitch or zooming. Reset to the stadium or switch to 2D. Keep the complete list available for places beyond the district. |
 | Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Stop, block, background, stale signals and permission loss end or hide the view. Outside the district, use the existing relative view. No location trail, advertising layer or public presence directory. |
-| Venues | The pin represents a current, eligible sponsored listing. Tap for its page, attached Reels and any separately delivered eligible ad. A standalone ad cannot create a pin. Moving the map or drawing a pin does not record a paid impression. |
+| Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Tap to inspect the venue, open its page and play attached Reels. A standalone ad cannot create a pin. |
 | Reels | Play a current approved business post on demand. Check its revision and media eligibility before presenting it. Expired and withdrawn content fails closed. The existing feed and publication review remain authoritative. |
-| Contributions | Choose exactly three overlapping photos of the approved site, inspect the crops and explicitly consent. The contributor can list pending submission IDs and withdraw them. No raw image download, public scan gallery or automatic reconstruction. |
+| Contributions | Choose exactly three overlapping photos of the approved site, inspect the crops and explicitly consent. A second optional choice requests private 3D processing. The contributor can check progress and withdraw. Older submissions remain excluded. No gallery or image download is exposed. |
 
 The pilot uses [existing page, funding and impression rules](../../../docs/implementation/footvers-business.md).
-The label is anchored to the public business location. Physical surfaces and
+The camera-facing signs stay at public business coordinates. Their layout avoids
+overlapping tap areas. The list still includes hidden venues. Selecting a board
+checks that the listing, campaign, page revisions and delivery still correspond.
+Loading, moving and tapping the board add no new billing events. Only the existing
+eligible ad card can meter an impression under the existing rules. A paused or
+unfunded campaign loses its creative when the refreshed delivery excludes it.
+No campaign text is stored in the mesh. The stadium end screens display only
+the static FootVers identity. Physical surfaces and
 full-motion advertisements on a building need surveyed placement, permission,
 visibility tests and creative review. The map never sends friend coordinates to
 audience selection, pricing or the venue directory.
@@ -29,8 +36,10 @@ The origin is 34.7013° N, 33.023° E. Distances use a local approximation in me
 with 110940 per latitude degree and 91620 per longitude degree. Avoid navigation or
 survey use. The district contains 634 street and path segments, 607 building parts
 and 17 pitches. Five parts use recorded floor counts. The remaining 602 have
-estimated heights. Terrace rows, goals, pitch lines, shadows, window bands and road
-widths are illustrative. No photographic façades, private traces or identities are
+estimated heights. The 4,096 × 4,096 sRGB atlas adds surface detail
+and baked lighting to the streets, façades, seats, track, playing surface and
+canopies. The fold pattern, seating, road widths, 3,440 façade panels, 209 roof
+details, four light towers, parked cars, trees and streetlights are illustrative. No photographic façades, private traces or identities are
 embedded in the geometry.
 
 The little-endian FVW1 header consists of the four-byte magic, unsigned 32-bit
@@ -38,7 +47,14 @@ vertex count and five 64-bit floats for latitude, longitude, north scale, east
 scale and half extent. Every three consecutive vertices form one triangle.
 A vertex contains three 32-bit floats for east, north and elevation, then four
 unsigned bytes of sRGB and opacity. Readers reject invalid counts, dimensions,
-coordinates and truncation. The current mesh contains 47,506 triangles.
+coordinates and truncation. The current mesh contains 126,154 triangles.
+
+The matching FVU1 sidecar begins with four ASCII magic bytes and the same
+little-endian unsigned vertex count. Each vertex has two little-endian uint16
+values. Divide by 65,535 for normalized U and V, starting at the JPEG's top
+left. Load the complete matched set from the app bundle. Both renderers use
+mipmaps. Devices unable to load the atlas can still draw the vertex colours.
+Keep the three file hashes and counts together when updating the package.
 
 ### Rebuild and inspect
 
@@ -60,7 +76,22 @@ frame time and heat on supported phones separately.
 
 ```sh
 python3 -m pip install moderngl==5.13.0
-python3 tools/inspect_scene.py --png /tmp/FootVers-Limassol-4K.png
+python3 tools/inspect_scene.py --png /tmp/FootVers-Tsirion-4K.png
+python3 tools/inspect_scene.py --view terrace --width 1024 --png /tmp/Tsirion-terrace.png
+python3 tools/inspect_scene.py --view street --png /tmp/FootVers-Streets-4K.png
+```
+
+### Check reconstruction on a modelled street
+
+Use the [worker environment](../../../ops/fan-reconstruction/README.md) with the
+EGL renderer above. This optional check renders three different lateral views
+of the same modelled street at 3840 × 2160, compresses them as JPEGs and runs
+the private geometry program. It keeps images and points in memory and prints
+only a count. It tests a synthetic camera path. On-site accuracy requires an
+independent set of permitted photographs and measured references.
+
+```sh
+python3 tools/check_reconstruction.py --worker-python /tmp/footvers-reconstruction/bin/python
 ```
 
 ## Private scan intake
@@ -74,9 +105,15 @@ Metadata removal does not anonymize what is visible in pixels.
 
 | Mobile route under `/api/mobile/footvers/world` | Request and result |
 | --- | --- |
-| `GET /scans` | Own pending IDs, timestamps, state, pilot and submission eligibility only. |
-| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Reuse the same ID and frames for retries. |
-| `POST /scans/withdraw` | Own `id` only. Remove the pixels and digests immediately, including when the site is disabled or adult eligibility lapses. |
+| `GET /scans` | Own IDs, times, state, pilot eligibility and `can_reconstruct`. Each item carries optional `reconstruction` status and `point_count` on success. |
+| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Add `reconstruct: true` only with separate consent. Reuse the same ID, choice and frames for retries. |
+| `POST /scans/withdraw` | Own `id` only. Remove the pixels, digests, processing lease and private 3D result immediately, including when the site is disabled or adult eligibility lapses. |
+
+The [private reconstruction pilot](../../../ops/fan-reconstruction/README.md)
+computes a sparse point cloud in relative camera coordinates. No private point
+coordinates, camera pose or source image are returned by the mobile API.
+New processing requires an eligible site, explicit opt-in and separate API,
+database and worker settings. Older uploads are never queued automatically.
 
 Both apps use system photo selection and crop without enlarging. Each rendered
 JPEG must be exactly 3840 × 2160 or 2160 × 3840 and at most 3 MiB. The server
@@ -95,15 +132,19 @@ bind values, image digests, friend positions or access tokens.
 ### Isolated validation and recovery
 
 1. Follow the [FootVers operations guide](../../../docs/implementation/footvers-operations.md)
-   for the baseline and role grants. Apply `20261228175500_FootVersWorldUhd` and
-   `20261228180000_FootVersWorldScans` in order. Apply the updated
+   for the baseline and role grants. Apply `20261228175500_FootVersWorldUhd`,
+   `20261228180000_FootVersWorldScans` and
+   `20261228190000_FootVersWorldReconstruction` in order. Apply the updated
    `footvers-profile-grants.sql` after World grants. Neither app nor staff runtime
    has direct scan table access.
 2. Keep intake disabled outside an approved disposable test. In that test only,
    set `FootVers__WorldScans__Site=limassol-tsirion` and have the migration owner
    enable the matching row in `footvers.world_scan_pilot`. Missing or mismatched
    gates deny new submissions. Stop new intake by switching off either gate.
-   Keep the expiry job and owner withdrawal available.
+   Keep the expiry job and owner withdrawal available. For opt-in processing,
+   follow the [private worker guide](../../../ops/fan-reconstruction/worker.md).
+   Disable processing in the database before rollback and wait for private
+   results to be withdrawn or purged.
 3. Validate with synthetic images and two separate eligible fixture accounts.
    Exercise denial, duplicate retry, changed retry, cross-account withdrawal,
    consent loss, metadata rejection, caps and expiry. Close the site and let every
@@ -130,10 +171,15 @@ python3 native/footvers/world/tools/inspect_scene.py
 (cd native/footvers/android && javac --release 17 -d build/limassol-checks \
   src/main/java/cy/lefteria/footvers/ReelDownload.java checks/ReelDownloadChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.ReelDownloadChecks)
+(cd native/footvers/android && javac --release 17 -d build/limassol-checks \
+  src/main/java/cy/lefteria/footvers/BoardLayout.java \
+  src/main/java/cy/lefteria/footvers/ScanProcessing.java checks/WorldPolicyChecks.java && \
+  java -cp build/limassol-checks cy.lefteria.footvers.WorldPolicyChecks)
 (cd native/footvers/ios && swiftc -swift-version 5 FootVers/WorldCityData.swift \
   FootVers/WorldScanData.swift checks/WorldCityChecks.swift -o /tmp/fv-world-city && \
   /tmp/fv-world-city ../world/assets/limassol.fvw)
 dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests -c Release -- --footvers-scan-policy
+(cd ops/fan-reconstruction && python3 -B -m unittest test_geometry test_worker)
 (cd ops/fan-video && python3 -m unittest test_processor test_orchestrator)
 (cd ops/fan-moderation && python3 -m unittest test_extractor)
 ```

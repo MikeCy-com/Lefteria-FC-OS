@@ -20,7 +20,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Set;
 
 import static cy.lefteria.footvers.CommunityActivity.GOLD;
 import static cy.lefteria.footvers.CommunityActivity.INK;
@@ -30,7 +30,8 @@ import static cy.lefteria.footvers.LimassolGeometry.*;
 /** Local geometry persists across catalogue refreshes. The two data modes never share an overlay. */
 final class LimassolView extends FrameLayout {
     private final CommunityActivity page;
-    private final Consumer<WorldCatalog.Page> select;
+    interface Selection { void choose(WorldCatalog.Page item, BoardLayout.Offer board); }
+    private final Selection select;
     private final Camera camera = new Camera();
     private final List<Pin> pins = new ArrayList<>();
     private final Overlay overlay;
@@ -38,7 +39,7 @@ final class LimassolView extends FrameLayout {
     private final TextView status;
     private WorldMap fallback;
     private Pin self, peer;
-    private boolean failed, ready, outside;
+    private boolean failed, ready, outside, positioned;
     private float[] projection;
     private Button dimension;
     private LinearLayout tools;
@@ -49,18 +50,27 @@ final class LimassolView extends FrameLayout {
         final WorldCatalog.Page item;
         final long until;
         final String label;
-        float px, py, radius;
-        boolean drawn;
+        final BoardLayout.Offer offer;
+        VenueBoard sign;
+        BoardLayout.Box target;
         Pin(double lat, double lon, String label, WorldCatalog.Page item, long until) {
             this.lat = lat; this.lon = lon; this.label = label; this.item = item; this.until = until;
+            offer = null;
+            sign = null;
+        }
+        Pin(WorldCatalog.Page item, BoardLayout.Offer offer) {
+            this.lat = item.lat; this.lon = item.lon; this.label = item.name; this.item = item;
+            this.until = Long.MAX_VALUE;
+            this.offer = offer;
         }
         boolean active() {
             return item == null ? SystemClock.elapsedRealtime() < until
+                    : offer != null ? offer.matches(item.board(), SystemClock.elapsedRealtime())
                     : item.live("listing", item.clock.current()) != null;
         }
     }
 
-    LimassolView(CommunityActivity page, Consumer<WorldCatalog.Page> select) {
+    LimassolView(CommunityActivity page, Selection select) {
         super(page);
         this.page = page;
         this.select = select;
@@ -78,7 +88,7 @@ final class LimassolView extends FrameLayout {
         status.setGravity(Gravity.CENTER);
         status.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         addView(status, new LayoutParams(-1, -2, Gravity.BOTTOM));
-        setVenues(Collections.emptyList());
+        setVenues(Collections.emptyList(), Collections.emptySet());
     }
 
     private void unavailable() {
@@ -88,15 +98,17 @@ final class LimassolView extends FrameLayout {
         updateMode();
     }
 
-    void setVenues(List<WorldCatalog.Page> venues) {
-        if (select == null && !venues.isEmpty()) throw new IllegalStateException();
+    void setVenues(List<WorldCatalog.Page> venues, Set<WorldCatalog.Page> promoted) {
+        if (select == null && (!venues.isEmpty() || !promoted.isEmpty())) throw new IllegalStateException();
+        overlay.pressed = null;
         pins.clear();
         for (WorldCatalog.Page venue : venues) {
             if (venue.live("listing", venue.clock.current()) == null) continue;
-            pins.add(new Pin(venue.lat, venue.lon, venue.name, venue, Long.MAX_VALUE));
+            BoardLayout.Offer offer = promoted.contains(venue) ? venue.board() : null;
+            pins.add(new Pin(venue, offer));
         }
         if (fallback != null) removeView(fallback);
-        fallback = new WorldMap(page, venues, select);
+        fallback = new WorldMap(page, venues, select == null ? null : venue -> select.choose(venue, null));
         fallback.flatOnly();
         addView(fallback, 1, new LayoutParams(-1, -1));
         outside = false;
@@ -156,7 +168,7 @@ final class LimassolView extends FrameLayout {
             }
         });
         page.fields.addView(source, page.fields.indexOfChild(this) + 1, new LinearLayout.LayoutParams(-1, -2));
-        page.fields.addView(page.label("Λεμεσός · Τσίρειο · 1,4 × 1,4 χλμ. Τα ύψη είναι εκτιμήσεις.", 13, 0xffbdbdbd));
+        page.fields.addView(page.label("Λεμεσός · Τσίρειο · 1,4 × 1,4 χλμ. Τα ύψη και τα υλικά των κτιρίων είναι ενδεικτικά.", 13, 0xffbdbdbd));
         updateMode();
     }
 
@@ -176,7 +188,7 @@ final class LimassolView extends FrameLayout {
     }
 
     private void reset() {
-        camera.reset();
+        camera.reset(getWidth(), getHeight());
         if (select == null) centerFriends();
         else {
             outside = false;
@@ -253,6 +265,10 @@ final class LimassolView extends FrameLayout {
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        if (!positioned && w > 0 && h > 0) {
+            positioned = true;
+            if (select != null) camera.reset(w, h);
+        }
         refresh();
     }
 
@@ -265,7 +281,9 @@ final class LimassolView extends FrameLayout {
 
     private final class Overlay extends View {
         private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final BoardLayout slots = new BoardLayout();
         private final int slop = ViewConfiguration.get(page).getScaledTouchSlop();
+        private Pin pressed;
         private float startX, startY, lastX, lastY;
         private double distance, direction;
         private boolean moved;
@@ -274,8 +292,9 @@ final class LimassolView extends FrameLayout {
         Overlay() {
             super(page);
             setClickable(true);
+            setFilterTouchesWhenObscured(true);
             setContentDescription(select == null ? "Ιδιωτικός χάρτης δύο φίλων" :
-                    "Τρισδιάστατος χάρτης Τσιρείου. Χρησιμοποίησε τα χειριστήρια ή τη λίστα χώρων.");
+                    "Τρισδιάστατος χάρτης Τσιρείου. Οι πινακίδες ανοίγουν και από τη λίστα χώρων.");
             paint.setTypeface(Typeface.DEFAULT_BOLD);
         }
 
@@ -301,10 +320,13 @@ final class LimassolView extends FrameLayout {
                     if (peer != null && peer.active()) pin(canvas, peer, GOLD);
                 }
             } else {
+                slots.start(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
                 for (Pin pin : pins) {
-                    pin.drawn = false;
-                    if (pin.active() && contains(pin.lat, pin.lon)) pin(canvas, pin, GOLD);
+                    pin.target = null;
+                    if (pin.offer != null && pin.active() && contains(pin.lat, pin.lon)) pin(canvas, pin, GOLD);
                 }
+                for (Pin pin : pins)
+                    if (pin.offer == null && pin.active() && contains(pin.lat, pin.lon)) pin(canvas, pin, GOLD);
             }
         }
 
@@ -316,24 +338,47 @@ final class LimassolView extends FrameLayout {
             float x = (float)((1 + (m[0] * e + m[4] * n + m[12]) / clip) * getWidth() / 2);
             float y = (float)((1 - (m[1] * e + m[5] * n + m[13]) / clip) * getHeight() / 2);
             if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight()) return;
-            item.drawn = true;
-            item.px = x; item.py = y - page.dp(26);
-            paint.setColor(color);
-            paint.setStrokeWidth(page.dp(2));
-            canvas.drawCircle(x, y, page.dp(4), paint);
-            canvas.drawLine(x, y, x, item.py, paint);
+            if (item.offer != null) {
+                float width = Math.min(getWidth() - page.dp(12), Math.min(page.dp(194), Math.max(page.dp(150), getWidth() * .52f)));
+                if (width < page.dp(144)) return;
+                item.target = slots.place(x, y, width, page.dp(80), true);
+                if (item.target != null) {
+                    if (item.sign == null) item.sign = new VenueBoard(getResources().getDisplayMetrics().density,
+                            item.label, item.offer.copy());
+                    item.sign.draw(canvas, item.target, x, y, pressed == item);
+                }
+                return;
+            }
             boolean venue = item.item != null;
             paint.setTextSize(page.dp(12));
             String label = venue ? TextUtils.ellipsize("Χορηγός · " + item.label, paint,
                     getWidth() * .54f, TextUtils.TruncateAt.END).toString() : item.label;
             float half = venue ? (paint.measureText(label) / 2 + page.dp(9)) : page.dp(15);
-            item.radius = Math.max(page.dp(24), half);
-            item.px = Math.max(half, Math.min(getWidth() - half, x));
-            item.py = Math.max(page.dp(15), item.py);
-            canvas.drawRoundRect(item.px - half, item.py - page.dp(14), item.px + half, item.py + page.dp(14),
+            float px = Math.max(half, Math.min(getWidth() - half, x));
+            float py = Math.max(page.dp(15), y - page.dp(26));
+            if (venue) {
+                float hit = (float) Math.ceil(getResources().getDisplayMetrics().density * 48);
+                item.target = slots.place(x, y, Math.max(hit, half * 2), hit, false);
+                if (item.target == null) return;
+                px = item.target.centerX();
+                py = item.target.centerY();
+            }
+            paint.setColor(color);
+            paint.setStrokeWidth(page.dp(2));
+            canvas.drawCircle(x, y, page.dp(4), paint);
+            canvas.drawLine(x, y, px, py, paint);
+            canvas.drawRoundRect(px - half, py - page.dp(14), px + half, py + page.dp(14),
                     page.dp(9), page.dp(9), paint);
             paint.setColor(INK);
-            canvas.drawText(label, item.px, item.py - (paint.ascent() + paint.descent()) / 2, paint);
+            canvas.drawText(label, px, py - (paint.ascent() + paint.descent()) / 2, paint);
+        }
+
+        private Pin hit(float x, float y) {
+            if (select == null || !hasWindowFocus() || !isShown() || !isAttachedToWindow()) return null;
+            for (Pin pin : pins) {
+                if (pin.target != null && pin.target.covers(x, y) && pin.active()) return pin;
+            }
+            return null;
         }
 
         private void sample(MotionEvent e, boolean apply) {
@@ -347,6 +392,7 @@ final class LimassolView extends FrameLayout {
                 angle = Math.atan2(dy, dx);
                 moved = true;
             } else if (Math.hypot(x - startX, y - startY) > slop) moved = true;
+            if (moved && pressed != null) { pressed = null; invalidate(); }
             if (apply && count == fingers && moved) {
                 boolean paired = count == 2 && d > slop && distance > slop;
                 camera.gesture(lastX, lastY, x, y, getWidth(), getHeight(),
@@ -361,6 +407,8 @@ final class LimassolView extends FrameLayout {
                 case MotionEvent.ACTION_DOWN -> {
                     getParent().requestDisallowInterceptTouchEvent(true);
                     startX = e.getX(); startY = e.getY(); moved = false;
+                    pressed = hit(startX, startY);
+                    if (pressed != null) invalidate();
                     sample(e, false);
                 }
                 case MotionEvent.ACTION_POINTER_DOWN -> sample(e, false);
@@ -368,14 +416,15 @@ final class LimassolView extends FrameLayout {
                 case MotionEvent.ACTION_POINTER_UP -> { moved = true; fingers = 0; }
                 case MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
                     getParent().requestDisallowInterceptTouchEvent(false);
-                    if (e.getActionMasked() != MotionEvent.ACTION_UP || moved || select == null) return true;
-                    for (int i = pins.size() - 1; i >= 0; i--) {
-                        Pin pin = pins.get(i);
-                        if (!pin.drawn || !pin.active() || Math.abs(pin.py - e.getY()) > page.dp(24)
-                                || Math.abs(pin.px - e.getX()) > pin.radius) continue;
+                    Pin candidate = pressed;
+                    pressed = null;
+                    if (candidate == null) return true;
+                    invalidate();
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && !moved && select != null
+                            && Math.hypot(e.getX() - startX, e.getY() - startY) <= slop
+                            && candidate == hit(e.getX(), e.getY())) {
                         performClick();
-                        select.accept(pin.item);
-                        break;
+                        select.choose(candidate.item, candidate.offer);
                     }
                 }
             }

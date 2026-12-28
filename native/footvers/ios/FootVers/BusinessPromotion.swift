@@ -90,19 +90,26 @@ struct WorldPageLink: View {
     @ObservedObject var store: WorldStore
     let page: WorldBusiness
     let campaign: WorldCampaign
+    var requiredSelection: CitySelection?
 
     var body: some View {
         Button {
             guard store.foreground, let current = store.snapshot, current.deliveryCurrent,
                   let business = current.businesses.first(where: { $0.id == page.id && $0.revision == page.revision }),
                   let live = business.live(campaign.kind, at: current.clock.now), live.id == campaign.id,
+                  live.revision == campaign.revision,
                   live.kind != "ad" || live.delivery_id == campaign.delivery_id else { return }
+            if let requiredSelection {
+                guard store.section == .map, !store.live.starting, !store.live.sharing,
+                      current.selection(for: business) == requiredSelection else { return }
+            }
             if let event = business.exposure(live) {
                 Task { await event.record(token: store.token, click: true) }
             }
             store.destination = .posts(business.id)
         } label: {
-            Label("Άνοιγμα σελίδας", systemImage: "storefront").frame(minHeight: 44)
+            Label(campaign.kind == "ad" ? "Σελίδα διαφημιζομένου" : "Άνοιγμα σελίδας",
+                  systemImage: "storefront").frame(minHeight: 44)
         }.buttonStyle(.borderless)
     }
 }

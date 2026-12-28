@@ -56,6 +56,43 @@ public final class LimassolChecks {
         expect(!LimassolGeometry.contains(34.7013, 33.031));
         expect(!LimassolGeometry.contains(Double.NaN, 33.023));
         System.out.println("Validated Tsirion FVW1, " + faces + " triangles");
+        Path uv = asset.resolveSibling("limassol.fvu");
+        Path atlas = asset.resolveSibling("limassol.jpg");
+        if (Files.exists(uv) || Files.exists(atlas)) {
+            try (var source = Files.newInputStream(uv)) {
+                expect(LimassolGeometry.coordinates(source, faces * 3).remaining() == faces * 12);
+            }
+            try (var image = javax.imageio.ImageIO.createImageInputStream(atlas.toFile())) {
+                var reader = javax.imageio.ImageIO.getImageReaders(image).next();
+                try {
+                    reader.setInput(image);
+                    expect(reader.getFormatName().equalsIgnoreCase("jpeg"));
+                    expect(reader.getWidth(0) == 4096 && reader.getHeight(0) == 4096);
+                } finally { reader.dispose(); }
+            }
+            System.out.println("Verified matching FVU1 and 4096² JPEG");
+        }
+    }
+
+    private static void coordinates() throws IOException {
+        byte[] sample = {'F','V','U','1',3,0,0,0, 0,0,0,0, -1,-1,0,0, 0,0,-1,-1};
+        ByteBuffer uv = LimassolGeometry.coordinates(new ByteArrayInputStream(sample), 3);
+        expect(uv.isDirect() && uv.remaining() == 12);
+        expect(uv.getShort(0) == 0 && uv.getShort(2) == 0);
+        expect(Short.toUnsignedInt(uv.getShort(4)) == 65535 && uv.getShort(6) == 0);
+        expect(uv.getShort(8) == 0 && Short.toUnsignedInt(uv.getShort(10)) == 65535);
+        rejects(() -> LimassolGeometry.coordinates(new ByteArrayInputStream(sample), 6));
+        rejects(() -> LimassolGeometry.coordinates(new ByteArrayInputStream(sample, 0, 19), 3));
+        rejects(() -> LimassolGeometry.coordinates(new ByteArrayInputStream(Arrays.copyOf(sample, 21)), 3));
+        sample[2] = 'W';
+        rejects(() -> LimassolGeometry.coordinates(new ByteArrayInputStream(sample), 3));
+        long mib = 1024L * 1024;
+        expect(LimassolGeometry.atlasSize(4096, false, 128*mib, 512*mib) == 4096);
+        expect(LimassolGeometry.atlasSize(4096, true, 128*mib, 512*mib) == 2048);
+        expect(LimassolGeometry.atlasSize(2048, false, 128*mib, 512*mib) == 2048);
+        expect(LimassolGeometry.atlasSize(4096, false, 40*mib, 128*mib) == 2048);
+        expect(LimassolGeometry.atlasSize(4096, false, 20*mib, 512*mib) == 0);
+        expect(LimassolGeometry.atlasSize(1024, true, 128*mib, 512*mib) == 0);
     }
 
     private static void projection() {
@@ -63,6 +100,8 @@ public final class LimassolChecks {
             LimassolGeometry.Camera view = new LimassolGeometry.Camera();
             view.flat = flat;
             int w = 812, h = 948;
+            view.reset(w, h);
+            close(view.angle, flat ? 0 : Math.toRadians(35));
             double[] initial = view.ground(w * .5, h * .5, w, h);
             close(initial[0], -11); close(initial[1], -39);
             double[] anchor = view.ground(520, 465, w, h);
@@ -78,7 +117,9 @@ public final class LimassolChecks {
             view.center(0, 0, 5000);
             close(view.span, 1360);
             view.reset();
-            close(view.span, 500);
+            close(view.span, 335);
+            view.reset(3840, 2160);
+            expect(view.span > 400 && view.span < 420);
         }
     }
 
@@ -105,6 +146,7 @@ public final class LimassolChecks {
 
     public static void main(String[] args) throws IOException {
         geometry(Path.of(args.length > 0 ? args[0] : "../world/assets/limassol.fvw"));
+        coordinates();
         projection();
         frames();
         System.out.println("Limassol geometry, projection, 4K no-upscale and metadata checks passed");

@@ -8679,6 +8679,9 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             id: string;
+            /** Format: int32 */
+            point_count?: null | number | string;
+            reconstruction?: null | string;
             state: string;
         };
         FootVersScanUpload: {
@@ -8686,9 +8689,12 @@ export interface components {
             frames: string[];
             /** Format: uuid */
             id: string;
+            /** @default false */
+            reconstruct: boolean;
             site: string;
         };
         FootVersScanView: {
+            can_reconstruct: boolean;
             can_submit: boolean;
             enabled: boolean;
             items: components["schemas"]["FootVersScanItem"][];

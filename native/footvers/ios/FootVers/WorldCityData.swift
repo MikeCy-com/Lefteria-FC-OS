@@ -70,15 +70,41 @@ struct CityMesh {
     }
 }
 
+// FVU1 stores one unsigned, top-left-origin pair per triangle vertex.
+// The atlas and UVs are optional. A mismatch leaves the baked mesh usable.
+struct CityTextureCoordinates {
+    let pairs: Data
+
+    init?(_ bytes: Data, vertices: Int) {
+        guard vertices > 0, vertices <= CityMesh.maximum, vertices % 3 == 0,
+              bytes.count == 8 + 4 * vertices, bytes.prefix(4).elementsEqual("FVU1".utf8) else { return nil }
+        let declared = bytes.withUnsafeBytes {
+            Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)))
+        }
+        guard declared == vertices else { return nil }
+        var values = [SIMD2<Float>]()
+        values.reserveCapacity(vertices)
+        bytes.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            func value(_ index: Int) -> Float {
+                Float(UInt16(littleEndian: raw.loadUnaligned(fromByteOffset: index, as: UInt16.self))) / 65535
+            }
+            for i in stride(from: 8, to: raw.count, by: 4) {
+                values.append(SIMD2(value(i), value(i + 2)))
+            }
+        }
+        pairs = values.withUnsafeBytes { Data($0) }
+    }
+}
+
 // One camera model for the native perspective projection and the accessible
 // overlay. SwiftUI controls stay at a readable size as the city moves.
 struct CityLens: Equatable {
     static let field = 48.0
     var east = -11.0
     var north = -39.0
-    var width = 500.0
-    var bearing = 0.0
-    var elevation = 47.0
+    var width = 335.0
+    var bearing = -Double.pi / 4
+    var elevation = 42.0
     var flat = false
     var pitch: Double { (flat ? 90 : elevation) * .pi / 180 }
     var distance: Double { width * 0.5 / tan(Self.field * .pi / 360) }
@@ -104,10 +130,54 @@ struct CityLens: Equatable {
         let y = point.north - north
         let along = x * sin(bearing) + y * cos(bearing)
         let depth = distance + along * cos(pitch)
-        guard depth > 0.5, size.width > 0, size.height > 0 else { return nil }
+        guard depth > max(1, distance * 0.06), depth < 5000,
+              size.width > 0, size.height > 0 else { return nil }
         let scale = Double(size.width) / width * distance / depth
         let dx = scale * (x * cos(bearing) - y * sin(bearing))
         return CGPoint(x: Double(size.width) / 2 + dx,
                        y: Double(size.height) / 2 - scale * along * sin(pitch))
+    }
+}
+
+// A sign identifies the exact reviewed placement. Business identity alone
+// cannot authorize an ad after a refresh, edit or delivery change.
+struct CitySelection: Hashable {
+    struct Record: Hashable {
+        let id: UUID
+        let revision: Int
+    }
+
+    struct Offer: Hashable {
+        let campaign: Record
+        let delivery: UUID
+    }
+
+    let venue: Record
+    let listing: Record
+    let offer: Offer?
+}
+
+// Include the pedestal and its footprint in collision checks. Keep controls
+// usable even at dense zoom levels. All venues remain accessible in the list.
+struct CitySignLayout {
+    private let safe: CGRect
+    private var reserved: [CGRect]
+    static let stalk: CGFloat = 17
+
+    init(_ size: CGSize) {
+        safe = CGRect(origin: .zero, size: size).insetBy(dx: 5, dy: 5)
+        reserved = [CGRect(x: 0, y: 0, width: 46, height: 46),
+                    CGRect(x: size.width - 56, y: 0, width: 56, height: 56)]
+    }
+
+    mutating func place(at base: CGPoint, advert: Bool) -> CGRect? {
+        let w: CGFloat = advert ? 184 : 124
+        let h: CGFloat = advert ? 101 : 46
+        let frame = CGRect(x: base.x - w / 2, y: base.y - h - Self.stalk, width: w, height: h)
+        let footprint = CGRect(x: frame.minX, y: frame.minY, width: w, height: h + Self.stalk + 4)
+        guard base.x.isFinite, base.y.isFinite, safe.contains(footprint),
+              !reserved.contains(where: { $0.intersects(footprint) }) else { return nil }
+        reserved.append(footprint.insetBy(dx: -6, dy: -6))
+        return frame
     }
 }

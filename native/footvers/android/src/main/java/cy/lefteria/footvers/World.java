@@ -184,7 +184,7 @@ final class World {
             if (!scene.isAttachedToWindow() || page.isFinishing() || page.isDestroyed()) return;
             page.timer.removeCallbacksAndMessages(null);
             catalog = null;
-            scene.setVenues(java.util.Collections.emptyList());
+            scene.setVenues(java.util.Collections.emptyList(), java.util.Collections.emptySet());
             adverts.clear();
             featured = null;
             selected.removeAllViews();
@@ -207,16 +207,16 @@ final class World {
             heading("Χώροι συνάντησης");
             List<Page> pins = new ArrayList<>();
             for (Page item : data.venues) if (item.live("listing", data.clock.current()) != null) pins.add(item);
-            scene.setVenues(pins);
             if (!data.listings) page.paragraph("Οι καταχωρίσεις χώρων δεν είναι ενεργές.");
             else if (pins.isEmpty()) page.paragraph("Δεν υπάρχουν ενεργοί χώροι στον χάρτη.");
             else {
-                page.paragraph("Επίλεξε χορηγούμενο χώρο στον χάρτη ή στη λίστα. Εκτός Τσιρείου θα δεις σχηματική κάτοψη.");
+                page.paragraph("Πάτησε μια πινακίδα ή διάλεξε χώρο από τη λίστα για λεπτομέρειες. Εκτός Τσιρείου θα δεις σχηματική κάτοψη.");
                 String[] options = new String[pins.size() + 1];
                 options[0] = "Επίλεξε χώρο";
                 for (int i = 0; i < pins.size(); i++) {
                     Page p = pins.get(i);
-                    options[i + 1] = (i + 1) + " · " + p.name + " · " + p.address;
+                    String type = data.ads.contains(p) && p.board() != null ? " · Διαφήμιση · " : " · ";
+                    options[i + 1] = (i + 1) + type + p.name + " · " + p.address;
                 }
                 Spinner locations = choice("Λίστα χώρων", options);
                 page.button("Εστίαση στον χώρο", () -> {
@@ -224,7 +224,8 @@ final class World {
                     if (index < 0 || index >= pins.size()) { page.message("Επίλεξε χώρο από τη λίστα."); return; }
                     if (catalog != data) return;
                     scene.focus(pins.get(index));
-                    choose(pins.get(index));
+                    Page venue = pins.get(index);
+                    choose(venue, adverts.containsKey(venue) ? venue.board() : null);
                 });
             }
             if (!data.ads.isEmpty() && data.clock.paid()) heading("Προβολές επιχειρήσεων");
@@ -233,20 +234,24 @@ final class World {
                 if (ad == null || (!item.mine && ad.delivery == null)) continue;
                 LinearLayout panel = card("Χορηγούμενη διαφήμιση · " + category(item.category), item.name,
                         ad.copy + "\n" + item.address + "\n" + item.description);
-                pageLink(panel, item, ad);
-                if (pins.contains(item) && ad.delivery != null) adverts.put(item, panel);
+                BoardLayout.Offer board = pins.contains(item) ? item.board() : null;
+                pageLink(panel, item, ad, board);
+                if (board != null) adverts.put(item, panel);
                 else reels(panel, item, ad);
             }
+            scene.setVenues(pins, adverts.keySet());
             long end = data.clock.snapshotEnd();
             for (Page item : data.venues) end = Math.min(end, listingEnd(item, "listing"));
             for (Page item : data.ads) end = Math.min(end, listingEnd(item, "ad"));
             expireAt(end, this::reload);
         }
 
-        private void choose(Page item) {
+        private void choose(Page item, BoardLayout.Offer board) {
             if (catalog == null || !scene.isAttachedToWindow() || !catalog.venues.contains(item)) return;
             if (!page.sameAccount()) { page.finish(); return; }
             if (item.live("listing", catalog.clock.current()) == null) { reload(); return; }
+            if (board != null && (!adverts.containsKey(item) || !catalog.ads.contains(item)
+                    || !board.matches(item.board(), android.os.SystemClock.elapsedRealtime()))) { reload(); return; }
             // Reparent the existing sponsored card. A marker is never an ad impression,
             // and repeated selections cannot allocate extra delivery observers.
             if (featured != null) {
@@ -255,14 +260,14 @@ final class World {
                 featured = null;
             }
             selected.setVisibility(View.VISIBLE);
-            select(catalog, item, selected);
+            select(catalog, item, selected, board != null);
             LinearLayout ad = adverts.get(item);
             if (ad != null && item.live("ad", catalog.clock.current()) != null) {
                 oldIndex = page.fields.indexOfChild(ad);
                 if (oldIndex < 0) return;
                 page.fields.removeView(ad);
                 featured = ad;
-                selected.addView(ad);
+                selected.addView(ad, board != null ? 0 : selected.getChildCount());
             }
             selected.addView(page.action("Πίσω στον χάρτη", () -> page.scroll.smoothScrollTo(0, scene.getTop())));
         }
@@ -277,13 +282,16 @@ final class World {
         }));
     }
 
-    private void pageLink(LinearLayout panel, Page item, Campaign campaign) {
-        long end = listingEnd(item, campaign.kind);
+    private void pageLink(LinearLayout panel, Page item, Campaign campaign, BoardLayout.Offer board) {
+        long end = board == null ? listingEnd(item, campaign.kind) : board.until();
         if (item.mine || end <= android.os.SystemClock.elapsedRealtime()) return;
         BusinessSignals signals = BusinessSignals.paid(item.id, campaign.id, campaign.delivery, page.token, end);
         signals.impression(panel);
         panel.addView(page.action("Άνοιγμα σελίδας", () -> {
-            if (end <= android.os.SystemClock.elapsedRealtime() || !page.sameAccount()) { open(); return; }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!panel.isAttachedToWindow() || end <= now || !page.sameAccount()
+                    || (board != null && !board.matches(item.board(), now))
+                    || campaign != item.live(campaign.kind, item.clock.current())) { open(); return; }
             signals.click(panel);
             new BusinessPosts(page, item.id, this::open).open(true);
         }));
@@ -305,7 +313,7 @@ final class World {
         page.timer.postDelayed(reload, Math.max(0, end - android.os.SystemClock.elapsedRealtime()));
     }
 
-    private void select(WorldCatalog data, Page venue, LinearLayout selection) {
+    private void select(WorldCatalog data, Page venue, LinearLayout selection, boolean board) {
         Campaign listing = venue.live("listing", data.clock.current());
         if (listing == null) { open(); return; }
         selection.removeAllViews();
@@ -315,7 +323,7 @@ final class World {
         details.addView(page.label("Χορηγούμενος χώρος · " + category(venue.category), 13, GOLD));
         details.addView(page.label(venue.name, 20, WHITE));
         details.addView(page.label(venue.address + "\n" + venue.description + "\n" + listing.copy, 15, WHITE));
-        pageLink(details, venue, listing);
+        if (!board) pageLink(details, venue, listing, null);
         reels(details, venue, listing);
         if (data.invites && !data.friends.isEmpty())
             details.addView(page.action("Συνάντηση εδώ", () -> invite(data, venue)));

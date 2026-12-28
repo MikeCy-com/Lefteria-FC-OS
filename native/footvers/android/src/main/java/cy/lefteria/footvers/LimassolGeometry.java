@@ -10,6 +10,7 @@ import java.nio.ByteOrder;
 final class LimassolGeometry {
     static final double LAT = 34.7013, LON = 33.023, NORTH = 110940, EAST = 91620, BOUND = 700;
     static final int STRIDE = 16;
+    static final int UV_STRIDE = 4;
     static double east(double longitude) { return (longitude - LON) * EAST; }
     static double north(double latitude) { return (latitude - LAT) * NORTH; }
     static boolean contains(double latitude, double longitude) {
@@ -46,11 +47,32 @@ final class LimassolGeometry {
         return mesh;
     }
 
+    static ByteBuffer coordinates(InputStream stream, int vertices) throws IOException {
+        ByteBuffer header = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
+        fill(stream, header);
+        if (header.get() != 'F' || header.get() != 'V' || header.get() != 'U' || header.get() != '1'
+                || vertices < 3 || vertices > 600000 || vertices % 3 != 0 || header.getInt() != vertices)
+            throw new IOException();
+        ByteBuffer uv = ByteBuffer.allocateDirect(vertices * UV_STRIDE).order(ByteOrder.LITTLE_ENDIAN);
+        fill(stream, uv);
+        if (stream.read() != -1) throw new IOException();
+        return uv;
+    }
+
+    // Include headroom for the transient decode and a full GPU mip chain.
+    static int atlasSize(int maximum, boolean lowRam, long heap, long available) {
+        long mib = 1024L * 1024;
+        if (maximum >= 4096 && !lowRam && heap >= 96 * mib && available >= 360 * mib) return 4096;
+        if (maximum >= 2048 && heap >= 32 * mib && available >= 96 * mib) return 2048;
+        return 0;
+    }
+
     /** One projection for the GPU scene, native pins and touch picking. */
     static final class Camera {
-        double x = -11, y = -39, span = 500, angle;
+        private static final double SOUTH_EAST = Math.toRadians(35);
+        double x = -11, y = -39, span = 335, angle = SOUTH_EAST;
         boolean flat;
-        private static final double COS = Math.cos(Math.toRadians(43)), SIN = Math.sin(Math.toRadians(43));
+        private static final double COS = Math.sin(Math.toRadians(42)), SIN = Math.cos(Math.toRadians(42));
         private double distance() { return span * 1.36; }
 
         void center(double east, double north, double metres) {
@@ -60,7 +82,12 @@ final class LimassolGeometry {
             span = Math.max(75, Math.min(1360, metres));
         }
 
-        void reset() { angle = 0; center(-11, -39, 500); }
+        void reset() { reset(1, 1); }
+
+        void reset(int width, int height) {
+            angle = flat ? 0 : SOUTH_EAST;
+            center(-11, -39, Math.max(335, Math.min(640, 230.0 * width / Math.max(1, height))));
+        }
 
         float[] matrix(int width, int height) {
             double right = Math.cos(angle), up = Math.sin(angle);

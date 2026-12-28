@@ -22,7 +22,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,15 +45,17 @@ final class WorldScans {
     WorldScans(World world) { this.world = world; page = world.page; }
 
     private static final class Status {
-        final boolean enabled, allowed;
+        final boolean enabled, allowed, canReconstruct;
         final List<UUID> ids = new ArrayList<>();
         final List<Instant> dates = new ArrayList<>();
+        final List<String> stages = new ArrayList<>();
 
         Status(JSONObject result) throws Exception {
             if (!(result.get("enabled") instanceof Boolean open) || !(result.get("can_submit") instanceof Boolean submit))
                 throw new IOException();
             enabled = open;
             allowed = enabled && submit;
+            canReconstruct = ScanProcessing.offered(allowed, result.opt("can_reconstruct"));
             JSONArray items = result.getJSONArray("items");
             if (items.length() > 2) throw new IOException();
             for (int i = 0; i < items.length(); i++) {
@@ -63,6 +64,8 @@ final class WorldScans {
                 if (!"pending".equals(row.get("state")) || ids.contains(id)) throw new IOException();
                 ids.add(id);
                 dates.add(WorldCatalog.time(row, "created_at"));
+                stages.add(ScanProcessing.label(row.isNull("reconstruction") ? null : row.get("reconstruction"),
+                        row.isNull("point_count") ? null : row.get("point_count")));
             }
         }
     }
@@ -93,7 +96,9 @@ final class WorldScans {
                 if (status.allowed) page.paragraph("Για νέα αποστολή επίλεξε «Σάρωση 4K» στον Χάρτη 3D.");
             } else if (status.allowed) {
                 page.paragraph("Στείλε τρεις φωτογραφίες για ιδιωτικό έλεγχο. Η σκηνή δεν αλλάζει αυτόματα.");
-                page.paragraph("1. Από ασφαλές δημόσιο σημείο, φωτογράφισε την ίδια εξωτερική όψη αριστερά, στο κέντρο και δεξιά. Φρόντισε να επικαλύπτονται οι λήψεις.");
+                if (status.canReconstruct)
+                    page.paragraph("Προαιρετικά, στο επόμενο βήμα μπορείς να ζητήσεις ιδιωτική ανακατασκευή 3D.");
+                page.paragraph("1. Φωτογράφισε την ίδια εξωτερική όψη από τρία ασφαλή δημόσια σημεία. Μετακινήσου πλάγια από αριστερά προς τα δεξιά και κράτησε τις ίδιες λεπτομέρειες στο κάδρο. Χρησιμοποίησε σταθερό ζουμ.");
                 page.paragraph("2. Απόφυγε πρόσωπα, παιδιά, πινακίδες οχημάτων και ιδιωτικούς χώρους.");
                 page.paragraph("3. Επίλεξε τις τρεις λήψεις μαζί. Η εφαρμογή κόβει το κέντρο σε 16∶9 ή 9∶16 και αφαιρεί τα μεταδεδομένα. Χρειάζονται τουλάχιστον 3840 × 2160 ή 2160 × 3840 εικονοστοιχεία.");
                 page.button("Επιλογή 3 φωτογραφιών", this::pick);
@@ -106,9 +111,13 @@ final class WorldScans {
             for (int i = 0; i < status.ids.size(); i++) {
                 UUID id = status.ids.get(i);
                 String date = WorldCatalog.local(status.dates.get(i));
-                LinearLayout card = world.card("Σε αναμονή", date, "Τσίρειο · 3 λήψεις");
+                String stage = status.stages.get(i);
+                String end = WorldCatalog.local(status.dates.get(i).plusSeconds(86_400));
+                LinearLayout card = world.card("Τσίρειο · 3 λήψεις", date,
+                        (stage.isEmpty() ? "Ιδιωτικός έλεγχος σε αναμονή" : "Ιδιωτική ανακατασκευή 3D\n" + stage)
+                                + "\nΛήξη · " + end);
                 card.addView(page.action("Απόσυρση λήψεων", () -> world.confirm(
-                        "Να αποσυρθούν οι τρεις λήψεις;", date, () -> page.run(() -> {
+                        "Να αποσυρθούν οι τρεις λήψεις;", date + "\nΘα διαγραφεί και τυχόν αποτέλεσμα ανακατασκευής.", () -> page.run(() -> {
                             check();
                             WorldCatalog.submit("/scans/withdraw", new JSONObject().put("id", id.toString()), page.token);
                             return true;
@@ -157,7 +166,8 @@ final class WorldScans {
         }
         page.button("Νέα επιλογή", this::reload);
         page.run(() -> {
-            if (!status().allowed) return null;
+            Status current = status();
+            if (!current.allowed) return null;
             byte[][] frames = new byte[3][];
             for (int i = 0; i < frames.length; i++) {
                 check();
@@ -165,7 +175,7 @@ final class WorldScans {
                 catch (Exception | OutOfMemoryError invalid) { throw new ClubApi.InputError(); }
                 for (int j = 0; j < i; j++) if (Arrays.equals(frames[i], frames[j])) throw new ClubApi.InputError();
             }
-            return new Payload(frames, () -> !cancelled && page.sameAccount());
+            return new Payload(frames, current.canReconstruct, () -> !cancelled && page.sameAccount());
         }, batch -> {
             check();
             if (batch == null) { reload(); return; }
@@ -231,16 +241,32 @@ final class WorldScans {
         CheckBox consent = page.option("Είμαι ενήλικος, έχω δικαίωμα να διαθέσω τις λήψεις και συναινώ να σταλούν για ιδιωτικό έλεγχο του Τσιρείου για έως 24 ώρες.", false);
         consent.setSaveEnabled(false);
         consent.setFilterTouchesWhenObscured(true);
+        CheckBox reconstruction;
+        if (batch.offered) {
+            world.heading("Ιδιωτική ανακατασκευή 3D");
+            page.paragraph("Προαιρετικά, το FootVers μπορεί να αναζητήσει κοινές λεπτομέρειες στις λήψεις και να υπολογίσει σημεία σε σχετική κλίμακα. Οι λήψεις μπορεί να μην επαρκούν. Ο χάρτης δεν αλλάζει.");
+            reconstruction = page.option("Συναινώ στην αυτόματη ανακατασκευή 3D. Το αποτέλεσμα μένει ιδιωτικό έως τη λήξη των λήψεων σε 24 ώρες ή την απόσυρσή τους και δεν δημοσιεύεται.", false);
+            reconstruction.setSaveEnabled(false);
+            reconstruction.setFilterTouchesWhenObscured(true);
+        } else reconstruction = null;
         Button send = page.action("Αποστολή για έλεγχο", () -> {
             if (!consent.isChecked() || selection != batch || cancelled || !page.hasWindowFocus()) return;
+            boolean optedIn = reconstruction != null && reconstruction.isChecked();
+            if (!batch.choice.confirm(optedIn)) {
+                page.message("Η προηγούμενη αποστολή είχε άλλη επιλογή. Έλεγξε πρώτα τις εκκρεμείς λήψεις σου.");
+                return;
+            }
             page.run(() -> {
-                if (!status().allowed) return false;
+                Status fresh = status();
+                if (!batch.choice.allowed(fresh.allowed, fresh.canReconstruct)) return false;
                 check();
                 ClubApi.submitScan(batch, page.token);
                 return true;
-            }, done -> new WorldScans(world).show(done ? "Οι λήψεις στάλθηκαν για έλεγχο."
+            }, done -> new WorldScans(world).show(done ? (optedIn ? "Ζήτησες ιδιωτική ανακατασκευή 3D." : "Οι λήψεις στάλθηκαν για έλεγχο.")
                     : "Η αποστολή δεν είναι πλέον διαθέσιμη. Έλεγξε τις εκκρεμείς λήψεις."));
         });
+        if (reconstruction != null) reconstruction.setOnCheckedChangeListener((box, checked) ->
+                send.setText(checked ? "Αποστολή για έλεγχο και ανακατασκευή 3D" : "Αποστολή για έλεγχο"));
         send.setEnabled(false);
         send.setFilterTouchesWhenObscured(true);
         consent.setOnCheckedChangeListener((box, checked) -> send.setEnabled(checked));
@@ -257,14 +283,17 @@ final class WorldScans {
 
     /** Stream padded base64 once instead of retaining a second 12 MiB JSON document. */
     static final class Payload {
-        private final UUID id = UUID.randomUUID();
+        private final ScanProcessing.Choice choice;
+        private final boolean offered;
         private final byte[][] frames;
         private final BooleanSupplier active;
         private volatile boolean closed;
         volatile HttpsURLConnection sending;
 
-        Payload(byte[][] frames, BooleanSupplier active) {
+        Payload(byte[][] frames, boolean offered, BooleanSupplier active) {
             this.frames = frames;
+            this.offered = offered;
+            choice = new ScanProcessing.Choice(offered);
             this.active = active;
         }
 
@@ -279,8 +308,7 @@ final class WorldScans {
         void write(HttpsURLConnection http) throws IOException {
             sending = http;
             if (closed || frames.length != 3 || !active.getAsBoolean()) throw new IOException();
-            byte[] prefix = ("{\"id\":\"" + id + "\",\"site\":\"limassol-tsirion\",\"consent\":true,\"frames\":[")
-                    .getBytes(StandardCharsets.US_ASCII);
+            byte[] prefix = choice.prefix();
             int length = prefix.length + 10; // six quotes, two commas, closing array and object
             for (byte[] frame : frames) {
                 if (frame.length == 0 || frame.length > ScanFrame.MAX_BYTES) throw new IOException();

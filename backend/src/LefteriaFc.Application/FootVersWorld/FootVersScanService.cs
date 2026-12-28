@@ -13,19 +13,20 @@ public static class FootVersScanLimits
     public const int FrameCount = 3;
 }
 
-public sealed record FootVersScanPilot(string? Site)
+public sealed record FootVersScanPilot(string? Site, bool Reconstruction = false)
 {
     public bool Enabled => Site == FootVersScanLimits.Site;
 }
 
-public sealed record FootVersScanItem(Guid Id, string State, DateTimeOffset CreatedAt);
-public sealed record FootVersScanView(bool Enabled, bool CanSubmit, FootVersScanItem[] Items);
+public sealed record FootVersScanItem(Guid Id, string State, DateTimeOffset CreatedAt,
+    string? Reconstruction = null, int? PointCount = null);
+public sealed record FootVersScanView(bool Enabled, bool CanSubmit, FootVersScanItem[] Items, bool CanReconstruct);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FootVersScanWithdrawal(Guid Id);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record FootVersScanUpload(Guid Id, string Site, bool Consent, byte[][] Frames) : IDisposable
+public sealed record FootVersScanUpload(Guid Id, string Site, bool Consent, byte[][] Frames, bool Reconstruct = false) : IDisposable
 {
     public override string ToString() => "Protected FootVersScanUpload";
     public void Dispose()
@@ -43,9 +44,9 @@ public interface IFootVersScanSanitizer
 
 public interface IFootVersScanStore
 {
-    Task<FootVersScanView> ReadScansAsync(MobileSession session, string? site, CancellationToken ct);
+    Task<FootVersScanView> ReadScansAsync(MobileSession session, string? site, bool reconstructionEnabled, CancellationToken ct);
     Task<FootVersWorldUpdate> PrepareScanAsync(MobileSession session, string site, CancellationToken ct);
-    Task<FootVersWorldUpdate> SubmitScanAsync(MobileSession session, Guid id, string site, byte[][] frames, CancellationToken ct);
+    Task<FootVersWorldUpdate> SubmitScanAsync(MobileSession session, Guid id, string site, byte[][] frames, bool reconstruct, CancellationToken ct);
     Task<FootVersWorldUpdate> WithdrawScanAsync(MobileSession session, Guid id, CancellationToken ct);
     Task<int> PurgeScansAsync(CancellationToken ct);
 }
@@ -67,7 +68,7 @@ public sealed class FootVersScanService(IFootVersScanStore store, IFootVersScanS
     public Task<FootVersScanView> ReadAsync(MobileSession session, CancellationToken ct)
     {
         RequireSession(session);
-        return store.ReadScansAsync(session, pilot.Enabled ? pilot.Site : null, ct);
+        return store.ReadScansAsync(session, pilot.Enabled ? pilot.Site : null, pilot.Enabled && pilot.Reconstruction, ct);
     }
 
     public Task<FootVersWorldUpdate> WithdrawAsync(MobileSession session, FootVersScanWithdrawal request, CancellationToken ct)
@@ -96,7 +97,10 @@ public sealed class FootVersScanService(IFootVersScanStore store, IFootVersScanS
                 upload.Frames.Any(frame => frame is not { Length: > 0 and <= FootVersScanLimits.FrameBytes }))
                 throw new FootVersWorldException(FootVersFailure.Invalid);
 
-            using var clean = new FootVersScanUpload(upload.Id, upload.Site, true, new byte[FootVersScanLimits.FrameCount][]);
+            if (upload.Reconstruct && !pilot.Reconstruction)
+                throw new FootVersWorldException(FootVersFailure.Denied);
+            using var clean = new FootVersScanUpload(upload.Id, upload.Site, true,
+                new byte[FootVersScanLimits.FrameCount][], upload.Reconstruct);
             for (var index = 0; index < clean.Frames.Length; index++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -106,7 +110,7 @@ public sealed class FootVersScanService(IFootVersScanStore store, IFootVersScanS
                         throw new FootVersWorldException(FootVersFailure.Conflict);
             }
             RequireSession(session);
-            return await store.SubmitScanAsync(session, clean.Id, clean.Site, clean.Frames, ct);
+            return await store.SubmitScanAsync(session, clean.Id, clean.Site, clean.Frames, clean.Reconstruct, ct);
         }
         finally { UploadSlots.Release(); }
     }
