@@ -39,14 +39,25 @@ The coach guard checks every private profile. Removing a photograph leaves a
 revision row, which still blocks downgrade. Each guard locks the affected
 tables before checking them and keeps the locks until the transaction ends.
 
-If either guard refuses a downgrade, stop. Keep the migration history, private
-bytes and removal revisions intact. Restore a verified backup into an isolated
+The 170000 installation and the 180000 correction enforce identical coach
+territory checks. The correction upgrades earlier installations in place.
+On empty storage its downgrade keeps that corrected routine and its grants.
+The 170000 downgrade drops the wrappers, so reapply the reviewed runtime
+grants after recreating them. Never restore the older authorization body.
+
+Quiesce portrait and group writes before recovery. Use bounded lock and
+statement waits. On timeout or deadlock abort the transaction and investigate
+before retrying. If any guard refuses a downgrade, stop.
+Keep the migration history, private bytes and removal revisions intact. Restore a verified backup into an isolated
 environment and rehearse a corrective forward migration. Compare revisions,
 asset and variant references, byte hashes, storage usage and migration history
 against the backup. Reapply the restricted runtime grants and verify anonymous
 and out-of-scope denial before any separately approved rollout.
 
 The disposable WebAdmin integration tests run the recorded migration operations
-inside transactions that roll back. They check empty downgrade and reapply,
-then verify refusal for retained photos, standalone group drafts and removal
+inside transactions that roll back. They check both intermediate coach
+states (after 180000 Down and 170000 Up) and the reapplied correction with
+restricted reads and writes, partial grants, inactive sites and cities,
+unassigned coaches, Super Admin recovery and private helper permissions.
+They verify refusal for retained photos, standalone group drafts and removal
 revisions. The tests use synthetic staff and groups.

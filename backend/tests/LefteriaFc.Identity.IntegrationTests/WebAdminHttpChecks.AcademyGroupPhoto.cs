@@ -54,7 +54,16 @@ internal sealed partial class WebAdminHttpChecks
         }
         try
         {
-            await database.VerifyEmptyAcademyPhotoRecoveryAsync(audience,manager);
+            var recoveryAdmin=await database.SeedAsync(role:"super_admin",organizations:[owner]);
+            using var recoveryClient=Client();
+            await LoginAsync(recoveryClient,recoveryAdmin);
+            var coaches=await database.SeedCoachesAsync(audience);
+            try
+            {
+                await database.VerifyEmptyAcademyPhotoRecoveryAsync(
+                    audience,manager,recoveryAdmin,topology,coaches);
+            }
+            finally { await database.CleanupCoachesAsync(coaches); }
             using(var rejected=await anonymous.GetAsync(root+id+"/photo"+scope))
                 await ExpectStatusAsync(rejected,401);
             using(var denied=await GetAsync(client,root+audience.Group1+"/photo"+scope,login.Cookie))

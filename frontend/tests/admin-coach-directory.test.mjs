@@ -39,6 +39,7 @@ test('coach UI uses real scoped pages and invalidates stale owner reads',()=>{
 
 const photo=read('frontend/src/lib/admin/AdminAcademyCoachPhotoPanel.svelte');
 const photoApi=read('backend/src/LefteriaFc.Api/Audiences/AdminAcademyCoachPhotoEndpoints.cs');
+const territoryMigration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227180000_AcademyCoachPortraitTerritory.cs');
 const photoMigration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261227170000_AdminAcademyStaffPrivatePortraits.cs');
 const requestGuards=read('backend/src/LefteriaFc.Api/WebAdmin/WebAdminRequestGuards.cs');
 test('Academy coach portraits use the shared picker and remain private with exact revision and territory checks',()=>{
@@ -56,10 +57,24 @@ test('Academy coach portraits use the shared picker and remain private with exac
   assert.match(requestGuards,/academyCoachPhotoUpload/);
   assert.match(requestGuards,/MobileAvatarLimits\.RequestBytes/);
   assert.doesNotMatch(photoApi,/Results\.Created|\/api\/uploads|media\.read_public/);
-  assert.match(photoMigration,/club\.admin_football_allowed/);
-  assert.match(photoMigration,/v_count=0 OR NOT v_allowed/);
   assert.match(photoMigration,/admin\.academy\.staff\.portrait\.update/);
   assert.match(photoMigration,/academy_staff_portrait_sanitized_jpeg/);
+});
+test('fresh and corrective portrait migrations enforce the same complete territory',()=>{
+  const authorization=sql=>sql.split('$authorize_staff_portrait$')[1];
+  assert.match(territoryMigration,/CREATE OR REPLACE FUNCTION club\.authorize_admin_academy_staff_portrait/);
+  assert.equal(authorization(photoMigration),authorization(territoryMigration));
+  for(const sql of [photoMigration,territoryMigration]){
+    const body=authorization(sql);
+    assert.match(body,/FROM club\.staff st[^;]+FOR UPDATE;/);
+    assert.match(body,/FROM club\.staff_academy_groups sg[^;]+?FOR SHARE\s*\), designated AS/);
+    assert.match(body,/FROM club\.academy_group_coaches gc[^;]+?FOR SHARE\s*\)\s*SELECT group_id FROM assigned UNION SELECT group_id FROM designated ORDER BY group_id/);
+    assert.match(body,/IF v_role IS DISTINCT FROM 'super_admin' THEN\s+IF v_role IS DISTINCT FROM 'manager' OR\s+club\.require_admin_group_profile_scope\(\s*_digest,'lefteria_fc_academy',v_group,_write\) IS DISTINCT FROM v_actor/);
+    assert.match(body,/IF NOT v_assigned AND \(v_role IS DISTINCT FROM 'super_admin' OR v_team_type IS DISTINCT FROM 'Academy'\) THEN\s+RAISE EXCEPTION 'academy_staff_portrait_owner_denied'/);
+  }
+  const down=territoryMigration.split('protected override void Down')[1];
+  assert.match(down,/LOCK TABLE club\.academy_staff_private_profiles IN ACCESS EXCLUSIVE MODE;\s+DO [^;]+IF EXISTS\(SELECT 1 FROM club\.academy_staff_private_profiles\) THEN\s+RAISE EXCEPTION 'academy_staff_portrait_territory_requires_forward_recovery'/);
+  assert.doesNotMatch(down,/DROP FUNCTION|CREATE OR REPLACE FUNCTION/);
 });
 test('coach photo retry retains one file and cannot bypass removal or access guards',()=>{
   assert.match(photo,/\{#key selectedFile\?\?revision\}/);

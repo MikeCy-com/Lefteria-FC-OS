@@ -72,9 +72,14 @@ public sealed class AcademyCoachPortraitTerritory : Migration
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-      DO $forward_only$
+      -- The preceding version now has the same scope checks. Keep the
+      -- corrected function and its ACL even on previously upgraded databases.
+      LOCK TABLE club.academy_staff_private_profiles IN ACCESS EXCLUSIVE MODE;
+      DO $guard$
       BEGIN
-        RAISE EXCEPTION 'academy_staff_portrait_territory_requires_forward_recovery';
-      END $forward_only$;
+        IF EXISTS(SELECT 1 FROM club.academy_staff_private_profiles) THEN
+          RAISE EXCEPTION 'academy_staff_portrait_territory_requires_forward_recovery';
+        END IF;
+      END $guard$;
       """);
 }

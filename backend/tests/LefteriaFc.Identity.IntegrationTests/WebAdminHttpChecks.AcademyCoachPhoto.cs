@@ -72,6 +72,7 @@ internal sealed partial class WebAdminHttpChecks
                 Require(original.Length>8&&original[0]==255&&original[1]==216,
                     "A coach portrait was not sanitized to JPEG.");
             }
+            await database.VerifyRetainedAcademyPhotoAsync(new AcademyCoachPortraitTerritory());
             await database.VerifyRetainedAcademyPhotoAsync(new AdminAcademyStaffPrivatePortraits());
             using(var stale=await UploadAcademyCoachPhotoAsync(
                 client,login.Cookie,path,0,FixturePhoto(SKColors.Blue)))
@@ -93,7 +94,8 @@ internal sealed partial class WebAdminHttpChecks
             using(var unchanged=await GetAsync(client,path,login.Cookie))
             {
                 await ExpectStatusAsync(unchanged,200);
-                Require((await unchanged.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(original),
+                Require(unchanged.Headers.TryGetValues("X-Photo-Revision",out var versions)&&versions.Single()=="1"&&
+                    (await unchanged.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(original),
                     "A stale coach portrait upload replaced the current image.");
             }
             using(var invalidRequest=Mutation(path,new MultipartFormDataContent()))
@@ -116,6 +118,7 @@ internal sealed partial class WebAdminHttpChecks
                     !body.GetProperty("has_photo").GetBoolean(),
                     "Coach portrait removal did not advance its exact revision.");
             }
+            await database.VerifyRetainedAcademyPhotoAsync(new AcademyCoachPortraitTerritory());
             await database.VerifyRetainedAcademyPhotoAsync(new AdminAcademyStaffPrivatePortraits());
             using(var gone=await GetAsync(client,path,login.Cookie))
             {
