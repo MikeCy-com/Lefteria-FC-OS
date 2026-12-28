@@ -75,8 +75,13 @@ def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
         in vec4 paint;
         in vec2 tex;
         uniform sampler2D diffuse;
+        uniform float focus_depth;
         out vec4 result;
-        void main() { result=paint*texture(diffuse,tex); }
+        void main() {
+            vec4 colour=paint*texture(diffuse,tex);
+            float haze=smoothstep(1.08,3.55,1./max(.2,gl_FragCoord.w*focus_depth));
+            result=vec4(mix(colour.rgb,vec3(.76,.815,.85),haze),colour.a);
+        }
     """)
     def unit(v):
         return v/np.linalg.norm(v)
@@ -92,11 +97,20 @@ def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     elif view_name == 'grandstand':
         eye = focus + np.array([-51.,-96.,68.])
         focus += np.array([14.,6.,2.])
+    elif view_name == 'sideline':
+        eye = focus + np.array([-39.,-39.,24.])
+        focus += np.array([3.,14.,3.])
+    elif view_name == 'boulevard':
+        eye = np.array([-135.,103.,22.])
+        focus = np.array([-170.,145.,6.])
     elif view_name == 'avenue':
         eye = np.array([-124.,95.,37.])
         focus = np.array([-164.,144.,8.])
     else:
         eye = focus + np.array([170.,-186.,154.])
+    # Match the normalized clip depth of the Android renderer. Off-axis
+    # camera offsets used for triangulation leave the focal depth unchanged.
+    program['focus_depth'].value = float(np.linalg.norm(focus-eye))
     forward = unit(focus-eye)
     right = unit(np.cross(forward,[0,0,1]))
     eye += offset*right
@@ -120,7 +134,7 @@ def draw(resource, width, view_name, offset=0., samples=4, read_depth=False):
     scene=gl.simple_framebuffer((width,height), samples=samples)
     scene.use()
     gl.enable(moderngl.DEPTH_TEST)
-    scene.clear(.05,.07,.08)
+    scene.clear(.76,.815,.85)
     mesh.render(moderngl.TRIANGLES)
     image=scene
     if samples:
@@ -155,7 +169,7 @@ if __name__ == '__main__':
     args=argparse.ArgumentParser()
     args.add_argument('--png',type=Path)
     args.add_argument('--width',type=int,choices=[1024,3840],default=3840)
-    args.add_argument('--view',choices=['stadium','district','terrace','street','grandstand','avenue'],
+    args.add_argument('--view',choices=['stadium','district','terrace','street','grandstand','avenue','sideline','boulevard'],
                       default='stadium')
     options=args.parse_args()
     mesh=validate()

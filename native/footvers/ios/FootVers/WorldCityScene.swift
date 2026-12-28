@@ -101,7 +101,10 @@ struct WorldCityScene: UIViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.rendersContinuously = false
         let scene = SCNScene()
-        scene.background.contents = UIColor(red: 0.045, green: 0.097, blue: 0.125, alpha: 1)
+        let horizon = UIColor(red: 0.76, green: 0.815, blue: 0.85, alpha: 1)
+        scene.background.contents = horizon
+        scene.fogColor = horizon
+        scene.fogDensityExponent = 2
         let district = SCNNode(geometry: model)
         // The FVW asset uses east / north / up. SceneKit uses Y for up.
         district.eulerAngles.x = -.pi / 2
@@ -131,6 +134,10 @@ struct WorldCityScene: UIViewRepresentable {
         SCNTransaction.disableActions = true
         // Scale the near plane for fine pitch markings at distant zoom levels.
         eye.camera?.zNear = max(1, lens.distance * 0.06)
+        // Scale atmospheric perspective with zoom, keeping the focus and the
+        // entire overhead map clear. Native place labels sit above this scene.
+        view.scene?.fogStartDistance = lens.flat ? 5000 : CGFloat(lens.distance * 1.08)
+        view.scene?.fogEndDistance = lens.flat ? 5001 : CGFloat(lens.distance * 3.55)
         eye.position = SCNVector3(Float(x - dx * horizontal), Float(lens.distance * sin(lens.pitch)), Float(z - dz * horizontal))
         eye.look(at: SCNVector3(Float(x), 0, Float(z)), up: SCNVector3(Float(dx), 0, Float(dz)),
                  localFront: SCNVector3(0, 0, -1))

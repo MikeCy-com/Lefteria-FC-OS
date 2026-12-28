@@ -7,6 +7,7 @@ the upper left of the JPEG. Borders keep mip levels away from adjacent tiles.
 import math
 import cv2 as cv
 import numpy as np
+import daylight
 
 SIZE = 4096
 GROUND = 3072
@@ -14,6 +15,7 @@ GUTTER = 12
 WHITE = (4030, 4040)
 LEAVES = (3584, 3584, 352, 512)
 PITCH_TILE = (0, 3072, 1536, 1024)
+PRACTICE = (3936, 3584, 160, 240)
 ROOF = (1536, 3072, 1024, 512)
 CANOPY = (1536, 3584, 1024, 512)
 SCREEN = (2560, 3072, 1024, 512)
@@ -76,6 +78,17 @@ def building(rng, style):
                     face[y+7:y+130, left+i:left+i+3] = rgb(window[3:-4] * .86)
             else:
                 face[y+18:y+30, left+4:right-4] = rgb(window[14:26] * 1.24)
+                # Sky and the broken roofline opposite, reflected across the
+                # mullions rather than another uniform sheet of blue.
+                glass = face[y+4:y+134, left+5:right-4]
+                pane = np.arange(glass.shape[1])
+                horizon = 53 + ((pane + col*14)//27*17 + row*35 + col*19) % 40
+                reflection = (np.arange(130)[:, None] < horizon[None, :])
+                glass[reflection] = rgb(glass[reflection]*.82 + [42, 48, 57])
+                glass[~reflection] = rgb(glass[~reflection]*.79)
+                if (style+col+row) % 3 == 0:
+                    glass[:39] = (162, 162, 151)
+                    glass[0:39:5] = (106, 105, 100)
             face[y+3:y+135, (left+right)//2-2:(left+right)//2+3] = (35, 40, 49)
             face[y+31:y+35, left:right] = (27, 35, 50)
             if wide:
@@ -181,18 +194,23 @@ def materials(atlas, rng):
     put(SCREEN, stadium_screen())
     leaves = grain(np.random.default_rng(116),352,512,[(2,18),(6,25),(19,34),(68,17)])
     put(LEAVES, rgb((180+leaves)[:, :, None]*[1.,1.,.92]))
-    put(TRACK, rgb((235 + noise - 11*np.cos(x/22))[:, :, None]))
+    rubber = 223 + noise - 5*np.cos(x/22)
+    rubber += grain(np.random.default_rng(832), 1024, 512, [(1, 13), (24, 6)])
+    put(TRACK, rgb(rubber[:, :, None] * [1.01, .98, .93]))
     y, x = np.indices((1024, 1536), dtype='float32')
-    turf = grain(rng, 1536, 1024, [(1, 18), (6, 5), (68, 5)])
-    turf += 6*np.cos(x*math.pi/95) + 4*np.sin(x*.48) + 2*np.sin(y*.19)
-    turf -= 36*((x/768-1)**2 + (y/512-1)**2)
-    turf -= 39*np.exp(-((y-512)**2/6800+np.minimum(x, 1536-x)**2/8100))
-    # Broad pools from four floodlights. Feathered wear around each goal
-    # follows the rotated pitch tile, independently of street lighting.
-    light = np.exp(-((abs(x-768)-486)**2/115000 + (abs(y-512)-310)**2/88000))
-    turf += light*30
-    wear = np.exp(-((y-512)**2/7800 + (abs(x-768)-663)**2/5800))
-    put(PITCH_TILE, rgb((224+turf)[:, :, None]*[.83, .98, 1.06] + wear[:,:,None]*[52,-12,14]))
+    turf = grain(rng, 1536, 1024, [(1, 16), (4, 7), (15, 5), (84, 6)])
+    # Fine overlapping mower runs and cross-cut bands, with a warmer,
+    # rougher patch around each goal and both penalty marks.
+    run = np.minimum((x-65)%88, 88-(x-65)%88)
+    turf += 6*np.tanh(3*np.sin((y-512)*math.pi/82)) + 2*np.sin(y*.22) - 13*np.exp(-run**2/10)
+    turf -= 14*((x/768-1)**2 + (y/512-1)**2)
+    wear = np.exp(-((y-512)**2/3450 + (abs(x-768)-680)**2/2200))
+    wear += .47*np.exp(-((y-512)**2/700 + (abs(x-768)-553)**2/480))
+    wear += .23*np.exp(-((x-768)**2 + (y-512)**2)/11000)
+    wear *= np.clip(.91 + grain(rng,1536,1024,[(1,.26),(7,.22)]),0,1.35)
+    grass = rgb((228+turf)[:, :, None]*[.84, 1., 1.08] + wear[:,:,None]*[106,-30,29])
+    put(PITCH_TILE, grass)
+    put(PRACTICE, cv.resize(grass, (PRACTICE[2],PRACTICE[3]),interpolation=cv.INTER_AREA))
 
 
 class Lighting:
@@ -204,6 +222,7 @@ class Lighting:
         self.occlusion = np.zeros_like(self.dark)
         self.asphalt = np.zeros_like(self.dark)
         self.wear = np.zeros_like(self.dark)
+        self.venue = None
 
     def contact(self, polygon):
         cv.polylines(self.occlusion, [pixels(polygon.exterior.coords)], True, 113, 6, cv.LINE_AA)
@@ -228,7 +247,7 @@ class Lighting:
         centre = tuple(pixels([point])[0])
         cv.circle(self.light, centre, max(1, round(2.18*metres)), value, -1)
 
-    def bake(self):
+    def bake(self, payload):
         rng = np.random.default_rng(411)
         atlas = np.full((SIZE, SIZE, 3), 255, np.uint8)
         materials(atlas, rng)
@@ -241,8 +260,16 @@ class Lighting:
         glow = cv.GaussianBlur(self.light, (49, 49), 9).astype('float32')
         glow += cv.GaussianBlur(self.light, (11, 11), 2).astype('float32') * .35
         noise += 4 * np.sin(np.arange(GROUND, dtype='float32') * .24)
-        for channel, (base, shadow, weight) in enumerate(((152, 1.06, 1.41), (166, .93, .76), (193, .81, .15))):
+        for channel, (base, shadow, weight) in enumerate(((194, .50, 1.24), (193, .43, .73), (198, .34, .27))):
             atlas[:GROUND, :GROUND, channel] = rgb(base + noise + glow*weight - np.minimum(shade, 114)*shadow)
+        faces = daylight.casters(payload)
+        centre, axis, span = self.venue
+        daylight.bake(atlas, faces, (0,0,GROUND,GROUND), (0,0), (1,0), (1400,-1400),
+                      .18, (.42,.34,.22), GUTTER)
+        daylight.bake(atlas, faces, TRACK, centre, (1,0), (206,206),
+                      .15, (.47,.38,.26), GUTTER)
+        daylight.bake(atlas, faces, PITCH_TILE, centre, axis, span,
+                      .41, (.45,.34,.19), GUTTER)
         # cv encodes BGR. JPEG storage and both native decoders operate in sRGB.
         ok, data = cv.imencode('.jpg', atlas[:, :, ::-1],
                                 [cv.IMWRITE_JPEG_QUALITY, 90, cv.IMWRITE_JPEG_OPTIMIZE, 1])

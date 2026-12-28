@@ -82,7 +82,12 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
                 + (mapped ? " coord=uv;" : "") + "}");
         int color = shader(GLES20.GL_FRAGMENT_SHADER,
                 "precision mediump float;" + declarations + (mapped ? "uniform sampler2D atlas;" : "")
-                + "void main(){ gl_FragColor=shade" + (mapped ? "*texture2D(atlas,coord)" : "") + "; }");
+                // Camera.matrix normalizes clip w by the distance to the focal point.
+                // Its reciprocal is available per pixel, including across large ground
+                // triangles. The overhead view has w=1 and stays crisp at every zoom.
+                + "void main(){ vec4 surface=shade" + (mapped ? "*texture2D(atlas,coord)" : "") + ";"
+                + "float haze=smoothstep(1.08,3.55,1.0/max(.2,gl_FragCoord.w));"
+                + "gl_FragColor=vec4(mix(surface.rgb,vec3(.76,.815,.85),haze),surface.a); }");
         int program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, position);
         GLES20.glAttachShader(program, color);
@@ -200,7 +205,7 @@ final class LimassolSurface extends GLSurfaceView implements GLSurfaceView.Rende
             GLES20.glDisable(GLES20.GL_CULL_FACE);
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             GLES20.glDepthFunc(GLES20.GL_LEQUAL);
-            GLES20.glClearColor(.055f, .103f, .125f, 1);
+            GLES20.glClearColor(.76f, .815f, .85f, 1);
             if (GLES20.glGetError() != GLES20.GL_NO_ERROR) throw new IllegalStateException();
             vertices = data.remaining() / LimassolGeometry.STRIDE;
             optionalMaterials();

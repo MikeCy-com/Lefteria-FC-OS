@@ -163,8 +163,6 @@ class Scene:
                 if distance < .001:
                     continue
                 normal = (.78*dy+.62*dx)/distance
-                if normal < -.08:
-                    self.lights.shadow([(x,y),(u,v),(u-h*.85,v+h*.55),(x-h*.85,y+h*.55)], 82)
                 if stand:
                     continue
                 warm = normal > .08
@@ -195,7 +193,6 @@ class Scene:
         if stand:
             self.surface(poly.buffer(6,quad_segs=3),.084,'C4BBB0')
             self.surface(poly.buffer(4.7,quad_segs=3),.087,'ABA7A0')
-            self.lights.shadow([(x-9,y+6) for x,y in poly.exterior.coords],114)
             self.terrace(poly,way,h)
         else:
             def rooftop(x,y):
@@ -238,6 +235,16 @@ class Scene:
             # separately validated native overlays, never part of these textures.
             strip(0,1.28,0,1.74,'AD801C' if i%7 else '1C2330')
             strip(0,1.74,0,1.83,'FFF7BB')
+            # Centre handrails in two runs. Keep the front and middle aisles open.
+            if i%8 == 0:
+                centre = rail(i+.5)
+                for start in (.065,.565):
+                    def bar(t, rise):
+                        return centre(t, 1.4+t*(h-1.4)+rise)
+                    streets.beam(self,bar(start,1.02),bar(start+.411,1.02),.055,(236,210,137))
+                    for t in (start, start+.205, start+.411):
+                        streets.beam(self,bar(t,-.38),bar(t,1.02),.049,(164,163,166))
+                    self.stats['handrails'] += 1
             for j in range(rows):
                 t,u = j/rows,(j+1)/rows
                 z,w = 1.4+t*(h-1.4),1.4+u*(h-1.4)
@@ -328,14 +335,17 @@ class Scene:
         def turf(px,py):
             along = (px-x)*ux+(py-y)*uy
             across = (py-y)*ux-(px-x)*uy
-            return mat.tile(mat.PITCH_TILE,.5+along/length,.5+across/width)
-        self.surface(polygon,.36, '70BE42' if way == PITCH else '558A43',turf)
+            tile = mat.PITCH_TILE if way == PITCH else mat.PRACTICE
+            return mat.tile(tile,.5+along/length,.5+across/width)
+        if way == PITCH:
+            self.lights.venue = (x,y), (ux,uy), (length,width)
+        self.surface(polygon,.36, '54964F' if way == PITCH else '558A43',turf)
         def stripe(points):
-            self.surface(LineString([at(*p) for p in points]).buffer(.18,join_style=2,cap_style=2),.53,'EEFFE4',None)
+            self.surface(LineString([at(*p) for p in points]).buffer(.108,join_style=2,cap_style=2),.53,'EEFFE4',None)
         for index in range(0,16,2):
             lo = -a+index*a/8
             hi = lo+a/8
-            self.surface(Polygon([at(lo,-b),at(lo,b),at(hi,b),at(hi,-b)]).intersection(polygon),.43,'8BCC50' if way == PITCH else '61984D',turf)
+            self.surface(Polygon([at(lo,-b),at(lo,b),at(hi,b),at(hi,-b)]).intersection(polygon),.43,'67AB56' if way == PITCH else '61984D',turf)
         stripe([(-a,b),(a,b),(a,-b),(-a,-b),(-a,b)])
         stripe([(0,b),(0,-b)])
         radius = min(9.15,b*.33)
@@ -349,19 +359,7 @@ class Scene:
                 # Goal frames and nets follow the pitch bearing.
                 def post(v,z,back=0):
                     return (*at(side*(a+back),v),z)
-                for v in (-3.66,3.66):
-                    self.quad(post(v-.09,.52),post(v+.09,.52),post(v+.09,2.96),post(v-.09,2.96),colour('FFFFFF'))
-                    self.quad(post(v,.52),post(v,.52,1.6),post(v,2.96,.6),post(v,2.96),colour('BED6CE'))
-                self.quad(post(-3.75,2.96),post(3.75,2.96),post(3.75,2.96,.6),post(-3.75,2.96,.6),colour('FFFFFF'))
-                # The goal nets slope back from the crossbar to the ground.
-                for n in range(-16,17):
-                    v = n*.22
-                    self.quad(post(v,.52,1.6),post(v+.028,.52,1.6),post(v+.028,2.96,.6),
-                              post(v,2.96,.6),colour('D7E8DE'))
-                for z in np.linspace(.54,2.94,12):
-                    depth = 1.6-(z-.52)/2.44
-                    self.quad(post(-3.66,z,depth),post(3.66,z,depth),post(3.66,z+.025,depth),
-                              post(-3.66,z+.025,depth),colour('D7E8DE'))
+                streets.goal(self,post)
                 for flank in (-1, 1):
                     pole = at(side*a,flank*b)
                     streets.beam(self,(*pole,.5),(*pole,2.17),.041,(251,245,206))
@@ -386,11 +384,11 @@ class Scene:
             def oval(px,py):
                 return mat.tile(mat.TRACK,.5+(px-x)/206,.5+(py-y)/206)
             self.surface(axis.buffer(48),.10,'833D33',oval)
-            self.surface(axis.buffer(38),.125,'628440',oval)
-            self.surface(axis.buffer(46.4).difference(axis.buffer(38)),.14,'B65440',oval)
+            self.surface(axis.buffer(38),.125,'54814B',oval)
+            self.surface(axis.buffer(46.4).difference(axis.buffer(38)),.14,'AE584A',oval)
             for n in range(9):
                 r=38+1.05*n
-                self.surface(axis.buffer(r,quad_segs=12).difference(axis.buffer(r-.14,quad_segs=12)),.18,'F1B493',None)
+                self.surface(axis.buffer(r,quad_segs=32).difference(axis.buffer(r-.105,quad_segs=32)),.18,'F1DBBF',None)
             streets.stadium(self,at)
 
     def add(self, way, tags, path):
@@ -422,7 +420,7 @@ class Scene:
         if self.stats['centre_pitch'] != 1 or self.stats['grandstands'] != 2:
             raise ValueError('landmark footprints have changed, review before rebuilding')
         data = HEADER.pack(b'FVW1',n,LAT,LON,NORTH,EAST,R)+self.payload
-        atlas = self.lights.bake()
+        atlas = self.lights.bake(self.payload)
         uvs = struct.pack('<4sI', b'FVU1', n) + self.uv
         if len(uvs) != 8 + n*4:
             raise ValueError('texture coordinate count')

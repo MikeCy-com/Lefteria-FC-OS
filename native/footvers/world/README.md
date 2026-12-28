@@ -38,9 +38,18 @@ survey use. The district contains 634 street and path segments, 607 building par
 and 17 pitches. Five parts use recorded floor counts. The remaining 602 have
 estimated heights. The 4,096 × 4,096 sRGB atlas adds surface detail
 and baked lighting to the streets, façades, seats, track, playing surface and
-canopies. The model includes 11,340 individual seat backs, two curved dugouts,
-four light towers, goal nets and corner flags. The district adds 570 balconies,
-190 solar arrays, 134 palms, 412 cars, road wear and shadows at ground level.
+canopies. The model includes 11,340 seat backs, 36 aisle rails, two curved dugouts,
+four light towers, open goal nets, corner flags, staggered track markings and
+two jump pits. The district adds 250 shaded entrances, 570 balconies, 102 water
+tanks, 190 solar arrays, 134 palms, 412 cars and road wear.
+
+The build projects a single sun direction through the stadium and street geometry
+onto the ground, track and pitch in their respective texture frames. Practice
+fields use separate turf so shadows from Tsirion only fall on Tsirion.
+The two native renderers fade distant geometry towards the horizon as the camera
+moves. The overhead map remains clear. These effects use the existing atlas
+and draw pass. The illustrated lighting stays fixed throughout the day.
+
 These counts describe the illustration. They do not establish the stadium's
 capacity or an inventory of actual buildings and fixtures. The model contains
 no photographic façades, private traces or identities.
@@ -50,8 +59,8 @@ vertex count and five 64-bit floats for latitude, longitude, north scale, east
 scale and half extent. Every three consecutive vertices form one triangle.
 A vertex contains three 32-bit floats for east, north and elevation, then four
 unsigned bytes of sRGB and opacity. Readers reject invalid counts, dimensions,
-coordinates and truncation. The current mesh contains 170,441 triangles
-(511,323 of the 600,000 supported vertices).
+coordinates and truncation. The current mesh contains 194,709 triangles
+(584,127 of the 600,000 supported vertices).
 
 The matching FVU1 sidecar begins with four ASCII magic bytes and the same
 little-endian unsigned vertex count. Each vertex has two little-endian uint16
@@ -71,6 +80,7 @@ Review geometry and counts for a new snapshot before accepting it.
 
 ```sh
 python3 -m pip install -r tools/requirements.txt
+python3 tools/check_daylight.py
 python3 tools/city.py /path/to/cyprus.osm.pbf
 python3 tools/inspect_scene.py
 ```
@@ -87,6 +97,8 @@ python3 tools/inspect_scene.py --view terrace --width 1024 --png /tmp/Tsirion-te
 python3 tools/inspect_scene.py --view street --png /tmp/FootVers-Streets-4K.png
 python3 tools/inspect_scene.py --view grandstand --png /tmp/FootVers-Grandstand-4K.png
 python3 tools/inspect_scene.py --view avenue --png /tmp/FootVers-Avenue-4K.png
+python3 tools/inspect_scene.py --view sideline --png /tmp/FootVers-Sideline-4K.png
+python3 tools/inspect_scene.py --view boulevard --png /tmp/FootVers-Boulevard-4K.png
 ```
 
 ### Check reconstruction on a modelled street
