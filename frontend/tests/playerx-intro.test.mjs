@@ -5,7 +5,7 @@ import test from 'node:test';
 import { REQUEST } from '../src/lib/playerx/access.ts';
 import { claimIntro, INTRO_SRC, playIntro } from '../src/lib/playerx/intro.ts';
 
-function fixture() {
+function fixture(level = 1) {
   const store = new Map(), timers = new Map();
   const motion = Object.assign(new EventTarget(), { matches: false });
   const host = Object.assign(new EventTarget(), {
@@ -20,10 +20,16 @@ function fixture() {
   });
   const log = [];
   const video = Object.assign(new EventTarget(), {
-    play: async () => { log.push([video.src, video.muted]); },
+    play: async () => { log.push([video.src, video.muted, video.volume]); },
     pause: () => { log.push('pause'); video.dispatchEvent(new Event('pause')); },
     removeAttribute: name => delete video[name],
     load: () => log.push('release')
+  });
+  // Any attempt to set a gain or toggle mute, even back to its original
+  // value, would override the native media element's audio settings.
+  Object.defineProperties(video, {
+    muted: { get: () => false, set: value => log.push(['mute write', value]) },
+    volume: { get: () => level, set: value => log.push(['level write', value]) }
   });
   return { host, motion, timers, video, log, start: () => playIntro(host, video, () => log.push('finish')) };
 }
@@ -62,7 +68,15 @@ test('only an ordinary first visit in this tab can start the intro', () => {
   }
 });
 
-test('start muted, release once on finish or skip, and never replay on resume', () => {
+test('start with audio enabled and leave the existing media level alone', () => {
+  for (const level of [0, 0.18, 1]) {
+    const { start, log } = fixture(level);
+    start().finish();
+    assert.deepEqual(log, [[INTRO_SRC, false, level], 'pause', 'release', 'finish']);
+  }
+});
+
+test('release once on finish or skip and never replay on resume', () => {
   for (const reason of ['ended', 'error', 'pause', 'skip', 'Escape', 'hide', 'pagehide', 'reduce', 'deadline']) {
     const { host, motion, timers, video, log, start } = fixture();
     const control = start();
@@ -82,16 +96,25 @@ test('start muted, release once on finish or skip, and never replay on resume', 
     control.dispose();
     assert.equal(timers.size, 0);
     assert.equal(video.src, undefined);
-    assert.deepEqual(log, [[INTRO_SRC, true], 'pause', 'release', 'finish'], reason);
+    assert.deepEqual(log, [[INTRO_SRC, false, 1], 'pause', 'release', 'finish'], reason);
   }
 });
 
-test('blocked playback and slow startups fall through, and disposal ignores late rejections', async () => {
+test('autoplay rejection enters the school immediately with no silent retry', async () => {
   const blocked = fixture();
-  blocked.video.play = () => Promise.reject(Error('autoplay blocked'));
+  let attempts = 0;
+  blocked.video.play = () => {
+    attempts++;
+    return Promise.reject(new DOMException('autoplay blocked', 'NotAllowedError'));
+  };
   blocked.start();
   await Promise.resolve();
+  assert.equal(attempts, 1);
+  assert.equal(blocked.timers.size, 0);
   assert.deepEqual(blocked.log, ['pause', 'release', 'finish']);
+});
+
+test('slow startups fall through and disposal ignores late rejections', async () => {
   const slow = fixture();
   slow.start();
   slow.timers.get(1800)();

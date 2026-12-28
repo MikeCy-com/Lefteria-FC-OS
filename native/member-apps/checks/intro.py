@@ -28,6 +28,22 @@ for target in ['main', 'clubOS', 'playerx']:
     assert (app.get(name) == 'cy.lefteria.member.PlayerXApplication') == (target == 'playerx')
 print('Approved PlayerX intro and target declarations passed')
 
+dialog = (android / 'src/playerx/java/cy/lefteria/member/IntroDialog.java').read_text()
+overlay = (root / 'ios/PlayerX/PlayerXIntro.swift').read_text()
+for source in (dialog, overlay):
+    assert 'Παράλειψη' in source
+    for override in ('toggleSound', 'isMuted', 'player.volume', '.setVolume(', '.setStreamVolume(',
+                     '.adjustStreamVolume(', '.setStreamMute(', 'speaker.', 'ImageButton'):
+        assert override not in source, f'Unexpected intro audio control: {override}'
+assert 'AudioAttributes.USAGE_MEDIA' in dialog
+assert 'setVolumeControlStream(AudioManager.STREAM_MUSIC)' in dialog
+assert dialog.index('requestAudioFocus(focus)') < dialog.index('video.start()')
+assert 'abandonAudioFocusRequest(focus)' in dialog and 'unregisterReceiver(unplugged)' in dialog
+assert 'setCategory(.playback' in overlay and '.mixWithOthers' in overlay
+assert overlay.index('session.setActive(true)') < overlay.index('player.play()')
+assert 'session.setActive(false' in overlay and 'player.replaceCurrentItem(with: nil)' in overlay
+print('PlayerX device media volume and skip controls passed')
+
 if len(sys.argv) > 1:
     packages = Path(sys.argv[1])
     for variant in ['clubOS', 'playerx']:

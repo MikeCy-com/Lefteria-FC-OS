@@ -57,7 +57,8 @@ export function playIntro(host: Window, video: HTMLVideoElement, onfinish: () =>
     if (motion.matches || host.document.hidden) {
       finish();
     } else {
-      video.muted = true;
+      // Use the device's media level. If audible autoplay is denied, enter
+      // the school immediately without retrying or changing audio settings.
       video.src = INTRO_SRC;
       void video.play().catch(finish);
     }

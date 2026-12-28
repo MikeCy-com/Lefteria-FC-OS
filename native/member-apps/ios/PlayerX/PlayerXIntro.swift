@@ -6,15 +6,14 @@ import SwiftUI
 final class PlayerXIntro: ObservableObject {
     private static var firstWindow = true
     @Published private(set) var presented: Bool
-    @Published private(set) var audible = false
     @Published private(set) var ready = false
     let player = AVPlayer()
     private var status: NSKeyValueObservation?
+    private var releaseAudio: (() -> Void)?
 
     init() {
         presented = Self.firstWindow && !UIAccessibility.isReduceMotionEnabled
         Self.firstWindow = false
-        player.isMuted = true
         player.allowsExternalPlayback = false
     }
 
@@ -31,9 +30,19 @@ final class PlayerXIntro: ObservableObject {
               let url = Bundle.main.url(forResource: "intro", withExtension: "mp4")
         else { dismiss(); return }
 
-        // Ambient sound respects silent mode and leaves other audio playing.
-        do { try AVAudioSession.sharedInstance().setCategory(.ambient) }
-        catch { dismiss(); return }
+        // Use the device media route for this clip and leave other apps' audio playing.
+        let session = AVAudioSession.sharedInstance()
+        let category = session.category, mode = session.mode, options = session.categoryOptions
+        let restoreCategory: () -> Void = { try? session.setCategory(category, mode: mode, options: options) }
+        do {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            releaseAudio = restoreCategory
+            try session.setActive(true)
+            releaseAudio = {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                restoreCategory()
+            }
+        } catch { dismiss(); return }
         let item = AVPlayerItem(url: url)
         status = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor in
@@ -46,12 +55,6 @@ final class PlayerXIntro: ObservableObject {
         player.play()
     }
 
-    func toggleSound() {
-        guard presented else { return }
-        audible.toggle()
-        player.isMuted = !audible
-    }
-
     func finish(_ note: Notification) {
         if let item = note.object as? AVPlayerItem, item === player.currentItem { dismiss() }
     }
@@ -60,10 +63,11 @@ final class PlayerXIntro: ObservableObject {
         guard presented else { return }
         status?.invalidate()
         status = nil
-        player.isMuted = true
         player.pause()
         player.replaceCurrentItem(with: nil)
         presented = false
+        releaseAudio?()
+        releaseAudio = nil
     }
 }
 
@@ -107,7 +111,7 @@ struct PlayerXIntroLayer: ViewModifier {
     }
 
     private var overlay: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .bottomTrailing) {
             Color.black.ignoresSafeArea()
             IntroSurface(player: intro.player).ignoresSafeArea().accessibilityHidden(true)
             if !intro.ready {
@@ -115,21 +119,11 @@ struct PlayerXIntroLayer: ViewModifier {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.black).accessibilityHidden(true)
             }
-            HStack(spacing: 12) {
-                Button(action: intro.toggleSound) {
-                    Group {
-                        if intro.audible { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint) }
-                        else { Image(systemName: "speaker.slash.fill") }
-                    }.frame(minWidth: 48, minHeight: 48)
-                }
-                .accessibilityLabel(intro.audible ? "Σίγαση" : "Ενεργοποίηση ήχου")
-                Spacer(minLength: 0)
-                Button(action: intro.dismiss) {
-                    HStack(spacing: 6) {
-                        Text("Παράλειψη")
-                        Image(systemName: "chevron.right").foregroundStyle(.tint).accessibilityHidden(true)
-                    }.padding(.horizontal, 14).frame(minHeight: 48)
-                }
+            Button(action: intro.dismiss) {
+                HStack(spacing: 6) {
+                    Text("Παράλειψη")
+                    Image(systemName: "chevron.right").foregroundStyle(.tint).accessibilityHidden(true)
+                }.padding(.horizontal, 14).frame(minHeight: 48)
             }
             .font(.headline)
             .buttonStyle(IntroButton())

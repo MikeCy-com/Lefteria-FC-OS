@@ -13,9 +13,9 @@ The approved sources are `frontend/static/playerx/icon.webp` and `frontend/stati
 
 Android copies the original files into the PlayerX flavor only. The adaptive icon insets the complete square on black to keep the artwork within the circular mask. The iOS PlayerX target owns the opaque 1024-pixel icon and the 2x and 3x wordmarks in `ios/PlayerX.xcassets`. Its static launch screen uses the same wordmark as sign-in. The included PNGs let Xcode build the app without extra image tools.
 
-The PlayerX app plays the supplied five-second `frontend/static/playerx/intro.mp4` once on an ordinary cold launch. The native system launch screens stay static. The video starts muted. Use the speaker control to hear the supplied audio or **Παράλειψη** to continue immediately. Incoming links, reduced motion and restored app windows bypass playback. Leaving the app or losing playback stops it. The launch flow gives the player 1.8 seconds to get ready and six seconds overall. Session validation continues underneath.
+The PlayerX app plays the supplied five-second `frontend/static/playerx/intro.mp4` once on an ordinary cold launch. The native system launch screens stay static. The video uses the device’s current media volume. Use the phone’s volume keys to change it or **Παράλειψη** to continue immediately. Incoming links, reduced motion and restored app windows bypass playback. Leaving the app or losing playback stops it. The launch flow gives the player 1.8 seconds to get ready and six seconds overall. Session validation continues underneath.
 
-After assembling both Android debug variants, run `python3 checks/intro.py android/build/outputs/apk` from this directory. This checks both packages and compares the embedded PlayerX video with the original file. On devices, test an ordinary launch, a cold login link, a link while playing, mute, skip, reduced motion, rotation and return from the background.
+After assembling both Android debug variants, run `python3 checks/intro.py android/build/outputs/apk` from this directory. This checks both packages and compares the embedded PlayerX video with the original file. On devices, test an ordinary launch, a cold login link, a link while playing, zero and nonzero device volume, hardware volume keys, headphone disconnection, skip, reduced motion, rotation and return from the background.
 
 ## Member journeys
 

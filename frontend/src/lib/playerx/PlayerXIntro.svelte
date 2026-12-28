@@ -7,7 +7,6 @@
   let video: HTMLVideoElement;
   let player: ReturnType<typeof playIntro> | undefined;
   let playing = $state(false);
-  let muted = $state(true);
 
   onMount(() => {
     player = playIntro(window, video, onfinish);
@@ -17,26 +16,13 @@
 
 <main aria-label="Εισαγωγή PlayerX" data-testid="playerx-intro">
   {#if !playing}<PlayerXBrand/>{/if}
-  <video bind:this={video} class:playing width="720" height="1280" muted playsinline
+  <video bind:this={video} class:playing width="720" height="1280" playsinline
     preload="none" disablepictureinpicture aria-hidden="true"
-    onplaying={() => playing = true} onvolumechange={() => muted = video.muted}></video>
-  <div class="controls">
-    <button class="audio" type="button" aria-label="Ήχος εισαγωγής" aria-pressed={!muted}
-      onclick={() => video.muted = !video.muted}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3 9h4l5-4v14l-5-4H3z"/>
-        {#if muted}
-          <path d="m16 10 5 5m0-5-5 5"/>
-        {:else}
-          <path d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/>
-        {/if}
-      </svg>
-    </button>
-    <button type="button" onclick={() => player?.finish()}>
-      Παράλειψη
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6 6 6-6 6m10-12v12"/></svg>
-    </button>
-  </div>
+    onplaying={() => playing = true}></video>
+  <button type="button" onclick={() => player?.finish()}>
+    Παράλειψη
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6 6 6-6 6m10-12v12"/></svg>
+  </button>
 </main>
 
 <style>
@@ -57,16 +43,10 @@
     opacity: 0;
   }
   video.playing { opacity: 1; }
-  .controls {
+  button {
     position: absolute;
     bottom: calc(20px + env(safe-area-inset-bottom));
-    left: calc(20px + env(safe-area-inset-left));
     right: calc(20px + env(safe-area-inset-right));
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -80,7 +60,5 @@
     cursor: pointer;
     font-weight: 600;
   }
-  .audio { width: 48px; padding: 0; }
-  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  button:not(.audio) svg, button[aria-pressed=true] { color: var(--playerx-green); }
+  svg { width: 22px; height: 22px; fill: none; stroke: var(--playerx-green); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 </style>

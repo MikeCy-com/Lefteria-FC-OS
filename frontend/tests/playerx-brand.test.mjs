@@ -37,7 +37,7 @@ test('the isolated school host exposes the individual artwork URLs and keeps the
   assert.ok(!paths.includes('/playerx/*'));
 });
 
-test('school sign-in, the club link and the restricted manager header render their own artwork', async () => {
+test('school intro, sign-in, the club link and the restricted manager header render their own artwork', async () => {
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === '$app/state') {
@@ -54,6 +54,12 @@ test('school sign-in, the club link and the restricted manager header render the
     }
   });
   try {
+    const { default: Intro } = await import('../src/lib/playerx/PlayerXIntro.svelte');
+    const intro = render(Intro, { props: { onfinish() {} } }).body;
+    assert.match(intro, /<video\b[^>]*playsinline/);
+    assert.doesNotMatch(intro, /<video\b[^>]*\b(?:muted|controls)\b/);
+    assert.equal(intro.match(/<button\b/g)?.length, 1);
+    assert.match(intro, /<button\b[^>]*>\s*Παράλειψη/);
     const { default: SignIn } = await import('../src/lib/playerx/PlayerXSignIn.svelte');
     const { default: Entry } = await import('../src/lib/playerx/PlayerXEntry.svelte');
     const { default: Panel } = await import('../src/lib/admin/PlayerXPanel.svelte');
