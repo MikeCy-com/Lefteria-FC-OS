@@ -73,7 +73,8 @@
       let count = 0;
       for (const link of links) {
         const category = link.closest('details')?.querySelector('summary')?.textContent ?? '';
-        link.hidden = !matches(category + ' ' + link.textContent);
+        const school = link.closest('[data-workspace-domain="education"]') ? ' Training Hub Football School' : '';
+        link.hidden = !matches(category + ' ' + link.textContent + school);
         if (!link.hidden) count++;
       }
       for (const group of groups) {
@@ -161,7 +162,8 @@
   }
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
-  const workspaceAreas=$derived(workspaceDirectoryFor(user));
+  const workspaceAreas=$derived(active==='hub'||active==='hub-subscriptions'
+    ?workspaceDirectoryFor(user,page.url.searchParams):workspaceDirectoryFor(user));
   // These three domains share the authorized directory used by search and
   // location breadcrumbs, on both the desktop rail and the compact drawer.
   const domains=$derived(workspaceAreas.filter(item=>['marketing','education','app'].includes(item.id)));
@@ -173,6 +175,16 @@
     hub_subscriptions:'admin-hub-subscriptions-link','family-reports':'admin-coach-family-reports-link'};
   const navigationLocation=$derived.by(()=>{
     const url=new URL(navigationHref||page.url.href);
+    // A settings-only account can still arrive through the original bare Hub URL.
+    // Highlight the one panel the page resolves, without rewriting a bad hint.
+    if(active==='hub'&&url.pathname==='/admin/hub'){
+      const school=domains.find(domain=>domain.id==='education')?.links;
+      const settings=school?.find(link=>link.id==='school-settings');
+      if(settings&&!school?.some(link=>link.id==='hub_editorial')){
+        const owners=url.searchParams.getAll('organization_id');
+        if(!owners.length||(owners.length===1&&owners[0]==='lefteria_fc_academy'))return new URL(settings.href,url);
+      }
+    }
     if(workspaceOwner&&['groups','territories'].includes(active)&&!url.searchParams.has('organization_id'))
       url.searchParams.set('organization_id',workspaceOwner);
     if(active==='groups'&&archiveView){url.searchParams.set('view','archive');if(url.hash==='#archived-players')url.hash='';}

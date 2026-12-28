@@ -55,6 +55,7 @@
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
+  import MobileSchoolNavigation from '../../../lib/mobile/components/MobileSchoolNavigation.svelte';
   import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
   import MobileAcademyAgePathwayGate from '../../../lib/mobile/components/MobileAcademyAgePathwayGate.svelte';
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
@@ -82,6 +83,8 @@
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
+  let schoolTaskActive = $state(false);
+  function setSchoolTaskActive(active: boolean) { schoolTaskActive = active; }
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
@@ -166,7 +169,9 @@
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
   const fanPublicationBack = $derived(role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
-  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !primaryTabs(role).includes(activeTab)));
+  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack ||
+    (activeTab === 'traininghub' && (page.state as MobileHistoryState).mobileBackScope === backScope) ||
+    !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
@@ -425,6 +430,10 @@
           </section>
         {/if}
       {/if}
+      {#if (role === 'player' || role === 'fan') && (activeTab === 'traininghub' || activeTab === 'hub')
+        && !composing && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
+        <MobileSchoolNavigation {role} {activeTab} onSelect={openTab} busy={$controller.busy}/>
+      {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
           <MobileParentHome identityId={user.id} parentName={user.name} {controller} onNavigate={navigateFromApp} hasBottomNavigation={!desktopNavigation.current}
@@ -482,10 +491,10 @@
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
-              {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+              {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
           {:else if role==='player'||(role==='fan'&&desktopNavigation.current)}
-            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')}/>
           {/if}
           {#if role==='player'}
             <MobilePlayerCoachFeedback {controller}/>
@@ -557,10 +566,10 @@
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('traininghub')} onOpen={()=>openTab('traininghub')}>
-              {#snippet youth(youthLesson)}<MobileTrainingHub {controller} {youthLesson} role="player" learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+              {#snippet youth(youthLesson)}<MobileTrainingHub {controller} {youthLesson} role="player" learnerName={user.name} onTaskActive={setSchoolTaskActive}/>{/snippet}
             </MobileAcademyAgePathwayGate>
           {:else}
-            <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+            <MobileTrainingHub {controller} {role} learnerName={user.name} onTaskActive={setSchoolTaskActive}/>
           {/if}
         {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
@@ -574,9 +583,6 @@
                   <h1 id="member-hub-title">{legacyRole === 'parent' ? 'Εκπαίδευση γονέων' :
                     fixedOrganization==='lefteria_fc' ? 'Εκπαίδευση Πρώτης Ομάδας' : 'Εκπαίδευση παίκτη'}</h1>
                 </header>
-                {#if legacyRole === 'player' && fixedOrganization!=='lefteria_fc'}
-                  <MobileTrainingHub {controller} role={legacyRole} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
-                {/if}
                 <div class="member-hub-columns" class:player-hub={legacyRole === 'player'}>
                   <div>
                     {#if legacyRole === 'player'}<div id="hub-player-lesson" aria-hidden="true"></div>{/if}

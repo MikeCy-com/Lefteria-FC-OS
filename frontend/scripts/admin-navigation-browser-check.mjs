@@ -64,7 +64,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       }
       if(pathname==='/api/admin/communications/announcement-drafts')return send(200,{organization_id:url.searchParams.get('organization_id'),drafts:[]});
       if(pathname==='/api/admin/communications/app-announcements')return send(200,{organization_id:url.searchParams.get('organization_id'),announcements:[]});
-      if(pathname==='/api/admin/hub/editorial')return send(200,{organization_id:url.searchParams.get('organization_id'),items:[]});
+      if(pathname==='/api/admin/hub/editorial'||pathname==='/api/admin/hub/player-quizzes')return send(200,{organization_id:url.searchParams.get('organization_id'),items:[]});
       // Navigation remains usable when the existing School service is unavailable.
       // These fixtures exercise entry and scope, not calendar business operations.
       if(['/api/admin/hub/school-calendar','/api/admin/hub/school-cadence','/api/admin/hub/school-assessment'].includes(pathname))
@@ -210,6 +210,17 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       await page.getByTestId('training-school-settings').waitFor({state:'hidden'});
       await page.goBack();await page.getByTestId('training-school-settings').waitFor();
       assert.equal(await ownerSelect.inputValue(),academy);
+      const quizLink=page.getByTestId('admin-hub-workspace-navigation').getByRole('link',{name:'Εβδομαδιαία κουίζ ποδοσφαίρου'});
+      const quizRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/admin/hub/player-quizzes');
+      await quizLink.click();
+      assert.equal(new URL((await quizRequest).url()).searchParams.get('organization_id'),academy);
+      await page.getByTestId('weekly-quiz-admin').getByRole('link',{name:'Επιστροφή στη Σχολή Ποδοσφαίρου'}).click();
+      await page.waitForURL(url=>url.pathname==='/admin/hub'&&url.searchParams.get('organization_id')===academy&&url.hash==='#hub-library');
+      await page.getByTestId('admin-hub-workspace-navigation').locator('a[href="#hub-settings"]').click();
+      await page.getByTestId('training-school-settings').waitFor();
+      assert.equal(await ownerSelect.inputValue(),academy);
+      assert.equal(context.pages().length,1);
+      record('School keeps Academy on the quiz round trip for a First Team default');
       user={...user,permissions:['academy:read']};await refreshIdentity();
       await page.getByTestId('training-school-settings').waitFor();
       await page.getByTestId('admin-hub-organization-select').waitFor({state:'hidden'});
@@ -217,7 +228,7 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
       assert.deepEqual(await page.getByTestId('admin-hub-workspace-navigation').locator('a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#hub-settings']);
       assert.equal(await page.getByTestId('workspace-link-hub-quizzes').count(),0);
       assert.equal(await page.locator('#hub-library').count(),0);
-      assert.equal(await page.getByTestId('training-school-settings').locator('a[href="#hub-library"],a[href="#hub-fans"],a[href="/admin/hub/player-quizzes"]').count(),0);
+      assert.equal(await page.getByTestId('training-school-settings').locator('a[href="#hub-library"],a[href="#hub-fans"],a[href^="/admin/hub/player-quizzes"]').count(),0);
       await page.reload({waitUntil:'domcontentloaded'});await page.getByTestId('training-school-settings').waitFor();
       assert.equal(hubReads(),schoolOnlyReads,'School-only entry never fetches editorial content');
       await fit('School-only management');await capture('school-only');

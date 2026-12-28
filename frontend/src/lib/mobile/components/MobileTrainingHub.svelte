@@ -14,16 +14,23 @@
   import MobileFanTrainingPushPreference from './MobileFanTrainingPushPreference.svelte';
   import type {EducationCode} from '../training-achievements.ts';
   import './mobile-theme.css';
-  let {controller,role,compact=false,learnerName='',onOpen,onLegacy,youthLesson}:{
+  let {controller,role,compact=false,learnerName='',onOpen,onTaskActive,youthLesson}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
-    onOpen:()=>void|Promise<void>;onLegacy:()=>void|Promise<void>;
+    onOpen?:()=>void|Promise<void>;onTaskActive?:(active:boolean)=>void;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
   let progressOpen=$state(false),achievementsOpen=$state(false),achievementTarget=$state<EducationCode|undefined>(undefined);
   let playing=$state(false);
+  let assessing=$state(false);
   function setPlaying(active:boolean){playing=active;}
+  function setAssessing(active:boolean){assessing=active;}
+  $effect(()=>{
+    const notify=onTaskActive, active=playing||assessing;
+    notify?.(active);
+    return ()=>{if(active)notify?.(false);};
+  });
   function openLearning(){playing=false;progressOpen=false;achievementsOpen=false;achievementTarget=undefined;}
   function openProgress(){playing=false;achievementsOpen=false;achievementTarget=undefined;progressOpen=true;}
   function openAchievements(code?:EducationCode){playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;}
@@ -77,7 +84,7 @@
       <span class="entry-icon" aria-hidden="true"><MobileIcon name="book" size={28}/></span>
       <div>
         <h2>Η ποδοσφαιρική σου σχολή</h2>
-        <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
+        <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen?.()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
       </div>
     </section>
   {/if}
@@ -131,7 +138,7 @@
         <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
       </div>
     {:else if enrollment?.status==='enrolled'}
-      {#if !playing}
+      {#if !playing&&!assessing}
         <nav class="school-nav" aria-label="Ενότητες σχολής">
           <button type="button" class:active={!progressOpen&&!achievementsOpen} aria-pressed={!progressOpen&&!achievementsOpen}
             data-testid="training-learning-open" onclick={openLearning}><MobileIcon name="book" size={21}/><span>Μάθηση</span></button>
@@ -153,7 +160,7 @@
         <div class="training-workspace" class:game-workspace={playing}>
           <div class="current-lesson">
             {#key enrollment.classification_changed}
-              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onClassificationApplied={()=>void refresh(false,true)}/>
+              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onAssessmentActive={setAssessing} onClassificationApplied={()=>void refresh(false,true)}/>
             {/key}
           </div>
           {#if !playing}
@@ -195,11 +202,6 @@
         </div>
       {/if}
     {/if}
-    {#if !playing}
-      <footer class="training-footer">
-        <button class="legacy quiet" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB <MobileIcon name="arrow" size={16}/></button>
-      </footer>
-    {/if}
   </section>
 {/if}
 <style>
@@ -228,7 +230,6 @@
   .classroom-list{display:grid;gap:0}.classroom-row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--lf-line);min-width:0}.classroom-row:first-child{padding-top:0}.classroom-row:last-child{border-bottom:0}.classroom-row>div{min-width:0}.classroom-row strong,.classroom-row span{display:block;overflow-wrap:anywhere}.classroom-row strong{font-size:14px}.classroom-row div>span{font-size:12px;color:var(--lf-muted);margin-top:3px}.topic-icon{display:inline-flex!important;align-items:center;justify-content:center;flex-shrink:0;width:38px;height:38px;border-radius:8px;background:var(--lf-elevated);color:var(--lf-accent)}
   .enrollment-date{display:flex;gap:8px;align-items:flex-start;color:var(--lf-muted);font-size:12px;border-top:1px solid var(--lf-line);padding-top:14px;margin-top:18px}.enrollment-date :global(svg){flex-shrink:0;margin-top:1px}
   .classification-note{margin:0;border-inline-start:3px solid var(--lf-accent);padding:10px 14px;background:var(--lf-surface)}
-  .training-footer{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--lf-line)}
   @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.school-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.school-nav{max-width:600px}}
   @media(max-width:767px){.training-main{gap:10px}.school-heading{padding:10px;gap:10px}.school-heading h1{font-size:var(--lf-workspace-title)}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:12px}.eyebrow{font-size:9px}.entry-icon{width:44px;height:44px}}
 </style>

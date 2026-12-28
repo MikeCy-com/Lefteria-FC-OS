@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, menuTabFor, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
-  import { guestSectionGroups, mobileSectionGroups, sectionLabelFor } from '../section-directory.ts';
+  import { guestSectionGroups, mobileSectionGroups, sectionLabelFor, schoolSearchTerms } from '../section-directory.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -51,16 +51,18 @@
   let paintedTab: MobileTab | undefined;
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const canSwitchRoles = $derived(roles.some(option => option !== role));
-  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role)));
+  const activeMenuTab = $derived(guest ? activeTab : menuTabFor(activeTab, role));
+  const workspaceTitle = $derived(locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeMenuTab, role)));
   const tabs = $derived(guest ? GUEST_PRIMARY_TABS : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) : desktopSecondaryTabs(role));
   const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));
   const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
-  const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
+  const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeMenuTab)?'more':null) : contextualBottomTabFor(activeTab, role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
   const menuFilter = $derived(normalizedLabel(menuQuery));
-  const matches = $derived([...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter)));
+  const matches = $derived([...tabs, ...desktopTabs].filter(tab => normalizedLabel(menuLabel(tab)).includes(menuFilter)
+    || (!guest && normalizedLabel(schoolSearchTerms(tab, role)).includes(menuFilter))));
 
   function menuLabel(tab: MobileTab) {
     if (guest && tab === 'more') return 'Σύλλογος';
@@ -203,7 +205,7 @@
   <div class="section-items">
     {#each desktopTabs as tab (tab)}
       {#if matches.includes(tab)}
-      <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
+      <button type="button" aria-current={activeTab === tab ? 'page' : activeMenuTab === tab ? 'location' : undefined} disabled={busy}
         onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`${compact ? 'drawer' : 'desktop'}-tab-${tab}`}>
         <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
         <span class="nav-label">{menuLabel(tab)}</span>
@@ -241,7 +243,7 @@
       <div class="header-actions">
         {#if !guest}
           <button type="button" class="header-action" disabled={busy} aria-label="Ενότητες συλλόγου" title="Ενότητες συλλόγου"
-            aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeTab) ? 'location' : undefined}
+            aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeMenuTab) ? 'location' : undefined}
             onclick={(event) => void selectTab('more', event.detail === 0)} data-mobile-directory
             data-testid={role === 'player' ? 'mobile-player-directory' : 'mobile-directory'}>
             <MobileIcon name="grid" size={21} />
@@ -315,7 +317,7 @@
     </div>
   </dialog>
 
-  <nav class="bottom-nav" class:secondary-current={desktopTabs.includes(activeTab)} bind:this={rail} aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
+  <nav class="bottom-nav" class:secondary-current={desktopTabs.includes(activeMenuTab)} bind:this={rail} aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="rail-heading" data-testid="mobile-club-brand-logo">
       {@render railBrand()}
       {@render filterMenu(false)}
@@ -350,7 +352,7 @@
           <section class="rail-group" aria-labelledby={`${id}-rail-${group.id}`}>
             <h2 id={`${id}-rail-${group.id}`}>{group.title}</h2>
             {#each group.tabs as tab (tab)}
-              <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
+              <button type="button" aria-current={activeTab === tab ? 'page' : activeMenuTab === tab ? 'location' : undefined} disabled={busy}
                 onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
                 <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={19} /></span>
                 <span class="nav-label">{sectionLabelFor(tab, guest ? undefined : role)}</span>

@@ -5,7 +5,8 @@
   import {goto} from '$app/navigation';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../../lib/admin/permissions.ts';
-  import {scopedAdminOrganization} from '../../../../lib/admin/admin-organization.ts';
+  import {page} from '$app/state';
+  import {grantedHubOrganizations,hubReturnHref,hubRouteOrganization} from '../../../../lib/admin/hub-workspace-access.ts';
   import {validFanHubOverview,type FanHubOverview,type FanHubOwner,type FanTrack}
     from '../../../../lib/admin/hub-fan-overview.ts';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
@@ -17,11 +18,9 @@
   const permitted=$derived($auth.status==='authenticated'&&$auth.session&&
     $auth.session.user.role==='super_admin'&&
     hasAdminPermission($auth.session.user.permissions,'finance:read')
-      ? $auth.session.user.organizations.filter(org=>
-          org.id==='lefteria_fc'||org.id==='lefteria_fc_academy')
-          .map(org=>org.id as FanHubOwner) : []);
-  let owner=$state<FanHubOwner|null>(null);
-  let actorId=$state<string|undefined>();
+      ? grantedHubOrganizations($auth.session.user) : []);
+  const owner=$derived(hubRouteOrganization(page.url.searchParams,permitted));
+  const returnHref=$derived(hubReturnHref($auth.session?.user??null,owner,'hub-fans'));
   let view=$state<'status'|'plans'|'privacy'>('status');
   let overview=$state<FanHubOverview|null>(null);
   let loading=$state(false),error=$state<string|null>(null),reload=$state(0);
@@ -33,18 +32,26 @@
   }).format(cents/100);
 
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
-  $effect(()=>{
-    const user=$auth.session?.user??null;
-    if(actorId!==user?.id||!owner||!permitted.includes(owner)){
-      actorId=user?.id;
-      owner=scopedAdminOrganization(user,permitted);
-      view='status';
+  async function changeOrganization(event:Event){
+    const select=event.currentTarget as HTMLSelectElement;
+    const next=select.value as FanHubOwner;
+    if(loading||!permitted.includes(next)||next===owner){select.value=owner??'';return;}
+    const destination=new URL(page.url.href);
+    destination.searchParams.set('organization_id',next);
+    try{await goto(destination,{reset:false});}
+    catch{
+      select.value=owner??'';
+      error='Δεν ήταν δυνατή η αλλαγή οργανισμού. Δοκιμάστε ξανά.';
     }
+  }
+  $effect(()=>{
+    void $auth.session?.user.id;void owner;
+    view='status';
   });
   $effect(()=>{
     const selected=owner,actor=$auth.session?.user.id,generation=reload;
     void actor;void generation;
-    overview=null;error=null;
+    overview=null;error=null;loading=false;
     if(!browser||!selected||!permitted.includes(selected))return;
     const controller=new AbortController();
     loading=true;
@@ -72,7 +79,7 @@
   });
 </script>
 
-<svelte:head><title>Συνδρομές HUB · Lefteria FC</title></svelte:head>
+<svelte:head><title>Συνδρομές φιλάθλων · Σχολή Ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub-subscriptions" user={$auth.session.user} busy={$auth.busy||loading}
     onLogout={()=>void auth.logout()}>
@@ -80,15 +87,15 @@
       <header class="admin-workspace-intro">
         <h1>Συνδρομές φιλάθλων</h1>
         <p>Σύνολα ανά οργανισμό, χωρίς προσωπικά στοιχεία ή κάρτες.</p>
-        <a href="/admin/hub">← Περιεχόμενο HUB</a>
+        {#if returnHref}<a href={returnHref}>Επιστροφή στη Σχολή Ποδοσφαίρου</a>{/if}
       </header>
-      {#if permitted.length}
+      {#if permitted.length&&!owner}
+        <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
+        <a href="/admin/hub/subscriptions">Άνοιγμα διαθέσιμου οργανισμού</a>
+      {:else if owner}
         <div class="toolbar">
           <label>Οργανισμός
-            <select value={owner??''} disabled={loading} onchange={event=>{
-              const selected=event.currentTarget.value;
-              if(permitted.some(o=>o===selected))owner=selected as FanHubOwner;
-            }}>
+            <select value={owner} disabled={loading} onchange={changeOrganization}>
               {#each permitted as item}
                 <option value={item}>{item==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
               {/each}
@@ -104,7 +111,7 @@
         {#if loading}<p role="status">Φόρτωση επαληθευμένων στοιχείων…</p>{/if}
         {#if error}<p role="alert" class="error">{error}</p>{/if}
         {#if overview&&overview.organization_id===owner}
-          <div class="admin-workspace-tabs" role="group" aria-label="Συνδρομές HUB">
+          <div class="admin-workspace-tabs" role="group" aria-label="Συνδρομές φιλάθλων">
             <button type="button" aria-pressed={view==='status'} onclick={()=>view='status'}>Σύνοψη</button>
             <button type="button" aria-pressed={view==='plans'} onclick={()=>view='plans'}>Προγράμματα</button>
             <button type="button" aria-pressed={view==='privacy'} onclick={()=>view='privacy'}>Πρόσβαση</button>
@@ -183,6 +190,7 @@
   h2{margin:0}
   h3{margin:0;font:700 19px/1.3 var(--admin-display)}
   a,.enabled{color:var(--admin-accent)}
+  a{display:inline-flex;align-items:center;min-height:44px}
   .toolbar,.heading{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:16px 0}
   .heading{align-items:center;justify-content:space-between;font-size:14px;color:var(--admin-muted)}
   label{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}

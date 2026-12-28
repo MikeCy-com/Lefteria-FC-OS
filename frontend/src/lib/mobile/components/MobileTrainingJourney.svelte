@@ -8,8 +8,9 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold,TrainingAssessmentFeedback,TrainingDelivery,TrainingGrade} from '../training-delivery.ts';
   import {sameYouthLesson,type AcademyYouthLessonAccess,type AcademyYouthLessonPair} from '../academy-youth-lesson.ts';
-  let {controller,onClassificationApplied,youthLesson,onGameActive}:{
+  let {controller,onClassificationApplied,youthLesson,onGameActive,onAssessmentActive}:{
     controller:MobileAuthController;onClassificationApplied:()=>void;youthLesson?:AcademyYouthLessonAccess;onGameActive?:(active:boolean)=>void;
+    onAssessmentActive?:(active:boolean)=>void;
   }=$props();
   let unstarted=$state<AcademyYouthLessonPair|null>(null);
   let lessonHeading=$state<HTMLHeadingElement>();
@@ -33,6 +34,11 @@
     const active=gameOpen&&!!unit,notify=onGameActive;
     notify?.(active);
     return()=>{if(active)notify?.(false);};
+  });
+  $effect(()=>{
+    // A background recheck temporarily clears the questions. Keep navigation
+    // out of the way until the current assessment has actually ended.
+    if(!busy)onAssessmentActive?.(questions.length>0);
   });
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
@@ -344,7 +350,7 @@
     window.addEventListener('online',connectionChanged);
     const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'},undefined,true);},60000);
     return()=>{
-      alive=false;clear();unsubscribe();
+      alive=false;clear();unsubscribe();onAssessmentActive?.(false);
       document.removeEventListener('focusin',focused);
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pagehide',pagehide);

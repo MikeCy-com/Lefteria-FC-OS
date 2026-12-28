@@ -45,7 +45,7 @@ test('domain grouping preserves exact role authority and separates School-only e
  assert.deepEqual(marketing.map(a=>a.id),['marketing']);
  assert.ok(!marketing.flatMap(a=>a.links).some(l=>['hub_editorial','hub-quizzes','school-settings','website_contact','leads','referrals'].includes(l.id)));
  const school=workspaceDirectoryFor(user('manager',['academy:read'])).find(a=>a.id==='education');
- assert.deepEqual(school?.links.map(l=>l.id),['hub_editorial','school-settings']);
+ assert.deepEqual(school?.links.map(l=>l.id),['school-settings']);
  assert.equal(school?.links.find(l=>l.id==='school-settings')?.href,'/admin/hub?organization_id=lefteria_fc_academy#hub-settings');
  assert.ok(!links(user('manager',['academy:read'],['lefteria_fc'])).some(l=>l.id==='school-settings'));
  for(const role of ['manager','editor','marketing','coach','accountant','cashier','matchday_editor'])

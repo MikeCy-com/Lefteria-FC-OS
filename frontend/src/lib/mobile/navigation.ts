@@ -88,6 +88,16 @@ export function allowedTabs(role: MobileRole): readonly MobileTab[] {
   return MOBILE_ROLE_DEFINITIONS[role].allowedTabs;
 }
 
+// Keep both URLs addressable. When this role can open the learning journey,
+// its classroom or subscriptions are a view inside that same School entry.
+export function menuTabFor(tab: MobileTab, role: MobileRole): MobileTab {
+  return tab === 'hub' && allowedTabs(role).includes('traininghub') ? 'traininghub' : tab;
+}
+
+export function menuTabs(role: MobileRole): readonly MobileTab[] {
+  return allowedTabs(role).filter(tab => menuTabFor(tab, role) === tab);
+}
+
 export function canComposePost(role: MobileRole): boolean {
   // Parent mode has no composer, even when a separate fan identity is available.
   // This is a capability; the player's composer is contextual, not a primary tab.
@@ -221,5 +231,5 @@ export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): 
 // changing the role's capabilities. Header account actions stay in the header.
 export function desktopSecondaryTabs(role: MobileRole): readonly MobileTab[] {
   const primary = primaryTabs(role);
-  return allowedTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
+  return menuTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
   import type {MobileAuthController} from '../controller.ts';
   import type {PlayerQuizPage,PlayerQuizScore,PlayerQuizOrganization,
     PlayerQuizAnswer} from '../player-weekly-quiz.ts';
@@ -20,6 +21,19 @@
       chosen[question.id]>=0&&chosen[question.id]<question.choices.length
   ).length??0);
   const complete=$derived(questionCount>0&&answeredCount===questionCount);
+
+  function mayDiscardAnswers(){
+    return !answeredCount || (!busy && window.confirm('Να φύγεις από το κουίζ; Οι απαντήσεις που δεν υπέβαλες θα χαθούν.'));
+  }
+  beforeNavigate(navigation=>{
+    if(!answeredCount)return;
+    const from=navigation.from?.url,to=navigation.to?.url;
+    if(!navigation.willUnload&&from&&to&&from.pathname===to.pathname&&from.search===to.search)return;
+    if(navigation.type==='leave'||!mayDiscardAnswers())navigation.cancel();
+  });
+  function selectOrganization(next:PlayerQuizOrganization){
+    if(next!==organization&&mayDiscardAnswers())selectedOrganization=next;
+  }
 
   onMount(()=>{
     alive=true;void refresh();
@@ -88,11 +102,11 @@
   <div class="organizations" role="group" aria-label="Οργανισμός κουίζ">
     {#if !fixedOrganization}
       <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
-        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc_academy';}}>Ακαδημία</button>
+        disabled={busy} onclick={()=>selectOrganization('lefteria_fc_academy')}>Ακαδημία</button>
       <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
-        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';}}>Lefteria FC</button>
+        disabled={busy} onclick={()=>selectOrganization('lefteria_fc')}>Lefteria FC</button>
     {/if}
-    <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
+    <button type="button" disabled={busy} onclick={()=>{if(mayDiscardAnswers())void refresh();}}>Ανανέωση</button>
   </div>
   {#if busy}
     <p role="status">Φόρτωση εγκεκριμένου κουίζ…</p>

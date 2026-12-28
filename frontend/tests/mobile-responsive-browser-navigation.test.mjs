@@ -37,11 +37,14 @@ test('all five roles retain exact tabs and expose their single role without prom
  assert.match(shellFor('parent',{availableRoles:['parent','fan']}),/aria-label="Αλλαγή ρόλου"/);
  assert.doesNotMatch(shellFor('parent',{guest:true}),/data-mobile-directory|data-testid="role-switcher"|switch-role-/);
 });
-test('a secondary page retains its parent context and the exact desktop destination',()=>{
+test('School keeps its single current menu entry on either route',()=>{
  const body=shellFor('player',{activeTab:'hub'});
  assert.match(body,/<button[^>]*aria-current="location"[^>]*data-testid="bottom-tab-traininghub"/);
- assert.match(body,/<button[^>]*aria-current="page"[^>]*data-testid="desktop-tab-hub"/);
- assert.match(body,/class="bottom-nav[^"]*secondary-current/);
+ assert.doesNotMatch(body,/desktop-tab-hub|class="bottom-nav[^"]*secondary-current/);
+ const fan=shellFor('fan',{activeTab:'hub'});
+ assert.match(fan,/<button[^>]*aria-current="location"[^>]*data-testid="desktop-tab-traininghub"/);
+ assert.doesNotMatch(fan,/desktop-tab-hub/);
+ assert.match(shellFor('parent',{activeTab:'hub'}),/<button[^>]*aria-current="page"[^>]*data-testid="desktop-tab-hub"/);
 });
 test('profile branding and an uploaded cover remain separate from any decorative effect',()=>{
  const cover=readFileSync(new URL('../src/lib/mobile/components/MobileProfileCover.svelte',import.meta.url),'utf8');
@@ -49,10 +52,10 @@ test('profile branding and an uploaded cover remain separate from any decorative
  assert.match(render(Cover,{props:{clubName:'FC',clubLogoUrl:'/club.png'}}).body,/src="\/club.png"/);
  assert.match(render(Cover,{props:{image:'/upload.png'}}).body,/src="\/upload.png"/);
 });
-test('desktop secondary navigation is exactly the active role allowlist minus primary and header actions',()=>{
+test('desktop secondary navigation is exactly the active role allowlist minus primary, header actions and nested views',()=>{
  for(const role of Object.keys(MOBILE_ROLE_DEFINITIONS)){
   const extra=desktopSecondaryTabs(role);
-  assert.deepEqual(extra,allowedTabs(role).filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications'));
+  assert.deepEqual(extra,allowedTabs(role).filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications'&&!(tab==='hub'&&['player','fan'].includes(role))));
   assert.equal(new Set(extra).size,extra.length);
  }
 });
