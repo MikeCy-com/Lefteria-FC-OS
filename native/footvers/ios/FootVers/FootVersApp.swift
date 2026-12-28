@@ -579,6 +579,15 @@ private struct Stream: View {
                         }
                             .frame(minHeight: 44).disabled(model.busy)
                     }
+                    if model.token != nil {
+                        Button { panel = .predictions } label: {
+                            HStack {
+                                Label("Προβλέψεις σκορ", systemImage: "soccerball")
+                                Spacer()
+                                Image(systemName: "chevron.right").accessibilityHidden(true)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.disabled(model.busy)
+                    }
                     if model.channel == .club { Stadium() }
                     ForEach(model.news, id: \.key) { item in
                         VStack(alignment: .leading, spacing: 10) {

@@ -76,6 +76,14 @@ Each login uses a fresh state and a random verifier held on the device. Only the
 
 Both platforms validate the registered club, callback, issuer and public sources. The only approved primary club is `lefteria_fc`. Academy content is optional. The new Keychain service and Android encrypted files separate both pending logins and sessions by club and both origins. Older draft entries stay untouched and are never restored. Sign in again after upgrading. See [registration changes](../../docs/implementation/footvers-operations.md#changing-a-registration) before changing any host.
 
+## First-team score predictions
+
+Open **Προβλέψεις** from the signed-in feed. The same OS account holds the current prediction on web, iPhone and Android. The published first-team schedule uses Cyprus time. The OS decides when predictions close. There is no stake, purchase or prize.
+
+- Pick a fixture and choose 0–20 goals for each team. A new 0–0 still needs an explicit save. The stored score is separate from changes in the editor. A subsequent accepted save for the same match replaces the earlier prediction.
+- If a save is unconfirmed, reload before editing again. Closing or backgrounding the view discards unsaved changes. An in-flight save can still reach the OS. An unavailable fixture may have left the upcoming list.
+- Open **Κατάταξη** for five points per exact score and two per correct outcome. The OS scores completed fixtures. The board contains up to 50 entries. Your own rank may be outside that list. Several members can appear as **Φίλαθλος**. The app does not open profiles or attempt to identify them.
+
 ## Personal activity
 
 Open **Δραστηριότητα** from the signed-in feed. The OS returns at most 20 entries per page through `GET /api/mobile/fan-community/social/activity` with `filter` and `offset`. Refresh to pick up later changes. This is a private in-app view. It creates no OS subscription, notification permission or background delivery job.

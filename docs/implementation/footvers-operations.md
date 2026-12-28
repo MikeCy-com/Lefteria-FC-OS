@@ -153,7 +153,19 @@ The activity timeline is independent of FootVers device alerts. Reading it never
 
 If Android cannot confirm a focused reply, advise the member to retry the same attempt from that screen. A retry preserves the identifier and text. Cancelling or closing the screen cannot retract a reply. After leaving, check the full conversation and any pending moderation before posting again. The focused response only contains the selected comment and its root. It cannot confirm that no other reply exists. Before release, use isolated accounts to verify a lost acknowledgement after a committed write, repeated attempts, rate limiting, cancellation, changed permissions, backgrounding and account replacement. Verify the resulting comment count on the OS.
 
-A fresh comparison with the same main revision confirmed that the match ballot, predictions, player-of-the-month, official reels and their OS publishing or voting endpoints still need separate native coverage. Club advertising inventory, educational reminders, club web push and coaching alerts remain with their current owners. The finance checkpoint applies to FootVers business placements.
+A fresh comparison with the same main revision identified the match ballot, predictions, player of the month and official reels as separate areas for native coverage. Predictions are covered below. Club advertising inventory, educational reminders, club web push and coaching alerts remain with their current owners. The finance checkpoint applies to FootVers business placements.
+
+### First-team predictions
+
+The native clients now share the web prediction service on main `90c2fa39bb23389100382841d54be27a9907ff78`. It retains the private tracked fan identity and the published first-team fixture selection. No client chooses a voter, team scope or scoring policy.
+
+| Action | Existing OS contract |
+| --- | --- |
+| Read fixtures | `GET /api/mobile/predictions/upcoming` returns up to ten matches, the signed-in fan's saved score and the server lock. Kickoff uses Cyprus time. |
+| Save | `POST /api/mobile/predictions` accepts a fixture ID and two whole scores from 0 to 20. Require a positive receipt. The OS serializes writes per fan and match. It has no client revision, so a later accepted save on another device can replace the score. |
+| Read standings | `GET /api/mobile/predictions/leaderboard` returns the OS-filtered labels and up to 50 positions, plus a separate personal rank. Do not join these rows to the club directory. |
+
+Before distribution, verify the published fixture filter, explicit first 0–0, editing, simultaneous saves, kickoff and withdrawal of a fixture, missing receipts, repeated anonymous labels, session replacement and background dismissal on both devices. To withdraw this feature, remove the native entry points. Retain the existing web service and all previous scores.
 
 Only the founding club is enabled. A second club needs approved issuer, roster and authority mappings plus independent social, messaging, commercial, moderation, push and media partitions. The client must never supply tenancy as proof of access. Reconcile the staff authentication changes in #1048 and navigation in #1054 before integration.
 

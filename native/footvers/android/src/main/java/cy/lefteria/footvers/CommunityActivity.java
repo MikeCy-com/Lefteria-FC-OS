@@ -72,12 +72,13 @@ public final class CommunityActivity extends Activity {
             settings = config;
             switch (getIntent().getAction()) {
                 case "profile" -> profile();
-                case "activity", "comments", "world" -> {
+                case "activity", "comments", "world", "predictions" -> {
                     fields.setSaveFromParentEnabled(false);
                     fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
                     if (Build.VERSION.SDK_INT >= 30)
                         fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
                     if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
+                    else if ("predictions".equals(getIntent().getAction())) new ScorePredictions(this).open();
                     else if ("world".equals(getIntent().getAction())) new World(this).open();
                     else new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
                 }
@@ -250,19 +251,27 @@ public final class CommunityActivity extends Activity {
     }
     void failed(Exception error) {
         boolean activity = "activity".equals(getIntent().getAction());
+        boolean predictions = "predictions".equals(getIntent().getAction());
+        if (predictions && !(error instanceof ClubApi.SessionExpired || error instanceof ClubApi.Denied)) {
+            page("Προβλέψεις", null);
+            message(error instanceof ClubApi.Limited ? "Δοκίμασε ξανά αργότερα." :
+                    "Δεν ήταν δυνατή η φόρτωση των προβλέψεων.");
+            button("Ανανέωση", this::open);
+            return;
+        }
         if (activity && (error instanceof ClubApi.Changed || error instanceof ClubApi.Denied)) {
             page("Δραστηριότητα", null);
             message("Το περιεχόμενο άλλαξε ή δεν είναι πλέον διαθέσιμο.");
             button("Ανανέωση δραστηριότητας", this::open);
             return;
         }
-        if (activity || "comments".equals(getIntent().getAction())) {
+        if (activity || predictions || "comments".equals(getIntent().getAction())) {
             if (error instanceof ClubApi.Changed) {
                 message("Το σχόλιο άλλαξε. Ανανέωσε τη συζήτηση πριν συνεχίσεις.");
                 return;
             }
             if (error instanceof ClubApi.SessionExpired) {
-                page(activity ? "Δραστηριότητα" : "Σχόλια", null);
+                page(predictions ? "Προβλέψεις" : activity ? "Δραστηριότητα" : "Σχόλια", null);
                 // A stale request must never clear a replacement account's login.
                 try {
                     if (!token.equals(new SessionVault(this).restore())) { finish(); return; }
@@ -444,9 +453,10 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
-        if ("activity".equals(getIntent().getAction())) {
+        boolean predictions = "predictions".equals(getIntent().getAction());
+        if (predictions || "activity".equals(getIntent().getAction())) {
             // Drop aliases, drafts and pending UI callbacks before backgrounding.
-            page("Δραστηριότητα", null);
+            page(predictions ? "Προβλέψεις" : "Δραστηριότητα", null);
             finish();
         }
         super.onPause();

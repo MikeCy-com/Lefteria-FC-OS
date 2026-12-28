@@ -30,7 +30,7 @@ func communityNotice(_ error: Error) -> String {
 }
 
 enum MemberPanel: Identifiable {
-    case profile, compose, stories, inbox, world, activity, share(Post), comments(UUID)
+    case profile, compose, stories, inbox, world, activity, predictions, share(Post), comments(UUID)
     var id: String {
         switch self {
         case .world: return "Χάρτης"
@@ -39,6 +39,7 @@ enum MemberPanel: Identifiable {
         case .stories: return "Ιστορίες"
         case .inbox: return "Μηνύματα"
         case .activity: return "Δραστηριότητα"
+        case .predictions: return "Προβλέψεις σκορ"
         case .share: return "Αποστολή σε φίλο"
         case .comments: return "Σχόλια"
         }
@@ -88,6 +89,7 @@ struct MemberScreen: View {
                 case .stories: Stories(token: token)
                 case .inbox: Friends(token: token, sharing: nil)
                 case .activity: FanActivity(account: model, token: token)
+                case .predictions: ScorePredictions(account: model, token: token)
                 case .share(let post): Friends(token: token, sharing: post)
                 case .comments(let postID):
                     PostComments(account: model, token: token, postID: postID).id(postID)
