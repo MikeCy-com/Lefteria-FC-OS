@@ -1,7 +1,15 @@
 import SwiftUI
 
 enum FeedTool: CaseIterable {
-    case profile, pages, stories, inbox, world, predictions, alerts, signIn, signOut
+    case profile, pages, stories, inbox, world, predictions, saved, reposts, alerts, signIn, signOut
+
+    var collection: Channel? {
+        switch self {
+        case .saved: return .saved
+        case .reposts: return .reposts
+        default: return nil
+        }
+    }
 
     var destination: MemberPanel? {
         switch self {
@@ -11,7 +19,7 @@ enum FeedTool: CaseIterable {
         case .inbox: return .inbox
         case .world: return .world
         case .predictions: return .predictions
-        case .alerts, .signIn, .signOut: return nil
+        case .saved, .reposts, .alerts, .signIn, .signOut: return nil
         }
     }
 
@@ -20,7 +28,7 @@ enum FeedTool: CaseIterable {
         case .alerts: return "Ειδοποιήσεις συσκευής"
         case .signIn: return "Σύνδεση"
         case .signOut: return "Αποσύνδεση"
-        default: return destination?.id ?? ""
+        default: return collection?.rawValue ?? destination?.id ?? ""
         }
     }
 
@@ -32,6 +40,8 @@ enum FeedTool: CaseIterable {
         case .inbox: return "bubble.left.and.bubble.right"
         case .world: return "map"
         case .predictions: return "soccerball"
+        case .saved: return "bookmark.fill"
+        case .reposts: return "arrow.2.squarepath"
         case .alerts: return "bell.badge"
         case .signIn: return "person.crop.circle"
         case .signOut: return "rectangle.portrait.and.arrow.right"
@@ -65,10 +75,14 @@ struct MemberTools: View {
 
     @ViewBuilder private func action(_ tool: FeedTool) -> some View {
         if tool.available(signedIn: account != nil, features: model.features) {
+            let selected = tool.collection == model.channel
             Button(role: tool == .signOut ? .destructive : nil) { select(tool) } label: {
-                Label(tool.title, systemImage: tool.symbol)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            }
+                HStack {
+                    Label(tool.title, systemImage: tool.symbol)
+                    Spacer()
+                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 
@@ -82,6 +96,10 @@ struct MemberTools: View {
                         Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
                     }
                 } else {
+                    Section("Συλλογές") {
+                        action(.saved)
+                        action(.reposts)
+                    }
                     Section("Κοινότητα") {
                         action(.pages)
                         action(.stories)

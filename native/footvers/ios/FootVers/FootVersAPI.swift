@@ -96,31 +96,7 @@ struct PublicFeed: Decodable {
     }
 }
 
-struct Post: Decodable, Identifiable {
-    struct Author: Decodable { let display_name: String; let member_id: UUID? }
-    struct Video: Decodable { let id: UUID; let state: String }
-    let id: UUID
-    let body, state: String
-    let revision: Int
-    let audience: String
-    let is_story, story_active: Bool?
-    let story_expires_at: String?
-    struct Signals: Decodable {
-        let can_share: Bool
-        let saved, can_repost, reposted: Bool?
-    }
-    let signals: Signals?
-    let own: Bool
-    let author: Author
-    let images: [Int]
-    let video: Video?
-    var liked: Bool
-    var likes_count: Int
-    var regularPost: Bool {
-        state == "published" && is_story == false && revision > 0 &&
-            ["public", "followers", "friends"].contains(audience)
-    }
-    var reportable: Bool { !own && regularPost }
+extension Post {
     var cover: String? {
         let base = API.social + "/posts/" + id.uuidString
         if let slot = images.first, (1...4).contains(slot) { return base + "/images/\(slot)" }
@@ -128,7 +104,6 @@ struct Post: Decodable, Identifiable {
         return nil
     }
 }
-struct SocialFeed: Decodable { let items: [Post]; let next_offset: Int? }
 struct RelationshipChange: Decodable { let updated: Bool }
 struct Like: Decodable { let liked: Bool; let likes_count: Int }
 struct Login: Decodable { let token: String }
@@ -368,7 +343,10 @@ enum API {
         if response.statusCode == 404 && path.hasPrefix(social + "/posts/") && path.contains("/comments") {
             throw ClientFailure.unauthorised
         }
-        if response.statusCode == 404 && path.hasSuffix("/reports") { throw ClientFailure.conflict }
+        if response.statusCode == 404 && path.hasPrefix(social + "/posts/") &&
+            (path.hasSuffix("/reports") || path.hasSuffix("/save") || path.hasSuffix("/repost")) {
+            throw ClientFailure.conflict
+        }
         if response.statusCode == 409 { throw ClientFailure.conflict }
         if response.statusCode == 429 { throw ClientFailure.limited }
         if [400, 413, 422].contains(response.statusCode) { throw ClientFailure.invalidInput }

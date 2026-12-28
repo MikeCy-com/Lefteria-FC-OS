@@ -51,6 +51,13 @@ final class ClubApi {
         String id, headline, body, cover, authorId, videoPath;
         int revision;
         boolean shareable;
+        FeedPolicy.Post post;
+        int[] slots = new int[0];
+        int photo;
+
+        String image() {
+            return slots.length == 0 ? cover : SOCIAL + "/posts/" + id + "/images/" + slots[photo];
+        }
         long likes;
         boolean liked;
         boolean member;
@@ -180,7 +187,8 @@ final class ClubApi {
                     || path.equals(AUTH + "/pages"))) throw new Denied();
             boolean comment = token != null && path.startsWith(SOCIAL + "/posts/") && path.contains("/comments");
             if (status == 404 && (comment || path.startsWith(SOCIAL + "/activity/thread"))) throw new Denied();
-            if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/") && path.endsWith("/reports")))
+            if (status == 409 || (status == 404 && path.startsWith(SOCIAL + "/posts/")
+                    && (path.endsWith("/reports") || path.endsWith("/save") || path.endsWith("/repost"))))
                 throw new Changed();
             if (status == 429) throw new Limited();
             if (status == 400 || status == 413 || status == 422) throw new InputError();
@@ -368,18 +376,31 @@ final class ClubApi {
         return page;
     }
 
-    static Page social(boolean following, int offset, String token) throws Exception {
-        String view = following ? "following" : "for-you";
+    static Page social(int tab, int offset, String token) throws Exception {
+        if (token == null || token.isEmpty()) throw new Denied();
+        String view = FeedPolicy.view(tab);
         JSONObject feed = json(SOCIAL + "/feed?view=" + view + "&offset=" + offset, "GET", null, token);
         Page page = new Page();
-        int next = feed.optInt("next_offset", -1);
-        if (next > offset && next <= 10_000) page.next = next;
         JSONArray items = feed.getJSONArray("items");
+        page.next = FeedPolicy.next(offset, items.length(), feed.isNull("next_offset") ? null : feed.get("next_offset"));
         for (int i = 0; i < items.length(); i++) {
-            JSONObject item = items.getJSONObject(i);
-            page.items.add(socialCard(item));
+            Card card = socialCard(items.getJSONObject(i));
+            if (!card.post.belongs(tab)) throw new Changed();
+            page.items.add(card);
         }
         return page;
+    }
+
+    static Card mark(FeedPolicy.Post post, FeedPolicy.Mark mark, boolean enable, boolean posts, String token)
+            throws Exception {
+        if (token == null || token.isEmpty() || !post.allows(mark, enable, posts)) throw new Denied();
+        JSONObject body = new JSONObject().put("expected_revision", post.revision).put("enabled", enable);
+        JSONObject result = json(SOCIAL + "/posts/" + post.id + "/" + mark.path, "PUT", body, token);
+        final Card reply;
+        try { reply = socialCard(result); }
+        catch (Exception malformed) { throw new Changed(); }
+        if (!post.confirms(reply.post, mark, enable)) throw new Changed();
+        return reply;
     }
 
     static Card businessPost(JSONObject item, boolean owned) throws Exception {
@@ -390,31 +411,42 @@ final class ClubApi {
     }
 
     private static Card socialCard(JSONObject item) throws Exception {
-        if (!"published".equals(item.getString("state")) || item.optBoolean("is_story", false)) throw new IOException();
+        if (!"published".equals(item.opt("state")) || (item.has("is_story") && !Boolean.FALSE.equals(item.opt("is_story")))
+                || !(item.opt("revision") instanceof Integer version) || version < 1
+                || !(item.opt("own") instanceof Boolean owner)) throw new IOException();
         Card card = new Card();
         card.member = true;
-        card.id = UUID.fromString(item.getString("id")).toString();
+        card.id = PostComments.uuid(item.get("id")).toString();
         JSONObject author = item.getJSONObject("author");
         card.headline = author.getString("display_name");
-        card.own = item.getBoolean("own");
+        card.own = owner;
         // Older feeds can omit story metadata. Keep reading them but require
         // explicit booleans and an exact version before offering reporting.
-        card.regularPost = Boolean.FALSE.equals(item.opt("is_story")) && item.opt("own") instanceof Boolean;
-        if (!card.own && !author.isNull("member_id"))
-            card.authorId = UUID.fromString(author.getString("member_id")).toString();
+        card.regularPost = Boolean.FALSE.equals(item.opt("is_story"));
+        String member = author.isNull("member_id") ? null : PostComments.uuid(author.get("member_id")).toString();
+        if (!card.own) card.authorId = member;
         card.body = item.getString("body");
-        card.revision = Integer.parseInt(item.getString("revision"));
+        card.revision = version;
         JSONObject signals = item.optJSONObject("signals");
         card.audience = item.getString("audience");
-        card.shareable = "public".equals(card.audience) && signals != null && signals.optBoolean("can_share");
+        if (!"public".equals(card.audience) && !"friends".equals(card.audience)
+                && !"followers".equals(card.audience)) throw new Denied();
+        card.post = new FeedPolicy.Post(card.id, version, card.regularPost, owner, card.audience, member,
+                signals == null ? null : signals.opt("saved"), signals == null ? null : signals.opt("reposted"),
+                signals == null ? null : signals.opt("can_repost"));
+        card.shareable = "public".equals(card.audience) && signals != null && Boolean.TRUE.equals(signals.opt("can_share"));
         card.likes = item.getLong("likes_count");
         card.liked = item.getBoolean("liked");
         String base = SOCIAL + "/posts/" + card.id;
-        int slot = item.getJSONArray("images").optInt(0, -1);
+        JSONArray images = item.getJSONArray("images");
+        if (images.length() > 4) throw new IOException();
+        Object[] slots = new Object[images.length()];
+        for (int i = 0; i < slots.length; i++) slots[i] = images.get(i);
+        card.slots = FeedPolicy.slots(slots);
         JSONObject video = item.optJSONObject("video");
-        if (slot >= 1 && slot <= 4) card.cover = base + "/images/" + slot;
+        if (card.slots.length > 0) card.cover = card.image();
         else if (video != null && "ready".equals(video.getString("state"))) {
-            String movie = base + "/video/" + UUID.fromString(video.getString("id"));
+            String movie = base + "/video/" + PostComments.uuid(video.get("id"));
             card.cover = movie + "/thumbnail";
             card.videoPath = movie + "/content";
         }

@@ -33,6 +33,26 @@ Before distribution, verify portrait and landscape cold starts on both platforms
 
 The header keeps sign-in or activity and eligible posting actions within reach. **Μενού** groups the available community and account features and the manual update check. Automatic checks still run independently. Opening the menu suspends sponsored exposure tracking until the feed is visible again.
 
+Signed-in fans can tap the bookmark below a post and return through **Μενού → Αποθηκευμένα**. Only the current fan can see their saved list. Saving never grants permanent access to the post or downloads a copy to the phone. For an eligible public post by someone else, the repost control asks for confirmation before sharing with followers. Use **Μενού → Αναδημοσιεύσεις** to review and remove reposts. Disabling new posts leaves the removal control available. Use **•••** on the post to report it or block the author when available.
+
+On a photo post, swipe sideways or use the previous and next buttons. The counter shows the position within the album. A three-photo post with slots 1, 3 and 4 opens slot 3 as its second photo. Retry applies to the selected photo. The app checks the requested slot and current feed before displaying the result.
+
+### Feed checks
+
+The portable checks run from the project root without a login or network connection.
+
+```sh
+out=$(mktemp -d)
+(cd native/footvers/android && \
+  javac --release 17 -d "$out" src/main/java/cy/lefteria/footvers/FeedPolicy.java checks/FeedPolicyChecks.java && \
+  java -cp "$out" cy.lefteria.footvers.FeedPolicyChecks)
+(cd native/footvers/ios && \
+  swiftc -swift-version 5 FootVers/FeedData.swift checks/FeedChecks.swift -o "$out/check-feed" && \
+  "$out/check-feed")
+```
+
+On a test device, use two disposable fan accounts. Save 22 posts, remove one from the first page, then scroll through all 21 remaining posts. Check that the item that moved to the first page appears exactly once. Cancel a repost, confirm another, disable new posting and undo the repost. Check that a followers-only post cannot be reposted. Block its author, refresh the list and verify the post has disappeared. Repeat while switching accounts or sending the app to the background during a slow request. Test the photo counter, retry, vertical scrolling and action labels at large text sizes with VoiceOver and TalkBack.
+
 ## Stadium and map
 
 Open **Νέα** and expand the stadium control. The app builds the scene on demand. Choose **Στάδιο**, **Γήπεδο** or **Πόλη** to change cameras. The scene is an imaginary football ground, rendered locally without GPS, venue records or friend data. The native clients use their own drawing APIs. No headset or motion permissions are needed.
@@ -44,10 +64,11 @@ The map can switch between perspective and flat views. Real markers remain subje
 | Surface | Server contract and behavior |
 | --- | --- |
 | Νέα | Public, credential-free `/app/fan-feed.json` on the registered app origin. Verify club, issuer, app and the exact list of editorial owners and mix scopes before displaying any card. Require positive weights for each news item, announcement, photo or event. A foreign owner, duplicate source, missing policy or disagreement rejects the response. No paid inventory, store or tracking. |
-| Για εσένα and Ακολουθείς | The server's `/api/mobile/fan-community/social/feed` with `for-you` or `following`. Only published, non-story results are accepted. Refresh, paging, a first image or protected video playback, server-confirmed likes and a confirmed block action are available. |
+| Για εσένα and Ακολουθείς | The server's `/api/mobile/fan-community/social/feed` with `for-you` or `following`. Only published, non-story results are accepted. Scrolling near the end requests the next page. Manual paging and retry remain available. Cards support up to four photo slots or protected video playback. |
+| Αποθηκευμένα and Αναδημοσιεύσεις | The same feed uses `view=saved` or `view=reposts` without an author override. A change sends `expected_revision` and `enabled` to `PUT /posts/{id}/save` or `PUT /posts/{id}/repost` under the social API. Both clients verify the returned post, revision and flag. Removing a post from the current collection restarts paging at offset zero. Collections contain no sponsored placements. |
 | Δραστηριότητα | Signed-in members can read their own last 30 days of activity. Filter all events, conversations, mentions or reposts and load another page. Opening a row checks the current post revision. Replies to comments use the specific thread and keep the original post revision. |
 | Σχόλια | Open a published regular post's discussion, including your own. Choose all comments or **Αναφορές σε εμένα**. The OS filters mentions and visibility, with up to 20 results per page. Approved top-level comments allow one level of replies. Pending text is shown only to its author. Sending requires the posts control. Reading and confirmed removal of your own text remain separate. Removing a root hides its replies. |
-| Αναφορά ανάρτησης | Use the post menu on iOS or the report button on Android. Choose one of six reasons and confirm. Both clients send the displayed revision and reason to the OS even when the author's member ID is hidden. Reporting another fan's post is independent of blocking and publishing. A receipt confirms submission only. |
+| Αναφορά ανάρτησης | Open the post menu, choose one of six reasons and confirm. Both clients send the displayed revision and reason to the OS even when the author's member ID is hidden. Reporting another fan's post is independent of blocking and publishing. A receipt confirms submission only. |
 | SMS registration and sign-in | Fans can create an account with their name, birth date and mobile number via the dedicated FootVers `register-fan` route. Returning fans use `request-otp`. Both flows use `verify-otp` with the fan role. A verified account can edit its own profile. Listing and communication still depend on OS approval, safety rules and privacy settings. |
 | Προφίλ | View a private profile, replace or remove an eligible cover, edit the display name, handle, city and bio, request or withdraw directory listing and control discoverability, follows and messages. Browse members, request or cancel follows, accept or decline requests and block or unblock accounts. |
 | Δημιουργία | Save a private draft, optionally attach one photo (up to 5 MiB) or one eligible video (up to 50 MiB and 60 seconds), check processing status, revisit recent drafts and delete an owned post or story after confirmation. Publication needs a separate audience choice, confirmation and the OS decision. Both platforms use the system picker without requesting full library access. |
