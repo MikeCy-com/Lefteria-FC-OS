@@ -89,7 +89,7 @@ internal sealed partial class WebAdminHttpChecks
             await database.AdvanceSmsFixtureCooldownAsync(account);
             factory.Sms.Arm(phone);
             await database.SetOnePasswordTokenAsync(account);
-            var capable = new { credentials.username, credentials.password, sms_capable=true };
+            var capable = new { credentials.username, credentials.password, remember_days=90, sms_capable=true };
             string loginChallenge;
             using(var response=await Post(LoginPath,capable))
                 loginChallenge=await Challenge(response);
@@ -104,13 +104,22 @@ internal sealed partial class WebAdminHttpChecks
             using(var response=await Post(loginVerify,new {challenge_token=loginChallenge,code=code=="000000"?"000001":"000000"}))
                 await ExpectJsonAsync(response,401,"admin_sms_invalid");
             string smsCookie;
+            var beforeVerification=DateTimeOffset.UtcNow;
             using(var response=await Post(loginVerify,new {challenge_token=loginChallenge,code}))
             {
                 var body=await ExpectJsonAsync(response,200);
                 Require(body.GetProperty("user").GetProperty("id").GetGuid()==account.Id,"SMS selected another staff account.");
                 Require(response.Headers.TryGetValues("Set-Cookie",out var values),"Verified SMS did not issue a cookie.");
-                smsCookie=values!.Single().Split(';')[0];
+                var expiry=body.GetProperty("expires_at").GetDateTimeOffset();
+                Require(expiry>=beforeVerification.AddDays(90).AddSeconds(-2) &&
+                    expiry<=DateTimeOffset.UtcNow.AddDays(90).AddSeconds(2),"Incorrect SMS session lifetime.");
+                var header=values!.Single();
+                var cookie=Microsoft.Net.Http.Headers.SetCookieHeaderValue.Parse(header);
+                Require(cookie.Secure && cookie.HttpOnly && cookie.Expires?.ToUnixTimeSeconds()==expiry.ToUnixTimeSeconds(),
+                    "Verified SMS cookie must expire with the session.");
+                smsCookie=header.Split(';')[0];
                 Require(smsCookie.StartsWith(WebAdminApplicationFactory.CookieName+"=",StringComparison.Ordinal),"Incorrect session cookie.");
+                await database.AssertSessionAsync(account,cookie.Value.ToString(),90);
             }
             using(var response=await Post(loginVerify,new {challenge_token=loginChallenge,code}))
                 await ExpectJsonAsync(response,401,"admin_sms_invalid");

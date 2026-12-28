@@ -283,7 +283,7 @@ public sealed class AdminSmsSecondFactorFoundation : Migration
           IF _purpose='login' THEN
             INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
             VALUES (_session,_session_token,v_admin,v_challenge.credential_digest,v_now,
-              v_now+make_interval(days=>v_challenge.lifetime_days));
+              v_now+make_interval(secs=>v_challenge.lifetime_days*86400));
             INSERT INTO identity.admin_sms_session_evidence(session_id,enrollment_id,role,verified_at)
             VALUES (_session,v_enrollment,v_account.role,v_now);
             INSERT INTO audit.security_events(id,occurred_at,actor_identity_id,device_session_id,action,outcome,actor_realm)
