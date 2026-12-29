@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+// Local fixtures exercise the routed Svelte screens. The only POST allowed is a scoped read.
+export async function verifyOperations(browser,base,artifacts,{name,width,height}){
+  assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname));
+  const context=await browser.newContext({viewport:{width,height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
+  const page=await context.newPage();
+  page.setDefaultTimeout(20000);
+  const errors=[],screenshots=[],checks=[];
+  const id=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
+  const academy='lefteria_fc_academy',team='lefteria_fc';
+  const user={role:'super_admin',id:id(90),name:'Δοκιμή',username:'demo',permissions:['*:*'],
+    organizations:[{id:academy,name:'Ακαδημία'},{id:team,name:'Πρώτη ομάδα'}]};
+  const stamp='2026-12-01T10:00:00Z';
+  const learners=[1,4,8].map((n,i)=>({organization_id:academy,learner_id:id(i+1),display_name:'PX-'+String(i+1).padStart(12,'0'),
+    kind:'academy_player',access:'active',revision:1,age_band:null,position:null,started_at:null,joined_at:stamp,
+    assigned_units:2,completed_lessons:n,assessments:0}));
+  const plans=[1,4].map((n,i)=>({name:i?'Ετήσιο':'Μηνιαίο',plan_id:id(31),revision:i+1,status:'published',
+    changed_at:stamp,amount_cents:1000,duration_days:30,settled_count:n,reversed_count:i,net_cents:(n-i)*1000,pending_count:i}));
+  let directoryReads=0,historyReads=0;
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.route('**/api/admin/**',route=>{
+    const req=route.request(),url=new URL(req.url()),key=url.pathname.slice('/api/admin/'.length);
+    const send=(json,status=200)=>route.fulfill({status,json});
+    if(req.method()==='POST'&&key==='playerx/learners/search'&&user.role==='school_manager'&&
+        req.postDataJSON().organization_id===academy){
+      directoryReads++;
+      return send({organization_id:academy,total:3,active:3,paused:0,items:learners});
+    }
+    if(req.method()!=='GET'){errors.push(req.method()+' '+key);return send({},405);}
+    if(key==='auth/me')return send({user,expires_at:'2090-01-01T00:00:00Z'});
+    if(key==='auth/setup')return send({available:false});
+    if(key==='auth/profile/photo')return send({},404);
+    const owner=url.searchParams.get('organization_id');
+    if(key==='website/contact-inbox'&&user.role==='super_admin'){
+      const offset=Number(url.searchParams.get('offset')),limit=Number(url.searchParams.get('limit'));
+      const row={organization_id:owner,id:id(owner===academy?10:11),sender_name:owner===academy?'Δοκιμή':'Γραμματεία',
+        sender_email:'visitor@example.test',subject:'general',message:owner===academy?'Ερώτηση για προπονήσεις':'Συνεργασία',
+        archived:owner===team,received_at:stamp};
+      return send({organization_id:owner,offset,limit,total:1,items:[row]});
+    }
+    if(key==='pos/sites')return send({organization_id:owner,sites:[]});
+    if(key==='hub/playerx-progress')return send({organization_id:academy,learners:3,assigned_units:6,completed_lessons:13,assessments:0});
+    if(key.startsWith('playerx/learners/')&&owner===academy){
+      const learner=learners.find(r=>key==='playerx/learners/'+r.learner_id);
+      if(learner)return send({organization_id:academy,learner,units:[],history:[]});
+    }
+    if(key==='footvers/finance/subscription-history'&&owner===team){
+      historyReads++;
+      return send({requests_enabled:false,bank_transfer:false,card:true,payment_status:'current',
+        pending_count:1,settled_count:5,reversed_count:1,net_cents:4000,history:plans});
+    }
+    errors.push(key);return send({},404);
+  });
+  const go=route=>page.goto(new URL(route,base).href,{waitUntil:'domcontentloaded'});
+  const button=(inside,name)=>inside.getByRole('button',{name,exact:true});
+  async function check(label,area){
+    await page.evaluate(()=>document.fonts.ready);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),label);
+    assert.ok(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' overflows');
+    if(artifacts){
+      const filename='ops-'+label+'-'+name+'.png';
+      await page.screenshot({path:path.join(artifacts,filename),animations:'disabled'});
+      screenshots.push(filename);
+    }
+    checks.push({name:label,viewport:name,status:'passed'});
+  }
+  try{
+    await go('/admin/marketing/contact-inbox');
+    const contacts=page.getByTestId('website-contact-inbox');
+    await contacts.locator('article').nth(1).waitFor();
+    const search=contacts.getByLabel('Αναζήτηση στη σελίδα');
+    await search.fill('ΠΡΟΠΟΝΗΣΕΙΣ δοκιμη');await search.press('Enter');
+    assert.equal(await contacts.locator('article').count(),1);
+    await contacts.getByRole('button',{name:/Αρχείο/}).click();
+    assert.equal(await contacts.locator('article').count(),0);
+    await page.evaluate(hash=>location.hash=hash,'message-'+id(11));
+    await contacts.locator('article:focus').waitFor();
+    assert.equal(await contacts.locator('article:focus').getAttribute('id'),'message-'+id(11));
+    assert.equal(await search.inputValue(),'');
+    await search.fill('δοκιμη');
+    await contacts.getByLabel('Παραλήπτης').selectOption(academy);
+    await page.waitForURL(u=>u.searchParams.get('organization_id')===academy);
+    await contacts.locator('article').waitFor();
+    assert.equal(await search.inputValue(),'');
+    await page.getByTestId('admin-inbox-bell').click();
+    const popup=page.getByTestId('admin-inbox-popup');
+    await popup.getByLabel('Προβολή ειδοποιήσεων').selectOption('pending');
+    assert.equal(await popup.locator('a').count(),1);
+    assert.equal(await popup.getByText('Ενεργά μηνύματα ιστοσελίδας').count(),1);
+    await check('club-inbox',popup);
+    await page.keyboard.press('Escape');
+    await go('/admin/footvers?tab=subscription-history');
+    const history=page.getByTestId('footvers-subscription-history');
+    await history.locator('ol li').nth(1).waitFor();
+    const totals=await history.locator('.metrics').innerText();
+    await history.getByLabel('Ταξινόμηση').selectOption({label:'Μεγαλύτερο καθαρό ποσό'});
+    assert.match(await history.locator('ol li').first().innerText(),/Ετήσιο/);
+    await history.getByLabel('Όνομα πλάνου').fill('ετησιο');
+    assert.equal(await history.locator('ol li').count(),1);
+    assert.equal(await history.locator('.metrics').innerText(),totals);
+    await button(history,'Καθαρισμός').click();
+    assert.equal(await history.locator('ol li').count(),2);
+    await history.getByRole('button',{name:/Αντιλογισμοί/}).click();
+    assert.equal(await history.getByRole('combobox',{name:'Κίνηση',exact:true}).inputValue(),'reversed');
+    assert.equal(await history.locator('ol li').count(),1);
+    assert.equal(await history.getByRole('heading',{name:'Εκδόσεις πλάνων'}).evaluate(el=>el===document.activeElement),true);
+    assert.equal(historyReads,1);
+    await check('footvers-history',history);
+    user.role='school_manager';user.permissions=['playerx:read'];user.organizations=user.organizations.slice(0,1);
+    await go('/admin/playerx?organization_id='+academy+'#px-learners');
+    const school=page.getByRole('region',{name:'Διαχείριση μαθητών'});
+    const cards=school.locator('button.member');
+    await cards.nth(2).waitFor();
+    await school.getByLabel('Ταξινόμηση').selectOption({label:'Περισσότερα μαθήματα'});
+    assert.match(await cards.first().innerText(),/PX-000000000003/);
+    await cards.first().press('Enter');
+    await button(school,'Επόμενος μαθητής').click();
+    await school.getByRole('heading',{name:learners[1].display_name}).waitFor();
+    await button(school,'Μαθητές').click();
+    await school.locator('button.member:focus').waitFor();
+    assert.equal(await cards.nth(1).evaluate(el=>el===document.activeElement),true);
+    assert.equal(directoryReads,1);
+    await check('playerx-learners',school);
+    user.role='accountant';user.permissions=['finance:read'];
+    await go('/admin/footvers?tab=subscription-history');
+    await page.getByText('Δεν έχεις πρόσβαση σε αυτή την ενότητα').waitFor();
+    assert.equal(historyReads,1);
+    assert.deepEqual(errors,[]);
+    return {screenshots,checks};
+  }catch(error){
+    throw Error('Operations '+name+' '+page.url()+' '+JSON.stringify(errors)+' '+error.message,{cause:error});
+  }finally{await context.close();}
+}

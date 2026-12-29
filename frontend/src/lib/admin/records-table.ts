@@ -1,4 +1,5 @@
 export type Column<T> = {label:string; by?:(item:T)=>string|number};
+export type ListOrder<T> = Required<Column<T>> & {descending?:boolean};
 export type Facet<T> = {label:string; values:readonly (readonly [string,string])[]; by:(item:T)=>string};
 const fold=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLocaleUpperCase('el').trim();
 const collator=new Intl.Collator('el-CY',{numeric:true,sensitivity:'base'});
@@ -20,6 +21,23 @@ export function matchRecords<T>(rows:readonly T[], text:(item:T)=>string, query:
     return descending?-order:order;
   });
   return matches;
+}
+
+// For directories with server paging, operate on just this page and preserve its cursor.
+export function orderRecords<T>(rows:readonly T[],order:ListOrder<T>|undefined,query='',text:(row:T)=>string=()=>''){
+  return matchRecords(rows,text,query,[],[],order,order?.descending);
+}
+
+export function clearOnLeave(reset:()=>void){
+  const hide=()=>{if(document.hidden)reset();};
+  document.addEventListener('visibilitychange',hide);
+  window.addEventListener('pagehide',reset);
+  window.addEventListener('offline',reset);
+  return ()=>{
+    document.removeEventListener('visibilitychange',hide);
+    window.removeEventListener('pagehide',reset);
+    window.removeEventListener('offline',reset);
+  };
 }
 
 export function recordsPage<T>(rows:readonly T[],page:number,size:10|20|40){
