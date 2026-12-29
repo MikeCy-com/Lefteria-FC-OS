@@ -156,6 +156,7 @@ services:
   postgres:
     <<: *runtime
     image: postgres:18.6-alpine
+    entrypoint: ["/bin/sh", "/opt/lefteria-preview/postgres-start.sh"]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
       POSTGRES_DB: lefteria_os_preview
@@ -168,6 +169,7 @@ services:
     command: [postgres, -c, shared_buffers=64MB, -c, max_connections=30, -c, work_mem=2MB]
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./postgres-start.sh:/opt/lefteria-preview/postgres-start.sh:ro
       - ../../ops/postgres:/opt/lefteria-postgres:ro
     tmpfs: [/tmp:size=32m, /var/run/postgresql:size=16m]
     mem_limit: 384m
