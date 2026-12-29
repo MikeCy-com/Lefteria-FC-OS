@@ -30,7 +30,8 @@ test('Club and Academy groups are filtered by the organization set once in the a
   assert.match(source,/fixture\.match_date\.startsWith\(season\)/);
   assert.match(source,/fixture\.status === 'Completed'/);
   assert.match(source,/fixture\.status === 'Scheduled'/);
-  assert.match(source,/fixtureStatus\(fixture\)/);
+  assert.match(source,/fixtureStatus\(fixture, now, kickoffs\.get\(fixture\.id\)\)/);
+  assert.match(source,/data-testid="admin-matches-pending"/);
   assert.match(source,/\{#if fixturePublicLink\(fixture\)\}[\s\S]*?<IconAction action="view" label="ΛΕΠΤΟΜΕΡΕΙΕΣ" class="admin-match-detail" href=\{fixturePublicLink\(fixture\)\}/);
   const groupFixtures=readFileSync(new URL('../src/lib/admin/AdminGroupPublishedFixtures.svelte',import.meta.url),'utf8');
   assert.match(groupFixtures,/\{#if fixturePublicLink\(fixture\)\}[\s\S]*?<IconAction action="view" label="Προβολή ↗" href=\{fixturePublicLink\(fixture\)\}/);

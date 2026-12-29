@@ -1,33 +1,11 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
 // This tests the actual Svelte server rendering, not a detached HTML mock.
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page={url:new URL("https://fixture.test/academy/philosophy")};'), shortCircuit: true };
-    if (specifier.startsWith('.') && /\/src\//.test(context.parentURL ?? '') &&
-        !/\.[a-z]+$/i.test(specifier)) {
-      const candidate = new URL(specifier + '.ts', context.parentURL);
-      if (existsSync(candidate)) return nextResolve(candidate.href, context);
-    }
-    return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-    if (url.endsWith('.svelte')) {
-      const filename = fileURLToPath(url);
-      return { format: 'module',
-        source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code,
-        shortCircuit: true };
-    }
-    return nextLoad(url, context);
-  }
-});
+installPublicSsr({ pathname: '/academy/philosophy' });
 
 test('Academy philosophy reuses the public shell, scoped organization and original value order', async () => {
   const { default: Philosophy } = await import('../src/routes/academy/philosophy/+page.svelte');

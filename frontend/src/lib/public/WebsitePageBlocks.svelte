@@ -7,7 +7,7 @@
   // inherited from the published organization theme on its PublicShell.
   const dimension=(key:keyof typeof DEFAULT_PAGE_LAYOUT,token:string)=>
     validPageLayout(pageLayout) && pageLayout?.[key]!=null
-      ? pageLayout[key]+'px'
+      ? pageLayout[key]+(key==='max_width' && pageLayout[key]===95 ? '%' : 'px')
       : 'var(--lf-layout-'+token+', '+DEFAULT_PAGE_LAYOUT[key]+'px)';
   const blockLayout=(block:WebsiteBlock)=>validBlockLayout(block.layout) && block.layout ? block.layout : DEFAULT_BLOCK_LAYOUT;
   // No raw HTML or arbitrary CSS is ever rendered. All text is escaped by Svelte.

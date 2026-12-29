@@ -2,11 +2,14 @@
   import {onDestroy} from 'svelte';
   import {createApiClient} from '../api/client.ts';
   import {beginHandoff,validSession} from './access.ts';
+  import {prepareChallenge,waitSeconds,phoneNumber,type Challenge} from './registration.ts';
   import PlayerXBrand from './PlayerXBrand.svelte';
   let {club,onLogin}:{club:string;onLogin:(token:string)=>void}=$props();
   let mode=$state<'choose'|'phone'|'signup'|'verify'>('choose');
   let phone=$state(''),first=$state(''),last=$state(''),birthday=$state(''),code=$state('');
   let busy=$state(false),error=$state(''),resend=$state(0);
+  let challenge=$state<Challenge|null>(null);
+  const today=new Date().toISOString().slice(0,10);
   const closed=new AbortController();
   onDestroy(()=>closed.abort());
   $effect(()=>{
@@ -22,31 +25,48 @@
       if(!closed.signal.aborted)location.assign(href);
     }catch{busy=false;error='Για τη σύνδεση χρειάζεται ασφαλής σύνδεση και αποθήκευση στην καρτέλα.';}
   }
+  function back(){
+    if(busy)return;
+    if(mode==='verify'&&challenge)mode=challenge.kind;
+    else{mode='choose';phone=first=last=birthday='';}
+    challenge=null;code=error='';
+  }
   async function send(event?:SubmitEvent){
     event?.preventDefault();
-    if(busy)return;
+    const verifying=mode==='verify'&&!!event;
+    if(busy||(!verifying&&resend>0))return;
+    const target=mode==='verify'?challenge:prepareChallenge(phone,mode==='signup'?{first,last,birthday}:undefined);
+    if(!target||typeof target==='string'){error=target||'Έλεγξε τα στοιχεία σου.';return;}
+    if(verifying&&!/^[0-9]{6}$/.test(code)){error='Γράψε τα έξι ψηφία του SMS.';return;}
     busy=true;error='';
     const api=createApiClient({baseUrl:location.origin});
-    const options={credentials:'omit' as const,redirect:'error' as const,
+    const options={credentials:'omit' as const,redirect:'error' as const,cache:'no-store' as const,
       signal:AbortSignal.any([closed.signal,AbortSignal.timeout(15000)])};
+    function limited(response:Response){
+      if(response.status!==429)return false;
+      resend=waitSeconds(response.headers.get('Retry-After'));
+      error='Έχουν γίνει πολλές προσπάθειες. Περίμενε λίγο και δοκίμασε ξανά.';
+      return true;
+    }
     try{
-      if(mode==='verify'&&event){
-        const result=await api.POST('/api/playerx/auth/verify-otp',{...options,body:{phone,code}});
+      if(verifying){
+        const result=await api.POST('/api/playerx/auth/verify-otp',{...options,body:{phone:target.body.phone,code}});
         if(closed.signal.aborted)return;
         code='';
+        if(limited(result.response))return;
         if(!result.response.ok||result.data?.role!=='fan'||!validSession(result.data.token))throw Error();
+        challenge=null;first=last=birthday=phone='';
         onLogin(result.data.token);
       }else{
-        if(resend>0)return;
-        const result=mode==='signup'
-          ?await api.POST('/api/mobile/auth/register-fan',{...options,body:{phone,first_name:first.trim(),last_name:last.trim(),birthday}})
-          :await api.POST('/api/mobile/auth/request-otp',{...options,body:{phone}});
-        if(closed.signal.aborted)return;
-        if(!result.response.ok||!result.data?.phone)throw Error();
-        phone=result.data.phone;code='';resend=60;mode='verify';
+        const result=target.kind==='signup'
+          ?await api.POST('/api/mobile/auth/register-fan',{...options,body:target.body})
+          :await api.POST('/api/mobile/auth/request-otp',{...options,body:target.body});
+        if(closed.signal.aborted||limited(result.response))return;
+        if(!result.response.ok||!result.data?.phone||phoneNumber(result.data.phone)!==target.body.phone)throw Error();
+        challenge=target;phone=target.body.phone;code='';resend=waitSeconds(result.response.headers.get('Retry-After'));mode='verify';
       }
     }catch{
-      if(!closed.signal.aborted)error=mode==='verify'?'Δεν επιβεβαιώθηκε ο κωδικός. Έλεγξε το SMS και δοκίμασε ξανά.':
+      if(!closed.signal.aborted)error=verifying?'Δεν επιβεβαιώθηκε ο κωδικός. Έλεγξε το τελευταίο SMS και δοκίμασε ξανά.':
         'Δεν ήταν δυνατή η αποστολή κωδικού. Έλεγξε τα στοιχεία σου ή δοκίμασε ξανά αργότερα.';
     }finally{if(!closed.signal.aborted)busy=false;}
   }
@@ -84,22 +104,22 @@
       <button disabled={busy} onclick={()=>{mode='phone';error='';}}>Σύνδεση με κινητό</button>
       <button class="link" disabled={busy} onclick={()=>{mode='signup';error='';}}>Δημιουργία λογαριασμού</button>
     {:else}
-      <form onsubmit={send}>
+      <form onsubmit={send} aria-busy={busy}>
         {#if mode==='verify'}
-          <p>Γράψε τον εξαψήφιο κωδικό που έλαβες στο {phone}.</p>
-          <label>Κωδικός SMS<input bind:value={code} autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required/></label>
+          <p>Γράψε τον εξαψήφιο κωδικό που έλαβες στο <bdi>{phone}</bdi>. Χρησιμοποίησε το πιο πρόσφατο SMS.</p>
+          <label>Κωδικός SMS<input disabled={busy} bind:value={code} autocomplete="one-time-code" inputmode="numeric" pattern={'[0-9]{6}'} maxlength="6" required/></label>
         {:else}
           {#if mode==='signup'}
-            <label>Όνομα<input bind:value={first} required autocomplete="given-name" maxlength="60"/></label>
-            <label>Επώνυμο<input bind:value={last} required autocomplete="family-name" maxlength="60"/></label>
-            <label>Ημερομηνία γέννησης<input type="date" bind:value={birthday} autocomplete="bday" required/></label>
+            <label>Όνομα<input disabled={busy} bind:value={first} required autocomplete="given-name" maxlength="60"/></label>
+            <label>Επώνυμο<input disabled={busy} bind:value={last} required autocomplete="family-name" maxlength="60"/></label>
+            <label>Ημερομηνία γέννησης<input disabled={busy} type="date" max={today} bind:value={birthday} autocomplete="bday" required/></label>
           {/if}
-          <label>Κινητό με κωδικό χώρας<input type="tel" autocomplete="tel" maxlength="20" bind:value={phone} placeholder="+357" required/></label>
+          <label>Κινητό (για Κύπρο αρκούν 8 ψηφία)<input disabled={busy} type="tel" autocomplete="tel" maxlength="30" bind:value={phone} placeholder="+357 99 000000" required/></label>
           <p class="note">Η πρόσβαση στα μαθήματα απαιτεί ενεργή συνδρομή μαθητή. Η σύνδεση δεν σε χρεώνει.</p>
         {/if}
         <button class="main" disabled={busy||(mode!=='verify'&&resend>0)} type="submit">{busy?'Περίμενε…':mode==='verify'?'Επιβεβαίωση':resend?'Νέος κωδικός σε '+resend+'″':'Αποστολή κωδικού'}</button>
         {#if mode==='verify'}<button disabled={busy||resend>0} type="button" onclick={()=>void send()}>Νέο SMS {resend? 'σε '+resend+'″':''}</button>{/if}
-        <button type="button" class="link" disabled={busy} onclick={()=>{mode='choose';code='';error='';}}>Πίσω</button>
+        <button type="button" class="link" disabled={busy} onclick={back}>{mode==='verify'?'Διόρθωση στοιχείων':'Πίσω'}</button>
       </form>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}

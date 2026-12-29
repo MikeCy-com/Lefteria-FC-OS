@@ -110,3 +110,13 @@ test('native pending exposes no totals and conflicts never fall back to legacy o
   sections.modules[0].status='ready';sections.snapshot_at='2026-10-25T10:00:00Z';
   assert.equal(projectPotm(sections).status,'unavailable');
 });
+test('a vote invitation requires current native confirmation and public candidates',()=>{
+  const current=data();
+  current.potm={...current.potm,id:'native-pending:2026-11',total_votes:0,results:[],voting_open:true};
+  assert.equal(projectPotm(current).votingOpen,true);
+  for(const changed of [{voting_open:false},{voting_open:'true'},{id:'2026-11'},{id:'native-closed:2026-11'},
+    {id:'native-pending:2026-10'},{organization_id:academy},{total_votes:1}]){
+    assert.notEqual(projectPotm({...current,potm:{...current.potm,...changed}}).votingOpen,true);
+  }
+  assert.notEqual(projectPotm({...current,players:[]}).votingOpen,true);
+});

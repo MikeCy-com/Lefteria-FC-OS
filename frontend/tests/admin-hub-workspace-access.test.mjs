@@ -124,7 +124,7 @@ test('Review and curriculum defer their requests until visited, independently of
     assert.ok(component.guards.includes("opened['"+id+"']"),name);
     assert.ok(component.guards.some(guard=>guard.includes('super_admin')));
   }
-  assert.match(page,/void workspaceUser;void organization;\s*opened=\{\}/);
+  assert.match(page,/void scopeKey;\s*opened=\{\}/);
   assert.match(page,/opened\[activeSection\]=true/);
 });
 
@@ -157,8 +157,10 @@ test('School child retains write guards while editorial navigation defaults to h
 test('editorial changes guard links, history, tab close and explicit logout only while authenticated',()=>{
   assert.match(page,/const revisionDirty=\$derived\(textDirty\|\|imageDirty\)/);
   assert.match(page,/const imageDirty=\$derived\(imageFile!==null\|\|!!imageAlt\)/);
-  assert.match(page,/const humanDirty=\$derived\(!!humanTitle\|\|!!humanBody\|\|humanKind!=='article'\|\|\s*!humanParent\|\|humanPlayer\|\|humanAgeRestricted\)/);
-  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\)\)/);
+  assert.match(page,/const humanDirty=\$derived\(!!humanTitle\|\|!!humanBody\|\|humanKind!==draftDefaults\.kind\|\|\s*humanParent!==draftDefaults\.parent\|\|humanPlayer!==draftDefaults\.player\|\|humanAgeRestricted\)/);
+  assert.match(page,/const hasUnsavedWork=\$derived\(\$auth\.status==='authenticated'&&canWrite&&\(revisionDirty\|\|humanDirty\|\|agentDirty\)\)/);
+  assert.ok(page.includes('agentPanel?.hasUnsavedSettings()===true'));
+  assert.match(page,/\{#if activeSection==='px-agents'\|\|agentDirty\}\s*<div hidden=\{activeSection!=='px-agents'\}>\s*<PlayerXAgents bind:this=\{agentPanel\}/);
   assert.match(page,/const mayLeaveHub=\(\)=>!hasUnsavedWork\|\|window\.confirm/);
   const guard=page.slice(page.indexOf('beforeNavigate(navigation=>'),page.indexOf('function resetHumanDraft()'));
   assert.match(guard,/if\(!browser\|\|!hasUnsavedWork\)return/);
@@ -170,7 +172,7 @@ test('editorial changes guard links, history, tab close and explicit logout only
 
 test('same-owner Hub links preserve work and selector approval applies to one exact destination',()=>{
   assert.match(page,/!navigation.willUnload&&target\?\.pathname===page.url.pathname/);
-  assert.match(page,/target.searchParams.has\('organization_id'\)\s*\?hubOrganizationHint\(target.searchParams,permitted\)\s*:scopedAdminOrganization\(workspaceUser,permitted\)/);
+  assert.match(page,/target.searchParams.has\('organization_id'\)\s*\?hubOrganizationHint\(target.searchParams,permitted\)\s*:scopedAdminOrganization\(workspaceUser,defaultOwners\)/);
   assert.match(page,/if\(owner===organization\)return/);
   assert.match(page,/!permitted.includes\(next\)\|\|!mayLeaveHub\(\)/);
   assert.match(page,/navigation.type==='goto'&&target.href===confirmedDestination/);
@@ -192,8 +194,8 @@ test('losing editorial access clears private state and invalidates late editoria
   const after=user('manager',['academy:read']);
   assert.deepEqual(trainingHubOrganizations(before),trainingHubOrganizations(after));
   assert.deepEqual(hubEditorialOrganizations(after),[]);
-  assert.match(page,/void workspaceUser;void organization;[\s\S]*?resetHumanDraft\(\);statusFilter='all'/);
-  assert.match(page,/function resetHumanDraft\(\)\{\s*humanTitle='';humanBody='';humanKind='article'/);
+  assert.match(page,/void scopeKey;[\s\S]*?resetHumanDraft\(\);statusFilter='all'/);
+  assert.match(page,/function resetHumanDraft\(\)\{\s*humanTitle='';humanBody='';humanKind=draftDefaults\.kind/);
   assert.match(page,/items=\[\];detail=null;detailRequest\+\+;inspected=\[\];showPreview=null;error=null;loading=false/);
   assert.match(page,/return\(\)=>abort\.abort\(\)/);
   for(const name of ['runAction','requestAiBrief','createHumanDraft','reviseDraft','quarantineImage','returnRejectedForRevision','rejectImage']){
@@ -205,4 +207,15 @@ test('losing editorial access clears private state and invalidates late editoria
     assert.match(action,/request[!=]==detailRequest/,name);
   }
   assert.doesNotMatch(page,/localStorage|sessionStorage|\{@html|innerHTML/);
+});
+
+test('school lessons default to players and the club editor keeps parent articles',()=>{
+  assert.ok(page.includes("?{kind:'course' as const,parent:false,player:true}"));
+  assert.ok(page.includes(":{kind:'article' as const,parent:true,player:false}"));
+  assert.ok(page.includes("audience=operator?'player':'parent'"));
+  assert.equal(page.split('scopedAdminOrganization(workspaceUser,defaultOwners)').length,3);
+  assert.ok(page.includes("dedicated&&permitted.includes('lefteria_fc_academy')"));
+  assert.ok(page.includes('workspaceUser?.organizations.map(org=>org.id),organization,dedicated'));
+  const reset=page.indexOf('void scopeKey;void reload;');
+  assert.ok(reset>=0&&page.indexOf('const link=takeSchoolDraft(page.url,owner)')>reset);
 });

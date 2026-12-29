@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminFanFeedMix from './AdminFanFeedMix.svelte';
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import {onMount} from 'svelte';
@@ -20,7 +21,9 @@
   let items=$state<FanAdPlacement[]>([]),sources=$state<FanAdCreative[]>([]),selectedId=$state<string|null>(null),form=$state<Form|null>(null);
   let loading=$state(true),busy=$state(false),error=$state(''),notice=$state(''),imageError=$state(''),imageLoading=$state(false),confirm=$state<'publish'|'withdraw'|null>(null);
   let file=$state<File|null>(null),localImage=$state<string|null>(null),savedImage=$state<string|null>(null),clock=$state(Date.now());
-  let alive=false,loadVersion=0,abort:AbortController;
+  const abort=new AbortController();
+  let alive=false,loadVersion=0;
+  let mixDirty=$state(false),mixBusy=$state(false);
   const selected=$derived(items.find(item=>item.id===selectedId)??null);
   const source=$derived(sources.find(item=>fanAdSourceKey(item)===form?.source)??null);
   const dirty=$derived(!!form&&(!selected||!sameDraft(currentDraft(),selected.draft)||!!file));
@@ -31,8 +34,8 @@
     try{return readFanAdDraft({source_kind:item.source_kind,source_id:item.source_id,starts_at:starts,ends_at:ends,every_n:Number(form.every_n),priority:Number(form.priority)});}catch{return null;}
   }
   const valid=$derived(!!source&&!!currentDraft());
-  $effect(()=>onDirty?.(dirty));
-  $effect(()=>onBusy?.(busy));
+  $effect(()=>onDirty?.(dirty||mixDirty));
+  $effect(()=>onBusy?.(busy||mixBusy));
   function path(suffix='',version?:number){return base+suffix+'?'+new URLSearchParams({organization_id:organization,...(version===undefined?{}:{version:String(version)})});}
   function denied(status:number){items=[];sources=[];selectedId=null;form=null;file=null;if(status===401)auth.invalidateSession();else void auth.bootstrap();}
   function message(status:number){return status===409?'Η διαφήμιση άλλαξε από άλλον διαχειριστή. Ανανέωσε πριν συνεχίσεις.':status===403?'Τα δικαιώματα διαχείρισης άλλαξαν.':status===404||status===422?'Η πηγή ή η έκδοση δεν είναι πλέον διαθέσιμη. Έλεγξε τις ημερομηνίες και ανανέωσε τον κατάλογο.':status===413?'Η εικόνα πρέπει να είναι έως 5 MiB.':status===429?'Η επεξεργασία εικόνων είναι απασχολημένη. Δοκίμασε ξανά σε λίγο.':'Η ενέργεια δεν επιβεβαιώθηκε από την υπηρεσία.';}
@@ -41,7 +44,9 @@
     const result=await fetch(path(suffix,version),{method,credentials:'same-origin',cache:'no-store',signal:abort.signal,
       headers:{Accept:'application/json',...(method==='GET'?{}:{'X-Lefteria-Admin':'1'}),...(body===undefined||multipart?{}:{'Content-Type':'application/json'})},
       body:body===undefined?undefined:multipart?body:JSON.stringify(body)});
+    if(abort.signal.aborted)throw Error('Cancelled');
     if(result.status===401||result.status===403)denied(result.status);
+    if(!result.ok&&suffix.startsWith('/mix'))throw Object.assign(Error('Feed'),{status:result.status});
     if(!result.ok)throw Error(message(result.status));return result.json();
   }
   async function load(){
@@ -103,9 +108,11 @@
     return()=>{request.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   });
   const when=(value:string)=>new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
-  onMount(()=>{alive=true;abort=new AbortController();void load();const timer=setInterval(()=>clock=Date.now(),30000);return()=>{alive=false;loadVersion++;abort.abort();clearInterval(timer);onDirty?.(false);onBusy?.(false);};});
+  onMount(()=>{alive=true;void load();const timer=setInterval(()=>clock=Date.now(),30000);return()=>{alive=false;loadVersion++;abort.abort();clearInterval(timer);onDirty?.(false);onBusy?.(false);};});
 </script>
 
+<AdminFanFeedMix {organization} {canWrite} {canPublish} {response}
+  onDirty={value=>mixDirty=value} onBusy={value=>mixBusy=value}/>
 <section class="fan-ads" data-testid="admin-fan-advertisements" id="fan-advertisements">
   <header class="ads-header"><div><span class="admin-eyebrow">ΣΤΗ ΡΟΗ ΤΗΣ ΚΕΡΚΙΔΑΣ</span><h2>Διαφημίσεις φιλάθλων</h2><p>Διάλεξε εγκεκριμένο περιεχόμενο, πρόσθεσε τη δική σου εικόνα και όρισε πότε θα το βλέπει η κοινότητα.</p></div><div class="ads-actions"><button class="admin-secondary" disabled={loading||busy} onclick={refresh}>Ανανέωση διαφημίσεων</button>{#if canWrite}<button class="admin-primary" disabled={loading||busy||!sources.length||items.length>=100} onclick={create}>＋ Νέα διαφήμιση</button>{/if}</div></header>
   {#if error}<p class="ad-message" role="alert">{error}</p>{/if}{#if notice}<p class="ad-message" role="status">{notice}</p>{/if}

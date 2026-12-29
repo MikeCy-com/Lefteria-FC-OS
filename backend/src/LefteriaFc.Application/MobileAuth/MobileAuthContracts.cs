@@ -5,7 +5,11 @@ namespace LefteriaFc.Application.MobileAuth;
 // The HTTP boundary must preserve JSON-property presence, not just its nullable value.
 public readonly record struct RememberDeviceSelection(bool WasProvided, int? Days);
 
-public sealed record MobileAuthRequestContext(string ClientKey, string Platform);
+public sealed record MobileAuthRequestContext(string ClientKey, string Platform)
+{
+    // Trusted endpoint selection. Never bind this context from a request body.
+    public bool IsFootVers { get; init; }
+}
 public sealed record MobileOtpVerificationCommand(string? Phone, string? Code, string? Role,
     string? RequestedRole, RememberDeviceSelection RememberDevice);
 public sealed record FanRegistrationCommand(string? Phone, string? FirstName, string? LastName,

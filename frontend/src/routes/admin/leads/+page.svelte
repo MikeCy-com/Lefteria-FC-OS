@@ -217,7 +217,7 @@
               {/each}
             </ul>
           {/if}
-          <nav class="crm-pager" aria-label="Σελίδες CRM">
+          <nav class="admin-pager crm-pager" aria-label="Σελίδες CRM">
             <button type="button" class="admin-secondary" disabled={offset===0}
               onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενη</button>
             <span>{#if page.leads.length}{offset+1}–{Math.min(offset+page.leads.length,page.total)}{:else}0{/if} / {page.total}</span>

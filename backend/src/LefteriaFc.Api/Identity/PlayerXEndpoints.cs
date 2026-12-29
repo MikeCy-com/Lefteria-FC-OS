@@ -29,11 +29,9 @@ public static partial class MobileIdentityEndpoints
         auth.MapPost("/verify-otp", (PlayerXOtp body, PlayerXSignIn service, HttpContext http, CancellationToken ct) =>
                 ExecutePlayerX(() => service.VerifyAsync(body, RequestContext(http), ct), http))
             .WithName("VerifyPlayerXOtp").Produces<PlayerXLogin>().WithMobileErrors();
-        auth.MapGet("/me", (HttpContext http) =>
-            {
-                var actor = MobilePrincipal.Read(http.User);
-                return new PlayerXUser(actor.IdentityId, actor.Role.ToWireValue(), actor.ExpiresAt);
-            })
+        auth.MapGet("/me", (PlayerXSignIn service, HttpContext http, CancellationToken ct) =>
+                ExecutePlayerX(() => service.MeAsync(MobilePrincipal.Read(http.User),
+                    PlayerXIdentity.Token(http.Request)!, ct), http))
             .RequireAuthorization(PlayerXIdentity.Policy)
             .WithName("GetPlayerXIdentity").Produces<PlayerXUser>().WithMobileErrors();
         auth.MapPost("/logout", (PlayerXSignIn service, HttpContext http, CancellationToken ct) =>

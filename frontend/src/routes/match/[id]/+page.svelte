@@ -2,13 +2,15 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicDetailActions from '../../../lib/public/PublicDetailActions.svelte';
   import { matchCalendar } from '../../../lib/public/match-calendar';
+  import MatchCountdown from '../../../lib/public/MatchCountdown.svelte';
   import TeamCrest from '../../../lib/public/TeamCrest.svelte';
   import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
-  import { fanMatchEntryKind } from '../../../lib/public/fan-match-entry';
+  import { fanMatchEntryKind, openMatchBallot } from '../../../lib/public/fan-match-entry';
   import { publicAppHref } from '../../../lib/mobile/navigation';
-  import { CLUB_TIME_ZONE, kickoffInstant } from '../../../lib/public/fixture-clock';
+  import { displayedFinalScore } from '../../../lib/public/home-match-showcase';
+  import { CLUB_TIME_ZONE, kickoffInstant, snapshotInstant, followSnapshot, scheduledPhase } from '../../../lib/public/fixture-clock';
   import type { PublicMatchData } from '../../../lib/server/public-match';
   import {publishedClubTeams,withPublishedTeam} from '../../../lib/public/team-scope';
   import { fixturePublicLink, fixtureSegment, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
@@ -24,9 +26,16 @@
   const group = $derived(data.site?.academy_groups.find(row => row.organization_id === data.organization && row.id === fixture.academy_group_id));
   const kickoff = $derived(kickoffInstant({ ...fixture, kickoff_at: data.kickoffAt }));
   const clockTime = $derived(kickoff === null ? null : new Intl.DateTimeFormat('el-GR', { timeZone: CLUB_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(kickoff));
-  const hasScore = $derived(fixture.home_score !== null && fixture.away_score !== null);
-  const fanEntry = $derived(fanMatchEntryKind(fixture, data.site?.teams ?? []));
-  const calendar = $derived(matchCalendar(fixture, data.kickoffAt, data.site));
+  const snapshot = $derived(data.site?.generated_at && data.site.time_zone
+    ? snapshotInstant({generated_at: data.site.generated_at, time_zone: data.site.time_zone}) : null);
+  let clock = $state<number | null>(null);
+  $effect(() => followSnapshot(snapshot, value => clock = value));
+  const now = $derived(snapshot === null ? null : clock ?? snapshot);
+  const upcoming = $derived(scheduledPhase({...fixture, kickoff_at: data.kickoffAt}, now) === 'upcoming');
+  const hasScore = $derived(['Completed', 'Live', 'Half Time'].includes(fixture.status) && displayedFinalScore(fixture) !== null);
+  const fanEntry = $derived(fixture.status === 'Scheduled' && !upcoming ? null : fanMatchEntryKind(fixture, data.site?.teams ?? []));
+  const calendar = $derived(upcoming ? matchCalendar(fixture, data.kickoffAt, data.site) : null);
+  const voting = $derived(openMatchBallot(fixture, data.site?.teams ?? [], now));
   const matchSlug = $derived(fixtureSegment(fixture));
 </script>
 
@@ -50,7 +59,7 @@
     <article class="match-scoreboard" aria-label={`${fixture.home_team} εναντίον ${fixture.away_team}`}>
       <header>
         <span class="competition"><PublicIcon name="trophy" size={18}/>{fixture.competition || 'Αγώνας'}</span>
-        <p class="match-status" class:match-live={fixture.status === 'Live' || fixture.status === 'Half Time'}>{fixtureStatus(fixture)}</p>
+        <p class="match-status" class:match-live={fixture.status === 'Live' || fixture.status === 'Half Time'}>{fixtureStatus(fixture, now, data.kickoffAt)}</p>
       </header>
       <div class="match-teams">
         <div class="match-team"><TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} clubName={data.branding?.name || ''} clubLogo={data.branding?.logo_url} /><h2>{fixture.home_team}</h2><span>ΓΗΠΕΔΟΥΧΟΣ</span></div>
@@ -60,6 +69,7 @@
         </div>
         <div class="match-team"><TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} clubName={data.branding?.name || ''} clubLogo={data.branding?.logo_url} /><h2>{fixture.away_team}</h2><span>ΦΙΛΟΞΕΝΟΥΜΕΝΟΣ</span></div>
       </div>
+      {#if upcoming}<MatchCountdown fixture={{...fixture, kickoff_at:data.kickoffAt}} {now}/>{/if}
       <footer class="match-facts">
         <p><PublicIcon name="calendar" size={17} /><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time></p>
         <p><PublicIcon name="clock" size={17} />{#if clockTime || fixture.match_time}<span>{clockTime || fixture.match_time} <small>ΩΡΑ ΚΥΠΡΟΥ</small></span>{:else}<span class="match-time-pending">Η ώρα θα ανακοινωθεί</span>{/if}</p>
@@ -70,12 +80,17 @@
         {/if}
       </footer>
     </article>
+    {#if fixture.status === 'Completed' && data.report && data.report.fixture === fixture.id}
+      <a class="match-app-link" data-testid="match-report" href={data.report.href}>Ρεπορτάζ αγώνα <PublicIcon name="arrow" size={18}/></a>
+    {/if}
     {#if fanEntry && matchSlug}
       <section class="match-fan-entry" aria-labelledby="match-fan-title">
         <div>
           <p data-section-eyebrow>{fanEntry === 'mvp' ? 'Ψηφοφορία' : 'Παιχνίδι φιλάθλων'}</p>
           <h2 id="match-fan-title" data-section-title>{fanEntry === 'mvp' ? 'Παίκτης του αγώνα' : 'Πρόβλεψη σκορ'}</h2>
-          {#if fanEntry === 'mvp'}
+          {#if voting}
+            <p class="match-fan-info">Η ψηφοφορία είναι ανοιχτή. Διάλεξε τον παίκτη του αγώνα στην εφαρμογή.</p>
+          {:else if fanEntry === 'mvp'}
             <p class="match-fan-info">Στην εφαρμογή μπορείς να ψηφίσεις όσο η ψηφοφορία είναι ανοιχτή ή να δεις το αποτέλεσμα όταν ανακοινωθεί.</p>
           {:else if fixture.status === 'Scheduled'}
             <p class="match-fan-info">Οι φίλαθλοι δίνουν την πρόβλεψή τους για το τελικό σκορ πριν από τη σέντρα.</p>
@@ -84,9 +99,15 @@
           {/if}
         </div>
         <a class="public-button" href={publicAppHref('matches', {match: matchSlug})} data-testid="public-match-fan-entry">
-          {fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
+          {voting ? 'Ψήφισε στην εφαρμογή' : fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
         </a>
       </section>
+    {:else if matchSlug}
+      <!-- The two-parameter entry also works for signed-in calendar members.
+           Guest and Fan views derive Academy scope from the verified lookup. -->
+      <a class="match-app-link" href={publicAppHref('matches',{match:matchSlug})} data-testid="public-match-app-entry">
+        Άνοιγμα αγώνα στην εφαρμογή <PublicIcon name="arrow" size={18}/>
+      </a>
     {/if}
     <MatchHistory {fixture} fixtures={data.site?.fixtures ?? []} />
     {#if back}
@@ -102,8 +123,13 @@
   .match-scoreboard {border:1px solid var(--lf-color-border);border-block-start:3px solid var(--lf-color-accent);border-radius:var(--club-card-radius);background:var(--lf-color-surface);overflow:hidden}
   .match-scoreboard > header {align-items:center;flex-flow:row wrap;padding:14px clamp(14px,3vw,28px)}
   .match-status {color:var(--lf-color-text);border:1px solid var(--lf-color-border);border-radius:var(--club-button-radius);padding:4px 8px;font-size:.85rem}
-  .match-status.match-live {color:var(--lf-color-accent);border-color:var(--lf-color-accent)}
-  .match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .match-status.match-live {
+    display:inline-flex;align-items:center;gap:8px;
+    color:var(--lf-color-on-accent);background:var(--lf-color-accent);border-color:var(--lf-color-accent);font-weight:700;
+  }
+  .match-status.match-live::before {content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+  .match-app-link {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-block-start:12px;color:var(--lf-color-link);font-weight:700}
+  .match-app-link:focus-visible,.match-back:focus-visible,.save-match:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .competition {display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere;min-width:0;font:700 17px/1.2 var(--club-display)}
   .competition :global(svg) {flex:none}
   .match-detail .match-teams {
@@ -122,6 +148,14 @@
     border:1px solid currentColor;border-radius:50%;background:var(--lf-color-surface)
   }
   .match-detail .match-team {min-width:0}
+  .match-detail .match-team h2 {text-wrap:balance;}
+  .match-detail .match-team > span {max-width:100%;overflow-wrap:anywhere;}
+  .match-intro .public-eyebrow {color:var(--lf-color-accent);overflow-wrap:anywhere;}
+  @media(max-width:480px) {
+    .match-detail .match-team > span {font-size:.75rem;letter-spacing:normal;}
+    .match-detail .match-teams {grid-template-columns:minmax(0,1fr) minmax(64px,auto) minmax(0,1fr);}
+    .match-detail .match-score strong {font-size:clamp(1.75rem,8vw,2.25rem);}
+  }
   .match-detail .match-team :global(.public-team-crest) {
     display:grid;place-items:center;margin:auto;width:min(100%,clamp(58px,9vw,100px));height:auto;
     aspect-ratio:1;border:1px solid var(--lf-color-border);border-radius:50%;background:var(--lf-color-bg)

@@ -153,10 +153,14 @@ export async function verifyAdminMatchSeasons(page, origin) {
   await queue.getByRole('checkbox').check();
   await queue.getByRole('button', { name: 'Δημιουργία 2 αγώνων' }).click();
   await panel.getByRole('alert').filter({ hasText: 'Η σεζόν αγώνα δεν είναι πλέον διαθέσιμη' }).waitFor();
+  // The alert survives the directory reload, but the queue is hidden until
+  // the refreshed directory confirms both the save and current write access.
+  await panel.getByTestId('admin-group-private-drafts').getByText('2026-10-15', { exact: false }).waitFor();
   assert.equal(requests.length, 5);
   assert.equal(requests[4].match_date, '2026-10-15');
   assert.equal(await queue.locator('li').count(), 1);
   assert.match(await queue.locator('li').innerText(), /2026-10-16/);
+  assert.match(await queue.locator('li').innerText(), /Μη διαθέσιμη σεζόν/);
 
   // Old servers return no season directory. The legacy draft form must still submit.
   seasons = undefined;

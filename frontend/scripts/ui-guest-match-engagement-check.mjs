@@ -180,9 +180,19 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
     await page.goto(origin + '/match/' + academy.public_slug);
     await page.getByTestId('public-match-detail').waitFor();
     assert.equal(await page.getByTestId('public-match-fan-entry').count(), 0);
-    await page.goto(origin + '/app?tab=matches&match=' + academy.public_slug);
+    await page.getByTestId('public-match-app-entry').click();
+    await page.waitForURL(url=>url.pathname==='/app' && url.searchParams.get('match')===academy.public_slug &&
+      url.searchParams.get('organization_id')===academy.organization_id);
     await page.getByTestId('public-match-detail').waitFor();
     assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
+    await page.getByTestId('public-match-back').click();
+    const owner=page.getByRole('navigation',{name:'Αγώνες ανά τμήμα'});
+    await owner.getByRole('link',{name:'ΛΕΥΤΕΡΙΑ FC'}).click();
+    await page.waitForURL(url=>url.search==='?tab=matches');
+    await page.getByRole('navigation',{name:'Ποδόσφαιρο'}).getByText('Πρόγραμμα').click();
+    await owner.getByRole('link',{name:'Ακαδημία'}).click();
+    await page.waitForURL(url=>url.searchParams.get('tab')==='fixtures' && url.searchParams.get('organization_id')===academy.organization_id);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     for (const query of [
       'return_match=' + academy.public_slug, 'return_match=' + scheduled.id, 'return_match=historic-match-alias',
       'return_match=withdrawn-fixture', 'return_match=' + scheduled.public_slug + '&return_match=' + completed.public_slug

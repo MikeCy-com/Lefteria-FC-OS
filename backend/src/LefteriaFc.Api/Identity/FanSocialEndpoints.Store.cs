@@ -46,6 +46,21 @@ public static partial class MobileIdentityEndpoints
         throw CommunityUnavailable();
     }
 
+    // Existing OS callers retain their policies. In FootVers, the materialized
+    // guard obtains a shared lock on the settings revision for this statement.
+    // Owners can still delete posts, remove media and withdraw interactions.
+    private static void GuardFootVers(NpgsqlCommand cmd, MobileSession actor, string? feature, Guid? post = null, long? number = null)
+    {
+        if (!actor.IsFootVers || feature is null) return;
+        cmd.Parameters.AddWithValue("fvfeature", feature);
+        cmd.Parameters.AddWithValue("fvpost", NpgsqlDbType.Uuid, (object?)post ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("fvactor", actor.IdentityId);
+        cmd.Parameters.AddWithValue("fvnumber", NpgsqlDbType.Bigint, (object?)number ?? DBNull.Value);
+        cmd.CommandText = "WITH allowed AS MATERIALIZED (SELECT club.footvers_require_feature(" +
+            "@sid,@generation,@fvactor,@phone,@role,@expires,@fvfeature,@fvpost,@fvnumber) ok) " +
+            cmd.CommandText + " FROM allowed WHERE ok";
+    }
+
     private static async Task<object?> SocialCommand(LefteriaDbContext db, MobileSession actor, string function,
         (string Name, NpgsqlDbType Type, object? Value)[] fields, bool binary, CancellationToken ct)
     {
@@ -66,6 +81,29 @@ public static partial class MobileIdentityEndpoints
                 cmd.Parameters.AddWithValue("role", "fan");
                 cmd.Parameters.AddWithValue("expires", actor.ExpiresAt);
                 foreach (var f in fields) cmd.Parameters.AddWithValue(f.Name, f.Type, f.Value ?? DBNull.Value);
+                if (actor.IsFootVers)
+                {
+                    object? Field(string name) => fields.FirstOrDefault(x => x.Name == name).Value;
+                    var action = Field("action") as string;
+                    var feature = function switch
+                    {
+                        "club.fan_social_posts" when action == "story" => "stories",
+                        "club.fan_social_posts" when action is "publication" or "write" or "image_set" => "content",
+                        "club.enqueue_fan_video" => "content",
+                        "club.fan_social_stories" or "club.fan_social_story" => "stories",
+                        "club.fan_social_timeline" when Field("view") is "stories" => "stories",
+                        "club.fan_social_media" => "media",
+                        "club.fan_social_friends" => "messages",
+                        "club.fan_social_message_source" => "source",
+                        "club.fan_social_send_reference" => Field("kind") is "story" ? "story_reply" : "share",
+                        "club.fan_social_distribution" when action is "repost" or "share" && Field("enabled") is true => "posts",
+                        "club.fan_social_engagement" when action == "comment" || Field("liked") is true => "posts",
+                        "club.fan_social_thread_reply" => "posts",
+                        "club.fan_ad_feed" or "club.fan_ad_image" => "ads",
+                        _ => null
+                    };
+                    GuardFootVers(cmd, actor, feature, Field("post") as Guid?, Field("number") as long?);
+                }
                 return await cmd.ExecuteScalarAsync(ct);
             }
             finally { await db.Database.CloseConnectionAsync(); }

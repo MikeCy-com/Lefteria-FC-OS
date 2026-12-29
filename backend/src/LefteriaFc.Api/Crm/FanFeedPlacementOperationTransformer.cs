@@ -14,6 +14,7 @@ public sealed class FanFeedPlacementOperationTransformer : IOpenApiOperationTran
         var route = context.Description.RelativePath?.Split('?')[0].Trim('/')
             .Replace("{id:guid}", "{id}", StringComparison.Ordinal);
         if (route is not ("api/admin/marketing/fan-feed-placements" or "api/admin/marketing/fan-feed-placements/sources" or
+            "api/admin/marketing/fan-feed-placements/mix" or "api/admin/marketing/fan-feed-placements/mix/publication" or
             "api/admin/marketing/fan-feed-placements/{id}" or "api/admin/marketing/fan-feed-placements/{id}/publication" or
             "api/admin/marketing/fan-feed-placements/{id}/image") || operation.Parameters is null) return Task.CompletedTask;
         foreach (var parameter in operation.Parameters.OfType<OpenApiParameter>().Where(p => p.Name == "organization_id"))

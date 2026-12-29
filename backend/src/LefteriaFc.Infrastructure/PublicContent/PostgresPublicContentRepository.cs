@@ -115,12 +115,25 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             fixtures = fixtures.Select(row => fixtureRoutes.TryGetValue(row.Id, out var route) && route.Matches(row)
                 ? row with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases } : row).ToArray();
         }
+        if (matchRoutesAt is { } snapshot && organizationId == "lefteria_fc")
+        {
+            // Only today's finals can be featured on the home screen.
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(snapshot,TimeZoneInfo.FindSystemTimeZoneById("Asia/Nicosia")).DateTime);
+            fixtures = await WithBallotWindows(fixtures.ToArray(), day, token);
+        }
         var teamRoutes = await database.Database.SqlQueryRaw<TeamRoute>("""
             SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases",legacy_available AS "LegacyAvailable"
             FROM public_content.published_team_routes WHERE organization_id={0}
             """, organizationId).ToDictionaryAsync(row=>row.Id,token);
+        var descriptions = organizationId == "lefteria_fc" && teamRoutes.Count > 0
+            ? await ReadApprovedDescriptionsAsync(token) : null;
         var teams = Read<PublicTeam>(PublicContentKinds.Team).Select(team =>
         {
+            // Profile text cannot grant visibility, create a team, replace its
+            // approved banner, or change the level used by match actions.
+            if (descriptions is not null && team.OrganizationId == organizationId &&
+                teamRoutes.ContainsKey(team.Id) && descriptions.TryGetValue(team.Id, out var description))
+                team = team with { Description = description };
             return teamRoutes.TryGetValue(team.Id,out var route)
                 ? team with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases,PublicLegacyIdAvailable=route.LegacyAvailable }
                 : team;
@@ -198,8 +211,37 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         if (selected.Length==0 && ValidId(historicalId))
             selected=all.Where(item=>item.Fixture.Id==historicalId &&
                 selector[..separator]==LegacyMatchTitle(item.Fixture)).ToArray();
+        var matches = selected.Select(item=>item.Fixture with { MvpClosesAt=null }).ToArray();
+        if (matches.Length == 1) matches = await WithBallotWindows(matches, null, token);
         await transaction.CommitAsync(token);
-        return selected.Select(item=>item.Fixture).ToArray();
+        return matches;
+    }
+
+    private sealed record BallotWindow(string Id, DateTimeOffset? Closing);
+    private async Task<PublicFixture[]> WithBallotWindows(PublicFixture[] rows, DateOnly? day, CancellationToken token)
+    {
+        var ids = rows.Where(row => row.OrganizationId=="lefteria_fc" && row.AcademyGroupId is null &&
+                row.Status=="Completed" && row.PublicSlug is not null && (day is null || row.MatchDate==day))
+            .Select(row=>row.Id).Distinct().ToArray();
+        var windows = new Dictionary<string,DateTimeOffset?>();
+        if (ids.Length > 0)
+        {
+            await database.Database.ExecuteSqlRawAsync("SAVEPOINT public_ballot_windows",token);
+            try
+            {
+                windows = await database.Database.SqlQueryRaw<BallotWindow>("""
+                    SELECT id AS "Id",public_content.published_mvp_deadline(id) AS "Closing" FROM unnest(@ids) AS f(id)
+                    """,new NpgsqlParameter<string[]>("ids",ids)).ToDictionaryAsync(row=>row.Id,row=>row.Closing,token);
+                await database.Database.ExecuteSqlRawAsync("RELEASE SAVEPOINT public_ballot_windows",token);
+            }
+            catch (PostgresException) when (!token.IsCancellationRequested)
+            {
+                // A missing grant during rollout must not hide a published result.
+                await database.Database.ExecuteSqlRawAsync("ROLLBACK TO SAVEPOINT public_ballot_windows",token);
+                windows.Clear();
+            }
+        }
+        return rows.Select(row=>row with {MvpClosesAt=windows.GetValueOrDefault(row.Id)}).ToArray();
     }
 
     private static string LegacyMatchTitle(PublicFixture row)
@@ -294,6 +336,31 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         public string OrganizationId { get; init; } = "";
         public string ArticleId { get; init; } = "";
         public string CanonicalSlug { get; init; } = "";
+    }
+
+    private sealed record ApprovedTeamDescription(string Id, string Description);
+
+    private async Task<Dictionary<string,string>?> ReadApprovedDescriptionsAsync(CancellationToken token)
+    {
+        // During a rolling upgrade the optional reader or its role grant can
+        // still be absent. Keep the existing public import in that case.
+        var transaction = database.Database.CurrentTransaction!;
+        const string point = "approved_team_descriptions";
+        await transaction.CreateSavepointAsync(point, token);
+        try
+        {
+            var rows = await database.Database.SqlQueryRaw<ApprovedTeamDescription>("""
+                SELECT team_id AS "Id",description AS "Description" FROM club.read_public_first_team_descriptions()
+                """).ToDictionaryAsync(row=>row.Id,row=>row.Description,StringComparer.Ordinal,token);
+            await transaction.ReleaseSavepointAsync(point, token);
+            return rows;
+        }
+        catch (PostgresException ex) when (ex.SqlState is "42883" or "42501" or "3F000")
+        {
+            await transaction.RollbackToSavepointAsync(point, token);
+            await transaction.ReleaseSavepointAsync(point, token);
+            return null;
+        }
     }
 
     private sealed class TeamRoute

@@ -42,8 +42,23 @@ BEGIN
     OR has_any_column_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,REFERENCES')
     OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace=media_schema
       AND has_function_privilege(current_user,p.oid,'EXECUTE') <>
-          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure,'media.read_published_club_image_asset(uuid,text)'::regprocedure)))
+          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure,'media.read_published_club_image_asset(uuid,text)'::regprocedure,'media.read_published_shop_product_asset(uuid,text)'::regprocedure,'media.read_published_shop_product_images(text)'::regprocedure)))
   THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
+
+  FOREACH private_table IN ARRAY ARRAY['identity.admin_sms_enrollments',
+    'identity.admin_sms_preferences',
+    'identity.admin_sms_challenges',
+    'identity.admin_sms_session_evidence',
+    'identity.admin_sms_operator_events',
+    'identity.admin_sms_operator_reviews'] LOOP
+    IF has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'Mobile role can access administrator SMS storage'; END IF;
+  END LOOP;
+  IF has_function_privilege(current_user,'identity.require_admin_sms_operator()','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_admin_sms_status(uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)','EXECUTE')
+  THEN RAISE EXCEPTION 'Mobile role can execute SMS operator functions'; END IF;
 
   -- The dashboard uses the web-admin connection. The mobile connection
   -- must have neither schema access nor even a dormant grant on its readers.
@@ -192,17 +207,47 @@ BEGIN
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
   END IF;
-  IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings']) AS r(name)
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['identity.playerx_handoffs','identity.playerx_sessions','hub.playerx_payment_settings',
+        'hub.playerx_offers', 'hub.playerx_offer_events', 'hub.playerx_requests', 'hub.playerx_notices',
+        'hub.playerx_members',
+        'hub.playerx_access_events',
+        'hub.playerx_agents',
+        'hub.playerx_reading_topics',
+        'hub.playerx_reading_events',
+        'hub.playerx_reading_progress',
+        'hub.playerx_agent_events']) AS r(name)
     WHERE NOT row_security_active(r.name)
       OR has_table_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
       OR has_any_column_privilege(current_user,r.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     OR has_function_privilege(current_user,'identity.playerx_own_player(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_playerx_payments(text,integer,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.resolve_playerx_session(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.revoke_playerx_session(text,bytea)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.search_playerx_learners(text,text,text,text,text,integer,integer)',
+        'hub.read_playerx_learner(text,text,uuid)',
+        'hub.change_playerx_access(text,text,uuid,text,text,bigint)',
+        'hub.read_playerx_agents(text,text)',
+        'hub.configure_playerx_agent(text,text,text,bigint,boolean,smallint,smallint,text)',
+        'hub.run_playerx_agent(text,text,text,bigint,uuid)',
+        'hub.read_admin_playerx_reading(text,text)',
+        'hub.configure_playerx_reading(text,text,text,integer,bigint,boolean)',
+        'hub.playerx_catalog(text,text,text,text,text,text,integer)',
+        'hub.playerx_subject(text,text,text)',
+        'hub.playerx_enrolled()',
+        'hub.playerx_bind_login()',
+        'hub.playerx_units(uuid)',
+        'hub.playerx_current_offer()',
+        'hub.approved_playerx_reading(text,text)',
+        'hub.playerx_reader(text,bytea,boolean)',
+        'hub.playerx_learner_row(uuid)']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR NOT has_function_privilege(current_user,'hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.playerx_school_code(text,bytea)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.playerx_checkout_enabled()','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted PlayerX permissions'; END IF;
   IF NOT row_security_active('identity.training_mobile_sessions')
@@ -520,7 +565,7 @@ BEGIN
     END;
     IF NOT denied THEN RAISE EXCEPTION 'Runtime can read an owner-only staff relationship table'; END IF;
   END LOOP;
-  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
+  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
     'identity.canonical_contact_bindings','identity.fan_registration_evidence']
   LOOP
     denied := false;
@@ -531,7 +576,7 @@ BEGIN
     IF NOT denied THEN RAISE EXCEPTION 'Runtime exceeded the allowlisted canonical projection'; END IF;
   END LOOP;
   FOREACH private_table IN ARRAY ARRAY['identity.mobile_record_links','identity.admin_staff_links','identity.canonical_contact_bindings',
-    'identity.fan_registration_evidence','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
+    'identity.fan_registration_evidence','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
   LOOP
     denied := false;
     BEGIN
@@ -926,6 +971,7 @@ BEGIN
       'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
     OR has_function_privilege(current_user,'hub.lock_training_academy_dob_read(text)','EXECUTE')
     OR has_any_column_privilege(current_user,'club.academy_player_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.academy_staff_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Academy age pathway exceeded its age-routing-only permissions'; END IF;
   IF has_function_privilege(current_user,'hub.start_mobile_lesson_schedule_private(uuid,text,text,timestamptz,text)','EXECUTE')

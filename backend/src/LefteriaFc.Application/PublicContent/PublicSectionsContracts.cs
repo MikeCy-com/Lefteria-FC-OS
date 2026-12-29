@@ -81,7 +81,11 @@ public sealed record PublicSectionArchive(string Id, string OrganizationId, stri
 public sealed record PublicSectionAcademyStats(string Id, string OrganizationId, int AgeGroups, int Athletes,
     int? TrainingsPerWeek, int? DedicationPct, DateTimeOffset MeasuredAt);
 public sealed record PublicSectionPotmCandidate(string PlayerId, string Name, int Number, string? Position, string? ImageUrl, int Votes);
-public sealed record PublicSectionPotm(string Id, string OrganizationId, string MonthKey, int TotalVotes, IReadOnlyList<PublicSectionPotmCandidate> Results);
+public sealed record PublicSectionPotm(string Id, string OrganizationId, string MonthKey, int TotalVotes, IReadOnlyList<PublicSectionPotmCandidate> Results)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool VotingOpen { get; init; }
+}
 public sealed record PublicSectionBranding(string Id, string OrganizationId, string Name, string? GreekName, string? LogoUrl,
     string? Stadium, string? HomeVenueId, string? City, string? Country, string? History, int? StadiumCapacity, string? StadiumSurface,
     string? StadiumDimensions, string? StadiumImageUrl, IReadOnlyList<PublicSectionSocial> FirstTeamSocials,
@@ -120,9 +124,12 @@ public sealed record PublicSectionsResult(string OrganizationId, IReadOnlyList<P
     PublicSectionAcademyStats? AcademyStats, PublicSectionPotm Potm, PublicSectionBranding? Branding, IReadOnlyList<PublicSectionModule> Modules,
     DateTimeOffset SnapshotAt, DateTimeOffset GeneratedAt, string TimeZone);
 
+public enum PublicSectionsProjection { Full, Home, Fixtures }
+
 public interface IPublicSectionsRepository
 {
     Task<PublicSectionsResult?> ReadAsync(string organizationId, CancellationToken token);
+    Task<PublicSectionsResult?> ReadAsync(string organizationId, PublicSectionsProjection projection, CancellationToken token);
 }
 
 public sealed record PublicSectionsDocument(string Kind, string OrganizationId, string Id, string Json, int DisplayOrder);

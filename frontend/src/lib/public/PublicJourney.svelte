@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AcademyCover from './AcademyCover.svelte';
   import Icon from './PublicIcon.svelte';
   import PublicShell from './PublicShell.svelte';
   import type { PublicPageData, PublicOrganization } from './types';
@@ -24,6 +25,7 @@
     <section aria-labelledby="journey-title" class="journey-content">
       <header class="journey-heading">
         {#if organization === 'lefteria_fc_academy'}
+          <AcademyCover groups={data.site?.academy_groups ?? data.navigationGroups}/>
           <a class="journey-eyebrow" href="/academy"><Icon name="back" size={17}/>{eyebrow}</a>
         {:else}
           <p class="journey-eyebrow">{eyebrow}</p>
@@ -66,9 +68,9 @@
   .source-journey .journey-content {margin-inline:auto}
   .source-journey .journey-heading {
     min-width:0;padding:clamp(22px,3vw,44px);
-    background:
-      linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg) 96%,transparent) 4%,color-mix(in srgb,var(--lf-color-bg) 80%,transparent) 48%,color-mix(in srgb,var(--lf-color-bg) 36%,transparent)),
-      url('/club/academy-training.webp') center / cover no-repeat;
+    position:relative;isolation:isolate;background:var(--lf-color-surface);
+    --cover-shade:linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg) 96%,transparent) 4%,
+      color-mix(in srgb,var(--lf-color-bg) 80%,transparent) 48%,color-mix(in srgb,var(--lf-color-bg) 36%,transparent));
     border-bottom:3px solid var(--lf-color-accent);
     display:flex;flex-direction:column;justify-content:end;
     min-height:clamp(350px,34vw,520px);
@@ -97,7 +99,7 @@
   .journey-actions .journey-team {padding-inline:0;margin-top:8px}
   @media(max-width:840px) {
     :global(.public-site[data-experience="club"]) .source-journey {padding:16px var(--lf-layout-page-side-padding,14px);min-height:auto}
-    .source-journey .journey-heading {min-height:0;padding:16px}
+    .source-journey .journey-heading {min-height:clamp(250px,54vw,360px);padding:16px}
     .journey-actions {margin-top:10px}
     .journey-next {margin-bottom:8px}
     .journey-actions .journey-team {margin-top:0}

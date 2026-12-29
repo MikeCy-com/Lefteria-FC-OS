@@ -1,7 +1,7 @@
 <script lang="ts">
   import {homeOwner} from '../management-scope.ts';
-  import {tick,untrack} from 'svelte';
-  import type {Snippet} from 'svelte';
+  import {onMount,tick,untrack} from 'svelte';
+  import {readingInterrupted,watchActiveView} from '../../active-view';
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {MobileRole,MobileTab} from '../navigation.ts';
@@ -23,7 +23,6 @@
 
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
-    playerPost?:Snippet;
     hasBottomNavigation?: boolean;
     fanController?: MobileAuthController;
     role:HomeRole;identityId:string;userName:string;
@@ -32,6 +31,7 @@
     calendarStatus:'idle'|'loading'|'ready'|'error';calendarError:string|null;
     busy?:boolean;today?:string;
     clubHome?:ClubHomePreview|null;clubHomeLoading?:boolean;
+    onRefreshCalendar?:(expected:MobileCalendar,signal:AbortSignal,idle:()=>boolean)=>Promise<boolean>;
     onLoadCalendar:(month:string)=>Promise<boolean>|boolean;
     onLoadGroupRooms?:()=>Promise<GroupChatRoom[]>;
     onLoadCoachRoster?:()=>Promise<CoachFeedbackTargets>;
@@ -39,8 +39,8 @@
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
-  let {role,fanController,playerPost,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
-    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
+  let {role,fanController,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
+    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onRefreshCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
   const contextIsCurrent=$derived(calendarStatus==='ready'&&role!=='fan'&&
@@ -175,6 +175,20 @@
   $effect(()=>{
     if (!monthReport || expandedReportScope!==calendarScope) expandedReportScope=null;
   });
+  onMount(()=>{
+    if(role==='fan'||!onRefreshCalendar)return;
+    return watchActiveView(async signal=>{
+      const current=calendar, scope=calendarScope;
+      const idle=()=>contextIsCurrent && scope===calendarScope && current===calendar &&
+        !reportExpanded && !busy && !readingInterrupted();
+      if(!current||!idle()||!onRefreshCalendar)return;
+      const loaded=await onRefreshCalendar(current,signal,idle);
+      if(loaded && !signal.aborted && (role==='coach'||role==='management')){
+        await tick();
+        if(!signal.aborted&&scope===calendarScope&&contextIsCurrent)loadedHomeMonth=calendar;
+      }
+    });
+  });
   let requestedScope=$state('');
   const trainingCalendar='/app?tab=calendar&kind=training';
   async function refreshHomeCalendar(){
@@ -189,7 +203,7 @@
     }
   }
   $effect(()=>{
-    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope||role==='player'&&contextIsCurrent)return;
+    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope)return;
     requestedScope=calendarScope;
     untrack(()=>{void refreshHomeCalendar();});
   });
@@ -314,15 +328,10 @@
       <header class="player-card app-home-heading" data-testid="player-hero-card">
         <MobilePitchGraphic/>
         {#snippet playerAvatar()}{#if avatarUrl}<img src={avatarUrl} alt="" />{:else}<MobileIcon name="user" size={24} />{/if}{/snippet}
-        {#if hasBottomNavigation}
-          <span class="identity-avatar" aria-hidden="true">{@render playerAvatar()}</span>
-        {:else}
-          <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">{@render playerAvatar()}</button>
-        {/if}
+        <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">{@render playerAvatar()}</button>
         <div><h1 id={id+'-title'}>{ownPlayer?.name || userName}</h1>
-          <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'Λευτεριά FC' : ROLE_NAMES[role]}</p>
+          <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'ΛΕΥΤΕΡΙΑ FC' : ROLE_NAMES[role]}</p>
         </div>
-        {@render playerPost?.()}
       </header>
       {#if statistics}
         <dl class="player-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">
@@ -843,4 +852,10 @@
   button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
   button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
   button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
+  .player-card.app-home-heading{min-height:clamp(132px,22vw,220px);isolation:isolate;border-inline-start:4px solid var(--lf-accent);background:linear-gradient(115deg,var(--lf-bg) 15%,var(--lf-accent-wash) 90%),var(--lf-surface);padding:clamp(16px,4vw,32px)}
+  .player-card .identity-avatar{width:clamp(72px,14vw,130px);height:auto;aspect-ratio:1;border-radius:50%;border:3px solid var(--lf-accent);background:var(--lf-bg)}
+  .player-card h1{font:800 clamp(26px,5vw,48px)/1.02 var(--lf-heading);overflow-wrap:anywhere}
+  .player-card p{font:700 16px/1.1 var(--lf-heading)}
+  .player-statistics div{background:var(--lf-surface);border-radius:var(--lf-radius)}
+  .player-statistics dd{font:800 clamp(24px,4vw,36px)/1 var(--lf-heading);color:var(--lf-accent);font-variant-numeric:tabular-nums}
 </style>

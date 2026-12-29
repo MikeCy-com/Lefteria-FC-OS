@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { compile } from 'svelte/compiler';
@@ -44,6 +44,10 @@ registerHooks({
       return {url:'data:text/javascript,export%20function%20beforeNavigate()%7B%7D',shortCircuit:true};
     if (specifier.endsWith('.css'))
       return {url:'data:text/javascript,export%20default%20%7B%7D',shortCircuit:true};
+    if (specifier.startsWith('.') && context.parentURL?.startsWith('file:') && !/\.[a-z0-9]+$/i.test(specifier)) {
+      const path = new URL(specifier + '.ts', context.parentURL);
+      if (existsSync(path)) return nextResolve(path.href, context);
+    }
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
@@ -142,7 +146,7 @@ test('Svelte Parent Home renders only verified children and their current scoped
 
 test('parent home is role-gated in app router and reuses guarded family/calendar controller', () => {
   const route = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
-  assert.match(route,/activeTab === 'home' && role === 'parent' && !composing/);
+  assert.match(route,/\{#if activeTab === 'home' && role === 'parent'\}\s*\{#key `\$\{user\.id\}:\$\{role\}`\}\s*<MobileParentHome /);
   assert.match(route,/onLoadFamily=\{\(\) => controller\.loadFamily\(\)\}/);
   assert.match(route,/onLoadCalendar=\{\(month, childId\) => controller\.loadCalendar\(month, childId\)\}/);
   assert.match(route,/onCalendar=\{\(childId\) => openTab\('calendar', childId\)\}/);
@@ -199,7 +203,9 @@ test('parent response actions render only for trusted current child and retain s
   assert.equal(allPending.match(/data-testid="parent-home-rsvp-actions"/g)?.length,1,'The fourth event keeps inline actions');
   const withAnswer=renderEvents([{...fourEvents[0],responses:[{player_id:'academy-child',status:'maybe'}]},...fourEvents.slice(1)]);
   assert.equal(withAnswer.match(/data-testid="parent-home-rsvp-actions"/g)?.length,1,'The answered event can still be edited inline');
-  assert.match(withAnswer,/aria-pressed="true"/);
+  assert.match(withAnswer,/data-testid="parent-home-event-rsvp"[^>]+aria-label="Δήλωση συμμετοχής: Ίσως/);
+  const confirmed=renderEvents([{...fourEvents[0],responses:[{player_id:'academy-child',status:'going'}]}]);
+  assert.match(confirmed,/data-choice="going"[^>]+aria-pressed="true"/);
   const pendingWithoutConsent=render(Home,{props:{...common,onRespond:undefined}}).body;
   assert.doesNotMatch(pendingWithoutConsent,/parent-home-response-queue/);
   const mismatched=render(Home,{props:{...common,calendar:calendar({role:'coach'})}}).body;

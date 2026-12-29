@@ -10,7 +10,9 @@
   import { publicCanonicalHref } from './public-urls';
   import { isIndexablePublicOrigin } from './seo';
   import { publishedGlobalDesign, globalDesignCssVars } from './global-design';
-  import { legacyWebsiteAnchorDestination } from './website-pages';
+  import { legacyWebsiteAnchorDestination, withWebsitePages } from './website-pages';
+  import { publicNavigation } from './navigation';
+  import { publishedNavigationDesign, withNavigationDesign } from './navigation-design';
   import './fonts';
   import './public.css';
   import './club-polish.css';
@@ -19,11 +21,15 @@
   import './club-site.css';
   import './public-desktop-frame.css';
   import './public-section-type.css';
-  let { site, branding, organization = 'lefteria_fc', navigationGroups = [], canonicalPath, children }: { site: PublicSite | null; branding?: PublicClub | null; organization?: PublicOrganization; navigationGroups?: PublicGroup[]; canonicalPath?: string; children: Snippet } = $props();
+  let { site, branding, organization = 'lefteria_fc', navigationGroups = [], canonicalPath, inlineSections = false, children }: { site: PublicSite | null; branding?: PublicClub | null; organization?: PublicOrganization; navigationGroups?: PublicGroup[]; canonicalPath?: string; inlineSections?: boolean; children: Snippet } = $props();
   const club = $derived(branding === undefined ? site?.club ?? null : branding);
   const publishedPages = $derived(page.data?.websitePages?.[organization] ?? []);
+  const websiteNavigation = $derived(withNavigationDesign(
+    withWebsitePages(publicNavigation, publishedPages, organization),
+    publishedNavigationDesign(publishedPages, organization), site?.teams ?? []
+  ));
   const globalTheme = $derived(publishedGlobalDesign(page.data?.websitePages?.[organization] ?? [], organization));
-  const routeEditorial = $derived(nativeEditorialRoute(page.route?.id ?? page.url?.pathname, organization));
+  const routeEditorial = $derived(inlineSections ? undefined : nativeEditorialRoute(page.route?.id ?? page.url?.pathname, organization));
   const routeBlocks = $derived(routeEditorial ? nativeEditorialBlocks(publishedPages, organization, routeEditorial) : []);
   const routeLayout = $derived(routeEditorial && routeBlocks.length
     ? nativeEditorialPageLayout(publishedPages, organization, routeEditorial)
@@ -40,9 +46,10 @@
   {#if !isIndexablePublicOrigin(page.url)}<meta name="robots" content="noindex,nofollow" />{/if}
 </svelte:head>
 <div class="public-site" lang="el" data-ui-refresh="2026" data-experience="club" data-organization={organization} data-global-design={globalTheme ? "true" : undefined} style={globalTheme ? globalDesignCssVars(globalTheme) : undefined} data-route={page.route?.id ?? page.url?.pathname} data-testid="public-site">
-  <PublicNavigation {club} {organization} groups={navigationGroups} teams={site?.teams ?? []} />
+  <PublicNavigation {club} {organization} {websiteNavigation} groups={navigationGroups} teams={site?.teams ?? []} />
   <div class="public-content">
     <main id="public-main" class="public-main" tabindex="-1" data-testid="public-main">
+      <CookieConsent />
       {@render children()}
       {#if routeBlocks.length}
         <section aria-label="Δημοσιευμένες ενότητες σελίδας" data-testid="native-page-editorial">
@@ -51,9 +58,6 @@
       {/if}
     </main>
   </div>
-  <PublicFooter {club} {site} {organization} />
-  <!-- Keep cookie controls inside this organization scope, so published
-       palette/typography reach the public consent dialog as well. -->
-  <CookieConsent />
+  <PublicFooter {club} {site} {organization} {websiteNavigation} groups={navigationGroups} />
 </div>
 

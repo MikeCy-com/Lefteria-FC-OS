@@ -65,6 +65,20 @@ internal sealed partial class WebAdminDatabaseFixture
         return fixture;
     }
 
+    public async Task SetCoachTerritoryActiveAsync(Account manager,AnnouncementTerritoryFixture topology,
+        bool city,bool active)
+    {
+        RequireOwned(manager);
+        await using var con=await OwnerAsync();
+        await using var cmd=new NpgsqlCommand(city
+            ? "UPDATE club.football_cities SET is_active=@active WHERE id=@city AND slug LIKE 'notice-%'"
+            : "UPDATE club.football_locations SET is_active=@active WHERE id=@location AND city_id=@city",con);
+        cmd.Parameters.AddWithValue("city",topology.City);
+        cmd.Parameters.AddWithValue("location",topology.FirstLocation);
+        cmd.Parameters.AddWithValue("active",active);
+        if(await cmd.ExecuteNonQueryAsync()!=1)throw new InvalidOperationException("Missing synthetic coach territory.");
+    }
+
     public async Task CleanupCoachesAsync(CoachFixture fixture)
     {
         await using var con=await OwnerAsync();
@@ -76,6 +90,13 @@ internal sealed partial class WebAdminDatabaseFixture
             cmd.Parameters.AddWithValue("inactive",fixture.Coach2);
             var n=await cmd.ExecuteNonQueryAsync();
             if(n!=count)throw new InvalidOperationException("Unexpected fixture coach cleanup.");
+        }
+        await using(var photoCleanup=new NpgsqlCommand(
+            "DELETE FROM club.academy_staff_private_profiles WHERE staff_id=@coach",con,tx))
+        {
+            photoCleanup.Parameters.AddWithValue("coach",fixture.Coach1);
+            if(await photoCleanup.ExecuteNonQueryAsync() is <0 or >1)
+                throw new InvalidOperationException("Unexpected synthetic coach photo cleanup.");
         }
         await Delete("DELETE FROM club.academy_group_coaches WHERE staff_id=@coach",1);
         // A coach linked as designated head may gain an explicit staff-group

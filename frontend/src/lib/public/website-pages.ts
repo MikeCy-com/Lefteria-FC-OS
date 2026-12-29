@@ -1,3 +1,4 @@
+import { clubDay, snapshotInstant, validMatchDate } from './fixture-clock.ts';
 import { contactLink } from './content.ts';
 import type { PublicNavigationItem, PublicMenuLink } from './navigation';
 import type { PublicOrganization } from './types';
@@ -12,14 +13,45 @@ export type WebsiteBlockLayout = {
 export type WebsitePageLayout = {
   // Every property is an independent override. An unset/null field inherits
   // the corresponding organization-specific published global setting.
-  max_width?: 960|1120|1280|1440|null;
+  max_width?: 95|960|1120|1280|1440|1920|2560|null;
   gap?: 8|16|24|32|48|null;
   side_padding?: 12|16|24|32|48|null;
   margin_top?: 0|8|12|16|24|32|48|64|80|null;
   margin_bottom?: 0|8|12|16|24|32|48|64|80|null;
 };
 export type NativeSectionPlacement = { id: string; enabled: boolean };
-export type NativeSectionLayout = { version: 1; placements: NativeSectionPlacement[] };
+export type PublicCreative = {audience:'all_ages';key:string};
+export type SponsorWindow = {starts_on:string;ends_on:string;sponsor:PublicCreative};
+export type ShopWindow = { starts_on: string; ends_on: string; artwork: 'sideline' | 'catalog' | 'product'; product?: PublicCreative|null };
+const approvedCreative = (item:PublicCreative|null|undefined) =>
+  item?.audience==='all_ages' && typeof item.key==='string' && /^[a-f0-9]{64}$/.test(item.key);
+export function validSponsorWindow(window:SponsorWindow) {
+  return validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
+    window.starts_on<=window.ends_on && approvedCreative(window.sponsor);
+}
+export type MatchReportLink = {fixture_slug:string;article_slug:string};
+export function validReportLink(link:MatchReportLink): boolean {
+  return [link?.fixture_slug,link?.article_slug].every(item=>typeof item==='string' && item.length<=80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item));
+}
+export type TrialWindow = {starts_on:string;ends_on:string};
+export function validTrialWindow(window:TrialWindow) {
+  return typeof window.starts_on==='string' && typeof window.ends_on==='string' &&
+    validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
+    window.starts_on>'0001-01-01' && window.starts_on<=window.ends_on;
+}
+export type NativeSectionLayout = { trial_window?:TrialWindow|null; sponsor_window?:SponsorWindow|null; match_report?:MatchReportLink|null; version: 1; placements: NativeSectionPlacement[]; shop_window?: ShopWindow | null };
+export function validShopWindow(window: ShopWindow): boolean {
+  return validMatchDate(window.starts_on) && validMatchDate(window.ends_on) &&
+    window.starts_on <= window.ends_on && (window.artwork === 'product'
+      ? approvedCreative(window.product) : window.product == null && ['sideline','catalog'].includes(window.artwork));
+}
+export function shopPlacement(window: ShopWindow | null | undefined, site: { time_zone?: string|null; generated_at?: string|null } | null) {
+  if (window == null) return 'sideline';
+  const instant = site?.generated_at && site.time_zone
+    ? snapshotInstant({ generated_at:site.generated_at, time_zone:site.time_zone }) : null;
+  const today = instant === null ? null : clubDay(instant);
+  return today && validShopWindow(window) && today >= window.starts_on && today <= window.ends_on ? window.artwork : null;
+}
 export type WebsiteBlock = { type: 'heading'|'paragraph'|'image'|'button'; text: string; url: string|null; level?: 2|3|4|5|6|null; layout?: WebsiteBlockLayout|null };
 export function validHeadingLevel(block:WebsiteBlock):boolean {
   return block.type==='heading' ? (block.level==null || [2,3,4,5,6].includes(block.level)) : block.level==null;
@@ -29,11 +61,12 @@ export type WebsitePageContent = {
   menu_parent: 'hidden'|'root'|'club'|'team'|'academy'|'matches'|'news'|'events'|'shop'|'contact';
   menu_order: number; blocks: WebsiteBlock[]; layout?: WebsitePageLayout|null;
   native_sections?: NativeSectionLayout|null;
+  hero_window?: {starts_on:string;ends_on:string;phone_x:number;phone_y:number}|null;
 };
 export const DEFAULT_BLOCK_LAYOUT:WebsiteBlockLayout={width:'full',min_height:0,margin_top:0,margin_bottom:0};
 export const DEFAULT_PAGE_LAYOUT:Required<WebsitePageLayout>={max_width:1280,gap:24,side_padding:16,margin_top:0,margin_bottom:0};
 export const PAGE_LAYOUT_CHOICES={
-  max_width:[960,1120,1280,1440],
+  max_width:[960,1120,1280,1440,1920,2560,95],
   gap:[8,16,24,32,48],
   side_padding:[12,16,24,32,48],
   margin_top:[0,8,12,16,24,32,48,64,80],
@@ -73,6 +106,8 @@ export type WebsitePageRecord = {
   organization_id: PublicOrganization; slug: string; version: number;
   draft: WebsitePageContent; published: WebsitePageContent|null;
   published_at: string|null; updated_at: string;
+  previous_placements?: NativeSectionPlacement[]|null;
+  previous_layout_at?: string|null;
 };
 export type PublishedWebsitePage = {
   organization_id: PublicOrganization; slug: string;
@@ -192,18 +227,24 @@ export const NATIVE_EDITORIAL_PATHS: Record<NativeEditorialRegion, string> = {
 /** Allowlisted native feature modules. IDs are stable editor contract values;
  * labels are presentation only. The required module keeps the page's primary
  * workflow/data visible while all other modules may be reordered or hidden. */
-export type NativeSectionDefinition = { id:string; label:string; required:boolean };
+export type NativeSectionDefinition = { id:string; label:string; required:boolean; movable?:boolean };
+const editorial:NativeSectionDefinition={id:'editorial',label:'Περιεχόμενο σελίδας',required:false};
+// A workflow can move as one unit. The controls inside it are never individually
+// configurable. Existing homepage and team anchors keep their fixed positions.
+function workflow(id:string,label:string):NativeSectionDefinition {
+  return {id,label,required:true,movable:true};
+}
 const homeSectionDefinitions:NativeSectionDefinition[] = [
   {id:'hero',label:'Κεντρικό hero και επόμενος αγώνας',required:true},
-  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
-  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
-  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
   {id:'news',label:'Νέα συλλόγου',required:false},
   {id:'match-center',label:'Κέντρο αγώνων',required:false},
   {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
+  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
   {id:'birthdays',label:'Γενέθλια παικτών',required:false},
   {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
   {id:'academy-spotlight',label:'Ακαδημία',required:false},
+  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
   {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
   {id:'sponsors',label:'Χορηγοί',required:false}
 ];
@@ -214,6 +255,21 @@ const teamSectionDefinitions:NativeSectionDefinition[] = [
 ];
 export const NATIVE_SECTION_CATALOG:Partial<Record<NativeEditorialRegion,NativeSectionDefinition[]>> = {
   'canonical-home-sections':homeSectionDefinitions,
+  'canonical-academy-sections':[
+    {id:'academy-stats',label:'Στατιστικά Ακαδημίας',required:false},
+    workflow('academy-enquiry','Εγγραφή και αίτημα δοκιμής'),
+    {id:'academy-sponsors',label:'Χορηγοί Ακαδημίας',required:false},
+    {id:'academy-reviews',label:'Αξιολογήσεις',required:false},
+    {id:'academy-program',label:'Πληροφορίες προγράμματος',required:false},
+    workflow('academy-groups','Ηλικιακά τμήματα και τοποθεσίες'),
+    {id:'academy-story',label:'Φιλοσοφία και παροχές',required:false},
+    workflow('academy-fixtures','Αγώνες Ακαδημίας'),
+    editorial
+  ],
+  'canonical-contact-sections':[workflow('contact-content','Στοιχεία και φόρμα επικοινωνίας'),editorial],
+  'canonical-news-sections':[editorial,workflow('news-content','Άρθρα και σελιδοποίηση')],
+  'canonical-events-sections':[workflow('events-content','Φίλτρα και εκδηλώσεις'),editorial],
+  'canonical-shop-sections':[workflow('shop-content','Φίλτρα, προϊόντα και εισιτήρια'),editorial],
   'canonical-team-overview-sections':teamSectionDefinitions,
   'canonical-team-roster-sections':teamSectionDefinitions,
   'canonical-team-staff-sections':teamSectionDefinitions,
@@ -246,13 +302,18 @@ export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:Na
   const seen=new Set<string>();
   for(const [index,item] of value.placements.entries()){
     const definition=byId.get(item?.id);
-    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return defaultNativeSectionLayout(region);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||(!definition.movable&&index!==definitions.indexOf(definition)))))return defaultNativeSectionLayout(region);
     seen.add(item.id);
   }
   return value;
 }
 export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
   if(value==null)return true;
+  if(value.trial_window!=null && (region!=='canonical-academy-sections'||!validTrialWindow(value.trial_window)))return false;
+  if(value.sponsor_window!=null && (!['canonical-home-sections','canonical-academy-sections'].includes(region) ||
+    !validSponsorWindow(value.sponsor_window)))return false;
+  if(value.match_report!=null && (region!=='canonical-home-sections'||!validReportLink(value.match_report)))return false;
+  if(value.shop_window != null && (region!=='canonical-home-sections'||!validShopWindow(value.shop_window)))return false;
   value=includeHomepageBirthdays(region,value);
   const definitions=NATIVE_SECTION_CATALOG[region];
   if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;
@@ -260,10 +321,21 @@ export function validNativeSectionLayout(region:NativeEditorialRegion,value:Nati
   const seen=new Set<string>();
   for(const [index,item] of value.placements.entries()){
     const definition=byId.get(item?.id);
-    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return false;
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||(!definition.movable&&index!==definitions.indexOf(definition)))))return false;
     seen.add(item.id);
   }
   return seen.size===definitions.length;
+}
+// Only restore order and visibility. Campaigns, links and editorial data stay in the current draft.
+export function previousNativeLayout(row:WebsitePageRecord|null, owner:PublicOrganization|null, slug:string,
+  draft:NativeSectionLayout|null|undefined):NativeSectionLayout|null {
+  if(!owner || !row || row.organization_id!==owner || row.slug!==slug || !nativeEditorialOwnerAllowed(slug,owner) ||
+    !row.previous_layout_at || !Number.isFinite(Date.parse(row.previous_layout_at)) || !Array.isArray(row.previous_placements))return null;
+  const previous:NativeSectionLayout|null=row.previous_placements.length
+    ? {version:1,placements:row.previous_placements} : defaultNativeSectionLayout(slug);
+  if(!previous||!validNativeSectionLayout(slug,previous))return null;
+  const restored=resolveNativeSectionLayout(slug,previous);
+  return restored ? {...draft,version:1,placements:restored.placements.map(({id,enabled})=>({id,enabled}))} : null;
 }
 export function nativeEditorialOwnerAllowed(slug:string, org:PublicOrganization):slug is NativeEditorialRegion {
   return Object.prototype.hasOwnProperty.call(NATIVE_EDITORIAL_REGIONS,slug) &&
@@ -341,7 +413,12 @@ export function isPublishedWebsitePage(value: unknown, owner: PublicOrganization
       typeof row.page.summary !== 'string' || row.page.summary.length > 500 ||
       typeof row.page.seo_title !== 'string' || row.page.seo_title.length > 180 ||
       typeof row.page.seo_description !== 'string' || row.page.seo_description.length > 300 ||
-      row.page.blocks.length < 1 || row.page.blocks.length > 40) return false;
+      row.page.blocks.length > 40) return false;
+  if (row.page.native_sections != null) {
+    if (!nativeEditorialOwnerAllowed(row.slug,owner) || !NATIVE_SECTION_CATALOG[row.slug] ||
+        row.page.menu_parent !== 'hidden' || row.page.menu_order !== 0 ||
+        !validNativeSectionLayout(row.slug,row.page.native_sections)) return false;
+  } else if (row.page.blocks.length === 0) return false;
   return row.page.blocks.every(block => block &&
     ['heading','paragraph','image','button'].includes(block.type) &&
     typeof block.text === 'string' &&

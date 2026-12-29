@@ -2,11 +2,12 @@
   import type { MobileAuthController } from '../controller.ts';
   import { isClubPoll, isPollList, type ClubPoll } from '../../engagement/polls.ts';
 
-  let { controller, organization, title = 'Δημοσκοπήσεις', inFeed = false }: {
+  let { controller, organization, title = 'Δημοσκοπήσεις', inFeed = false, initialPolls }: {
     controller: MobileAuthController;
     organization: 'lefteria_fc' | 'lefteria_fc_academy';
     title?:string;
     inFeed?:boolean;
+    initialPolls?:ClubPoll[];
   } = $props();
   let polls = $state<ClubPoll[]>([]);
   let busy = $state(true);
@@ -26,8 +27,12 @@
     } finally { busy = false; }
   }
   $effect(() => {
-    void organization;
-    void load();
+    if(initialPolls&&isPollList(initialPolls,organization)){
+      polls=initialPolls;error=null;busy=false;
+    }else{
+      void organization;
+      void load();
+    }
   });
 
   async function vote(poll: ClubPoll, optionId: string) {

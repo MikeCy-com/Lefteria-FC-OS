@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AcademyGroupLinks from '../../lib/public/AcademyGroupLinks.svelte';
+  import NativeRouteSections from '../../lib/public/NativeRouteSections.svelte';
   import PublicSectionLinks from '../../lib/public/PublicSectionLinks.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
@@ -22,7 +24,7 @@
   const academyBanner = $derived(academyImages[0] ?? null);
   // Original Academy training and stadium photographs from the club's published site.
   const referenceTrainingPhoto = publicImages.academy;
-  const referenceStadiumPhoto = 'https://images.unsplash.com/photo-1765130729366-b54d7b2c8ea2?auto=format&fit=crop&w=1800&q=85';
+  const referenceStadiumPhoto = publicImages.pitch;
   const stadiumPhoto = $derived(
     (data.site?.club?.organization_id === 'lefteria_fc_academy' && data.site.club.stadium_image_url)
       || referenceStadiumPhoto
@@ -72,7 +74,7 @@
   <meta name="twitter:description" content="Γνωρίστε την Ακαδημία ΛΕΥΤΕΡΙΑ FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
     <EditorialPhoto src={academyBanner} fallback={publicImages.hero} class="academy-hero-image" eager />
     <div class="academy-intro-copy">
@@ -100,6 +102,9 @@
     </div>
     <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={26} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
+  <NativeRouteSections region="canonical-academy-sections" owner="lefteria_fc_academy">
+    {#snippet children(section)}
+      {#if section==='academy-stats'}
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
     <div class="academy-section-heading">
       <p class="public-eyebrow" data-section-eyebrow>ΣΤΑΤΙΣΤΙΚΑ</p>
@@ -113,13 +118,15 @@
     </div>
     {#if !academyStats}<p class="public-empty">Τα επίσημα στατιστικά της Ακαδημίας δεν έχουν δημοσιευτεί ακόμη.</p>{/if}
   </section>
+      {:else if section==='academy-enquiry'}
   <section class="academy-enquiry public-section" aria-labelledby="academy-enquiry-heading" data-testid="academy-enquiry-section">
     <div class="academy-enquiry-intro">
       <p class="public-eyebrow" data-section-eyebrow>ΕΝΔΙΑΦΕΡΕΣΑΙ;</p>
-      <h2 id="academy-enquiry-heading" data-section-title>Δοκιμαστικά</h2>
-      <p>Έλα να γνωρίσεις από κοντά τη ΛΕΥΤΕΡΙΑ FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
+      <h2 id="academy-enquiry-heading" data-section-title>Γνώρισε την Ακαδημία</h2>
+      <p>Βρες το τμήμα που ταιριάζει στο παιδί σου. Δες πρόγραμμα, κόστος και ημερομηνίες για δοκιμαστικά πριν ξεκινήσεις την εγγραφή.</p>
       <div class="academy-enquiry-actions">
         <a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
+        <a href="/academy/groups#groups-heading" data-testid="academy-trial-finder">ΒΡΕΣ ΤΜΗΜΑ ΚΑΙ ΔΕΣ ΤΟ ΚΟΣΤΟΣ</a>
         <a href="/contact?organization_id=lefteria_fc_academy&topic=academy">ΡΩΤΗΣΕ ΜΑΣ</a>
       </div>
     </div>
@@ -127,7 +134,9 @@
       <PublicContactForm organization="lefteria_fc_academy" initialSubject="Εγγραφή Ακαδημίας" email={data.site?.club?.email} academyTrial />
     </div>
   </section>
+      {:else if section==='academy-sponsors'}
   <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
+      {:else if section==='academy-reviews'}
   {#if summary}
     <section class="public-section academy-public-reviews" data-testid="academy-public-reviews"
       aria-labelledby="academy-reviews-heading">
@@ -159,6 +168,7 @@
       </div>
     </section>
   {/if}
+      {:else if section==='academy-program'}
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
     <div>
       <p class="public-eyebrow" data-section-eyebrow>ΠΟΔΟΣΦΑΙΡΙΚΗ ΑΝΑΠΤΥΞΗ</p>
@@ -174,6 +184,7 @@
     </div>
   </section>
   
+      {:else if section==='academy-groups'}
   <section class="academy-age-groups public-section" id="groups" aria-labelledby="academy-groups-title" data-testid="academy-age-groups">
     {#snippet ageCard(group: PublicGroup)}
       <article class="academy-age-card">
@@ -184,6 +195,7 @@
           {#if group.season}<span>{group.season}</span>{/if}
           <a class="academy-card-arrow" href={academyGroupLink(group)} aria-label={`Προβολή ${group.name}`}>→</a>
         </div>
+        <AcademyGroupLinks {group}/>
         {#if group.description || group.training_schedule}
           <details class="academy-age-details">
             <summary>{group.training_schedule ? 'Πρόγραμμα προπονήσεων' : 'Περισσότερες πληροφορίες'}</summary>
@@ -245,6 +257,7 @@
     {/if}
   </section>
 
+      {:else if section==='academy-story'}
   <div class="academy-editorial-bands">
   <section class="academy-philosophy public-section" aria-labelledby="academy-philosophy-title" data-testid="academy-development-philosophy">
     <div class="academy-philosophy-copy"><p class="public-eyebrow" data-section-eyebrow>ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
@@ -272,6 +285,7 @@
 
   </div>
 
+      {:else if section==='academy-fixtures'}
   {#if !data.available}
     <div id="academy-fixtures" class="public-section"><Unavailable /></div>
   {:else}
@@ -281,12 +295,15 @@
         <h2 id="academy-fixtures-title" data-section-title>ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2>
       </div>
       {#if academyFixtures.length}
-        <Fixtures fixtures={academyFixtures} />
+        <Fixtures site={data.site} fixtures={academyFixtures} />
       {:else}
         <p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>
       {/if}
     </section>
   {/if}
+      {/if}
+    {/snippet}
+  </NativeRouteSections>
 </PublicShell>
 
 
@@ -587,4 +604,10 @@
     }
     :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro-copy {padding:52px var(--club-page-padding) 30px}
   }
+  .academy-age-card .academy-age-caption{min-height:clamp(184px,20vw,290px);padding:20px;gap:6px}
+  .academy-age-caption .academy-card-arrow{min-width:44px;min-height:44px;border-color:var(--lf-color-accent);color:var(--lf-color-accent)!important}
+  .academy-age-card .academy-age-details{font-size:15px;line-height:1.5}
+  .academy-age-card .academy-age-details summary{display:flex;align-items:center;gap:8px;min-height:44px}
+  .academy-age-details summary::after{content:'+';margin-left:auto}
+  .academy-age-details[open] summary::after{content:'−'}
 </style>

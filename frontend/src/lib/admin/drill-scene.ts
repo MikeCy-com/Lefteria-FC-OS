@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {createFootballResources,FOOTBALL_COLOURS,type FootballResources} from '../football/resources.ts';
 import {createFootballEnvironment} from '../football/environment.ts';
-import {createFootballBall} from '../football/equipment.ts';
+import {createFootballBall,FOOTBALL_RADIUS,rollFootballBall} from '../football/equipment.ts';
 import {createFootballPlayers,poseFootballPlayer,type FootballPlayer} from '../football/players.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
@@ -40,7 +40,7 @@ function equipment(r:FootballResources,kind:ObjectKind,index:number):Item{
   const group=new THREE.Group(),surface=r.paint(FOOTBALL_COLOURS.white),ink=r.paint(FOOTBALL_COLOURS.ink);
   let box:[number,number,number]=[.7,.7,.7],height=.3;
   if(kind==='ball'){
-    const ball=createFootballBall(r,group);ball.position.y=.116;
+    const ball=createFootballBall(r,group);ball.position.y=FOOTBALL_RADIUS;
   }else if(kind==='cone'){
     const orange=r.paint('#ef8338',.8);
     r.solid(r.box,orange,group,0,.035,0,.44,.07,.44);
@@ -170,7 +170,7 @@ export function createDrillScene(canvas:HTMLCanvasElement,initial:DrillSceneStat
           item.pick.position.set(point.x,.91,point.z);
         }else{
           item.pick.position.x=point.x;item.pick.position.z=point.z;
-          if(item.kind==='ball'&&state.playing){const ball=item.group.children[0];ball.rotation.x+=dz/.116;ball.rotation.z-=dx/.116;}
+          if(item.kind==='ball'&&state.playing&&!state.reducedMotion)rollFootballBall(item.group.children[0],dx,dz);
         }
         item.pick.updateMatrixWorld();item.last.copy(item.group.position);
       }

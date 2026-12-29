@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { publicNavigation, navigationLinkCurrent, matchNavigationKey, type PublicNavigationItem, type PublicMenuLink } from './navigation';
   import { MediaQuery } from 'svelte/reactivity';
-  import type { PublicClub, PublicOrganization, PublicSite } from './types';
+  import type { PublicClub, PublicGroup, PublicOrganization, PublicSite } from './types';
   import { contactLink } from './content';
   import { publicImages } from './images';
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
   import type { PublicIconName } from './icon-types';
   import { footerSocialGroups } from './footer-socials.mjs';
-  let { club, site = null, organization = 'lefteria_fc' }: { club: PublicClub | null; site?: PublicSite | null; organization?: PublicOrganization } = $props();
+  let { club, site = null, websiteNavigation = publicNavigation, groups = [], organization = 'lefteria_fc' }: { club: PublicClub | null; site?: PublicSite | null; websiteNavigation?: readonly PublicNavigationItem[]; groups?: PublicGroup[]; organization?: PublicOrganization } = $props();
   const clubLinks = [
     ['home','Αρχική','/'],
     ['about','Ο σύλλογος','/about'],
@@ -34,7 +36,33 @@
     ['about','Ο σύλλογος','/about']
   ];
   const isAcademy = $derived(organization === 'lefteria_fc_academy');
-  const links = $derived(isAcademy ? academyLinks : clubLinks);
+  // Keep the familiar shortcut slots, resolving edited labels, aliases and
+  // ordering from the same organization-specific projection as the rail.
+  const destinations = $derived(websiteNavigation.flatMap<PublicMenuLink>(item =>
+    item.items ?? [[item.id, item.label, item.path]]));
+  const links = $derived.by(() => {
+    const slots = isAcademy ? academyLinks : clubLinks;
+    const teams = site?.teams ?? [];
+    return slots.flatMap(([id, label, href]) => {
+      const match = matchNavigationKey(href, teams);
+      const rank = destinations.findIndex(([, , path]) => match ? matchNavigationKey(path, teams) === match : path === href);
+      if (rank < 0) return [];
+      const [key, title, path] = destinations[rank];
+      const root = websiteNavigation.find(item => item.id === id);
+      const original = publicNavigation.find(item => item.id === id);
+      const edited = root && root.label !== original?.label ? root.label : undefined;
+      return [{ rank, link:[id, key.startsWith('custom-') ? title : (edited ?? label), path] as PublicMenuLink }];
+    }).sort((a,b) => a.rank - b.rank).map(row => row.link);
+  });
+  const morePages = $derived.by(() => {
+    const seen = new Set(links.map(([, , path]) => path));
+    return destinations.filter(([id, , path]) => {
+      if ((!id.startsWith('page-') && !id.startsWith('custom-')) || seen.has(path)) return false;
+      seen.add(path);
+      return true;
+    });
+  });
+  const current = (path: string) => navigationLinkCurrent(path, page.url, groups, site?.teams ?? []);
   const compact = new MediaQuery('(max-width:767px)');
   const shortcuts = $derived(isAcademy ? ['groups','registration','contact'] : ['matches','registration','contact']);
   const secondary = $derived(compact.current ? links.filter(([id])=>!shortcuts.includes(id)) : links);
@@ -71,7 +99,7 @@
     <nav class="footer-shortcuts" aria-label="Γρήγορη πρόσβαση" data-testid="footer-shortcuts">
       {#each shortcuts as key (key)}
         {@const link=links.find(([id])=>id===key)}
-        {#if link}<a href={link[2]} data-testid={`footer-nav-${key}`}>{key==='groups'?'Τμήματα':link[1]}</a>{/if}
+        {#if link}<a href={link[2]} aria-current={current(link[2])} data-testid={`footer-nav-${key}`}>{key==='groups'?'Τμήματα':link[1]}</a>{/if}
       {/each}
     </nav>
   {/if}
@@ -91,7 +119,15 @@
         {:else}ΓΡΗΓΟΡΟΙ ΣΥΝΔΕΣΜΟΙ{/if}
       </h2>
       <nav id="footer-links" aria-labelledby="footer-links-title" class="public-footer-links" hidden={compact.current&&!showLinks}>
-        {#each secondary as [id,label,path]}<a href={path} data-testid={`footer-nav-${id}`}>{label}</a>{/each}
+        {#each secondary as [id,label,path]}<a href={path} aria-current={current(path)} data-testid={`footer-nav-${id}`}>{label}</a>{/each}
+        {#if morePages.length}
+          <details class="footer-pages">
+            <summary>Άλλες σελίδες ({morePages.length})</summary>
+            {#each morePages as [,label,path] (path)}
+              <a href={path} aria-current={current(path)}>{label}</a>
+            {/each}
+          </details>
+        {/if}
       </nav>
     </section>
     <section class="footer-services">
@@ -136,6 +172,14 @@
 </footer>
 
 <style>
+  .public-footer :is(.public-footer-links,.footer-shortcuts) a[aria-current] {
+    color:var(--lf-color-accent);text-decoration:underline;text-underline-offset:4px;
+  }
+  .public-footer :is(.public-footer-links,.footer-shortcuts) a {min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .footer-pages {grid-column:1/-1;min-width:0}
+  .footer-pages summary {padding-block:12px;min-height:44px;color:var(--lf-color-accent);cursor:pointer}
+  .footer-pages a {display:flex;align-items:center;border-block-start:1px solid var(--lf-color-border)}
+  .public-footer :is(a,summary,button):focus-visible {outline:2px solid currentColor;outline-offset:2px}
   .public-footer .public-footer-grid [hidden] {display:none}
   .public-footer .public-footer-follow-empty {display:flex;flex-wrap:wrap;gap:8px}
   .public-footer .public-footer-follow-empty a {min-height:44px;flex:auto;gap:8px;margin:0}

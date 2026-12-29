@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {publicationChanged} from '../public/publication-updates';
   import {page} from '$app/state';
   import {goto} from '$app/navigation';
   import {resolveWorkspaceSection} from './workspace-sections.ts';
@@ -118,7 +119,7 @@
       {:else if tab==='matches' && access.matches}
         {#if access.matchWrite}
           <AdminGroupMatchDraftPanel groupId={group.id} {organization}
-            actorId={user.id} canWrite={access.matchWrite} groupName={group.name} onPublished={()=>matchRevision++}/>
+            actorId={user.id} canWrite={access.matchWrite} groupName={group.name} onPublished={()=>{matchRevision++;publicationChanged();}}/>
         {/if}
         <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id} publicationRevision={matchRevision}/>
       {:else if tab==='insights' && (access.matches||access.settings)}
@@ -131,6 +132,8 @@
           actorId={user.id} allowed={access.settings} {onExpired} {onRevoked} {onChanged}/>
         {#if organization==='lefteria_fc'}
           <AdminFirstTeamProfilePanel actorId={user.id} groups={[group]}
+            canPublish={['manager','super_admin'].includes(user.role) && user.organizations.some(org=>org.id==='lefteria_fc') &&
+              hasAdminPermission(user.permissions,'teams:write') && hasAdminPermission(user.permissions,'news:write')}
             {onExpired} {onRevoked}/>
         {:else}
           <AdminAcademyGroupProfilePanel actorId={user.id} groups={[group]}

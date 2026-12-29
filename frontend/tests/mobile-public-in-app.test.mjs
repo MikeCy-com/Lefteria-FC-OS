@@ -55,6 +55,8 @@ test('retry links preserve only the selected destination and its public filters'
 
 async function publicComponent(){
  const hooks=registerHooks({resolve(specifier,context,nextResolve){
+  if(specifier==='$app/navigation')return {url:'data:text/javascript,export function invalidate(){throw Error("Unexpected SSR navigation")}',shortCircuit:true};
+  if(specifier==='$app/state')return {url:'data:text/javascript,export const page={url:new URL("https://fixture.test/app")}',shortCircuit:true};
   if(specifier.startsWith('.')&&!/\.[a-z0-9]+$/i.test(specifier)){
    try{return nextResolve(specifier+'.ts',context);}catch{}
   }
@@ -120,8 +122,18 @@ test('public match routes preserve the fixture ID and render a focused branded m
    if(scope){
     assert.ok(html.includes('href="/app?tab=matches'+scope+'"'));
     assert.ok(html.includes('href="/app?tab=fixtures'+scope+'"'));
-    assert.doesNotMatch(html,/tab=(?:team|standings)/);
+    assert.deepEqual([...html.matchAll(/href="(\/app\?tab=team[^"]*)"/g)].map(match=>match[1]),
+      ['/app?tab=team'+scope]);
+    assert.doesNotMatch(html,/tab=standings/);
    }
+  }
+  for (const status of ['Scheduled','Postponed','Cancelled','Live','Half Time','Completed','Other']){
+    for (const away_score of [1,-1,null,'?']){
+      const selectedMatch={...fixture,status,away_score};
+      const html=render(MobilePublicContent,{props:{tab:'matches',guest:true,view:{...view,matchSelector:'match-2026',selectedMatch}}}).body;
+      assert.equal(html.includes('2 – 1'),away_score===1 && ['Live','Half Time','Completed'].includes(status));
+      assert.doesNotMatch(html,/2 – (?:-1|\?)/);
+    }
   }
   assert.equal(detail.includes('public-match-link'),false);
   const member=render(MobilePublicContent,{props:{tab:'matches',memberMatch:true,view:{...view,

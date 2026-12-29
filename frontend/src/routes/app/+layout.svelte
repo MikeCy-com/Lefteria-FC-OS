@@ -6,9 +6,12 @@
   import MobileWelcome from '../../lib/mobile/components/MobileWelcome.svelte';
   import { createMobileAuthController, MOBILE_AUTH_CONTEXT } from '../../lib/mobile/controller.ts';
   import { browserMobileSessionStorage } from '../../lib/mobile/session.ts';
+  import { FOOTVERS_CONTEXT } from '../../lib/mobile/footvers/client';
   import type { Snippet } from 'svelte';
 
   let { children }: { children: Snippet } = $props();
+  // Shared mobile components must always use the OS identity on the web.
+  setContext(FOOTVERS_CONTEXT, null);
   const controller = createMobileAuthController({
     baseUrl: browser ? window.location.origin : '',
     storage: browserMobileSessionStorage()

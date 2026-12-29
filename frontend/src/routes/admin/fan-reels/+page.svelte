@@ -213,7 +213,7 @@
           {/each}
           </div>
         {:else if !error}<p>Δεν υπάρχουν Reels σε αυτή τη σελίδα του οργανισμού.</p>{/if}
-        <nav class="actions" aria-label="Σελίδες Reels">{#if offset>0}<button disabled={busy} onclick={()=>changePage(Math.max(0,offset-20))}>Προηγούμενη σελίδα</button>{/if}
+        <nav class="admin-pager actions" aria-label="Σελίδες Reels">{#if offset>0}<button disabled={busy} onclick={()=>changePage(Math.max(0,offset-20))}>Προηγούμενη σελίδα</button>{/if}
         {#if next!==null}<button disabled={busy} onclick={()=>changePage(next??0)}>Επόμενη σελίδα</button>{/if}</nav>
       {/if}
     </section>

@@ -64,7 +64,16 @@
   .policy-switch a[aria-current] {color:var(--policy-accent);border-color:currentColor}
   .policy-switch a:hover {color:var(--policy-accent)}
   .policy-workspace {display:grid;align-items:start;gap:clamp(20px,4vw,48px);margin-top:clamp(18px,3vw,34px)}
-  .policy-body {min-width:0;max-width:76ch}
+  .policy-body {min-width:0;max-width:76ch;line-height:1.65;text-wrap:pretty;}
+  .policy-edition {flex-wrap:wrap;row-gap:12px;}
+  .policy-title .policy-switch {flex-wrap:wrap;}
+  .policy-switch a:focus-visible,.policy-top:focus-visible {outline:2px solid var(--policy-accent);outline-offset:3px}
+  .policy-body :global(.policy-section:target) {border-block-start-color:var(--policy-accent)}
+  @media(max-width:380px) {
+    .policy-edition span {flex-basis:100%;text-align:start}
+    .policy-title .policy-switch {gap:8px}
+    .policy-switch a {flex:auto}
+  }
   .policy-intro {display:flex;gap:12px;padding:clamp(14px,2vw,20px);border:1px solid color-mix(in srgb,var(--policy-accent) 32%,transparent);background:color-mix(in srgb,var(--policy-accent) 5%,var(--lf-color-bg));font-size:clamp(16px,1.3vw,18px);line-height:1.55;overflow-wrap:anywhere}
   .policy-intro :global(svg) {flex-shrink:0;margin-top:3px;color:var(--policy-accent)}
   .policy-intro :global(p) {margin:0}

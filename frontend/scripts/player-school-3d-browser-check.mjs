@@ -54,7 +54,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       lesson_completed_at:state.completed?now.toISOString():null,assessment:null,
       clock:{practice_at:'2026-12-14T08:00:00Z',quiz_at:'2026-12-18T08:00:00Z',next_at:'2026-12-21T08:00:00Z',quiz_ready:false,next_ready:false}});
     await context.addInitScript(({roles,fullscreenDenied})=>{
-      localStorage.setItem('mobile_token','synthetic-school-player');
+      if (!localStorage.getItem('mobile_token')) localStorage.setItem('mobile_token','synthetic-school-player');
       localStorage.setItem('mobile_available_roles',JSON.stringify(roles));
       if(fullscreenDenied)Object.defineProperty(HTMLElement.prototype,'requestFullscreen',{configurable:true,
         value:()=>Promise.reject(new DOMException('Isolated unsupported fullscreen fixture','NotSupportedError'))});
@@ -1764,10 +1764,24 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         await app.page.getByTestId('bottom-tab-profile').click();
         await app.page.waitForURL(url=>url.searchParams.get('tab')==='profile');
       }else{
-        await app.page.getByTestId('role-switcher').click();await app.page.getByTestId('switch-role-parent').click();
-        await app.page.waitForFunction(()=>document.querySelector('[data-testid="mobile-app"]')?.getAttribute('data-mobile-role')==='parent');
+        // Role selection belongs to sign-in. End the old page with live input
+        // and check the canvas before destroying its document.
+        assert.equal(await app.page.getByTestId('role-switcher').count(),0);
+        await app.page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
       }
       await touch(app,'touchEnd',[]);await disposed(oldCanvas,app);
+      if(reason==='role'){
+        app.state.activeRole='parent';
+        await app.page.evaluate(()=>localStorage.setItem('mobile_token','synthetic-school-parent'));
+        await app.page.goto(origin+'/app?tab=more',{waitUntil:'networkidle'});
+        await app.page.getByTestId('mobile-more-workspace').waitFor();
+        assert.equal(await app.page.getByTestId('football-iq-field').count(),0);
+        assert.equal(app.state.requests.some(r=>r.endpoint==='/api/mobile/auth/switch-role'),false);
+        // The revoked player session is denied even after the parent has signed in.
+        assert.equal(await app.page.evaluate(async()=>(await fetch('/api/mobile/auth/me',{
+          headers:{Authorization:'Bearer synthetic-school-player'},cache:'no-store'
+        })).status),401);
+      }
       const requests=app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length;
       await advance(app,1000);assert.equal(app.state.requests.filter(request=>request.endpoint.includes('/football-iq/passing')).length,requests);
       assert.equal(app.state.starts,1);assert.equal(app.state.submissions.length,0,'Cancelled run cannot submit later');

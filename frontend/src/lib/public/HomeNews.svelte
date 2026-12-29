@@ -2,17 +2,49 @@
   import type { PublicArticle } from './types';
   import NewsCards from './NewsCards.svelte';
   import Icon from './PublicIcon.svelte';
-  import Unavailable from './Unavailable.svelte';
-  let { articles, available }: { articles: PublicArticle[]; available: boolean } = $props();
+  let { articles, available, counts, total }: {
+    articles: PublicArticle[]; available: boolean; total: number;
+    counts?: {name:string; count:string|number}[] | null
+  } = $props();
   let filter = $state<string | null>(null);
-  const categories = $derived([...new Set(articles.map(article => article.category).filter(Boolean))]);
+  const categories = $derived(counts?.map(row => row.name) ?? [...new Set(articles.map(article => article.category).filter(Boolean))]);
   let page = $state(0);
+  let retry = $state(0);
+  let result = $state<{items:PublicArticle[];total:number}|null>(null);
+  let failed = $state(false);
   const pageSize = 3;
-  const stories = $derived(filter === null ? articles : articles.filter(article => article.category === filter));
-  const last = $derived(Math.max(0, Math.ceil(stories.length / pageSize) - 1));
-  const current = $derived(Math.min(page, last));
-  const start = $derived(current * pageSize);
-  const rows = $derived(stories.slice(start, start + pageSize));
+  const initial = $derived(page === 0 && filter === null);
+  const rows = $derived(initial ? articles : result?.items ?? []);
+  const size = $derived(initial ? total : result?.total ?? 0);
+  const start = $derived(page * pageSize);
+  $effect(() => {
+    void retry;
+    void articles; // Re-read the selected page when the public snapshot changes.
+    failed = false;
+    result = null;
+    if (initial || !available) return;
+    const controller = new AbortController();
+    const category = filter;
+    const params = new URLSearchParams({ offset:String(start), limit:String(pageSize), summaries:'true' });
+    if (category) params.set('category',category);
+    const timer = window.setTimeout(() => controller.abort('timeout'), 8000);
+    void fetch('/api/public/news?' + params, { credentials:'omit', cache:'no-store', redirect:'error', signal:controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const value = await response.json();
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(value.items) || value.items.length > pageSize || Number(value.offset)!==start ||
+            !Number.isSafeInteger(Number(value.total)) || Number(value.total)<0 ||
+            !value.items.every((article:PublicArticle) => article && typeof article.id==='string' &&
+              ['lefteria_fc','lefteria_fc_academy'].includes(article.organization_id) && (!category || article.category === category)))
+          throw new Error();
+        if (start && start >= Number(value.total)) { page = 0; return; }
+        result = { items:value.items, total:Number(value.total) };
+      }).catch(() => {
+        if (!controller.signal.aborted || controller.signal.reason === 'timeout') failed = true;
+      }).finally(() => window.clearTimeout(timer));
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  });
 </script>
 <section class="public-news-section club-home-news" aria-labelledby="club-news-heading" data-testid="public-home-news">
   <div class="public-section-heading">
@@ -27,15 +59,23 @@
         {/each}
       </div>
     {/if}
-    {#if available && last > 0}
+    {#if available && size > pageSize}
       <div class="story-pager" role="group" aria-label="Περιήγηση στα πρόσφατα νέα">
-        <button type="button" aria-label="Προηγούμενα άρθρα" disabled={current === 0} onclick={() => page = current - 1}><Icon name="back" size={18}/></button>
-        <span role="status" aria-atomic="true">{start + 1}–{start + rows.length} από {stories.length}</span>
-        <button type="button" aria-label="Επόμενα άρθρα" disabled={current === last} onclick={() => page = current + 1}><Icon name="arrow" size={18}/></button>
+        <button type="button" aria-label="Προηγούμενα άρθρα" disabled={page === 0} onclick={() => page--}><Icon name="back" size={18}/></button>
+        <span role="status" aria-atomic="true">{start + 1}–{start + rows.length} από {size}</span>
+        <button type="button" aria-label="Επόμενα άρθρα" disabled={start + pageSize >= size || start + pageSize > 20000} onclick={() => page++}><Icon name="arrow" size={18}/></button>
       </div>
     {/if}
   </div>
-  {#if available}<NewsCards articles={rows} quote />{:else}<Unavailable />{/if}
+  {#if !available}
+    <p role="status">Τα νέα δεν είναι προσωρινά διαθέσιμα.</p>
+  {:else if failed}
+    <p role="status">Δεν ήταν δυνατή η φόρτωση των νέων. <button type="button" onclick={() => retry++}>Δοκιμή ξανά</button></p>
+  {:else if !initial && result === null}
+    <p role="status">Φόρτωση νέων…</p>
+  {:else}
+    <NewsCards articles={rows} quote />
+  {/if}
 </section>
 
 <style>

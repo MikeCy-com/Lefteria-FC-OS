@@ -18,9 +18,14 @@ def artwork = tasks.register('prepareMemberCrest', Copy) {
     from('../../../frontend/static/os/crest-512.png') { rename { 'crest.png' } }
 }
 def schoolArtwork = tasks.register('preparePlayerXArtwork', Copy) {
-    into(layout.buildDirectory.dir('generated/playerx/res/drawable-nodpi'))
-    from('../../../frontend/static/playerx/wordmark.webp') { rename { 'member_header.webp' } }
-    from('../../../frontend/static/playerx/icon.webp') { rename { 'playerx_icon.webp' } }
+    into(layout.buildDirectory.dir('generated/playerx/res'))
+    into('drawable-nodpi') {
+        from('../../../frontend/static/playerx/wordmark.webp') { rename { 'member_header.webp' } }
+        from('../../../frontend/static/playerx/icon.webp') { rename { 'playerx_icon.webp' } }
+    }
+    into('raw') {
+        from('../../../frontend/static/playerx/intro.mp4') { rename { 'playerx_intro.mp4' } }
+    }
 }
 android {
     namespace 'cy.lefteria.member'

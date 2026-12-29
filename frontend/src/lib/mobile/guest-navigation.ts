@@ -10,7 +10,7 @@ export const GUEST_PUBLIC_LINKS = [
   { tab: 'matches', href: publicAppHref('matches'), label: 'Αποτελέσματα αγώνων' },
   { tab: 'fixtures', href: publicAppHref('fixtures'), label: 'Πρόγραμμα αγώνων' },
   { tab: 'standings', href: publicAppHref('standings'), label: 'Βαθμολογία' },
-  { tab: 'team', href: publicAppHref('team'), label: 'Ομάδα & ρόστερ' },
+  { tab: 'team', href: publicAppHref('team'), label: 'Παίκτες · Πρώτη ομάδα & Ακαδημία' },
   { tab: 'shop', href: publicAppHref('shop'), label: 'Επίσημο κατάστημα' },
   { tab: 'potm', href: publicAppHref('potm'), label: 'Παίκτης του μήνα · αποτελέσματα' },
   { tab: 'academy', href: publicAppHref('academy'), label: 'Ακαδημία' },

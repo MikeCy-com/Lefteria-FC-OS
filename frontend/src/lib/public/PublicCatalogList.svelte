@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NativeRouteSections from './NativeRouteSections.svelte';
   import PublicShell from './PublicShell.svelte';
   import CatalogFinder from './CatalogFinder.svelte';
   import PublicEventCard from './PublicEventCard.svelte';
@@ -23,7 +24,7 @@
   const title = $derived(partnerHeading ? partnerHeading.lead+' '+partnerHeading.accent : catalogTitles[data.kind]);
 </script>
 <svelte:head><title>{title} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={partnerHeading?.description ?? descriptions[data.kind]} /></svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+<PublicShell inlineSections={data.kind==='events'} site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   {#if data.kind === 'partners'}
     <PublicPartnersDirectory {data} />
   {:else if data.kind==='sponsors'}
@@ -52,6 +53,7 @@
         <button class="public-button" type="submit">Εφαρμογή φίλτρων</button>
       </form>
     {/snippet}
+  <NativeRouteSections region={data.kind==='events'?'canonical-events-sections':null} owner={data.organization}>
     {#if data.kind === 'events'}
       <details class="event-options" data-testid="event-options">
         <summary>
@@ -94,7 +96,7 @@
         <a href={catalogListHref('seasons','academy')} aria-current={data.scope === 'academy' ? 'page' : undefined}>Ακαδημία</a>
       </nav>
     {/if}
-    {#key data.cards}
+    {#key [data.kind, data.scope, data.when, data.eventType].join('/')}
       <CatalogFinder {data}>
         {#snippet reset()}
           {#if filtered}
@@ -134,6 +136,7 @@
         {/snippet}
       </CatalogFinder>
     {/key}
+  </NativeRouteSections>
   </section>
   {/if}
 </PublicShell>
@@ -143,10 +146,9 @@
     display:block;
     max-width:none;
     margin-bottom:var(--lf-layout-section-gap,16px);
-    padding:clamp(14px,2vw,22px) 0;
+    padding:clamp(24px,3vw,48px) 0;
     border-block-start:3px solid var(--lf-color-accent);
     border-block-end:1px solid var(--lf-color-border);
-    background:repeating-linear-gradient(110deg,transparent 0 32px,color-mix(in srgb,var(--lf-color-text) 3%,transparent) 32px 34px);
   }
   .directory-label {display:flex;align-items:center;gap:8px;font:700 14px var(--club-display);letter-spacing:.06em;color:var(--lf-color-accent);margin-bottom:10px}
   .event-options > summary,.directory-reset,.archive-scope,.archive-scope a {display:flex;align-items:center;gap:8px;min-height:44px}
@@ -182,7 +184,18 @@
   @media (min-width: 640px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (min-width: 1024px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 1280px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .club-directory[data-kind="seasons"] .catalog-grid {grid-template-columns:minmax(0,1fr)}
+  .club-directory[data-kind="seasons"] .catalog-grid {
+    position:relative;grid-template-columns:minmax(0,1fr);padding-inline-start:24px;
+    background:linear-gradient(var(--lf-color-border),var(--lf-color-border)) 6px center/1px 100% no-repeat;
+  }
+  .club-directory[data-kind="seasons"] .catalog-grid .catalog-season {position:relative;overflow:visible}
+  .catalog-season::before {
+    content:'';position:absolute;inset:calc(50% - 6px) auto auto -24px;
+    width:12px;height:12px;border:3px solid var(--lf-color-accent);background:var(--lf-color-bg);
+    box-sizing:border-box;border-radius:50%;
+  }
+  .catalog-season:is(:hover,:focus-visible)::before {background:var(--lf-color-accent)}
+  .catalog-season :is(.season-identity,.season-open,dl) {min-width:0;overflow-wrap:anywhere}
   .club-directory[data-kind="seasons"] .catalog-season {
     display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:20px;
     padding:clamp(16px,2.4vw,28px);color:var(--lf-color-text);text-decoration:none;overflow-wrap:anywhere;
@@ -190,14 +203,17 @@
   .club-directory[data-kind="seasons"] .catalog-season:is(:hover,:focus-visible) {border-color:var(--lf-color-accent)}
   .season-identity p,.season-identity h2,.catalog-season dl,.catalog-season dd {margin:0}
   .season-identity h2 {font:800 clamp(30px,3vw,44px)/1.08 var(--club-display);margin-top:5px}
-  .catalog-season dl {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .catalog-season dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .catalog-season dl div {display:flex;flex-direction:column-reverse;gap:3px;padding-left:14px;border-left:1px solid var(--lf-color-border)}
   .catalog-season dd {font:700 26px/1 var(--club-display);font-variant-numeric:tabular-nums}
   .catalog-season dt,.season-open small {color:var(--lf-color-muted);font-size:14px}
   .season-open {display:grid;justify-items:end;gap:6px}
   .season-open span {display:flex;align-items:center;gap:6px;font-weight:700;color:var(--lf-color-accent)}
   @media(max-width:850px) {
-    .club-directory[data-kind="seasons"] .catalog-season {grid-template-columns:1fr 1fr;gap:14px 6px}
+    .club-directory[data-kind="seasons"] .catalog-season {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px}
+    @media(max-width:480px) {
+      .club-directory[data-kind="seasons"] .catalog-season {grid-template-columns:minmax(0,1fr)}
+    }
     .season-open {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--lf-color-border);padding-top:12px}
     .catalog-season dl {gap:4px}
     .catalog-season dl div {padding-left:8px}

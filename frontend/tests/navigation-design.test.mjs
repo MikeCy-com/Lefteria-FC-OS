@@ -10,7 +10,8 @@ const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const api=read('backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs');
 const admin=read('frontend/src/routes/admin/website-pages/+page.svelte');
 const editor=read('frontend/src/lib/admin/WebsiteNavigationEditor.svelte');
-const shell=read('frontend/src/lib/public/PublicNavigation.svelte');
+const shell=read('frontend/src/lib/public/PublicShell.svelte');
+const navigation=read('frontend/src/lib/public/PublicNavigation.svelte');
 const config={links:[
   {id:'custom-test-1',label:'Ιστορία',path:'/about',parent:'club',order:0},
   {id:'custom-test-2',label:'Προπονήσεις',path:'/team?tab=schedule',parent:'root',order:3}
@@ -108,7 +109,9 @@ test('navigation configuration is a published-only hidden owner-specific CMS rec
   assert.equal(publishedNavigationDesign([{...fc,published_at:null}],'lefteria_fc'),null);
   assert.equal(isHomepageEditorialSlug(NAVIGATION_DESIGN_SLUG),true);
   assert.deepEqual(withWebsitePages(publicNavigation,[fc],'lefteria_fc'),[...publicNavigation]);
-  assert.match(shell,/publishedNavigationDesign\(publishedPages,organization\)/);
+  assert.match(shell,/withNavigationDesign\(\s*withWebsitePages\(publicNavigation, publishedPages, organization\),\s*publishedNavigationDesign\(publishedPages, organization\), site\?\.teams \?\? \[\]/);
+  assert.match(shell,/<PublicNavigation [^>]*\{websiteNavigation\}/);
+  assert.match(shell,/<PublicFooter [^>]*\{websiteNavigation\}/);
 });
 test('admin menu editor persists a private validated draft with separate publication',()=>{
   assert.match(api,/ValidateNavigationDesign\(owner, body\.Slug, body\.Page\)/);
@@ -121,7 +124,8 @@ test('admin menu editor persists a private validated draft with separate publica
   assert.match(editor,/data-testid="cms-menu-editor"/);
   assert.ok(compile(admin,{filename:'admin/website-pages/+page.svelte',generate:'server'}).js.code.length>100);
   assert.ok(compile(editor,{filename:'WebsiteNavigationEditor.svelte',generate:'server'}).js.code.length>100);
-  assert.ok(compile(shell,{filename:'PublicNavigation.svelte',generate:'server'}).js.code.length>100);
+  assert.ok(compile(shell,{filename:'PublicShell.svelte',generate:'server'}).js.code.length>100);
+  assert.ok(compile(navigation,{filename:'PublicNavigation.svelte',generate:'server'}).js.code.length>100);
 });
 
 test('one visible exact Matches destination, preserving the saved placement and distinct team scopes',()=>{

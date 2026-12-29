@@ -13,12 +13,17 @@ const fixture = read('../../ops/postgres/academy-enrollment-checks.sql');
 
 test('new Academy guardian role emerges only through reviewed proof and successful OTP',()=>{
   assert.match(service,/HasPendingAcademyGuardianProofAsync/);
-  assert.match(service,/academyProofPending = await transaction/);
+  assert.match(service,/academyProofPending = !context\.IsFootVers && await transaction\.HasPendingAcademyGuardianProofAsync\(\s*phone, stored\.Id, cancellationToken\)/);
+  assert.match(service,/familyGrantAvailable = !context\.IsFootVers && !hasParent &&\s*await transaction\.HasCurrentGuardianPhoneGrantAsync/);
   assert.match(service,/predictedRoles\.Add\(MobileRole\.Parent\)/);
   assert.match(service,/if \(academyProofPending\)/);
   assert.match(service,/otpProtector\.ComputeDigest\(stored\.Id, phone, code\)/);
-  assert.ok(service.indexOf('var outcome = challenge.Verify') <
-    service.indexOf('if (academyProofPending)\n        {\n            await transaction.ConfirmAcademyGuardianOtpAsync'));
+  const verified = service.indexOf('var outcome = challenge.Verify(proof, now, consume)');
+  const accepted = service.indexOf('if (outcome != OtpVerificationOutcome.Accepted)');
+  const confirmed = service.indexOf('if (academyProofPending)\n        {\n            await transaction.ConfirmAcademyGuardianOtpAsync');
+  const provisioned = service.indexOf('await transaction.EnsureGrantedParentIdentityAsync');
+  assert.ok(verified >= 0 && verified < accepted && accepted < confirmed && confirmed < provisioned);
+  assert.match(service,/ConfirmAcademyGuardianOtpAsync\(phone, stored\.Id,\s*proof, cancellationToken\)/);
   assert.match(service,/await transaction\.EnsureGrantedParentIdentityAsync/);
   assert.match(ports,/Task<int> ConfirmAcademyGuardianOtpAsync/);
   assert.match(repository,/lockedChallenges\.ContainsKey\(challengeId\)/);

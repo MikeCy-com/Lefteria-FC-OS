@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { allowedTabs, primaryTabs } from '../src/lib/mobile/navigation.ts';
+import { allowedTabs, clubTab, clubPrimaryTabs } from '../src/lib/mobile/navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
 import { classroomTopics } from '../src/lib/mobile/player-classrooms.ts';
 import { achievementDefinitions } from '../src/lib/mobile/matchday.ts';
@@ -194,7 +194,7 @@ async function geometry(app, guest = false) {
   const tabs = await page.locator('[data-testid^="bottom-tab-"]').evaluateAll(nodes => nodes.map(node => ({
     id: node.dataset.testid.slice('bottom-tab-'.length), width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height
   })));
-  assert.deepEqual(tabs.map(tab => tab.id), guest ? GUEST_PRIMARY_TABS : primaryTabs(state.role));
+  assert.deepEqual(tabs.map(tab => tab.id), guest ? GUEST_PRIMARY_TABS : clubPrimaryTabs(state.role));
   assert.ok(tabs.every(tab => tab.width >= 44 && tab.height >= 44), 'Primary touch targets are at least 44px');
   assert.equal(await page.getByTestId('mobile-menu-toggle').isVisible(), viewport.width < 1024,
     'Only narrow layouts need a drawer in addition to the bottom bar');
@@ -214,7 +214,7 @@ async function geometry(app, guest = false) {
   assert.equal(await extra.isVisible(), viewport.width >= 1024);
   const visibleSecondary = await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('desktop-tab-'.length)));
   const expectedSecondary = guest ? GUEST_PUBLIC_LINKS.map(link => link.tab).filter(tab => !GUEST_PRIMARY_TABS.includes(tab))
-    : expectedEntries(state.role).filter(tab => !primaryTabs(state.role).includes(tab) && tab !== 'profile' && tab !== 'notifications');
+    : expectedEntries(state.role).filter(tab => clubTab(tab) && !clubPrimaryTabs(state.role).includes(tab) && tab !== 'profile' && tab !== 'notifications');
   assert.deepEqual(sorted(visibleSecondary), sorted(expectedSecondary), 'Desktop hierarchy retains every allowed secondary destination');
   assert.equal(new Set(visibleSecondary).size, visibleSecondary.length);
   if (!guest) assert.equal(await page.locator('[data-mobile-directory]').count(), 1, 'Every signed-in role has one header directory entry');
@@ -426,28 +426,38 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await assertRenderedDestination(page,role,'more');
       const directory = page.getByTestId('mobile-more-workspace');
       const search = page.getByTestId('mobile-directory-search');
-      const createPost = directory.getByTestId('mobile-create-post');
-      assert.equal(await createPost.count(), Number(role === 'player'), 'Only players have a contextual post action in the directory');
-      if (role === 'player') {
-        const [field, button] = await Promise.all([search.boundingBox(), createPost.boundingBox()]);
-        assert.ok(field && button && button.width >= 44 && button.height >= 44);
-        assert.ok(Math.abs((field.y + field.height / 2) - (button.y + button.height / 2)) < 2,
-          'Player posting shares the directory toolbar without an extra row');
-        const writes = () => state.requests.filter(request => request.method !== 'GET').length;
-        const before = writes();
-        await createPost.press('Enter');
-        const info = page.getByRole('heading', { name: 'Δημιουργία ανάρτησης', exact: true });
-        await info.waitFor();
-        assert.ok(await info.evaluate(node => document.activeElement === node));
-        await page.keyboard.press('Tab');
-        const back = page.getByRole('button', { name: 'Πίσω', exact: true });
-        assert.ok(await back.evaluate(node => document.activeElement === node));
-        await page.keyboard.press('Enter');
-        await assertRenderedDestination(page, role, 'more');
-        assert.ok(await createPost.evaluate(node => document.activeElement === node));
-        assert.equal(writes(), before, 'Opening and leaving the post action must not submit data');
-      }
-      const expected = expectedEntries(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
+      const descriptions = directory.getByTestId('mobile-directory-descriptions');
+      const hints = directory.locator('.directory-entry small');
+      assert.equal(await descriptions.getAttribute('aria-pressed'), 'false');
+      assert.equal(await hints.count(), 0);
+      if (viewport.width < 1024) await descriptions.tap();
+      else await descriptions.press('Space');
+      assert.equal(await hints.count(), await directory.locator('.directory-entry').count());
+      assert.ok(await hints.evaluateAll(nodes => nodes.every(node =>
+        node.clientHeight >= 12 && node.scrollWidth <= node.clientWidth + 1 &&
+        node.closest('button')?.getAttribute('aria-describedby') === node.id)));
+      await search.fill('πρόγραμμα');
+      assert.equal(await descriptions.count(), 0);
+      await search.press('Escape');
+      assert.equal(await descriptions.getAttribute('aria-pressed'), 'true');
+      await descriptions.click();
+      await search.fill('πρόγραμμα');
+      await hints.first().waitFor();
+      await directory.getByTestId('mobile-directory-clear').click();
+      assert.equal(await hints.count(), 0);
+      // Social publishing belongs to the separate native client, for every club role.
+      assert.equal(await page.getByTestId('mobile-create-post').count(), 0);
+      assert.equal(await directory.getByTestId('directory-community-messages').count(), 0);
+      assert.equal(await page.getByTestId('role-switcher').count(), 0);
+      assert.equal(state.switches, 0);
+      const writesBefore = state.requests.filter(request => request.method !== 'GET').length;
+      await descriptions.focus();
+      await descriptions.press('Space');
+      assert.ok(await descriptions.evaluate(node => document.activeElement === node));
+      assert.equal(await descriptions.getAttribute('aria-pressed'), 'true');
+      await descriptions.press('Space');
+      assert.equal(state.requests.filter(request => request.method !== 'GET').length, writesBefore);
+      const expected = expectedEntries(role).filter(tab => clubTab(tab) && !['home', 'profile', 'more'].includes(tab));
       const displayed = await directory.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
       assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');
       assert.equal(new Set(displayed).size, displayed.length);
@@ -462,9 +472,17 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         assert.equal(displayedSchool.length, 1, 'Only one School destination for the active role');
         if (viewport.width >= 1024)
           assert.equal(await page.getByTestId('desktop-extra-nav').getByRole('heading', { name: 'Σχολή Ποδοσφαίρου', exact: true }).count(),
-            Number(!primaryTabs(role).includes(schoolTabs[0])));
+            Number(!clubPrimaryTabs(role).includes(schoolTabs[0])));
       }
-      assert.equal(await directory.locator('[data-directory-group="communication"]').getByRole('heading').textContent(), 'Εφαρμογή & Επικοινωνία');
+      const communications = directory.locator('[data-directory-group="communication"]');
+      if (role === 'fan') {
+        assert.equal(await communications.count(), 0, 'Private fan messages stay in the native client');
+        const family = directory.locator('[data-directory-group="family"]');
+        assert.equal(await family.getByRole('heading').textContent(), 'Οικογένεια');
+        assert.equal(await family.getByTestId('directory-tab-notifications').count(), 1);
+      } else {
+        assert.equal(await communications.getByRole('heading').textContent(), 'Εφαρμογή & Επικοινωνία');
+      }
       report.screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true));
       if (role === 'player') {
         assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'Training Hub');
@@ -508,17 +526,16 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       await page.getByTestId('mobile-directory-empty').getByRole('button', { name: 'Όλες οι ενότητες' }).click();
       assert.equal(await search.inputValue(), '');
       assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Empty state reset returns focus to search');
-      const destination = role === 'fan' ? 'gamehub' : 'calendar';
-      await search.fill(role === 'fan' ? 'ΠΑΙΧΝΙΔΙΑ' : 'ΠΡΟΓΡΑΜΜΑ');
+      const destination = role === 'fan' ? 'traininghub' : 'calendar';
+      await search.fill(role === 'fan' ? 'σχολή ποδοσφαίρου' : 'ΠΡΟΓΡΑΜΜΑ');
       await directory.getByTestId('directory-tab-' + destination).click();
       await page.waitForURL(url => url.searchParams.get('tab') === destination);
       if (role !== 'fan') await page.getByTestId('calendar-empty').waitFor();
       else {
-        const games = page.getByTestId('mobile-gamehub');
-        assert.equal(await games.getByRole('heading', { name: 'Training Hub', exact: true }).count(), 0, 'School is discovered in its education group');
-        assert.equal(await games.getByRole('button', { name: /Training Hub|Συνδρομές και μαθήματα/ }).count(), 0);
-        assert.equal(await games.getByRole('button', { name: 'Αγώνες και προβλέψεις', exact: true }).count(), 1);
-        report.screenshots.push(await capture(app, artifacts, 'fan-games-' + viewport.name, true));
+        await page.getByTestId('training-hub-workspace').waitFor();
+        assert.equal(await page.getByTestId('mobile-gamehub').count(), 0);
+        assert.equal(await page.getByTestId('bottom-tab-gamehub').count(), 0);
+        report.screenshots.push(await capture(app, artifacts, 'fan-school-directory-' + viewport.name, true));
       }
       await assertRenderedDestination(page,role,destination);
       assert.equal(await page.getByTestId('bottom-tab-' + destination).getAttribute('aria-current'), 'page');
@@ -546,7 +563,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
       }
       if (role === 'fan') {
         const beforeSchool = state.requests.length;
-        if (viewport.width >= 1024) await page.getByTestId('desktop-tab-traininghub').click();
+        if (viewport.width >= 1024) await page.getByTestId('bottom-tab-traininghub').click();
         else {
           await search.fill('σχολή ποδοσφαίρου');
           await directory.getByTestId('directory-tab-traininghub').click();
@@ -554,8 +571,8 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         await page.waitForURL(url => url.searchParams.get('tab') === 'traininghub');
         await page.getByTestId('training-hub-workspace').getByRole('button', { name: 'Έναρξη μάθησης', exact: true }).waitFor();
         await assertRenderedDestination(page,role,'traininghub');
-        assert.equal(await page.getByTestId('bottom-tab-gamehub').getAttribute('aria-current'), null, 'School never highlights Games');
-        if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-traininghub').getAttribute('aria-current'), 'page');
+        assert.equal(await page.getByTestId('bottom-tab-gamehub').count(), 0, 'Social games stay out of the club navigation');
+        if (viewport.width >= 1024) assert.equal(await page.getByTestId('bottom-tab-traininghub').getAttribute('aria-current'), 'page');
         assert.ok(state.requests.slice(beforeSchool).some(request => request.endpoint === '/api/mobile/hub/training-enrollment' && request.method === 'GET'));
         assert.ok(state.requests.slice(beforeSchool).every(request => request.method === 'GET'), 'Opening School must not enroll a learner or write preferences');
         await geometry(app);
@@ -602,7 +619,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
         page.once('dialog', dialog => dialog.accept());
       } else {
         await page.getByTestId('fan-payabl-verified-hub').getByText(/χρειάζεται επαλήθευση/).waitFor();
-        assert.equal(await page.getByTestId('desktop-tab-traininghub').getAttribute('aria-current'), 'location');
+        assert.equal(await page.getByTestId('bottom-tab-traininghub').getAttribute('aria-current'), 'location');
       }
       assert.equal(enrollmentReads(), reads, 'Classroom and subscriptions never mount a second learner');
       await geometry(app);
@@ -631,15 +648,19 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     await search.fill('Εκπαίδευση παίκτη');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     assert.equal(await search.inputValue(), 'Εκπαίδευση παίκτη', 'Unrelated badge refresh must not clear the query');
-    await page.getByTestId('role-switcher').click();
-    await page.getByTestId('switch-role-fan').click();
-    await page.waitForURL(url => url.searchParams.get('tab') === 'home');
-    await page.locator('[data-mobile-directory]').click();
-    await page.waitForURL(url => url.searchParams.get('tab') === 'more');
-    assert.equal(await search.inputValue(), '', 'Role switch clears the query');
+    // Even a multi-role account must make its selection at sign-in.
+    assert.equal(await page.getByTestId('role-switcher').count(), 0);
+    assert.equal(await page.locator('[data-testid^="switch-role-"]').count(), 0);
+    assert.equal(state.switches, 0);
+    state.role = 'fan';
+    state.actor = actorId('fan');
+    state.grants = ['fan'];
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByTestId('mobile-more-workspace').waitFor();
+    assert.equal(await search.inputValue(), '', 'Newly authenticated role clears the query');
     assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'), 'fan');
     assert.equal(await page.getByTestId('directory-tab-chat').count(), 0, 'Player-only message tab does not leak to fan');
-    assert.equal(await page.getByTestId('directory-community-messages').count(), 1);
+    assert.equal(await page.getByTestId('directory-community-messages').count(), 0);
     await search.fill('προσωπικη αναζητηση');
     state.actor = '44444444-4444-4444-8444-999999999999';
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -647,7 +668,7 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     assert.equal(await search.inputValue(), '', 'A new actor in the same role never receives a previous actor query');
     const retained = await page.evaluate(() => Object.entries(localStorage).some(([key, value]) => /directory|section.*query/.test(key) || value.includes('προσωπικη αναζητηση')));
     assert.equal(retained, false, 'Directory search must not persist to storage');
-    assert.equal(state.switches, 1);
+    assert.equal(state.switches, 0, 'Directory never requests an in-session identity change');
   });
   await check('loading-error-recovery', viewports[1], 'coach', {}, async app => {
     const { page, state } = app;
