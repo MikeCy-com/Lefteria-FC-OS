@@ -26,6 +26,13 @@ public static partial class FootVersWorldEndpoints
             FootVersWorldService service, CancellationToken ct) => Execute(http,
                 () => service.PagesAsync(MobilePrincipal.Read(http.User), edit, ct))), "ChangeFootVersPage");
 
+        Document<FootVersMemberPlans>(member.MapGet("/subscription-plans", (HttpContext http, FootVersWorldService service,
+            CancellationToken ct) => Execute(http, () => service.MemberPlansAsync(MobilePrincipal.Read(http.User), null, ct))),
+            "ReadFootVersMemberPlans");
+        Document<FootVersMemberPlans>(member.MapPut("/subscription-plans", (FootVersPlanInterest change, HttpContext http,
+            FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.MemberPlansAsync(MobilePrincipal.Read(http.User), change, ct))), "SetFootVersPlanInterest");
+
         var staff = endpoints.MapGroup("/api/admin/footvers").WithTags("FootVers administration")
             .RequireAuthorization(WebAdminServices.Policy);
         Document<FootVersOfficialPages>(staff.MapGet("/pages", (string organization_id, HttpContext http,
@@ -49,6 +56,16 @@ public static partial class FootVersWorldEndpoints
             Execute(http, async () => await service.FinanceAsync(
                 await FinanceDigest(http, admin, secrets, organization_id, ct), edit, ct), "organization_id")),
             "ChangeFootVersPaymentMethods");
+        Document<FootVersSubscriptionPlans>(finance.MapGet("/subscription-plans", (string organization_id, HttpContext http,
+            WebAdminService admin, IWebAdminSecrets secrets, FootVersWorldService service, CancellationToken ct) =>
+            Execute(http, async () => await service.SubscriptionPlansAsync(
+                await FinanceDigest(http, admin, secrets, organization_id, ct), null, ct), "organization_id")),
+            "ReadFootVersSubscriptionPlans");
+        Document<FootVersSubscriptionPlans>(finance.MapPut("/subscription-plans", (string organization_id,
+            FootVersSubscriptionPlanChange change, HttpContext http, WebAdminService admin, IWebAdminSecrets secrets,
+            FootVersWorldService service, CancellationToken ct) => Execute(http, async () => await service.SubscriptionPlansAsync(
+                await FinanceDigest(http, admin, secrets, organization_id, ct), change, ct), "organization_id")),
+            "ChangeFootVersSubscriptionPlan");
     }
 
     private static Task<string> FinanceDigest(HttpContext http, WebAdminService admin, IWebAdminSecrets secrets,

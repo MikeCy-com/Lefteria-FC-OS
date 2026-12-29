@@ -42,6 +42,7 @@ internal static class FootVersProfileChecks
             fan with { Role = MobileRole.Player }, fan with { Role = MobileRole.Parent },
             fan with { ExpiresAt = clock.GetUtcNow().AddMinutes(-1) } })
         {
+            Reject(() => service.MemberPlansAsync(invalid, null, ct), FootVersFailure.Denied);
             Reject(() => service.WalletAsync(invalid, wallet, ct), FootVersFailure.Denied);
             Reject(() => service.TopUpAsync(invalid, topUp, ct), FootVersFailure.Denied);
             Reject(() => service.CancelTopUpAsync(invalid, cancel, ct), FootVersFailure.Denied);
@@ -190,7 +191,29 @@ internal static class FootVersProfileChecks
             !service.CancelTopUpAsync(fan, cancel, ct).GetAwaiter().GetResult().Updated ||
             store.Fan != fan.IdentityId || store.Peer is not null)
             throw new InvalidOperationException("Unexpected wallet action or owner scope.");
+        var plan = new FootVersSubscriptionPlanChange(page, 0, "create", "  Κε\u0301ρκιδα + 30  ", 30, 499);
+        var interest = new FootVersPlanInterest(page, 2, true);
+        foreach (var bad in new[] { plan with { PlanId = Guid.Empty }, plan with { Action = "pay" },
+            plan with { Action = "publish" }, plan with { Revision = 1 }, plan with { AmountCents = 0 },
+            plan with { AmountCents = 1_000_001 }, plan with { DurationDays = 0 }, plan with { DurationDays = 367 },
+            plan with { Name = null! }, plan with { Name = "Plan  A" }, plan with { Name = "123+" },
+            plan with { Name = "<b>" }, plan with { Name = new string('A', 49) } })
+            Reject(() => service.SubscriptionPlansAsync("staff", bad, ct));
+        Reject(() => service.MemberPlansAsync(fan, interest with { PlanId = Guid.Empty }, ct));
+        Reject(() => service.MemberPlansAsync(fan, interest with { Revision = 1 }, ct));
+        if (service.SubscriptionPlansAsync("staff", plan, ct).GetAwaiter().GetResult().Plans.Length != 0 ||
+            !service.MemberPlansAsync(fan, interest, ct).GetAwaiter().GetResult().CanExpressInterest ||
+            store.Fan != fan.IdentityId || store.Peer is not null)
+            throw new InvalidOperationException("Unexpected plan scope.");
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        foreach (var input in new object[] { plan, interest })
+        foreach (var extra in new[] { "owner_id", "club_id", "status", "can_express_interest", "paid_until", "method" })
+        {
+            var body = JsonSerializer.Serialize(input, json).TrimEnd('}') + ",\"" + extra + "\":true}";
+            try { JsonSerializer.Deserialize(body, input.GetType(), json); }
+            catch (JsonException) { continue; }
+            throw new InvalidOperationException("Accepted privileged plan property.");
+        }
         foreach (var input in new object[] { wallet, topUp, cancel, verify, price, credit, detail, pricing, pause, budget, audience, preview, new FootVersSetPreferences(1, false, null, []),
             boost, new FootVersInteraction(page, "visit"), new FootVersInsightsRequest(page, 7, 0) })
         foreach (var extra in new[] { "verified", "can_create_business", "owner_id", "amount_cents", "weight", "clicks", "spend_cents",
@@ -232,6 +255,7 @@ internal static class FootVersProfileChecks
             Peer = peer;
             object result = operation switch
             {
+                "subscription-plans" when change is FootVersPlanInterest { Interested: true } => new FootVersMemberPlans(true, []),
                 "profile" => new FootVersProfilePage("basic", peer is null ? "basic" : "private",
                     null, 0, false, "fan", "none", 0, "gold"),
                 "pages" when change is FootVersPageAction { Action: "follow" } => new FootVersPages([]),
@@ -260,7 +284,13 @@ internal static class FootVersProfileChecks
         }
 
         public Task<T> OperatorAsync<T>(string digest, string clubId, FootVersStaffOperation operation, object? change,
-            CancellationToken ct) => throw new InvalidOperationException("Unexpected staff request.");
+            CancellationToken ct)
+        {
+            if (operation != FootVersStaffOperation.SubscriptionPlans || digest != "staff" || clubId != OrganizationIds.Club ||
+                change is not FootVersSubscriptionPlanChange { Name: "Κέρκιδα + 30", Action: "create" })
+                throw new InvalidOperationException("Unexpected staff request.");
+            return Task.FromResult((T)(object)new FootVersSubscriptionPlans([]));
+        }
         public Task<T> FanAsync<T>(MobileSession session, string clubId, string action, object? request,
             CancellationToken ct) => throw new InvalidOperationException("Unexpected World write.");
         public Task<T> StaffAsync<T>(string digest, string clubId, FootVersReviewRequest? review,
