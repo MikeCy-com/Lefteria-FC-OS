@@ -7,10 +7,12 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { canOperateFootVers } from '../../../lib/admin/permissions';
   import FootVersFinance from '../../../lib/admin/FootVersFinance.svelte';
+  import FootVersSubscriptionPlans from '../../../lib/admin/FootVersSubscriptionPlans.svelte';
   import { deliveryFilters } from '../../../lib/admin/footvers-delivery';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const user = $derived($auth.status === 'authenticated' ? $auth.session?.user : null);
+  const subscriptions = $derived(page.url.searchParams.get('tab') === 'subscriptions');
   // Only rebuild recognized old console links. Never forward a free-form return URL.
   const destination = $derived.by(() => {
     const query = page.url.searchParams;
@@ -32,13 +34,21 @@
   });
 </script>
 
-<svelte:head><title>Οικονομικά FootVers | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
+<svelte:head><title>{subscriptions ? 'Συνδρομές Dedicated' : 'Οικονομικά FootVers'} | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if destination}
   <main class="admin-signin"><a class="admin-primary" href={destination}>Άνοιγμα διαχείρισης FootVers</a></main>
 {:else if user?.role === 'super_admin' && canOperateFootVers(user)}
   {#key user.id}
     <AdminFrame {user} active="footvers" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-      <FootVersFinance {auth}/>
+      <nav class="admin-workspace-tabs" aria-label="Οικονομικά FootVers">
+        <a href="/admin/footvers" aria-current={!subscriptions ? 'page' : undefined}>Στατιστικά & πληρωμές</a>
+        <a href="/admin/footvers?tab=subscriptions" aria-current={subscriptions ? 'page' : undefined}>Συνδρομές Dedicated</a>
+      </nav>
+      {#if subscriptions}
+        <FootVersSubscriptionPlans {auth}/>
+      {:else}
+        <FootVersFinance {auth}/>
+      {/if}
     </AdminFrame>
   {/key}
 {:else if user}
