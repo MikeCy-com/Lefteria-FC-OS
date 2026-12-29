@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {basename,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 // ADR 0008 retains the Svelte fan components as migration references. Only the
 // isolated component page gets synthetic SvelteKit layout data. No app scripts,
@@ -71,5 +74,47 @@ export function emptySocialRead(path) {
       return {tags:[]};
     case '/api/mobile/polls':
       return [];
+  }
+}
+
+// The club layout deliberately supplies no FootVers context. Mount only the
+// guest component in a temporary loopback test route, with no identity or API
+// controller. Its links still open the real club article and sign-in routes.
+export async function mountGuestReference() {
+  const routes=fileURLToPath(new URL('../src/routes/',import.meta.url));
+  const folder=await mkdtemp(join(routes,'guest-reference-'));
+  const close=()=>rm(folder,{recursive:true,force:true});
+  try {
+    await writeFile(join(folder,'+page.server.js'),`import {loadMobilePublicContent} from '../../lib/server/mobile-public-content';
+export async function load({url}) {
+  const target=new URL(url);
+  target.pathname='/app';
+  const tab=target.searchParams.get('tab')==='matches'?'matches':'home';
+  return {tab,publicView:tab==='matches'?await loadMobilePublicContent(target):{kind:'none'}};
+}`);
+    await writeFile(join(folder,'+page.svelte'),`<script>
+  import {setContext} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
+  import {FOOTVERS_CONTEXT} from '../../lib/mobile/footvers/client';
+  import MobileGuestHome from '../../lib/mobile/components/MobileGuestHome.svelte';
+  let {data}=$props();
+  setContext(FOOTVERS_CONTEXT,{club_name:'ΛΕΥΤΕΡΙΑ FC'});
+  // Only the redundant canonical rewrite of this temporary URL would unmount
+  // the guest component. Leave all user clicks and other destinations intact.
+  beforeNavigate(({type,to,from,cancel})=>{
+    const target=to?.url;
+    const match=from?.url.searchParams.get('match');
+    if(type==='goto' && data.tab==='matches' && match &&
+      target?.pathname==='/app' && target.searchParams.get('tab')==='matches' &&
+      target.searchParams.get('match')===match) cancel();
+  });
+</script>
+<MobileGuestHome activeTab={data.tab} brand={null} publicView={data.publicView}>
+  {#snippet footVersEntry()}{/snippet}
+</MobileGuestHome>`);
+    return {path:'/'+basename(folder),close};
+  } catch(error) {
+    await close();
+    throw error;
   }
 }
