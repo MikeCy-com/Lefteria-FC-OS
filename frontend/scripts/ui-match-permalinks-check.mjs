@@ -9,6 +9,7 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 import {chromium} from 'playwright';
+import {mountGuestReference,useFanComponentFixture} from './ui-fan-component-fixture.mjs';
 import {verifyGuestMatchEngagement} from './ui-guest-match-engagement-check.mjs';
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const team={id:'fixture-team',name:'Fixture First Team',organization_id:club,level:'First Team',public_slug:'fixture-team-route',public_legacy_id_available:true,description:null,banner_url:null};
@@ -49,6 +50,21 @@ const service=createServer((req,res)=>{
 const session={user:{id:'11111111-1111-4111-8111-111111111111',username:'fixture-admin',name:'Fixture Audit',role:'super_admin',permissions:['*:*'],organizations:[{id:club,name:'Fixture FC'},{id:academy,name:'Fixture Academy'}]},expires_at:'2099-01-01T00:00:00Z'};
 
 async function verifyGuestKickoff(browser,origin,width){
+ // Check the guest invitation clock only in the retained component. The
+ // production club route must show kickoff information without offering a vote.
+ const reference=await browser.newPage({viewport:{width,height:900},timezoneId:'America/New_York',serviceWorkers:'block'});
+ try {
+  await reference.clock.install({time:new Date('2025-01-02T00:00:00Z')});
+  snapshot=clock+'T10:59:30Z';
+  await reference.goto(origin+guestReference.path+'?tab=matches&match='+clubNext.public_slug);
+  const invite=reference.getByTestId('guest-match-sign-in');
+  await invite.waitFor({timeout:90_000});
+  assert.equal(await invite.getAttribute('href'),'/app/login?return_tab=matches&return_match='+clubNext.public_slug);
+  await reference.clock.fastForward(32_000);
+  await reference.getByTestId('public-match-detail').getByText('Αναμένεται ενημέρωση').waitFor();
+  assert.equal(await invite.count(),0);
+ }finally{await reference.close();}
+
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:'America/New_York'});
  try {
   await page.route('**/*',route=>{
@@ -60,7 +76,9 @@ async function verifyGuestKickoff(browser,origin,width){
   snapshot=clock+'T10:59:30Z';
   await page.goto(origin+'/app?tab=matches&match='+clubNext.public_slug,{waitUntil:'domcontentloaded',timeout:120_000});
   const detail=page.getByTestId('public-match-detail');
-  await page.getByTestId('guest-match-sign-in').waitFor({timeout:90_000});
+  await detail.waitFor({timeout:90_000});
+  assert.equal(await page.getByTestId('guest-match-sign-in').count(),0);
+  assert.equal(await page.getByTestId('fan-score-guess').count(),0);
   assert.match(await detail.innerText(),/14:00/);
   await page.clock.fastForward(32_000);
   await detail.getByText('Αναμένεται ενημέρωση').waitFor();
@@ -88,6 +106,7 @@ async function verifyGuestKickoff(browser,origin,width){
 
 async function verifyBallotClosing(context, origin) {
   const page=await context.newPage();
+  await useFanComponentFixture(page,origin);
   const url=origin+'/app?tab=matches&match='+visible.public_slug;
   const endpoint='/api/mobile/fixtures/'+visible.id+'/mvp';
   const players=[{id:'candidate-1',name:'Δοκιμή Α'},{id:'candidate-2',name:'Δοκιμή Β'}];
@@ -214,8 +233,9 @@ async function verifyBallotClosing(context, origin) {
 service.listen(0,'127.0.0.1');await once(service,'listening');
 const available=createServer();available.listen(0,'127.0.0.1');await once(available,'listening');const port=available.address().port;await new Promise(r=>available.close(r));
 const origin='http://127.0.0.1:'+port;
-let runtime,app,groupRoute;
+let runtime,app,groupRoute,guestReference;
 try{
+ guestReference=await mountGuestReference();
  // Mount the actual reusable group panel with a fake, already selected group.
  // This fixture route exists only while the isolated Vite process runs.
  groupRoute=await mkdtemp(path.join(frontend,'src/routes/lf810-fixture-'));
@@ -230,7 +250,7 @@ try{
  for(const width of [390,1440]){
    await verifyGuestKickoff(app,origin,width);
    await verifyGuestMatchEngagement(app,origin,width,{
-     scheduled:clubNext,completed:visible,academy:groupVisible,
+     scheduled:clubNext,completed:visible,academy:groupVisible,referencePath:guestReference.path,
      setScheduledPublished:published=>published?bySelector.set(clubNext.public_slug,clubNext):bySelector.delete(clubNext.public_slug)
    });
    const page=await app.newPage({viewport:{width,height:900}});
@@ -267,7 +287,7 @@ try{
    await page.getByTestId('public-match-detail').getByText(visible.venue,{exact:false}).waitFor();
    await page.close();
    for(const role of ['guest','fan']){
-     const context=await app.newContext({viewport:{width,height:900},locale:'el-GR'});
+     const context=await app.newContext({viewport:{width,height:900},locale:'el-GR',...(role==='fan'?{serviceWorkers:'block'}:{})});
      try{
        await context.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
        let receiptMode='saved',closedBallot=false;
@@ -305,6 +325,7 @@ try{
          }}));
        }
        const mobile=await context.newPage();
+       if(role==='fan')await useFanComponentFixture(mobile,origin);
        for(const fixture of [groupVisible,visible,clubNext,academyNext]){
          const tab=fixture.status==='Completed'?'matches':'fixtures';
          const scope=fixture.organization_id===academy?academy:null;
@@ -404,4 +425,5 @@ try{
  await app?.close();runtime?.kill();
  await new Promise(r=>service.close(r));
  if(groupRoute)await rm(groupRoute,{recursive:true});
+ await guestReference?.close();
 }
