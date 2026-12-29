@@ -19,7 +19,7 @@ function fold(line: string) {
 }
 
 export function calendarFile(entry: {
-  kind: 'match' | 'event'; slug: string; published: number; start: number;
+  kind: 'match' | 'event'; slug: string; published: number; start: number; publicUrl: string;
   end?: number | null; title: string; location?: string | null;
 }) {
   return [
@@ -30,6 +30,7 @@ export function calendarFile(entry: {
     'DTSTART:' + calendarDate(entry.start),
     ...(entry.end != null ? ['DTEND:' + calendarDate(entry.end)] : []),
     'SUMMARY:' + escapeText(entry.title),
+    'URL:' + entry.publicUrl,
     ...(entry.location ? ['LOCATION:' + escapeText(entry.location)] : []),
     'END:VEVENT', 'END:VCALENDAR', ''
   ].map(fold).join('\r\n');

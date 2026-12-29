@@ -36,6 +36,7 @@ public final class MemberActivity extends Activity {
     private ClubAgenda.Workspace management;
     private List<String> organizationOptions = Collections.emptyList();
     private String organizationFilter;
+    private Runnable backToCalendar;
     private String identity = "";
     private int revision;
     private boolean busy, recheck, quiz;
@@ -92,6 +93,7 @@ public final class MemberActivity extends Activity {
         if (bearer != null && !isChangingConfigurations()) {
             recheck = true;
             scroll.setVisibility(View.INVISIBLE);
+            if (backToCalendar!=null) page("Έλεγχος σύνδεσης");
         }
     }
     @Override protected void onStart() {
@@ -110,6 +112,7 @@ public final class MemberActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (busy) return;
+        if (backToCalendar!=null) { safe(backToCalendar); return; }
         if (quiz) { confirmDiscard(); return; }
         if (bearer != null && !onHome) { consent = null; home(); }
         else super.onBackPressed();
@@ -123,6 +126,7 @@ public final class MemberActivity extends Activity {
     private boolean homeButton;
     void page(String title) {
         client.detach();
+        backToCalendar = null;
         quiz = false;
         onHome = false;
         stack.removeAllViews();
@@ -550,6 +554,9 @@ public final class MemberActivity extends Activity {
         });
     }
     private void calendar(YearMonth month, String child, int offset) {
+        calendar(month,child,offset,false);
+    }
+    private void calendar(YearMonth month, String child, int offset, boolean pendingOnly) {
         if (!agendaReady() || child!=null && !role.equals("parent")) return;
         String path = ClubAgenda.path(month,offset)+(child==null ? "" : "&player_id="+Uri.encode(child));
         get(path,r -> {
@@ -573,64 +580,135 @@ public final class MemberActivity extends Activity {
                     role.equals("management") && !Objects.equals(management.owner,owner))
                 throw new SecurityException();
             List<JSONObject> visible = new ArrayList<>();
+            Set<String> eventKeys=new HashSet<>();
             for (int i=0;i<events.length();i++) {
                 JSONObject item = events.optJSONObject(i);
                 String rowOwner = require(item,"organization_id");
                 if (!ClubAgenda.accepts(role,management,owner,rowOwner) ||
-                        !(item.opt("is_cancelled") instanceof Boolean)) throw new SecurityException();
+                        !(item.opt("is_cancelled") instanceof Boolean) ||
+                        !eventKeys.add(require(item,"kind")+":"+require(item,"id"))) throw new SecurityException();
                 if (organizationFilter==null || organizationFilter.equals(rowOwner)) visible.add(item);
             }
-            page(ClubAgenda.schedule(role));
-            accent(ClubAgenda.monthLabel(month));
-            if (organizationFilter!=null) text(ClubAgenda.label(organizationFilter));
-            for (int i=0;i<players.length();i++) {
-                JSONObject player = players.optJSONObject(i);
-                String id = require(player,"id");
-                if (id.equals(selected)) title(require(player,"name"));
-                else if (role.equals("parent")) button(require(player,"name"),() -> calendar(month,id,0));
+            showCalendar(r,month,offset,visible,pendingOnly);
+        });
+    }
+    private String ownReply(JSONObject item,String selected) {
+        JSONArray replies=array(item,"responses");
+        if (replies.length()==0) return null;
+        JSONObject reply=replies.optJSONObject(0);
+        if (replies.length()!=1 || !selected.equals(reply.opt("player_id"))) throw new SecurityException();
+        String status=nullableId(reply,"status");
+        ClubAgenda.Answer.read(status);
+        return status;
+    }
+    private void showCalendar(JSONObject r,YearMonth month,int offset,List<JSONObject> visible,boolean pendingOnly) {
+        if (!agendaReady() || !role.equals(r.opt("role")) || !identity.equals(r.opt("identity_id"))) return;
+        boolean member=ClubAgenda.member(role);
+        String selected=nullableId(r,"selected_player_id");
+        JSONArray players=array(r,"players");
+        page(ClubAgenda.schedule(role));
+        accent(ClubAgenda.monthLabel(month));
+        if (organizationFilter!=null) text(ClubAgenda.label(organizationFilter));
+        for (int i=0;i<players.length();i++) {
+            JSONObject player = players.optJSONObject(i);
+            String id = require(player,"id");
+            if (id.equals(selected)) title(require(player,"name"));
+            else if (role.equals("parent")) button(require(player,"name"),() -> calendar(month,id,0));
+        }
+        String target = role.equals("parent") ? selected : null;
+        button("Προηγούμενος μήνας", () -> calendar(month.minusMonths(1),target,0));
+        button("Επόμενος μήνας", () -> calendar(month.plusMonths(1),target,0));
+        if (!month.equals(ClubAgenda.current(Clock.systemUTC())))
+            button("Τρέχων μήνας", () -> calendar(ClubAgenda.current(Clock.systemUTC()),target,0));
+        if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0,pendingOnly));
+        List<JSONObject> shown=visible;
+        if (member && selected!=null) {
+            List<JSONObject> unanswered=new ArrayList<>();
+            Clock clock=Clock.fixed(java.time.Instant.now(),java.time.ZoneOffset.UTC);
+            for (JSONObject item:visible) {
+                if (item.optBoolean("is_cancelled",true)) continue;
+                if (ClubAgenda.outstanding(role,selected,item.opt("is_cancelled"),value(item,"kind"),
+                        value(item,"end_date"),ownReply(item,selected),clock)) unanswered.add(item);
             }
-            String target = role.equals("parent") ? selected : null;
-            button("Προηγούμενος μήνας", () -> calendar(month.minusMonths(1),target,0));
-            button("Επόμενος μήνας", () -> calendar(month.plusMonths(1),target,0));
-            if (!month.equals(ClubAgenda.current(Clock.systemUTC())))
-                button("Τρέχων μήνας", () -> calendar(ClubAgenda.current(Clock.systemUTC()),target,0));
-            if (offset>0) button("Αρχή του μήνα",() -> calendar(month,target,0));
-            if (visible.isEmpty()) text(events.length()==0 ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
-                    "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.");
-            for (JSONObject item : visible) {
-                accent(ClubAgenda.dateLabel(require(item,"date"))+"  "+value(item,"start_time"));
-                title(require(item,"title"));
-                if (!member) text(ClubAgenda.label(require(item,"organization_id")));
-                if (!value(item,"location").isEmpty()) text(require(item,"location"));
-                if (item.optBoolean("is_cancelled",true)) {
-                    accent("Ακυρώθηκε");
-                    if (!value(item,"cancel_reason").isEmpty()) text(require(item,"cancel_reason"));
-                    continue;
-                }
-                if (!value(item,"arrival_time").isEmpty()) text("Άφιξη · "+require(item,"arrival_time"));
-                if (!value(item,"preparation").isEmpty()) text(require(item,"preparation"));
-                String id = require(item,"id"), kind = require(item,"kind");
-                if (!ClubAgenda.canReply(role,selected,item.opt("is_cancelled"),kind)) continue;
-                String current = "";
-                JSONArray replies = array(item,"responses");
-                for (int j=0;j<replies.length();j++) {
-                    JSONObject reply = replies.optJSONObject(j);
-                    if (selected.equals(value(reply,"player_id"))) current = value(reply,"status");
-                }
-                for (String status : new String[]{"going","not_going","maybe"}) {
-                    String label = status.equals("going") ? "Πάω" : status.equals("maybe") ? "Ίσως" : "Δεν πάω";
-                    if (status.equals(current)) accent("Η απάντησή μου · "+label);
-                    else button(label,() -> post("/api/mobile/availability",object("player_id",selected,
-                            "event_id",id,"event_type",kind,"status",status),reply -> {
-                        if (!selected.equals(value(reply,"player_id")) || !id.equals(value(reply,"event_id")) ||
-                            !kind.equals(value(reply,"event_type")) || !status.equals(value(reply,"status")))
-                            throw new SecurityException();
-                        calendar(month,target,offset);
-                    }));
-                }
+            if (pendingOnly) shown=unanswered;
+            if (pendingOnly || !unanswered.isEmpty())
+                button(pendingOnly ? "Όλο το πρόγραμμα" : "Χωρίς απάντηση · "+unanswered.size(),
+                    () -> showCalendar(r,month,offset,visible,!pendingOnly));
+            if (pendingOnly) text("Από σήμερα και μετά σε αυτή τη σελίδα");
+        }
+        if (shown.isEmpty()) text(pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
+                array(r,"items").length()==0 ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
+                "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.");
+        for (JSONObject item : shown) {
+            accent(ClubAgenda.dateLabel(require(item,"date"))+"  "+value(item,"start_time"));
+            title(require(item,"title"));
+            if (!member) text(ClubAgenda.label(require(item,"organization_id")));
+            if (!value(item,"location").isEmpty()) text(require(item,"location"));
+            if (item.optBoolean("is_cancelled",true)) {
+                accent("Ακυρώθηκε");
+                if (!value(item,"cancel_reason").isEmpty()) text(require(item,"cancel_reason"));
+                continue;
             }
-            int next = r.optInt("next_offset",-1);
-            if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next));
+            if (!value(item,"arrival_time").isEmpty()) text("Άφιξη · "+require(item,"arrival_time"));
+            if (!value(item,"preparation").isEmpty()) text(require(item,"preparation"));
+            String id = require(item,"id"), kind = require(item,"kind");
+            if (!member && ClubAgenda.responsePath(role,management,organizationFilter,
+                    value(item,"organization_id"),kind,id,item.opt("is_cancelled"),0)!=null) {
+                button("Δηλώσεις συμμετοχής",() -> responses(item,month,offset,0));
+            }
+            if (!ClubAgenda.canReply(role,selected,item.opt("is_cancelled"),kind)) continue;
+            String current = ownReply(item,selected);
+            for (String status : new String[]{"going","not_going","maybe"}) {
+                String label = status.equals("going") ? "Πάω" : status.equals("maybe") ? "Ίσως" : "Δεν πάω";
+                if (status.equals(current)) accent("Η απάντησή μου · "+label);
+                else button(label,() -> post("/api/mobile/availability",object("player_id",selected,
+                        "event_id",id,"event_type",kind,"status",status),reply -> {
+                    if (!selected.equals(value(reply,"player_id")) || !id.equals(value(reply,"event_id")) ||
+                        !kind.equals(value(reply,"event_type")) || !status.equals(value(reply,"status")))
+                        throw new SecurityException();
+                    calendar(month,target,offset,pendingOnly);
+                }));
+            }
+        }
+        int next = r.optInt("next_offset",-1);
+        if (next>offset && next<=100000) button("Συνέχεια",() -> calendar(month,target,next,pendingOnly));
+    }
+    private void responses(JSONObject item, YearMonth month, int monthOffset, int offset) {
+        String actor=identity, staff=role, filter=organizationFilter;
+        ClubAgenda.Workspace scope=management;
+        String owner=require(item,"organization_id"), id=require(item,"id"), kind=require(item,"kind");
+        String path=ClubAgenda.responsePath(staff,scope,filter,owner,kind,id,item.opt("is_cancelled"),offset);
+        if (!agendaReady() || actor.isEmpty() || path==null) return;
+        // Remove the previous player list immediately, including while a retry is in flight.
+        page("Δηλώσεις συμμετοχής");
+        Runnable back=() -> { page(ClubAgenda.schedule(role)); calendar(month,null,monthOffset); };
+        backToCalendar=back;
+        button("Πίσω στο πρόγραμμα",back);
+        title(require(item,"title"));
+        text(ClubAgenda.dateLabel(require(item,"date"))+" · "+ClubAgenda.label(owner));
+        button("Ανανέωση",() -> responses(item,month,monthOffset,offset));
+        get(path,r -> {
+            if (recheck || backToCalendar!=back || !agendaReady() || !actor.equals(identity) ||
+                    !staff.equals(role) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
+            JSONArray rows=array(r,"players");
+            if (!r.has("next_offset")) throw new SecurityException();
+            ClubAgenda.Replies page=new ClubAgenda.Replies(id,kind,owner,r.opt("event_id"),r.opt("event_type"),
+                    r.opt("organization_id"),rows.length(),offset,r.isNull("next_offset")?null:r.opt("next_offset"));
+            for (int i=0;i<rows.length();i++) {
+                JSONObject player=rows.optJSONObject(i);
+                page.add(player.opt("id"),player.opt("name"),player.opt("number"),player.opt("position"),
+                        nullableId(player,"status"));
+            }
+            text("Διαθεσιμότητα παικτών · Σελίδα "+(offset/200+1));
+            if (rows.length()==0) text("Δεν υπάρχουν παίκτες σε αυτή τη σελίδα.");
+            for (ClubAgenda.Answer answer:ClubAgenda.Answer.values()) {
+                List<String> names=page.names.get(answer);
+                accent(answer.label+" · "+names.size());
+                for (String player:names) text(player);
+            }
+            if (offset>0) button("Προηγούμενη σελίδα",() -> responses(item,month,monthOffset,offset-200));
+            int next=page.next;
+            if (next>0) button("Επόμενη σελίδα",() -> responses(item,month,monthOffset,next));
         });
     }
 }

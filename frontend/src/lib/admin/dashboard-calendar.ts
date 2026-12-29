@@ -75,6 +75,19 @@ export function moveMonth(month:string,delta:number) {
 export const ownerNames={lefteria_fc:'Πρώτη ομάδα',lefteria_fc_academy:'Ακαδημία'};
 export const eventNames={training:'Προπόνηση',match:'Αγώνας',event:'Εκδήλωση'};
 
+export function dashboardAgenda(events:readonly DashboardEvent[],month:string,
+  owner:CalendarOwner|'',kind:DashboardEvent['kind']|'') {
+  const visible=events.filter(event=>(!owner||event.owner===owner)&&(!kind||event.kind===kind));
+  const days=monthGrid(month).map(day=>{
+    const entries=day?visible.filter(event=>event.day<=day&&day<=event.end_day):[];
+    return {day,entries,active:entries.some(event=>!event.is_cancelled)};
+  });
+  // Cancellations remain visible on their original days, but never become
+  // a suggestion to visit the ground. A multi-day activity spans every day.
+  const activeDays=days.filter(cell=>cell.active).map(cell=>cell.day);
+  return {visible,days,activeDays};
+}
+
 // Each dot and its matching text label use the same group key, even after filtering.
 export function calendarLabels(events:DashboardEvent[]) {
   const palette=['#f9c251','#66d8bd','#91baff','#fb9297','#cba3ff','#98d46d','#f6a26a','#66d9f3'];

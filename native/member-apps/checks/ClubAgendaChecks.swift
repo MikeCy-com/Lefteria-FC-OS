@@ -84,6 +84,64 @@ struct ClubAgendaChecks {
             cancelled["is_cancelled"] = nil
             precondition(!ClubAgenda.canReply(Record(cancelled),role:role,selected:"child"))
         }
+        try responseChecks()
         print("Club OS calendar, management workspace and RSVP checks passed")
+    }
+    static func responseChecks() throws {
+        let team = "lefteria_fc", academy = "lefteria_fc_academy"
+        let both = ClubWorkspace(Record(["scope_mode":"super_admin","requires_organization_selection":false,
+            "organization_id":NSNull(),"available_organizations":[["id":team],["id":academy]]]))!
+        let now = ISO8601DateFormatter().date(from:"2026-12-31T22:00:00Z")!
+        let base: Payload = ["kind":"match","id":"cup #1?","organization_id":team,"end_date":"2027-01-01",
+                             "is_cancelled":false,"responses":[Payload]()]
+        func item(_ changes: Payload = [:]) -> Record { Record(base.merging(changes) { _,new in new }) }
+        let items = [item(), item(["is_cancelled":true]), item(["end_date":"2026-12-31"]),
+            item(["responses":[["player_id":"a","status":"maybe"]]]),
+            item(["responses":[["player_id":"b","status":"no_response"]]])]
+        for role in ["parent","player","coach","management"] {
+            let member = ["parent","player"].contains(role)
+            precondition(ClubAgenda.unanswered(items,role:role,selected:"a",now:now).count == (member ? 1 : 0))
+            precondition((ClubAgenda.ResponseTarget(item(),role:role,workspace:both,filter:nil,offset:0) != nil) == !member)
+        }
+        precondition(ClubAgenda.unanswered(items,role:"parent",selected:"b",now:now).count == 2)
+        precondition(ClubAgenda.ResponseTarget(item(),role:"management",workspace:nil,filter:nil,offset:0) == nil)
+        precondition(ClubAgenda.ResponseTarget(item(),role:"management",workspace:both,filter:academy,offset:0) == nil)
+        for invalid in [item(["id":".."]),item(["id":"a/b"]),item(["id":"a\\b"]),item(["kind":"other"]),
+                        item(["organization_id":"other"]),item(["is_cancelled":true])] {
+            precondition(ClubAgenda.ResponseTarget(invalid,role:"coach",workspace:nil,filter:nil,offset:0) == nil)
+        }
+        for offset in [-1,1,201,100200] {
+            precondition(ClubAgenda.ResponseTarget(item(),role:"coach",workspace:nil,filter:nil,offset:offset) == nil)
+        }
+        let target = ClubAgenda.ResponseTarget(item(),role:"management",workspace:both,filter:team,offset:200)!
+        precondition(target.path == "/api/mobile/calendar/match/cup%20%231%3F/responses?offset=200")
+        func row(_ id: String, _ status: Any) -> Payload {
+            ["id":id,"name":"A"+id,"number":2,"position":"","status":status]
+        }
+        let sample: Payload = ["event_id":"cup #1?","event_type":"match","organization_id":team,
+            "players":[row("1",NSNull()),row("2","no_response"),row("3","going"),row("4","not_going"),row("5","maybe")],
+            "next_offset":NSNull()]
+        func page(_ changes: Payload = [:]) throws -> ClubAgenda.Replies? {
+            let bytes = try JSONSerialization.data(withJSONObject:sample.merging(changes){ _,new in new })
+            let record = Record(try JSONSerialization.jsonObject(with:bytes) as! Payload)
+            return ClubAgenda.Replies(record,target:target)
+        }
+        let result = try page()!
+        precondition(result.names[.pending] == ["A1","A2"] && result.names[.going] == ["A3"] && result.next == nil)
+        var noStatus = row("1","going")
+        noStatus["status"] = nil
+        let all = (1...200).map { row(String($0),"going") }
+        let invalidPages: [Payload] = [
+            ["event_id":"x"],["organization_id":academy],["event_type":"event"],["players":[noStatus]],
+            ["players":[row("p","present")]],["players":[row("p","maybe"),row("p","going")]],
+            ["next_offset":400],["players":all,"next_offset":"400"],["players":all,"next_offset":200],
+            ["players":all+[row("201","going")]]
+        ]
+        for changes in invalidPages {
+            let invalid = try page(changes)
+            precondition(invalid == nil)
+        }
+        let more = try page(["players":all,"next_offset":400])
+        precondition(more?.next == 400 && more?.names[.going]?.count == 200)
     }
 }

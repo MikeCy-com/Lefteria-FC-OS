@@ -12,6 +12,10 @@ final class ClubAgendaChecks {
     private static void expect(boolean ok) {
         if (!ok) throw new AssertionError("Unexpected Club OS calendar decision");
     }
+    private static void reject(Runnable check) {
+        try { check.run(); } catch (SecurityException expected) { return; }
+        throw new AssertionError("Unexpected staff response page");
+    }
     private static YearMonth at(String instant) {
         return current(Clock.fixed(Instant.parse(instant),ZoneOffset.ofHours(-8)));
     }
@@ -57,6 +61,45 @@ final class ClubAgendaChecks {
             expect(!canReply(role,"child","false","training") && !canReply(role,null,false,"event"));
         }
         expect(!canReply("fan","child",false,"training"));
+        Clock midnight=Clock.fixed(Instant.parse("2026-12-31T22:00:00Z"),ZoneOffset.UTC);
+        for (String role : List.of("player","parent","coach","management")) {
+            expect(outstanding(role,"p",false,"match","2027-01-01",null,midnight)==member(role));
+            expect(!outstanding(role,"p",true,"match","2027-01-02",null,midnight));
+            expect(!outstanding(role,"p",false,"training","2026-12-31",null,midnight));
+            expect(!outstanding(role,"p",false,"training","2027-01-01","maybe",midnight));
+            expect((responsePath(role,both,null,TEAM,"match","x",false,0)!=null)==!member(role));
+        }
+        expect(outstanding("parent","p",false,"event","2027-01-02","no_response",midnight));
+        expect(responsePath("management",site,null,TEAM,"match","x",false,0)==null);
+        expect(responsePath("management",both,TEAM,ACADEMY,"match","x",false,0)==null);
+        expect(responsePath("management",Workspace.CHOOSE,null,TEAM,"match","x",false,0)==null);
+        expect(responsePath("coach",null,null,TEAM,"match","x",true,0)==null);
+        expect(responsePath("coach",null,null,TEAM,"event","cup #1?",false,200)
+            .equals("/api/mobile/calendar/event/cup%20%231%3F/responses?offset=200"));
+        for (String id : List.of("","a/b","..","a\\b","a\n"," 1","x".repeat(129)))
+            expect(responsePath("coach",null,null,TEAM,"event",id,false,0)==null);
+        for (int offset : List.of(-1,1,199,100200))
+            expect(responsePath("management",both,TEAM,TEAM,"match","f",false,offset)==null);
+        Replies page=new Replies("e","match",TEAM,"e","match",TEAM,5,0,null);
+        page.add("a","A",4,"",null);
+        page.add("b","B",5,"","going");
+        page.add("c","C",6,"","maybe");
+        page.add("d","D",7,"","not_going");
+        page.add("e","E",8,"","no_response");
+        expect(page.next==-1 && page.names.get(Answer.PENDING).equals(List.of("A","E")));
+        expect(page.names.get(Answer.GOING).equals(List.of("B")));
+        reject(()->page.add("a","Duplicate",2,"",null));
+        reject(()->page.add("f","F",1,"","present"));
+        reject(()->page.add("g","G",false,"","maybe"));
+        reject(()->new Replies("e","match",TEAM,"e","event",TEAM,0,0,null));
+        reject(()->new Replies("e","match",TEAM,"other","match",TEAM,0,0,null));
+        reject(()->new Replies("e","match",TEAM,"e","match",ACADEMY,0,0,null));
+        reject(()->new Replies("e","match",TEAM,"e","match",TEAM,201,0,null));
+        for (Object cursor : List.of(100,400,"200",true))
+            reject(()->new Replies("e","match",TEAM,"e","match",TEAM,200,0,cursor));
+        expect(new Replies("e","match",TEAM,"e","match",TEAM,200,200,400).next==400);
+        reject(()->new Replies("e","match",TEAM,"e","match",TEAM,2,0,200));
+        reject(()->new Replies("e","match",TEAM,"e","match",TEAM,200,100000,100200));
         System.out.println("Club OS calendar, management workspace and RSVP checks passed");
     }
 }

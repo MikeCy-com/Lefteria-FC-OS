@@ -94,6 +94,7 @@ private struct MemberView: View {
                          .disabled(model.busy)
                     }.scrollDismissesKeyboard(.interactively)
                      .onChange(of:model.screen) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.warning) { _,message in
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
                      }
@@ -146,7 +147,9 @@ private struct MemberView: View {
             action("Επανάληψη",true) { model.refresh() }
             action("Αποσύνδεση") { model.logout() }
             action("Διαγραφή σύνδεσης μόνο από αυτή τη συσκευή") { model.clear() }
-        case .calendar: calendar
+        case .calendar:
+            if let target = model.activeReplies { participation(target) }
+            else { calendar }
         case .announcements: announcements
         case .subscription: subscription
         case .lesson,.classroom,.weekly: classroom
@@ -284,6 +287,8 @@ private struct MemberView: View {
     }
     @ViewBuilder private var calendar: some View {
         let visible = model.visibleRows("items")
+        let pending = ClubAgenda.unanswered(visible,role:model.role,selected:page["selected_player_id"])
+        let shown = model.pendingOnly ? pending : visible
         heading(model.scheduleTitle)
         Text(ClubAgenda.label(page["month"])).font(.headline).foregroundStyle(accent)
         filterLabel
@@ -299,13 +304,18 @@ private struct MemberView: View {
             action("Τρέχων μήνας") { model.calendar(ClubAgenda.current(),page["selected_player_id"]) }
         }
         if model.pageOffset > 0 { action("Αρχή του μήνα") { model.changeMonth(0) } }
-        if visible.isEmpty {
-            note(page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
+        if model.pendingOnly || !pending.isEmpty {
+            action(model.pendingOnly ? "Όλο το πρόγραμμα" : "Χωρίς απάντηση · \(pending.count)") { model.togglePending() }
+            if model.pendingOnly { note("Από σήμερα και μετά σε αυτή τη σελίδα") }
+        }
+        if shown.isEmpty {
+            note(model.pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
+                 page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
                  "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.")
         }
-        rows(visible) { item in event(item) }
+        rows(shown) { item in event(item) }
         if let more = Int(page["next_offset"]), more > model.pageOffset, more <= 100000 {
-            action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more) }
+            action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more,keepFilter:true) }
         }
     }
     @ViewBuilder private func event(_ item: Record) -> some View {
@@ -321,9 +331,35 @@ private struct MemberView: View {
         } else {
             if !item["arrival_time"].isEmpty { note("Άφιξη · "+item["arrival_time"]) }
             if !item["preparation"].isEmpty { note(item["preparation"]) }
+            if let target = model.responseTarget(item) {
+                action("Δηλώσεις συμμετοχής") { model.responses(target) }
+            }
             if ClubAgenda.canReply(item,role: model.role,selected: page["selected_player_id"]) { attendance(item) }
         }
         Divider()
+    }
+    @ViewBuilder private func participation(_ target: ClubAgenda.ResponseTarget) -> some View {
+        heading("Δηλώσεις συμμετοχής")
+        action("Πίσω στο πρόγραμμα") { model.closeResponses() }
+        Text(target.title).font(.title3.bold())
+        note(ClubAgenda.label(target.date,day:true)+" · "+(ClubAgenda.owners[target.owner] ?? ""))
+        action("Ανανέωση") { model.responses(target) }
+        if let page = model.staffReplies {
+            note("Διαθεσιμότητα παικτών · Σελίδα \(target.offset / 200 + 1)")
+            if page.names.isEmpty { note("Δεν υπάρχουν παίκτες σε αυτή τη σελίδα.") }
+            ForEach(ClubAgenda.Answer.allCases,id:\.self) { answer in
+                let names = page.names[answer] ?? []
+                Text("\(answer.title) · \(names.count)").font(.headline).foregroundStyle(accent)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(names.indices,id:\.self) { index in Text(names[index]) }
+            }
+            if target.offset > 0 {
+                action("Προηγούμενη σελίδα") { model.changeResponses(target.offset-200) }
+            }
+            if let next = page.next {
+                action("Επόμενη σελίδα") { model.changeResponses(next) }
+            }
+        }
     }
     @ViewBuilder private func attendance(_ item: Record) -> some View {
         let reply = item.rows("responses").first { $0["player_id"] == page["selected_player_id"] }

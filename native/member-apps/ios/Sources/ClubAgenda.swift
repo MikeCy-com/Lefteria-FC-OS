@@ -2,7 +2,7 @@ import Foundation
 import CoreFoundation
 
 // The management workspace, not a local picker, defines which owners may be displayed.
-struct ClubWorkspace {
+struct ClubWorkspace: Equatable {
     let owner: String?
     let options: [String]
     let requiresSelection: Bool
@@ -114,5 +114,93 @@ enum ClubAgenda {
     static func canReply(_ item: Record, role: String, selected: String) -> Bool {
         ["parent","player"].contains(role) && !selected.isEmpty && !item["id"].isEmpty &&
             ["match","event","training"].contains(item["kind"]) && boolean(item.values["is_cancelled"]) == false
+    }
+
+    static func unanswered(_ items: [Record], role: String, selected: String, now: Date = Date()) -> [Record] {
+        guard ["player","parent"].contains(role), !selected.isEmpty else { return [] }
+        let day = formatter("yyyy-MM-dd")
+        let today = day.string(from: now)
+        return items.filter { item in
+            guard canReply(item,role: role,selected: selected),
+                  let end = item.values["end_date"] as? String, end >= today,
+                  let date = day.date(from: end), day.string(from: date) == end,
+                  let replies = item.values["responses"] as? [Payload] else { return false }
+            if replies.isEmpty { return true }
+            guard replies.count == 1, let reply = replies.first, reply["player_id"] as? String == selected else { return false }
+            return reply["status"] is NSNull || reply["status"] as? String == "no_response"
+        }
+    }
+
+    // An event can only be opened from the staff member's validated, visible month.
+    struct ResponseTarget: Equatable {
+        let id: String
+        let kind: String
+        let owner: String
+        let title: String
+        let date: String
+        let path: String
+        let offset: Int
+
+        init?(_ item: Record, role: String, workspace: ClubWorkspace?, filter: String?, offset: Int) {
+            guard let owner = item.values["organization_id"] as? String, owners[owner] != nil,
+                  role == "coach" || (role == "management" && workspace?.allows(owner) == true),
+                  filter == nil || owner == filter, boolean(item.values["is_cancelled"]) == false,
+                  let kind = item.values["kind"] as? String, ["match","event","training"].contains(kind),
+                  let id = item.values["id"] as? String, !id.isEmpty, id.utf16.count <= 128,
+                  id.trimmingCharacters(in: .whitespacesAndNewlines) == id,
+                  id != ".", !id.contains(".."), !id.contains("/"), !id.contains("\\"),
+                  id.rangeOfCharacter(from: .controlCharacters) == nil,
+                  let segment = id.addingPercentEncoding(withAllowedCharacters:.alphanumerics.union(CharacterSet(charactersIn:"-._~"))),
+                  (0...100000).contains(offset), offset % 200 == 0 else { return nil }
+            self.id = id
+            self.kind = kind
+            self.owner = owner
+            title = item["title"]
+            date = item["date"]
+            self.offset = offset
+            path = "/api/mobile/calendar/\(kind)/\(segment)/responses?offset=\(offset)"
+        }
+    }
+
+    enum Answer: String, CaseIterable {
+        case going, maybe, away = "not_going", pending = "no_response"
+        var title: String {
+            switch self {
+            case .going: return "Θα έρθουν"
+            case .maybe: return "Ίσως"
+            case .away: return "Δεν θα έρθουν"
+            case .pending: return "Χωρίς απάντηση"
+            }
+        }
+    }
+
+    struct Replies {
+        let names: [Answer:[String]]
+        let next: Int?
+        init?(_ page: Record, target: ResponseTarget) {
+            guard page.values["event_id"] as? String == target.id,
+                  page.values["event_type"] as? String == target.kind,
+                  page.values["organization_id"] as? String == target.owner,
+                  let rows = page.values["players"] as? [Payload], rows.count <= 200 else { return nil }
+            if page.values["next_offset"] is NSNull {
+                next = nil
+            } else {
+                guard boolean(page.values["next_offset"]) == nil, let value = page.values["next_offset"] as? Int,
+                      value == target.offset + 200, value <= 100000, rows.count == 200 else { return nil }
+                next = value
+            }
+            var seen = Set<String>(), groups = [Answer:[String]]()
+            for player in rows {
+                guard let id = player["id"] as? String, !id.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                      seen.insert(id).inserted, let name = player["name"] as? String,
+                      !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                      player["number"] is Int, boolean(player["number"]) == nil, player["position"] is String
+                else { return nil }
+                let status = player["status"] is NSNull ? "no_response" : (player["status"] as? String ?? "")
+                guard let answer = Answer(rawValue:status) else { return nil }
+                groups[answer,default:[]].append(name)
+            }
+            names = groups
+        }
     }
 }

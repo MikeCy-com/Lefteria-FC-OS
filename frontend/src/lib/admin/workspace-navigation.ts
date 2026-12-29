@@ -8,9 +8,26 @@ export function normalizeWorkspaceSearch(value:string):string {
     .replace(/ς/g,'σ').trim();
 }
 
+// Greeklish is a second spelling for visible Greek labels. Never index a URL,
+// an internal ID, or a destination outside the caller's directory.
+const letters:Readonly<Record<string,string>>={
+  α:'a',β:'v',γ:'g',δ:'d',ε:'e',ζ:'z',η:'i',θ:'th',ι:'i',κ:'k',λ:'l',μ:'m',
+  ν:'n',ξ:'ks',ο:'o',π:'p',ρ:'r',σ:'s',τ:'t',υ:'i',φ:'f',χ:'x',ψ:'ps',ω:'o'
+};
+function greeklishLabels(value:string) {
+  return (value.match(/[α-ω]+/gu)??[]).map(word=>word.replace(/ου/g,'ou')
+    .replace(/αι/g,'e').replace(/ει|οι/g,'i').replace(/[α-ω]/gu,c=>letters[c]??c)).join(' ');
+}
+function greeklishQuery(word:string) {
+  if(!/^[a-z]{3,}$/u.test(word))return '';
+  return word.replace(/ch/g,'x').replace(/ph/g,'f').replace(/w/g,'o')
+    .replace(/ai/g,'e').replace(/ei|oi/g,'i').replace(/(?<!t)h|y/g,'i');
+}
+
 /** Local discovery over the already-authorized directory. No result grants access. */
 export function searchWorkspaceDirectory(areas:readonly WorkspaceArea[],query:string):WorkspaceArea[] {
-  const words=normalizeWorkspaceSearch(query).split(/\s+/u).filter(Boolean);
+  const words=normalizeWorkspaceSearch(query).split(/\s+/u).filter(Boolean)
+    .map(word=>({word,alternate:greeklishQuery(word)}));
   const aliases:Readonly<Record<string,string>>={crm:'CRM',football:'Ποδόσφαιρο',marketing:'Web website ιστοσελίδα προώθηση',education:'HUB Training Hub School εκπαίδευση μαθήματα',app:'App application επικοινωνία μελών',pos:'Shop κατάστημα',finance:'Finance'};
   const toolAliases:Readonly<Record<string,string>>={
     published_fixtures:'αγώνες πρόγραμμα αποτελέσματα παιχνίδια matches fixtures results',
@@ -20,13 +37,16 @@ export function searchWorkspaceDirectory(areas:readonly WorkspaceArea[],query:st
     hub_editorial:'βιβλιοθήκη εκπαίδευση μαθήματα ύλη training hub curriculum',
     'academy-players':'παίκτης αθλητές αθλητής','first-team-players':'παίκτης αθλητές αθλητής',
     'supplier-bills':'τιμολόγιο προμηθευτές έξοδα','academy-fees':'δίδακτρα χρέωση πληρωμή',
-    announcements:'ανακοίνωση',communications:'μηνύματα μήνυμα γονείς παίκτες ομάδες',registrations:'εγγραφή',
-    website_contact:'φόρμα αιτήματα επικοινωνία ιστοσελίδας',campaigns:'campaign προώθηση',
+    announcements:'ανακοίνωση ανακοινώσεις',communications:'μηνύματα μήνυμα γονείς παίκτες ομάδες',registrations:'εγγραφή',
+    attendance:'συμμετοχές παρουσίες',pos:'ταμείο',news:'άρθρα νέα',campaigns:'campaign προώθηση καμπάνιες',
+    website_contact:'φόρμα αιτήματα επικοινωνία ιστοσελίδας',
     staff:'προπονητής προπονητές',users:'χρήστης λογαριασμοί'
   };
   return areas.map(area=>({...area,links:area.links.filter(link=>{
     const text=normalizeWorkspaceSearch(area.name+' '+link.name+' '+(aliases[area.id]??'')+' '+(toolAliases[link.id]??''));
-    return words.every(word=>text.includes(word));
+    let latin:string|undefined;
+    return words.every(({word,alternate})=>text.includes(word)||
+      (!!alternate&&(latin??=greeklishLabels(text)).includes(alternate)));
   })})).filter(area=>area.links.length>0);
 }
 

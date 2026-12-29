@@ -8,6 +8,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.net.URLEncoder;
+import java.io.UnsupportedEncodingException;
 
 /** Club calendar coordinates and workspace rules. All data still comes from scoped OS endpoints. */
 final class ClubAgenda {
@@ -75,5 +81,69 @@ final class ClubAgenda {
     static boolean canReply(String role, String selected, Object cancelled, String kind) {
         return member(role) && selected!=null && !selected.trim().isEmpty() && Boolean.FALSE.equals(cancelled)
             && Arrays.asList("match","event","training").contains(kind);
+    }
+
+    static boolean outstanding(String role, String selected, Object cancelled, String kind,
+                               String end, String status, Clock clock) {
+        if (!canReply(role,selected,cancelled,kind) ||
+                !(status==null || status.equals("no_response"))) return false;
+        try {
+            return !LocalDate.parse(end).isBefore(LocalDate.now(clock.withZone(CYPRUS)));
+        } catch (java.time.format.DateTimeParseException e) { return false; }
+    }
+
+    static String responsePath(String role, Workspace scope, String filter, String owner,
+                               String kind, String id, Object cancelled, int offset) {
+        boolean allowed = "coach".equals(role) || ("management".equals(role) &&
+                scope!=null && scope.allows(owner));
+        if (!allowed || !known(owner) || filter!=null && !filter.equals(owner) ||
+            !Boolean.FALSE.equals(cancelled) || !Arrays.asList("match","event","training").contains(kind) ||
+            id==null || id.isEmpty() || id.length()>128 || !id.equals(id.trim()) ||
+            id.equals(".") || id.contains("..") || id.contains("/") || id.contains("\\") ||
+            id.chars().anyMatch(Character::isISOControl) ||
+            offset<0 || offset>100000 || offset%200!=0) return null;
+        try {
+            String segment=URLEncoder.encode(id,"UTF-8").replace("+","%20");
+            return "/api/mobile/calendar/"+kind+"/"+segment+"/responses?offset="+offset;
+        } catch (UnsupportedEncodingException impossible) { throw new AssertionError(impossible); }
+    }
+    enum Answer {
+        GOING("Θα έρθουν"), MAYBE("Ίσως"), AWAY("Δεν θα έρθουν"), PENDING("Χωρίς απάντηση");
+        final String label;
+        Answer(String label) { this.label=label; }
+        static Answer read(String value) {
+            if (value==null || value.equals("no_response")) return PENDING;
+            return switch (value) {
+                case "going" -> GOING;
+                case "maybe" -> MAYBE;
+                case "not_going" -> AWAY;
+                default -> throw new SecurityException();
+            };
+        }
+    }
+    // Validate the entire staff page before creating a single row on screen.
+    // Keep only names and availability categories, never photo URLs or contact details.
+    static final class Replies {
+        final EnumMap<Answer,List<String>> names=new EnumMap<>(Answer.class);
+        final int next;
+        private final Set<String> seen=new HashSet<>();
+
+        Replies(String id, String kind, String owner, Object event, Object type, Object organization,
+                int count, int offset, Object cursor) {
+            if (!id.equals(event) || !kind.equals(type) || !owner.equals(organization) ||
+                !known(owner) || count<0 || count>200 || offset<0 || offset>100000 || offset%200!=0)
+                throw new SecurityException();
+            if (cursor==null) next=-1;
+            else if (cursor instanceof Integer && (int)cursor==offset+200 && count==200 && offset<=99800)
+                next=(int)cursor;
+            else throw new SecurityException();
+            for (Answer status : Answer.values()) names.put(status,new ArrayList<>());
+        }
+        void add(Object id, Object name, Object number, Object position, String status) {
+            if (!(id instanceof String key) || key.trim().isEmpty() || !seen.add(key) ||
+                !(name instanceof String display) || display.trim().isEmpty() ||
+                !(number instanceof Integer) || !(position instanceof String)) throw new SecurityException();
+            names.get(Answer.read(status)).add(display);
+        }
     }
 }

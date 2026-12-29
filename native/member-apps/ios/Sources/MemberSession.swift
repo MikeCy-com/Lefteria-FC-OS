@@ -22,6 +22,10 @@ final class MemberSession: ObservableObject {
     private(set) var available: [String] = []
     private(set) var organization: ClubWorkspace?
     @Published private(set) var organizationFilter: String?
+    @Published private(set) var pendingOnly = false
+    @Published private(set) var activeReplies: ClubAgenda.ResponseTarget?
+    @Published private(set) var staffReplies: ClubAgenda.Replies?
+    @Published private(set) var agendaRevision = 0
     var agendaReady: Bool {
         !Client.school && Self.clubRoles[role] != nil &&
             (role != "management" || organization?.requiresSelection == false)
@@ -58,6 +62,10 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        activeReplies = nil
+        staffReplies = nil
+        pendingOnly = false
+        if view == .calendar || view == .announcements { agendaRevision += 1 }
         result = page
         warning = ""
         answers = [:]
@@ -269,19 +277,63 @@ final class MemberSession: ObservableObject {
             show(.announcements,r)
         }
     }
-    func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0) {
+    func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,
+                  keepFilter: Bool = false) {
         guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
         else { return }
+        let pending = keepFilter && pendingOnly
         send(path) { [self] r in
+            guard !revisit else { return }
             guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
                                     month: month,child: child) else { throw ApiError.denied }
             pageOffset = offset
             show(.calendar,r)
+            pendingOnly = pending
         }
     }
     func changeMonth(_ delta: Int) {
         guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
-        calendar(month,result["selected_player_id"])
+        calendar(month,result["selected_player_id"],keepFilter:delta == 0)
+    }
+    func togglePending() {
+        guard screen == .calendar, !busy, ["player","parent"].contains(role) else { return }
+        pendingOnly.toggle()
+        agendaRevision += 1
+    }
+    func responseTarget(_ item: Record, _ offset: Int = 0) -> ClubAgenda.ResponseTarget? {
+        ClubAgenda.ResponseTarget(item,role:role,workspace:organization,filter:organizationFilter,offset:offset)
+    }
+    func responses(_ target: ClubAgenda.ResponseTarget) {
+        guard screen == .calendar, !busy, !revisit, signedIn, agendaReady,
+              result["role"] == role, result["identity_id"] == identity,
+              visibleRows("items").contains(where: { responseTarget($0,target.offset) == target })
+        else { return }
+        let actor = identity, currentRole = role, scope = organization, filter = organizationFilter
+        let month = result["month"], offset = pageOffset
+        staffReplies = nil
+        activeReplies = target
+        agendaRevision += 1
+        send(target.path) { [self] data in
+            guard screen == .calendar, !revisit, signedIn, activeReplies == target,
+                  actor == identity, currentRole == role, scope == organization, filter == organizationFilter,
+                  result["month"] == month, pageOffset == offset else { return }
+            guard let page = ClubAgenda.Replies(data,target:target) else { throw ApiError.denied }
+            staffReplies = page
+        }
+    }
+    func changeResponses(_ offset: Int) {
+        guard let active = activeReplies,
+              offset == active.offset - 200 || offset == staffReplies?.next,
+              let item = visibleRows("items").first(where: { responseTarget($0,active.offset) == active }),
+              let target = responseTarget(item,offset) else { return }
+        responses(target)
+    }
+    func closeResponses() {
+        guard !busy, activeReplies != nil else { return }
+        staffReplies = nil
+        activeReplies = nil
+        agendaRevision += 1
+        calendar(result["month"],"",pageOffset)
     }
     func reply(_ item: Record, _ status: String) {
         let selected = result["selected_player_id"]
@@ -294,7 +346,7 @@ final class MemberSession: ObservableObject {
         let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
         send("/api/mobile/availability","POST",data) { [self] r in
             guard data.allSatisfy({ r[$0.key] == $0.value }) else { throw ApiError.changed }
-            calendar(result["month"],selected,pageOffset)
+            calendar(result["month"],selected,pageOffset,keepFilter:true)
         }
     }
     // A validated response holds the owner of the current view. Going home
