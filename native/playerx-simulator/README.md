@@ -26,7 +26,7 @@ One local attacking possession with four attackers, three defenders and a goalke
 
 TV view uses the pitch axes. In first person, movement follows the camera. Aim a shot using the camera or steer up and down in TV view. Pass and cross toward the movement direction. Without a direction the game looks for a forward teammate. A goal, wide shot, save or interception ends the possession. The height indicator turns orange when a high strike risks clearing the bar.
 
-The replay holds up to eight seconds in memory and starts in a close view of the ball. It records player positions, heading, stride phase, keeper movement and ball spin. Watching freezes the live simulation, even during ball flight. Return resumes the same state. Release held keys and touches after replay, restart, camera switches or returning from the background. The next press starts a new command.
+The replay holds up to eight seconds in memory and starts in a close view of the ball. It records player positions, heading, stride phase, keeper movement and ball spin. Watching freezes the live simulation, even during ball flight. Return restores the live state and aim, even after turning or facing goal in a first-person replay. Release held keys and touches after replay, restart, camera switches or returning from the background. The next press starts a new command.
 
 ## Developer checks
 

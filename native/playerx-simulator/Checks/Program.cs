@@ -197,6 +197,23 @@ internal static partial class Program
         Check(middle.Event == Moment.Saved && middle.Ball.Y > 9.5f && middle.Ball.Y < 10.5f,
               "wing shot toward centre crosses keeper plane");
 
+        var camera = new Session();
+        KickAndWait(camera, Kick.Pass, 11);
+        camera.CameraYaw = ControlView.GoalYaw(camera.Live.Ball);
+        float liveAim = camera.CameraYaw;
+        camera.ToggleReplay();
+        Check(camera.CameraYaw == liveAim, "replay starts with the live heading");
+        camera.CameraYaw = ControlView.GoalYaw(camera.From.Ball);
+        camera.CameraYaw += .53f;
+        Run(camera, 5);
+        camera.ToggleReplay();
+        Check(camera.CameraYaw == liveAim, "turning or facing goal in replay preserves live aim");
+        camera.ToggleReplay();
+        Check(camera.CameraYaw == liveAim, "each replay discards its previous camera turns");
+        camera.CameraYaw = 1.77f;
+        camera.Reset();
+        Check(camera.CameraYaw == 0 && !camera.Watching, "restart during replay clears both headings");
+
         var inFlight = new Session();
         inFlight.Advance(.05f, new Controls(default, action: Kick.Cross, receiver: 7));
         Run(inFlight, 5);

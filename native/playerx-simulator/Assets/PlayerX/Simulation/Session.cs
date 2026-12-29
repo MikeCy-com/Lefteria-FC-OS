@@ -12,6 +12,18 @@ namespace PlayerX.Simulation
         private int head, count;
         private double elapsed, cursor;
         private Controls pending;
+        private float liveYaw, replayYaw;
+        // Playback is free to look around without steering the next live shot.
+        public float CameraYaw
+        {
+            get => Watching ? replayYaw : liveYaw;
+            set
+            {
+                if (Watching) replayYaw = value;
+                else liveYaw = value;
+            }
+        }
+
         public bool Watching { get; private set; }
         public bool WaitingForNeutral { get; private set; }
         public bool CanWatch => count > 1;
@@ -33,6 +45,7 @@ namespace PlayerX.Simulation
         public void Reset()
         {
             Watching = false;
+            liveYaw = replayYaw = 0;
             head = 0;
             count = 1;
             elapsed = 0;
@@ -50,6 +63,7 @@ namespace PlayerX.Simulation
         {
             if (!CanWatch) return;
             Watching = !Watching;
+            if (Watching) replayYaw = liveYaw;
             cursor = 0;
             Interrupt();
         }

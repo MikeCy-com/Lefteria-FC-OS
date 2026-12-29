@@ -15,7 +15,6 @@ namespace PlayerX.Practice
         private const int NoPointer = -2, MousePointer = -1, KeyShot = -3;
         private int stick = NoPointer, look = NoPointer;
         private Vector2 travel;
-        private float yaw;
         private bool eye, closeReplay, paused, unfocused;
         private Kick kick;
         private int target;
@@ -90,7 +89,7 @@ namespace PlayerX.Practice
 
             if (reset || (replay && game.CanWatch) || changeView)
             {
-                if (reset) { game.Reset(); yaw = 0; closeReplay = false; }
+                if (reset) { game.Reset(); closeReplay = false; }
                 else if (replay && game.CanWatch) { game.ToggleReplay(); closeReplay = game.Watching; }
                 else if (game.Watching) closeReplay = !closeReplay;
                 else { eye = !eye; FaceGoal(); }
@@ -103,18 +102,18 @@ namespace PlayerX.Practice
                 bool sprint = Held(Key.LeftShift) || Held(Key.RightShift);
                 if (stick != NoPointer) { direction = travel; sprint = travel.magnitude > .91f; }
                 direction = Vector2.ClampMagnitude(direction, 1);
-                if (eye && !closeReplay) yaw += Axis(Key.E, Key.Q) * 2.45f * dt;
+                if (eye && !closeReplay) game.CameraYaw += Axis(Key.E, Key.Q) * 2.45f * dt;
                 if (!closeReplay && Press(Key.G)) FaceGoal();
-                Point move = eye ? ControlView.Direction(yaw, direction.x, direction.y)
+                Point move = eye ? ControlView.Direction(game.CameraYaw, direction.x, direction.y)
                                  : new Point(direction.x, -direction.y);
                 if (kick == Kick.Pass || kick == Kick.Cross) shot.Cancel();
-                var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f, eye ? yaw : null, shot.Lift);
+                var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f, eye ? game.CameraYaw : null, shot.Lift);
                 game.Advance(dt, command, anyHeld);
             }
-            view.Draw(game, eye, yaw, closeReplay);
+            view.Draw(game, eye, game.CameraYaw, closeReplay);
         }
 
-        private void FaceGoal() => yaw = ControlView.GoalYaw(game.Watching ? view.Display.Ball : game.Live.Ball);
+        private void FaceGoal() => game.CameraYaw = ControlView.GoalYaw(game.Watching ? view.Display.Ball : game.Live.Ball);
 
         private bool CanShoot => !game.Watching && !game.Live.Flying && !game.Live.Finished;
 
@@ -134,6 +133,7 @@ namespace PlayerX.Practice
                         if (target > 0) kick = Kick.Pass;
                     }
                 }
+                else if (game.Watching && eye && !closeReplay && look == NoPointer) look = id;
                 else if (!game.Watching && !game.Live.Finished)
                 {
                     if (hud.Pass.Contains(p)) kick = Kick.Pass;
@@ -161,7 +161,7 @@ namespace PlayerX.Practice
             if (look == id)
             {
                 if (ended) look = NoPointer;
-                else if (!began) yaw += dx * .009f;
+                else if (!began) game.CameraYaw += dx * .009f;
             }
         }
 
@@ -169,7 +169,7 @@ namespace PlayerX.Practice
         {
             if (view == null || Event.current.type != EventType.Repaint) return;
             hud.Layout();
-            hud.Draw(game, view, eye, yaw, travel, shot);
+            hud.Draw(game, view, eye, game.CameraYaw, travel, shot);
         }
     }
 }
