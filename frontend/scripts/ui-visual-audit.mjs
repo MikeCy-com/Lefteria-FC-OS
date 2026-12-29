@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { ADMIN_ROLE_NAMES } from '../src/lib/admin/permissions.ts';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
+import { verifyPosTerminalSms } from './pos-terminal-sms-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
 import { verifyCoachPhotoRefresh } from './admin-coach-photo-browser-check.mjs';
@@ -3225,6 +3226,8 @@ try {
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
+  try {await verifyPosTerminalSms(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('POS cashier SMS: '+(error.stack??error.message));}
   try { player360Navigation=[...await verifyPlayer360Navigation(browser,base,artifacts),...await verifyLocationPlayer360Progress(browser,base),
     ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }

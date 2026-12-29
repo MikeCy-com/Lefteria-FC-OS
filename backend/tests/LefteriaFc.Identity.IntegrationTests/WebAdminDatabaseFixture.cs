@@ -36,7 +36,11 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         buckets.Add(subject);
     }
 
-    public void TrackClient(int client) => buckets.Add(factory.Fingerprint("admin-client", $"198.51.100.{client}"));
+    public void TrackClient(int client)
+    {
+        buckets.Add(factory.Fingerprint("admin-client",$"198.51.100.{client}"));
+        buckets.Add(factory.Fingerprint("admin-sms-setting-client",$"198.51.100.{client}"));
+    }
 
     public async Task<Account> SeedAsync(string role = "manager", bool active = true, bool invite = false, bool twoFactor = false,
         bool spacedPassword = false, params string[] organizations)
@@ -44,6 +48,8 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         var account = new Account(Guid.NewGuid(), "WebAdminFixture-" + Guid.NewGuid().ToString("N"));
         accounts.Add(account.Id);
         TrackUsername(account.Username);
+        var smsSubject=factory.Fingerprint("admin-sms-setting-subject",account.Id.ToString("D"));
+        subjects.Add(smsSubject);buckets.Add(smsSubject);
         await using var connection = await OwnerAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using (var command = new NpgsqlCommand("""
@@ -97,6 +103,19 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         command.Parameters.AddWithValue("id", account.Id); command.Parameters.AddWithValue("organization", organization);
         if (await command.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("The fictional organization grant was not removed.");
         await transaction.CommitAsync();
+    }
+
+    public async Task SetOnePasswordTokenAsync(Account account)
+    {
+        RequireOwned(account);
+        await using var connection = await OwnerAsync();
+        // Keep fractional refills out of the one-token assertion.
+        await using var command = new NpgsqlCommand("""
+            UPDATE identity.admin_auth_rate_buckets SET tokens=1, updated_at=statement_timestamp()+interval '1 minute'
+            WHERE key=@key
+            """, connection);
+        command.Parameters.AddWithValue("key", factory.Fingerprint("admin-username", account.Username));
+        if (await command.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Missing password bucket.");
     }
 
     public async Task<int> SessionCountAsync(Account account)
@@ -199,7 +218,10 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         foreach (var sql in new[]
         {
             "DELETE FROM audit.security_events WHERE actor_realm='admin' AND (actor_identity_id=ANY(@ids) OR subject_digest=ANY(@subjects))",
+            "DELETE FROM identity.admin_sms_challenges WHERE admin_account_id=ANY(@ids)",
+            "DELETE FROM identity.admin_sms_preferences WHERE admin_account_id=ANY(@ids)",
             "DELETE FROM identity.admin_sessions WHERE admin_account_id=ANY(@ids)",
+            "DELETE FROM identity.admin_sms_enrollments WHERE admin_account_id=ANY(@ids)",
             "DELETE FROM identity.admin_auth_rate_buckets WHERE key=ANY(@buckets)",
             "UPDATE identity.admin_accounts SET active_organization_id=NULL WHERE id=ANY(@ids)",
             "DELETE FROM identity.admin_organization_grants WHERE admin_account_id=ANY(@ids)",

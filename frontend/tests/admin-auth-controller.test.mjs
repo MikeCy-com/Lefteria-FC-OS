@@ -27,7 +27,7 @@ test('CMS login preserves the exact password and username and uses same-origin c
   assert.equal(await controller.login(' Cms Name ', ' κωδικός '.repeat(15), 60), true);
   assert.deepEqual(requests, [{ path: '/api/admin/auth/login', method: 'POST', credentials: 'same-origin', cache: 'no-store',
     authorization: null, origin: null, marker: '1', contentType: 'application/json',
-    body: { username: ' Cms Name ', password: ' κωδικός '.repeat(15), remember_days: 60 } }]);
+    body: { username: ' Cms Name ', password: ' κωδικός '.repeat(15), remember_days: 60, sms_capable: true } }]);
   assert.equal(controller.getState().status, 'authenticated');
   assert.equal('token' in controller.getState(), false);
 });
@@ -177,4 +177,68 @@ test('background recheck publishes changed grants once and clears access on deni
   assert.equal(seen.length,3);
   assert.equal(seen[2].session,null);assert.equal(seen[2].status,'anonymous');
   stop();
+});
+
+
+test('opted-in technical staff login requires SMS before authentication and keeps challenge out of store',async()=>{
+  const challenge='a'.repeat(43);
+  const {controller,requests}=setup(({path,body})=>{
+    if(path==='/api/admin/auth/login')return Response.json({challenge_token:challenge},{status:202});
+    if(path==='/api/admin/auth/sms/verify'){
+      assert.equal(body.challenge_token,challenge);
+      return body.code==='123456'?Response.json(session({role:'coach'})):Response.json({code:'admin_sms_invalid'},{status:401});
+    }
+    throw Error('Unexpected request');
+  });
+  assert.equal(await controller.login('coach-fixture','fixture password',null),false);
+  assert.equal(controller.getState().status,'sms');
+  assert.equal(controller.getState().session,null);
+  assert.equal(JSON.stringify(controller.getState()).includes(challenge),false);
+  assert.equal(await controller.bootstrap(),false);
+  assert.deepEqual(requests.map(request => request.path), ['/api/admin/auth/login']);
+  assert.equal(requests[0].body.sms_capable, true);
+  assert.equal(await controller.verifySms('000000'),false);
+  assert.equal(controller.getState().status,'sms');
+  assert.equal(await controller.verifySms('123456'),true);
+  assert.equal(controller.getState().status,'authenticated');
+  assert.equal(controller.getState().session.user.role,'coach');
+  assert.equal(requests.at(-1).marker,'1');
+  assert.equal(requests.at(-1).credentials,'same-origin');
+  assert.equal(requests.at(-1).cache,'no-store');
+});
+
+test('SMS login offers conditional retry guidance only for temporary SMS unavailability', async () => {
+  for (const [status, code, message] of [
+    [503, 'admin_sms_unavailable', /SMS.*Αν ζητήσατε πρόσφατα κωδικό.*ένα λεπτό.*επικοινωνήστε με τον σύλλογο/],
+    [503, 'admin_auth_unavailable', /υπηρεσία διαχείρισης/],
+    [429, 'login_rate_limited', /Πολλές προσπάθειες/]
+  ]) {
+    const { controller, requests } = setup(() => Response.json({ code, detail: 'Private provider detail' }, { status }));
+    assert.equal(await controller.login('coach-fixture', 'fixture password', null), false);
+    const state = controller.getState();
+    assert.equal(state.status, 'anonymous');
+    assert.equal(state.session, null);
+    assert.equal(state.busy, false);
+    assert.match(state.error, message);
+    assert.doesNotMatch(state.error, /Private provider detail/);
+    assert.equal(await controller.verifySms('123456'), false);
+    assert.deepEqual(requests.map(request => request.path), ['/api/admin/auth/login']);
+  }
+});
+
+test('cancelled optional SMS login cannot redeem its pending token',async()=>{
+  const {controller,requests}=setup(()=>Response.json({challenge_token:'b'.repeat(43)},{status:202}));
+  await controller.login('staff-fixture','fixture password',null);
+  controller.cancelSms();
+  assert.equal(controller.getState().status,'anonymous');
+  assert.equal(await controller.verifySms('123456'),false);
+  assert.deepEqual(requests.map(request => request.path), ['/api/admin/auth/login']);
+  assert.equal(requests[0].body.sms_capable, true);
+});
+
+test('legacy SMS refusal never replays the password', async () => {
+  const { controller, requests } = setup(() => Response.json({ code: 'admin_sms_required' }, { status: 403 }));
+  assert.equal(await controller.login('coach-fixture', 'fixture password', null), false);
+  assert.equal(controller.getState().status, 'anonymous');
+  assert.equal(requests.length, 1);
 });

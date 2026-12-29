@@ -12,8 +12,9 @@
 </script>
 
 <svelte:head><title>Σύνδεση διαχείρισης | Λευτεριά FC</title></svelte:head>
-{#if $controller.status === 'anonymous'}
-  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login}>
+{#if $controller.status === 'anonymous' || $controller.status === 'sms'}
+  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login}
+    smsPending={$controller.status === 'sms'} onVerifySms={controller.verifySms} onCancelSms={controller.cancelSms}>
     <FoundingAdminSetup />
   </AdminSignIn>
 {:else}
