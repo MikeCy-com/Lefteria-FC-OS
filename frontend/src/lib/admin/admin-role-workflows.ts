@@ -89,6 +89,7 @@ const BY_ROLE:Readonly<Record<string,readonly string[]>>={
 };
 
 export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
+  if(!isAdminRole(user.role)||user.role==='school_manager')return [];
   const permitted=new Map(adminSectionsFor(user).flatMap(section=>section.modules)
     .filter(module=>module.status==='live'&&module.href)
     .map(module=>[module.id,module.href!] as const));
@@ -103,7 +104,7 @@ export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
     if(id==='groups'&&!['manager','super_admin'].includes(user.role))continue;
     // Distinguish an organization-wide roster lookup from exact group read.
     // Player CRM only exists for managers with Academy write scope.
-    const target=id==='groups'&&haveAcademy&&
+    const target=id==='groups'&&haveAcademy&&hasAdminPermission(user.permissions,'academy:read')&&
       ['manager','super_admin'].includes(user.role)&&
       hasAdminPermission(user.permissions,'academy:write')
       ?'/admin/groups?organization_id=lefteria_fc_academy&view=players':href;
@@ -140,6 +141,7 @@ const taskHints:Readonly<Record<string,readonly [string,string]>>={
 };
 
 const taskOrder:Partial<Record<AdminRole,readonly string[]>>={
+  super_admin:['registrations','groups','schedule','drills','hub_editorial','payabl'],
   manager:['registrations','groups','schedule','drills','hub_editorial','site-finance'],
   coach:['assigned_groups','attendance','drills','family-reports','academy-methodology'],
   accountant:['payabl','supplier-bills','supplier-payments','vat'],
@@ -149,16 +151,38 @@ const taskOrder:Partial<Record<AdminRole,readonly string[]>>={
 };
 
 export function dashboardTasks(user:AdminUser,primary:readonly AdminRoleAction[]):DashboardTask[]{
-  const order=isAdminRole(user.role)?taskOrder[user.role]:undefined;
-  if(!order)return [...primary];
+  if(!isAdminRole(user.role)||user.role==='school_manager')return [];
+  const links=workspaceDirectoryFor(user).flatMap(area=>area.links);
+  if(!links.length)return [];
   const choices=new Map<string,DashboardTask>(primary.map(action=>[action.id,action]));
-  for(const area of workspaceDirectoryFor(user)){
-    for(const link of area.links){
-      const hint=taskHints[link.id];
-      if(!hint||!order.includes(link.id))continue;
-      if(link.id==='pos-install'&&!choices.has('registers'))continue;
-      choices.set(link.id,{id:link.id,title:hint[0],description:hint[1],href:link.href});
+  // The generic groups URL defaults to the first grant. Use the same exact
+  // destination as the sidebar, including the read-only fallback for each owner.
+  if(choices.has('groups')){
+    const byId=new Map(links.map(link=>[link.id,link]));
+    const academy=byId.get('academy-players')??byId.get('academy');
+    const firstTeam=byId.get('first-team-players')??byId.get('first-team');
+    choices.delete('groups');
+    for(const link of [academy,firstTeam]){
+      if(!link)continue;
+      const id=link===firstTeam&&academy?'first-team':'groups';
+      const description=link.id.endsWith('-players')?'Άνοιξε τον κατάλογο παικτών.':'Δες τις ομάδες και τα μέλη τους.';
+      choices.set(id,{id,title:link.name,description,href:link.href});
     }
+    if(choices.has('territories')){
+      const venues=byId.get(academy?'academy-venues':'first-team-venues');
+      if(venues)choices.set('territories',{...ACTIONS.territories,title:venues.name,href:venues.href});
+      else choices.delete('territories');
+    }
+  }
+  // Keep the finance shortcut within the six places when both squads are available.
+  const order=choices.has('first-team')
+    ?['registrations','groups','first-team','schedule','drills',user.role==='manager'?'site-finance':'payabl']
+    :taskOrder[user.role]??[];
+  for(const link of links){
+    const hint=taskHints[link.id];
+    if(!hint||!order.includes(link.id))continue;
+    if(link.id==='pos-install'&&!choices.has('registers'))continue;
+    choices.set(link.id,{id:link.id,title:hint[0],description:hint[1],href:link.href});
   }
   const tasks:DashboardTask[]=[];
   for(const id of [...order,...choices.keys()]){

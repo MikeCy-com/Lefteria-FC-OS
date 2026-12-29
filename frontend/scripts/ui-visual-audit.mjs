@@ -1405,6 +1405,27 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
       return route.fulfill({status:503,json:{code:'isolated_backend_unavailable'}});
     });
     for (const role of Object.keys(ADMIN_ROLE_NAMES)) {
+      if (role === 'school_manager') {
+        // School staff have a separate destination, including from saved club links.
+        actor = {...session,user:{...session.user,role,permissions:['playerx:read'],
+          organizations:session.user.organizations.filter(org => org.id === 'lefteria_fc_academy')}};
+        const before = officeReads;
+        for (const entry of ['/admin','/admin/academy-office']) {
+          await page.goto(base+entry,{waitUntil:'domcontentloaded'});
+          await page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === '/admin/playerx');
+          const school = page.getByTestId('hub-editorial-workspace');
+          for (const width of [390,1440]) {
+            await page.setViewportSize({width,height:900});
+            const heading = school.locator('#px-heading');
+            await checkAdminTitle(heading);
+            assert.equal(await heading.innerText(),'Επισκόπηση');
+            assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+            assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
+            assert.equal(officeReads,before,entry+' requested club registrations for a school manager');
+          }
+        }
+        // Continue with the read/write fixture for the same dedicated console.
+      }
       const school = role === 'school_manager';
       const footVers = role === 'footvers_manager';
       const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read']

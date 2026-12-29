@@ -39,7 +39,41 @@ final class MemberApi {
         return text;
     }
 
+    // Strict values for the portable club models. In particular a JSON boolean must
+    // never be accepted as a number, nor a number as a player identifier.
+    static java.util.Map<String,Object> fields(JSONObject row) {
+        java.util.Map<String,Object> result = new java.util.LinkedHashMap<>();
+        java.util.Iterator<String> keys = row.keys();
+        while(keys.hasNext()) {
+            String key=keys.next();
+            result.put(key,plain(row.opt(key)));
+        }
+        return result;
+    }
+    private static Object plain(Object value) {
+        if (value == JSONObject.NULL) return null;
+        if (value instanceof JSONObject row) return fields(row);
+        if (value instanceof JSONArray list) {
+            java.util.List<Object> values=new java.util.ArrayList<>();
+            for (int i=0;i<list.length();i++) values.add(plain(list.opt(i)));
+            return values;
+        }
+        return value;
+    }
+
     static JSONObject send(String method, String path, JSONObject body, String bearer) throws Exception {
+        byte[] response=exchange(method,path,body,bearer,"application/json");
+        return new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
+    static byte[] receipt(ClubFinance.Fee paid,String bearer) throws Exception {
+        if (BuildConfig.PLAYER_X || bearer==null) throw new SecurityException();
+        byte[] pdf=exchange("GET",paid.receipt(),null,bearer,"application/pdf");
+        if (!ClubFinance.pdf(pdf)) throw new IOException();
+        return pdf;
+    }
+
+    private static byte[] exchange(String method, String path, JSONObject body, String bearer,String media) throws Exception {
         if (!path.startsWith("/api/") || path.contains("..") || path.contains("#")) throw new SecurityException();
         URI uri = URI.create(BuildConfig.CLUB + path);
         if (!("https://" + uri.getRawAuthority()).equals(BuildConfig.CLUB) ||
@@ -51,7 +85,7 @@ final class MemberApi {
             http.setConnectTimeout(10_000);
             http.setReadTimeout(15_000);
             http.setRequestMethod(method);
-            http.setRequestProperty("Accept", "application/json");
+            http.setRequestProperty("Accept", media);
             http.setRequestProperty("Cache-Control", "no-store");
             if (bearer != null) http.setRequestProperty("Authorization", "Bearer " + bearer);
             if (body != null) {
@@ -73,14 +107,14 @@ final class MemberApi {
             int status = http.getResponseCode();
             if (status != 200) throw new Failure(status);
             if (http.getContentType() == null ||
-                !"application/json".equalsIgnoreCase(http.getContentType().split(";")[0].trim())) throw new IOException();
+                !media.equalsIgnoreCase(http.getContentType().split(";")[0].trim()) || http.getContentLengthLong()>2_000_000) throw new IOException();
             try (InputStream in = http.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
                 for (int n; (n = in.read(buffer)) != -1;) {
                     if (data.size() + n > 2_000_000) throw new IOException();
                     data.write(buffer, 0, n);
                 }
-                return new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+                return data.toByteArray();
             }
         } finally { http.disconnect(); }
     }

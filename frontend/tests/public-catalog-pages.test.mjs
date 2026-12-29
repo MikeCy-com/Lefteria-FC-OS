@@ -30,6 +30,8 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     if(unavailable && organization===academy){response.statusCode=503;response.end('{}');return;}
     response.end(JSON.stringify(sections[organization]));
   });
+  // Keep the fixture connection alive while Svelte compiles between catalog reads.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const installed=installPublicSsr({pathname:'/events',origin:'http://127.0.0.1:'+server.address().port});
   try{

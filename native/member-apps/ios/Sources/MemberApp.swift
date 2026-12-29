@@ -1,4 +1,16 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+private struct ParentReceipt: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf] }
+    let bytes: Data
+    init(_ bytes: Data) { self.bytes = bytes }
+    init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        guard ClubFinance.pdf(bytes) else { throw CocoaError(.fileWriteUnknown) }
+        return FileWrapper(regularFileWithContents:bytes)
+    }
+}
 
 @main
 struct MemberApp: App {
@@ -38,6 +50,7 @@ private struct MemberView: View {
     #endif
     @Environment(\.scenePhase) private var lifecycle
     @State private var leave = false
+    @State private var confirmAttendance = false
     @FocusState private var typing: Bool
     #if PLAYER_X
     @StateObject private var intro = PlayerXIntro()
@@ -97,6 +110,7 @@ private struct MemberView: View {
                          .disabled(model.busy)
                     }.scrollDismissesKeyboard(.interactively)
                      .onChange(of:model.screen) { _,_ in reader.scrollTo("header",anchor:.top) }
+                     .onChange(of:model.agendaRevision) { _,_ in reader.scrollTo("header",anchor:.top) }
                      .onChange(of:model.warning) { _,message in
                          if !message.isEmpty { reader.scrollTo("header",anchor:.top) }
                      }
@@ -115,6 +129,11 @@ private struct MemberView: View {
             if ![.home, .signIn, .checking].contains(screen) { visit = .initial }
         }
         #endif
+        .fileExporter(isPresented:Binding(get:{ model.receiptData != nil },set:{ if !$0 { model.dismissPDF() } }),
+                      document:model.receiptData.map(ParentReceipt.init),contentType:.pdf,defaultFilename:"Receipt") { outcome in
+            model.dismissPDF()
+            if case .failure = outcome, model.screen == .finance { model.warning = "Η αποθήκευση δεν ολοκληρώθηκε." }
+        }
         .onAppear { model.start() }
         .onChange(of:lifecycle) { _,phase in
             if phase == .background { model.suspend() }
@@ -158,7 +177,13 @@ private struct MemberView: View {
             action("Επανάληψη",true) { model.refresh() }
             action("Αποσύνδεση") { model.logout() }
             action("Διαγραφή σύνδεσης μόνο από αυτή τη συσκευή") { model.clear() }
-        case .calendar: calendar
+        case .calendar:
+            if let target = model.matchTarget { squad(target) }
+            else if let target = model.activeReplies { participation(target) }
+            else { calendar }
+        case .alerts: alerts
+        case .report: coachReport
+        case .finance: finance
         case .announcements: announcements
         case .subscription: subscription
         #if PLAYER_X
@@ -231,68 +256,342 @@ private struct MemberView: View {
         } else {
             heading(model.name)
             Text(MemberSession.clubRoles[model.role] ?? "").foregroundStyle(accent)
-            #if !PLAYER_X
-            if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
-            #endif
-            if model.role == "parent" { action("Μαθήματα για γονείς",true) { model.article(.academy) } }
-            if model.role == "player" { action("Άνοιγμα PlayerX",true) { model.launchSchool() } }
-            if model.role == "management", let org = model.organization {
-                Text(org["organization_name"].isEmpty ? "Επίλεξε οργανισμό" : org["organization_name"]).font(.headline)
-                rows(org.rows("available_organizations")) { option in
-                    if option["id"] != org["organization_id"] {
-                        action(option["name"]) { model.selectOrganization(option["id"]) }
-                    }
-                }
-                if !org["organization_id"].isEmpty {
-                    action("Πρόγραμμα") { model.calendar() }
-                    action("Ανακοινώσεις") { model.announcements() }
-                }
-            } else {
-                action("Πρόγραμμα") { model.calendar() }
+            if model.role == "management" { workspace }
+            if model.agendaReady {
+                Text(ClubAgenda.label(ClubDay.today(),day:true)).font(.title3.bold())
+                if !model.dailySummary.isEmpty { note(model.dailySummary) }
+                action("Σήμερα",true) { model.calendar(today:true) }
+                action(model.scheduleTitle) { model.calendar() }
+                if model.role == "parent" { action("Οικονομικά") { model.finances() } }
+                if model.role == "coach" { action("Παρουσίες προπόνησης") { model.attendanceReport() } }
+                action("Ειδοποιήσεις") { model.alerts() }
                 action("Ανακοινώσεις") { model.announcements() }
             }
+            if model.role == "parent" { action("Μαθήματα για γονείς") { model.article(.academy) } }
+            if model.role == "player" { action("Άνοιγμα PlayerX") { model.launchSchool() } }
             ForEach(model.available,id:\.self) { role in
                 action("Αλλαγή ρόλου · " + (MemberSession.clubRoles[role] ?? "")) { model.selectRole(role) }
             }
+            #if !PLAYER_X
+            if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
+            #endif
         }
         action("Αποσύνδεση") { model.logout() }
+    }
+    @ViewBuilder private var workspace: some View {
+        if let scope = model.organization {
+            if scope.combined {
+                Text(ClubAgenda.owners[model.organizationFilter ?? ""] ?? "Πρώτη ομάδα και Ακαδημία").font(.headline)
+                if model.organizationFilter != nil {
+                    action("Και οι δύο οργανισμοί") { model.filterOrganization(nil) }
+                }
+                ForEach(scope.options,id:\.self) { id in
+                    if id != model.organizationFilter, let name = ClubAgenda.owners[id] {
+                        action("Μόνο " + name) { model.filterOrganization(id) }
+                    }
+                }
+            } else {
+                Text(ClubAgenda.owners[scope.owner ?? ""] ?? "Επίλεξε οργανισμό").font(.headline)
+                ForEach(scope.options,id:\.self) { id in
+                    if id != scope.owner, let name = ClubAgenda.owners[id] {
+                        action(name) { model.selectOrganization(id) }
+                    }
+                }
+            }
+        } else {
+            action("Έλεγχος οργανισμού") { model.refresh() }
+        }
+    }
+    @ViewBuilder private var filterLabel: some View {
+        if let id = model.organizationFilter, let label = ClubAgenda.owners[id] {
+            Text(label).font(.headline).foregroundStyle(accent)
+        }
     }
     private func rows<V:View>(_ data: [Record], @ViewBuilder row: @escaping (Record) -> V) -> some View {
         ForEach(data.indices,id:\.self) { i in row(data[i]) }
     }
     @ViewBuilder private var announcements: some View {
         heading("Ανακοινώσεις")
-        if page.rows("announcements").isEmpty { note("Δεν υπάρχουν ανακοινώσεις.") }
-        rows(page.rows("announcements")) { item in
-            Text(item["group_name"]).foregroundStyle(accent)
-            Text(item["title"]).font(.headline)
-            note(item["body"])
-            Divider()
+        filterLabel
+        if let archive = model.archive {
+            let notices = model.matchingNotices
+            note("Σελίδα \(archive.offset / ClubAnnouncements.size + 1) · Ώρα Κύπρου")
+            action("Ανανέωση") { model.announcements(archive.offset) }
+            field("Αναζήτηση σε αυτή τη σελίδα",Binding(get:{ model.noticeQuery },set:{ model.searchNotices($0) }))
+                .submitLabel(.search)
+            if !model.noticeQuery.isEmpty {
+                action("Καθαρισμός αναζήτησης") { model.searchNotices("") }
+            } else {
+                note("Τίτλος, τμήμα ή προεπισκόπηση")
+            }
+            if notices.isEmpty {
+                note(archive.visible.isEmpty ? "Δεν υπάρχουν ανακοινώσεις για την επιλογή σου σε αυτή τη σελίδα." :
+                     "Δεν βρέθηκε ανακοίνωση σε αυτή τη σελίδα.")
+            } else {
+                note("Ανακοινώσεις · \(notices.count)")
+            }
+            ForEach(notices) { item in
+                let full = model.fullNotice?.id == item.id ? model.fullNotice?.body : nil
+                Text((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name).foregroundStyle(accent)
+                note(item.dateLabel)
+                Text(item.title).font(.headline).accessibilityAddTraits(.isHeader)
+                note(full ?? item.preview)
+                if item.expandable {
+                    action(full == nil ? "Ολόκληρη η ανακοίνωση" : "Σύμπτυξη") { model.toggleNotice(item) }
+                        .accessibilityHint(Text(item.title))
+                }
+                Divider()
+            }
+            if archive.offset > 0 {
+                action("Νεότερες ανακοινώσεις") { model.announcements(archive.offset-ClubAnnouncements.size) }
+            }
+            if let next = archive.next {
+                action("Παλαιότερες ανακοινώσεις") { model.announcements(next) }
+            }
+            if archive.offset > ClubAnnouncements.size {
+                action("Πρώτη σελίδα") { model.announcements() }
+            }
         }
-        if let more = Int(page["next_offset"]) { action("Περισσότερες") { model.announcements(more) } }
     }
+    @ViewBuilder private var alerts: some View {
+        heading("Ειδοποιήσεις")
+        filterLabel
+        if let page = model.inbox {
+            if let detail = model.alertDetail {
+                let item = detail.item
+                action("Επιστροφή στις ειδοποιήσεις") { model.closeAlert() }
+                Text(item.title).font(.title3.bold())
+                note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name)
+                note(item.dateLabel)
+                Text(detail.text).lineSpacing(4)
+                if page.unseen.contains(item.id) {
+                    action("Σήμανση ως αναγνωσμένη",true) { model.markSeen() }
+                }
+            } else {
+                action("Ανανέωση") { model.alerts(page.offset) }
+                if !page.enabled {
+                    note("Οι ειδοποιήσεις είναι απενεργοποιημένες. Οι ανακοινώσεις παραμένουν διαθέσιμες.")
+                } else {
+                    Text("Αδιάβαστες · \(page.unread)"+(model.organizationFilter == nil ? "" : " σε αυτή τη σελίδα"))
+                        .font(.headline).foregroundStyle(accent)
+                    note("Σελίδα \(page.offset/30+1) · Ώρα Κύπρου")
+                    if page.visible.isEmpty { note("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.") }
+                    ForEach(page.visible) { item in
+                        note((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name+" · "+item.dateLabel)
+                        action((page.unseen.contains(item.id) ? "Νέα · " : "")+item.title) { model.openAlert(item) }
+                    }
+                    if page.offset > 0 { action("Νεότερες") { model.alerts(page.offset-30) } }
+                    if let next = page.next { action("Παλαιότερες") { model.alerts(next) } }
+                }
+                action("Όλες οι ανακοινώσεις") { model.announcements() }
+            }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.alerts() } }
+    }
+
+    @ViewBuilder private var coachReport: some View {
+        heading("Παρουσίες προπόνησης")
+        if let report = model.report {
+            Text("Ακαδημία · "+ClubAgenda.label(report.month)).font(.headline)
+            Text(report.rate).font(.title2.bold()).foregroundStyle(accent)
+            if report.sessions > 0 {
+                note("Προπονήσεις με καταχωρίσεις · \(report.sessions)")
+                Text("Παρουσίες · \(report.present)     Απουσίες · \(report.absent)")
+            }
+            note("Μετρούν μόνο οι καταχωρίσεις στο παρουσιολόγιο των ομάδων σου.")
+            action("Ανανέωση") { model.attendanceReport(report.month) }
+            if let prev = ClubAgenda.month(report.month,shift:-1) {
+                action("Προηγούμενος μήνας") { model.attendanceReport(prev) }
+            }
+            if let next = ClubAgenda.month(report.month,shift:1), next <= ClubAgenda.current() {
+                action("Επόμενος μήνας") { model.attendanceReport(next) }
+            }
+            action("Πρόγραμμα ομάδων") { model.calendar(report.month) }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.attendanceReport() } }
+    }
+
+    @ViewBuilder private func squad(_ target: ClubAgenda.ResponseTarget) -> some View {
+        heading("Αποστολή αγώνα")
+        action("Πίσω στο πρόγραμμα") { model.closeMatch() }
+        Text(target.title).font(.headline)
+        note(ClubAgenda.label(target.date,day:true)+" · "+(ClubAgenda.owners[target.owner] ?? ""))
+        action("Ανανέωση") { model.openMatch(target) }
+        if let sheet = model.match {
+            if sheet.stale { note("Η σύνθεση άλλαξε. Έλεγξε ξανά την αποστολή.") }
+            else if sheet.squad.isEmpty { note("Δεν έχει οριστεί αποστολή.") }
+            else {
+                let editable = sheet.canEdit()
+                if model.matchSaved { Text("Οι παρουσίες καταχωρίστηκαν.").foregroundStyle(accent) }
+                if sheet.confirmed || editable {
+                    Text("Παρόντες · \(model.checked.count) / \(sheet.squad.count)").font(.headline)
+                    if editable { note("Επίλεξε μόνο όσους βρίσκονται στο γήπεδο. Έλεγξε την επιλογή πριν την οριστική καταχώριση.") }
+                } else { note("Προβολή αποστολής · \(sheet.squad.count) παίκτες") }
+                ForEach(sheet.squad) { player in
+                    let label = (player.number > 0 ? "\(player.number) · " : "")+player.name
+                    let present = model.checked.contains(player.id)
+                    if editable {
+                        Button { model.togglePlayer(player.id) } label: {
+                            Label(label,systemImage:present ? "checkmark.square.fill" : "square")
+                                .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+                        }.accessibilityValue(present ? "Παρών" : "Χωρίς επιλογή")
+                    } else {
+                        Text(label).font(.headline)
+                        note(sheet.confirmed ? (present ? "Παρών" : "Απών") : (player.starter ? "Βασικός" : "Αναπληρωματικός"))
+                    }
+                }
+                if editable {
+                    action("Επιβεβαίωση παρουσιών · \(model.checked.count)",true) { confirmAttendance = true }
+                        .disabled(model.checked.isEmpty)
+                        .confirmationDialog("Οριστική καταχώριση \(model.checked.count) παρόντων από \(sheet.squad.count);",isPresented:$confirmAttendance,titleVisibility:.visible) {
+                            Button("Καταχώριση") { model.confirmPlayers() }
+                            Button("Ακύρωση",role:.cancel) {}
+                        }
+                }
+            }
+        } else if !model.busy { note("Ανανέωσε για να ελέγξεις την τελευταία καταχώριση.") }
+    }
+
+    @ViewBuilder private var finance: some View {
+        heading("Οικονομικά")
+        if let wallet = model.wallet {
+            let child = model.childFilter
+            let today = ClubDay.today()
+            let due = wallet.items(child,.due,today).reduce(0) { $0 + $1.cents }
+            note("Για πληρωμή έως σήμερα · "+today.split(separator:"-").reversed().joined(separator:"/"))
+            Text(wallet.fees.count == 100 && due == 0 ? "Μη επιβεβαιωμένο" : ClubFinance.money(due))
+                .font(.largeTitle.bold()).foregroundStyle(accent)
+            if wallet.fees.count == 100 { note("Τα ποσά αφορούν μόνο τις 100 πιο πρόσφατες χρεώσεις της οικογένειας.") }
+            if wallet.children.count > 1 {
+                Menu {
+                    Button("Όλα τα παιδιά") { model.finances() }
+                    ForEach(wallet.children) { profile in
+                        Button(profile.label) { model.finances(profile.id) }
+                    }
+                } label: {
+                    Label(wallet.children.first(where:{ $0.id == child })?.label ?? "Όλα τα παιδιά",systemImage:"person.2")
+                        .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+                }
+            }
+            action("Ανανέωση") { model.finances(child) }
+            if !wallet.fees.contains(where:{ child == nil || child == $0.child }) {
+                note("Δεν υπάρχουν χρεώσεις στην τρέχουσα προβολή.")
+            }
+            ForEach(ClubFinance.Bucket.allCases,id:\.self) { bucket in
+                let rows = wallet.items(child,bucket,today)
+                if !rows.isEmpty {
+                    let total = rows.reduce(0) { $0 + $1.cents }
+                    Text(bucket.rawValue+" · "+ClubFinance.money(total)).font(.headline).foregroundStyle(accent)
+                    ForEach(rows) { fee in
+                        let label = wallet.children.first(where:{ $0.id == fee.child })?.label ?? ""
+                        Text(label+" · "+ClubAgenda.label(fee.month)).font(.headline)
+                        note(ClubFinance.money(fee.cents)+" · Προθεσμία "+fee.date)
+                        if fee.receipt != nil {
+                            action("Αποθήκευση απόδειξης PDF") { model.receipt(fee) }
+                                .accessibilityHint(Text(label+" · "+ClubAgenda.label(fee.month)))
+                        }
+                        Divider()
+                    }
+                }
+            }
+        } else if !model.busy { action("Νέα προσπάθεια") { model.finances() } }
+    }
+
     @ViewBuilder private var calendar: some View {
-        heading("Πρόγραμμα")
-        Text(page["month"]).font(.headline)
+        let visible = model.visibleRows("items")
+        let pending = ClubAgenda.unanswered(visible,role:model.role,selected:page["selected_player_id"])
+        let today = ClubDay.today()
+        let shown = model.pendingOnly ? pending : model.dayOnly ? visible.filter { ClubDay.onDay($0,today) } : visible
+        heading(model.dayOnly ? "Σήμερα" : model.scheduleTitle)
+        action("Ανανέωση") { model.calendar(model.dayOnly ? ClubAgenda.current() : page["month"],page["selected_player_id"],model.pageOffset,keepFilter:true,today:model.dayOnly) }
+        Text(ClubAgenda.label(page["month"])).font(.headline).foregroundStyle(accent)
+        filterLabel
         rows(page.rows("players")) { member in
-            if member["id"] == page["selected_player_id"] { Text(member["name"]).foregroundStyle(accent) }
-            else if model.role == "parent" { action(member["name"]) { model.calendar(page["month"],member["id"]) } }
+            if member["id"] == page["selected_player_id"] { Text(member["name"]).font(.headline) }
+            else if model.role == "parent" { action(member["name"]) { model.calendar(page["month"],member["id"],keepFilter:true) } }
         }
         HStack {
             action("Προηγούμενος μήνας") { model.changeMonth(-1) }
             action("Επόμενος μήνας") { model.changeMonth(1) }
         }
-        if page.rows("items").isEmpty { note("Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα.") }
-        rows(page.rows("items")) { item in
-            Text(item["date"]+"  "+item["start_time"]).foregroundStyle(accent)
-            Text(item["title"]).font(.title3.bold())
-            if !item["location"].isEmpty { note(item["location"]) }
-            if item.flag("is_cancelled") { note("Ακυρώθηκε") }
-            else if ["parent","player"].contains(model.role) { attendance(item) }
-            Divider()
+        if page["month"] != ClubAgenda.current() {
+            action("Τρέχων μήνας") { model.calendar(ClubAgenda.current(),page["selected_player_id"]) }
         }
-        if let more = Int(page["next_offset"]) {
-            action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more) }
+        if page["month"] == ClubAgenda.current() {
+            action(model.dayOnly ? "Όλος ο μήνας" : "Μόνο σήμερα") { model.toggleDay() }
+        }
+        if model.role == "coach" && page["month"] <= ClubAgenda.current() {
+            action("Παρουσίες προπόνησης") { model.attendanceReport(page["month"]) }
+        }
+        if model.pageOffset > 0 {
+            action("Αρχή του μήνα") { model.changeMonth(0) }
+            if model.pageOffset > 200 {
+                action("Προηγούμενη σελίδα") { model.calendar(page["month"],page["selected_player_id"],model.pageOffset-200,keepFilter:true) }
+            }
+        }
+        if model.pendingOnly || !pending.isEmpty {
+            action(model.pendingOnly ? "Όλο το πρόγραμμα" : "Χωρίς απάντηση · \(pending.count)") { model.togglePending() }
+            if model.pendingOnly { note("Από σήμερα και μετά σε αυτή τη σελίδα") }
+        }
+        if shown.isEmpty {
+            note(model.dayOnly ? "Δεν υπάρχουν σημερινές δραστηριότητες σε αυτή τη σελίδα." :
+                 model.pendingOnly ? "Δεν εκκρεμεί απάντηση σε αυτή τη σελίδα." :
+                 page.rows("items").isEmpty ? "Δεν υπάρχουν δραστηριότητες για αυτόν τον μήνα." :
+                 "Δεν υπάρχουν δραστηριότητες για την επιλογή σου σε αυτή τη σελίδα.")
+        }
+        rows(shown) { item in event(item) }
+        if let more = Int(page["next_offset"]), more > model.pageOffset, more <= 100000 {
+            action("Συνέχεια") { model.calendar(page["month"],page["selected_player_id"],more,keepFilter:true) }
+        }
+    }
+    @ViewBuilder private func event(_ item: Record) -> some View {
+        Text(ClubAgenda.label(item["date"],day: true)+"  "+item["start_time"]).foregroundStyle(accent)
+        Text(item["title"]).font(.title3.bold())
+        if ["coach","management"].contains(model.role), let owner = ClubAgenda.owners[item["organization_id"]] {
+            note(owner)
+        }
+        if !item["location"].isEmpty { note(item["location"]) }
+        if !item["member_summary"].isEmpty { note(item["member_summary"]) }
+        if item.flag("is_cancelled") {
+            Text("Ακυρώθηκε").foregroundStyle(accent)
+            if !item["cancel_reason"].isEmpty { note(item["cancel_reason"]) }
+        } else {
+            if !item["arrival_time"].isEmpty { note("Άφιξη · "+item["arrival_time"]) }
+            if !item["preparation"].isEmpty { note(item["preparation"]) }
+            if let target = model.responseTarget(item) {
+                action("Δηλώσεις συμμετοχής") { model.responses(target) }
+                if target.kind == "match" {
+                    action("Αποστολή και παρουσίες") { model.openMatch(target) }
+                }
+            }
+            if ClubDay.recapPath(item,role:model.role,player:page["selected_player_id"]) != nil {
+                if let details = model.postgame, details.id == item["id"], details.owner == item["organization_id"] {
+                    ForEach(details.lines,id:\.self) { line in note(line) }
+                    action("Σύμπτυξη") { model.recap(item) }
+                } else { action("Στοιχεία αγώνα") { model.recap(item) } }
+            } else if ClubAgenda.canReply(item,role: model.role,selected: page["selected_player_id"]) { attendance(item) }
+        }
+        Divider()
+    }
+    @ViewBuilder private func participation(_ target: ClubAgenda.ResponseTarget) -> some View {
+        heading("Δηλώσεις συμμετοχής")
+        action("Πίσω στο πρόγραμμα") { model.closeResponses() }
+        Text(target.title).font(.title3.bold())
+        note(ClubAgenda.label(target.date,day:true)+" · "+(ClubAgenda.owners[target.owner] ?? ""))
+        action("Ανανέωση") { model.responses(target) }
+        if let page = model.staffReplies {
+            note("Διαθεσιμότητα παικτών · Σελίδα \(target.offset / 200 + 1)")
+            if page.names.isEmpty { note("Δεν υπάρχουν παίκτες σε αυτή τη σελίδα.") }
+            ForEach(ClubAgenda.Answer.allCases,id:\.self) { answer in
+                let names = page.names[answer] ?? []
+                Text("\(answer.title) · \(names.count)").font(.headline).foregroundStyle(accent)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(names.indices,id:\.self) { index in Text(names[index]) }
+            }
+            if target.offset > 0 {
+                action("Προηγούμενη σελίδα") { model.changeResponses(target.offset-200) }
+            }
+            if let next = page.next {
+                action("Επόμενη σελίδα") { model.changeResponses(next) }
+            }
         }
     }
     @ViewBuilder private func attendance(_ item: Record) -> some View {

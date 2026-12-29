@@ -44,6 +44,8 @@ jobs:
           javac -encoding UTF-8 -d "$output" src/main/java/cy/lefteria/footvers/{FeedPolicy,DiscoveryPolicy}.java checks/{FeedPolicy,DiscoveryPolicy}Checks.java
           java -cp "$output" cy.lefteria.footvers.FeedPolicyChecks
           java -cp "$output" cy.lefteria.footvers.DiscoveryPolicyChecks
+      - name: Exercise native club, PlayerX, launcher and store policy checks
+        run: sh native/member-apps/checks/run.sh
       - name: Verify debug APK signature
         run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
       - name: Upload staging watch APK

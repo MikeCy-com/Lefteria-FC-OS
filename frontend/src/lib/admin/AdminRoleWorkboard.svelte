@@ -1,16 +1,54 @@
 <script lang="ts">
   import type {PublicIconName} from '../public/icon-types.ts';
   import type {WebAdminSession} from './controller.ts';
-  import {adminRoleActions,dashboardTasks} from './admin-role-workflows.ts';
+  import {adminRoleActions,adminRoleIntro,dashboardTasks} from './admin-role-workflows.ts';
+  import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
+  import {firstTask,priorityContext,priorityScope,restorePriority,savePriority} from './workboard-priority.ts';
+  import {academyCoachWeek} from './academy-schedule.ts';
+  import {readReviews,writeReviews} from './daily-workspace.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
-  let {user}:{user:WebAdminSession['user']}=$props();
-  const actions=$derived(dashboardTasks(user,adminRoleActions(user)));
+  let {user,expiresAt='',today=academyCoachWeek().start}:{user:WebAdminSession['user'];expiresAt?:string;today?:string}=$props();
+  const tasks=$derived(dashboardTasks(user,adminRoleActions(user)));
+  const context=$derived(priorityContext(user,expiresAt,tasks));
+  let preference=$state<{context:string;scope:string;id:string}|null>(null);
+  const selected=$derived(preference?.context===context?preference.id:'');
+  const actions=$derived(firstTask(tasks,selected));
+  let editing=$state(false);
+  $effect(()=>{
+    const current=context,allowed=tasks;
+    let active=true;
+    preference=null;
+    editing=false;
+    void priorityScope(current).then(scope=>{
+      if(active)preference={context:current,scope,id:restorePriority(scope,allowed)};
+    });
+    return ()=>{active=false;};
+  });
+  function choose(id:string) {
+    if(preference?.context!==context)return;
+    preference.id=savePriority(preference.scope,tasks,id);
+  }
+  let reviewing=$state(false);
+  let review=$state<{context:string;day:string;ids:string[]}|null>(null);
+  const reviewed=$derived(review?.context===context&&review.day===today?review.ids:[]);
+  $effect(()=>{
+    const current=context,day=today,scope=preference?.scope;
+    review=preference?.context===current&&scope!==undefined?
+      {context:current,day,ids:readReviews(scope,day,tasks)}:null;
+    reviewing=false;
+  });
+  function toggleReview(id:string){
+    if(!review||review.context!==context||review.day!==today||preference?.context!==context)return;
+    review.ids=reviewed.includes(id)?reviewed.filter(value=>value!==id):[...reviewed,id];
+    writeReviews(preference.scope,today,tasks,review.ids);
+  }
   let descriptions=$state(false);
-  const assigned=$derived(user.organizations.filter(org=>
-    org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'));
+  const assigned=$derived(adminOrganizationsFor(user).map(id=>
+    id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'));
   const icons: Record<string, PublicIconName> = {
+    'first-team':'trophy',
     attendance:'users','family-reports':'mail','academy-methodology':'academy','site-finance':'scale',
     'supplier-bills':'file','supplier-payments':'clock',vat:'scale','pos-install':'download',
     campaigns:'zap',media:'eye','fan-reels':'play',published_fixtures:'trophy',registrations:'file',groups:'users',schedule:'calendar',drills:'target',
@@ -25,13 +63,42 @@
   <header class="admin-workboard-header">
     <h2 class="admin-section-target" id="overview-actions" tabindex="-1">Γρήγορες ενέργειες</h2>
     {#if actions.length>0}
+      <button type="button" class="task-help" aria-expanded={reviewing} aria-controls="admin-actions"
+        disabled={!review} onclick={()=>reviewing=!reviewing}>
+        Έλεγχος ημέρας{reviewed.length?' · '+reviewed.length+'/'+tasks.length:''}
+      </button>
       <button type="button" class="task-help" aria-pressed={descriptions} aria-controls="admin-actions"
         onclick={()=>descriptions=!descriptions} data-testid="admin-action-hints">
         <PublicIcon name="info" size={17}/> Περιγραφές
       </button>
+      {#if actions.length>1}
+        <button type="button" class="task-help" aria-expanded={editing} aria-controls="admin-task-priority"
+          disabled={!preference} onclick={()=>editing=!editing}>
+          <PublicIcon name="pin" size={16}/> Πρώτη ενέργεια
+        </button>
+      {/if}
     {/if}
   </header>
+  {#if actions.length>1}
+    <div class="priority" id="admin-task-priority" hidden={!editing}>
+      <label for="workboard-choice">Ποια ενέργεια θέλεις πρώτη σε αυτή την καρτέλα;</label>
+      <select id="workboard-choice" value={selected} onchange={event=>choose(event.currentTarget.value)}>
+        <option value="">Προεπιλογή ρόλου</option>
+        {#each tasks as task (task.id)}
+          <option value={task.id}>{task.title}</option>
+        {/each}
+      </select>
+      <button type="button" class="task-help" disabled={!selected} onclick={()=>choose('')}>Επαναφορά</button>
+      <span role="status">Πρώτη στη λίστα · {actions[0].title}</span>
+    </div>
+  {/if}
   {#if actions.length>0}
+    {#if reviewing}
+      <div class="daily-review" data-testid="admin-daily-review">
+        <strong role="status">{reviewed.length===tasks.length?'Ολοκλήρωσες τον σημερινό έλεγχο':'Απομένουν για έλεγχο · '+(tasks.length-reviewed.length)}</strong>
+        <span>Προσωπική λίστα για σήμερα σε αυτή την καρτέλα. Οι επιλογές σου δεν αλλάζουν τα στοιχεία του συλλόγου.</span>
+      </div>
+    {/if}
     <ul class="admin-workboard-actions" id="admin-actions" class:expanded={descriptions} data-testid="admin-role-action-list">
       {#each actions as action (action.id)}
         <li>
@@ -42,6 +109,12 @@
             <span class="action-arrow"><PublicIcon name="arrow" size={16}/></span>
             {#if descriptions}<span class="task-hint">{action.description}</span>{/if}
           </a>
+          {#if reviewing}
+            <button type="button" class="review-task" aria-pressed={reviewed.includes(action.id)}
+              aria-label={'Έλεγχος · '+action.title} onclick={()=>toggleReview(action.id)}>
+              {reviewed.includes(action.id)?'✓ Ελέγχθηκε':'Για έλεγχο'}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -54,31 +127,50 @@
       {/if}
     </div>
   {/if}
-  {#if descriptions && assigned.length}
-    <ul class="admin-workboard-scopes" aria-label="Αναθέσεις">
-      {#each assigned as org (org.id)}<li>{org.name}</li>{/each}
-    </ul>
+  {#if descriptions && actions.length}
+    <p class="role-hint">{adminRoleIntro(user.role)}</p>
   {/if}
-  <a class="assignments" href="/admin/profile#access" title={assigned.map(org=>org.name).join(' · ') || undefined} data-testid="admin-workboard-access">
-    <PublicIcon name="user" size={16}/> Οι αναθέσεις μου <PublicIcon name="arrow" size={15}/>
+  <a class="assignments" href="/admin/profile#access" data-testid="admin-workboard-access">
+    <PublicIcon name="user" size={16}/> Οι αναθέσεις μου
+    {#if assigned.length}<span>{assigned.join(' · ')}</span>{/if}
   </a>
 </section>
 
 <style>
-  .admin-workboard-scopes {display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;padding:0;margin:0;color:var(--admin-muted);font-size:.875rem;}
+  .role-hint {margin:0;color:var(--admin-muted);font-size:.875rem;line-height:1.5;}
   .admin-role-workboard { display:grid; min-width:0; gap:8px; }
   .admin-workboard-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; }
   .admin-workboard-header h2 { margin:0; font:650 1.125rem/1.35 var(--admin-type); }
+  .admin-workboard-header .task-help:first-of-type { margin-inline-start:auto; }
+  .priority:not([hidden]) {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:12px;
+    border:1px solid var(--admin-line); border-radius:var(--admin-radius); background:var(--admin-surface);
+  }
+  .priority label,.priority span { flex-basis:100%; font-size:.875rem; overflow-wrap:anywhere; }
+  .priority span { color:var(--admin-muted); }
+  .priority select {
+    flex:1 1 14rem; min-width:0; max-width:100%; min-height:44px; padding:6px 10px;
+    font:inherit; border:1px solid var(--admin-line); border-radius:6px; background:var(--admin-elevated); color:var(--admin-text);
+  }
+  .priority select:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
+  .task-help:disabled { opacity:.65; cursor:default; }
   .task-help,.assignments { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:.875rem; font-weight:550; }
   .task-help { padding:6px 9px; border:1px solid transparent; background:transparent; color:var(--admin-muted); }
-  .task-help[aria-pressed=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
-  .assignments { justify-self:start; color:var(--admin-muted); text-decoration:none; }
+  .task-help[aria-pressed=true],.task-help[aria-expanded=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
+  .assignments { justify-self:start; flex-wrap:wrap; color:var(--admin-muted); text-decoration:none; }
+  .assignments span { color:var(--admin-text); }
+  .assignments:focus-visible,.task-help:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
   .assignments:hover,.task-help:hover { color:var(--admin-gold); }
   .admin-workboard-actions {
     display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));
     gap:10px; padding:0; margin:0; list-style:none;
   }
-  .admin-workboard-actions li { display:grid; min-width:0; }
+  .admin-workboard-actions li { display:grid; min-width:0; grid-template-rows:1fr auto; }
+  .daily-review { display:grid; gap:4px; padding-block:4px; color:var(--admin-muted); font-size:.875rem; line-height:1.45; }
+  .daily-review strong { color:var(--admin-text); }
+  .review-task { min-height:44px; margin-top:4px; padding:4px; font:600 .8125rem var(--admin-type); border:1px solid var(--admin-line); border-radius:var(--admin-radius); background:var(--admin-surface); color:var(--admin-muted); overflow-wrap:anywhere; cursor:pointer; }
+  .review-task[aria-pressed=true] { color:var(--admin-gold); background:var(--admin-tint); }
+  .review-task:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
   .admin-workboard-action {
     display:grid; grid-template-columns:1fr auto; gap:8px 4px; padding:12px;
     background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:var(--admin-radius);

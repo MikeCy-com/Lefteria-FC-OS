@@ -64,6 +64,9 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
     }
     response.statusCode=404;response.end('{}');
   });
+  // Synchronous page and fixture compilation can outlast the default idle
+  // connection before the mobile lookup reuses it on a busy test worker.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   const installed = hooks('http://127.0.0.1:' + server.address().port);
   try {

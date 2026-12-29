@@ -11,10 +11,31 @@ final class BuildConfig {
 }
 JAVA
 java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfig.java" \
+    android/src/main/java/cy/lefteria/member/ClubAgenda.java checks/ClubAgendaChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubAnnouncements.java \
+    android/src/main/java/cy/lefteria/member/ClubDay.java checks/ClubDayChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubFinance.java \
+    android/src/main/java/cy/lefteria/member/ClubMatch.java checks/ClubMatchChecks.java \
     android/src/main/java/cy/lefteria/member/Handoff.java checks/HandoffChecks.java \
     android/src/main/java/cy/lefteria/member/ClassroomOwner.java checks/ClassroomChecks.java
 java -cp "$temp" cy.lefteria.member.HandoffChecks
 java -cp "$temp" cy.lefteria.member.ClassroomChecks
+java -cp "$temp" cy.lefteria.member.ClubAgendaChecks
+java -cp "$temp" cy.lefteria.member.ClubDayChecks
+java -cp "$temp" cy.lefteria.member.ClubMatchChecks
+if command -v swiftc >/dev/null 2>&1; then
+    swiftc ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift ios/Sources/ClubAnnouncements.swift checks/ClubAgendaChecks.swift -o "$temp/agenda"
+    "$temp/agenda"
+    swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \
+        ios/Sources/ClubAnnouncements.swift ios/Sources/ClubFinance.swift ios/Sources/ClubDay.swift \
+        checks/ClubDayChecks.swift -o "$temp/day"
+    "$temp/day"
+    swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \
+        ios/Sources/ClubMatch.swift checks/ClubMatchChecks.swift -o "$temp/match"
+    "$temp/match"
+else
+    echo "Swift calendar checks skipped (swiftc unavailable)"
+fi
 java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" \
     android/src/clubOS/java/cy/lefteria/member/FootVersEntry.java android/checks/FootVersEntryChecks.java \
     android/src/clubOS/java/cy/lefteria/play/PlayDecision.java android/checks/PlayDecisionChecks.java
@@ -33,8 +54,18 @@ for role in ['os','playerx']:
     assert [entry['/'] for entry in apple['components']]==(['/auth/start','/auth/callback'] if role=='playerx' else ['/app/open','/app/playerx/authorize'])
     assert json.loads((folder/'assetlinks.json.template').read_text())[0]['target']['package_name']==app
     assert app in Path('android/build.gradle').read_text() and app in Path('ios/project.yml').read_text()
-assert '/app/open' in Path('android/src/clubOS/AndroidManifest.xml').read_text()
-assert '/app/open' not in Path('android/src/playerx/AndroidManifest.xml').read_text()
+android = '{http://schemas.android.com/apk/res/android}'
+for client in ('clubOS', 'playerx'):
+    manifest=ET.parse(f'android/src/{client}/AndroidManifest.xml')
+    entry=manifest.find('./application/activity[@'+android+'name="cy.lefteria.member.MemberActivity"]')
+    assert entry is not None
+    paths={item.get(android+'path') for item in entry.findall('./intent-filter/data')}
+    assert ('/app/open' in paths) == (client=='clubOS')
+    if client=='clubOS':
+        assert entry.get(android+'exported')=='true'
+        assert entry.get(android+'enableOnBackInvokedCallback')=='true'
+    else:
+        assert '/auth/start' in paths
 print('Application identity and link manifests passed')
 # A submitted answer can change the next coaching prompt. The result screens
 # must use server feedback and fetch a new plan before showing the tutor again.
