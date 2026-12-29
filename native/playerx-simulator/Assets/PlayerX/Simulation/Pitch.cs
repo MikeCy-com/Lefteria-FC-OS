@@ -45,7 +45,7 @@ namespace PlayerX.Simulation
     public readonly struct Controls
     {
         public readonly Point Move;
-        public readonly bool Sprint, Preparing;
+        public readonly bool Sprint, Preparing, Cut;
         public readonly Kick Action;
         public readonly int Receiver;
         public readonly float Aim;
@@ -56,11 +56,12 @@ namespace PlayerX.Simulation
         // Aim is a signed lateral offset in metres from the middle of the goal.
         // A first-person shot uses the camera heading at the instant of release.
         public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0,
-                        float aim = 0, float? shotYaw = null, float lift = 0, bool preparing = false)
+                        float aim = 0, float? shotYaw = null, float lift = 0, bool preparing = false, bool cut = false)
         {
             Move = move.Limit(1);
             Sprint = sprint;
             Preparing = preparing;
+            Cut = cut;
             Action = action;
             Receiver = receiver;
             Aim = Math.Clamp(aim, -5f, 5f);
@@ -72,6 +73,10 @@ namespace PlayerX.Simulation
     // Public readers see snapshots. Only the simulator assembly can write them.
     public sealed class Frame
     {
+        internal readonly Duel[] Duels = new Duel[Pitch.Count];
+        public Duel DuelAt(int slot) => Duels[slot];
+        public GoalNet Net { get; internal set; }
+        public int Tackler { get; internal set; } = -1;
         internal readonly Point[] Positions = new Point[Pitch.Count];
         internal readonly Point[] Velocities = new Point[Pitch.Count];
         internal readonly float[] Phases = new float[Pitch.Count];

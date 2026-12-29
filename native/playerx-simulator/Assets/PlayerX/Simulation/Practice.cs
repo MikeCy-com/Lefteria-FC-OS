@@ -13,6 +13,9 @@ namespace PlayerX.Simulation
         internal void Place(Frame f)
         {
             f.Tick = f.Controlled = 0;
+            Array.Clear(f.Duels, 0, Pitch.Count);
+            f.Tackler = -1;
+            f.Net = default;
             f.Mark(Moment.Ready);
             for (int i = 0; i < Pitch.Count; i++)
             {
@@ -35,27 +38,15 @@ namespace PlayerX.Simulation
         {
             Integrate(last, f, input);
             f.Orientation = f.SpinFrom(last, 1);
-            for (int i = 0; i < Pitch.Count; i++)
-            {
-                float speed = f.Velocity(i).Length;
-                Point facing = last.Heading(i);
-                if (f.Flying && f.Controlled == i && f.Tick - f.EventTick < 6)
-                    facing = (destination - launch).Unit;
-                else if (speed > .1f)
-                {
-                    Point direction = f.Velocity(i).Unit;
-                    float angle = (float)Math.Atan2(facing.X * direction.Y - facing.Y * direction.X, Point.Dot(facing, direction));
-                    float step = Math.Clamp(angle, -.47f, .47f);
-                    float c = (float)Math.Cos(step), s = (float)Math.Sin(step);
-                    facing = new Point(facing.X * c - facing.Y * s, facing.X * s + facing.Y * c);
-                }
-                f.Headings[i] = facing.Length > .5f ? facing : last.Heading(i);
-            }
+            if (f.Flying && f.Tick - f.EventTick < 6)
+                f.Headings[f.Controlled] = Duels.Turn(last.Heading(f.Controlled), destination - launch, .56f);
         }
 
         private void Integrate(Frame last, Frame f, Controls input)
         {
             f.Tick = last.Tick + 1;
+            f.Tackler = -1;
+            f.Net = default;
             f.Backswing = input.Preparing && last.CanKick && input.Action == Kick.None
                 ? Math.Min(1, last.Backswing + .25f) : 0;
             f.Keeper = last.Event == Moment.Shot ? last.Keeper : last.Keeper.Track(last.Ball);
@@ -86,24 +77,14 @@ namespace PlayerX.Simulation
                 return;
             }
 
-            if ((last.Event == Moment.Ready && input.Move.Length > 0) ||
+            if ((last.Event == Moment.Ready && (input.Move.Length > 0 || input.Cut)) ||
                 ((last.Event == Moment.Received || last.Event == Moment.Recovered) && f.Tick - last.EventTick >= 12))
                 f.Mark(Moment.Running);
 
             MovePlayers(last, f, input);
-            Point facing = f.Velocity(f.Controlled).Unit;
-            if (facing.Length < .1f) facing = last.Heading(f.Controlled);
-            // Push the ball ahead between right-foot plants. At rest the
-            // carrier settles back over the ball instead of moving it in place.
-            float pace = Math.Min(1, f.Velocity(f.Controlled).Length / 6);
-            float stride = MathF.Cos(f.Phase(f.Controlled));
-            float lead = .42f + pace * (.13f + .16f * stride);
-            float outside = pace * (.09f - .07f * stride);
-            Point touch = f.Position(f.Controlled) + facing * lead + new Point(-facing.Y, facing.X) * outside;
-            f.Ball = new Point(Math.Clamp(touch.X, Pitch.Radius, Pitch.GoalLine - Pitch.Radius),
-                               Math.Clamp(touch.Y, Pitch.Radius, Pitch.Width - Pitch.Radius));
+            f.Ball = Duels.Touch(last, f);
             f.Height = Math.Max(Pitch.Radius, last.Height - .15f);
-            if (f.Event != Moment.Ready) ResolveContact(last, f);
+            if (f.Event != Moment.Ready) Duels.Challenge(last, f);
         }
 
         private void MovePlayers(Frame last, Frame f, Controls input)
@@ -136,14 +117,40 @@ namespace PlayerX.Simulation
                         press ? offset.Limit(3.55f) : (Pitch.Home(i) + (last.Ball - Pitch.Home(i)) * .2f - pos).Limit(2);
                 }
 
-                Point velocity = last.Velocity(i) + (desired - last.Velocity(i)).Limit(14 * Pitch.Step);
-                Point next = (pos + velocity * Pitch.Step).OnPitch;
-                f.Positions[i] = next;
-                f.Velocities[i] = (next - pos) * (1f / Pitch.Step);
-                float speed = f.Velocities[i].Length;
-                float frequency = speed < .08f ? 0 : Pitch.StrideHz(speed);
-                f.Phases[i] = last.Phase(i) + frequency * 6.283185f * Pitch.Step;
+                Point velocity = Duels.Steer(last, f, i, input, desired);
+                f.Positions[i] = (pos + velocity * Pitch.Step).OnPitch;
             }
+            Duels.Separate(last, f);
+        }
+
+        // Visual follow-through never changes the scored frame, ownership
+        // or clock. Decelerate, finish the lunge and let the keeper recover.
+        internal static void FollowThrough(Frame last, Frame f)
+        {
+            f.Tick = last.Tick + 1;
+            f.Event = last.Event;
+            f.EventTick = last.EventTick;
+            f.Tackler = last.Tackler;
+            f.Controlled = last.Controlled;
+            f.Net = last.Net;
+            f.Keeper = last.Keeper.Track(last.Ball);
+            for (int i = 0; i < Pitch.Count; i++)
+            {
+                Point v = Duels.Steer(last, f, i, default, default);
+                f.Positions[i] = (last.Position(i) + v * Pitch.Step).OnPitch;
+            }
+            Duels.Separate(last, f);
+            f.Height = last.Height;
+            f.Ball = last.Ball;
+            if (f.Tackler >= 0)
+            {
+                float age = (f.Tick - f.EventTick) * Pitch.Step;
+                Point poke = last.DuelAt(f.Tackler).Bearing * (3.5f * MathF.Exp(-4 * age) * Pitch.Step);
+                f.Ball = new Point(Math.Clamp(f.Ball.X + poke.X, Pitch.Radius, Pitch.GoalLine - Pitch.Radius),
+                                   Math.Clamp(f.Ball.Y + poke.Y, Pitch.Radius, Pitch.Width - Pitch.Radius));
+                f.Height = Pitch.Radius;
+            }
+            f.Orientation = f.SpinFrom(last, 1);
         }
 
         private static int Choose(Frame last, Controls input)
@@ -205,6 +212,7 @@ namespace PlayerX.Simulation
                               Math.Abs(f.Ball.Y - Pitch.Width / 2) + Pitch.Radius < Pitch.GoalWidth / 2 &&
                               f.Height + Pitch.Radius < Pitch.Crossbar;
                 f.Mark(inside ? Moment.Goal : Moment.Wide);
+                if (inside) f.Net = new GoalNet(last, f);
                 return;
             }
             f.Controlled = receiver;

@@ -24,6 +24,7 @@ namespace PlayerX.Practice
         public Rect Map => new Rect(width - 186, height - 126, 174, 114);
         public Rect Pass => new Rect(width - 123, height - 194, 111, 58);
         public Rect Cross => new Rect(width - 123, height - 258, 111, 58);
+        public Rect Cut => new Rect(width - 240, height - 194, 111, 58);
         public Rect Shot => new Rect(width - 123, height - 322, 111, 58);
 
         public void Layout()
@@ -109,6 +110,7 @@ namespace PlayerX.Practice
             Fill(new Rect(10, 10, 4, 52), Accent);
             Text(new Rect(18, 10, 91, 52), "PLAYERX", 17, Accent);
             Text(new Rect(113, 10, 178, 52), game.Watching ? "Επανάληψη  ×0,5" :
+                 frame.Tackler >= 0 ? "#" + Names[frame.Tackler] + "   Τάκλιν" :
                  frame.Controlled < 0 ? Events[(int)frame.Event] :
                  "#" + Names[frame.Controlled] + "   " + Events[(int)frame.Event], 15);
             string normal = eye ? "Πρώτο πρόσωπο" : "Τηλεοπτική";
@@ -129,6 +131,11 @@ namespace PlayerX.Practice
                 Disc(Stick, 67, Dark, 155);
                 Disc(Stick, 49, Card, 150);
                 Disc(Stick + new Vector2(travel.x, -travel.y) * 46, 22, Accent, 230);
+                if (game.Live.CanKick && !shot.Held)
+                {
+                    int step = game.Live.DuelAt(game.Live.Controlled).CutTick;
+                    Button(Cut, step == 0 ? "Τρίπλα" : step <= 8 ? "Προσποίηση" : "Επαναφορά", step > 0 && step <= 8);
+                }
                 Button(Pass, "Πάσα", true);
                 Button(Cross, "Σέντρα");
                 Button(Shot, shot.Held ? "Ύψος" : "Σουτ");
@@ -142,8 +149,8 @@ namespace PlayerX.Practice
                 {
                     Rect keys = new Rect((width - 452) / 2, height - 39, 452, 29);
                     Fill(keys, Dark, 206);
-                    Text(keys, eye ? "WASD   ·   Q / E  Στροφή   ·   G  Τέρμα   ·   Space / X / F" :
-                         "WASD   ·   Shift   ·   Space  Πάσα   ·   X  Σέντρα   ·   F  Σουτ", 13);
+                    Text(keys, eye ? "WASD  ·  Q/E  Στροφή  ·  G  Τέρμα  ·  Z  Τρίπλα  ·  Space/X/F" :
+                         "WASD  ·  Shift  ·  Z  Τρίπλα  ·  Space  Πάσα  ·  X  Σέντρα  ·  F  Σουτ", 13);
                 }
             }
             DrawMap(view, eye && !view.CloseReplay, yaw);

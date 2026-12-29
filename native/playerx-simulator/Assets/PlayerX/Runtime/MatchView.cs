@@ -7,7 +7,9 @@ namespace PlayerX.Practice
     internal sealed class MatchView
     {
         private readonly Geometry shape = new Geometry();
-        private readonly Mesh ground, players;
+        private readonly Mesh ground, players, net;
+        private readonly GoalMesh cords = new GoalMesh();
+        private float lastTime = -1;
         private readonly Material material;
         private readonly Camera lens;
         private readonly Vector3[] positions = new Vector3[Pitch.Count];
@@ -26,6 +28,8 @@ namespace PlayerX.Practice
             ground = Layer("Academy ground", root);
             Ground.Build(shape);
             shape.Write(ground);
+            net = Layer("Goal net", root);
+            net.MarkDynamic();
             players = Layer("Practice", root);
             players.MarkDynamic();
             lens = new GameObject("Match camera", typeof(Camera)).GetComponent<Camera>();
@@ -54,6 +58,7 @@ namespace PlayerX.Practice
         {
             team.Dispose();
             Object.Destroy(ground);
+            Object.Destroy(net);
             Object.Destroy(players);
             Object.Destroy(material);
         }
@@ -70,6 +75,24 @@ namespace PlayerX.Practice
             bool tracking = CloseReplay || (firstPerson && Display.Controlled < 0);
             if (tracking) firstPerson = false;
             Ball = Vector3.Lerp(World(a.Ball), World(b.Ball), t) + Vector3.up * Mathf.Lerp(a.Height, b.Height, t);
+            var spin = b.SpinFrom(a, t);
+            float seconds = game.NetTime;
+            GoalNet impact = game.Live.Net;
+            if (seconds > 0)
+            {
+                var point = impact.Ball(seconds);
+                Ball = new Vector3(point.X, point.Y, -point.Z);
+                spin = impact.Spin(game.Live.Orientation, seconds);
+            }
+            // Skip all cord work while the net is at rest, including replays.
+            float time = seconds <= impact.Arrival || seconds >= GoalNet.Duration ? 0 : seconds;
+            if (time != lastTime)
+            {
+                shape.Clear();
+                cords.Build(shape, impact, time);
+                shape.Write(net);
+                lastTime = time;
+            }
             shape.Clear();
             for (int i = 0; i < Pitch.Count; i++)
                 positions[i] = Vector3.Lerp(World(a.Position(i)), World(b.Position(i)), t);
@@ -89,7 +112,6 @@ namespace PlayerX.Practice
             if (!firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
             shape.Hoop(new Vector3(Ball.x, .021f, Ball.z), 0, .146f, 0x143d2b, .8f);
-            var spin = b.SpinFrom(a, t);
             shape.Football(Ball, new Quaternion(spin.X, spin.Y, spin.Z, spin.W));
             shape.Write(players);
         }
@@ -100,8 +122,8 @@ namespace PlayerX.Practice
             {
                 // Replays and loose-ball cutaways use recorded positions.
                 // Neither changes the first-person shooting direction.
-                bool released = Display.Flying || Display.Finished || Display.Loose ||
-                                Display.Event == Moment.Received || Display.Event == Moment.Recovered;
+                bool released = Display.Tackler < 0 && (Display.Flying || Display.Finished || Display.Loose ||
+                                Display.Event == Moment.Received || Display.Event == Moment.Recovered);
                 Vector3 target = new Vector3(Ball.x, Mathf.Max(.9f, Ball.y * .72f), Ball.z);
                 Vector3 offset = released ? new Vector3(-3.3f, 1.8f, -2.35f) : new Vector3(2.6f, 1.48f, -3);
                 Vector3 camera = new Vector3(Ball.x, 0, Ball.z) + offset;

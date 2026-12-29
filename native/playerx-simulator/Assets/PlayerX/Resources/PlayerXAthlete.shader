@@ -2,6 +2,7 @@ Shader "PlayerX/Athlete"
 {
     Properties
     {
+        _Print ("Shirt number", 2D) = "black" {}
         _Skin ("Skin", 2D) = "white" {}
         _Hair ("Hair", 2D) = "white" {}
         _Jersey ("Jersey", Color) = (0.25,1,0.07,1)
@@ -46,7 +47,7 @@ Shader "PlayerX/Athlete"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _Skin, _Hair;
+            sampler2D _Skin, _Hair, _Print;
             fixed4 _Jersey, _Trim, _Boot;
             half _Keeper;
             struct Varyings
@@ -56,13 +57,15 @@ Shader "PlayerX/Athlete"
                 float2 surface : TEXCOORD1;
                 half3 normal : TEXCOORD2;
                 half3 view : TEXCOORD3;
+                float2 panel : TEXCOORD4;
             };
-            Varyings vert(float4 vertex : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0, float2 surface : TEXCOORD1)
+            Varyings vert(float4 vertex : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0, float2 surface : TEXCOORD1, float2 panel : TEXCOORD2)
             {
                 Varyings o;
                 o.position = UnityObjectToClipPos(vertex);
                 o.uv = uv;
                 o.surface = surface;
+                o.panel = panel;
                 o.normal = UnityObjectToWorldNormal(normal);
                 o.view = normalize(WorldSpaceViewDir(vertex));
                 return o;
@@ -83,9 +86,19 @@ Shader "PlayerX/Athlete"
                     baseColour = _Jersey.rgb * (.92 + .08 * stripe);
                     if (slot > 2.5 && i.surface.y < 1.25) baseColour = _Trim.rgb;
                     if (i.surface.y < .97) baseColour *= .77;
+                    float2 printUV = float2(i.panel.x, i.surface.y - 1.245) / .31 + .5;
+                    half ink = tex2D(_Print, printUV).r;
+                    if (slot < 2.5 && i.panel.y < -.02)
+                        baseColour = lerp(baseColour, _Trim.rgb, ink);
+                    if (slot < 2.5 && i.surface.y > 1.425 && abs(i.panel.x) < .083)
+                        baseColour = _Trim.rgb;
                 }
                 else if (slot < 4.5) baseColour = _Trim.rgb;
-                else if (slot < 5.5) baseColour = i.surface.y > .38 ? _Jersey.rgb : fixed3(.89,.94,.92);
+                else if (slot < 5.5)
+                {
+                    baseColour = i.surface.y > .38 ? _Jersey.rgb : fixed3(.89,.94,.92);
+                    if (abs(i.surface.y - .403) < .007) baseColour = _Trim.rgb;
+                }
                 else if (slot < 6.5)
                 {
                     fixed4 hair = tex2D(_Hair, i.uv);

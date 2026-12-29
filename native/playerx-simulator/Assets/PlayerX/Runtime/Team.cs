@@ -4,18 +4,20 @@ using UnityEngine.Rendering;
 
 namespace PlayerX.Practice
 {
-    // One shared pair of meshes, one animated skeleton and one material per player.
+    // One mesh pair per build, one animated skeleton and one material per player.
     internal sealed class Team
     {
         private const string Folder = "Footballer/";
-        private readonly Mesh detail, distance;
+        private readonly Mesh[] detail = new Mesh[Build.Count], distance = new Mesh[Build.Count];
         private readonly Athlete[] athletes = new Athlete[Pitch.Count + 1];
 
         private sealed class Athlete
         {
             public readonly Transform Root;
+            private readonly float scale;
             public readonly SkinnedMeshRenderer Skin;
             public readonly Material Kit;
+            public readonly Texture2D Number;
             public readonly Transform[] Bones;
             public readonly PlayerPose Pose = new PlayerPose();
 
@@ -25,10 +27,15 @@ namespace PlayerX.Practice
                 bool attack = slot < Pitch.Attackers;
                 Root = new GameObject(keeper ? "Goalkeeper" : "Player " + Pitch.Number(slot)).transform;
                 Root.SetParent(parent, false);
-                Bones = new Transform[model.bones.Length];
-                for (int j = 0; j < Bones.Length; j++)
+                var build = Build.For(slot);
+                scale = build.Scale;
+                Root.localScale = Vector3.one * scale;
+                var rig = Anatomy.Skeleton(model, build);
+                Bones = new Transform[rig.Length];
+                for (int order = 0; order < Bones.Length; order++)
                 {
-                    var joint = model.bones[j];
+                    int j = Anatomy.Joint(order);
+                    var joint = rig[j];
                     var bone = Bones[j] = new GameObject(joint.name).transform;
                     bone.SetParent(joint.parent < 0 ? Root : Bones[joint.parent], false);
                     bone.localPosition = XYZ(joint.position);
@@ -42,6 +49,18 @@ namespace PlayerX.Practice
                 Skin.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
                 Skin.skinnedMotionVectors = false;
                 Kit = new Material(shader);
+                const int size = ShirtPrint.Size;
+                Number = new Texture2D(size, size, TextureFormat.RGBA32, true, true) {
+                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
+                };
+                int shirt = keeper ? 1 : Pitch.Number(slot);
+                var ink = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    if (ShirtPrint.Ink(shirt, x, y)) ink[y * size + x] = new Color32(255, 255, 255, 255);
+                Number.SetPixels32(ink);
+                Number.Apply(true, true);
+                Kit.SetTexture("_Print", Number);
                 Kit.SetTexture("_Skin", Resources.Load<Texture2D>(Folder + (slot % 3 == 1 ? "skin-dark" : "skin-light")));
                 Kit.SetTexture("_Hair", Resources.Load<Texture2D>(Folder + "hair-short"));
                 Kit.SetColor("_Jersey", keeper ? Tint(0x55d6fc) : attack ? Tint(Ground.Lime) : Tint(0xff654b));
@@ -60,7 +79,7 @@ namespace PlayerX.Practice
                     Skin.sharedMesh = mesh;
                     Skin.localBounds = new Bounds(Vector3.up * .94f, new Vector3(3.2f, 2.9f, 3.2f));
                 }
-                Root.localPosition = position - Vector3.up * Pose.Drop;
+                Root.localPosition = position - Vector3.up * (Pose.Drop * scale);
                 Root.localRotation = Quaternion.Euler(0, Pose.Yaw, 0);
                 for (int j = 0; j < Bones.Length; j++)
                 {
@@ -74,8 +93,8 @@ namespace PlayerX.Practice
         public Team(Transform parent)
         {
             var model = Read("player-mesh");
-            detail = MakeMesh(model);
-            distance = MakeMesh(Read("player-mesh-low"));
+            Prepare(model, detail);
+            Prepare(Read("player-mesh-low"), distance);
             Shader shader = Resources.Load<Shader>("PlayerXAthlete");
             for (int i = 0; i < athletes.Length; i++) athletes[i] = new Athlete(parent, model, shader, i);
         }
@@ -86,28 +105,40 @@ namespace PlayerX.Practice
         private static Color32 Tint(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         private static Vector3 XYZ(float[] v) => new Vector3(v[0], v[1], v[2]);
 
-        private static Mesh MakeMesh(FootballerData model)
+        private static void Prepare(FootballerData model, Mesh[] meshes)
         {
             var data = new FootballerData.Decoded(model);
+            Anatomy.SplitSpine(data, model.positionScale);
+            for (int i = 0; i < meshes.Length; i++)
+                meshes[i] = MakeMesh(model, data, Build.At(i));
+        }
+
+        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build)
+        {
             var vertices = new Vector3[model.vertexCount];
             var normals = new Vector3[vertices.Length];
             var uv = new Vector2[vertices.Length];
             var surfaces = new Vector2[vertices.Length];
+            var panel = new Vector2[vertices.Length];
             var weights = new BoneWeight[vertices.Length];
-            var poses = new Matrix4x4[model.bones.Length];
-            for (int i = 0; i < poses.Length; i++)
+            var rig = Anatomy.Skeleton(model, build);
+            var poses = new Matrix4x4[rig.Length];
+            for (int order = 0; order < poses.Length; order++)
             {
-                var joint = model.bones[i];
+                int i = Anatomy.Joint(order);
+                var joint = rig[i];
                 var parent = joint.parent < 0 ? Matrix4x4.identity : poses[joint.parent];
                 poses[i] = Matrix4x4.Translate(-XYZ(joint.position)) * parent;
             }
             for (int i = 0; i < vertices.Length; i++)
             {
-                int v = 3 * i, u = 2 * i, w = 4 * i;
-                vertices[i] = new Vector3(data.Positions[v], data.Positions[v + 1], data.Positions[v + 2]) / model.positionScale;
-                normals[i] = new Vector3(data.Normals[v], data.Normals[v + 1], data.Normals[v + 2]) / 32767;
+                int u = 2 * i, w = 4 * i;
+                Anatomy.Shape(data, model.positionScale, i, build, out var pos, out var norm);
+                vertices[i] = new Vector3(pos.X, pos.Y, pos.Z);
+                normals[i] = new Vector3(norm.X, norm.Y, norm.Z);
                 uv[i] = new Vector2(data.UV[u], data.UV[u + 1]) / model.uvScale;
                 surfaces[i] = new Vector2(data.Surface[i], vertices[i].y);
+                panel[i] = new Vector2(pos.X, pos.Z);
                 weights[i] = new BoneWeight
                 {
                     boneIndex0 = data.Bones[w], boneIndex1 = data.Bones[w + 1],
@@ -116,37 +147,40 @@ namespace PlayerX.Practice
                     weight2 = data.Weights[w + 2] / 255f, weight3 = data.Weights[w + 3] / 255f
                 };
             }
-            return new Mesh
+            var mesh = new Mesh
             {
                 name = "PlayerX athlete " + vertices.Length,
-                vertices = vertices, normals = normals, uv = uv, uv2 = surfaces,
+                vertices = vertices, normals = normals, uv = uv, uv2 = surfaces, uv3 = panel,
                 boneWeights = weights, bindposes = poses, triangles = data.Triangles
             };
+            mesh.UploadMeshData(true);
+            return mesh;
         }
 
         public void Outfield(int slot, Vector3 position, Frame a, Frame b, float t, bool hidden, bool close)
         {
             var athlete = athletes[slot];
             athlete.Pose.Outfield(a, b, t, slot);
-            athlete.Place(position, close ? detail : distance, !hidden);
+            athlete.Place(position, (close ? detail : distance)[Build.Profile(slot)], !hidden);
         }
 
         public void Goalkeeper(Vector3 position, Keeper keeper, bool close)
         {
             var athlete = athletes[Pitch.Count];
             athlete.Pose.InGoal(keeper);
-            athlete.Place(position, close ? detail : distance, true);
+            athlete.Place(position, (close ? detail : distance)[Build.Profile(Pitch.Count)], true);
         }
 
         public void Dispose()
         {
             foreach (var athlete in athletes)
             {
+                Object.Destroy(athlete.Number);
                 Object.Destroy(athlete.Kit);
                 Object.Destroy(athlete.Root.gameObject);
             }
-            Object.Destroy(detail);
-            Object.Destroy(distance);
+            foreach (var mesh in detail) Object.Destroy(mesh);
+            foreach (var mesh in distance) Object.Destroy(mesh);
         }
     }
 }

@@ -18,7 +18,7 @@ namespace PlayerX.Practice
         private bool eye, closeReplay, paused, unfocused;
         private Kick kick;
         private int target;
-        private bool replay, reset, changeView;
+        private bool replay, reset, changeView, cut;
 
         private void Awake()
         {
@@ -69,6 +69,7 @@ namespace PlayerX.Practice
             }
 
             reset = Press(Key.R);
+            cut = Press(Key.Z);
             changeView = Press(Key.C);
             replay = Press(Key.Tab);
             target = 0;
@@ -108,7 +109,7 @@ namespace PlayerX.Practice
                                  : new Point(direction.x, -direction.y);
                 if (kick == Kick.Pass || kick == Kick.Cross) shot.Cancel();
                 var command = new Controls(move, sprint, kick, target, -direction.y * 2.25f,
-                                           eye ? game.CameraYaw : null, shot.Lift, shot.Held);
+                                           eye ? game.CameraYaw : null, shot.Lift, shot.Held, cut && CanShoot && !shot.Held);
                 game.Advance(dt, command, anyHeld);
                 // A pass can already be queued on a sub-step when another
                 // finger starts charging. Never carry that hold to a new owner.
@@ -140,7 +141,8 @@ namespace PlayerX.Practice
                 else if (game.Watching && eye && !closeReplay && look == NoPointer) look = id;
                 else if (!game.Watching && !game.Live.Finished && !game.Live.Loose)
                 {
-                    if (hud.Pass.Contains(p)) kick = Kick.Pass;
+                    if (hud.Cut.Contains(p)) cut = !cancelled && CanShoot;
+                    else if (hud.Pass.Contains(p)) kick = Kick.Pass;
                     else if (hud.Cross.Contains(p)) kick = Kick.Cross;
                     else if (hud.Shot.Contains(p) && CanShoot) shot.Press(id);
                     else if (stick == NoPointer && Vector2.Distance(p, hud.Stick) < 75) stick = id;

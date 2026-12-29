@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Assets/PlayerX/Simulation/*.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/Anatomy.cs" />
+    <Compile Include="../Assets/PlayerX/Runtime/ShirtPrint.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/FootballerData.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/PlayerPose.cs" />
     <Compile Include="../Assets/PlayerX/Runtime/CapturedMotion*.cs" />

@@ -25,9 +25,9 @@ namespace PlayerX.Simulation
 
         // Earliest intersection of a moving player cylinder with the moving
         // ball, including a ball dropping into reach during the overlap.
-        internal static float Contact(Point start, Point travel, float fromHeight, float toHeight, float reach)
+        internal static float Contact(Point start, Point travel, float fromHeight, float toHeight, float reach,
+                                      float radius = .52f)
         {
-            const float radius = .52f;
             float a = Point.Dot(travel, travel);
             float b = Point.Dot(start, travel);
             float c = Point.Dot(start, start) - radius * radius;

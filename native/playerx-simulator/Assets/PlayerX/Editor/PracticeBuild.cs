@@ -58,7 +58,21 @@ namespace PlayerX.Editor
             s.Advance(Pitch.Step, new Controls(default, action: Kick.Shot, aim: 2.25f));
             for (int i = 0; i < 40 && s.Live.Flying; i++) s.Advance(Pitch.Step, default);
             if (s.Live.Event != Moment.Goal) throw new BuildFailedException("Second strike failed");
-            Debug.Log("PlayerX scene, shaders, meshes, passing, keeper and second-shot checks passed.");
+            if (!s.Live.Net.Active) throw new BuildFailedException("Expected a goal net impact");
+            for (int i = 0; i < 4; i++) s.Advance(Pitch.Step, default);
+            var net = s.Live.Net;
+            if (net.Displace(net.Impact, s.NetTime) == net.Impact)
+                throw new BuildFailedException("Net stayed still after a goal");
+            foreach (bool cut in new[] { false, true })
+            {
+                s = new Session();
+                for (int i = 0; i < 40; i++)
+                    s.Advance(Pitch.Step, new Controls(i < 12 ? new Point(1, -1) : new Point(0, -1),
+                              true, cut: cut && i == 12));
+                if (cut ? !s.Live.CanKick : s.Live.Tackler != 4)
+                    throw new BuildFailedException("Unexpected dribble or tackle result");
+            }
+            Debug.Log("PlayerX scene, shaders, meshes, passing, keeper, second shot, net and duel checks passed.");
         }
 
         public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Windows/PlayerXPractice.exe");

@@ -54,7 +54,7 @@ namespace PlayerX.Practice
         private static void End(Geometry g, float x, int sign)
         {
             float half = Pitch.GoalWidth / 2, h = Pitch.Crossbar;
-            float back = x + sign * 1.15f;
+            float back = x + sign * (GoalNet.Back - Pitch.GoalLine);
             g.Tile(x - Line / 2, -20.7f, Line, 20.4f, .008f, White);
             g.Tile(x - sign * 5.2f, Mid - 5, Line, 10, .008f, White);
             g.Hoop(new Vector3(x - sign * 3.9f, .01f, Mid), 0, .105f, White);
@@ -64,9 +64,11 @@ namespace PlayerX.Practice
                 g.Tile(x, Mid + 5 * edge, -sign * 5.2f, Line, .008f, White);
                 g.Box(x - .06f, 0, z - .06f, .12f, h, .12f, White);
                 g.Box(back, 0, z, .045f, h, .045f, White);
+                if (sign > 0) continue;
                 for (int i = 0; i <= 8; i++) g.Box(x, h * i / 8, z, back - x, .018f, .018f, White);
             }
             g.Box(x - .06f, h - .06f, Mid - half, .12f, .12f, 2 * half, White);
+            if (sign > 0) return; // The attacking end uses GoalMesh.
             for (int i = 0; i <= 20; i++)
                 g.Box(back, 0, Mid - half + i * Pitch.GoalWidth / 20, .018f, h, .018f, White);
             for (int i = 0; i <= 8; i++) g.Box(back, h * i / 8, Mid - half, .018f, .018f, 2 * half, White);

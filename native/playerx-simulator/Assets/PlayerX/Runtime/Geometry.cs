@@ -50,6 +50,16 @@ namespace PlayerX.Practice
             indices.Add(i); indices.Add(i + 2); indices.Add(i + 3);
         }
 
+        public void Cord(Vector3 a, Vector3 b)
+        {
+            Vector3 axis = (b - a).normalized;
+            Vector3 reference = Mathf.Abs(axis.y) > .86f ? Vector3.right : Vector3.up;
+            Vector3 u = Vector3.Cross(axis, reference).normalized * .005f;
+            Vector3 v = Vector3.Cross(axis, u);
+            Quad(a - u, a + u, b + u, b - u, Ground.White, .94f);
+            Quad(a - v, a + v, b + v, b - v, Ground.White, .86f);
+        }
+
         public void Tile(float x, float z, float w, float d, float y, int tint, bool turf = false)
         {
             Quad(new Vector3(x, y, z), new Vector3(x + w, y, z),

@@ -229,6 +229,9 @@ internal static partial class Program
         CheckDirectedPasses();
         VerifyRig();
         CheckRebounds();
+        CheckDuels();
+        CheckNet();
+        CheckBuilds();
         Console.WriteLine(checks + " checks passed");
     }
 }

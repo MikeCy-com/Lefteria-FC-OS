@@ -8,6 +8,9 @@ namespace PlayerX.Simulation
     {
         public const int Capacity = 161; // Eight seconds plus the starting frame.
         private readonly Frame[] history = new Frame[Capacity];
+        private readonly Frame[] finish = new Frame[32];
+        private int extra;
+        private double tail;
         private readonly Practice practice = new Practice();
         private int head, count;
         private double elapsed, cursor;
@@ -28,16 +31,21 @@ namespace PlayerX.Simulation
         public bool WaitingForNeutral { get; private set; }
         public bool CanWatch => count > 1;
         public Frame Live => history[head];
-        public Frame From => Watching ? At((int)cursor) : At(Math.Max(0, count - 2));
-        public Frame To => Watching ? At(Math.Min(count - 1, (int)cursor + 1)) : Live;
-        public float Blend => Watching ? (float)(cursor - Math.Floor(cursor))
+        private double Position => Watching ? cursor : count - 1 + tail;
+        private int Last => count - 1 + extra;
+        private Frame Recorded(int index) => index < count ? At(index) : finish[index - count];
+        public Frame From => Watching || extra > 0 ? Recorded((int)Position) : At(Math.Max(0, count - 2));
+        public Frame To => Watching || extra > 0 ? Recorded(Math.Min(Last, (int)Position + 1)) : Live;
+        public float Blend => Watching || extra > 0 ? (float)(Position - Math.Floor(Position))
                                        : Live.Finished ? 1f : (float)(elapsed / Pitch.Step);
-        public float Progress => Watching ? (float)(cursor / (count - 1)) : 0f;
+        public float Progress => Watching ? (float)(cursor / Last) : 0f;
+        public float NetTime => Live.Net.Active ? (float)Math.Max(0, Position - (count - 1)) * Pitch.Step : 0;
         private Frame At(int local) => history[(head + Capacity - count + 1 + local) % Capacity];
 
         public Session()
         {
             for (int i = 0; i < Capacity; i++) history[i] = new Frame();
+            for (int i = 0; i < finish.Length; i++) finish[i] = new Frame();
             practice.Place(history[0]);
             count = 1;
         }
@@ -46,7 +54,8 @@ namespace PlayerX.Simulation
         {
             Watching = false;
             liveYaw = replayYaw = 0;
-            head = 0;
+            head = extra = 0;
+            tail = 0;
             count = 1;
             elapsed = 0;
             practice.Place(Live);
@@ -85,33 +94,46 @@ namespace PlayerX.Simulation
             double dt = Math.Clamp(seconds, 0, .2f);
             if (Watching)
             {
-                cursor = Math.Min(count - 1, cursor + .5 * dt / Pitch.Step);
+                cursor = Math.Min(Last, cursor + .5 * dt / Pitch.Step);
                 return;
             }
             if (WaitingForNeutral)
             {
-                if (!anyHeld && command.Move.Length == 0 && !command.Sprint && !command.Preparing && command.Action == Kick.None)
+                if (!anyHeld && command.Move.Length == 0 && !command.Sprint && !command.Preparing && !command.Cut && command.Action == Kick.None)
                     WaitingForNeutral = false;
                 return;
             }
-            if (Live.Finished) return;
+            if (Live.Finished)
+            {
+                tail = Math.Min(extra, tail + dt / Pitch.Step);
+                return;
+            }
 
             // A tap may begin and end between fixed steps. Consume it once.
-            if (command.Action != Kick.None && pending.Action == Kick.None && Live.CanKick && ValidReceiver(command))
+            if (Live.CanKick && pending.Action == Kick.None && ValidReceiver(command) &&
+                (command.Action != Kick.None || (command.Cut && !pending.Cut)))
                 pending = command;
             // Waiting at the starting mark must not fill replay with idle frames.
-            if (Live.Event == Moment.Ready && pending.Action == Kick.None && command.Move.Length == 0 &&
+            if (Live.Event == Moment.Ready && pending.Action == Kick.None && !pending.Cut && command.Move.Length == 0 &&
                 !command.Preparing && Live.Backswing == 0) return;
             elapsed += dt;
             while (elapsed + 1e-8 >= Pitch.Step && !Live.Finished)
             {
                 elapsed = Math.Max(0, elapsed - Pitch.Step);
                 int next = (head + 1) % Capacity;
-                var input = pending.Action != Kick.None ? pending : new Controls(command.Move, command.Sprint, preparing: command.Preparing);
+                var input = pending.Action != Kick.None || pending.Cut ? pending : new Controls(command.Move, command.Sprint, preparing: command.Preparing);
                 practice.Step(Live, history[next], input);
                 pending = default;
                 head = next;
                 count = Math.Min(count + 1, Capacity);
+                if (Live.Net.Active || Live.Tackler >= 0)
+                {
+                    extra = Live.Net.Active ? finish.Length : 16;
+                    // Continue the normal one-tick interpolation delay.
+                    tail = Math.Min(extra, elapsed / Pitch.Step - 1);
+                    for (int i = 0; i < extra; i++)
+                        Practice.FollowThrough(i == 0 ? Live : finish[i - 1], finish[i]);
+                }
             }
         }
     }
