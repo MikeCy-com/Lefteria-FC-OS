@@ -20,10 +20,26 @@ final class MemberSession: ObservableObject {
     private(set) var role = ""
     private(set) var name = ""
     private(set) var available: [String] = []
-    private(set) var organization: Record?
+    private(set) var organization: ClubWorkspace?
+    @Published private(set) var organizationFilter: String?
+    var agendaReady: Bool {
+        !Client.school && Self.clubRoles[role] != nil &&
+            (role != "management" || organization?.requiresSelection == false)
+    }
+    var scheduleTitle: String { ClubAgenda.titles[role] ?? "Πρόγραμμα" }
+    func filterOrganization(_ id: String?) {
+        guard screen == .home, role == "management", let organization, organization.combined,
+              id.map(organization.allows) ?? true else { return }
+        organizationFilter = id
+    }
+    func visibleRows(_ key: String) -> [Record] {
+        let rows = result.rows(key)
+        guard let organizationFilter else { return rows }
+        return rows.filter { $0["organization_id"] == organizationFilter }
+    }
     private var identity = ""
     private(set) var result = Record([:])
-    private(set) var monthOffset = 0
+    private(set) var pageOffset = 0
     @Published private(set) var screen: Screen = .checking
     @Published private(set) var busy = false
     @Published var warning = ""
@@ -83,6 +99,11 @@ final class MemberSession: ObservableObject {
                 busy = false
                 let reason = error as? ApiError ?? .transport
                 if reason == .expired { clear() }
+                else if signedIn && path == "/api/mobile/management/workspace" {
+                    organization = nil
+                    organizationFilter = nil
+                    home()
+                }
                 else if signedIn && (reason == .denied || reason == .changed || screen == .checking) { show(.blocked) }
                 warning = reason.explanation
             }
@@ -138,9 +159,13 @@ final class MemberSession: ObservableObject {
             guard !identity.isEmpty else { throw ApiError.denied }
             available = r.options("available_roles").filter { Self.clubRoles[$0] != nil && $0 != current }
             organization = nil
+            organizationFilter = nil
             if !Client.school && role == "management" {
                 consent = nil
-                send("/api/mobile/management/workspace") { [self] data in organization = data; home() }
+                send("/api/mobile/management/workspace") { [self] data in
+                    organization = ClubWorkspace(data)
+                    home()
+                }
                 return
             }
             if consent != nil && current == "player" { show(.consent) }
@@ -154,7 +179,7 @@ final class MemberSession: ObservableObject {
         token = nil; Vault.clear()
         queued = nil; consent = nil; revisit = false; handoff = nil
         role = ""; name = ""; phone = ""; busy = false
-        identity = ""; organization = nil; available = []
+        identity = ""; organization = nil; organizationFilter = nil; available = []
         form()
     }
     func logout() {
@@ -219,61 +244,57 @@ final class MemberSession: ObservableObject {
         }
     }
     func selectOrganization(_ id: String) {
-        guard role == "management", !id.isEmpty else { return }
+        guard role == "management", screen == .home, let current = organization,
+              !current.combined, current.options.contains(id) else { return }
         send("/api/mobile/management/organization","POST",["organization_id":id]) { [self] r in
-            guard r["organization_id"] == id else { throw ApiError.denied }
-            organization = r
+            guard let next = ClubWorkspace(r), next.owner == id else { throw ApiError.denied }
+            organization = next
+            organizationFilter = nil
             home()
         }
     }
     func announcements(_ offset: Int = 0) {
+        guard agendaReady else { return }
         send("/api/mobile/app/announcements?offset=\(offset)") { [self] r in
+            guard r.values["announcements"] is [Payload] else { throw ApiError.denied }
             for item in r.rows("announcements") {
-                let audience = item["audience"]
-                guard ["players","parents","both"].contains(audience),
+                let audience = item["audience"], owner = item["organization_id"]
+                guard ["players","parents","both"].contains(audience), ClubAgenda.owners[owner] != nil,
                       role != "parent" || audience != "players",
                       role != "player" || audience != "parents",
-                      role != "management" || organization?["organization_id"] == item["organization_id"]
+                      role != "management" || organization?.allows(owner) == true
                 else { throw ApiError.denied }
             }
+            pageOffset = offset
             show(.announcements,r)
         }
     }
-    func calendar(_ month: String = "", _ child: String = "", _ offset: Int = 0) {
-        var path = "/api/mobile/calendar?offset=\(offset)"
-        if !month.isEmpty && month.range(of: "^[0-9]{4}-[0-9]{2}$", options: .regularExpression) != nil { path += "&month="+month }
-        if role == "parent", !child.isEmpty, let escaped = child.addingPercentEncoding(withAllowedCharacters:.alphanumerics) {
-            path += "&player_id="+escaped
-        }
+    func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0) {
+        guard agendaReady, let path = ClubAgenda.path(role,month: month,child: child,offset: offset)
+        else { return }
         send(path) { [self] r in
-            let selected = r["selected_player_id"]
-            guard r["role"] == role, r["identity_id"] == identity,
-                  role != "management" || organization?["organization_id"] == r["organization_id"],
-                  r["organization_id"].isEmpty || r.rows("items").allSatisfy({ $0["organization_id"] == r["organization_id"] }),
-                  child.isEmpty || child == selected,
-                  !["player","parent"].contains(role) || r.rows("items").isEmpty ||
-                    r.rows("players").contains(where: { $0["id"] == selected }) else { throw ApiError.denied }
-            monthOffset = offset
+            guard ClubAgenda.accepts(r,role: role,identity: identity,workspace: organization,
+                                    month: month,child: child) else { throw ApiError.denied }
+            pageOffset = offset
             show(.calendar,r)
         }
     }
     func changeMonth(_ delta: Int) {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier:.gregorian)
-        formatter.locale = Locale(identifier:"en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier:"Asia/Nicosia")
-        formatter.dateFormat = "yyyy-MM"
-        guard let date = formatter.date(from:result["month"]),
-              let newDate = formatter.calendar.date(byAdding:.month,value:delta,to:date) else { return }
-        calendar(formatter.string(from:newDate),result["selected_player_id"])
+        guard let month = ClubAgenda.month(result["month"],shift: delta) else { return }
+        calendar(month,result["selected_player_id"])
     }
     func reply(_ item: Record, _ status: String) {
         let selected = result["selected_player_id"]
-        guard !item.flag("is_cancelled"), !selected.isEmpty, ["parent","player"].contains(role) else { return }
+        guard screen == .calendar, agendaReady, ["going","not_going","maybe"].contains(status),
+              ClubAgenda.canReply(item,role: role,selected: selected),
+              result.rows("items").contains(where: {
+                  $0["id"] == item["id"] && $0["kind"] == item["kind"] &&
+                  $0["organization_id"] == item["organization_id"] && ClubAgenda.canReply($0,role: role,selected: selected)
+              }) else { return }
         let data = ["player_id":selected,"event_id":item["id"],"event_type":item["kind"],"status":status]
         send("/api/mobile/availability","POST",data) { [self] r in
             guard data.allSatisfy({ r[$0.key] == $0.value }) else { throw ApiError.changed }
-            calendar(result["month"],selected,monthOffset)
+            calendar(result["month"],selected,pageOffset)
         }
     }
     // A validated response holds the owner of the current view. Going home
