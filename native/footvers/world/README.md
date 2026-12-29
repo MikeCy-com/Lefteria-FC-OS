@@ -13,6 +13,7 @@ the authorized FootVers API. There is no new web route or OS admin surface.
 | Friends | Choose one eligible mutual friend. Both must opt in and send a current position for the private pair view. Focus on yourself, your friend or both. Distinct markers stay legible at close range. The view shows an approximate straight-line distance, sample age and remaining share time. Stop, block, background, stale signals and permission loss end or hide the view. When the district or screen cannot fit both positions, use the relative view. No location trail, advertising layer or public presence directory. |
 | Venues | A current sponsored listing anchors the venue. When an eligible ad for that page is delivered, the pin becomes a tappable sign marked ΔΙΑΦΗΜΙΣΗ. Preview the offer, cycle through eligible signs, focus on one or close. Explicitly open the details to reach the venue page and its available Reels. A standalone ad cannot create a pin. |
 | Reels | Play a current approved business post on demand. Check its revision and media eligibility before presenting it. Expired and withdrawn content fails closed. The existing feed and publication review remain authoritative. |
+| Live 3D | Open **Ζωντανή σάρωση 3D**. Watch measured points and supported surface patches form in the video view. Rotate the model while the map tracks the current camera cell. Stop to clear everything. |
 | Contributions | Use the rear camera for three overlapping photos with a separate precise-location opt-in, or choose three gallery photos without location. Inspect the crops and confirm submission. Only the contributor sees the private status and can withdraw. |
 
 The pilot uses [existing page, funding and impression rules](../../../docs/implementation/footvers-business.md).
@@ -129,6 +130,70 @@ On-site accuracy requires permitted photographs and measured references.
 python3 tools/check_reconstruction.py --worker-python /tmp/footvers-reconstruction/bin/python
 ```
 
+## Live 3D video
+
+In the Tsirion scan screen choose **Ζωντανή σάρωση 3D**, grant camera and precise
+foreground location access, review the consent and tap **Έναρξη βίντεο 3D**.
+The app rechecks the signed-in adult's existing `GET /scans` eligibility. The
+site, submission, reconstruction and precise-location gates must all be open.
+The first fresh in-district location starts the rear camera automatically.
+Stay in a safe public place and move the phone slightly sideways while keeping
+a textured, stationary subject in view. Avoid people, plates and private spaces.
+
+The live camera shows the current 3D measurements. Drag the second view to
+inspect them from another angle. A valid fix has horizontal uncertainty above
+zero and at most 10 m, with its uncertainty radius inside the district. Each
+integrated exposure needs a preceding or simultaneous fix no older than three
+seconds. The current cell is 50 m square. It locates the phone only. Moving
+the phone updates the cell and measured geometry independently. An accurate
+horizontal fix alone cannot determine a wall's true orientation or position.
+
+Both clients sample the most recent frame up to ten times per second while
+the video preview runs independently. They merge points in five-centimetre
+voxels. Depth-capable devices can also join neighboring reliable depth samples
+from the same frame into small surface patches, skipping gaps and large depth
+steps. Dim lighting or plain surfaces may give few reliable points.
+
+- Android requires a supported rear camera with a REALTIME sensor clock and
+  installed Google Play Services for AR. The optional ARCore library is pinned
+  in Gradle. Check the [ARCore privacy notice](https://developers.google.com/ar/develop/privacy-requirements)
+  and the in-app Google policy link before distribution. The renderer colors
+  measurements from the current camera image when available and uses gold
+  otherwise. It caps the anchored cloud at 16,384 points and the orbit view
+  at 2,400. It ignores repeated raw depth and feature timestamps.
+- iOS requires ARKit world tracking. The camera overlay follows the same
+  tracking session as the 4,096-point orbit model. Devices exposing scene
+  depth can use confidence-filtered depth in addition to visual features.
+- The video stream follows the device's AR configuration. The 4K requirement
+  applies to the separate photo contribution. Unsupported devices keep that
+  route and the gallery route where eligible. Neither starts automatically.
+
+**Διακοπή και εκκαθάριση** ends the scan. Losing permission, location, tracking
+after acquisition, the foreground or the time-limited access grant also ends
+it. A camera watchdog and a three-minute session cap apply even if the user
+does nothing. FootVers keeps no recording, audio, gallery copy or location
+trail. The live scan never submits frames, positions or geometry. It cannot
+change a friend's map, a public building or a stored contribution. See
+[the design decision](../../../docs/architecture/architecture-decisions/0009-footvers-live-scanning.md).
+
+### Device acceptance before activation
+
+1. Use authorized adult test accounts and a controlled, empty scene in the
+   pilot. Check denial, approximate-only permission, outside location, expired
+   grants, unsupported hardware and unavailable AR services. Check that the
+   camera stays closed until a valid fix arrives.
+2. On supported phones with and without depth, observe parallax, cell changes
+   and the orbit view before any shutter or confirmation. Test orientation,
+   accessible controls, occlusion edges, low light, slow frames and heat.
+   Compare surfaces against measured stationary objects. Record accuracy,
+   frame pacing and memory without retaining images or locations.
+3. Interrupt the camera, drop the GPS signal, revoke a grant, leave the app,
+   switch accounts and reach the time limit. Verify the camera and location
+   indicators turn off and a new session starts empty. Inspect test traffic
+   and device storage for unintended footage, coordinates and geometry.
+4. Repeat the photo submission and withdrawal checks below. Disable the
+   precise pilot and verify the live option closes on both clients.
+
 ## Private scan intake
 
 The API requires a current FootVers fan session. The database rechecks the
@@ -141,7 +206,7 @@ Metadata removal does not anonymize what is visible in pixels.
 | Mobile route under `/api/mobile/footvers/world` | Request and result |
 | --- | --- |
 | `GET /scans` | Own IDs, times, state, pilot eligibility, `can_reconstruct` and `can_locate`. Items can include `reconstruction`, `point_count`, a private capture `tile` and `registered` on success. |
-| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Add `reconstruct: true` only with separate consent. For a live scan include the location fields below. Retry only the same ID, choices, frames and fixes while fresh. |
+| `POST /scans` | UUID `id`, site `limassol-tsirion`, explicit `consent` and three base64 JPEG `frames`. Add `reconstruct: true` only with separate consent. For a located photo submission include the location fields below. Retry only the same ID, choices, frames and fixes while fresh. |
 | `POST /scans/withdraw` | Own `id` only. Remove the pixels, digests, processing lease, location, cell coverage and private 3D result immediately, including when the site is disabled or adult eligibility lapses. |
 
 The [private reconstruction pilot](../../../ops/fan-reconstruction/README.md)
@@ -150,9 +215,9 @@ coordinates, camera pose or source image are returned by the mobile API.
 New processing requires an eligible site, explicit opt-in and separate API,
 database and worker settings. Older uploads are never queued automatically.
 
-### Live camera and location
+### Three photographs with precise location
 
-The live option requires `can_submit`, `can_reconstruct` and `can_locate`. A missing
+The located photo option requires `can_submit`, `can_reconstruct` and `can_locate`. A missing
 flag hides that option. Start from the scan screen, allow camera and precise
 foreground location, and agree to private reconstruction and location use.
 No permission starts a friend-sharing session. The scanner never uses a shared
@@ -167,7 +232,7 @@ to the host clock. A camera without a usable clock or 4K capture size cannot
 create located frames. Cancel, permission loss and backgrounding end capture.
 Unlocated gallery submissions remain a separate choice.
 
-Only a live upload with `consent`, `reconstruct` and `location_consent` all true
+Only a located photo upload with `consent`, `reconstruct` and `location_consent` all true
 may send `fixes`. Each of three entries in JPEG order contains numeric
 `latitude`, `longitude`, `accuracy_m`, `observed_ms` and `captured_ms`.
 The last two are integer Unix milliseconds. Each new observation precedes or
@@ -260,6 +325,14 @@ python3 native/footvers/world/tools/inspect_scene.py
   src/main/java/cy/lefteria/footvers/LimassolGeometry.java \
   src/main/java/cy/lefteria/footvers/FriendMapPolicy.java checks/FriendMapChecks.java && \
   java -cp build/limassol-checks cy.lefteria.footvers.FriendMapChecks)
+(cd native/footvers/android && javac --release 17 -d build/limassol-checks \
+  src/main/java/cy/lefteria/footvers/LimassolGeometry.java \
+  src/main/java/cy/lefteria/footvers/LiveScanAccess.java \
+  src/main/java/cy/lefteria/footvers/LiveDepthSurface.java \
+  src/main/java/cy/lefteria/footvers/LivePointMap.java \
+  checks/LiveScanAccessChecks.java checks/LivePointMapChecks.java && \
+  java -cp build/limassol-checks cy.lefteria.footvers.LiveScanAccessChecks && \
+  java -cp build/limassol-checks cy.lefteria.footvers.LivePointMapChecks)
 (cd native/footvers/ios && swiftc -swift-version 5 FootVers/WorldCityData.swift \
   FootVers/WorldScanData.swift checks/WorldCityChecks.swift -o /tmp/fv-world-city && \
   /tmp/fv-world-city ../world/assets/limassol.fvw)
