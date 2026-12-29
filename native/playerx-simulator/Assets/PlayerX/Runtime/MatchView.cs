@@ -36,7 +36,8 @@ namespace PlayerX.Practice
                 grass.wrapMode = TextureWrapMode.Repeat;
                 grass.filterMode = FilterMode.Trilinear;
                 grass.anisoLevel = 4;
-                grass.LoadRawTextureData(TurfPattern.Create());
+                // Supply only level zero. Apply builds all smaller levels.
+                grass.SetPixelData(TurfPattern.Create(), 0);
                 grass.Apply(true, true);
                 material = assets.Keep(new Material(Resources.Load<Shader>("PlayerXMatch")));
                 material.SetTexture("_FieldTex", grass);
