@@ -666,12 +666,14 @@ try {
         const workspaceLabel=(await workspace.innerText()).trim();
         // A squad deep link opens feedback. The desktop sidebar explicitly selects the roster.
         const roster=new URL(page.url()).searchParams.get('view')==='roster';
-        assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(secondary,role));
+        // The classroom has its own heading inside the shared Training Hub workspace.
+        const workspaceTab=role==='player'&&secondary==='hub'?'traininghub':secondary;
+        assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(workspaceTab,role));
         assert.equal((await roleLabel.textContent()).trim(),ROLE_NAMES[role]);
         await assertNoRoleSwitch(page);
         if(role==='player'||role==='management'){
           const heading=page.getByRole('main').getByRole('heading',{level:1,
-            name:role==='player'?workspaceLabel:'Ομάδες & Τμήματα',exact:true});
+            name:role==='player'?tabNameFor(secondary,role):'Ομάδες & Τμήματα',exact:true});
           await heading.waitFor({state:'attached'});
           // The player workspace keeps a heading for screen readers and
           // displays its title once in the sticky app header.

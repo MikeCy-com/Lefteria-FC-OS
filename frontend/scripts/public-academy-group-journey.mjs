@@ -145,24 +145,39 @@ async function verifySeasonRecord(page, groupPath, origin, setMode) {
   }
 }
 
-async function submitContact(page, expectedOwner) {
+async function submitContact(page, expectedOwner, group = null) {
   const academy = expectedOwner === 'lefteria_fc_academy';
   const details = page.getByTestId('contact-details');
   await details.getByRole('heading', { name: academy ? 'Πληροφορίες Ακαδημίας' : 'Πληροφορίες συλλόγου' }).waitFor();
   const email = academy ? 'academy@example.test' : 'club@example.test';
   assert.equal(await details.getByRole('link', { name: email }).getAttribute('href'), 'mailto:' + email);
-  assert.equal(await details.getByRole('combobox').count(), 1, 'Only the message subject needs a selector');
+  assert.equal(await details.getByRole('combobox').count(), group ? 1 : 2);
+  assert.equal(await details.getByTestId('contact-recipient').inputValue(), expectedOwner);
   assert.equal(await details.getByRole('radio').count(), 0);
   const form = page.getByTestId('contact-form');
   await form.getByTestId('contact-name').fill('Δοκιμή επαφής');
   await form.getByTestId('contact-email').fill('journey@example.test');
-  await form.getByTestId('contact-subject').selectOption({ label: 'Γενική Ερώτηση' });
+  const subject = form.getByTestId('contact-subject');
+  if (group) {
+    const reference = form.getByTestId('group-reference');
+    assert.match(await reference.innerText(), /Πληροφορίες τμήματος/);
+    assert.ok((await reference.locator('strong').innerText()).includes(group.name));
+    assert.equal(await subject.count(), 0);
+  } else {
+    assert.equal(await form.getByTestId('group-reference').count(), 0);
+    await subject.selectOption({ label: 'Γενική Ερώτηση' });
+  }
   await form.getByTestId('contact-message').fill('Ποιο είναι το πρόγραμμα προπόνησης;');
   await form.getByRole('checkbox').check();
   const capture = page.waitForRequest(request =>
     new URL(request.url()).pathname === '/api/public/contact' && request.method() === 'POST');
   await form.getByTestId('contact-submit').click();
-  assert.equal((await capture).postDataJSON().organization_id, expectedOwner);
+  const payload = (await capture).postDataJSON();
+  assert.equal(payload.organization_id, expectedOwner);
+  assert.equal(payload.subject, group ? 'academy' : 'general');
+  assert.equal(payload.group_slug, group?.public_slug);
+  assert.equal(payload.group_intent, group ? 'information' : undefined);
+  assert.equal(payload.message, 'Ποιο είναι το πρόγραμμα προπόνησης;');
   await form.getByTestId('contact-received').waitFor();
 }
 
@@ -281,10 +296,11 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   await page.waitForURL(origin + academyContact);
   await visit(tabPath('training'));
   const localContact = page.locator('#training a[href^="/contact"]');
-  assert.equal(await localContact.getAttribute('href'), academyContact);
+  const enquiry = academyContact + '&topic=academy&group=' + encodeURIComponent(group.public_slug) + '&intent=information#contact-compose';
+  assert.equal(await localContact.getAttribute('href'), enquiry);
   await localContact.click();
-  await page.waitForURL(origin + academyContact);
-  await submitContact(page, group.organization_id);
+  await page.waitForURL(origin + enquiry);
+  await submitContact(page, group.organization_id, group);
 
   await visit('/about');
   const clubMenu = await menuContact();
