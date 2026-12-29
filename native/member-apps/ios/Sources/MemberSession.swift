@@ -42,6 +42,11 @@ final class MemberSession: ObservableObject {
     @Published var answers: [String:Int] = [:]
     var signedIn: Bool { token != nil }
     var external: Bool { Client.school && role == "fan" }
+    #if !PLAYER_X
+    var clubAppActions: Bool {
+        !Client.school && !busy && queued == nil && consent == nil && (screen == .signIn || screen == .home)
+    }
+    #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
         #if PLAYER_X

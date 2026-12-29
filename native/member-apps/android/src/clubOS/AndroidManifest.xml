@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="cy.lefteria.footvers"/>
+    </queries>
     <application android:icon="@drawable/crest" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="cy.lefteria.member.MemberActivity">
             <intent-filter android:autoVerify="true">
