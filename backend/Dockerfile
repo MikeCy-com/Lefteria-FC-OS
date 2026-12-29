@@ -63,7 +63,7 @@ USER $APP_UID
 ENTRYPOINT ["dotnet", "LefteriaFc.RosterImport.dll"]
 
 # Keep the API as the final/default target for existing Compose builds.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 # DejaVu Sans regular/bold covers all Greek invoice glyphs; the original
 # ReportLab design uses Noto/DejaVu and strips combining Greek marks.
 # Use only Ubuntu-signed metadata and packages. If Canonical's archive
