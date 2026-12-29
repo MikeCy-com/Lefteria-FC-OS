@@ -41,7 +41,7 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
   const user={id:'11111111-1111-4111-8111-111111111119',username:'demo',name:'Δοκιμή',role:'coach',
     permissions:['academy:read_assigned','fixtures:read','attendance:read_assigned','attendance:write_assigned','training:read_assigned'],
     organizations:[{id:academy,name:'Ακαδημία'}]};
-  let calendars=0,progressReads=0;
+  let calendars=0,progressReads=0,coachReads=0;
   await page.route('**/api/admin/**',async route=>{
     const request=route.request(),url=new URL(request.url()),q=url.searchParams;
     const key=url.pathname.replace('/api/admin/','');
@@ -50,11 +50,16 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
       const body=request.postDataJSON();
       queries.push(body);
       const {organization_id,status,offset}=body;
+      if(body.q)return ok({organization_id,offset,total:0,drafts:0,review:0,approved:0,published:0,rejected:0,items:[]});
       const count=status==='approved'?2:3;
       const items=Array.from({length:count},(_,i)=>({id:'5e5506a6-42bb-44f9-843d-bb7cd67811e'+i,
         organization_id,kind:'course',status,title:['Πρώτη επαφή','Αλλαγή πλευράς','Παιχνίδι ανάμεσα στις γραμμές'][i],
         version:1,provenance:'human',audience_player:true,audience_parent:false,age_min:null,age_max:null}));
       return ok({organization_id,offset,total:31,drafts:4,review:3,approved:2,published:21,rejected:1,items});
+    }
+    if(request.method()==='PUT'&&key==='footvers/pages'&&user.role==='footvers_manager'&&q.get('organization_id')===team){
+      writes.push(request.postDataJSON());
+      return route.fulfill({status:409,json:{}});
     }
     if(request.method()!=='GET'){
       if(request.method()==='POST'&&key==='academy/training/sess1/attendance'){
@@ -69,6 +74,23 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     if(key==='auth/me')return ok({user,expires_at:'2090-01-01T00:00:00Z'});
     if(key==='auth/setup')return ok({available:false});
     if(key==='auth/profile/photo')return route.fulfill({status:404,json:{}});
+    if(key==='football/audiences'&&q.get('organization_id')===team)
+      return ok({organization_id:team,ready:true,groups:[{...group,id:'squad-a',kind:'team',name:'Ανδρών'},{...group,id:'squad-b',kind:'team',name:'Νέων'}]});
+    if(key==='football/coaches')coachReads++;
+    if(key==='football/coaches'&&user.role==='manager'&&q.get('organization_id')===team){
+      const offset=Number(q.get('offset'));
+      const coaches=['Μάριος Ιωάννου','Άρης Νικολάου','Πέτρος Νικολάου'].map((name,i)=>({
+        id:'staff-'+i,name,job_role:i?'Assistant Coach':'Head Coach',group_ids:i===1?[]:i===2?['squad-b']:['squad-a','squad-b']}));
+      assert.equal(q.get('limit'),'20');
+      for(let i=3;i<21;i++)coaches.push({...coaches[2],id:'staff-'+i,name:'Προπονητής '+i});
+      return ok({organization_id:team,ready:true,limit:20,offset,total:coaches.length,coaches:coaches.slice(offset,offset+20)});
+    }
+    if(key==='footvers/pages'&&user.role==='footvers_manager'&&q.get('organization_id')===team){
+      const matches=['Πάφος','ΑΕΛ','Άρης'].map((away,i)=>({id:'m'+i,home:'ΛΕΥΤΕΡΙΑ',away,shared:i===1,
+        status:['Scheduled','Completed','Live'][i],date:'2026-12-0'+(3-i),time:'15:00',home_score:null,away_score:null}));
+      return ok({pages:[{id:team,name:'ΛΕΥΤΕΡΙΑ',revision:4,description:'Πρώτη ομάδα',followers:12,matches},
+        {id:academy,name:'Ακαδημία',revision:1,description:'Ομάδες υποδομής',followers:4,matches:[]}]});
+    }
     if(key==='football/calendar'){
       calendars++;
       const month=q.get('month'),organization_id=q.get('organization_id');
@@ -95,6 +117,7 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
   const button=(root,name)=>root.getByRole('button',{name});
   const go=route=>page.goto(new URL(route,base).href);
   const summary=page.locator('.admin-stat-grid');
+
   try{
     await go('/admin');
     const board=page.getByTestId('admin-role-workboard'),calendar=page.getByTestId('admin-dashboard-calendar');
@@ -143,7 +166,49 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     assert.equal(await register.count(),2);
     record('Private review focus, monthly list, cancellations, attendance and independent RSVP filters');
 
-    user.role='school_manager';user.permissions=['playerx:read'];
+    user.role='manager';user.permissions=['teams:write','teams:read'];user.organizations=[{id:team,name:'ΛΕΥΤΕΡΙΑ FC'}];
+    await go('/admin/staff');
+    const coaches=page.getByTestId('admin-coach-directory'),list=coaches.getByTestId('admin-coaches-list');
+    const coachSearch=coaches.getByRole('searchbox'),assignment=coaches.getByRole('combobox',{name:'Ανάθεση'});
+    await assignment.waitFor();
+    const directoryReads=coachReads;
+    await assignment.selectOption('no');
+    assert.deepEqual(await list.locator('strong').allTextContents(),['Άρης Νικολάου']);
+    await button(coaches,'Καθαρισμός').click();
+    assert.ok(await coachSearch.evaluate(el=>el===document.activeElement));
+    await coachSearch.fill('νεων μαριος');
+    await coaches.getByRole('combobox',{name:'Ταξινόμηση'}).selectOption({label:'Περισσότερα τμήματα'});
+    const assign=button(list,'Αλλαγή ανάθεσης');
+    await assign.press('Enter');
+    const choices=coaches.getByRole('checkbox');
+    await choices.first().waitFor();
+    assert.equal(await choices.count(),2);
+    assert.ok(await choices.first().evaluate(el=>{
+      const bounds=el.getBoundingClientRect();
+      return el===document.activeElement&&bounds.top>=0&&bounds.bottom<=innerHeight;
+    }));
+    await choices.first().press('Space');
+    assert.ok(await choices.last().isChecked());
+    assert.ok(await assignment.isDisabled()&&await coachSearch.isDisabled()&&await button(coaches,'Επόμενη').isDisabled());
+    await capture('coaches',coaches);
+    await button(coaches,'Ακύρωση').press('Enter');
+    await assign.waitFor();
+    assert.ok(await assign.evaluate(el=>el===document.activeElement));
+    await assign.click();
+    assert.ok(await choices.first().isChecked());
+    await button(coaches,'Ακύρωση').click();
+    await coachSearch.fill('Προπονητής 20');
+    await coaches.getByText('Δεν βρέθηκαν προπονητές σε αυτή τη σελίδα.').waitFor();
+    await button(coaches,'Επόμενη').click();
+    await list.getByText('Προπονητής 20').waitFor();
+    assert.equal(coachReads,directoryReads+1);
+    user.role='school_manager';user.permissions=['playerx:read'];user.organizations=[{id:academy,name:'Ακαδημία'}];
+    await go('/admin/staff');
+    await page.waitForURL(url=>url.pathname==='/admin/playerx');
+    assert.equal(await coaches.count(),0);
+    assert.equal(coachReads,directoryReads+1);
+    record('Coach directory preserves assignments on cancel, keyboard focus, page navigation and staff role gates');
+
     await go('/admin/playerx?organization_id='+academy);
     const material=page.getByRole('region',{name:'Κατάσταση περιεχομένου'});
     await material.locator('progress[value="21"][max="31"]').waitFor();
@@ -159,6 +224,26 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     assert.equal(queries.at(-1).status,'approved');
     assert.equal(queries.at(-1).organization_id,academy);
     assert.ok(progressReads>0);
+    const library=page.getByRole('region',{name:'Βιβλιοθήκη σχολής'}),title=library.getByRole('searchbox');
+    await library.locator('li').first().waitFor();
+    const searchReads=queries.length;
+    await library.getByRole('combobox',{name:'Σειρά στη σελίδα'}).selectOption({label:'Τίτλος Α–Ω'});
+    assert.deepEqual(await library.locator('li strong').allTextContents(),['Αλλαγή πλευράς','Πρώτη επαφή']);
+    await title.fill('Προσχέδιο');
+    await capture('school-library',library);
+    await button(library,'Αναίρεση αλλαγής').click();
+    assert.equal(await title.inputValue(),'');
+    assert.equal(queries.length,searchReads);
+    await title.fill('Δοκιμή');
+    await title.press('Enter');
+    await library.getByText('Δεν βρέθηκε υλικό με αυτά τα φίλτρα.').waitFor();
+    assert.equal(queries.at(-1).q,'Δοκιμή');
+    assert.equal(queries.at(-1).status,'approved');
+    await title.fill('Άλλο');
+    await button(library,'Αναίρεση αλλαγής').click();
+    assert.equal(await title.inputValue(),'Δοκιμή');
+    assert.equal(queries.length,searchReads+1);
+    record('School library orders the current page locally and keeps draft and submitted title distinct');
     const previous=progressReads;
     user.organizations=[{id:team,name:'ΛΕΥΤΕΡΙΑ FC'}];
     await go('/admin/playerx?organization_id='+team);
@@ -191,7 +276,35 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     await retry.click();
     await summary.locator('strong').first().filter({hasText:/^0$/}).waitFor();
     assert.deepEqual(await summary.locator('strong').allTextContents(),['0','0','0','6 / 9']);
+    await go('/footvers-admin?section=pages');
+    const official=page.getByTestId('footvers-official-pages'),fixtures=official.locator('li');
+    const matchSearch=official.getByRole('searchbox');
+    await official.getByRole('combobox',{name:'Ταξινόμηση'}).selectOption({label:'Χρονολογικά'});
+    assert.match(await fixtures.first().innerText(),/Άρης/);
+    await official.getByRole('combobox',{name:'Κατάσταση αγώνα'}).selectOption('Live');
+    await matchSearch.fill('αρης λευτερια');
+    assert.equal(await fixtures.count(),1);
+    await capture('official-matches',official);
+    let confirmation='';
+    page.once('dialog',async dialog=>{confirmation=dialog.message();await dialog.dismiss();});
+    await button(official,/Κοινοποίηση ·/).press('Enter');
+    assert.match(confirmation,/ΛΕΥΤΕΡΙΑ – Άρης/);
+    await official.getByRole('combobox',{name:'Προβολή'}).selectOption('shared');
+    await official.getByText('Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.').waitFor();
+    assert.equal(await fixtures.locator('button').count(),0);
+    await button(official,/Ακαδημία/).click();
+    await button(official,/ΛΕΥΤΕΡΙΑ/).click();
+    assert.equal(await matchSearch.inputValue(),'');
+    assert.equal(await fixtures.count(),3);
+    assert.match(await fixtures.first().innerText(),/Πάφος/);
     assert.equal(writes.length,1);
+    await official.getByRole('combobox',{name:'Ταξινόμηση'}).selectOption({label:'Χρονολογικά'});
+    page.once('dialog',dialog=>dialog.accept());
+    await button(fixtures.first(),/Κοινοποίηση ·/).click();
+    await official.getByText(/Η σελίδα ή ο αγώνας άλλαξε/).waitFor();
+    assert.equal(await fixtures.count(),0);
+    assert.deepEqual(writes.slice(1),[{page_id:team,fixture_id:'m2',revision:4,shared:true}]);
+    record('Official page filters preserve fixture identity, cancel sharing, clear stale results and reset between sources');
     assert.deepEqual(errors,[]);
     record('FootVers page, campaign, funding and placement links, unavailable data, retry and genuine zero');
     return {checks,screenshots};

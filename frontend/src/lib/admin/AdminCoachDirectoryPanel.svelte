@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import AdminListControls from './AdminListControls.svelte';
+  import {orderRecords,type ListOrder} from './records-table.ts';
   import ContextHint from '../ui/ContextHint.svelte';
   import AdminAcademyCoachPhotoPanel from './AdminAcademyCoachPhotoPanel.svelte';
   import { browser } from '$app/env';
@@ -16,7 +19,16 @@
   }=$props();
 
   const pageSize=20;
-  const roles=new Set(['Head Coach','Assistant Coach','Goalkeeper Coach','Fitness Coach','Youth Coach']);
+  const roleNames=new Map([
+    ['Head Coach','Πρώτος προπονητής'],['Assistant Coach','Βοηθός προπονητή'],
+    ['Goalkeeper Coach','Προπονητής τερματοφυλάκων'],['Fitness Coach','Γυμναστής'],
+    ['Youth Coach','Προπονητής υποδομών']
+  ]);
+  const orders:ListOrder<Coach>[]=[
+    {label:'Όνομα',by:coach=>coach.name},
+    {label:'Περισσότερα τμήματα',by:coach=>coach.group_ids.length,descending:true},
+    {label:'Ρόλος',by:coach=>roleNames.get(coach.job_role)??''}
+  ];
   let offset=$state(0);
   let refresh=$state(0);
   let page=$state<Page|null>(null);
@@ -30,20 +42,39 @@
   let coachSearch=$state('');
   let includeOtherCoaches=$state(false);
   const focusedGroup=$derived(groups.find(group=>group.id===focusGroupId));
-  const visibleCoaches=$derived((page?.coaches??[]).filter(coach=>(!focusGroupId||includeOtherCoaches||coach.group_ids.includes(focusGroupId))&&(!coachSearch.trim()||coach.name.toLocaleLowerCase('el-CY').includes(coachSearch.trim().toLocaleLowerCase('el-CY')))));
+  let assigned=$state('all'),order=$state(-1);
+  const locked=$derived(saving||editing!==null);
+  const inScope=$derived((page?.coaches??[]).filter(coach=>
+    !focusGroupId||includeOtherCoaches||coach.group_ids.includes(focusGroupId)));
+  const visibleCoaches=$derived(orderRecords(inScope.filter(coach=>
+    assigned==='all'||(coach.group_ids.length>0)===(assigned==='yes')),orders[order],coachSearch,
+    coach=>[coach.name,roleNames.get(coach.job_role),...coach.group_ids.map(id=>groups.find(g=>g.id===id)?.name)].join(' ')));
+  $effect(()=>{
+    void owner;void actorId;void focusGroupId;
+    coachSearch='';assigned='all';order=-1;includeOtherCoaches=false;offset=0;
+    editing=null;selectedGroups=[];saveError=null;savedNotice=null;
+  });
 
-  function editCoach(coach:Coach) {
+  function editCoach(coach:Coach,button:HTMLElement) {
     if(editing!==null || saving || loading || (focusGroupId&&!focusedGroup)) return;
     editing=coach.id;
     selectedGroups=focusGroupId&&!coach.group_ids.includes(focusGroupId)?[...coach.group_ids,focusGroupId]:[...coach.group_ids];
     saveError=null;
     savedNotice=null;
+    const row=button.closest('li');
+    void tick().then(()=>{
+      const editor=row?.querySelector('fieldset.coach-editor');
+      editor?.querySelector<HTMLElement>('input:enabled,button:enabled')?.focus({preventScroll:true});
+      editor?.scrollIntoView({block:'center',behavior:'instant'});
+    });
   }
-  function cancelEdit(){
+  function cancelEdit(event:MouseEvent){
+    const row=(event.currentTarget as HTMLElement).closest('li');
     if(saving)return;
     editing=null;
     selectedGroups=[];
     saveError=null;
+    void tick().then(()=>row?.querySelector<HTMLButtonElement>('[data-edit-coach]')?.focus());
   }
   function toggleGroup(id:string,checked:boolean){
     if(saving||(focusGroupId&&id!==focusGroupId))return;
@@ -111,7 +142,7 @@
       const c=entry as Record<string,unknown>;
       if(typeof c.id!=='string' || c.id.length<1 || c.id.length>128 || ids.has(c.id) ||
         typeof c.name!=='string' || c.name.length<1 || c.name.length>200 ||
-        typeof c.job_role!=='string' || !roles.has(c.job_role) ||
+        typeof c.job_role!=='string' || !roleNames.has(c.job_role) ||
         !Array.isArray(c.group_ids) || c.group_ids.length>150 ||
         !c.group_ids.every((g:unknown)=>typeof g==='string' && g.length>0 && g.length<=128) ||
         new Set(c.group_ids).size!==c.group_ids.length)return false;
@@ -175,14 +206,21 @@
     {#if savedNotice}<p role="status" data-testid="admin-coach-assignment-success">{savedNotice}</p>{/if}
     {#if focusedGroup}
       <div class="coach-filter" role="group" aria-label="Επιλογή προπονητών">
-        <button type="button" class="admin-secondary" aria-pressed={!includeOtherCoaches} disabled={saving||editing!==null} onclick={()=>includeOtherCoaches=false}>Προπονητές τμήματος</button>
+        <button type="button" class="admin-secondary" aria-pressed={!includeOtherCoaches} disabled={saving||editing!==null} onclick={()=>{includeOtherCoaches=false;assigned='all';}}>Προπονητές τμήματος</button>
         <button type="button" class="admin-secondary" aria-pressed={includeOtherCoaches} disabled={saving||editing!==null} onclick={()=>includeOtherCoaches=true}>Προσθήκη υπάρχοντος προπονητή</button>
       </div>
       <p class="admin-muted">Η αλλαγή αφορά μόνο το επιλεγμένο τμήμα. Οι υπόλοιπες αναθέσεις διατηρούνται.</p>
     {/if}
     <div class="coach-tools">
-      <label class="coach-search">Αναζήτηση στην τρέχουσα σελίδα <input type="search" bind:value={coachSearch} disabled={saving||editing!==null} placeholder="Όνομα προπονητή"/></label>
-      <p class="coach-count" role="status"><strong>{visibleCoaches.length}</strong> στη σελίδα · {page.total} συνολικά</p>
+      <AdminListControls label="Φίλτρα προπονητών στη σελίδα" searchLabel="Όνομα, ρόλος ή τμήμα"
+        bind:query={coachSearch} {orders} bind:order disabled={locked} filtered={assigned!=='all'} reset={()=>assigned='all'}>
+        {#if !focusGroupId||includeOtherCoaches}
+          <label>Ανάθεση<select bind:value={assigned} disabled={locked}>
+            <option value="all">Όλοι</option><option value="yes">Με τμήμα</option><option value="no">Χωρίς ανάθεση</option>
+          </select></label>
+        {/if}
+      </AdminListControls>
+      <p class="coach-count" role="status"><strong>{visibleCoaches.length}</strong> από {inScope.length} στην τρέχουσα σελίδα · {page.total} στον κατάλογο</p>
     </div>
     {#if !visibleCoaches.length}
       <p class="admin-muted">Δεν βρέθηκαν προπονητές σε αυτή τη σελίδα.</p>
@@ -190,7 +228,7 @@
       <ul class="coach-list" data-testid="admin-coaches-list">
         {#each visibleCoaches as coach (coach.id)}
           <li>
-            <div><strong>{coach.name}</strong><span>{coach.job_role}</span></div>
+            <div><strong>{coach.name}</strong><span>{roleNames.get(coach.job_role)}</span></div>
             <div class="coach-actions">
               <span>{coach.group_ids.length
                 ? coach.group_ids.map(id=>groups.find(g=>g.id===id)?.name??'Μη διαθέσιμο τμήμα').join(' · ')
@@ -202,7 +240,7 @@
               {/if}
               {#if editing===coach.id}
                 <fieldset class="coach-editor" disabled={saving} data-testid="admin-coach-assignment-editor">
-                  <legend>Τμήματα προπονητή (έως 20)</legend>
+                  <legend>Τμήματα προπονητή · {selectedGroups.length} / 20</legend>
                   {#each (focusedGroup?[focusedGroup]:groups) as group (group.id)}
                     <label>
                       <input type="checkbox" checked={selectedGroups.includes(group.id)}
@@ -222,9 +260,9 @@
                 <RecordActions label={'Ενέργειες προπονητή: '+coach.name} context={JSON.stringify([actorId,owner,coach.id,focusGroupId,coach.group_ids,revision])}>
                   {#snippet primary()}
                     {#if !focusGroupId||coach.group_ids.includes(focusGroupId)}
-                      <IconAction action="edit" label={focusGroupId?'Επεξεργασία ανάθεσης':'Αλλαγή ανάθεσης'} type="button" class="admin-secondary" disabled={editing!==null || saving || loading || groups.length===0} onclick={()=>editCoach(coach)}/>
+                      <IconAction action="edit" label={focusGroupId?'Επεξεργασία ανάθεσης':'Αλλαγή ανάθεσης'} type="button" class="admin-secondary" disabled={editing!==null || saving || loading || groups.length===0} data-edit-coach onclick={event=>editCoach(coach,event.currentTarget)}/>
                     {:else}
-                      <button type="button" class="admin-primary" disabled={editing!==null || saving || loading || groups.length===0} onclick={()=>editCoach(coach)}>Προσθήκη στο τμήμα</button>
+                      <button type="button" class="admin-primary" disabled={editing!==null || saving || loading || groups.length===0} data-edit-coach onclick={event=>editCoach(coach,event.currentTarget)}>Προσθήκη στο τμήμα</button>
                     {/if}
                   {/snippet}
                 </RecordActions>
@@ -248,16 +286,16 @@
   .coach-directory{margin:16px 0}
   .coach-heading{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .coach-heading h2{margin:0 0 7px}
-  .coach-tools{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:8px 18px;margin:14px 0}
+  .coach-tools{display:grid;min-width:0;gap:8px;margin:14px 0}
   .coach-count{margin:0 0 6px;font-size:.925rem;color:var(--admin-muted)}
   .coach-count strong{font:700 1.375rem var(--admin-display);color:var(--admin-gold)}
   .coach-list{padding:0;margin:0;list-style:none}
   .coach-list li{display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:center;min-height:62px;border-top:1px solid var(--admin-line);padding:12px 0}
-  .coach-list li>div{display:grid;gap:5px}
+  .coach-list li>div{min-width:0;display:grid;gap:5px}
   .coach-list strong{font-size:14px;overflow-wrap:anywhere}
   .coach-list span{font-size:12px;color:var(--admin-muted);overflow-wrap:anywhere}
   .coach-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
-  .coach-editor{border:1px solid var(--admin-line);border-radius:10px;padding:12px;display:grid;gap:8px;width:100%;max-height:320px;overflow-y:auto}
+  .coach-editor{min-inline-size:0;overflow-wrap:anywhere;border:1px solid var(--admin-line);border-radius:10px;padding:12px;display:grid;gap:8px;width:100%;max-height:320px;overflow-y:auto}
   .coach-editor legend{font-size:12px;color:var(--admin-accent)}
   .coach-editor label{display:flex;align-items:center;gap:9px;font-size:14px;min-height:44px}
   .coach-editor-buttons{display:flex;gap:8px;flex-wrap:wrap}
@@ -266,5 +304,4 @@
   @media(max-width:600px){.coach-list li{grid-template-columns:1fr}.coach-heading{display:grid}}
 .coach-filter{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .coach-filter [aria-pressed=true]{border-color:var(--admin-accent-border);color:var(--admin-accent)}
-.coach-search{display:grid;gap:6px;flex:1 1 22rem;min-width:0;max-width:480px;font-size:.875rem}
 </style>
