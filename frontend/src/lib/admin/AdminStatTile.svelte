@@ -38,7 +38,7 @@
     {@render content()}
   </button>
 {:else}
-  <div class="admin-stat-tile" class:quiet={value===null} data-testid={testId}>
+  <div class="admin-stat-tile" class:quiet={value===null} class:highlight={highlight&&value!==null} data-testid={testId}>
     {@render content()}
   </div>
 {/if}

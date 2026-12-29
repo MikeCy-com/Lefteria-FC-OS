@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import AdminRecordsTable from './AdminRecordsTable.svelte';
 
   type Site={city_id:string;city_name:string;location_id:string;location_name:string};
   type Bill={id:string;supplier_name:string;invoice_reference:string;
@@ -39,6 +40,9 @@
     {value:'administration',text:'Διοίκηση'},
     {value:'other',text:'Άλλο'}
   ];
+  const categoriesById=new Map(categories.map(c=>[c.value,c.text]));
+  const locations=$derived(new Map(data?.sites.map(site=>[site.location_id,site.location_name])));
+  const locationName=(bill:Bill)=>bill.location_id?locations.get(bill.location_id)??'Ιστορική τοποθεσία':'';
   const money=(cents:number)=>new Intl.NumberFormat('el-CY',
     {style:'currency',currency:'EUR'}).format(cents/100);
   const safe=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
@@ -88,14 +92,16 @@
           :'Το μητρώο προμηθευτών δεν είναι διαθέσιμο.');
         const json:unknown=await response.json();
         if(!valid(json,selected,period))throw new Error('Μη επαληθευμένο μητρώο.');
-        if(!ctrl.signal.aborted&&owner===selected&&month===period)data=json;
+        if(!ctrl.signal.aborted&&owner===selected&&sessionId===actor&&month===period)data=json;
       }catch(e){if(!ctrl.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα μητρώου.';}
       finally{if(!ctrl.signal.aborted)loading=false;}
     })();});
     return()=>ctrl.abort();
   });
   $effect(()=>{
-    void owner;
+    void owner;void sessionId;void canWrite;
+    supplier='';reference='';description='';amount='';category='facilities';
+    billDate=part('year')+'-'+part('month')+'-'+part('day');
     locationId='';requestId=null;saved='';error='';
   });
   function cents(value:string):number|null{
@@ -104,12 +110,13 @@
     const result=Number(euros)*100+Number(fraction.padEnd(2,'0'));
     return Number.isSafeInteger(result)&&result>=1&&result<=1000000000?result:null;
   }
+  const entered=$derived(cents(amount));
   const clean=(s:string,min:number,max:number)=>s.length>=min&&
     s.length<=max&&s.trim()===s&&![...s].some(x=>/\p{Cc}/u.test(x));
 
   async function submit(e:SubmitEvent){
     e.preventDefault();
-    if(!owner||!canWrite||saving)return;
+    if(!owner||!canWrite||saving||data?.organization_id!==owner)return;
     const selected=owner,actor=sessionId;
     const sum=cents(amount);
     if(sum===null||!clean(supplier,2,140)||!clean(reference,1,80)||
@@ -134,7 +141,7 @@
           location_id:selected==='lefteria_fc_academy'?locationId:null
         })
       });
-      if(owner!==selected||sessionId!==actor)return;
+      if(owner!==selected||sessionId!==actor||!canWrite||requestId!==key)return;
       if(!response.ok){
         if(response.status===409)requestId=null;
         throw new Error(response.status===403?'Η άδεια καταχώρισης ανακλήθηκε.':
@@ -142,6 +149,7 @@
           'Δεν επιβεβαιώθηκε η αποθήκευση. Ελέγξτε το μητρώο πριν επαναλάβετε.');
       }
       const result:unknown=await response.json();
+      if(owner!==selected||sessionId!==actor||!canWrite||requestId!==key)return;
       if(!result||typeof result!=='object'||Array.isArray(result)||
         (result as Record<string,unknown>).organization_id!==selected||
         !id((result as Record<string,unknown>).id)||
@@ -152,7 +160,7 @@
       requestId=null;supplier='';reference='';description='';amount='';
       saved='Το παραστατικό καταχωρίστηκε ως υποχρέωση προμηθευτή. Δεν εξοφλήθηκε.';
       month=billDate.slice(0,7);reload++;
-    }catch(e){if(owner===selected)error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
+    }catch(e){if(owner===selected&&sessionId===actor&&canWrite)error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
     finally{saving=false;}
   }
 </script>
@@ -162,8 +170,10 @@
   <p class="admin-muted">Χειροκίνητες καταχωρίσεις τιμολογίων και υποχρεώσεων προς προμηθευτές.
     Δεν αποτελούν καταγεγραμμένες πληρωμές, φορολογικό ΦΠΑ, μισθοδοσία ή διπλογραφικές εγγραφές.</p>
   <label for="supplier-report-month">Μήνας παραστατικών</label>
-  <input id="supplier-report-month" type="month" min="2020-01" max="2100-12" bind:value={month}/>
-  {#if loading}
+  <input id="supplier-report-month" type="month" min="2020-01" max="2100-12" bind:value={month} disabled={saving}/>
+  {#if !/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/.test(month)}
+    <p role="status">Επίλεξε μήνα από 01/2020 έως 12/2100.</p>
+  {:else if loading}
     <p role="status">Ανάκτηση παραστατικών…</p>
   {:else if error && !data}
     <p role="alert">{error}</p>
@@ -175,25 +185,32 @@
       <p class="admin-muted">Προβάλλονται τα πρώτα {data.bills.length} παραστατικά. Το σύνολο αφορά όλα τα παραστατικά του μήνα.</p>
     {/if}
     {#if data.bills.length}
-      <ul class="supplier-list">
-        {#each data.bills as bill (bill.id)}
-          <li><strong>{bill.supplier_name} · {bill.invoice_reference}</strong>
-            <span>{money(bill.gross_amount_cents)} · {bill.bill_date} ·
-              {categories.find(c=>c.value===bill.category)?.text??bill.category}</span>
-            <small>{bill.description}
-              {#if bill.location_id}
-                · {data.sites.find(s=>s.location_id===bill.location_id)?.location_name??'Ιστορική τοποθεσία'}
-              {/if}
-            </small>
-          </li>
-        {/each}
-      </ul>
+      {#if canWrite}
+        <button type="button" class="admin-secondary new" disabled={saving}
+          onclick={()=>document.getElementById('supplier-name')?.focus()}>Νέο τιμολόγιο ↓</button>
+      {/if}
+      <AdminRecordsTable title="Τιμολόγια προμηθευτών" rows={data.bills} disabled={saving}
+        searchLabel="Προμηθευτής, αναφορά ή τοποθεσία"
+        text={bill=>[bill.supplier_name,bill.invoice_reference,bill.description,locationName(bill)].join(' ')}
+        facets={[{label:'Κατηγορία',values:categories.map(c=>[c.value,c.text] as const),by:bill=>bill.category}]}
+        columns={[{label:'Προμηθευτής',by:bill=>bill.supplier_name},{label:'Ημερομηνία',by:bill=>bill.bill_date},
+          {label:'Κατηγορία',by:bill=>categoriesById.get(bill.category)??''},{label:'Μικτό ποσό',by:bill=>bill.gross_amount_cents}]}>
+        {#snippet cell(bill:Bill,index:number)}
+          {#if index===0}
+            <strong>{bill.supplier_name} · {bill.invoice_reference}</strong>
+          {:else if index===1}<time datetime={bill.bill_date}>{bill.bill_date}</time><small>{locationName(bill)}</small>
+          {:else if index===2}{categoriesById.get(bill.category)}<small>{bill.description}</small>
+          {:else}<strong>{money(bill.gross_amount_cents)}</strong>{/if}
+        {/snippet}
+      </AdminRecordsTable>
     {:else}
       <p>Δεν υπάρχουν παραστατικά για τον επιλεγμένο μήνα.</p>
     {/if}
     {#if canWrite}
       <h3>Καταχώριση τιμολογίου προμηθευτή</h3>
-      <form class="supplier-form" onsubmit={submit}>
+      <form onsubmit={submit}>
+        <fieldset class="supplier-form" disabled={saving}>
+        <legend>Στοιχεία παραστατικού</legend>
         <label for="supplier-name">Προμηθευτής</label>
         <input id="supplier-name" required minlength="2" maxlength="140" bind:value={supplier}/>
         <label for="supplier-invoice">Αριθμός / αναφορά τιμολογίου</label>
@@ -209,7 +226,11 @@
         <label for="supplier-date">Ημερομηνία τιμολογίου</label>
         <input id="supplier-date" type="date" min="2020-01-01" max="2100-12-31" required bind:value={billDate}/>
         <label for="supplier-cents">Μικτό ποσό (EUR)</label>
-        <input id="supplier-cents" inputmode="decimal" required placeholder="125.00" bind:value={amount}/>
+        <input id="supplier-cents" inputmode="decimal" required placeholder="125,00" maxlength="10" bind:value={amount}
+          aria-invalid={!!amount&&entered===null} aria-describedby="supplier-price-preview"/>
+        <small id="supplier-price-preview" role="status">
+          {amount?(entered===null?'Βάλε θετικό ποσό έως 9.999.999,99 € με μέχρι δύο δεκαδικά.':'Προς καταχώριση · '+money(entered)):'Μικτό ποσό με έως δύο δεκαδικά ψηφία.'}
+        </small>
         {#if owner==='lefteria_fc_academy'}
           <label for="supplier-location">Τοποθεσία Ακαδημίας</label>
           <select id="supplier-location" bind:value={locationId} required>
@@ -222,9 +243,10 @@
             <p role="alert">Χρειάζεται ενεργή, καταχωρισμένη τοποθεσία για έξοδο Ακαδημίας.</p>
           {/if}
         {/if}
-        <button type="submit" disabled={saving||(owner==='lefteria_fc_academy'&&!data.sites.length)}>
+        <button class="admin-primary" type="submit" disabled={saving||(owner==='lefteria_fc_academy'&&!data.sites.length)}>
           {saving?'Αποθήκευση…':'Καταχώριση υποχρέωσης'}
         </button>
+        </fieldset>
       </form>
     {/if}
   {/if}
@@ -233,13 +255,10 @@
 </section>
 
 <style>
-  .supplier-form{display:grid;gap:.55rem;max-width:34rem}
-  .supplier-form input,.supplier-form select,input[type="month"]{
-    padding:.7rem;border-radius:.5rem;border:1px solid var(--border-color,var(--admin-border));
-    color:inherit;background:var(--surface,#fff);width:100%;max-width:34rem}
-  .supplier-form button{margin-top:.65rem;padding:.8rem}
-  .supplier-list{list-style:none;padding:0;display:grid;gap:.5rem}
-  .supplier-list li{border:1px solid var(--border-color,var(--admin-border));
-    border-radius:.5rem;padding:.8rem;display:grid;gap:.25rem}
-  .supplier-list span,.supplier-list small{opacity:.8}
+  .supplier-form{display:grid;gap:8px;max-width:36rem;min-width:0;margin:0;padding:0;border:0}
+  .supplier-form legend{padding:0 0 12px;color:var(--admin-muted)}
+  input,select{min-height:44px;width:100%;max-width:36rem;min-width:0;scroll-margin-block-start:8rem}
+  .supplier-form button,.new{min-height:44px;margin-block-start:12px}
+  small{display:block;color:var(--admin-muted);margin-top:4px;line-height:1.45}
+  #supplier-cents[aria-invalid=true]+small{color:var(--admin-error-ink)}
 </style>

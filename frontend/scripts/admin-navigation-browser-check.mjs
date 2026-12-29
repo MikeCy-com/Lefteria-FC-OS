@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {verifyAdminDashboards} from './admin-dashboard-browser-check.mjs';
+import {verifyFinanceTables} from './admin-finance-browser-check.mjs';
 
 /** Actual /admin routes with isolated API fixtures; no credentials or real providers. */
 export async function verifyAdminNavigation(browser,base,artifacts) {
@@ -408,6 +409,9 @@ export async function verifyAdminNavigation(browser,base,artifacts) {
     const dashboards=await verifyAdminDashboards(browser,base,artifacts,viewport);
     checks.push(...dashboards.checks);
     screenshots.push(...dashboards.screenshots);
+    const finance=await verifyFinanceTables(browser,base,artifacts,viewport);
+    checks.push(...finance.checks);
+    screenshots.push(...finance.screenshots);
   }
   return {checks,screenshots};
 }
