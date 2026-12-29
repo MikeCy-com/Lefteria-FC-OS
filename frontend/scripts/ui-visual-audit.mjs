@@ -1375,6 +1375,25 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
       return route.fulfill({status:503,json:{code:'isolated_backend_unavailable'}});
     });
     for (const role of Object.keys(ADMIN_ROLE_NAMES)) {
+      if (role === 'school_manager') {
+        // School staff have a separate destination, including from saved club links.
+        actor = {...session,user:{...session.user,role,permissions:['playerx:read'],
+          organizations:session.user.organizations.filter(org => org.id === 'lefteria_fc_academy')}};
+        const before = officeReads;
+        for (const entry of ['/admin','/admin/academy-office']) {
+          await page.goto(base+entry,{waitUntil:'domcontentloaded'});
+          await page.waitForURL(url => url.origin === new URL(base).origin && url.pathname === '/admin/playerx');
+          const school = page.getByTestId('hub-editorial-workspace');
+          for (const width of [390,1440]) {
+            await page.setViewportSize({width,height:900});
+            await school.getByRole('heading',{level:1}).waitFor({state:'visible'});
+            assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+            assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
+            assert.equal(officeReads,before,entry+' requested club registrations for a school manager');
+          }
+        }
+        continue;
+      }
       const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read'] : [];
       actor = {...session,user:{...session.user,role,permissions}};
       await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
