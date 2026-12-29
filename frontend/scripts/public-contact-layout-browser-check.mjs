@@ -156,6 +156,13 @@ try{
       }
       await page.goto(origin+'/academy/groups',{waitUntil:'networkidle'});
       const year=page.getByTestId('group-birth-year');
+      const filters=page.locator('details.filter-options');
+      assert.equal(await filters.evaluate(el=>el.open),width>=768);
+      if(width<768){
+        assert.equal(await year.isVisible(),false);
+        await filters.locator('summary').filter({hasText:'Φίλτρα τμημάτων'}).click();
+      }
+      await year.waitFor();
       await year.selectOption('2013');
       assert.equal(await page.getByTestId('group-trial').count(),1);
       assert.match(await page.getByTestId('group-trial').getAttribute('href'),/group=older/);

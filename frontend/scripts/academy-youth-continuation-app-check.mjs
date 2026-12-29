@@ -2,6 +2,7 @@
 // actual learner. Run with the private Academy age routing flag on or --off.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {expireWhilePending} from './academy-expiry-fixture.mjs';
 
 const url=new URL(process.env.LEFTERIA_ACADEMY_CONTINUATION_APP_URL??'http://127.0.0.1:4173');
 assert.equal(url.hostname,'127.0.0.1');
@@ -76,7 +77,7 @@ try{
         if(path===check)return send(!lessonAvailable||finished?{status:'no_continuation'}:{status:'can_continue',...pair});
         if(path===open){
           if(!lessonAvailable||finished)return send({},403);
-          if(hold){const current=hold;hold=null;current.start();await current.wait;}
+          if(hold){const current=hold;hold=null;current.start(req);await current.wait;}
           return send(pickedLesson);
         }
         finished=true;return send(undefined,204);
@@ -163,12 +164,11 @@ try{
       const launched=new Promise(resolve=>{start=resolve;});
       hold={start,wait:new Promise(resolve=>{release=resolve;})};
       finished=false;
-      await stateBtn.click();await openBtn.click();await launched;
-      await page.getByTestId('role-switcher').filter({visible:true}).click();
-      await page.getByTestId('switch-role-fan').click();
-      await panel.waitFor({state:'detached'});
+      await stateBtn.click();await openBtn.click();
+      const pending=await launched;
       const beforeRelease=scoped().length;
-      release();
+      await expireWhilePending(page,pending,release);
+      await panel.waitFor({state:'detached'});
       assert.equal(scoped().length,beforeRelease);
       assert.equal(await article.count(),0);
       // A new Player entry can receive either youth or a denied pathway, but

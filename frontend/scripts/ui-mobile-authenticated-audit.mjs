@@ -17,7 +17,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-import {clubPrimaryTabs,clubTab,allowedTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
+import {clubPrimaryTabs,clubTab,allowedTabs,menuTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -546,7 +546,7 @@ try {
           buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
         // The sidebar groups tasks for discovery; membership and exact-once
         // coverage still come exclusively from the active role's allowlist.
-        assert.deepEqual([...secondaryTabs].sort(),allowedTabs(role)
+        assert.deepEqual([...secondaryTabs].sort(),menuTabs(role)
           .filter(tab=>clubTab(tab)&&!clubPrimaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
         if(desktop){
           const rect=await shell.evaluate(el=>{
@@ -629,7 +629,13 @@ try {
         // avoids racing Svelte hydration with a second full-document request.
         if(viewport.width>=1024){
           const extra=page.getByTestId('desktop-tab-'+secondary);
-          if(await extra.count())await extra.click();
+          if(role==='player'&&secondary==='hub'){
+            assert.equal(await extra.count(),0,'The classroom is inside the single School destination');
+            await page.getByTestId('bottom-tab-traininghub').click();
+            const school=page.getByTestId('mobile-school-navigation');
+            await school.getByTestId('school-view-hub').click();
+            await school.locator('[data-testid="school-view-hub"][aria-current="page"]').waitFor();
+          }else if(await extra.count())await extra.click();
           else await page.getByTestId('bottom-tab-'+secondary).click();
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===secondary);
         }else{
@@ -1601,7 +1607,7 @@ try {
       await review.getByTestId('football-iq-review-moment-0').click();
       await review.getByText('Η πάσα ανακόπηκε',{exact:true}).waitFor();
       await review.getByText('Ελεύθερες γραμμές εκείνη τη στιγμή: #3',{exact:true}).waitFor();
-      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.1 / 0.3″');
+      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.10 / 0.3″');
       const summary=directions.getByText('Κατευθύνσεις πάσας',{exact:true});
       const selectedDirection=directions.getByText('Επιλεγμένη πάσα προς #2: δεξιά',{exact:true});
       assert.equal(await selectedDirection.isVisible(),false,'Directions are optional');
@@ -1614,13 +1620,17 @@ try {
       assert.equal(await timeline.getAttribute('aria-valuetext'),'0,1 από 0,3 δευτερόλεπτα');
       await timeline.focus();
       await timeline.press('ArrowRight');
+      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.11 / 0.3″');
+      for(let step=1;step<10;step++)await timeline.press('ArrowRight');
+      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.20 / 0.3″');
       assert.equal(await timeline.getAttribute('aria-valuetext'),'0,2 από 0,3 δευτερόλεπτα');
-      await timeline.press('ArrowLeft');
+      for(let step=0;step<10;step++)await timeline.press('ArrowLeft');
+      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.10 / 0.3″');
       assert.equal(await timeline.getAttribute('aria-valuetext'),'0,1 από 0,3 δευτερόλεπτα');
       await review.getByRole('button',{name:'Αναπαραγωγή',exact:true}).click();
-      await review.getByText('0.3 / 0.3″',{exact:true}).waitFor();
+      await review.getByText('0.30 / 0.3″',{exact:true}).waitFor();
       await review.getByRole('button',{name:'Δες ξανά την απόφαση'}).click();
-      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.1 / 0.3″');
+      assert.equal(await review.getByTestId('football-iq-review-tick').innerText(),'0.10 / 0.3″');
       const reviewWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(reviewWidth[0]<=reviewWidth[1]+2,'Football IQ review overflows viewport');
       await page.screenshot({path:path.join(artifacts,'authenticated-football-iq-review-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});

@@ -93,11 +93,13 @@ export async function load({url}) {
   return {tab,publicView:tab==='matches'?await loadMobilePublicContent(target):{kind:'none'}};
 }`);
     await writeFile(join(folder,'+page.svelte'),`<script>
-  import {setContext} from 'svelte';
+  import {onMount,setContext} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import {FOOTVERS_CONTEXT} from '../../lib/mobile/footvers/client';
   import MobileGuestHome from '../../lib/mobile/components/MobileGuestHome.svelte';
   let {data}=$props();
+  let ready=$state(false);
+  onMount(()=>{ready=true;});
   setContext(FOOTVERS_CONTEXT,{club_name:'ΛΕΥΤΕΡΙΑ FC'});
   // Only the redundant canonical rewrite of this temporary URL would unmount
   // the guest component. Leave all user clicks and other destinations intact.
@@ -111,7 +113,8 @@ export async function load({url}) {
 </script>
 <MobileGuestHome activeTab={data.tab} brand={null} publicView={data.publicView}>
   {#snippet footVersEntry()}{/snippet}
-</MobileGuestHome>`);
+</MobileGuestHome>
+{#if ready}<span hidden data-testid="guest-reference-ready"></span>{/if}`);
     return {path:'/'+basename(folder),close};
   } catch(error) {
     await close();
