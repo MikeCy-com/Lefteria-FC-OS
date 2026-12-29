@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '8.9.2' }
+plugins { id 'com.android.application' version '9.5.3' }
 
 def origin = providers.gradleProperty('clubOrigin').orElse('https://unconfigured.invalid').get()
 def uri = new URI(origin)
