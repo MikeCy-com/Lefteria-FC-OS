@@ -48,11 +48,29 @@ The signed-in owner reads published offers from `/api/mobile/footvers/subscripti
 
 Interest has no effect on access, payment methods, the ledger or automatic renewal. It sends no notification. The existing Basic, complimentary player and verified paid terms remain authoritative.
 
+### Requests and private notices
+
+In the native profile, interest and requests are separate choices. The app can show a 24-hour request only after independent intake approval, a current payment checkpoint and an enabled method. The member must be an eligible reviewed adult without complimentary player access, a pending request or an unexpired, unreversed term. A request reserves the published price and duration. It collects no money, never renews automatically and grants no access. There is no checkout or card entry.
+
+The owner sees up to 20 recent requests at `/api/mobile/footvers/subscription-orders`. The unread count covers that list. Acknowledging a notice records the exact current state for that order. A stale acknowledgement requires a refresh. A cancelled request stays cancelled if a prior submission is retried. Cancellation remains possible until expiry or settlement even if the plan was paused, changed or archived, the member lost eligibility or intake was closed. New submissions are limited to six per member per hour. Notices stay in the app. No billing data goes to a push provider.
+
+| Notice | Meaning |
+| --- | --- |
+| Pending | The original price holds until the displayed deadline. The member can cancel. |
+| Cancelled or expired | The order cannot accept a payment. A new request needs a currently published offer. |
+| Verifying | Finance accepted evidence but the ledger lacks current confirmed coverage. |
+| Active or expiring | The covered term is current. The expiry reminder begins with 72 hours remaining. |
+| Ended or reversed | The original term ended or an adverse event voided it. A reversal takes precedence. |
+
+Only the existing profile response controls access. A payment notice, local timer or saved confirmation cannot unlock features.
+
+A club super administrator can open `/admin/footvers?tab=subscription-history`. The report shows the latest 60 revisions, including archived plans, and separate all-time totals. Search and filters affect the displayed revisions only. Pending counts include still-valid requests. Settled counts include subsequently reversed receipts. Reversals remove the full credited amount from net totals, including for a partial refund under the existing adverse-event policy. Totals exclude legacy terms, advertising, interest and cancelled requests. Use the finance ledger for financial reporting. No customer list, payment identifiers or individual records appear here.
+
 ### Verification and recovery
 
-Apply `20261229090000_FootVersSubscriptionPlans` after the scan anchor migration. Reapply `ops/postgres/footvers-profile-grants.sql` as the migration owner with the existing distinct member and admin roles. Check that only the matching role can execute each function. Neither runtime role should have direct table access. A missing grant must leave the feature unavailable.
+Apply `20261229090000_FootVersSubscriptionPlans` after the scan anchor migration, followed by `20261229113000_FootVersSubscriptionOrders`. Reapply `ops/postgres/footvers-profile-grants.sql` as the migration owner with the existing distinct member and admin roles. Check that only the matching role can execute each function. Neither runtime role should have direct table access. A missing grant must leave the feature unavailable.
 
-Run the identity integration test executable with `--footvers-plans-fixture` and the verified disposable fixture path. It checks an empty catalogue inside a rolled-back transaction. Exercise pause against concurrent interest, two edits of one revision and simultaneous attempts to create the 25th plan. Compare existing paid terms and payment methods before and after the rehearsal.
+Run the identity integration test executable with `--footvers-plans-fixture` and the verified disposable fixture path. It exercises the catalogue, closed intake, notice ownership, cancellation and finance visibility inside a rolled-back transaction. Exercise pause against concurrent interest, two edits of one revision and simultaneous attempts to create the 25th plan. Compare existing paid terms and payment methods before and after the rehearsal.
 
 Drain the plan endpoints before recovery. An empty catalogue with no history can be downgraded together with the prior grant script. Once a plan has been saved, use a corrective forward migration. Preserve every plan revision and all withdrawals.
 

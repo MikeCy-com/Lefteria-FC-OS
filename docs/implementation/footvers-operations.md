@@ -245,3 +245,23 @@ Report recovery is forward only. Restrict access to report routes during repair,
 Alert preferences require forward recovery. Keep dispatch disabled during repair and preserve individual choices. Restoring the combined subscription could re-enable a muted category. In an isolated rehearsal verify that registrations retain their category choices, inactive rows have no address or lease, and runtime roles cannot read the device table. Use two devices with opposite selections and check stale writes, unsubscribe during a lease, expired sessions, blocks, withdrawn sources and invalidated venues before enabling delivery.
 
 No database application, release tests, live provider sends, payment collection or store submission are recorded by this draft.
+
+### Dedicated subscription order reconciliation
+
+The intake switch in `footvers.subscription_intake` defaults to closed. There is no runtime grant to change it. Keep it closed until the issuer, quote handoff, receipts, reversals, recovery, platform payment rules and operational approval are verified. No process in this change charges a member or sends order data to an external party. Existing payment methods, the plan catalogue, the global coverage checkpoint and the new intake switch have separate purposes. Closing intake stops new requests. Issued requests retain their original terms for 24 hours.
+
+The isolated reconciliation executable accepts `--verify-plan-only` for offline verification of a single signed envelope on standard input. It uses the same pinned issuer, club and public key configuration as profile verification. The audience is `footvers:profiles:production:v2`. For a settlement, retain the exact v1 profile fields and add these signed fields.
+
+| Field | Validation |
+| --- | --- |
+| `order_id`, `plan_id` | Canonical lowercase nonzero UUIDs matching the issued request |
+| `revision` | Published revision from 2 through 999999999 |
+| `duration_days` | Whole 24-hour periods from 1 through 366 |
+
+The fixed EUR amount must be between 1 and 1000000 cents. The member, method, price, term and revision must match the request exactly. UTC timestamps have second precision. The settlement must occur within the quote window and reach the importer before expiry. The end time must equal the settlement time plus the exact duration. Hold late or mismatched evidence for manual reconciliation. Never substitute a different price or a legacy credit. Keep v1 imports separate from order settlement.
+
+The existing isolated login would also require explicit execute permission on `club.footvers_record_plan_credit(jsonb)`. The runtime grant script never provides this permission. `--apply-plan` requires all three reconciliation settings `FOOTVERS_RECONCILIATION_ENABLED`, `FOOTVERS_RECONCILIATION_PROFILE_IMPORT_ENABLED` and `FOOTVERS_RECONCILIATION_PLAN_IMPORT_ENABLED` to equal `true`. Leave these disabled outside an approved deployment. The existing verified TLS database connection, login binding, payment and invoice uniqueness, method controls, reversal handling and checkpoint policy still apply. Legacy profile and placement commands reject this new audience.
+
+A successful settlement links the order and the original profile credit atomically. Retry an uncertain outcome only with the same signed bytes. A new, complete, signed ledger checkpoint must cover the event before access can start. The adverse-event envelope contains only the audience, issuer, club, state, payment ID and UTC occurrence time. Reconcile adverse events through the isolated issuer even while intake is stopped. A reversal arriving before the settlement prevents later activation. Closing intake does not reverse a payment.
+
+For recovery, stop new requests and preserve the original order links, credit records, reversals, acknowledgements and history. Roll back this migration only on an empty, closed installation. Use a corrective forward migration once any request exists. Restore and rehearse the issuer and both runtime roles in isolation before resuming.
