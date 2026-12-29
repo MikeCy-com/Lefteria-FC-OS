@@ -15,6 +15,7 @@ java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfi
     android/src/main/java/cy/lefteria/member/ClubAnnouncements.java \
     android/src/main/java/cy/lefteria/member/ClubDay.java checks/ClubDayChecks.java \
     android/src/main/java/cy/lefteria/member/SchoolNotices.java checks/SchoolNoticeChecks.java \
+    android/src/main/java/cy/lefteria/member/MemberForm.java checks/MemberFormChecks.java \
     android/src/main/java/cy/lefteria/member/ClubFinance.java \
     android/src/main/java/cy/lefteria/member/ClubMatch.java checks/ClubMatchChecks.java \
     android/src/main/java/cy/lefteria/member/Handoff.java checks/HandoffChecks.java \
@@ -24,10 +25,13 @@ java -cp "$temp" cy.lefteria.member.ClassroomChecks
 java -cp "$temp" cy.lefteria.member.ClubAgendaChecks
 java -cp "$temp" cy.lefteria.member.ClubDayChecks
 java -cp "$temp" cy.lefteria.member.SchoolNoticeChecks
+java -cp "$temp" cy.lefteria.member.MemberFormChecks
 java -cp "$temp" cy.lefteria.member.ClubMatchChecks
 if command -v swiftc >/dev/null 2>&1; then
     swiftc ios/Sources/SchoolNotices.swift checks/SchoolNoticeChecks.swift -o "$temp/notices"
     "$temp/notices"
+    swiftc ios/Sources/MemberForm.swift checks/MemberFormChecks.swift -o "$temp/forms"
+    "$temp/forms"
     swiftc ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift ios/Sources/ClubAnnouncements.swift checks/ClubAgendaChecks.swift -o "$temp/agenda"
     "$temp/agenda"
     swiftc -whole-module-optimization ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift \

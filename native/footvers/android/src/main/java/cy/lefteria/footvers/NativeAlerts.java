@@ -32,7 +32,8 @@ final class NativeAlerts {
     private String session;
     private TextView status;
     private CheckBox messages, meetups;
-    private Button save, remove, refresh;
+    private Button save, remove, refresh, undo, activity, inbox;
+    private TextView draft;
     private ClubApi.AlertChoices choices;
     private int permission = -1;
     private volatile int generation;
@@ -44,7 +45,7 @@ final class NativeAlerts {
         this.expired = expired;
     }
 
-    void open(String token) {
+    void open(String token, boolean canMessage, java.util.function.Consumer<String> navigate) {
         close();
         session = token;
         ScrollView scroll = new ScrollView(host);
@@ -53,6 +54,13 @@ final class NativeAlerts {
         int spacing = Math.round(20 * host.getResources().getDisplayMetrics().density);
         form.setPadding(spacing, spacing, spacing, 0);
         scroll.addView(form);
+        java.util.function.Consumer<String> open = destination -> {
+            if (!current(generation) || !token.equals(session) || !refresh.isEnabled()) return;
+            close();
+            navigate.accept(destination);
+        };
+        activity = button(form, "Δραστηριότητα κοινότητας", () -> open.accept("activity"));
+        inbox = canMessage ? button(form, "Άνοιγμα μηνυμάτων", () -> open.accept("inbox")) : null;
         status = new TextView(host);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(status);
@@ -68,9 +76,18 @@ final class NativeAlerts {
         meetups = new CheckBox(host);
         meetups.setText("Προσκλήσεις σε συναντήσεις");
         form.addView(meetups);
+        draft = new TextView(host);
+        draft.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(draft);
+        undo = button(form, "Αναίρεση επιλογών", () -> {
+            messages.setChecked(false);
+            meetups.setChecked(false);
+        });
         save = button(form, "Αποθήκευση επιλογών", this::save);
         remove = button(form, "Διακοπή ειδοποιήσεων", this::remove);
         refresh = button(form, "Ανανέωση", this::refresh);
+        messages.setOnCheckedChangeListener((view, checked) -> showDraft());
+        meetups.setOnCheckedChangeListener((view, checked) -> showDraft());
         dialog = new AlertDialog.Builder(host).setTitle("Ειδοποιήσεις FootVers").setView(scroll)
                 .setNegativeButton("Κλείσιμο", null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -103,13 +120,29 @@ final class NativeAlerts {
                 && dialog.isShowing() && !host.isFinishing() && !host.isDestroyed();
     }
 
+    private void showDraft() {
+        int selected = (messages.isChecked() ? 1 : 0) + (meetups.isChecked() ? 1 : 0);
+        boolean editing = selected > 0 && messages.isEnabled() && meetups.isEnabled();
+        draft.setText("Δεν αποθηκεύτηκαν ακόμη · " + selected + " από 2 κατηγορίες");
+        draft.setVisibility(editing ? View.VISIBLE : View.GONE);
+        undo.setVisibility(editing ? View.VISIBLE : View.GONE);
+        save.setEnabled(editing);
+        refresh.setEnabled(!editing);
+        activity.setEnabled(!editing);
+        if (inbox != null) inbox.setEnabled(!editing);
+    }
+
     private int begin(String text) {
         permission = -1;
         status.setText(text);
         messages.setEnabled(false);
         meetups.setEnabled(false);
         save.setEnabled(false);
+        undo.setVisibility(View.GONE);
+        draft.setVisibility(View.GONE);
         refresh.setEnabled(false);
+        activity.setEnabled(false);
+        if (inbox != null) inbox.setEnabled(false);
         return ++generation;
     }
 
@@ -126,9 +159,8 @@ final class NativeAlerts {
         if (response != null && !available) text += "\nΗ υπηρεσία δεν είναι διαθέσιμη σε αυτή τη συσκευή.";
         messages.setEnabled(available);
         meetups.setEnabled(available);
-        save.setEnabled(available);
         remove.setEnabled(true);
-        refresh.setEnabled(true);
+        showDraft();
         status.setText(text);
     }
 

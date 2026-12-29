@@ -210,7 +210,9 @@ private struct MemberView: View {
                 field("Επώνυμο",$model.last)
                 field("Ημερομηνία γέννησης (ΕΕΕΕ-ΜΜ-ΗΗ)",$model.birthday,.numbersAndPunctuation)
             }
+            if let hint = model.signInHint { note(hint) }
             action("Αποστολή κωδικού SMS",true) { model.sms() }
+                .disabled(model.signInHint != nil)
             #if !PLAYER_X
             if model.clubAppActions { FootVersLauncher(model: model, visit: $visit) }
             #endif
@@ -230,7 +232,9 @@ private struct MemberView: View {
             SecureField("Εξαψήφιος κωδικός SMS",text:$model.code)
                 .textContentType(.oneTimeCode).keyboardType(.numberPad).focused($typing)
                 .padding(12).frame(minHeight:52).background(raised)
+            note(MemberForm.codeHint(model.code))
             action("Σύνδεση",true) { model.verify() }
+                .disabled(!MemberForm.codeReady(model.code))
             action("Άλλος αριθμός ή νέος κωδικός") { model.form() }
         case .identities:
             heading("Επίλεξε ρόλο")
@@ -354,6 +358,15 @@ private struct MemberView: View {
             }
         }
     }
+    @ViewBuilder private func inboxSearch(_ label: String, _ count: Int) -> some View {
+        TextField(label,text:Binding(get:{model.inboxQuery}, set:{model.inboxQuery = String($0.prefix(120))}))
+            .focused($typing).autocorrectionDisabled().textInputAutocapitalization(.never)
+            .padding(12).frame(minHeight:52).background(raised)
+        if !model.inboxQuery.isEmpty {
+            note("Αποτελέσματα · \(count)")
+            action("Καθαρισμός αναζήτησης") { model.inboxQuery = "" }
+        }
+    }
     @ViewBuilder private var alerts: some View {
         heading("Ειδοποιήσεις")
         filterLabel
@@ -377,9 +390,13 @@ private struct MemberView: View {
                         .font(.headline).foregroundStyle(accent)
                     note("Σελίδα \(page.offset/30+1) · Ώρα Κύπρου")
                     Toggle("Μόνο αδιάβαστες · \(page.unseen.count) σε αυτή τη σελίδα", isOn: $model.unreadOnly)
-                    let rows = page.visible.filter { !model.unreadOnly || page.unseen.contains($0.id) }
+                    let rows = page.visible.filter {
+                        (!model.unreadOnly || page.unseen.contains($0.id)) && $0.matches(model.inboxQuery)
+                    }
+                    inboxSearch("Αναζήτηση σε αυτή τη σελίδα",rows.count)
                     if rows.isEmpty {
-                        note(model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα." :
+                        note(!model.inboxQuery.isEmpty ? "Δεν βρέθηκε ειδοποίηση σε αυτή τη σελίδα." :
+                             model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα." :
                              "Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.")
                     }
                     ForEach(rows) { item in
@@ -667,15 +684,18 @@ private struct MemberView: View {
             note("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου")
             Toggle("Μόνο αδιάβαστες · \(page.unread)", isOn: $model.unreadOnly)
             action("Ανανέωση") { model.schoolUpdates() }
-            let rows = page.items.filter { !model.unreadOnly || !$0.seen }
+            let rows = page.items.filter { (!model.unreadOnly || !$0.seen) && $0.matches(model.inboxQuery) }
+            inboxSearch("Αναζήτηση στις πρόσφατες ενημερώσεις",rows.count)
             if rows.isEmpty {
-                note(model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.")
+                note(!model.inboxQuery.isEmpty ? "Δεν βρέθηκε ενημέρωση με αυτά τα φίλτρα." :
+                     model.unreadOnly ? "Δεν υπάρχουν αδιάβαστες ενημερώσεις." : "Δεν υπάρχουν ακόμη ενημερώσεις.")
             }
             ForEach(rows) { row in
                 note((row.seen ? "" : "Νέα · ")+row.date)
                 Text(row.text).lineSpacing(4)
             }
-            if page.unread > 0 {
+            if page.unread > 0 && model.inboxQuery.isEmpty {
+                note("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.")
                 action("Σήμανση όλων ως αναγνωσμένων") { model.schoolUpdates(mark:true) }
             }
         } else if !model.busy { action("Νέα προσπάθεια") { model.schoolUpdates() } }

@@ -484,9 +484,18 @@ private struct AccessSheet: View {
         guard signup else { return nil }
         return ["first_name": first.trimmed, "last_name": last.trimmed, "birthday": birthday]
     }
-    private var incomplete: Bool {
-        phone.trimmed.isEmpty || signup && (first.trimmed.isEmpty || last.trimmed.isEmpty ||
-            first.utf16.count > 100 || last.utf16.count > 100 || !birthday.isBirthDate)
+    private var formHint: String? {
+        if signup {
+            if first.trimmed.isEmpty { return "Συμπλήρωσε το όνομά σου." }
+            if last.trimmed.isEmpty { return "Συμπλήρωσε το επώνυμό σου." }
+            if first.utf16.count > 100 || last.utf16.count > 100 { return "Έως 100 χαρακτήρες ανά όνομα." }
+            if !birthday.isBirthDate { return "Γράψε την ημερομηνία γέννησης στη μορφή ΕΕΕΕ-ΜΜ-ΗΗ." }
+        }
+        return phone.trimmed.isEmpty ? "Συμπλήρωσε το κινητό σου." : nil
+    }
+
+    private var validDigits: Bool {
+        pin.utf8.count <= 6 && pin.utf8.allSatisfy { (48...57).contains($0) }
     }
 
     var body: some View {
@@ -527,14 +536,19 @@ private struct AccessSheet: View {
                             Text("Η ημερομηνία γέννησης καθορίζει την πρόσβαση στις λειτουργίες της κοινότητας.").font(.footnote)
                         }
                         TextField("Κινητό τηλέφωνο", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                        if let hint = formHint { Text(hint).font(.footnote).foregroundStyle(.secondary) }
                         Button("Αποστολή κωδικού SMS") { Task { await model.startOTP(phone.trimmed, registration: registration) } }
-                            .disabled(incomplete)
+                            .disabled(formHint != nil)
                     }
                 } else {
                     Section("Κωδικός SMS") {
                         SecureField("6 ψηφία", text: $pin).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        Text(!validDigits ? "Χρειάζονται ακριβώς 6 ψηφία." :
+                             pin.count == 6 ? "Ο κωδικός συμπληρώθηκε. Πάτησε «Επιβεβαίωση»." :
+                             "Κωδικός SMS · \(pin.count) από 6 ψηφία")
+                            .font(.footnote).foregroundStyle(.secondary)
                         Button("Επιβεβαίωση") { Task { await model.finish(code: pin); pin = "" } }
-                            .disabled(pin.count != 6)
+                            .disabled(!validDigits || pin.count != 6)
                         Button("Άλλος αριθμός") { pin = ""; model.resetLogin() }
                     }
                 }

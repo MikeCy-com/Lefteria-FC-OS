@@ -7,6 +7,14 @@ struct SchoolNotices {
         let text: String
         let date: String
         let seen: Bool
+        func matches(_ query: String) -> Bool {
+            func fold(_ value: String) -> String {
+                value.folding(options:[.diacriticInsensitive,.caseInsensitive],locale:Locale(identifier:"el_GR"))
+                    .replacingOccurrences(of:"ς",with:"σ")
+            }
+            let label = fold(text+" "+date)
+            return fold(query).split(whereSeparator:{ $0.isWhitespace }).allSatisfy { label.contains($0) }
+        }
     }
     private struct Wire: Decodable {
         let id: Int64

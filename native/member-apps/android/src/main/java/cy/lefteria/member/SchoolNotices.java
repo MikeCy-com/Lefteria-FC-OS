@@ -14,6 +14,15 @@ final class SchoolNotices {
         final long id;
         final String text, date;
         final boolean seen;
+        private static String fold(String value) {
+            return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+","").toLowerCase(java.util.Locale.ROOT).replace('ς','σ');
+        }
+        boolean matches(String query) {
+            String label=fold(text+" "+date);
+            for (String term:fold(query).split("\\s+")) if (!label.contains(term)) return false;
+            return true;
+        }
         Item(long id, String text, String date, boolean seen) {
             this.id=id;
             this.text=text;

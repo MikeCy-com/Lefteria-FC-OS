@@ -24,6 +24,8 @@ final class SchoolNoticeChecks {
         if (parse(List.of(),CODE,0).unread!=0) throw new AssertionError();
         SchoolNotices page=parse(List.of(row(12L),row(10,true,"welcome","2026-12-25T20:00:00+00:00")),CODE,10);
         if (page.unread!=1 || !"26/12/2026 00:30".equals(page.items.get(0).date)) throw new AssertionError();
+        if (!page.items.get(0).matches("ΣΥΝΔΡΟΜΗ 26/12") || page.items.get(0).matches("πληρωμή") ||
+                page.unread!=1 || page.items.get(0).id!=12) throw new AssertionError();
         reject(List.of(row(10)),CODE,10);
         reject(List.of(row(10)),"PX-111111111111",0);
         reject(List.of(row(10),row(10)),CODE,0);

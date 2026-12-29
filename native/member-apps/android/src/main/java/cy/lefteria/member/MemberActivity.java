@@ -377,6 +377,13 @@ public final class MemberActivity extends Activity {
         page("Αποσύνδεση", false);
         post(SCHOOL ? PX+"auth/logout" : AUTH+"training-session/logout",null,response -> clear());
     }
+    private static void watch(EditText field,Runnable update) {
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+            public void onTextChanged(CharSequence value,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable value) { update.run(); }
+        });
+    }
     private void login(boolean register) {
         page(register ? "Δημιουργία λογαριασμού" : "Σύνδεση", false);
         if (SCHOOL && !register) {
@@ -387,14 +394,29 @@ public final class MemberActivity extends Activity {
         EditText phone = input("Κινητό με κωδικό χώρας", InputType.TYPE_CLASS_PHONE);
         EditText first = register ? input("Όνομα", InputType.TYPE_CLASS_TEXT) : null;
         EditText last = register ? input("Επώνυμο", InputType.TYPE_CLASS_TEXT) : null;
-        EditText born = register ? input("Ημερομηνία γέννησης (ΕΕΕΕ-ΜΜ-ΗΗ)", InputType.TYPE_CLASS_DATETIME) : null;
-        primary("Αποστολή κωδικού SMS", () -> {
+        EditText born = register ? input("Ημερομηνία γέννησης (ΕΕΕΕ-ΜΜ-ΗΗ)",
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) : null;
+        TextView guidance=label("",15,MUTED,false);
+        guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Button submit=action("Αποστολή κωδικού SMS", () -> {
             pending = null;
             JSONObject body = object("phone", phone.getText().toString().trim());
             if (register) body = object("phone", require(body,"phone"),"first_name",first.getText().toString().trim(),
                     "last_name",last.getText().toString().trim(),"birthday",born.getText().toString().trim());
             post(AUTH+(register ? "register-fan" : "request-otp"),body,r -> verifyScreen(require(r,"phone")));
-        });
+        },true);
+        Runnable validate=() -> {
+            String missing=MemberForm.missing(phone.getText().toString(),register,
+                register ? first.getText().toString() : "",register ? last.getText().toString() : "",
+                register ? born.getText().toString() : "");
+            guidance.setText(missing);
+            guidance.setVisibility(missing.isEmpty() ? View.GONE : View.VISIBLE);
+            submit.setEnabled(missing.isEmpty());
+            submit.setAlpha(missing.isEmpty() ? 1f : .55f);
+        };
+        watch(phone,validate);
+        if (register) { watch(first,validate); watch(last,validate); watch(born,validate); }
+        validate.run();
         if (SCHOOL) button(register ? "Πίσω στη σύνδεση" : "Δημιουργία λογαριασμού", () -> login(!register));
         if (SCHOOL) clubSignature();
         else if (consent == null && deferredLink == null) client.attach(stack);
@@ -402,7 +424,17 @@ public final class MemberActivity extends Activity {
     private void verifyScreen(String phone) {
         page("Έλεγχος κινητού");
         EditText code = input("Εξαψήφιος κωδικός SMS", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        primary("Σύνδεση",() -> verify(phone,code.getText().toString(),null));
+        TextView progress=label("",15,MUTED,false);
+        progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Button submit=action("Σύνδεση",() -> verify(phone,code.getText().toString(),null),true);
+        Runnable update=() -> {
+            String value=code.getText().toString();
+            progress.setText(MemberForm.codeHint(value));
+            submit.setEnabled(value.matches("[0-9]{6}"));
+            submit.setAlpha(submit.isEnabled() ? 1f : .55f);
+        };
+        watch(code,update);
+        update.run();
         button("Άλλος αριθμός ή νέος κωδικός",() -> login(false));
     }
     private void verify(String phone, String code, String choice) {
@@ -688,77 +720,127 @@ public final class MemberActivity extends Activity {
         });
     }
 
+    /** A local filter over the currently authorized page. No keystroke triggers a request. */
+    private final class InboxSearch {
+        final EditText field;
+        final TextView count;
+        final Button clear;
+        final List<View> bulk=new ArrayList<>();
+        final List<java.util.function.Predicate<String>> rows=new ArrayList<>();
+
+        InboxSearch(String query,String prompt) {
+            field=input(prompt,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING |
+                android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+            field.setText(query);
+            clear=button("Καθαρισμός αναζήτησης",() -> field.setText(""));
+            count=label("",15,MUTED,false);
+            count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
+        void add(java.util.function.Predicate<String> match,View... views) {
+            rows.add(query -> {
+                boolean show=match.test(query);
+                for (View part:views) part.setVisibility(show ? View.VISIBLE : View.GONE);
+                return show;
+            });
+        }
+        String query() { return field.getText().toString(); }
+        void start() { watch(field,this::filter); filter(); }
+        void filter() {
+            String term=query();
+            boolean filtered=!term.isEmpty();
+            int found=0;
+            for (java.util.function.Predicate<String> row:rows) if (row.test(term)) found++;
+            clear.setVisibility(filtered ? View.VISIBLE : View.GONE);
+            count.setText("Αποτελέσματα · "+found+" από "+rows.size());
+            count.setVisibility(filtered ? View.VISIBLE : View.GONE);
+            for (View action:bulk) action.setVisibility(filtered ? View.GONE : View.VISIBLE);
+        }
+    }
+
     void schoolNoticesEntry() {
         if (SCHOOL && "fan".equals(role) && !schoolCode.isEmpty())
-            button("Ενημερώσεις συνδρομής",() -> schoolNotices(0,false));
+            button("Ενημερώσεις συνδρομής",() -> schoolNotices(0,false,""));
     }
-    private void schoolNotices(long through, boolean onlyUnread) {
+    private void schoolNotices(long through, boolean onlyUnread, String query) {
         if (!SCHOOL || !"fan".equals(role) || busy || recheck || !foreground ||
                 bearer==null || identity.isEmpty() || schoolCode.isEmpty()) return;
         String actor=identity, expected=schoolCode;
         page("Ενημερώσεις συνδρομής");
-        button("Ανανέωση",() -> schoolNotices(0,onlyUnread));
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,query));
         TextView origin=message;
         Consumer<JSONObject> consume=response -> {
             if (origin!=message || recheck || bearer==null || !"fan".equals(role) ||
                     !actor.equals(identity) || !expected.equals(schoolCode)) return;
-            renderSchoolNotices(new SchoolNotices(fields(response),expected,through),onlyUnread);
+            renderSchoolNotices(new SchoolNotices(fields(response),expected,through),onlyUnread,query);
         };
         if (through>0) post(PX+"subscription/center",object("action","seen","through",through),consume);
         else get(PX+"subscription/center",consume);
     }
-    private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread) {
+    private void renderSchoolNotices(SchoolNotices data, boolean onlyUnread, String query) {
         page("Ενημερώσεις συνδρομής");
         text("Έως 30 πρόσφατες ενημερώσεις · Ώρα Κύπρου");
         accent("Αδιάβαστες · "+data.unread);
-        button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread));
-        button("Ανανέωση",() -> schoolNotices(0,onlyUnread));
+        InboxSearch search=new InboxSearch(query,"Αναζήτηση στις πρόσφατες ενημερώσεις");
+        button(onlyUnread ? "Όλες οι ενημερώσεις" : "Μόνο αδιάβαστες",() -> renderSchoolNotices(data,!onlyUnread,search.query()));
+        button("Ανανέωση",() -> schoolNotices(0,onlyUnread,search.query()));
         if (onlyUnread && data.unread==0) text("Δεν υπάρχουν αδιάβαστες ενημερώσεις.");
         else if (data.items.isEmpty()) text("Δεν υπάρχουν ακόμη ενημερώσεις.");
         for (SchoolNotices.Item row:data.items) {
             if (onlyUnread && row.seen) continue;
-            if (row.seen) text(row.date); else accent("Νέα · "+row.date);
-            text(row.text);
+            TextView date=label(row.seen ? row.date : "Νέα · "+row.date,16,row.seen ? MUTED : ACCENT,!row.seen);
+            search.add(row::matches,date,label(row.text,16,MUTED,false));
         }
-        if (data.unread>0) button("Σήμανση όλων ως αναγνωσμένων",
-            () -> schoolNotices(data.items.get(0).id,onlyUnread));
+        if (data.unread>0) {
+            search.bulk.add(label("Η σήμανση καλύπτει όλες τις ενημερώσεις έως την πιο πρόσφατη που φορτώθηκε.",15,MUTED,false));
+            search.bulk.add(button("Σήμανση όλων ως αναγνωσμένων",() -> {
+                if (search.query().isEmpty()) schoolNotices(data.items.get(0).id,onlyUnread,"");
+            }));
+        }
+        search.start();
     }
 
-    private void alerts(int offset) { alerts(offset,false); }
-    private void alerts(int offset, boolean onlyUnread) {
+    private void alerts(int offset) { alerts(offset,false,""); }
+    private void alerts(int offset, boolean onlyUnread,String query) {
         if (!agendaReady() || offset<0 || offset>100000 || offset%30!=0) return;
         page("Ειδοποιήσεις");
-        button("Ανανέωση",() -> alerts(offset,onlyUnread));
+        button("Ανανέωση",() -> alerts(offset,onlyUnread,query));
         clubRequest("/api/mobile/app/notifications?offset="+offset,null,r ->
-            renderAlerts(new ClubDay.Inbox(fields(r),offset,role,management,organizationFilter),onlyUnread));
+            renderAlerts(new ClubDay.Inbox(fields(r),offset,role,management,organizationFilter),onlyUnread,query));
     }
-    private void renderAlerts(ClubDay.Inbox inbox, boolean onlyUnread) {
+    private void renderAlerts(ClubDay.Inbox inbox, boolean onlyUnread,String query) {
         int offset=inbox.offset;
         page("Ειδοποιήσεις");
-        button("Ανανέωση",() -> alerts(offset,onlyUnread));
+        if (!inbox.enabled) button("Ανανέωση",() -> alerts(offset,onlyUnread,query));
         if (!inbox.enabled) text("Οι ειδοποιήσεις είναι απενεργοποιημένες. Οι ανακοινώσεις παραμένουν διαθέσιμες.");
         else {
             if (organizationFilter!=null) title(ClubAgenda.label(organizationFilter));
             accent("Αδιάβαστες · "+inbox.unread+(organizationFilter==null ? "" : " σε αυτή τη σελίδα"));
             text("Σελίδα "+(offset/30+1)+" · Ώρα Κύπρου");
+            InboxSearch search=new InboxSearch(query,"Αναζήτηση σε αυτή τη σελίδα");
+            button("Ανανέωση",() -> alerts(offset,onlyUnread,search.query()));
             button(onlyUnread ? "Όλες στη σελίδα" : "Μόνο αδιάβαστες · "+inbox.unseen.size()+" σε αυτή τη σελίδα",
-                () -> renderAlerts(inbox,!onlyUnread));
+                () -> renderAlerts(inbox,!onlyUnread,search.query()));
             if (onlyUnread && inbox.unseen.isEmpty()) text("Δεν υπάρχουν αδιάβαστες ειδοποιήσεις σε αυτή τη σελίδα.");
             else if (inbox.visible.isEmpty()) text("Δεν υπάρχουν ειδοποιήσεις σε αυτή τη σελίδα.");
             for (ClubAnnouncements.Notice item:inbox.visible) {
                 if (onlyUnread && !inbox.unseen.contains(item.id)) continue;
-                text(ClubAgenda.label(item.owner)+" · "+item.name+" · "+item.dateLabel);
-                button((inbox.unseen.contains(item.id) ? "Νέα · " : "")+item.title,() -> openAlert(inbox,item,onlyUnread));
+                TextView meta=label(ClubAgenda.label(item.owner)+" · "+item.name+" · "+item.dateLabel,16,MUTED,false);
+                Button entry=button((inbox.unseen.contains(item.id) ? "Νέα · " : "")+item.title,
+                    () -> openAlert(inbox,item,onlyUnread,search.query()));
+                search.add(item::matches,meta,entry);
             }
-            if (offset>0) button("Νεότερες",() -> alerts(offset-30,onlyUnread));
-            if (inbox.next>0) button("Παλαιότερες",() -> alerts(inbox.next,onlyUnread));
+            search.start();
+            if (offset>0) button("Νεότερες",() -> alerts(offset-30,onlyUnread,search.query()));
+            if (inbox.next>0) button("Παλαιότερες",() -> alerts(inbox.next,onlyUnread,search.query()));
         }
         button("Όλες οι ανακοινώσεις",() -> notices(0));
     }
-    private void openAlert(ClubDay.Inbox inbox,ClubAnnouncements.Notice item,boolean onlyUnread) {
+    private void openAlert(ClubDay.Inbox inbox,ClubAnnouncements.Notice item,boolean onlyUnread,String query) {
         if (!item.alert || !inbox.visible.contains(item)) return;
         page("Ειδοποίηση");
-        backToCalendar=() -> alerts(inbox.offset,onlyUnread);
+        backToCalendar=() -> alerts(inbox.offset,onlyUnread,query);
         button("Επιστροφή στις ειδοποιήσεις",backToCalendar);
         clubRequest(item.path(),null,r -> {
             JSONArray rows=array(r,"announcements");
@@ -770,11 +852,11 @@ public final class MemberActivity extends Activity {
             text(body);
             if (inbox.unseen.contains(item.id)) primary("Σήμανση ως αναγνωσμένη",() -> {
                 page("Ειδοποιήσεις");
-                button("Ανανέωση",() -> alerts(inbox.offset,onlyUnread));
+                button("Ανανέωση",() -> alerts(inbox.offset,onlyUnread,query));
                 clubRequest(item.seenPath(),object(),ack -> {
                     if (!item.id.equals(ack.opt("announcement_id")) || !Boolean.TRUE.equals(ack.opt("seen")))
                         throw new SecurityException();
-                    alerts(inbox.offset,onlyUnread);
+                    alerts(inbox.offset,onlyUnread,query);
                 });
             });
         });

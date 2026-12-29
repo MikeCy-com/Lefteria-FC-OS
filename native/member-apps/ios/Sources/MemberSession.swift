@@ -50,6 +50,7 @@ final class MemberSession: ObservableObject {
     @Published private(set) var alertDetail: (item:ClubAnnouncements.Notice,text:String)?
     @Published private(set) var schoolInbox: SchoolNotices?
     @Published var unreadOnly = false
+    @Published var inboxQuery = ""
     @Published private(set) var wallet: ClubFinance?
     @Published private(set) var childFilter: String?
     @Published private(set) var receiptData: Data?
@@ -112,7 +113,10 @@ final class MemberSession: ObservableObject {
         inbox = nil
         alertDetail = nil
         schoolInbox = nil
-        if view != screen || (view != .alerts && view != .schoolNotices) { unreadOnly = false }
+        if view != screen || (view != .alerts && view != .schoolNotices) {
+            unreadOnly = false
+            inboxQuery = ""
+        }
         wallet = nil
         childFilter = nil
         receiptData = nil
@@ -185,7 +189,11 @@ final class MemberSession: ObservableObject {
         code = ""; first = ""; last = ""; birthday = ""; handoff = nil
         show(register ? .register : .signIn)
     }
+    var signInHint: String? {
+        MemberForm.missing(phone:phone, registration:screen == .register, first:first, last:last, birthday:birthday)
+    }
     func sms() {
+        if let signInHint { warning = signInHint; return }
         let registration = screen == .register
         var body: Payload = ["phone":phone]
         if registration { body["first_name"] = first; body["last_name"] = last; body["birthday"] = birthday }
@@ -197,7 +205,7 @@ final class MemberSession: ObservableObject {
         }
     }
     func verify(_ selected: String? = nil) {
-        guard code.range(of: "^[0-9]{6}$", options: .regularExpression) != nil else {
+        guard MemberForm.codeReady(code) else {
             warning = "Συμπλήρωσε τον εξαψήφιο κωδικό."; return
         }
         var body: Payload = ["phone":phone,"code":code]
@@ -390,7 +398,7 @@ final class MemberSession: ObservableObject {
         let expected = schoolCode, actor = identity
         var through: Int64 = 0
         if mark {
-            guard screen == .schoolNotices, let page = schoolInbox, page.unread > 0,
+            guard screen == .schoolNotices, inboxQuery.isEmpty, let page = schoolInbox, page.unread > 0,
                   let latest = page.items.first else { return }
             through = latest.id
         }

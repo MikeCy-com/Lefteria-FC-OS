@@ -72,16 +72,28 @@ struct NativeAlertPreferences: View {
     @State private var messages = false
     @State private var meetups = false
     @State private var choices: AlertChoices?
+    @State private var destination: MemberPanel?
     @State private var notice: String?
     @State private var denied = false
     @State private var job: Task<Void, Never>?
     @State private var operation = UUID()
 
     private enum Action { case refresh, save, disable }
+    private var editing: Bool { messages || meetups }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("Κοινότητα") {
+                    Button("Δραστηριότητα κοινότητας") {
+                        if current(operation) { destination = .activity }
+                    }
+                    if model.features?.messages == true {
+                        Button("Άνοιγμα μηνυμάτων") {
+                            if current(operation) && model.features?.messages == true { destination = .inbox }
+                        }
+                    }
+                }.disabled(editing || job != nil)
                 Section("Αυτή η συσκευή") {
                     Text("Θα εμφανίζεται μόνο μια γενική ειδοποίηση του FootVers, χωρίς ονόματα, κείμενο μηνύματος ή τοποθεσία.")
                     if let choices {
@@ -105,18 +117,23 @@ struct NativeAlertPreferences: View {
                             }
                         }
                     }
-                    Button("Ανανέωση") { run(.refresh) }.disabled(job != nil)
+                    Button("Ανανέωση") { run(.refresh) }.disabled(job != nil || editing)
                 }
                 if choices?.available == true {
                     Section {
                         Toggle("Μηνύματα", isOn: $messages)
                         Toggle("Προσκλήσεις σε συναντήσεις", isOn: $meetups)
+                        if editing {
+                            Text("Δεν αποθηκεύτηκαν ακόμη · \(messages && meetups ? 2 : 1) από 2 κατηγορίες")
+                                .font(.footnote)
+                            Button("Αναίρεση επιλογών") { messages = false; meetups = false }
+                        }
                         Button("Αποθήκευση σε αυτή τη συσκευή") { run(.save) }
-                            .disabled(!messages && !meetups)
+                            .disabled(!editing)
                     } header: {
                         Text("Νέες επιλογές")
                     } footer: {
-                        Text("Διάλεξε όλα όσα θέλεις να λαμβάνεις. Με την αποθήκευση αντικαθιστάς τις προηγούμενες επιλογές και δίνεις άδεια στο FootVers να συνδέσει αυτή τη συσκευή με τον λογαριασμό σου.")
+                        Text("Με την αποθήκευση αντικαθιστάς τις προηγούμενες επιλογές και δίνεις άδεια στο FootVers να συνδέσει αυτή τη συσκευή με τον λογαριασμό σου. Η αναίρεση καθαρίζει μόνο τις νέες επιλογές.")
                     }.disabled(job != nil)
                 }
                 Section {
@@ -126,11 +143,16 @@ struct NativeAlertPreferences: View {
                     Text("Η διακοπή αφορά μόνο το FootVers σε αυτή τη συσκευή.")
                 }
             }
-            .navigationTitle("Ειδοποιήσεις συσκευής")
+            .navigationTitle("Ειδοποιήσεις FootVers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Κλείσιμο") { dismiss() } }
         }
         .tint(gold)
+        .sheet(item: $destination) { panel in
+            if model.token == token {
+                MemberScreen(model: model, token: token, destination: panel)
+            }
+        }
         .onAppear { run(.refresh) }
         .onDisappear { invalidate() }
         .onChange(of: model.token) { _, _ in invalidate(); dismiss() }
