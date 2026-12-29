@@ -126,7 +126,8 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
       response.end(JSON.stringify({items:homeFeed.slice(0,limit),total:homeFeed.length,offset:0,limit,
         categories:[{name:'Ακαδημία',count:3},{name:'Νέα',count:1}]}));
     }
-    else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
+    else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle],
+      categories:[{name:'Νέα',count:11},{name:'Αποτελέσματα',count:4},{name:'Μεταγραφές',count:2},{name:'Ακαδημία',count:30},{name:'Συνεντεύξεις',count:1}], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
     else { response.statusCode = 404; response.end('{}'); }
   });
   // The synchronous Svelte compilation between reads can exceed Node's
@@ -302,7 +303,10 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const newsHtml = render(News, { props: { data: news } }).body;
     assert.match(newsHtml, />Όλα τα νέα<\/a>/);
     assert.match(newsHtml, /href="\/news"[^>]*>Όλες οι κατηγορίες<\/a>/);
-    for (const category of ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία']) assert.ok(newsHtml.includes(category));
+    for (const category of ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία', 'Συνεντεύξεις']) assert.ok(newsHtml.includes(category),category);
+    const oldNewsHtml=render(News,{props:{data:{...news,news:{...news.news,categories:undefined,items:[academyArticle]}}}}).body;
+    assert.ok(oldNewsHtml.includes('Ακαδημία'));
+    assert.ok(!oldNewsHtml.includes('Συνεντεύξεις'));
     const nextLink = [...newsHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1].replaceAll('&amp;', '&')).find(href => href.includes('page=3'));
     const nextUrl = new URL(nextLink, 'https://preview.test');
     assert.equal(nextUrl.searchParams.get('category'), 'Ακαδημία');

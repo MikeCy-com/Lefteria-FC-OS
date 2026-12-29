@@ -1074,12 +1074,12 @@
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
-        {/if}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
           <h2 id="os-install-title">Εφαρμογή ΛΕΥΤΕΡΙΑ FC</h2>
-          <AppInstallButton {footVers} />
+          <AppInstallButton />
         </section>
+        {/if}
         {#key user.id+':'+role}
           {#if role==='management'}
             {#each managementPollOwners($controller.organization) as owner (owner)}

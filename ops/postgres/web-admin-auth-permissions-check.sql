@@ -535,6 +535,18 @@ BEGIN
                 AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE')
                 AND p.oid NOT IN ('club.footvers_manage_settings(text,text,jsonb)'::regprocedure,
                   'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
+                  -- The optional FootVers grant scripts remain separate. Only these exact routines are recognized.
+                  'academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean)'::regprocedure,
+                  'club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)'::regprocedure,
+                  'club.footvers_report_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_inbox(text,text,text,uuid)'::regprocedure,
+                  'club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure,
+                  'club.footvers_report_dismiss(text,text,uuid,integer,uuid)'::regprocedure,
+                  'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
+                  'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
+                  'club.footvers_finance(text,text,jsonb)'::regprocedure,
+                  'club.footvers_page_admin(text,text,jsonb)'::regprocedure,
                   'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,

@@ -1,4 +1,4 @@
-import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
+import { openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
@@ -162,7 +162,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
 
 export async function verifyOfficialReels(browser,origin,viewports,results,failures){
   for(const viewport of viewports){
-    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},reducedMotion:'reduce'});
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:viewport.width,height:viewport.height},reducedMotion:'reduce'});
     const reel={id,title:'Στιγμές αγώνα',caption:'Το γκολ του αγώνα',organization_id:'lefteria_fc',likes_count:0,liked:false,
       comments_count:1,published_at:'2026-12-08T11:00:00Z',provider:'youtube',media_url:'https://www.youtube.com/watch?v=abcdefghijk'};
     let rows=[{id:second,author_name:'Κερκίδα',body:'Πάμε ομάδα!',own:false,state:'approved',parent_id:null,created_at:reel.published_at}];
@@ -219,8 +219,7 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
         ?route.fulfill({path:clip,contentType:'video/webm'}):route.fulfill({status:404,body:''}));
       await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,mix:fanMix,items:[]}}));
       const page=await context.newPage();
-      await useFanComponentFixture(page,origin);
-      await page.goto(origin+'/app?tab=home');
+      await openFanComponentHome(page,origin);
       await reelPreview(page,reel).click();
       const viewer=page.getByTestId('fan-reels'), first=viewer.getByRole('article',{name:reel.title});
       const providerPlay=first.getByRole('button',{name:'Αναπαραγωγή εδώ · YouTube'});

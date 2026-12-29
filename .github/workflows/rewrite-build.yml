@@ -258,15 +258,17 @@ jobs:
             [[ "$(snapshot)" == "$before" && "$applied" != "$before" ]]
             dotnet ef database update "$exact" "${ef[@]}"
             [[ "$(snapshot)" == "$applied" ]]
-            # Keep this downgrade probe before forward-only PlayerX changes.
-            # Apply all later migrations after the media integrity checks.
-            media_previous=20261225120000_AdminDashboardCalendar
-            media_exact=20261226190000_PostgresMediaFoundation
-            dotnet ef database update "$media_exact" "${ef[@]}"
+            # Stop at the media revision before testing its empty rollback.
+            # Later accounting migrations require forward recovery and are applied
+            # below after the populated-registry refusal and snapshot checks.
             # The new media migration has an intentionally guarded Down:
             # prove empty downgrade/reapply, then prove a live + tombstoned
             # registry refuses downgrade without changing bytes, digests,
             # usage, metadata or EF migration history.
+            media_previous=20261225120000_AdminDashboardCalendar
+            media_exact=20261226190000_PostgresMediaFoundation
+            dotnet ef database update "$media_exact" "${ef[@]}"
+            [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NOT NULL")" == "t" ]]
             dotnet ef database update "$media_previous" "${ef[@]}"
             [[ "$("${sql[@]}" -c "SELECT to_regnamespace('media') IS NULL")" == "t" ]]
             dotnet ef database update "$media_exact" "${ef[@]}"
@@ -450,6 +452,8 @@ jobs:
           docker cp ops/release/academy-mvp-permission-preflight.sql identity-postgres:/tmp/academy-mvp-permission-preflight.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" -v app_role="$DATABASE_APP_USER" -f /tmp/academy-mvp-permission-preflight.sql
           docker exec identity-postgres sh -c 'PGPASSWORD="$DATABASE_ADMIN_AUTH_PASSWORD" psql -X -h 127.0.0.1 -p 54329 -U "$DATABASE_ADMIN_AUTH_USER" -d "$POSTGRES_DB" -v app_role="$DATABASE_APP_USER" -v admin_auth_role="$DATABASE_ADMIN_AUTH_USER" -f /opt/lefteria-postgres/web-admin-auth-permissions-check.sql'
+          # Both tests use the disposable identity fixture and roll back all writes.
+          docker exec identity-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-registration-pricing-checks.sql -f /opt/lefteria-postgres/previous-website-layout-checks.sql'
           docker exec identity-postgres psql -X -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-crm-inbox-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-registration-intake-security-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-office-checks.sql
