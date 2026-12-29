@@ -29,6 +29,7 @@ public final class MemberActivity extends Activity {
     private LinearLayout stack;
     private ScrollView scroll;
     private TextView message;
+    private AlertDialog clubDialog;
     private SessionVault vault;
     private String bearer, name = "";
     String role = "";
@@ -86,6 +87,7 @@ public final class MemberActivity extends Activity {
         if (choice!=null) safe(this::returnedFromPicker);
     }
     @Override protected void onPause() {
+        dismissClubDialog();
         ++exportVersion;
         client.foreground(false);
         super.onPause();
@@ -108,6 +110,7 @@ public final class MemberActivity extends Activity {
         scroll.setVisibility(View.VISIBLE);
     }
     @Override protected void onDestroy() {
+        dismissClubDialog();
         client.detach();
         ++revision;
         ++exportVersion;
@@ -127,9 +130,29 @@ public final class MemberActivity extends Activity {
             .setMessage("Οι απαντήσεις που δεν υπέβαλες θα χαθούν.")
             .setNegativeButton("Συνέχεια", null).setPositiveButton("Έξοδος", (d, n) -> home()).show();
     }
+    // Dialogs own a separate window. Clear it before hiding or replacing the private page.
+    private void dismissClubDialog() {
+        AlertDialog current = clubDialog;
+        clubDialog = null;
+        if (current != null) current.dismiss();
+    }
+    private void showClubDialog(AlertDialog.Builder builder) {
+        if (SCHOOL || busy || recheck || bearer == null || isFinishing() || isDestroyed()) return;
+        dismissClubDialog();
+        AlertDialog dialog = builder.create();
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(closed -> {
+            if (clubDialog == closed) clubDialog = null;
+        });
+        clubDialog = dialog;
+        dialog.show();
+    }
     private boolean onHome;
     private boolean homeButton;
     void page(String title) {
+        dismissClubDialog();
         client.detach();
         if (summaryWork!=null) { summaryWork.cancel(true); summaryWork=null; }
         backToCalendar = null;
@@ -702,11 +725,11 @@ public final class MemberActivity extends Activity {
             Button save=action("Επιβεβαίωση παρουσιών",() -> {
                 TextView origin=message;
                 Set<String> ids=new LinkedHashSet<>(selected);
-                new AlertDialog.Builder(this).setTitle("Οριστική καταχώριση")
+                showClubDialog(new AlertDialog.Builder(this).setTitle("Οριστική καταχώριση")
                     .setMessage(ids.size()+" παρόντες από "+sheet.squad.size()+";")
                     .setNegativeButton("Ακύρωση",null)
                     .setPositiveButton("Καταχώριση",(d,n)->safe(()->{
-                        if (origin!=message || busy || recheck || !role.equals("coach") || !ids.equals(selected)) return;
+                        if (clubDialog!=d || origin!=message || busy || recheck || !role.equals("coach") || !ids.equals(selected)) return;
                         JSONObject command=new JSONObject(sheet.command(ids,Clock.systemUTC()));
                         matchHeader(item,back,load);
                         clubRequest(path,command,reply -> {
@@ -715,7 +738,7 @@ public final class MemberActivity extends Activity {
                             accent("Οι παρουσίες καταχωρίστηκαν.");
                             confirmedSquad(saved);
                         });
-                    })).show();
+                    })));
             },true);
             save.setEnabled(false); save.setAlpha(.55f);
             for (int i=0;i<boxes.size();i++) {
@@ -777,8 +800,8 @@ public final class MemberActivity extends Activity {
                 List<String> names=new ArrayList<>(wallet.labels.values());
                 names.add(0,"Όλα τα παιδιά");
                 TextView origin=message;
-                new AlertDialog.Builder(this).setTitle("Επιλογή παιδιού").setItems(names.toArray(new String[0]),
-                    (d,i) -> { if (!recheck && message==origin) finance(i==0 ? null : ids.get(i-1)); }).show();
+                showClubDialog(new AlertDialog.Builder(this).setTitle("Επιλογή παιδιού").setItems(names.toArray(new String[0]),
+                    (d,i) -> { if (clubDialog==d && !recheck && message==origin) finance(i==0 ? null : ids.get(i-1)); }));
             });
         }
         boolean empty=true;
