@@ -6,6 +6,9 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import static cy.lefteria.member.ClubAgenda.*;
 
 final class ClubAgendaChecks {
@@ -20,6 +23,7 @@ final class ClubAgendaChecks {
         return current(Clock.fixed(Instant.parse(instant),ZoneOffset.ofHours(-8)));
     }
     public static void main(String[] args) {
+        announcements();
         YearMonth december = at("2026-12-31T21:59:59Z");
         YearMonth january = at("2026-12-31T22:00:00Z");
         expect(december.equals(YearMonth.of(2026,12)) && january.equals(december.plusMonths(1)));
@@ -101,5 +105,51 @@ final class ClubAgendaChecks {
         reject(()->new Replies("e","match",TEAM,"e","match",TEAM,2,0,200));
         reject(()->new Replies("e","match",TEAM,"e","match",TEAM,200,100000,100200));
         System.out.println("Club OS calendar, management workspace and RSVP checks passed");
+    }
+    private static void announcements() {
+        String id="ann_"+"a".repeat(32), prefix="🏆".repeat(239);
+        Map<String,Object> row=new HashMap<>(Map.of("id",id,"organization_id",TEAM,"group_id","u10_a",
+                "group_name","Λίοντες","title","Αγώνας Κυπέλλου","audience","both","body",prefix+"…",
+                "published_at","2026-12-31T22:04:59.1234567+00:00"));
+        ClubAnnouncements.Notice first=new ClubAnnouncements.Notice(row::get);
+        expect(first.dateLabel.equals("01/01/2027 · 00:04") && first.matches("ΚΥΠΕΛΛΟΥ λιοντεσ"));
+        expect(first.matches(" ομαδα  ΑΓΩΝΑΣ ") && !first.matches("αγώνας δοκιμή"));
+        expect(first.expandable && first.path().equals("/api/mobile/app/announcements/"+TEAM+"/u10_a?notice="+id));
+        for (String role:List.of("parent","player","coach","management"))
+            expect(new ClubAnnouncements(List.of(first),0,null,role,Workspace.TEAM_ONLY,null).visible.size()==1);
+        reject(()->new ClubAnnouncements(List.of(first),0,null,"fan",null,null));
+        reject(()->new ClubAnnouncements(List.of(first),0,null,"management",Workspace.ACADEMY_ONLY,ACADEMY));
+        reject(()->new ClubAnnouncements(List.of(first,first),0,null,"parent",null,null));
+        reject(()->new ClubAnnouncements(List.of(first),0,20,"coach",null,null));
+        Map<String,Object> detail=new HashMap<>(row);
+        detail.put("status","published");
+        expect(first.fullText(1,true,detail::get).equals(prefix+"…"));
+        detail.put("body",prefix+" Έγινε αλλαγή ώρας");
+        expect(first.fullText(1,true,detail::get).endsWith("ώρας"));
+        for (String key:List.of("id","organization_id","group_id","title","published_at","status","audience","body")) {
+            reject(()->first.fullText(1,true,k->k.equals(key) ? "wrong":detail.get(k)));
+        }
+        reject(()->first.fullText(2,true,detail::get));
+        reject(()->first.fullText(1,false,detail::get));
+        row.put("published_at","2026-06-30T21:15:00Z");
+        row.put("body","Προπόνηση αύριο");
+        row.put("audience","parents");
+        ClubAnnouncements.Notice second=new ClubAnnouncements.Notice(row::get);
+        expect(!second.expandable && second.dateLabel.equals("01/07/2026 · 00:15") && second.matches("αυριο"));
+        reject(()->new ClubAnnouncements(List.of(second),0,null,"player",null,null));
+        row.put("audience","players");
+        reject(()->new ClubAnnouncements(List.of(new ClubAnnouncements.Notice(row::get)),0,null,"parent",null,null));
+        List<ClubAnnouncements.Notice> rows=new ArrayList<>();
+        for(int i=0;i<20;i++) {
+            row.put("id","ann_"+String.format(java.util.Locale.ROOT,"%032x",i));
+            rows.add(new ClubAnnouncements.Notice(row::get));
+        }
+        ClubAnnouncements page=new ClubAnnouncements(rows,20,40,"management",Workspace.BOTH,ACADEMY);
+        expect(page.next==40 && page.visible.isEmpty());
+        for (Object cursor:List.of(20,60,true,"40")) reject(()->new ClubAnnouncements(rows,20,cursor,"coach",null,null));
+        reject(()->new ClubAnnouncements(rows,100000,100020,"coach",null,null));
+        for (String key:List.of("group_id","organization_id","published_at","audience","id"))
+            reject(()->new ClubAnnouncements.Notice(k->k.equals(key) ? "../invalid":row.get(k)));
+        System.out.println("Club OS announcement checks passed");
     }
 }

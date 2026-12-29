@@ -27,6 +27,7 @@ struct ClubAgendaChecks {
             return ClubWorkspace(Record(try! JSONSerialization.jsonObject(with:bytes) as! Payload))
         }
         let both = scope(payload)!
+        announcementChecks(both)
         precondition(both.combined && both.allows(club) && both.allows(academy) && !both.allows("other"))
         for key in ["organization_id","requires_organization_selection","scope_mode","available_organizations"] {
             var broken = payload
@@ -86,6 +87,47 @@ struct ClubAgendaChecks {
         }
         try responseChecks()
         print("Club OS calendar, management workspace and RSVP checks passed")
+    }
+    static func announcementChecks(_ both: ClubWorkspace) {
+        let id = "ann_"+String(repeating:"a",count:32)
+        let prefix = String(repeating:"🏆",count:239), club = "lefteria_fc", academy = "lefteria_fc_academy"
+        let base:Payload = ["id":id,"organization_id":club,"group_id":"u10_a","group_name":"Λίοντες",
+            "title":"Αγώνας Κυπέλλου","audience":"both","body":prefix+"…","published_at":"2026-12-31T22:04:59.1234567+00:00"]
+        func row(_ changes:Payload) -> Payload { base.merging(changes) { _,new in new } }
+        func load(_ rows:[Payload],_ role:String = "coach",_ offset:Int = 0,_ next:Any = NSNull(),
+                  _ filter:String? = nil) -> ClubAnnouncements? {
+            ClubAnnouncements(Record(["announcements":rows,"next_offset":next]),offset:offset,role:role,scope:both,filter:filter)
+        }
+        for role in ["coach","management","parent","player"] { precondition(load([base],role)?.visible.count == 1) }
+        let first = load([base])!.visible[0]
+        precondition(first.dateLabel == "01/01/2027 · 00:04" && first.matches("ΚΥΠΕΛΛΟΥ λιοντεσ"))
+        precondition(first.matches(" ομαδα ΑΓΩΝΑΣ ") && !first.matches("αγώνας δοκιμή"))
+        precondition(first.path == "/api/mobile/app/announcements/"+club+"/u10_a?notice="+id)
+        let summer = row(["published_at":"2026-06-30T21:15:00Z","body":"Προπόνηση αύριο"])
+        let second = load([summer])!.visible[0]
+        precondition(second.dateLabel == "01/07/2026 · 00:15" && second.matches("αυριο") && !second.expandable)
+        precondition(load([base],"fan") == nil && load([base,base]) == nil)
+        precondition(load([row(["audience":"players"])],"parent") == nil)
+        precondition(load([row(["audience":"parents"])],"player") == nil)
+        precondition(load([base],"coach",0,20) == nil)
+        let all = (0..<20).map { row(["id":"ann_"+String(format:"%032x",$0)]) }
+        let page = load(all,"management",20,40,academy)
+        precondition(page?.next == 40 && page?.visible.isEmpty == true)
+        for cursor:Any in [20,60,true,"40"] as [Any] { precondition(load(all,"coach",20,cursor) == nil) }
+        precondition(load(all,"coach",100000,100020) == nil)
+        for key in ["id","group_id","organization_id","audience","published_at"] {
+            precondition(load([row([key:"../invalid"])]) == nil)
+        }
+        func full(_ changes:Payload = [:],_ cursor:Any = NSNull(),_ count:Int = 1) -> String? {
+            let detail = row(["body":prefix+" Έγινε αλλαγή ώρας","status":"published"]).merging(changes) { _,new in new }
+            return first.fullText(Record(["next_offset":cursor,"announcements":Array(repeating:detail,count:count)]))
+        }
+        precondition(full()?.hasSuffix("ώρας") == true && full(["body":prefix+"…"]) == prefix+"…")
+        for key in ["id","group_id","organization_id","audience","published_at","title","body","status"] {
+            precondition(full([key:"wrong"]) == nil)
+        }
+        precondition(full([:],1) == nil && full([:],NSNull(),2) == nil)
+        print("Club OS announcement checks passed")
     }
     static func responseChecks() throws {
         let team = "lefteria_fc", academy = "lefteria_fc_academy"

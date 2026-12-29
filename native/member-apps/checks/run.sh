@@ -12,13 +12,14 @@ final class BuildConfig {
 JAVA
 java --module jdk.compiler/com.sun.tools.javac.Main -d "$temp" "$temp/BuildConfig.java" \
     android/src/main/java/cy/lefteria/member/ClubAgenda.java checks/ClubAgendaChecks.java \
+    android/src/main/java/cy/lefteria/member/ClubAnnouncements.java \
     android/src/main/java/cy/lefteria/member/Handoff.java checks/HandoffChecks.java \
     android/src/main/java/cy/lefteria/member/ClassroomOwner.java checks/ClassroomChecks.java
 java -cp "$temp" cy.lefteria.member.HandoffChecks
 java -cp "$temp" cy.lefteria.member.ClassroomChecks
 java -cp "$temp" cy.lefteria.member.ClubAgendaChecks
 if command -v swiftc >/dev/null 2>&1; then
-    swiftc ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift checks/ClubAgendaChecks.swift -o "$temp/agenda"
+    swiftc ios/Sources/MemberAPI.swift ios/Sources/ClubAgenda.swift ios/Sources/ClubAnnouncements.swift checks/ClubAgendaChecks.swift -o "$temp/agenda"
     "$temp/agenda"
 else
     echo "Swift calendar checks skipped (swiftc unavailable)"

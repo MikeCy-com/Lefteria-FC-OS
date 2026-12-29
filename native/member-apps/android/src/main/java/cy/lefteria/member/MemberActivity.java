@@ -37,6 +37,7 @@ public final class MemberActivity extends Activity {
     private List<String> organizationOptions = Collections.emptyList();
     private String organizationFilter;
     private Runnable backToCalendar;
+    private NoticeList noticeList;
     private String identity = "";
     private int revision;
     private boolean busy, recheck, quiz;
@@ -93,7 +94,7 @@ public final class MemberActivity extends Activity {
         if (bearer != null && !isChangingConfigurations()) {
             recheck = true;
             scroll.setVisibility(View.INVISIBLE);
-            if (backToCalendar!=null) page("Έλεγχος σύνδεσης");
+            if (backToCalendar!=null || noticeList!=null) page("Έλεγχος σύνδεσης");
         }
     }
     @Override protected void onStart() {
@@ -127,6 +128,7 @@ public final class MemberActivity extends Activity {
     void page(String title) {
         client.detach();
         backToCalendar = null;
+        noticeList = null;
         quiz = false;
         onHome = false;
         stack.removeAllViews();
@@ -166,7 +168,7 @@ public final class MemberActivity extends Activity {
     void hint(String value) {
         message.setText(value);
         message.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
-        if (!value.isEmpty()) scroll.smoothScrollTo(0,0);
+        if (!value.isEmpty() && !(noticeList!=null && busy)) scroll.smoothScrollTo(0,0);
     }
     private TextView label(String value, int size, int color, boolean bold) {
         TextView text = new TextView(this);
@@ -526,33 +528,131 @@ public final class MemberActivity extends Activity {
         }
         button("Αποσύνδεση",this::logout);
     }
-    private void notices(int offset) {
-        if (!agendaReady()) return;
-        get("/api/mobile/app/announcements?offset="+offset,r -> {
-            JSONArray notes = array(r,"announcements");
-            List<JSONObject> visible = new ArrayList<>();
-            for (int i=0;i<notes.length();i++) {
-                JSONObject note = notes.optJSONObject(i);
-                String audience = require(note,"audience"), owner = require(note,"organization_id");
-                if (!Arrays.asList("players","parents","both").contains(audience) ||
-                    role.equals("parent") && audience.equals("players") ||
-                    role.equals("player") && audience.equals("parents") ||
-                    !ClubAgenda.known(owner) || role.equals("management") && !management.allows(owner))
-                    throw new SecurityException();
-                if (organizationFilter==null || organizationFilter.equals(owner)) visible.add(note);
-            }
-            page("Ανακοινώσεις");
-            if (organizationFilter!=null) accent(ClubAgenda.label(organizationFilter));
-            if (visible.isEmpty()) text(notes.length()==0 ? "Δεν υπάρχουν ανακοινώσεις." :
-                    "Δεν υπάρχουν ανακοινώσεις για την επιλογή σου σε αυτή τη σελίδα.");
-            for (JSONObject note : visible) {
-                accent(ClubAgenda.label(require(note,"organization_id"))+" · "+require(note,"group_name"));
-                title(require(note,"title")); text(require(note,"body"));
-            }
-            if (offset>0) button("Νεότερες ανακοινώσεις",() -> notices(0));
-            if (r.optInt("next_offset",-1)>offset) button("Περισσότερες",() -> notices(r.optInt("next_offset")));
+    private void noticeRead(String path,Consumer<JSONObject> consume) {
+        if (!agendaReady() || bearer==null || identity.isEmpty() || recheck || busy ||
+                (!onHome && noticeList==null)) return;
+        String actor=identity, viewer=role, filter=organizationFilter;
+        ClubAgenda.Workspace scope=management;
+        TextView origin=message; // page() replaces this even when returning to the same route.
+        get(path,r -> {
+            if (origin!=message || recheck || bearer==null || !agendaReady() || !actor.equals(identity) ||
+                    !viewer.equals(role) || scope!=management || !Objects.equals(filter,organizationFilter)) return;
+            consume.accept(r);
         });
     }
+    private void notices(int offset) {
+        if (!ClubAnnouncements.validOffset(offset)) return;
+        if (noticeList!=null) noticeList.collapse();
+        noticeRead("/api/mobile/app/announcements?offset="+offset,r -> {
+            JSONArray notes=array(r,"announcements");
+            if (notes.length()>ClubAnnouncements.SIZE || !r.has("next_offset")) throw new SecurityException();
+            List<ClubAnnouncements.Notice> rows=new ArrayList<>();
+            for (int i=0;i<notes.length();i++) {
+                JSONObject item=notes.optJSONObject(i);
+                if (item==null) throw new SecurityException();
+                rows.add(new ClubAnnouncements.Notice(item::opt));
+            }
+            ClubAnnouncements archive=new ClubAnnouncements(rows,offset,
+                    r.isNull("next_offset") ? null : r.opt("next_offset"),role,management,organizationFilter);
+            String query=noticeList==null ? "" : noticeList.query();
+            page("Ανακοινώσεις");
+            noticeList=new NoticeList(archive,query);
+        });
+    }
+
+    private final class NoticeList {
+        final EditText search;
+        final TextView count;
+        final Button clear;
+        final List<NoticeRow> rows=new ArrayList<>();
+        NoticeRow expanded;
+        int change;
+        NoticeList(ClubAnnouncements archive,String query) {
+            if (organizationFilter!=null) accent(ClubAgenda.label(organizationFilter));
+            text("Σελίδα "+(archive.offset/ClubAnnouncements.SIZE+1)+" · Ώρα Κύπρου");
+            button("Ανανέωση",() -> notices(archive.offset));
+            search=input("Αναζήτηση σε αυτή τη σελίδα",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            search.setHint("Τίτλος, τμήμα ή προεπισκόπηση");
+            search.setHintTextColor(MUTED);
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING |
+                    android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+            search.setText(query);
+            clear=button("Καθαρισμός αναζήτησης",() -> search.setText(""));
+            count=label("",15,MUTED,false);
+            count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            for (ClubAnnouncements.Notice note:archive.visible) rows.add(new NoticeRow(note));
+            if (archive.offset>0)
+                button("Νεότερες ανακοινώσεις",() -> notices(archive.offset-ClubAnnouncements.SIZE));
+            if (archive.next>=0) button("Παλαιότερες ανακοινώσεις",() -> notices(archive.next));
+            if (archive.offset>ClubAnnouncements.SIZE) button("Πρώτη σελίδα",() -> notices(0));
+            filter();
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s,int start,int length,int after) {}
+                public void onTextChanged(CharSequence s,int start,int before,int length) {}
+                public void afterTextChanged(android.text.Editable s) { filter(); }
+            });
+        }
+        String query() { return search.getText().toString(); }
+        void collapse() {
+            change++;
+            if (expanded!=null) { expanded.render(null); expanded=null; }
+        }
+        void filter() {
+            collapse();
+            String query=query();
+            clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+            int matches=0;
+            for (NoticeRow row:rows) {
+                boolean show=row.note.matches(query);
+                for (View view:row.views) view.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) matches++;
+            }
+            count.setText(rows.isEmpty() ? "Δεν υπάρχουν ανακοινώσεις για την επιλογή σου σε αυτή τη σελίδα." :
+                    matches==0 ? "Δεν βρέθηκε ανακοίνωση σε αυτή τη σελίδα." : "Ανακοινώσεις · "+matches);
+        }
+        private final class NoticeRow {
+            final ClubAnnouncements.Notice note;
+            final List<View> views=new ArrayList<>();
+            final TextView body;
+            final Button toggle;
+            NoticeRow(ClubAnnouncements.Notice item) {
+                note=item;
+                views.add(label(ClubAgenda.label(note.owner)+" · "+note.name,16,ACCENT,true));
+                views.add(label(note.dateLabel,15,MUTED,false));
+                TextView heading=label(note.title,19,PAPER,true);
+                heading.setAccessibilityHeading(true);
+                views.add(heading);
+                body=label(note.preview,16,MUTED,false);
+                views.add(body);
+                toggle=note.expandable ? button("",this::open) : null;
+                if (toggle!=null) { views.add(toggle); render(null); }
+            }
+            void render(String text) {
+                String title=text==null ? "Ολόκληρη η ανακοίνωση" : "Σύμπτυξη";
+                toggle.setText(title);
+                toggle.setContentDescription(title+" · "+note.title);
+                body.setText(text==null ? note.preview : text);
+            }
+            void open() {
+                if (noticeList!=NoticeList.this || !note.matches(query())) return;
+                boolean closing=expanded==this;
+                collapse();
+                if (closing) return;
+                int at=change;
+                noticeRead(note.path(),r -> {
+                    if (noticeList!=NoticeList.this || at!=change || !note.matches(query())) return;
+                    JSONArray items=array(r,"announcements");
+                    JSONObject detail=items.optJSONObject(0);
+                    if (detail==null) throw new SecurityException();
+                    String full=note.fullText(items.length(),r.opt("next_offset")==JSONObject.NULL,detail::opt);
+                    expanded=this;
+                    render(full);
+                });
+            }
+        }
+    }
+
     private void calendar(YearMonth month, String child, int offset) {
         calendar(month,child,offset,false);
     }

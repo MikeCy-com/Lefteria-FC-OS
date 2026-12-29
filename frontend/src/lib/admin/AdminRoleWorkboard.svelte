@@ -4,10 +4,30 @@
   import {adminRoleActions,adminRoleIntro,dashboardTasks} from './admin-role-workflows.ts';
   import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
+  import {firstTask,priorityContext,priorityScope,restorePriority,savePriority} from './workboard-priority.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
-  let {user}:{user:WebAdminSession['user']}=$props();
-  const actions=$derived(dashboardTasks(user,adminRoleActions(user)));
+  let {user,expiresAt=''}:{user:WebAdminSession['user'];expiresAt?:string}=$props();
+  const tasks=$derived(dashboardTasks(user,adminRoleActions(user)));
+  const context=$derived(priorityContext(user,expiresAt,tasks));
+  let preference=$state<{context:string;scope:string;id:string}|null>(null);
+  const selected=$derived(preference?.context===context?preference.id:'');
+  const actions=$derived(firstTask(tasks,selected));
+  let editing=$state(false);
+  $effect(()=>{
+    const current=context,allowed=tasks;
+    let active=true;
+    preference=null;
+    editing=false;
+    void priorityScope(current).then(scope=>{
+      if(active)preference={context:current,scope,id:restorePriority(scope,allowed)};
+    });
+    return ()=>{active=false;};
+  });
+  function choose(id:string) {
+    if(preference?.context!==context)return;
+    preference.id=savePriority(preference.scope,tasks,id);
+  }
   let descriptions=$state(false);
   const assigned=$derived(adminOrganizationsFor(user).map(id=>
     id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'));
@@ -31,8 +51,27 @@
         onclick={()=>descriptions=!descriptions} data-testid="admin-action-hints">
         <PublicIcon name="info" size={17}/> Περιγραφές
       </button>
+      {#if actions.length>1}
+        <button type="button" class="task-help" aria-expanded={editing} aria-controls="admin-task-priority"
+          disabled={!preference} onclick={()=>editing=!editing}>
+          <PublicIcon name="pin" size={16}/> Πρώτη ενέργεια
+        </button>
+      {/if}
     {/if}
   </header>
+  {#if actions.length>1}
+    <div class="priority" id="admin-task-priority" hidden={!editing}>
+      <label for="workboard-choice">Ποια ενέργεια θέλεις πρώτη σε αυτή την καρτέλα;</label>
+      <select id="workboard-choice" value={selected} onchange={event=>choose(event.currentTarget.value)}>
+        <option value="">Προεπιλογή ρόλου</option>
+        {#each tasks as task (task.id)}
+          <option value={task.id}>{task.title}</option>
+        {/each}
+      </select>
+      <button type="button" class="task-help" disabled={!selected} onclick={()=>choose('')}>Επαναφορά</button>
+      <span role="status">Πρώτη στη λίστα · {actions[0].title}</span>
+    </div>
+  {/if}
   {#if actions.length>0}
     <ul class="admin-workboard-actions" id="admin-actions" class:expanded={descriptions} data-testid="admin-role-action-list">
       {#each actions as action (action.id)}
@@ -70,9 +109,22 @@
   .admin-role-workboard { display:grid; min-width:0; gap:8px; }
   .admin-workboard-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; }
   .admin-workboard-header h2 { margin:0; font:650 1.125rem/1.35 var(--admin-type); }
+  .admin-workboard-header .task-help:first-of-type { margin-inline-start:auto; }
+  .priority:not([hidden]) {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:12px;
+    border:1px solid var(--admin-line); border-radius:var(--admin-radius); background:var(--admin-surface);
+  }
+  .priority label,.priority span { flex-basis:100%; font-size:.875rem; overflow-wrap:anywhere; }
+  .priority span { color:var(--admin-muted); }
+  .priority select {
+    flex:1 1 14rem; min-width:0; max-width:100%; min-height:44px; padding:6px 10px;
+    font:inherit; border:1px solid var(--admin-line); border-radius:6px; background:var(--admin-elevated); color:var(--admin-text);
+  }
+  .priority select:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
+  .task-help:disabled { opacity:.65; cursor:default; }
   .task-help,.assignments { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:.875rem; font-weight:550; }
   .task-help { padding:6px 9px; border:1px solid transparent; background:transparent; color:var(--admin-muted); }
-  .task-help[aria-pressed=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
+  .task-help[aria-pressed=true],.task-help[aria-expanded=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
   .assignments { justify-self:start; flex-wrap:wrap; color:var(--admin-muted); text-decoration:none; }
   .assignments span { color:var(--admin-text); }
   .assignments:focus-visible,.task-help:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }

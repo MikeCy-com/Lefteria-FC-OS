@@ -1,8 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import {eventRecovery} from '../lib/public/event-recovery.ts';
 
+  const eventLinks = $derived(eventRecovery(page.url,page.status));
   const missing = $derived(page.status === 404);
-  const title = $derived(missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
+  const title = $derived(eventLinks ? 'Οι εκδηλώσεις δεν φορτώθηκαν' : missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
   const protectedRoot = $derived(
     /^\/app(?:\/|$)/.test(page.url.pathname) ? '/app'
       : /^\/admin(?:\/|$)/.test(page.url.pathname) ? '/admin' : null
@@ -23,7 +25,16 @@
     <p class="status" aria-label={`Κωδικός κατάστασης ${page.status}`}>{page.status}</p>
     <div class="recovery-copy">
       <h1 id="recovery-title">{title}</h1>
-      <p class="description">{missing ? 'Ο σύνδεσμος μπορεί να έχει αλλάξει.' : 'Η φόρτωση της σελίδας δεν ολοκληρώθηκε.'}</p>
+      {#if eventLinks}
+        <p class="description">Δοκίμασε ξανά ή επίλεξε άλλη ενότητα. Τα φίλτρα ημερομηνίας και τύπου θα διατηρηθούν.</p>
+        <nav class="event-options" aria-label="Εκδηλώσεις ανά ενότητα">
+          {#each eventLinks as link}
+            <a href={link.href} data-sveltekit-reload>{link.label}<span aria-hidden="true">→</span></a>
+          {/each}
+        </nav>
+      {:else}
+        <p class="description">{missing ? 'Ο σύνδεσμος μπορεί να έχει αλλάξει.' : 'Η φόρτωση της σελίδας δεν ολοκληρώθηκε.'}</p>
+      {/if}
       <div class="actions">
         {#if !missing}<button type="button" onclick={() => window.location.reload()}>Φόρτωση ξανά</button>{/if}
         <a href={protectedRoot ?? '/'} data-sveltekit-reload>Στην αρχική <span aria-hidden="true">→</span></a>
@@ -78,6 +89,13 @@
   .actions button { background: transparent; color: var(--club-paper); }
   nav { padding-top:.35rem;border-top:1px solid color-mix(in srgb,var(--club-paper) 19%,transparent); }
   nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: inherit; text-underline-offset: .25em; }
+  .event-options { border:0; gap:.625rem; }
+  .event-options a {
+    flex:1 1 11rem; justify-content:space-between; gap:.75rem; padding:.75rem 1rem;
+    border:1px solid var(--club-accent); font-weight:700; text-decoration:none;
+  }
+  .event-options a span { color:var(--club-accent); }
+  .event-options a:hover { background:color-mix(in srgb,var(--club-accent) 12%,transparent); }
   a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
   .actions a:focus-visible { outline-color: var(--club-accent); }
   @media(max-width:550px) { section { grid-template-columns:minmax(0,1fr); } }

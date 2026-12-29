@@ -33,6 +33,26 @@ test('public navigation keeps admin access private and preserves legacy redirect
     const appError=render(ErrorPage).body;
     assert.match(appError,/href="\/app"/);
     assert.doesNotMatch(appError,/href="\/academy"/);
+    page.status=503;
+    page.url=new URL('https://fixture.test/events?when=past&type=open_day&source=sentinel-private-error');
+    const recovery=render(ErrorPage);
+    assert.match(recovery.head,/noindex/);
+    assert.match(recovery.body,/Οι εκδηλώσεις δεν φορτώθηκαν/);
+    assert.match(recovery.body,/Εκδηλώσεις Ακαδημίας/);
+    assert.match(recovery.body,/Εκδηλώσεις πρώτης ομάδας/);
+    assert.match(recovery.body,/href="\/events\?scope=academy&amp;when=past&amp;type=open_day"/);
+    assert.match(recovery.body,/href="\/events\?scope=first_team&amp;when=past&amp;type=open_day"/);
+    assert.doesNotMatch(recovery.body,/sentinel-private-error/);
+    page.url=new URL('https://fixture.test/events?scope=academy&when=upcoming&type=camp');
+    const scoped=render(ErrorPage).body;
+    assert.match(scoped,/Εκδηλώσεις όλου του συλλόγου/);
+    assert.match(scoped,/href="\/events\?when=upcoming&amp;type=camp"/);
+    assert.doesNotMatch(scoped,/href="\/events\?scope=academy/);
+    for (const [status,path] of [[503,'/events/cup'],[503,'/admin'],[503,'/app'],[404,'/events'],[400,'/events'],[503,'/events?when=x'],[503,'/events?scope=other'],[503,'/events?type=%0a'],[503,'/events?type=camp&type=trial']]){
+      page.status=status;page.url=new URL(path,'https://fixture.test');
+      assert.doesNotMatch(render(ErrorPage).body,/href="\/events\?|Οι εκδηλώσεις δεν φορτώθηκαν/);
+    }
+    page.status=404;
     page.url=new URL('https://fixture.test/academy');
     for(const [route,location]of[['fixtures','/team?tab=results'],['calendar','/team?tab=schedule'],['venues','/team?tab=venues'],['staff','/team?tab=overview']]){
       const {load}=await import(`../src/routes/${route}/+page.server.ts`);

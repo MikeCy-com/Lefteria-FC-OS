@@ -26,6 +26,10 @@ final class MemberSession: ObservableObject {
     @Published private(set) var activeReplies: ClubAgenda.ResponseTarget?
     @Published private(set) var staffReplies: ClubAgenda.Replies?
     @Published private(set) var agendaRevision = 0
+    @Published private(set) var archive: ClubAnnouncements?
+    @Published private(set) var noticeQuery = ""
+    @Published private(set) var fullNotice: (id:String, body:String)?
+    private var noticeGeneration = 0
     var agendaReady: Bool {
         !Client.school && Self.clubRoles[role] != nil &&
             (role != "management" || organization?.requiresSelection == false)
@@ -62,6 +66,11 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        if screen == .announcements {
+            closeNotice()
+            archive = nil
+            if view != .announcements { noticeQuery = "" }
+        }
         activeReplies = nil
         staffReplies = nil
         pendingOnly = false
@@ -261,20 +270,51 @@ final class MemberSession: ObservableObject {
             home()
         }
     }
+    private func closeNotice() {
+        fullNotice = nil
+        noticeGeneration += 1
+    }
+    func searchNotices(_ value: String) {
+        guard screen == .announcements else { return }
+        closeNotice()
+        noticeQuery = String(value.prefix(120))
+    }
+    var matchingNotices: [ClubAnnouncements.Notice] {
+        archive?.visible.filter { $0.matches(noticeQuery) } ?? []
+    }
+    private func noticeRead(_ path: String, consume: @escaping (Record) throws -> Void) {
+        guard agendaReady, signedIn, !identity.isEmpty, !revisit, !busy,
+              screen == .home || screen == .announcements else { return }
+        let viewer = role, actor = identity, filter = organizationFilter, scope = organization
+        let origin = screen, page = agendaRevision
+        send(path) { [self] response in
+            guard screen == origin, agendaRevision == page, !revisit, signedIn, agendaReady,
+                  role == viewer, identity == actor, organization == scope, organizationFilter == filter
+            else { return }
+            try consume(response)
+        }
+    }
     func announcements(_ offset: Int = 0) {
-        guard agendaReady else { return }
-        send("/api/mobile/app/announcements?offset=\(offset)") { [self] r in
-            guard r.values["announcements"] is [Payload] else { throw ApiError.denied }
-            for item in r.rows("announcements") {
-                let audience = item["audience"], owner = item["organization_id"]
-                guard ["players","parents","both"].contains(audience), ClubAgenda.owners[owner] != nil,
-                      role != "parent" || audience != "players",
-                      role != "player" || audience != "parents",
-                      role != "management" || organization?.allows(owner) == true
-                else { throw ApiError.denied }
-            }
-            pageOffset = offset
-            show(.announcements,r)
+        guard ClubAnnouncements.validOffset(offset), !busy else { return }
+        closeNotice()
+        noticeRead("/api/mobile/app/announcements?offset=\(offset)") { [self] result in
+            guard let page = ClubAnnouncements(result,offset:offset,role:role,
+                                               scope:organization,filter:organizationFilter)
+            else { throw ApiError.denied }
+            show(.announcements)
+            archive = page
+        }
+    }
+    func toggleNotice(_ item: ClubAnnouncements.Notice) {
+        guard screen == .announcements, !busy, item.expandable, matchingNotices.contains(item) else { return }
+        let closing = fullNotice?.id == item.id
+        closeNotice()
+        if closing { return }
+        let generation = noticeGeneration
+        noticeRead(item.path) { [self] response in
+            guard generation == noticeGeneration, matchingNotices.contains(item) else { return }
+            guard let text = item.fullText(response) else { throw ApiError.denied }
+            fullNotice = (item.id,text)
         }
     }
     func calendar(_ month: String = ClubAgenda.current(), _ child: String = "", _ offset: Int = 0,

@@ -267,22 +267,46 @@ private struct MemberView: View {
         ForEach(data.indices,id:\.self) { i in row(data[i]) }
     }
     @ViewBuilder private var announcements: some View {
-        let visible = model.visibleRows("announcements")
         heading("Ανακοινώσεις")
         filterLabel
-        if visible.isEmpty {
-            note(page.rows("announcements").isEmpty ? "Δεν υπάρχουν ανακοινώσεις." :
-                 "Δεν υπάρχουν ανακοινώσεις για την επιλογή σου σε αυτή τη σελίδα.")
-        }
-        rows(visible) { item in
-            Text((ClubAgenda.owners[item["organization_id"]] ?? "")+" · "+item["group_name"]).foregroundStyle(accent)
-            Text(item["title"]).font(.headline)
-            note(item["body"])
-            Divider()
-        }
-        if model.pageOffset > 0 { action("Νεότερες ανακοινώσεις") { model.announcements() } }
-        if let more = Int(page["next_offset"]), more > model.pageOffset {
-            action("Περισσότερες") { model.announcements(more) }
+        if let archive = model.archive {
+            let notices = model.matchingNotices
+            note("Σελίδα \(archive.offset / ClubAnnouncements.size + 1) · Ώρα Κύπρου")
+            action("Ανανέωση") { model.announcements(archive.offset) }
+            field("Αναζήτηση σε αυτή τη σελίδα",Binding(get:{ model.noticeQuery },set:{ model.searchNotices($0) }))
+                .submitLabel(.search)
+            if !model.noticeQuery.isEmpty {
+                action("Καθαρισμός αναζήτησης") { model.searchNotices("") }
+            } else {
+                note("Τίτλος, τμήμα ή προεπισκόπηση")
+            }
+            if notices.isEmpty {
+                note(archive.visible.isEmpty ? "Δεν υπάρχουν ανακοινώσεις για την επιλογή σου σε αυτή τη σελίδα." :
+                     "Δεν βρέθηκε ανακοίνωση σε αυτή τη σελίδα.")
+            } else {
+                note("Ανακοινώσεις · \(notices.count)")
+            }
+            ForEach(notices) { item in
+                let full = model.fullNotice?.id == item.id ? model.fullNotice?.body : nil
+                Text((ClubAgenda.owners[item.owner] ?? "")+" · "+item.name).foregroundStyle(accent)
+                note(item.dateLabel)
+                Text(item.title).font(.headline).accessibilityAddTraits(.isHeader)
+                note(full ?? item.preview)
+                if item.expandable {
+                    action(full == nil ? "Ολόκληρη η ανακοίνωση" : "Σύμπτυξη") { model.toggleNotice(item) }
+                        .accessibilityHint(Text(item.title))
+                }
+                Divider()
+            }
+            if archive.offset > 0 {
+                action("Νεότερες ανακοινώσεις") { model.announcements(archive.offset-ClubAnnouncements.size) }
+            }
+            if let next = archive.next {
+                action("Παλαιότερες ανακοινώσεις") { model.announcements(next) }
+            }
+            if archive.offset > ClubAnnouncements.size {
+                action("Πρώτη σελίδα") { model.announcements() }
+            }
         }
     }
     @ViewBuilder private var calendar: some View {
