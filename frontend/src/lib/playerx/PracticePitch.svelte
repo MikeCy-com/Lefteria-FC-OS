@@ -1,6 +1,8 @@
 <script lang="ts">
   import {updateNotices,readNotices,type PracticeNotice} from './practice-notices.ts';
   import {onMount} from 'svelte';
+  import PracticeRadar from './PracticeRadar.svelte';
+  import {faceGoal,radarHit} from '../mobile/football-iq-practice-view.ts';
   import MobileFootballIqScene from '../mobile/components/MobileFootballIqScene.svelte';
   import {practiceScenario,PRACTICE_STEP_MS as step,type PracticeGait} from '../mobile/football-iq-practice.ts';
   import {sampleFilm,type FilmFrame} from '../mobile/football-iq-film.ts';
@@ -8,8 +10,9 @@
   import {eventNames,momentsOf,practiceDemonstration} from '../mobile/football-iq-rehearsal.ts';
   import {createPracticeTake,decisionPoint,type PracticeTake} from '../mobile/football-iq-take.ts';
   import {directReplay,adjacentSample,contactWindow} from '../mobile/football-iq-director.ts';
+  import {footballControlDirection,footballKeyboardVector,footballMovementKey} from '../mobile/football-iq-controls.ts';
   import {bindField,type FieldFeedback} from '../mobile/football-iq-direct-input.ts';
-  import {approach,defaults,readTuning,saveTuning,travelOptions,holdOptions,holdTime,
+  import {tapCommand,approach,defaults,readTuning,saveTuning,travelOptions,holdOptions,holdTime,
     type FieldTuning,type FieldCommand,type FieldDrive} from '../mobile/football-iq-gesture.ts';
   import type {FootballCamera,FootballViewBasis} from '../mobile/football-iq-scene-types.ts';
   import {readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../football/graphics-quality.ts';
@@ -39,7 +42,8 @@
   let field=$state<MobileFootballIqScene>(),container=$state<HTMLElement>();
   let controller:ReturnType<typeof bindField>|undefined;
   let feedback=$state.raw<FieldFeedback|null>(null);
-  let basis:FootballViewBasis={right:{x:1,y:0},forward:{x:0,y:-1}};
+  let basis=$state.raw<FootballViewBasis>({right:{x:1,y:0},forward:{x:0,y:-1}});
+  let showRadar=$state(true),looked=$state(false);
   let heading:FieldDrive|null=null,landing:Point|null=null,buffered:FieldDrive|null=null;
   let pending:FieldCommand|undefined,raf=0,from=0,debt=0,reviewTimer=0,coastUntil=0;
   let scrub:{id:number;x:number;at:number;width:number}|null=null;
@@ -72,12 +76,31 @@
     current.carrier===null?current.practice.target?'Σύρε προς την κατεύθυνση της πρώτης επαφής.':'Σουτ':
     !owns?'Κινήσου στον χώρο. Πάτησε τον κάτοχο για να ζητήσεις πάσα.':
     guiding?guiding.direction?gaits[autoPace?guiding.gait:pace]+(guiding.close||close?' · Κλειστή ντρίμπλα':''):'Σταμάτημα':
+    camera==='player'&&!fallback?'Σύρε αριστερά ή δεξιά για να κοιτάξεις γύρω σου. Σύρε προς τα πάνω για να προχωρήσεις.':
     'Σύρε παίκτη για κίνηση. Πάτησε συμπαίκτη για πάσα ή κράτησε για σέντρα.');
   const actionText=$derived(feedback?.preview?.action==='cross'?'Σέντρα':feedback?.preview?.action==='pass'?'Πάσα':
     feedback?.preview?.action==='shoot'?'Σουτ':feedback?.preview?.action==='call'?'Ζήτα πάσα':
     feedback?.preview?.action==='switch'?'Αλλαγή':null);
 
+  const heldKeys=new Map<string,string>();
+  function clearKeys(){heldKeys.clear();}
+  function fieldDown(e:KeyboardEvent){
+    if(!free||panel||feedback||e.target!==e.currentTarget||e.defaultPrevented||
+      e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    const move=footballMovementKey(e),id=e.code||e.key;
+    if(!move&&e.code!=='Space'&&e.key!==' ')return;
+    if(e.repeat){
+      if(heldKeys.has(id))e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if(move){
+      go(null);heldKeys.set(id,move);play();
+    }else play({action:owns?'pass':'call',target});
+  }
+  function fieldUp(e:KeyboardEvent){heldKeys.delete(e.code||e.key);}
   function release(){
+    clearKeys();
     controller?.clear();heading=buffered=null;landing=null;pending=undefined;feedback=null;coastUntil=0;scrub=null;
   }
   function stop(){
@@ -86,7 +109,7 @@
   }
   function pause(){stop();if(view==='live')view='paused';}
   function reset(){
-    stop();original=null;inbox=[];recording=live=createPracticeTake(scenario);
+    stop();field?.turnPractice(0,true);original=null;inbox=[];recording=live=createPracticeTake(scenario);
     current=live.current;image=live.frames[0];
     view='ready';tape=[];chosen=11;lastAction='';lastActionTime=-Infinity;
     at=0;panel=null;showcase=false;isolate=null;
@@ -117,6 +140,10 @@
     seek(saved.at);
   }
   function direction(){
+    if(heldKeys.size){
+      const vector=footballKeyboardVector([...heldKeys.values()]);
+      return {direction:footballControlDirection(vector,basis),gait:pace,close};
+    }
     if(landing){
       const p=current.actors.find(a=>a.id===controlling)!.position;
       const v={x:landing.x-p.x,y:landing.y-p.y},gap=Math.hypot(v.x,v.y);
@@ -124,6 +151,7 @@
       landing=null;
     }
     if(coastUntil&&current.tick>=coastUntil){coastUntil=0;heading=null;}
+    if(camera==='player'&&heading&&!coastUntil)return controller?.heldDrive(basis)??heading;
     return heading??buffered;
   }
   function stepOnce(){
@@ -162,10 +190,26 @@
     raf=requestAnimationFrame(loop);
   }
   function go(point:Point|null){coastUntil=0;landing=point;heading=buffered=null;if(point)play();}
+  function turn(angle:number,absolute=false){
+    field?.turnPractice(angle,absolute);
+    looked=true;
+  }
+  function faceAttack(){
+    if(camera!=='player'||!free||panel)return;
+    const actor=image.frame.actors.find(a=>a.id===controlling);
+    if(actor){release();turn(faceGoal(actor.position,scenario),true);}
+  }
+  function mapKey(key:string){
+    if(!free||panel)return;
+    const hit=radarHit(key,.5,{top:0,height:1},scenario);
+    const cmd=hit&&tapCommand(hit,0,controlling,current.carrier,team);
+    if(cmd){release();play(cmd);}
+  }
   function gestures(node:HTMLElement){
     const instance=bindField(node,{team,
       read:()=>({controlled:controlling,carrier:current.carrier,camera:fallback?'tactical':camera,basis,enabled:free&&!panel,tuning}),
-      hit:(x,y)=>field?.practiceHit(x,y)??null,
+      hit:(x,y)=>field?.practiceHit(x,y)??null,turn,
+      radarHit:(button,y)=>radarHit(button.dataset.radarTarget??'',y,button.getBoundingClientRect(),scenario),
       move:(drive,keep,impulse)=>{
         // Keep a very short flick for the next few simulation ticks even
         // when down/move/up all arrived between two rendered frames.
@@ -177,7 +221,9 @@
         heading=drive;landing=null;
         if(drive?.direction)play();
       },
-      pass:play,go,feedback:value=>feedback=value
+      pass:cmd=>{clearKeys();play(cmd);},go,
+      cancelSwitch:cmd=>{if(pending===cmd)pending=undefined;},
+      feedback:value=>{if(value&&(camera!=='player'||value.drive))clearKeys();feedback=value;}
     });
     controller=instance;
     function start(e:PointerEvent){
@@ -326,6 +372,7 @@
   </header>
   <div class="field" use:gestures>
     <MobileFootballIqScene bind:this={field} {scenario} frame={image.frame} film={image} {cut} practiceCamera={camera} practiceZoom={automatic?1:zoom} practiceQuality={quality}
+      onKeyDown={fieldDown} onKeyUp={fieldUp} onFocusLeave={clearKeys}
       interactive={free&&!panel} selectedTarget={free?feedback?.target??(panel==='actions'?target:null):null}
       reviewMode={view==='replay'} onPick={p=>{if(p.kind==='ground'&&free&&!panel)go(p.point);}}
       onFallback={()=>{release();fallback=true;}} onCameraChange={release} onViewBasis={v=>basis=v}>
@@ -339,9 +386,15 @@
             </span>
           {:else if original&&!started}<span>{current.carrier===null?'Κατεύθυνε την υποδοχή':'Σειρά σου'}</span>
           {:else if guiding?.direction}<span>{gaits[autoPace?guiding.gait:pace]}</span>
+          {:else if camera==='player'&&!fallback&&view==='ready'}<span>{looked?'↑ Προχώρα':'↔ Κοίτα γύρω σου'}</span>
           {:else if notice}<span>{notice}</span>
           {:else if !owns&&current.carrier!==null}<span>Χωρίς μπάλα</span>{/if}
         </div>
+        {#if showRadar&&!panel&&!fallback&&(cut??camera)!=='tactical'}
+          <PracticeRadar {image} {scenario} {team} {basis} camera={cut??camera} {large} replay={view==='replay'}
+            live={free} active={free&&current.carrier!==null&&current.carrier===image.frame.carrier&&controlling===image.controlled}
+            target={feedback?.target} shot={feedback?.preview?.action==='shoot'} onAction={mapKey} onFace={faceAttack}/>
+        {/if}
         {#if feedback?.drive}
           {@const dx=feedback.end.x-feedback.start.x}
           {@const dy=feedback.end.y-feedback.start.y}
@@ -373,7 +426,10 @@
         {:else if panel==='help'}
           <p>Χρησιμοποίησε το δάχτυλο ή το ποντίκι.</p>
           <dl>
+            <dt>Πρώτο πρόσωπο</dt><dd>Σύρε αριστερά ή δεξιά για να κοιτάξεις γύρω σου. Σήκωσε το δάχτυλο και σύρε προς τα πάνω για να κινηθείς προς τα εκεί. Όταν τρέχεις, σύρε με δεύτερο δάχτυλο για να στρίψεις. Πάτησε τον πράσινο αριθμό σου στον χάρτη για να κοιτάξεις την εστία.</dd>
+            <dt>Χάρτης γηπέδου</dt><dd>Οι κίτρινοι είναι συμπαίκτες, οι κόκκινοι αντίπαλοι. Η λευκή μπάλα δείχνει την κατοχή. Πάτησε κίτρινο αριθμό για πάσα ή κράτησέ τον για σέντρα. Στόχευσε στην πράσινη εστία δεξιά για σουτ.</dd>
             <dt>Κίνηση</dt><dd>Σύρε τον παίκτη με τον πράσινο κύκλο. Μικρή κίνηση για κοντρόλ, μεγαλύτερη για τρέξιμο ή σπριντ. Άλλαξε κατεύθυνση χωρίς να αφήσεις τον παίκτη.</dd>
+            <dt>Πληκτρολόγιο</dt><dd>Επίλεξε το γήπεδο με Tab ή με κλικ. Κινήσου με τα βέλη ή τα W, A, S, D. Πάτησε Space για να δώσεις ή να ζητήσεις πάσα.</dd>
             <dt>Πάσα και σέντρα</dt><dd>Πάτησε συμπαίκτη για πάσα. Κράτησε μέχρι να γεμίσει η πράσινη γραμμή και άφησε για σέντρα. Με δεύτερο δάχτυλο μπορείς να πασάρεις ενώ τρέχεις.</dd>
             <dt>Πρώτη επαφή</dt><dd>Όσο ταξιδεύει η μπάλα, σύρε προς τον χώρο που θέλεις να την οδηγήσεις.</dd>
             <dt>Σουτ</dt><dd>Πάτησε στην αντίπαλη εστία εκεί που στοχεύεις. Κράτησε για περισσότερη δύναμη.</dd>
@@ -414,6 +470,7 @@
           <label>Κλειστό κοντρόλ <input type="checkbox" bind:checked={close}/></label>
           <label>Αυτόματη επανάληψη <input type="checkbox" bind:checked={autoReview} disabled={reduced}/></label>
           {#if !fallback}
+            <label>Χάρτης γηπέδου <input type="checkbox" bind:checked={showRadar}/></label>
             <label>Γραφικά <select bind:value={quality} onchange={e=>saveFootballGraphicsQuality(e.currentTarget.value as FootballGraphicsQuality)}>
               <option value="auto">Αυτόματα</option><option value="economy">Οικονομία</option><option value="high">HD</option>
             </select></label>

@@ -8,6 +8,7 @@ import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete
 import {createPlayerRaster} from './football-iq-raster.ts';
 import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts';
 import {practiceGround} from './football-iq-software-ground.ts';
+import {lookDelta,turnYaw} from './football-iq-practice-view.ts';
 import {practiceCameraPose,scenarioToWorld} from './football-iq-input.ts';
 import {trainingHit} from './football-iq-picking.ts';
 import {guardTouchline} from './football-iq-tracking.ts';
@@ -189,7 +190,8 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
   }
   function move(e:PointerEvent){
     if(!drag||drag.id!==e.pointerId)return;
-    yaw-=(e.clientX-drag.x)*5/Math.max(200,canvas.clientWidth);
+    const dx=e.clientX-drag.x;
+    yaw=turnYaw(yaw,mode==='player'?lookDelta(dx,canvas.clientWidth):-dx*5/Math.max(200,canvas.clientWidth));
     tilt=Math.max(-.45,Math.min(.5,tilt+(e.clientY-drag.y)*2/Math.max(200,canvas.clientHeight)));
     drag.x=e.clientX;drag.y=e.clientY;queue();
   }
@@ -200,6 +202,12 @@ export function softwarePractice(canvas:HTMLCanvasElement,pitch:PassingScenario,
   return {
     showFilm(next){if(sample!==next){sample=next;queue();}},
     updateFrame(){/* Free play only. Assessed scenes retain their own fallback. */},
+    turnPractice(angle,absolute=false){
+      if(!alive||mode!=='player'||sample?.controlled==null)return;
+      yaw=turnYaw(absolute?0:yaw,angle);
+      if(absolute)tilt=0;
+      queue();
+    },
     setPracticeZoom(value){if(value!==zoom){clear();zoom=value;queue();}},
     setCamera(next){if(mode!==next){clear();yaw=tilt=0;mode=next;queue();}},
     setQuality(next){if(quality!==next){quality=next;resize();}},

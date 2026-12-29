@@ -4,7 +4,7 @@ This standalone Android watch app connects to the club API over HTTPS. It suppor
 
 ## Build and pair
 
-Install Android SDK Platform 35, JDK 17 and Gradle 8.11.1. Build with the HTTPS origin of the intended club installation.
+Install Android SDK Platform 35, Build Tools 36.0.0, JDK 17 and Gradle 9.6.0. Build with the HTTPS origin of the intended club installation.
 
 ```sh
 gradle -p wear assembleDebug -PclubOrigin=https://your-club.example

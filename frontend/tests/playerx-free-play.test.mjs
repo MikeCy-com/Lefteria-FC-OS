@@ -64,6 +64,7 @@ test('the same captured pointer controller supports mouse and touch, cancellatio
     held=new Set();events=new Map();
     getBoundingClientRect(){return {left:20,top:30,width:380,height:530};}
     closest(){return this;}
+    focus(){this.focused=true;}
     setPointerCapture(id){this.held.add(id);}
     hasPointerCapture(id){return this.held.has(id);}
     releasePointerCapture(id){this.held.delete(id);}
@@ -74,12 +75,16 @@ test('the same captured pointer controller supports mouse and touch, cancellatio
   const node=new Surface(),actions=[],moves=[],feedback=[];
   const h={controlled:9,carrier:9,enabled:true,camera:'broadcast',basis};
   let pick=player(9);
-  const control=bindField(node,{team,read:()=>h,hit:()=>pick,move:(d,b)=>moves.push([d?.gait,b]),pass:c=>actions.push(c),go(){},feedback:f=>feedback.push(f)});
+  let pending;
+  const control=bindField(node,{team,read:()=>h,hit:()=>pick,move:(d,b)=>moves.push([d?.gait,b]),
+    pass:c=>{actions.push(c);pending??=c;},cancelSwitch:c=>{if(pending===c)pending=undefined;},
+    go(){},feedback:f=>feedback.push(f)});
   function send(type,id,x=60){
     node.events.get('pointer'+type)({type:'pointer'+type,button:0,target:node,pointerId:id,clientX:x,clientY:100,
       pointerType:id===1?'mouse':'touch',preventDefault(){},stopPropagation(){}});
   }
   send('down',1);send('move',1,166);assert.equal(moves.at(-1)[0],'sprint');
+  assert.equal(node.focused,true);
   send('cancel',1);assert.equal(node.held.size,0);assert.deepEqual(moves.at(-1),[undefined,false]);
   send('down',5);send('move',5,115);pick=player(11);send('down',7);send('up',7);
   assert.deepEqual(actions.map(a=>a.action),['pass']);assert.equal(node.held.size,0);
@@ -91,6 +96,27 @@ test('the same captured pointer controller supports mouse and touch, cancellatio
   h.camera='touchline';h.carrier=9;pick={kind:'ground',point:{x:1,y:1}};
   send('down',6);assert.equal(node.held.size,0,'unclaimed ground stays available to orbit');
   h.camera='broadcast';pick=player(11);
+  const earlier=pending;
+  assert.equal(earlier.action,'pass');
+  send('down',8);send('move',8,130);send('cancel',8);
+  assert.equal(pending,earlier,'a rejected switch cannot cancel an earlier pass');
+  pending=undefined;
+  send('down',8);send('move',8,130);
+  assert.deepEqual(pending,{action:'switch',target:11});
+  send('cancel',8);assert.equal(pending,undefined);
+  send('down',8);send('move',8,130);
+  node.events.get('lostpointercapture')({pointerId:8,type:'lostpointercapture',stopPropagation(){}});
+  assert.equal(pending,undefined);
+  send('down',8);send('move',8,130);send('up',8,130);
+  assert.deepEqual(pending,{action:'switch',target:11},'a committed flick survives until the next tick');
+  pending=undefined;
+  send('down',8);send('move',8,130);
+  const next={...pending};pending=next;
+  send('cancel',8);assert.equal(pending,next,'a consumed switch cannot cancel a later identical command');
+  pending=undefined;
+  send('down',8);send('move',8,130);pick=player(7);send('down',9);send('up',9);
+  assert.equal(pending.action,'pass');assert.equal(pending.target,7);
+  assert.equal(node.held.size,0);
   const old=globalThis.performance;let time=0,refresh;
   t.after(()=>{globalThis.performance=old;});
   globalThis.performance={now:()=>time};

@@ -30,9 +30,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.6.0'
       - name: Assemble debug watch application for staging
         run: gradle --no-daemon -p wear assembleDebug -PclubOrigin=https://srv1649602.hstgr.cloud:8443
       - name: Check native FootVers feed selection and account-safe resume
@@ -47,7 +47,7 @@ jobs:
       - name: Exercise native club, PlayerX, launcher and store policy checks
         run: sh native/member-apps/checks/run.sh
       - name: Verify debug APK signature
-        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
+        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
       - name: Upload staging watch APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -223,6 +223,29 @@ jobs:
         run: |
           set -euo pipefail
           dotnet tool restore
+          python3 - <<'PY'
+          import json, subprocess, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def package(project, name):
+              root = ET.parse(f'backend/src/{project}/{project}.csproj')
+              matches = root.findall(f".//PackageReference[@Include='{name}']")
+              if len(matches) != 1:
+                  raise SystemExit(f'Expected one {name} reference in {project}')
+              return matches[0].attrib['Version']
+
+          target = ET.parse('backend/Directory.Build.props').findtext('.//TargetFramework')
+          versions = {
+              'manifest': json.loads(Path('.config/dotnet-tools.json').read_text())['tools']['dotnet-ef']['version'],
+              'local CLI': subprocess.check_output(['dotnet', 'tool', 'run', 'dotnet-ef', '--', '--version'],
+                                                   text=True).strip().splitlines()[-1].strip(),
+              'design': package('LefteriaFc.Api', 'Microsoft.EntityFrameworkCore.Design'),
+              'relational': package('LefteriaFc.Infrastructure', 'Microsoft.EntityFrameworkCore.Relational')
+          }
+          if len(set(versions.values())) != 1 or target != 'net' + versions['manifest'].split('.')[0] + '.0':
+              raise SystemExit(f'EF tooling must match the runtime libraries and {target}: {versions}')
+          print('EF local CLI and runtime packages agree on', versions['manifest'])
+          PY
           # Security migrations 20261125093000 and 20261125094000 explicitly
           # prohibit reversing policy boundaries. Never attempt a destructive
           # EF rollback after those migrations; check forward recovery in a
@@ -721,6 +744,22 @@ jobs:
           docker compose --env-file .env.example run --rm --no-deps --entrypoint /bin/sh api -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
           docker buildx build --load --allow=network.host --network host --target roster-import --file backend/Dockerfile --tag lefteria-roster-import-gssapi:ci backend
           docker run --rm --network none --entrypoint /bin/sh lefteria-roster-import-gssapi:ci -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
+      - name: Smoke the published roster importer offline
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/empty-roster-manifest.json"
+          cat > "$manifest" <<'JSON'
+          {"schema_version":1,"source_repository":"MikeCy-com/Lefteria-FC","source_commit":"7833daceceac1611c368e7bc4df2a82c64b45e1a","complete_collections":["teams","academy_groups","players"],"teams":[],"academy_groups":[],"players":[]}
+          JSON
+          chmod 0644 "$manifest"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --mount "type=bind,src=$manifest,dst=/empty-roster.json,readonly" \
+            lefteria-roster-import-gssapi:ci --input /empty-roster.json |
+            python3 -c 'import json,sys
+          result = json.load(sys.stdin)
+          if result["status"] != "valid_dry_run" or any(result[k] != 0 for k in ("teams", "academy_groups", "players", "memberships")):
+              raise SystemExit("Unexpected roster dry-run summary")'
       - name: Verify native avatar codec in the published API image
         run: docker compose --env-file .env.example run --rm --no-deps api --check-avatar-codec
       - run: docker compose --env-file .env.example run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
