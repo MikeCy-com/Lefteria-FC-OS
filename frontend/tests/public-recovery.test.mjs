@@ -48,6 +48,17 @@ test('public navigation keeps admin access private and preserves legacy redirect
     assert.match(scoped,/Εκδηλώσεις όλου του συλλόγου/);
     assert.match(scoped,/href="\/events\?when=upcoming&amp;type=camp"/);
     assert.doesNotMatch(scoped,/href="\/events\?scope=academy/);
+    for (const type of ['Ανοικτή προπόνηση','Open Day','Κύπελλο & Γιορτή']) {
+      page.url=new URL('https://fixture.test/events?scope=first_team&when=past');
+      page.url.searchParams.set('type',type);
+      const target=new URLSearchParams({scope:'academy',when:'past',type});
+      assert.ok(render(ErrorPage).body.includes('/events?'+target.toString().replaceAll('&','&amp;')),type);
+    }
+    for (const type of ['  ','x'.repeat(65),'\x7f']) {
+      page.url=new URL('https://fixture.test/events');
+      page.url.searchParams.set('type',type);
+      assert.doesNotMatch(render(ErrorPage).body,/href="\/events\?/);
+    }
     for (const [status,path] of [[503,'/events/cup'],[503,'/admin'],[503,'/app'],[404,'/events'],[400,'/events'],[503,'/events?when=x'],[503,'/events?scope=other'],[503,'/events?type=%0a'],[503,'/events?type=camp&type=trial']]){
       page.status=status;page.url=new URL(path,'https://fixture.test');
       assert.doesNotMatch(render(ErrorPage).body,/href="\/events\?|Οι εκδηλώσεις δεν φορτώθηκαν/);

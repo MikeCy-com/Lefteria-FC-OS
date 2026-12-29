@@ -11,7 +11,7 @@ export function eventRecovery(url:{pathname:string;searchParams:Pick<URLSearchPa
   const type=query.get('type')??'all';
   if(!['all','first_team','academy'].includes(scope)||
     (when!=='upcoming'&&when!=='past'&&when!=='all')||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(type))return null;
+    !type.trim()||type.length>64||/[\u0000-\u001f\u007f]/.test(type))return null;
   const options:{scope:CatalogScope;label:string}[]=[
     {scope:'first_team',label:'Εκδηλώσεις πρώτης ομάδας'},
     {scope:'academy',label:'Εκδηλώσεις Ακαδημίας'},
