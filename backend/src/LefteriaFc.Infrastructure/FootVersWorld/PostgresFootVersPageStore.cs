@@ -12,6 +12,12 @@ public sealed partial class PostgresFootVersWorldStore
         Guid? peer, object? change, CancellationToken ct) => Read<TResult>(async () =>
     {
         var body = change is null ? null : JsonSerializer.Serialize(change, change.GetType(), Json);
+        if (operation == "subscription-orders")
+            return await db.Database.SqlQuery<string>($"""
+                SELECT club.footvers_member_orders({session.DeviceSessionId}, {session.TrainingGeneration},
+                    {session.IdentityId}, {session.NormalizedPhone}, {session.ExpiresAt}, {clubId},
+                    CAST({body} AS jsonb))::text AS "Value"
+                """).SingleAsync(ct);
         if (operation == "subscription-plans")
             return await db.Database.SqlQuery<string>($"""
                 SELECT club.footvers_member_plans({session.DeviceSessionId}, {session.TrainingGeneration},
@@ -61,6 +67,8 @@ public sealed partial class PostgresFootVersWorldStore
         {
             FootVersStaffOperation.Verification => "SELECT club.footvers_business_verification(@digest,@club,@change)::text",
             FootVersStaffOperation.Advertising => "SELECT club.footvers_advertising_admin(@digest,@club,@change)::text",
+            FootVersStaffOperation.SubscriptionHistory when change is null =>
+                "SELECT club.footvers_subscription_history(@digest,@club)::text",
             FootVersStaffOperation.SubscriptionPlans => "SELECT club.footvers_subscription_plans(@digest,@club,@change)::text",
             FootVersStaffOperation.Finance => "SELECT club.footvers_finance(@digest,@club,@change)::text",
             FootVersStaffOperation.Pages => "SELECT club.footvers_page_admin(@digest,@club,@change)::text",

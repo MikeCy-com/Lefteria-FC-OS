@@ -10,10 +10,13 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        var verifyOnly = args is ["--verify-only"] or ["--verify-profile-only"];
-        var profile = args is ["--verify-profile-only"] or ["--apply-profile"];
+        var verifyOnly = args is ["--verify-only"] or ["--verify-profile-only"] or ["--verify-plan-only"];
+        var plan = args is ["--verify-plan-only"] or ["--apply-plan"];
+        var profile = plan || args is ["--verify-profile-only"] or ["--apply-profile"];
         if (!Console.IsInputRedirected) return 2;
-        if (!verifyOnly && (args is not (["--apply"] or ["--apply-profile"]) || Setting("ENABLED") != "true" ||
+        if (!verifyOnly && (args is not (["--apply"] or ["--apply-profile"] or ["--apply-plan"]) ||
+            Setting("ENABLED") != "true" ||
+            (plan && Setting("PLAN_IMPORT_ENABLED") != "true") ||
             (profile && Setting("PROFILE_IMPORT_ENABLED") != "true"))) return 2;
 
         try
@@ -25,7 +28,7 @@ internal static class Program
             var size = await input.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct)
                 .AsTask().WaitAsync(ct);
             if (size is 0 or > MaxEnvelopeBytes) throw new InvalidDataException();
-            var record = PaymentStatement.Verify(bytes.AsMemory(0, size), Setting("ISSUER"), Setting("CLUB"), Setting("SPKI"), profile);
+            var record = PaymentStatement.Verify(bytes.AsMemory(0, size), Setting("ISSUER"), Setting("CLUB"), Setting("SPKI"), profile, plan);
 
             // Even a reversal or expired checkpoint can be authentic. Keep the
             // offline check independent of ledger configuration and state.
@@ -53,6 +56,7 @@ internal static class Program
             await using var command = record.Kind switch
             {
                 StatementKind.Payment => new NpgsqlCommand("SELECT club.footvers_record_payment($1::jsonb)", db, tx),
+                StatementKind.Plan => new NpgsqlCommand("SELECT club.footvers_record_plan_credit($1::jsonb)", db, tx),
                 StatementKind.Profile => new NpgsqlCommand("SELECT club.footvers_record_profile_credit($1::jsonb)", db, tx),
                 StatementKind.Checkpoint => new NpgsqlCommand("SELECT club.footvers_record_checkpoint($1::jsonb)", db, tx),
                 _ => throw new InvalidDataException()

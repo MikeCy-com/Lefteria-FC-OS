@@ -206,7 +206,21 @@ internal static class FootVersProfileChecks
             store.Fan != fan.IdentityId || store.Peer is not null)
             throw new InvalidOperationException("Unexpected plan scope.");
         var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        foreach (var input in new object[] { plan, interest })
+        var order = new FootVersOrderAction("request", Guid.NewGuid(), page, 2, 499, 30, "bank_transfer", "new");
+        foreach (var bad in new[] { order with { Action = "settle" }, order with { OrderId = Guid.Empty },
+            order with { PlanId = Guid.Empty }, order with { Method = "cash" }, order with { Status = "active" },
+            order with { Revision = 1 }, order with { AmountCents = 0 }, order with { AmountCents = 1_000_001 },
+            order with { DurationDays = 367 }, order with { DurationDays = 0 }, order with { Action = "cancel" },
+            order with { Action = "read", Status = "paid" } })
+            Reject(() => service.OrdersAsync(fan, bad, ct));
+        foreach (var action in new FootVersOrderAction?[] { null, order, order with { Action = "cancel", Status = "pending" },
+            order with { Action = "read", Status = "reversed" } })
+            if (service.OrdersAsync(fan, action, ct).GetAwaiter().GetResult().CanRequest ||
+                store.Fan != fan.IdentityId || store.Peer is not null)
+                throw new InvalidOperationException("Unexpected order scope.");
+        if (service.SubscriptionHistoryAsync("staff", ct).GetAwaiter().GetResult().RequestsEnabled)
+            throw new InvalidOperationException("Unexpected subscription history scope.");
+        foreach (var input in new object[] { plan, interest, order })
         foreach (var extra in new[] { "owner_id", "club_id", "status", "can_express_interest", "paid_until", "method" })
         {
             var body = JsonSerializer.Serialize(input, json).TrimEnd('}') + ",\"" + extra + "\":true}";
@@ -255,6 +269,7 @@ internal static class FootVersProfileChecks
             Peer = peer;
             object result = operation switch
             {
+                "subscription-orders" => new FootVersOrders(false, false, false, 0, []),
                 "subscription-plans" when change is FootVersPlanInterest { Interested: true } => new FootVersMemberPlans(true, []),
                 "profile" => new FootVersProfilePage("basic", peer is null ? "basic" : "private",
                     null, 0, false, "fan", "none", 0, "gold"),
@@ -286,6 +301,9 @@ internal static class FootVersProfileChecks
         public Task<T> OperatorAsync<T>(string digest, string clubId, FootVersStaffOperation operation, object? change,
             CancellationToken ct)
         {
+            if (operation == FootVersStaffOperation.SubscriptionHistory && digest == "staff" &&
+                clubId == OrganizationIds.Club && change is null)
+                return Task.FromResult((T)(object)new FootVersSubscriptionHistory(false, false, false, "missing", 0, 0, 0, 0, []));
             if (operation != FootVersStaffOperation.SubscriptionPlans || digest != "staff" || clubId != OrganizationIds.Club ||
                 change is not FootVersSubscriptionPlanChange { Name: "Κέρκιδα + 30", Action: "create" })
                 throw new InvalidOperationException("Unexpected staff request.");

@@ -42,9 +42,10 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA footvers FROM PUBLIC, :"app_role", :"admin
 REVOKE ALL ON TABLE club.footvers_credit_keys,club.footvers_method_policy,
   club.footvers_method_history,club.footvers_profile_credits FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(text,uuid),
-  club.footvers_record_profile_credit(jsonb),club.footvers_finance(text,text,jsonb),
+  club.footvers_record_plan_credit(jsonb),club.footvers_record_profile_credit(jsonb),club.footvers_finance(text,text,jsonb),
   club.footvers_page_admin(text,text,jsonb),club.footvers_business_verification(text,text,jsonb),
   club.footvers_subscription_plans(text,text,jsonb),
+  club.footvers_subscription_history(text,text),
   club.footvers_advertising_admin(text,text,jsonb),
   club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
   club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb),
@@ -54,6 +55,7 @@ REVOKE ALL ON FUNCTION club.footvers_reserve_credit(),club.footvers_paid_term(te
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean),
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean,float8[]),
   club.footvers_member_plans(uuid,bigint,uuid,text,timestamptz,text,jsonb),
+  club.footvers_member_orders(uuid,bigint,uuid,text,timestamptz,text,jsonb),
   club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -65,11 +67,13 @@ GRANT EXECUTE ON FUNCTION club.footvers_business_action(uuid,bigint,uuid,text,ti
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean),
   club.footvers_world_scans(uuid,bigint,uuid,text,timestamptz,text,text,text,uuid,boolean,bytea[],boolean,float8[]),
   club.footvers_member_plans(uuid,bigint,uuid,text,timestamptz,text,jsonb),
+  club.footvers_member_orders(uuid,bigint,uuid,text,timestamptz,text,jsonb),
   club.footvers_purge_scans(),
   club.footvers_member_page(uuid,bigint,uuid,text,timestamptz,text,text,uuid,jsonb)
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.footvers_business_verification(text,text,jsonb),
   club.footvers_subscription_plans(text,text,jsonb),
+  club.footvers_subscription_history(text,text),
   club.footvers_advertising_admin(text,text,jsonb),
   club.footvers_finance(text,text,jsonb),club.footvers_page_admin(text,text,jsonb)
   TO :"admin_auth_role";
@@ -82,7 +86,10 @@ DECLARE
 BEGIN
   IF EXISTS(SELECT 1 FROM pg_proc p WHERE oid IN (
       'club.footvers_member_plans(uuid,bigint,uuid,text,timestamptz,text,jsonb)'::regprocedure,
+      'club.footvers_member_orders(uuid,bigint,uuid,text,timestamptz,text,jsonb)'::regprocedure,
       'club.footvers_subscription_plans(text,text,jsonb)'::regprocedure,
+      'club.footvers_subscription_history(text,text)'::regprocedure,
+      'club.footvers_record_plan_credit(jsonb)'::regprocedure,
       'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
       'club.footvers_wallet(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)'::regprocedure,
@@ -123,14 +130,17 @@ BEGIN
       AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>7
     THEN RAISE EXCEPTION 'footvers_ad_meter_missing'; END IF;
   IF (SELECT count(*) FROM pg_class WHERE oid IN ('footvers.subscription_plans'::regclass,
-        'footvers.subscription_plan_history'::regclass,'footvers.subscription_interests'::regclass)
-      AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>3
+        'footvers.subscription_plan_history'::regclass,'footvers.subscription_interests'::regclass,
+        'footvers.subscription_orders'::regclass,'footvers.subscription_intake'::regclass)
+      AND relrowsecurity AND NOT relforcerowsecurity AND relowner=(SELECT nspowner FROM pg_namespace WHERE nspname='footvers'))<>5
     THEN RAISE EXCEPTION 'footvers_plan_storage_invalid'; END IF;
   FOREACH candidate IN ARRAY ARRAY[app,staff] LOOP
     IF has_schema_privilege(candidate,'footvers','USAGE,CREATE')
       OR NOT has_schema_privilege(candidate,'club','USAGE')
       OR has_function_privilege(candidate,'club.footvers_member_plans(uuid,bigint,uuid,text,timestamptz,text,jsonb)','EXECUTE')<>(candidate=app)
+      OR has_function_privilege(candidate,'club.footvers_member_orders(uuid,bigint,uuid,text,timestamptz,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_subscription_plans(text,text,jsonb)','EXECUTE')<>(candidate=staff)
+      OR has_function_privilege(candidate,'club.footvers_subscription_history(text,text)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,member_call,'EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_business_action(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
       OR has_function_privilege(candidate,'club.footvers_ad_manage(uuid,bigint,uuid,text,timestamptz,text,text,jsonb)','EXECUTE')<>(candidate=app)
@@ -150,6 +160,7 @@ BEGIN
       OR has_function_privilege(candidate,'club.footvers_finance(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_page_admin(text,text,jsonb)','EXECUTE')<>(candidate=staff)
       OR has_function_privilege(candidate,'club.footvers_record_profile_credit(jsonb)','EXECUTE')
+      OR has_function_privilege(candidate,'club.footvers_record_plan_credit(jsonb)','EXECUTE')
       OR has_function_privilege(candidate,'club.footvers_paid_term(text,uuid)','EXECUTE')
       OR has_function_privilege(candidate,'club.footvers_reserve_credit()','EXECUTE')
       THEN RAISE EXCEPTION 'footvers_page_grants_overlap'; END IF;
@@ -157,6 +168,7 @@ BEGIN
       'club.footvers_method_policy','club.footvers_method_history','footvers.cards','footvers.official_pages',
       'footvers.world_scans','footvers.world_scan_frames','footvers.world_scan_pilot','footvers.world_reconstructions',
       'footvers.subscription_plans','footvers.subscription_plan_history','footvers.subscription_interests',
+      'footvers.subscription_orders','footvers.subscription_intake',
       'footvers.ad_preferences','footvers.ad_estimates','footvers.ad_control_history',
       'footvers.ad_funding','footvers.ad_debits','footvers.ad_prices','footvers.ad_tariff',
       'footvers.deposit_requests','footvers.deposit_credits','footvers.ad_daily',

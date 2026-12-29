@@ -118,6 +118,43 @@ internal static class FootVersPlanChecks
           THEN RAISE EXCEPTION 'withdrawal after losing eligibility'; END IF;
         UPDATE club.fan_network_members SET reviewed_adult=true WHERE identity_id=a;
         PERFORM club.footvers_member_plans(a,1,a,'999000001',expiry,org,request);
+        BEGIN
+          PERFORM club.footvers_subscription_history(limited,org);
+          RAISE EXCEPTION 'manager read finance';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        result:=club.footvers_member_orders(a,1,a,'999000001',expiry,org,NULL);
+        IF result->>'can_request' IS DISTINCT FROM 'false' OR result->>'unread_count'<>'0' OR result->'orders'<>'[]'::jsonb
+          THEN RAISE EXCEPTION 'intake must start closed'; END IF;
+        other:=jsonb_build_object('order_id',gen_random_uuid(),'plan_id',item,'revision',2,'duration_days',30,
+          'amount_cents',499,'method','bank_transfer','status','new','action','request');
+        BEGIN
+          PERFORM club.footvers_member_orders(a,1,a,'999000001',expiry,org,other||'{"paid":true}');
+          RAISE EXCEPTION 'member posted a settlement';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        BEGIN
+          PERFORM club.footvers_member_orders(a,1,a,'999000001',expiry,org,other);
+          RAISE EXCEPTION 'requested during hold';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        -- Synthetic, uncharged quote. No issuer, payment or switch needed to
+        -- exercise the independent read and cancellation path during a hold.
+        INSERT INTO footvers.subscription_orders(order_id,club_id,fan_id,plan_id,revision,method,created_at,expires_at)
+          VALUES((other->>'order_id')::uuid,org,a,item,2,'bank_transfer',now(),now()+interval '24 hours');
+        result:=club.footvers_member_orders(a,1,a,'999000001',expiry,org,other);
+        IF result#>>'{orders,0,status}' IS DISTINCT FROM 'pending' OR result->>'unread_count'<>'1'
+          OR right(result#>>'{orders,0,expires_at}',1)<>'Z' OR result::text LIKE '%'||a::text||'%'
+          OR club.footvers_member_orders(b,1,b,'999000002',expiry,org,NULL)->'orders'<>'[]'::jsonb
+          THEN RAISE EXCEPTION 'order visibility, UTC or replay'; END IF;
+        other:=other||'{"action":"read","status":"pending"}';
+        BEGIN
+          PERFORM club.footvers_member_orders(b,1,b,'999000002',expiry,org,other);
+          RAISE EXCEPTION 'cross-owner acknowledgement';
+        EXCEPTION WHEN serialization_failure THEN NULL; END;
+        result:=club.footvers_member_orders(a,1,a,'999000001',expiry,org,other);
+        IF result->>'unread_count'<>'0' THEN RAISE EXCEPTION 'acknowledgement'; END IF;
+        result:=club.footvers_subscription_history(token,org);
+        IF result->>'pending_count'<>'1' OR result->>'requests_enabled'<>'false' OR result->>'net_cents'<>'0'
+          OR result::text LIKE '%'||(other->>'order_id')||'%' OR result::text LIKE '%'||a::text||'%'
+          THEN RAISE EXCEPTION 'aggregate order history'; END IF;
         PERFORM club.footvers_subscription_plans(token,org,change||'{"action":"pause","revision":2}');
         IF EXISTS(SELECT 1 FROM footvers.subscription_interests)
           OR club.footvers_member_plans(a,1,a,'999000001',expiry,org,NULL)->'plans'<>'[]'::jsonb
@@ -134,6 +171,21 @@ internal static class FootVersPlanChecks
         IF result<>'{"plans":[]}'::jsonb OR (SELECT count(*) FROM footvers.subscription_plan_history)<>7
           OR club.footvers_paid_term(org,a) IS NOT NULL OR initial<>club.footvers_finance(token,org,NULL)
           THEN RAISE EXCEPTION 'archive, history or payment isolation'; END IF;
+        result:=club.footvers_member_orders(a,1,a,'999000001',expiry,org,other||'{"action":"cancel"}');
+        IF result#>>'{orders,0,status}' IS DISTINCT FROM 'cancelled' OR result#>>'{orders,0,amount_cents}'<>'499'
+          OR result->>'unread_count'<>'1' OR club.footvers_subscription_history(token,org)->>'pending_count'<>'0'
+          THEN RAISE EXCEPTION 'cancel quoted price during hold'; END IF;
+        BEGIN
+          PERFORM club.footvers_member_orders(a,1,a,'999000001',expiry,org,other);
+          RAISE EXCEPTION 'stale acknowledgement';
+        EXCEPTION WHEN serialization_failure THEN NULL; END;
+        IF footvers.order_status(NULL,now(),NULL,false,false,now())<>'expired'
+          OR footvers.order_status(NULL,now(),now(),true,false,now())<>'reversed'
+          OR footvers.order_status(NULL,now(),now(),false,true,now())<>'ended'
+          OR footvers.order_status(NULL,now(),now()+interval '72 hours',false,true,now())<>'expiring'
+          OR footvers.order_status(NULL,now(),now()+interval '73 hours',false,true,now())<>'active'
+          OR footvers.order_status(NULL,now(),now()+interval '73 hours',false,false,now())<>'verifying'
+          THEN RAISE EXCEPTION 'order lifecycle boundaries'; END IF;
         FOR n IN 1..25 LOOP
           other:=change||jsonb_build_object('plan_id',gen_random_uuid(),'name','Plan '||n,'action','create','revision',0);
           PERFORM club.footvers_subscription_plans(token,org,other);

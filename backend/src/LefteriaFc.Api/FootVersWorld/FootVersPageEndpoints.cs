@@ -33,6 +33,13 @@ public static partial class FootVersWorldEndpoints
             FootVersWorldService service, CancellationToken ct) => Execute(http,
                 () => service.MemberPlansAsync(MobilePrincipal.Read(http.User), change, ct))), "SetFootVersPlanInterest");
 
+        Document<FootVersOrders>(member.MapGet("/subscription-orders", (HttpContext http, FootVersWorldService service,
+            CancellationToken ct) => Execute(http, () => service.OrdersAsync(MobilePrincipal.Read(http.User), null, ct))),
+            "ReadFootVersOrders");
+        Document<FootVersOrders>(member.MapPut("/subscription-orders", (FootVersOrderAction change, HttpContext http,
+            FootVersWorldService service, CancellationToken ct) => Execute(http,
+                () => service.OrdersAsync(MobilePrincipal.Read(http.User), change, ct))), "ChangeFootVersOrder");
+
         var staff = endpoints.MapGroup("/api/admin/footvers").WithTags("FootVers administration")
             .RequireAuthorization(WebAdminServices.Policy);
         Document<FootVersOfficialPages>(staff.MapGet("/pages", (string organization_id, HttpContext http,
@@ -66,6 +73,11 @@ public static partial class FootVersWorldEndpoints
             FootVersWorldService service, CancellationToken ct) => Execute(http, async () => await service.SubscriptionPlansAsync(
                 await FinanceDigest(http, admin, secrets, organization_id, ct), change, ct), "organization_id")),
             "ChangeFootVersSubscriptionPlan");
+        Document<FootVersSubscriptionHistory>(finance.MapGet("/subscription-history", (string organization_id,
+            HttpContext http, WebAdminService admin, IWebAdminSecrets secrets, FootVersWorldService service, CancellationToken ct) =>
+            Execute(http, async () => await service.SubscriptionHistoryAsync(
+                await FinanceDigest(http, admin, secrets, organization_id, ct), ct), "organization_id")),
+            "ReadFootVersSubscriptionHistory");
     }
 
     private static Task<string> FinanceDigest(HttpContext http, WebAdminService admin, IWebAdminSecrets secrets,
