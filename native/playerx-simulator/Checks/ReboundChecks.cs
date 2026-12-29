@@ -107,20 +107,28 @@ internal static partial class Program
         Run(winding, 2);
         Check(winding.Live.Backswing == 0 && !winding.Live.Flying, "cancelled hold returns to stance without firing");
 
-        var play = new Session();
-        var button = new ShotButton();
-        button.Press(23);
-        for (int i = 0; i < 12; i++)
+        foreach (int hz in new[] { 30, 60, 90, 120, 240 })
         {
-            play.Advance(1f / 60, new Controls(default, preparing: button.Held));
-            button.Advance(1f / 60);
+            var play = new Session();
+            var button = new ShotButton();
+            button.Press(23);
+            for (int i = 0; i < hz / 5; i++)
+            {
+                play.Advance(1f / hz, new Controls(default, preparing: button.Held));
+                button.Advance(1f / hz);
+            }
+            Check(play.Live.Backswing == 1 && button.Release(23, false) && button.Lift == 0,
+                  $"200 ms hold gives a full backswing with zero lift at {hz} Hz");
+            Point axis = new Point(1, -1).Unit;
+            play.Advance(1f / hz, new Controls(axis, true, Kick.Shot, aim: axis.Y * 2.25f, lift: button.Lift));
+            for (int i = 0; i < 2 * hz && play.Live.Event != Moment.Recovered; i++) play.Advance(1f / hz, default);
+            Check(play.Live.Event == Moment.Recovered && play.Live.Controlled == 1 && play.Live.Tick == 29 &&
+                  play.Live.Ball.Equals(recovered.Ball) && play.Live.Keeper.Equals(recovered.Keeper),
+                  $"same rebound to number 11 at {hz} Hz");
+            button.Press(24);
+            for (int i = 0; i < 2 * hz / 5; i++) button.Advance(1f / hz);
+            Check(button.Release(24, false) && button.Lift == .3125f, $"400 ms hold gives the same elevated shot at {hz} Hz");
         }
-        Check(play.Live.Backswing == 1 && button.Release(23, false) && button.Lift < .0001f,
-              "a full backswing still allows a low shot at 60 Hz");
-        Point axis = new Point(1, -1).Unit;
-        play.Advance(1f / 60, new Controls(axis, true, Kick.Shot, aim: axis.Y * 2.25f, lift: button.Lift));
-        for (int i = 0; i < 120 && play.Live.Event != Moment.Recovered; i++) play.Advance(1f / 60, default);
-        Check(play.Live.Event == Moment.Recovered && play.Live.Controlled == 1, "60 Hz released shot also gives number 11 the rebound");
 
         var jog = CapturedMotion.Stride(0, 1);
         var wrapped = CapturedMotion.Stride(MathF.PI * 2, 1);

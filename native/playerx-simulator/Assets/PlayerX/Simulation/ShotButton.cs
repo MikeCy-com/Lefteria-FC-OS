@@ -7,9 +7,12 @@ namespace PlayerX.Simulation
     public sealed class ShotButton
     {
         private int? owner;
-        private float time;
+        private double time;
         public bool Held => owner.HasValue;
-        public float Lift => Math.Clamp((time - .20f) / .64f, 0, 1);
+
+        // Round the accumulated duration once, never the individual frames.
+        // A 200 ms tap has zero lift at both 30 Hz and 120 Hz.
+        public float Lift => (float)Math.Clamp((Math.Round(time * 1000) - 200) / 640, 0, 1);
         public void Press(int id)
         {
             if (Held) return;
