@@ -19,6 +19,21 @@ internal sealed partial class WebAdminHttpChecks
         var failures=ApiSurfaceAudit.Failures(operations);
         foreach(var error in failures)Console.Error.WriteLine(error);
         Require(failures.Length==0,"API authentication inventory has unreviewed operations.");
+        var publicFanEntries=operations.Where(o=>o.Entry&&o.Path.StartsWith("/api/mobile/footvers/",StringComparison.Ordinal)).ToArray();
+        var expectedFanEntries=new (string Method,string Path,string Name)[]
+        {
+            ("GET","/api/mobile/footvers/clients/{clientId}","FootVersClientRegistration"),
+            ("GET","/api/mobile/footvers/settings","FootVersPublicSettings"),
+            ("POST","/api/mobile/footvers/request-otp","RequestFootVersOtp"),
+            ("POST","/api/mobile/footvers/verify-otp","VerifyFootVersOtp"),
+            ("POST","/api/mobile/footvers/register-fan","RegisterFootVersFan"),
+            ("POST","/api/mobile/footvers/exchange","ExchangeFootVersCode"),
+        };
+        Require(publicFanEntries.Length==expectedFanEntries.Length&&expectedFanEntries.All(expected=>
+            publicFanEntries.Any(o=>o.Method==expected.Method&&o.Path==expected.Path&&o.Name==expected.Name&&
+                o.Policies.Length==0&&o.Realm=="mobile")),"Unexpected FootVers public entry point.");
+        Require(operations.Any(o=>o.Path=="/api/mobile/footvers/authorize"&&o.Method=="POST"&&
+            !o.Entry&&o.ExpectedPolicy is not null&&o.Verified),"Club approval must be authenticated.");
         var protectedOperations=operations.Where(o=>o.ExpectedPolicy is not null&&!o.Entry).ToArray();
         Require(protectedOperations.Length>=200,"The private API inventory is unexpectedly small.");
         using var anonymous=Client();
