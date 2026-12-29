@@ -79,6 +79,20 @@ const entryOperations = [
 // method, path, mandatory parameters and WebAdmin security is rechecked
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
+  ['get','/api/admin/hub/playerx-progress'],
+  ['get','/api/admin/playerx/reading'],
+  ['put','/api/admin/playerx/reading'],
+  ['post','/api/admin/playerx/catalog/search'],
+  ['post','/api/admin/playerx/learners/search'],
+  ['get','/api/admin/playerx/learners/{learner_id}'],
+  ['post','/api/admin/playerx/learners/{learner_id}/access'],
+  ['get','/api/admin/playerx/agents'],
+  ['post','/api/admin/playerx/agents/{agent}/settings'],
+  ['post','/api/admin/playerx/agents/{agent}/runs'],
+  ['get','/api/admin/settings/providers/playerx'],
+  ['put','/api/admin/settings/providers/playerx'],
+  ['get','/api/admin/settings/providers/playerx/plans'],
+  ['post','/api/admin/settings/providers/playerx/plans'],
   ['get','/api/admin/academy/registration-pricing'],
   ['post','/api/admin/academy/registration-pricing'],
   ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
@@ -465,6 +479,9 @@ function entryPattern(path,operation) {
         throw new Error('Unreviewed FootVers moderation parameter.');
       }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      if(path.startsWith('/api/admin/playerx/learners/')&&parameter==='learner_id')return reelUuid;
+      if(path.startsWith('/api/admin/playerx/agents/')&&parameter==='agent')
+        return '(?:confidence|teamwork|resilience|learning|wellbeing|passing_decisions|passing_execution)';
       const social = fanSocialParameter(path, parameter);
       if (social) return social;
       if(path===drillImages || path===drillImages+'/{imageId}')
@@ -497,6 +514,18 @@ export function reviewedPublicReads(document) {
   return publicApiPaths;
 }
 
+// Shared learning endpoints retain the Mobile scheme. A PlayerX bearer
+// is an explicit alternative only on these reviewed operation triples.
+const schoolBearers = new Set([
+  'post /api/mobile/hub/learning/complete CompleteMobileHubLesson',
+  'get /api/mobile/hub/learning/deliveries GetMobilePersonalLessonDeliveries',
+  'get /api/mobile/hub/learning/next GetMobileHubNextLesson',
+  'post /api/mobile/hub/learning/schedule EnrollMobilePersonalLessonSchedule',
+  'get /api/mobile/hub/player-quizzes/next GetMobilePlayerWeeklyQuiz',
+  'post /api/mobile/hub/player-quizzes/start StartMobilePlayerQuizTrack',
+  'post /api/mobile/hub/player-quizzes/submit SubmitMobilePlayerWeeklyQuiz'
+]);
+
 export function protectedOperations(document) {
   if (!document || typeof document !== 'object' || Array.isArray(document) ||
       !document.paths || typeof document.paths !== 'object' || Array.isArray(document.paths) ||
@@ -511,8 +540,9 @@ export function protectedOperations(document) {
       const mentionsMobile = Array.isArray(security) && security.some(value =>
         value && typeof value === 'object' && Object.hasOwn(value, 'Mobile'));
       if (!mentionsMobile) continue;
-      if (security.length !== 1 || Object.keys(security[0]).length !== 1 ||
-          !Array.isArray(security[0].Mobile) || security[0].Mobile.length !== 0) {
+      const shared = schoolBearers.has(method+' '+path+' '+operation.operationId);
+      const expected = shared ? [{Mobile:[]},{PlayerX:[]}] : [{Mobile:[]}];
+      if (JSON.stringify(security) !== JSON.stringify(expected)) {
         throw new Error('Ambiguous Mobile operation security.');
       }
       if (!path.startsWith('/api/mobile/') || path.endsWith('/') || path.includes('//')) {

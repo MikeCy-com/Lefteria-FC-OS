@@ -10,6 +10,7 @@ import {verifyFootballGraphicsFramebuffers} from './football-graphics-framebuffe
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {PerspectiveCamera,Vector3} from 'three';
+import {nextFootballMotion} from '../src/lib/football/motion.ts';
 import {replayPassing} from '../src/lib/mobile/football-iq-engine.ts';
 import {footballCameraPose,scenarioToWorld} from '../src/lib/mobile/football-iq-input.ts';
 import {achievementDefinitions} from '../src/lib/mobile/matchday.ts';
@@ -515,7 +516,14 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
       nodes.map(node=>{const b=node.getBoundingClientRect();return {id:node.dataset.testid??node.getAttribute('aria-label'),x:b.x,y:b.y,width:b.width,height:b.height};}));
     const touch=app.viewport.touch;
     assert.equal(await pitch(app).getAttribute('data-input-mode'),touch?'touch':'keyboard-mouse');
-    assert.equal(boxes.length,touch?10:7,'Only touch-first input exposes the three on-pitch gameplay buttons');
+    const cameras=['broadcast','tactical','follow','touchline','goal','player'];
+    const expected=[
+      ...cameras.map(id=>'football-iq-camera-'+id),
+      'football-iq-toggle-pause','football-iq-fullscreen','Κλείσιμο άσκησης',
+      ...(touch?['football-iq-stick','football-iq-pass','football-iq-target-next']:[])
+    ];
+    assert.deepEqual(boxes.map(box=>box.id).sort(),expected.sort(),
+      'All six cameras and shell controls appear once, with gameplay buttons only for touch');
     for(const id of ['football-iq-stick','football-iq-pass','football-iq-target-next']){
       assert.equal(await app.page.getByTestId(id).count(),touch?1:0,id+' must not exist on a mouse/keyboard desktop');
     }
@@ -1710,8 +1718,12 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
         if(prior&&cadence!=='reduced'&&cadence!=='unfit'&&frame.time<=caught.time&&frame.delta>0){
           const travelled=Math.hypot(player.root[0]-prior.root[0],player.root[2]-prior.root[2]);
           if(travelled>1e-5){
-            const oneStep=travelled*2*Math.PI/(1.18+Math.max(0,Math.min(1,player.pace))*1.35);
-            assert.ok(Math.abs((player.phase-prior.phase)-oneStep)<1e-8,'Motion advances exactly once per rendered frame');
+            // Compare the rendered rig against one integration from its previous
+            // measured position and pace. Sampling only the final stride loses acceleration.
+            const oneStep=nextFootballMotion({phase:prior.phase,pace:prior.pace,stride:0,turn:0,lean:0},
+              travelled,frame.delta,0);
+            assert.ok(Math.abs(player.pace-oneStep.pace)<1e-8,'Pace settles once per rendered frame');
+            assert.ok(Math.abs(player.phase-oneStep.phase)<1e-8,'Motion advances exactly once per rendered frame');
             motionChecks++;
           }
         }

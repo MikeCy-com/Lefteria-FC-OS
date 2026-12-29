@@ -45,6 +45,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     Guid.Empty,null,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ListAdminPlayerWeeklyQuizzes")
             .Produces(200,contentType:"application/json")
@@ -64,6 +65,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     id,null,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("DetailAdminPlayerWeeklyQuiz")
             .Produces(200,contentType:"application/json")
@@ -86,6 +88,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     Guid.NewGuid(),body,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("CreateAdminPlayerWeeklyQuiz")
             .Produces(201,contentType:"application/json")
@@ -106,6 +109,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     id,null,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("ApproveAdminPlayerWeeklyQuiz")
             .Produces(200,contentType:"application/json")
@@ -126,6 +130,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     id,null,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("PublishAdminPlayerWeeklyQuiz")
             .Produces(200,contentType:"application/json")
@@ -145,6 +150,7 @@ public static class AdminPlayerWeeklyQuizEndpoints
                     id,null,connections,token);
             })
             .RequireAuthorization(WebAdminServices.Policy)
+            .WithMetadata(PlayerXAdminAction.Allowed)
             .WithTags("HUB administration")
             .WithName("WithdrawAdminPlayerWeeklyQuiz")
             .Produces(200,contentType:"application/json")
@@ -167,8 +173,8 @@ public static class AdminPlayerWeeklyQuizEndpoints
         if(session is null || !secrets.IsToken(cookie))
             return (null,Failure(401,"not_authenticated"));
         if(!session.User.Organizations.Any(o=>o.Id==organization) ||
-           (manager && session.User.Role is not ("manager" or "super_admin")) ||
-           !AdminPermissions.Has(session.User.Role,write?"news:write":"news:read"))
+           (manager && !AdminPermissions.CanManageSchoolContent(session.User.Role)) ||
+           !AdminPermissions.CanAccessSchoolEditorial(session.User.Role,write))
             return (null,Failure(403,"not_authorized"));
         return (secrets.TokenDigest(cookie!),null);
     }

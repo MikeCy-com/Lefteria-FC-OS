@@ -51,6 +51,24 @@ internal static class AdminPermissionChecks
             })
                 Require(!AdminPermissions.Has("accountant", capability));
         });
+        yield return ("School managers have only PlayerX actions and no club or billing access", () =>
+        {
+            const string role = "school_manager";
+            Require(AdminPermissions.IsKnownRole(role));
+            Require(AdminPermissions.ForRole(role).SequenceEqual(["playerx:read", "playerx:write"]));
+            Require(AdminPermissions.CanAccessSchoolEditorial(role) &&
+                AdminPermissions.CanManageSchoolContent(role) && AdminPermissions.CanAccessSchoolSettings(role, true));
+            foreach (var capability in new[] { "news:read", "news:write", "academy:read", "academy:write",
+                "teams:read", "settings:read", "settings:write", "finance:read", "finance:write",
+                "staff:read", "users:write", "shop:operate", "training:read_assigned", "playerx:billing" })
+                Require(!AdminPermissions.Has(role, capability));
+            foreach (var other in new string?[] { null, "accountant", "editor", "manager", "coach", "marketing" })
+                Require(!AdminPermissions.CanAccessSchoolSettings(other, true));
+            Require(AdminPermissions.CanAccessSchoolSettings("manager"));
+            Require(!AdminPermissions.CanManageSchoolContent("editor"));
+            Require(!AdminPermissions.CanManageSchoolContent("marketing"));
+            Require(AdminPermissions.CanAccessSchoolSettings("super_admin", true));
+        });
         yield return ("Cashier can operate only an explicitly assigned terminal", () =>
         {
             Require(AdminPermissions.IsKnownRole("cashier"));

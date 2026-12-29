@@ -1,12 +1,12 @@
 export const ADMIN_ROLE_NAMES = {
-  super_admin: 'Super Admin', manager: 'Manager', editor: 'Editor', marketing: 'Marketing',
+  super_admin: 'Super Admin', school_manager: 'Υπεύθυνος PlayerX', manager: 'Manager', editor: 'Editor', marketing: 'Marketing',
   footvers_manager: 'Διαχειριστής FootVers', coach: 'Coach', matchday_editor: 'Match-day Editor', accountant: 'Accountant', cashier: 'Cashier'
 } as const;
 
 export type AdminRole = keyof typeof ADMIN_ROLE_NAMES;
 
 const capabilityNames: Record<string, string> = {
-  footvers: 'FootVers', teams: 'Ομάδες', academy: 'Ακαδημία', fixtures: 'Αγώνες', results: 'Αποτελέσματα',
+  footvers: 'FootVers', playerx: 'Σχολή PlayerX', teams: 'Ομάδες', academy: 'Ακαδημία', fixtures: 'Αγώνες', results: 'Αποτελέσματα',
   live_score: 'Ζωντανό σκορ', match_reports: 'Αναφορές αγώνων', events: 'Εκδηλώσεις',
   attendance: 'Παρουσίες', news: 'Νέα', sponsors: 'Χορηγοί', gallery: 'Φωτογραφίες',
   messages: 'Μηνύματα', wall: 'Κοινότητα', finance: 'Οικονομικά', shop: 'Κατάστημα',

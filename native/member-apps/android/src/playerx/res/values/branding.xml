@@ -1,0 +1,7 @@
+<resources>
+    <style name="PlayerXTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#3FFC10</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:windowBackground">@drawable/playerx_launch</item>
+    </style>
+</resources>

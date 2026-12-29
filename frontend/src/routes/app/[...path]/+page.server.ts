@@ -1,4 +1,5 @@
 import {ACADEMY_MOBILE_AGE_PATHWAY_ENABLED} from '$app/env/private';
+import {playerXOrigins} from '../../../lib/server/playerx';
 import {redirect} from '@sveltejs/kit';
 import {publicAppHref,publicNewsContext} from '../../../lib/mobile/navigation';
 import {articlePublicSlug,articleSegment} from '../../../lib/public/content';
@@ -25,5 +26,5 @@ export async function load({url,setHeaders,depends}:{url:URL;depends?:(key:strin
   (publicView.kind==='unavailable' && (publicView.tab==='shop'||publicView.tab==='contact'));
  if(academyAgePathwayEnabled||readOnly||shopping||academy)setHeaders({'Cache-Control':'private, no-store',
    ...(url.searchParams.has('player')?{'X-Robots-Tag':'noindex, nofollow, noarchive'}:{})});
- return {publicView,academyAgePathwayEnabled};
+ return {publicView,academyAgePathwayEnabled,playerXOrigin:playerXOrigins()?.school??null};
 }

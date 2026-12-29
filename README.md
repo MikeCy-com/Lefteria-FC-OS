@@ -14,6 +14,10 @@ One platform connecting football operations, player development, education, fami
 
 [Platform overview](#the-platform) · [Football school](#football-school--training-hub) · [Fan Super App](#fan-super-app) · [Architecture](#technical-architecture) · [Development](#local-development) · [Release readiness](#release-readiness)
 
+## PlayerX and native apps
+
+[PlayerX access and rollout](docs/implementation/playerx.md) covers the separate Football School website and native app, free player sign-in, paid external learning and the school manager panel. The [native ΛΕΥΤΕΡΙΑ FC OS app](native/member-apps/README.md) retains parent education and club activities. This migration is gated and the original live system remains authoritative.
+
 ## The platform
 
 ΛΕΥΤΕΡΙΑ FC OS is more than a football website or a club administration panel. Its goal is to support the complete journey of a player, parent, coach, supporter and club operator within one connected ecosystem, without duplicating core business rules or data.

@@ -8,6 +8,25 @@ internal static class TestRunner
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["--playerx-auth-fixture", var path])
+        {
+            try
+            {
+                var guarded = await FixtureConfiguration.LoadAsync(path);
+                await guarded.VerifyServerAsync();
+                await using var testHost = new IdentityApplicationFactory(guarded);
+                var testDatabase = new TestDatabase(guarded, testHost.OtpKey);
+                try { await new IdentityHttpChecks(testHost, testDatabase) { PlayerXFixturePath = path }.PlayerXSignInAsync(); }
+                finally { await testDatabase.CleanupAsync(); }
+                Console.WriteLine("PASS PlayerX tracked SSO, isolation, revocation and paid learning.");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("FAIL PlayerX fixture: " + error.GetType().Name + ": " + error.Message);
+                return 1;
+            }
+        }
         if (args.Length == 2 && args[0] == "--sms-down-fixture")
         {
             await AdminSmsDownChecks.RunAsync(await FixtureConfiguration.LoadAsync(args[1]));
@@ -183,7 +202,7 @@ internal static class TestRunner
         var database = new TestDatabase(fixture, factory.OtpKey);
         var failures = 0;
         var passed = 0;
-        var checks = new IdentityHttpChecks(factory, database).Cases
+        var checks = new IdentityHttpChecks(factory, database) { PlayerXFixturePath = fixturePath }.Cases
             .Where(check => sectionsOnly
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
                 : changelogOnly

@@ -7,14 +7,23 @@ import * as THREE from 'three';
 import type {PassingFrame,PassingScenario} from './football-iq-engine.ts';
 import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFailure,FootballViewBasis} from './football-iq-scene-types.ts';
 import {BROADCAST_SAFE_NDC,solveBroadcastFraming} from './football-iq-broadcast-framing.ts';
-import {footballCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
+import {lookDelta,turnYaw} from './football-iq-practice-view.ts';
+import {footballCameraPose,practiceCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
 import {createFootballBall} from '../football/equipment.ts';
 import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import type {FootballGraphicsQuality} from '../football/graphics-quality.ts';
 import {createFootballAthletes,type FootballAthlete} from './football-iq-athlete.ts';
 import {poseFootballPlayerMotion,selectFootballPlayerDetail} from '../football/players.ts';
-import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
+import {createBallTrack,createMatchRun,createPassBlend,guardTouchline,touchlineFocus,turnFootballer} from './football-iq-tracking.ts';
+import {createFootballPressure} from './football-iq-pressure.ts';
+import {trainingHit} from './football-iq-picking.ts';
+import {poseRecordedPlayers,practiceCloseView} from './football-iq-film-pose.ts';
+import type {FilmFrame} from './football-iq-film.ts';
+import {focusFootballPlayer} from '../football/player-pose.ts';
+import {createGroundContact} from '../football/ground-contact.ts';
+import {addFootballConcourse} from './football-iq-concourse.ts';
+import {footballSegmentProgress,FOOTBALL_SEGMENT_MS,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
 const FLIGHT_CAMERA_CAP_METERS=32;
 // The equipment sphere is .116 m; use a slightly conservative occupied box.
@@ -31,7 +40,6 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(49,1,.065,800);
   const raycaster=new THREE.Raycaster(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const point=new THREE.Vector3(),desiredCamera=new THREE.Vector3(),desiredLook=new THREE.Vector3(),cameraLook=new THREE.Vector3();
-  const ballPrevious=new THREE.Vector3();
   // Keep the legacy track warm so a catch, mode switch or unsafe adaptive
   // shot can return to it without interpolating from an unrelated flight pose.
   const legacyPosition=new THREE.Vector3(),renderLook=new THREE.Vector3();
@@ -41,17 +49,21 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   let flightFramed=false,returningFromFlight=false;
   let protectRoofView:ReturnType<typeof createFootballEnvironment>;
   const models=new Map<number,FootballAthlete>();
+  const paths=new Map<number,ReturnType<typeof createMatchRun>>();
+  const {pressure,pressurePending,resetPressure}=createFootballPressure(models);
+  const passes=new Map<number,ReturnType<typeof createPassBlend>>();
+  let groundContact:ReturnType<typeof createGroundContact>;
   const fieldWidth=scenario.width/100,fieldDepth=scenario.height/100;
   let alive=true,failed=false,paused=false,interactive=true,mode:FootballCamera='broadcast';
   let graphicsQuality:FootballGraphicsQuality=options.quality??'auto';
-  let yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
+  let practiceZoom=1,yaw=0,pitch=0,previousTime=0,transitionAt=0,lastTick=-1,activeCarrier=scenario.initial_carrier;
+  let film:FilmFrame|null=null;
   let currentFrame:PassingFrame|null=null,ballCarrier:number|null=scenario.initial_carrier;
-  let touchOwner:number|null=null,touchX=0,touchZ=0;
   let selectedTarget:number|null=null,viewBasis:FootballViewBasis|null=null;
   let visible=document.visibilityState!=='hidden',cameraSettled=false,loopRunning=false;
   let drag:{id:number;x:number;y:number;lastX:number;lastY:number;moved:boolean}|null=null;
   let observer:ResizeObserver|undefined;
-  let ball:THREE.Group,ballOrigin=new THREE.Vector3(),ballDestination=new THREE.Vector3();
+  let ball:THREE.Group,ballTrack:ReturnType<typeof createBallTrack>;
   let possession:THREE.Mesh,receiver:THREE.Mesh,targetMarker:THREE.Group,targetVisibleUntil=0;
   const previousTouchAction=canvas.style.touchAction,previousCursor=canvas.style.cursor;
 
@@ -71,10 +83,28 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function cameraTarget(){
     const actor=models.get(activeCarrier);if(!actor)return;
     const focus={x:actor.group.position.x*100+scenario.width/2,y:actor.group.position.z*100+scenario.height/2};
-    const pose=footballCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch);
+    if(film&&(mode==='goal'||mode==='broadcast'||mode==='follow')&&ballCarrier===null){
+      focus.x=ball.position.x*100+scenario.width/2;focus.y=ball.position.z*100+scenario.height/2;
+    }
+    const closePractice=mode==='touchline'&&film?.controlled!=null;
+    if(mode==='touchline'&&!closePractice){
+      // Keep the body steady through the dribble and track the actual ball
+      // through flight. Replays can seek directly to a different owner.
+      const owner=models.get(ballCarrier??-1);
+      touchlineFocus(point,ball.position,owner?.group.position);
+      focus.x=point.x*100+scenario.width/2;focus.y=point.z*100+scenario.height/2;
+    }
+    const pose=closePractice&&film?practiceCloseView(film,scenario,camera.aspect,yaw,pitch):
+      film?.controlled!=null?practiceCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch,practiceZoom):
+      footballCameraPose(mode,scenario,focus,camera.aspect,yaw,pitch);
     desiredCamera.set(pose.position.x,pose.position.y,pose.position.z);desiredLook.set(pose.target.x,pose.target.y,pose.target.z);
+    if(film&&mode==='touchline'&&!closePractice){
+      // Lift with a cross. Keep the receiver's feet in view as it comes down.
+      const rise=Math.max(0,ball.position.y-1.08);
+      desiredLook.y+=rise;desiredCamera.y+=rise*.8;
+    }
     if(camera.fov!==pose.fov){camera.fov=pose.fov;camera.updateProjectionMatrix();}
-    if(!cameraSettled||options.reducedMotion){legacyPosition.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
+    if(!cameraSettled||options.reducedMotion||closePractice&&!interactive){legacyPosition.copy(desiredCamera);cameraLook.copy(desiredLook);cameraSettled=true;}
   }
   function fitFlightPose(position:THREE.Vector3,target:THREE.Vector3){
     const distance=Math.hypot(position.x-target.x,position.y-target.y,position.z-target.z);
@@ -95,7 +125,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function frameFlight(alpha:number){
     const prior=flightFramed||returningFromFlight;
     resetFlightFraming();
-    if(mode!=='broadcast'||paused||!interactive||!currentFrame||currentFrame.finished||ballCarrier!==null||!ball)return;
+    if(film||mode!=='broadcast'||paused||!interactive||!currentFrame||currentFrame.finished||ballCarrier!==null||!ball)return;
     const candidate=solveBroadcastFraming({pitch:scenario,aspect:camera.aspect,distanceBudgetMeters:FLIGHT_CAMERA_CAP_METERS,
       flightBall:{position:{x:ball.position.x*100+scenario.width/2,y:ball.position.z*100+scenario.height/2},
         heightMeters:ball.position.y}});
@@ -144,57 +174,91 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(viewBasis&&Math.abs(viewBasis.forward.x-forward.x)+Math.abs(viewBasis.forward.y-forward.y)<.0002)return;
     viewBasis={forward,right};options.onViewBasis?.({forward:{...forward},right:{...right}});
   }
+  function poseFilm(sample:FilmFrame){
+    const pos=scenarioToWorld(sample.frame.ball,scenario);
+    ball.position.set(pos.x,sample.height,pos.z);
+    ball.quaternion.copy(sample.spin);
+    poseRecordedPlayers(sample,scenario,models,mode,selectedTarget,ball.position,interactive||sample.controlled===null);
+  }
+  function showFilm(sample:FilmFrame){
+    if(!alive||failed||sample===film)return;
+    const seek=!film||sample.at<film.at||sample.at-film.at>150;
+    if(seek||mode==='player'&&activeCarrier!==sample.focus){
+      cameraSettled=false;resetFlightFraming();targetVisibleUntil=0;
+    }
+    film=sample;currentFrame=sample.frame;ballCarrier=sample.frame.carrier;activeCarrier=sample.focus;
+    runLoop();
+  }
   function render(now=performance.now()){
     if(!alive||failed||!visible)return;
     try{
       const delta=Math.min(.05,Math.max(0,(now-previousTime)/1000));previousTime=now;
       const active=!options.reducedMotion&&!paused&&interactive&&!currentFrame?.finished;
       const amount=footballSegmentProgress(now-transitionAt,!active);
-      for(const model of models.values()){
-        const x=model.group.position.x,z=model.group.position.z,angle=model.angle;
-        model.group.position.lerpVectors(model.origin,model.destination,amount);
-        const travelled=Math.hypot(model.group.position.x-x,model.group.position.z-z);
-        model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
-        const turn=Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle));
-        model.angle+=turn*(active?1-Math.exp(-delta*17):1);model.group.rotation.y=model.angle;
-        poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle);
-        model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
-        model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||model.actor.id===ballCarrier);
-        model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
-      }
-      if(ball){
-        ballPrevious.copy(ball.position);ball.position.lerpVectors(ballOrigin,ballDestination,amount);
-        const owner=models.get(ballCarrier??-1);
-        if(owner){
-          const reset=touchOwner!==ballCarrier||!active||now-owner.receiveAt<FOOTBALL_RECEIVE_MS;
-          if(reset||owner.moving){
-            const {forward,side}=footballDribbleTouch(owner.phase,owner.stride,active&&!reset);
-            touchX=Math.sin(owner.angle)*forward+Math.cos(owner.angle)*side;
-            touchZ=Math.cos(owner.angle)*forward-Math.sin(owner.angle)*side;touchOwner=ballCarrier;
-          }
-          // A stopped foot does not keep rolling the ball while its body pose
-          // settles. A new owner always starts a fresh, short receiving touch.
-          ball.position.set(owner.group.position.x+touchX,.116,owner.group.position.z+touchZ);
-        }else touchOwner=null;
-        if(active){
-          ball.rotation.x+=(ball.position.z-ballPrevious.z)/.116;ball.rotation.z-=(ball.position.x-ballPrevious.x)/.116;
-        }
-      }
       const owner=models.get(ballCarrier??-1),target=models.get(selectedTarget??-1);
-      possession.visible=!!owner&&mode!=='player';if(owner)possession.position.set(owner.group.position.x,.033,owner.group.position.z);
+      if(film)poseFilm(film);
+      else{
+        let challenge=0,pressureSide=0;
+        // Place everyone first. The carrier sees the same challenge regardless
+        // of whether the pressing player came before or after them in the list.
+        for(const model of models.values()){
+          paths.get(model.actor.id)!.place(model.group.position,now-transitionAt,!active);
+        }
+        for(const model of models.values()){
+          const {dx,dz}=paths.get(model.actor.id)!.displacement;
+          const angle=model.angle,travelled=Math.hypot(dx,dz);
+          model.moving=active&&travelled>.00001;model.speed=delta>0?travelled/delta:0;
+          const stance=pressure(model,ball.position,ballCarrier,dx,dz,now,delta,active);
+          if(model.actor.id===ballCarrier){
+            challenge=stance.footwork.pressure;pressureSide=stance.pressureSide;
+          }
+          model.angle=active?turnFootballer(angle,stance.heading,delta):model.targetAngle;
+          model.group.rotation.y=model.angle;
+          const pass=passes.get(model.actor.id)!;
+          stance.footwork.strikeFoot=pass.strikeFoot(now);
+          poseFootballPlayerMotion(model,now,delta,active,travelled,model.angle-angle,active?stance.footwork:undefined);
+          pass.apply(now,active);
+          model.group.visible=!(mode==='player'&&model.actor.id===activeCarrier);
+          model.label.visible=model.group.visible&&(model.actor.id===selectedTarget||(mode!=='touchline'&&model.actor.id===ballCarrier));
+          model.pick.position.copy(model.group.position);model.pick.position.y=.91;model.pick.updateMatrixWorld();
+        }
+        if(ball)ballTrack.draw(owner,amount,active,challenge,pressureSide,now);
+        for(const model of models.values())focusFootballPlayer(model,ball.position,delta,active);
+      }
+      groundContact(models.values(),ball);
+      const controlled=film?.controlled?models.get(film.controlled):owner;
+      (possession.material as THREE.MeshBasicMaterial).color.set(film?.controlled?'#4afa29':FOOTBALL_COLOURS.gold);
+      possession.visible=!!controlled&&mode!=='player'&&(interactive||film?.controlled==null);
+      if(controlled)possession.position.set(controlled.group.position.x,.033,controlled.group.position.z);
       receiver.visible=!!target&&interactive&&selectedTarget!==ballCarrier&&target.actor.attacker;
       if(target)receiver.position.set(target.group.position.x,.036,target.group.position.z);
       targetMarker.visible=now<targetVisibleUntil&&mode!=='player'&&interactive;
       cameraTarget();
-      const alpha=1-Math.exp(-delta*(mode==='player'?23:mode==='broadcast'?8:12));
+      const alpha=1-Math.exp(-delta*(mode==='player'||mode==='touchline'?23:mode==='broadcast'?8:12));
       if(!options.reducedMotion){
         legacyPosition.lerp(desiredCamera,alpha);cameraLook.lerp(desiredLook,alpha);
+        if(mode==='touchline'){
+          // A fast pass can travel several metres inside a single tick.
+          // Retain the orbit while limiting lag to half a metre.
+          point.subVectors(desiredLook,cameraLook);
+          const gap=point.length();
+          if(gap>.5){
+            point.multiplyScalar(1-.5/gap);
+            cameraLook.add(point);legacyPosition.add(point);
+          }
+        }
       }
       selectFinalPose(alpha,delta);
+      if(mode==='touchline'||film&&(mode==='broadcast'||mode==='goal'||mode==='follow'))guardTouchline(camera.position,renderLook,ball.position,camera.aspect,camera.fov);
       camera.lookAt(renderLook);camera.updateMatrixWorld();emitViewBasis();
       // Detail follows the camera that actually draws this frame, including
       // flight and catch recovery; animation and the dribble phase ran once.
-      for(const model of models.values())selectFootballPlayerDetail(model,camera.position.distanceTo(model.group.position));
+      for(const model of models.values()){
+        // In explicit HD keep the ball carrier and intended receiver detailed
+        // in wide shots. Other players retain the normal two-level budget.
+        const featured=graphicsQuality==='high'&&(model===owner||model===target);
+        selectFootballPlayerDetail(model,camera.position.distanceTo(model.group.position),featured);
+      }
       protectRoofView(camera.position);
       renderer.render(scene,camera);
       if(paused||!needsAnimation(now))stopLoop();
@@ -206,12 +270,12 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     if(returningFromFlight||legacyPosition.distanceToSquared(desiredCamera)>.00001||cameraLook.distanceToSquared(desiredLook)>.00001||
        flightFramed&&(flightPosition.distanceToSquared(flightDesiredPosition)>.00001||
         flightLook.distanceToSquared(flightDesiredLook)>.00001))return true;
-    if(!interactive||currentFrame?.finished)return false;
-    if(now-transitionAt<100)return true;
+    if(film||!interactive||currentFrame?.finished)return false;
+    if(now-transitionAt<FOOTBALL_SEGMENT_MS)return true;
     for(const model of models.values()){
       if(model.stride>.001||Math.abs(model.lean)>.0001||Math.abs(model.turn)>.0001||
         now-model.kickAt<FOOTBALL_KICK_MS||now-model.receiveAt<FOOTBALL_RECEIVE_MS||
-        Math.abs(Math.atan2(Math.sin(model.targetAngle-model.angle),Math.cos(model.targetAngle-model.angle)))>.001)return true;
+        pressurePending(model))return true;
     }
     return false;
   }
@@ -224,9 +288,15 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   }
   function updateFrame(frame:PassingFrame,reviewFocus?:number){
     if(!alive||failed||frame===currentFrame&&frame.tick===lastTick)return;
-    const now=performance.now(),previousCarrier=ballCarrier;
+    film=null;
+    const now=performance.now(),previousCarrier=ballCarrier,previousStart=transitionAt;
+    const continuous=frame.tick===lastTick+1&&lastTick>=0&&reviewFocus===undefined&&
+      interactive&&!options.reducedMotion&&!paused&&!frame.finished;
+    const previousBall=currentFrame?.ball;
+    if(!continuous)resetPressure();
     currentFrame=frame;lastTick=frame.tick;transitionAt=now;ballCarrier=frame.carrier;
-    if(previousCarrier!==ballCarrier||frame.finished)touchOwner=null;
+    const receiving=continuous&&ballCarrier!==null&&previousCarrier!==ballCarrier?models.get(ballCarrier):undefined;
+    if(receiving)receiving.receiveAt=now+FOOTBALL_SEGMENT_MS;
     // In a read-only replay seek, use the historical attacking carrier rather
     // than retaining a carrier from a frame viewed later in the attempt.
     if(reviewFocus!==undefined&&models.get(reviewFocus)?.actor.attacker){
@@ -234,7 +304,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       activeCarrier=reviewFocus;
     }else if(frame.carrier!==null&&models.get(frame.carrier)?.actor.attacker){
       if(activeCarrier!==frame.carrier){
-        models.get(frame.carrier)!.receiveAt=now;if(mode==='player')cameraSettled=false;
+        if(mode==='player')cameraSettled=false;
       }
       activeCarrier=frame.carrier;
     }
@@ -242,21 +312,34 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     for(const actor of frame.actors){
       const model=models.get(actor.id);if(!model)continue;
       const pos=scenarioToWorld(actor.position,scenario);
-      model.origin.copy(model.group.position);model.destination.set(pos.x,0,pos.z);
+      model.origin.copy(model.destination);model.destination.set(pos.x,0,pos.z);
+      const heading=paths.get(actor.id)!.step(model.destination,now-previousStart,continuous);
       const dx=model.destination.x-model.origin.x,dz=model.destination.z-model.origin.z;
       model.speed=Math.hypot(dx,dz)*10;model.moving=model.speed>.05;
-      if(model.moving)model.targetAngle=Math.atan2(dx,dz);
+      if(model.moving)model.targetAngle=heading;
+      else if(model===receiving&&previousBall){
+        const incoming=scenarioToWorld(previousBall,scenario);
+        model.targetAngle=Math.atan2(incoming.x-pos.x,incoming.z-pos.z);
+      }
       else if(model.actor.id!==frame.carrier){
         const ballPos=scenarioToWorld(frame.ball,scenario);model.targetAngle=Math.atan2(ballPos.x-pos.x,ballPos.z-pos.z);
       }
-      if(options.reducedMotion||paused)model.group.position.copy(model.destination);
+      if(!continuous){
+        model.origin.copy(model.destination);model.group.position.copy(model.destination);
+        model.angle=model.targetAngle;
+        model.kickAt=model.receiveAt=-Infinity;
+      }
     }
-    const pos=scenarioToWorld(frame.ball,scenario);ballOrigin.copy(ball.position);ballDestination.set(pos.x,.116,pos.z);
-    if(previousCarrier!==null&&previousCarrier!==frame.carrier){
+    const pos=scenarioToWorld(frame.ball,scenario);
+    ballTrack.start(now,previousStart,pos.x,pos.z,previousCarrier===null,receiving,continuous);
+    if(continuous&&previousCarrier!==null&&previousCarrier!==frame.carrier){
       const kicker=models.get(previousCarrier);
-      if(kicker){kicker.kickAt=now;kicker.targetAngle=Math.atan2(pos.x-kicker.group.position.x,pos.z-kicker.group.position.z);}
+      if(kicker){
+        passes.get(previousCarrier)!.begin(now,ball.position);
+        kicker.kickAt=now;kicker.targetAngle=Math.atan2(pos.x-kicker.group.position.x,pos.z-kicker.group.position.z);
+      }
     }
-    if(options.reducedMotion||paused)ball.position.copy(ballDestination);
+    if(!continuous)ballTrack.draw(models.get(ballCarrier??-1),1,false);
     runLoop();
   }
   function resize(){
@@ -289,9 +372,11 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function move(event:PointerEvent){
     if(!drag||drag.id!==event.pointerId||!alive||failed)return;
     if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>8)drag.moved=true;
-    if(drag.moved&&(mode==='follow'||mode==='player')){
-      const rect=canvas.getBoundingClientRect();yaw-=(event.clientX-drag.lastX)/Math.max(200,rect.width)*Math.PI*1.6;
-      yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=Math.max(-.45,Math.min(.5,pitch+(event.clientY-drag.lastY)/Math.max(200,rect.height)*Math.PI*.65));
+    if(drag.moved&&(mode==='follow'||mode==='player'||mode==='touchline')){
+      const rect=canvas.getBoundingClientRect(),dx=event.clientX-drag.lastX;
+      yaw=turnYaw(yaw,mode==='player'&&film?.controlled!=null
+        ?lookDelta(dx,rect.width):-dx/Math.max(200,rect.width)*Math.PI*1.6);
+      pitch=Math.max(-.45,Math.min(.5,pitch+(event.clientY-drag.lastY)/Math.max(200,rect.height)*Math.PI*.65));
       cameraSettled=false;cameraTarget();runLoop();
     }
     drag.lastX=event.clientX;drag.lastY=event.clientY;
@@ -354,7 +439,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
     })().catch(()=>{}).finally(()=>{
       // Each finalizer is isolated: one renderer/scene error cannot strand the
       // remaining teardown stages or leave stale references on a remount.
-      models.clear();
+      models.clear();paths.clear();passes.clear();
       try{scene.clear();}catch{/* Detached scene is no longer reachable by input. */}
       try{renderer.renderLists.dispose();}catch{/* Context has already been released. */}
       try{renderer.dispose();}catch{/* Browser owns final reclamation of the context. */}
@@ -363,23 +448,39 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   try{
     configureFootballRenderer(renderer);
     protectRoofView=createFootballEnvironment(scene,r,scenario,{upperDeck:true});const makeAthlete=createFootballAthletes(r);
+    addFootballConcourse(scene,r,fieldWidth,fieldDepth);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);
-      scene.add(model.group);models.set(actor.id,model);
+      scene.add(model.group);models.set(actor.id,model);paths.set(actor.id,createMatchRun());
+      passes.set(actor.id,createPassBlend(model));
     }
-    ball=createFootballBall(r,scene);markers();
+    ball=createFootballBall(r,scene);ballTrack=createBallTrack(ball);groundContact=createGroundContact(scene,r,models.size);markers();
     const initial:PassingFrame={tick:0,carrier:scenario.initial_carrier,ball:{...scenario.actors.find(a=>a.id===scenario.initial_carrier)!.start},
       actors:scenario.actors.map(actor=>({id:actor.id,position:{...actor.start}})),finished:false};
     canvas.style.touchAction='none';canvas.style.cursor='crosshair';
     canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);
     canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);canvas.addEventListener('webglcontextlost',contextLost);
     document.addEventListener('visibilitychange',onVisibility);observer=new ResizeObserver(resize);observer.observe(canvas);
-    updateFrame(initial);ball.position.copy(ballDestination);resize();
-    return {updateFrame,resize,dispose,
+    updateFrame(initial);resize();
+    return {updateFrame,showFilm,resize,dispose,
+      practiceHit(x,y){
+        return alive&&!failed&&film?.controlled!=null
+          ?trainingHit(x,y,canvas.getBoundingClientRect(),camera,models.values(),scenario):null;
+      },
       setQuality(next){
         if(!alive||failed||graphicsQuality===next)return;
         graphicsQuality=next;resize();
+      },
+      turnPractice(angle,absolute=false){
+        if(!alive||failed||mode!=='player'||film?.controlled==null)return;
+        yaw=turnYaw(absolute?0:yaw,angle);
+        if(absolute)pitch=0;
+        cameraSettled=false;cameraTarget();runLoop();
+      },
+      setPracticeZoom(value){
+        if(!alive||failed||practiceZoom===value)return;
+        practiceZoom=value;releasePointer();cameraSettled=false;cameraTarget();runLoop();
       },
       setCamera(next){
         if(!alive||failed||next===mode)return;
@@ -394,8 +495,8 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
         if(!alive||failed||paused===value)return;paused=value;resetFlightFraming();releasePointer();if(paused){stopLoop();render();}else runLoop();
       },
       setInteractive(value){
-        if(!alive||failed)return;interactive=value;if(!value){resetFlightFraming();selectedTarget=null;targetVisibleUntil=0;releasePointer();}
-        canvas.style.cursor=value?'crosshair':mode==='follow'||mode==='player'?'grab':'default';runLoop();
+        if(!alive||failed||value===interactive)return;interactive=value;if(!value){resetFlightFraming();selectedTarget=null;targetVisibleUntil=0;releasePointer();}
+        canvas.style.cursor=value?'crosshair':mode==='follow'||mode==='player'||mode==='touchline'?'grab':'default';runLoop();
       }
     };
   }catch{fail('render-failed');dispose();throw new Error('Football IQ 3D is unavailable.');}

@@ -13,7 +13,7 @@ test('HUB submit-review requires a cookie, exact organization and write permissi
   assert.match(api,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(api,/admin\.CurrentAsync\(cookie, token\)/);
   assert.match(api,/session\.User\.Organizations\.Any\(org => org.Id == organization_id\)/);
-  assert.match(api,/AdminPermissions\.Has\(session\.User\.Role, "news:write"\)/);
+  assert.match(api,/!AdminPermissions\.CanAccessSchoolEditorial\(session\.User\.Role, write: true\)/);
   assert.match(api,/SELECT hub\.submit_admin_draft_review\(@digest,@owner,@id,@version\)::text/);
   assert.match(api,/hub_review_conflict/);
   assert.match(api,/hub_draft_not_found/);

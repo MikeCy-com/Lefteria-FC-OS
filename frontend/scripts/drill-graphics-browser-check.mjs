@@ -22,13 +22,13 @@ export function observeFootballClubBrand(){
       const canvas=this.canvas;
       const board=canvas.width===1536&&canvas.height===192&&x===824&&y===93;
       const kit=canvas.width===1024&&canvas.height===512&&
-        ((x===256&&y===228)||(x===768&&(y===136||y===284)));
+        ((x===256&&(y===205||y===304))||(x===768&&(y===106||y===275)));
       const result=native.apply(this,arguments);
       if(board||kit){
         const m=this.measureText(text),scale=Math.min(1,maxWidth/m.width);
         const row=raster.get(canvas)??{kind:board?'board':'kit',width:canvas.width,height:canvas.height,calls:[]};
         const pad=method==='strokeText'?this.lineWidth/2:0;
-        row.calls.push({method,text,x,y,maxWidth,rawWidth:m.width,
+        row.calls.push({method,text,x,y,maxWidth,rawWidth:m.width,ink:method==='strokeText'?this.strokeStyle:this.fillStyle,
           left:x-m.actualBoundingBoxLeft*scale-pad,right:x+m.actualBoundingBoxRight*scale+pad,
           top:y-m.actualBoundingBoxAscent-pad,bottom:y+m.actualBoundingBoxDescent+pad});
         raster.set(canvas,row);
@@ -52,16 +52,22 @@ export async function assertFootballClubBrand(page,{allKits=false}={}){
   assert.ok(boards.every(c=>c.method==='fillText'),'The neutral graphics must paint native text');
   const kits=textures.filter(row=>row.kind==='kit');
   assert.ok(kits.length);
+  const styles=new Set();
   for(const kit of kits){
-    for(const method of ['strokeText','fillText']){
-      assert.ok(kit.calls.some(c=>c.method===method&&c.text==='ΛΕΥΤΕΡΙΑ'&&c.x===256&&c.y===228));
-      assert.ok(kit.calls.some(c=>c.method===method&&['ΛΕΥΤΕΡΙΑ','ACADEMY'].includes(c.text)&&c.x===768&&c.y===136));
-      assert.ok(kit.calls.some(c=>c.method===method&&/^[1-9][0-9]*$/.test(c.text)&&c.x===768&&c.y===284));
-    }
+    const number=kit.calls.find(c=>c.method==='fillText'&&c.x===256&&c.y===304);
+    assert.ok(number&&/^[1-9][0-9]*$/.test(number.text),'Fronts carry a player number');
+    assert.ok(kit.calls.some(c=>c.method==='fillText'&&c.text==='ΛΕΥΤΕΡΙΑ'&&c.x===256&&c.y===205));
+    const outline=kit.calls.find(c=>c.method==='strokeText'&&c.x===768&&c.y===275);
+    assert.ok(outline&&outline.text===number.text,'Match the outlined back number to the chest');
+    assert.ok(kit.calls.some(c=>c.method==='fillText'&&c.x===768&&c.y===275&&c.text===number.text));
+    const style=new Map([['#ffde79','home'],['#521b2d','away'],['#083b41','keeper']]).get(outline.ink);
+    assert.ok(style,'Recognized shirt ink for each atlas');
+    styles.add(style);
+    assert.ok(kit.calls.some(c=>c.method==='fillText'&&c.text===(style==='away'?'ACADEMY':'ΛΕΥΤΕΡΙΑ FC')&&c.x===768&&c.y===106));
   }
-  assert.ok(kits.some(row=>row.calls.some(c=>c.text==='ΛΕΥΤΕΡΙΑ'&&c.y===136)),'Home kit retains its separate branded back');
-  if(allKits)assert.ok(kits.filter(row=>row.calls.some(c=>c.text==='ACADEMY'&&c.y===136)).length>=2,
-    'The fixture renders separate opponent and keeper atlases without changing their back label');
+  assert.ok(styles.has('home'),'Home kit retains its separate branded back');
+  if(allKits)assert.deepEqual([...styles].sort(),['away','home','keeper'],
+    'All three distinct kit designs are rendered');
   for(const row of textures)for(const call of row.calls){
     assert.doesNotMatch(call.text,/LEFTERIA/i);
     assert.ok(call.rawWidth>0&&call.right>call.left&&call.bottom>call.top,'The real font reports positive ink bounds');

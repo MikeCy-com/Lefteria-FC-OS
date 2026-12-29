@@ -917,6 +917,31 @@ REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_l
   hub.prepare_training_quiz_notices(text,integer),
   hub.process_due_training_academy_quiz_notices(integer),
   hub.process_due_training_fan_quiz_notices(integer) FROM PUBLIC, :"app_role";
+-- PlayerX exchanges use a digest lookup with no direct access to either table.
+REVOKE ALL ON TABLE identity.playerx_handoffs,identity.playerx_sessions,hub.playerx_payment_settings,
+  hub.playerx_offers, hub.playerx_offer_events, hub.playerx_requests, hub.playerx_notices,
+  hub.playerx_members, hub.playerx_access_events, hub.playerx_agents, hub.playerx_agent_events,
+  hub.playerx_reading_topics, hub.playerx_reading_events, hub.playerx_reading_progress FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION identity.playerx_own_player(uuid,text),hub.admin_playerx_payments(text,integer,boolean),
+  hub.admin_playerx_membership(text,text,integer,uuid,text,bigint,boolean),
+  identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text),
+  identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea),
+  identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
+  identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
+  hub.approved_playerx_reading(text,text),
+  hub.playerx_current_offer(),
+  hub.playerx_reader(text,bytea,boolean),
+  hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),
+  hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint),
+  identity.playerx_school_code(text,bytea),hub.playerx_checkout_enabled() FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION
+  identity.approve_playerx_handoff(uuid,bigint,uuid,text,timestamptz,text,text,bytea,bytea,text),
+  identity.redeem_playerx_handoff(text,text,bytea,bytea,text,bytea),
+  identity.register_playerx_fan(uuid,uuid,text,timestamptz,text,bytea),
+  identity.resolve_playerx_session(text,bytea),identity.revoke_playerx_session(text,bytea),
+  hub.playerx_reading(text,bytea,boolean,text,integer,bigint,integer,text),
+  hub.playerx_membership(text,bytea,boolean,text,uuid,uuid,integer,bigint,bigint),
+  identity.playerx_school_code(text,bytea),hub.playerx_checkout_enabled() TO :"app_role";
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
   hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs,hub.training_passing_results FROM PUBLIC, :"app_role";

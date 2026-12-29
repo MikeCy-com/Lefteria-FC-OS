@@ -33,7 +33,9 @@ public static class ApiSurfaceAudit
         "POST /api/mobile/footvers/verify-otp",
         "POST /api/mobile/footvers/register-fan",
         "POST /api/mobile/footvers/exchange",
-        "POST /api/mobile/auth/exchange-legacy"
+        "POST /api/mobile/auth/exchange-legacy",
+        "POST /api/playerx/auth/exchange",
+        "POST /api/playerx/auth/verify-otp"
     };
 
     public sealed record Operation(string Method,string Path,string? Name,string Realm,
@@ -50,8 +52,15 @@ public static class ApiSurfaceAudit
             if(!path.StartsWith("/api/",StringComparison.OrdinalIgnoreCase))continue;
             var realm=path.StartsWith("/api/admin/",StringComparison.OrdinalIgnoreCase)||path.Equals("/api/admin",StringComparison.OrdinalIgnoreCase)
                 ?"admin":path.StartsWith("/api/mobile/",StringComparison.OrdinalIgnoreCase)||path.Equals("/api/mobile",StringComparison.OrdinalIgnoreCase)
-                ?"mobile":"other";
-            var required=realm=="admin"?WebAdminServices.Policy:realm=="mobile"?IdentityServices.Policy:null;
+                ?"mobile":path.StartsWith("/api/playerx/",StringComparison.OrdinalIgnoreCase)||path.Equals("/api/playerx",StringComparison.OrdinalIgnoreCase)
+                ?"playerx":"other";
+            var required=realm switch
+            {
+                "admin"=>WebAdminServices.Policy,
+                "mobile"=>IdentityServices.Policy,
+                "playerx"=>PlayerXIdentity.Policy,
+                _=>null
+            };
             var methods=endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods??["*"];
             var policies=endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a=>a.Policy??"").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var anonymous=endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
@@ -101,7 +110,7 @@ public static class ApiSurfaceAudit
             .Where(g=>g.Count()!=1).Select(g=>"Duplicate API operation: "+g.Key));
         failures.AddRange(EntryOperations.Where(key=>!rows.Any(r=>r.Method+" "+r.Path==key))
             .Select(key=>"Missing reviewed entry operation: "+key));
-        if(!rows.Any(o=>o.Realm=="admin")||!rows.Any(o=>o.Realm=="mobile"))
+        if(!rows.Any(o=>o.Realm=="admin")||!rows.Any(o=>o.Realm=="mobile")||!rows.Any(o=>o.Realm=="playerx"&&!o.Entry))
             failures.Add("Private API realm inventory is incomplete.");
         return failures.Order(StringComparer.Ordinal).ToArray();
     }

@@ -1,0 +1,61 @@
+plugins { id 'com.android.application' version '8.13.2' }
+
+def club = providers.gradleProperty('clubHost').orElse('club.unconfigured.invalid').get()
+def school = providers.gradleProperty('playerxHost').orElse('playerx.unconfigured.invalid').get()
+if (club == school || [club, school].any { !(it ==~ /[a-z0-9][a-z0-9.-]*\.[a-z]+/) }) {
+    throw new GradleException('Provide separate lowercase DNS names without schemes, ports or paths.')
+}
+def artwork = tasks.register('prepareMemberCrest', Copy) {
+    into(layout.buildDirectory.dir('generated/member/res/drawable-nodpi'))
+    from('../../../frontend/static/os/crest-512.png') { rename { 'crest.png' } }
+}
+def schoolArtwork = tasks.register('preparePlayerXArtwork', Copy) {
+    into(layout.buildDirectory.dir('generated/playerx/res'))
+    into('drawable-nodpi') {
+        from('../../../frontend/static/playerx/wordmark.webp') { rename { 'member_header.webp' } }
+        from('../../../frontend/static/playerx/icon.webp') { rename { 'playerx_icon.webp' } }
+    }
+    into('raw') {
+        from('../../../frontend/static/playerx/intro.mp4') { rename { 'playerx_intro.mp4' } }
+    }
+}
+android {
+    namespace 'cy.lefteria.member'
+    compileSdk 36
+    defaultConfig {
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'CLUB', '"https://' + club + '"'
+        buildConfigField 'String', 'SCHOOL', '"https://' + school + '"'
+    }
+    flavorDimensions += 'client'
+    productFlavors {
+        clubOS {
+            dimension 'client'
+            applicationId 'cy.lefteria.os'
+            manifestPlaceholders = [label: 'ΛΕΥΤΕΡΙΑ FC OS', linkHost: club, linkPath: '/app/playerx/authorize']
+            buildConfigField 'boolean', 'PLAYER_X', 'false'
+        }
+        playerx {
+            dimension 'client'
+            applicationId 'cy.lefteria.playerx'
+            manifestPlaceholders = [label: 'PlayerX', linkHost: school, linkPath: '/auth/callback']
+            buildConfigField 'boolean', 'PLAYER_X', 'true'
+        }
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/member/res'))
+    sourceSets.playerx.res.srcDir(layout.buildDirectory.dir('generated/playerx/res'))
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(artwork) }
+tasks.matching { it.name.startsWith('prePlayerx') && it.name.endsWith('Build') }.configureEach { dependsOn(schoolArtwork) }
+tasks.matching { it.name.endsWith('ReleaseBuild') }.configureEach {
+    doFirst {
+        if (club.endsWith('.invalid') || school.endsWith('.invalid')) {
+            throw new GradleException('Release requires approved clubHost and playerxHost properties.')
+        }
+    }
+}

@@ -51,12 +51,14 @@ public static class IdentityServices
             AllowAutoRedirect=false,UseCookies=false
         }).RemoveAllLoggers();
 
+        services.AddPlayerX(configuration);
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
         services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>, FootVersRegistry>((options, configured, registry) =>
         {
             var settings = configured.Value;
             var footVersAudience = registry.SessionAudience(settings.Audience);
             options.MapInboundClaims = false;
+            options.ForwardDefaultSelector = PlayerXIdentity.Forward;
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuerSigningKey = true,

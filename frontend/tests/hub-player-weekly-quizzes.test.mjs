@@ -132,7 +132,8 @@ test('human manager separately approves reviewed quiz after another editor creat
  assert.match(adminPage,/validAdminQuizDetail\(v,owner,item\.id\)/);
  assert.match(adminPage,/transition\('approve'\)/);
  assert.match(adminPage,/transition\('publish'\)/);
- assert.match(hubPage,/href=\{'\/admin\/hub\/player-quizzes\?organization_id='\+organization\}/);
+ assert.ok(hubPage.includes("dedicated?'/admin/playerx/quizzes':'/admin/hub/player-quizzes'"));
+ assert.ok(hubPage.includes("href={quizPath+'?organization_id='+organization}"));
  assert.doesNotMatch(pageComponent,/correct_index|correctIndex|{@html|innerHTML/);
 });
 test('editorial validation protects private quiz answer keys and admin actions',()=>{

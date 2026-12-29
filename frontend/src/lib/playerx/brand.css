@@ -1,0 +1,25 @@
+/* Only school surfaces opt into PlayerX colours. The club handoff uses the
+   same artwork without changing the enclosing club controls. */
+.playerx-surface {
+  --playerx-black: #000;
+  --playerx-green: #3ffc10;
+  --playerx-wash: #102908;
+  --playerx-edge: #458338;
+}
+
+.playerx-surface.lf-mobile-theme {
+  --lf-bg: var(--playerx-black);
+  --lf-on-accent: var(--playerx-black);
+  --lf-accent: var(--playerx-green);
+  --lf-accent-bright: #9aff80;
+  --lf-accent-wash: var(--playerx-wash);
+  --lf-brand-edge: var(--playerx-edge);
+}
+
+.playerx-surface.playerx-admin {
+  --admin-gold: var(--playerx-green);
+  --admin-accent: var(--playerx-green);
+  --admin-accent-border: var(--playerx-edge);
+  --admin-tint: var(--playerx-wash);
+  --admin-ui-glow: var(--playerx-wash);
+}

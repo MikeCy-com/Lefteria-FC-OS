@@ -60,6 +60,9 @@ services:
       PORT: "3000"
       ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env}
       INTERNAL_API_ORIGIN: http://api:8080
+      PLAYERX_ENABLED: "${PLAYERX_ENABLED:-false}"
+      PLAYERX_WEB_ORIGIN: "${PLAYERX_WEB_ORIGIN:-https://playerx.lefteriafc.cy}"
+      PLAYERX_CLUB_ORIGIN: "${PLAYERX_CLUB_ORIGIN:-https://lefteriafc.cy}"
     healthcheck:
       test:
         - CMD
@@ -111,6 +114,9 @@ services:
       WebAdmin__Password: ${DATABASE_ADMIN_AUTH_PASSWORD:-}
       WebAdmin__ThrottleKey: ${WEB_ADMIN_THROTTLE_KEY:-}
       WebAdmin__FoundingSetupCode: ${WEB_ADMIN_FOUNDING_SETUP_CODE:-}
+      PlayerX__Enabled: "${PLAYERX_ENABLED:-false}"
+      PlayerX__WebOrigin: "${PLAYERX_WEB_ORIGIN:-https://playerx.lefteriafc.cy}"
+      PlayerX__ClubOrigin: "${PLAYERX_CLUB_ORIGIN:-https://lefteriafc.cy}"
       MobileAuth__TrainingSessionTrackingEnabled: "${MOBILE_TRAINING_SESSION_TRACKING_ENABLED:-false}"
       MobileAuth__SigningKey: ${MOBILE_SIGNING_KEY:?Set a random base64 MOBILE_SIGNING_KEY}
       MobileAuth__OtpKey: ${MOBILE_OTP_KEY:?Set a separate random base64 MOBILE_OTP_KEY}

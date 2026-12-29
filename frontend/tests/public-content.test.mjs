@@ -137,7 +137,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const hooks = installPublicSsr({
     origin: 'http://127.0.0.1:' + server.address().port,
-    privateExports: 'export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED = false;'
+    privateExports: 'export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED = false, PLAYERX_ENABLED=false, PLAYERX_WEB_ORIGIN="https://school.example.org", PLAYERX_CLUB_ORIGIN="https://club.example.org";'
   });
   try {
     const { loadPublicSite, loadPublicHome, loadPublicNews, loadPublicArticle } = await import('../src/lib/server/public-content.ts');

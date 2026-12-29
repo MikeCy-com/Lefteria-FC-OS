@@ -230,6 +230,7 @@ export const MOBILE_AUTH_CONTEXT = Symbol('mobile-auth-controller');
 export function createMobileAuthController(options: {
   baseUrl: string;
   storage: MobileSessionStorage;
+  schoolOnly?: (verified:components['schemas']['PlayerXUser'])=>void;
   footVers?: false;
   fetch?: typeof globalThis.fetch;
   now?: () => number;
@@ -1458,6 +1459,16 @@ export function createMobileAuthController(options: {
   return {
     subscribe: store.subscribe,
     getState: () => state,
+    async approvePlayerX(body:components['schemas']['PlayerXAuthorization']){
+      const current=state.user,sessionRevision=revision;
+      if(options.schoolOnly||state.busy||!current?.current_role_available||current.role!=='player')
+        throw new Error('Player account required');
+      const grant=responseData(await api.POST('/api/mobile/auth/playerx/authorize',{
+        headers:authorization(),body,redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000)
+      }));
+      if(sessionRevision!==revision||state.user!==current)throw new Error('Account changed');
+      return grant;
+    },
     footVersSession,
     async reportFootVersPost(postId:string,version:number,reason:string,signal:AbortSignal){
       if(!fanSocialId(postId)||!Number.isSafeInteger(version)||version<1)throw Error();
@@ -1513,6 +1524,21 @@ export function createMobileAuthController(options: {
         if (!token) { anonymous(); return; }
         const headers = authorization();
         try {
+          if(options.schoolOnly){
+            // Minimal presentation for the existing learning engine. PlayerX
+            // never requests a club profile or performs a legacy exchange.
+            const me=responseData(await api.GET('/api/playerx/auth/me',{
+              headers,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)
+            }));
+            if(revision!==operationRevision)return;
+            if(!uuidPattern.test(me.identity_id)||!['player','fan'].includes(me.role)||
+              !(Date.parse(me.expires_at)>now()))throw new Error('Invalid learner');
+            const user:User={id:me.identity_id,role:me.role,available_roles:[me.role],
+              platform:'PlayerX',phone:'',name:'',created_at:'',last_login:'',current_role_available:true};
+            options.schoolOnly(me);
+            update({status:'authenticated',user,availableRoles:validRoles([me.role]),error:null});
+            return;
+          }
           const result = await api.GET('/api/mobile/auth/me', { headers });
           if (revision !== operationRevision) return;
           if (result.response.status === 401) {
