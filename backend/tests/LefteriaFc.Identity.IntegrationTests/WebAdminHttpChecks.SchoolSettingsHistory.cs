@@ -352,6 +352,8 @@ internal sealed partial class WebAdminDatabaseFixture
             if(await Scalar("SELECT to_regprocedure(@signature) IS NULL") is not true||!Equals(before,await Scalar(SchoolHistoryStateSql)))
                 throw new InvalidOperationException("Dropping the reader changed populated school decision evidence.");
             await Migrate(false);
+            await using(var timing=new NpgsqlCommand(PlayerXTimingRecovery.HistoryOnly(),con,tx))
+                await timing.ExecuteNonQueryAsync();
             if(!Equals(original,await Scalar(body))||await Scalar("""
                 SELECT NOT has_function_privilege(@web,@signature,'EXECUTE')
                   AND NOT has_function_privilege(@mobile,@signature,'EXECUTE')

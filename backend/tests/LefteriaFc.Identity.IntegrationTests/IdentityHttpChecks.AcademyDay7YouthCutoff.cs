@@ -556,6 +556,7 @@ internal sealed partial class TestDatabase
                   FROM hub.training_school_assessment
                 """).SingleAsync(),"Reapplied assessment migration changed default rules.");
             await ExecuteMigrationOperationsAsync(db,history,false);
+            await db.Database.ExecuteSqlRawAsync(PlayerXTimingRecovery.AllFacades());
             Check.Equal(finalHistory,await Definition(historyFacade),"Reapplied history migration changed the read facade.");
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT NOT has_function_privilege({role},{historyFacade},'EXECUTE')
