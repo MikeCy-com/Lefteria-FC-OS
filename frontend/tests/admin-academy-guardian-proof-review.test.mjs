@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import { reviewedHiddenAdminEntries } from '../../deploy/preview/generate-edge.mjs';
 import { canonicalGuardianPhone } from '../src/lib/admin/guardian-phone.ts';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -13,8 +14,6 @@ const migration = read('../../backend/src/LefteriaFc.Infrastructure/Persistence/
 const fixture = read('../../ops/postgres/academy-enrollment-checks.sql');
 const grants = read('../../ops/postgres/web-admin-auth-grants.sql');
 const boundary = read('../../ops/postgres/web-admin-auth-permissions-check.sql');
-const edge = read('../../deploy/preview/generate-edge.mjs');
-const edgeTest = read('../../deploy/preview/reviewed-admin-operations.test.mjs');
 
 test('verified guardian review is inside the approved Academy registration, not another menu', () => {
   assert.doesNotThrow(() => compile(page, {filename:'academy-office/+page.svelte',generate:'server'}));
@@ -70,14 +69,13 @@ test('reviewed DB and preview boundaries enumerate only the exact restricted fun
   assert.match(grants,/GRANT EXECUTE ON FUNCTION identity\.admin_academy_guardian_proof\(text,text,jsonb\) TO :"admin_auth_role"/);
   assert.match(grants,/'identity\.admin_academy_guardian_proof\(text,text,jsonb\)'::regprocedure/);
   assert.match(boundary,/'identity\.admin_academy_guardian_proof\(text,text,jsonb\)'::regprocedure/);
-  for(const route of [
-    "['get','/api/admin/academy/office/guardians']",
-    "['post','/api/admin/academy/office/guardians/verify']",
-    "['post','/api/admin/academy/office/guardians/revoke']"
-  ]) assert.ok(edge.includes(route),route);
-  // Three explicitly reviewed, authenticated staff SMS preference routes
-  // extend the existing hidden-admin inventory; guardian paths remain exact.
-  assert.match(edgeTest,/reviewedHiddenAdminEntries\.length,123/);
+  const guardians = '/api/admin/academy/office/guardians';
+  assert.deepEqual(reviewedHiddenAdminEntries.filter(([, path]) =>
+    path === guardians || path.startsWith(guardians + '/')), [
+    ['get', guardians],
+    ['post', guardians + '/verify'],
+    ['post', guardians + '/revoke']
+  ]);
   assert.match(fixture,/Location manager could attest guardian identity/);
   assert.match(fixture,/Proof review exposed guardian data or app rights/);
   assert.match(fixture,/Guardian proof revoke failed/);

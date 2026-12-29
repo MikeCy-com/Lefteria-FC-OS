@@ -1,5 +1,6 @@
 <script lang="ts">
   import ContextHint from '../ui/ContextHint.svelte';
+  import AdminAcademyCoachPhotoPanel from './AdminAcademyCoachPhotoPanel.svelte';
   import { browser } from '$app/env';
   import IconAction from '../public/IconAction.svelte';
   import RecordActions from '../public/RecordActions.svelte';
@@ -194,6 +195,11 @@
               <span>{coach.group_ids.length
                 ? coach.group_ids.map(id=>groups.find(g=>g.id===id)?.name??'Μη διαθέσιμο τμήμα').join(' · ')
                 : 'Χωρίς ανάθεση'}</span>
+              {#if owner==='lefteria_fc_academy'}
+                {#key JSON.stringify([actorId,owner,coach.id])}
+                  <AdminAcademyCoachPhotoPanel staffId={coach.id} {actorId} {onExpired} {onRevoked}/>
+                {/key}
+              {/if}
               {#if editing===coach.id}
                 <fieldset class="coach-editor" disabled={saving} data-testid="admin-coach-assignment-editor">
                   <legend>Τμήματα προπονητή (έως 20)</legend>

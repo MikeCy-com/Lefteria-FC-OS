@@ -522,7 +522,7 @@ BEGIN
     END;
     IF NOT denied THEN RAISE EXCEPTION 'Runtime can read an owner-only staff relationship table'; END IF;
   END LOOP;
-  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
+  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
     'identity.canonical_contact_bindings','identity.fan_registration_evidence']
   LOOP
     denied := false;
@@ -533,7 +533,7 @@ BEGIN
     IF NOT denied THEN RAISE EXCEPTION 'Runtime exceeded the allowlisted canonical projection'; END IF;
   END LOOP;
   FOREACH private_table IN ARRAY ARRAY['identity.mobile_record_links','identity.admin_staff_links','identity.canonical_contact_bindings',
-    'identity.fan_registration_evidence','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
+    'identity.fan_registration_evidence','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
   LOOP
     denied := false;
     BEGIN
@@ -928,6 +928,7 @@ BEGIN
       'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
     OR has_function_privilege(current_user,'hub.lock_training_academy_dob_read(text)','EXECUTE')
     OR has_any_column_privilege(current_user,'club.academy_player_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.academy_staff_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Academy age pathway exceeded its age-routing-only permissions'; END IF;
   IF has_function_privilege(current_user,'hub.start_mobile_lesson_schedule_private(uuid,text,text,timestamptz,text)','EXECUTE')

@@ -24,9 +24,17 @@ test('private portrait upload stays primary and removal requires a confirmed exi
   const profile=read('AdminPlayerPrivateProfilePanel.svelte');
   const actions=profile.match(/<RecordActions label=\{'Ενέργειες φωτογραφίας:[\s\S]*?<\/RecordActions>/)?.[0];
   assert.ok(actions);
+  assert.match(profile,/<ImageFilePicker kind="portrait"/);
+  assert.match(profile,/onConfirm=\{choosePortrait\}/);
+  assert.match(profile,/function choosePortrait\(file:File\)\{\s*if\(!allowWrite\|\|photoBusy\|\|selectedFile\|\|!profile\)return;\s*selectedFile=file;\s*void changePortrait\(\);/);
+  assert.match(profile,/disabled=\{photoBusy\|\|!!selectedFile\}/);
+  assert.match(actions,/selectedFile=null;error='';\}\}>Ακύρωση επιλογής/);
+  assert.match(profile,/maxBytes=\{5\*1024\*1024\}/);
+  assert.match(profile,/800 × 1000 px/);
   assert.match(actions,/\{#snippet primary\(\)\}[\s\S]*?admin-player-upload-private-photo[\s\S]*?\{\/snippet\}/);
   assert.match(actions,/\{#snippet more\(\)\}\s*\{#if profile\?\.has_portrait&&allowWrite\}\s*<button type="button" data-danger [^\n]*changePortrait\(true\)/);
   assert.match(profile,/if\(remove&&!window\.confirm\([^\n]*\)\)return/);
+  assert.match(profile,/if\(remove\)options=\{method:'DELETE',headers:\{'X-Lefteria-Admin':'1','Content-Type':'application\/json'\},body:JSON\.stringify\(\{\}\)\}/);
 });
 test('Player 360 preserves one selected identity and the existing protected workflows',()=>{
   for(const [name,source] of [['roster',roster],['records',records]])

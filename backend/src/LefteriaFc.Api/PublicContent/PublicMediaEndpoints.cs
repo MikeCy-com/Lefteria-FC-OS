@@ -118,6 +118,9 @@ public static class PublicMediaEndpoints
                     UNION ALL
                     SELECT content_type,payload,width,height,sha256
                     FROM media.read_admin_shop_product_asset(@digest,@asset,@variant)
+                    UNION ALL
+                    SELECT content_type,payload,width,height,sha256
+                    FROM media.read_admin_academy_group_photo_asset(@digest,@asset,@variant)
                     """ + (access.PosEnabled ? """
 
                     UNION ALL

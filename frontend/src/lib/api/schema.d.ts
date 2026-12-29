@@ -977,6 +977,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/football/academy-group-profiles/{groupId}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadAdminAcademyGroupPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/football/academy-group-profiles/{groupId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadAdminAcademyGroupPhoto"];
+        put: operations["SaveAdminAcademyGroupPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/football/academy-group-profiles/{groupId}/visibility": {
         parameters: {
             query?: never;
@@ -11633,6 +11665,145 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UploadAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header: {
+                /** @description Reuse the same UUID only when retrying the same upload. */
+                "Idempotency-Key": string;
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    alt: string;
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description Private staged image for this Academy group only. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: string;
+                        content_type: string;
+                        /** Format: int32 */
+                        height: number;
+                        url: string;
+                        variant: string;
+                        variants: {
+                            /** Format: int32 */
+                            bytes: number;
+                            content_type: string;
+                            /** Format: int32 */
+                            height: number;
+                            name: string;
+                            /** Format: int32 */
+                            width: number;
+                        }[];
+                        /** Format: int32 */
+                        width: number;
+                    };
+                };
+            };
+        };
+    };
+    ReadAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current private group photo selection, including its revision after removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
+            };
+        };
+    };
+    SaveAdminAcademyGroupPhoto: {
+        parameters: {
+            query: {
+                /** @description Exact current Academy group owner; location and city authority are rechecked on every request. */
+                organization_id: "lefteria_fc_academy";
+            };
+            header: {
+                "X-Lefteria-Admin": "1";
+            };
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Select an exact staged variant or clear the private photo with two nulls. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    asset_id: null | string;
+                    /** Format: int64 */
+                    expected_revision: number;
+                    variant: null | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Current private group photo selection, including its revision after removal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        asset_id: null | string;
+                        group_id: string;
+                        /** @enum {string} */
+                        organization_id: "lefteria_fc_academy";
+                        /** Format: int64 */
+                        revision: number;
+                        variant: null | string;
+                    };
+                };
             };
         };
     };

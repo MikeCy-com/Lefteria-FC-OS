@@ -97,7 +97,11 @@ GRANT EXECUTE ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,tex
   media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_shop_product_asset(text,uuid,text),
   media.read_admin_shop_product_images(text,text),
-  media.save_shop_product_image(text,text,text,bigint,uuid,text) TO :"admin_auth_role";
+  media.save_shop_product_image(text,text,text,bigint,uuid,text),
+  media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
+  media.read_admin_academy_group_photo(text,text),
+  media.read_admin_academy_group_photo_asset(text,uuid,text),
+  media.save_academy_group_photo(text,text,bigint,uuid,text) TO :"admin_auth_role";
 \ir media-registry-permissions-check.sql
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
@@ -580,6 +584,13 @@ GRANT EXECUTE ON FUNCTION club.create_admin_native_coach(
 -- Manager-only active coach/staff assignment projection; no direct staff SELECT.
 REVOKE ALL ON FUNCTION club.read_admin_coaches(text,text,integer,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_coaches(text,text,integer,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.authorize_admin_academy_staff_portrait(text,text,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea) TO :"admin_auth_role";
 -- Manager-only, paginated and minimized active player/group projection.
 -- The web-admin role still cannot SELECT club.players directly.
 REVOKE ALL ON FUNCTION club.search_admin_roster_players(text,text,integer,integer,text,text),
@@ -744,6 +755,10 @@ BEGIN
                   'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
                   'media.read_admin_shop_product_images(text,text)'::regprocedure,
                   'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                  'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                  'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                  'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
@@ -842,6 +857,8 @@ BEGIN
                    'club.read_admin_group_roster(text,text,text,integer,integer)'::regprocedure,
                   'club.write_admin_roster_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'club.read_admin_coaches(text,text,integer,integer)'::regprocedure,
+                  'club.read_admin_academy_staff_portrait(text,text)'::regprocedure,
+                  'club.write_admin_academy_staff_portrait(text,text,integer,bytea)'::regprocedure,
                   'club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'::regprocedure,
                   'club.write_admin_coach_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'hub.read_admin_editorial(text,text)'::regprocedure,

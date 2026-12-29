@@ -20135,6 +20135,466 @@
         ]
       }
     },
+    "/api/admin/football/academy-group-profiles/{groupId}/media": {
+      "post": {
+        "operationId": "UploadAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Lefteria-Admin",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reuse the same UUID only when retrying the same upload.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "alt": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "alt",
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send UTF-8 alt text first, followed by one JPEG, PNG or WebP file up to 10 MiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "content_type": {
+                      "type": "string"
+                    },
+                    "height": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "variant": {
+                      "type": "string"
+                    },
+                    "variants": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bytes": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "content_type": {
+                            "type": "string"
+                          },
+                          "height": {
+                            "format": "int32",
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "width": {
+                            "format": "int32",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "content_type",
+                          "width",
+                          "height",
+                          "bytes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "width": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "asset_id",
+                    "url",
+                    "variant",
+                    "content_type",
+                    "width",
+                    "height",
+                    "variants"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Private staged image for this Academy group only."
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      }
+    },
+    "/api/admin/football/academy-group-profiles/{groupId}/photo": {
+      "get": {
+        "operationId": "ReadAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "not": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "asset_id": {
+                            "type": "null"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "variant": {
+                            "type": "null"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "properties": {
+                    "asset_id": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "group_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                      "type": "string"
+                    },
+                    "organization_id": {
+                      "enum": [
+                        "lefteria_fc_academy"
+                      ],
+                      "type": "string"
+                    },
+                    "revision": {
+                      "format": "int64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "variant": {
+                      "pattern": "^(original|large|medium|small)$",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "organization_id",
+                    "group_id",
+                    "revision",
+                    "asset_id",
+                    "variant"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Current private group photo selection, including its revision after removal."
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      },
+      "put": {
+        "operationId": "SaveAdminAcademyGroupPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact current Academy group owner; location and city authority are rechecked on every request.",
+            "in": "query",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "enum": [
+                "lefteria_fc_academy"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Lefteria-Admin",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "not": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "asset_id": {
+                          "type": "null"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "variant": {
+                          "type": "null"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "properties": {
+                  "asset_id": {
+                    "format": "uuid",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "expected_revision": {
+                    "format": "int64",
+                    "maximum": 9007199254740990,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "variant": {
+                    "pattern": "^(original|large|medium|small)$",
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "asset_id",
+                  "variant"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Select an exact staged variant or clear the private photo with two nulls.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "not": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "asset_id": {
+                            "type": "null"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "variant": {
+                            "type": "null"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "properties": {
+                    "asset_id": {
+                      "format": "uuid",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "group_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                      "type": "string"
+                    },
+                    "organization_id": {
+                      "enum": [
+                        "lefteria_fc_academy"
+                      ],
+                      "type": "string"
+                    },
+                    "revision": {
+                      "format": "int64",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "variant": {
+                      "pattern": "^(original|large|medium|small)$",
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "organization_id",
+                    "group_id",
+                    "revision",
+                    "asset_id",
+                    "variant"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Current private group photo selection, including its revision after removal."
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy administration"
+        ]
+      }
+    },
     "/api/admin/football/academy-group-profiles/{groupId}/visibility": {
       "put": {
         "operationId": "SetAdminAcademyGroupPublicity",

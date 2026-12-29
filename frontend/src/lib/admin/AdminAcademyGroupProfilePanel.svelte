@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublishedMediaBrowser from './PublishedMediaBrowser.svelte';
+  import AdminAcademyGroupPhotoPanel from './AdminAcademyGroupPhotoPanel.svelte';
 
   type Group={id:string;name:string;kind:'team'|'academy_group';active_players:number};
   type Profile={
@@ -264,6 +265,9 @@
           onclick={()=>refresh++}>Επαναφόρτωση</button>
       </div>
     </form>
+    {#key JSON.stringify([actorId,group.id])}
+      <AdminAcademyGroupPhotoPanel groupId={group.id} {actorId} {onExpired} {onRevoked}/>
+    {/key}
   {/if}
 </section>
 <style>

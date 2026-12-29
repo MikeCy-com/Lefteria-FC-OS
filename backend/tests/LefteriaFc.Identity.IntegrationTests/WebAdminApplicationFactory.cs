@@ -30,6 +30,7 @@ internal sealed class WebAdminApplicationFactory : WebApplicationFactory<global:
     public string SigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string OtpKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string ThrottleKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+    internal string AdminAuthUsername => adminAuth.Username!;
     public RejectingWebAdminSmsSender Sms { get; } = new();
 
     public WebAdminApplicationFactory(FixtureConfiguration fixture, string adminAuthConnectionString, string adminAuthUsername)

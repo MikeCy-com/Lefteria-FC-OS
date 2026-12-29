@@ -144,6 +144,9 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/sms'],
   ['get','/api/admin/football/academy-group-profiles/{groupId}'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}'],
+  ['get','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['put','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['post','/api/admin/football/academy-group-profiles/{groupId}/media'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}/visibility'],
   ['put','/api/admin/football/assignments'],
   ['get','/api/admin/football/audiences'],
@@ -265,6 +268,10 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['post','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['delete','/api/admin/football/players/{playerId}/private-profile/photo'],
+  // Private Academy coach portraits; no public gallery or avatar delivery.
+  ['get','/api/admin/football/coaches/{staffId}/photo'],
+  ['post','/api/admin/football/coaches/{staffId}/photo'],
+  ['delete','/api/admin/football/coaches/{staffId}/photo'],
   ['get','/api/admin/auth/profile/photo'],
   ['post','/api/admin/auth/profile/photo'],
   ['delete','/api/admin/auth/profile/photo'],
@@ -401,6 +408,8 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if((path==='/api/admin/football/academy-group-profiles/{groupId}/photo'||path==='/api/admin/football/academy-group-profiles/{groupId}/media')&&parameter==='groupId')return '[A-Za-z0-9_-]{1,128}';
+      if(path==='/api/admin/football/coaches/{staffId}/photo'&&parameter==='staffId')return '[^/]{1,128}';
       if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
