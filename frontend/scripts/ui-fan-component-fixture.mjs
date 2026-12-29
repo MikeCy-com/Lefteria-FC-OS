@@ -35,6 +35,19 @@ export async function useFanComponentFixture(page,origin) {
   });
 }
 
+// The OS installs a navigation service worker on the first club or admin visit.
+// Component contexts use serviceWorkers:'block' so all subsequent documents
+// still reach the page-scoped fixture. Worker lifecycle checks run separately.
+export async function openFanComponentHome(page,origin) {
+  await useFanComponentFixture(page,origin);
+  const response=await page.goto(origin+'/app?tab=home');
+  assert.equal(response?.status(),200);
+  assert.equal(response.fromServiceWorker(),false,'A worker intercepted the component document');
+  const community=page.getByTestId('fan-social-home');
+  await community.waitFor();
+  return community;
+}
+
 // Keep paid slots and products subject to the same explicit per-owner policy
 // as the public projection. The academy has no paid placements in these cases.
 const rules={reels:5,stories:5,photos:5,events:5,products:5,fixtures:5,polls:5,

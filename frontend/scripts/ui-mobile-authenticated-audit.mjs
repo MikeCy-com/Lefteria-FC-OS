@@ -1,4 +1,4 @@
-import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
+import { useFanComponentFixture, openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 /**
  * Actual /app routes and actual mobile auth controller, exercised with isolated
  * loopback-only mocked GET /api/mobile/auth/me. Unlike disconnected component
@@ -152,7 +152,8 @@ try {
     for(const role of roles){
       const context=await browser.newContext({
         viewport:{width:viewport.width,height:viewport.height},
-        deviceScaleFactor:1,locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce'
+        deviceScaleFactor:1,locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce',
+        ...(role==='fan'?{serviceWorkers:'block'}:{})
       });
       const identity={
         id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',
@@ -317,10 +318,8 @@ try {
           // Keep the club page intact. A separate component page exercises ADR 0008's
           // retained fan references with the same isolated controller responses.
           const page=await context.newPage();
-          await useFanComponentFixture(page,origin);
           expectedMeChecks++;
-          await page.goto(origin+'/app?tab=home');
-          const community=page.getByTestId('fan-social-home');
+          const community=await openFanComponentHome(page,origin);
           const communityTabs=community.getByRole('navigation',{name:'Ροή κοινότητας'});
           assert.deepEqual(await communityTabs.getByRole('link').allTextContents(),['Για εσένα','Ακολουθείς','Θέματα','Δραστηριότητα','Προφίλ','Παίκτες','Φίλοι','Οι στιγμές μου','Αποθηκευμένα','Αναφορές','Αναδημοσιεύσεις']);
           assert.equal(await communityTabs.getByRole('link',{name:'Για εσένα',exact:true}).getAttribute('aria-current'),'page');
@@ -1012,7 +1011,7 @@ try {
   }
   // Real Svelte route/controller with synthetic ballot service responses.
   // This is a browser UX check, not real native voting activation.
-  const ballotContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR'});
+  const ballotContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR',serviceWorkers:'block'});
   try {
     const month='2026-11';
     let ballot={month_key:month,voting_open:false,my_vote_player_id:null,revision:0};

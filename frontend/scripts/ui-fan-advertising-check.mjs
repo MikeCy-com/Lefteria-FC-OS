@@ -1,4 +1,4 @@
-import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
+import { useFanComponentFixture, openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 /** Actual manager route and retained fan components with synthetic APIs on loopback. */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -19,7 +19,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
   execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',fileURLToPath(new URL('./fixtures/synthetic-reel-playback.webm',import.meta.url)),'-frames:v','1',photoFile]);
   const photo=await readFile(photoFile);
   for(const viewport of viewports){
-    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
     context.setDefaultTimeout(15000);context.setDefaultNavigationTimeout(30000);
     const state={rows:new Map(),sourcesAvailable:true,now:time,blockReads:null,wrongReceipt:false,feedReads:0,feedReceipts:0,imageReads:0,uploads:0,mutations:[],leaseRemovalMs:null};
     const academy='lefteria_fc_academy';
@@ -134,7 +134,9 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       const saved=[...state.rows.values()][0];assert.ok(saved);assert.equal(saved.published,null);assert.equal(saved.draft.starts_at,'2026-12-19T11:00:00.000Z','Cyprus time is stored as the corresponding UTC instant');
       await panel.getByLabel('Εικόνα διαφήμισης',{exact:true}).setInputFiles(photoFile);await panel.getByRole('button',{name:'Μεταφόρτωση εικόνας',exact:true}).click();await panel.getByText('Η εικόνα ελέγχθηκε και αποθηκεύτηκε στο ιδιωτικό πρόχειρο. Δημοσίευσε για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(state.uploads,1);assert.equal(saved.published_has_image,false);
       assert.deepEqual(await admin.evaluate(()=>window.__adUploads.at(-1)),{name:path.basename(photoFile),type:'image/jpeg',bytes:photo.length,fields:['file'],sha256:createHash('sha256').update(photo).digest('hex')},'The exact selected native File is passed to the actual multipart fetch');
-      const fan=await context.newPage();await useFanComponentFixture(fan,origin);pages.push(fan);fan.on('pageerror',error=>errors.push(error.message));await fan.goto(origin+'/app?tab=home');await fan.getByTestId('fan-social-post').first().waitFor();assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Private draft is absent from the fan route');
+      const fan=await context.newPage();pages.push(fan);fan.on('pageerror',error=>errors.push(error.message));
+      await openFanComponentHome(fan,origin);
+      await fan.getByTestId('fan-social-post').first().waitFor();assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Private draft is absent from the fan route');
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Future published placement is not yet active');
       await panel.getByLabel('Έναρξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T11:59');await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T12:05');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.starts_at,'2026-12-19T11:00:00.000Z','Saving a draft preserves the previously approved publication');await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0);
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);

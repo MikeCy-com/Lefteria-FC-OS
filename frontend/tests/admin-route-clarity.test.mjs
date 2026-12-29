@@ -74,5 +74,7 @@ test('optional help stays separate from safety notices and permission restrictio
     assert.ok(source.includes('<ContextHint label="'+label+'" context='),route);
     const inline=source.replace(/<ContextHint\b[^>]*\/>|<ContextHint\b[^>]*>[\s\S]*?<\/ContextHint>/g,'');
     assert.ok(inline.includes(notice),route);
+    if(route==='communications')
+      assert.ok(inline.includes('<p>Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο.</p>'),'Web Push consent must stay visible');
   }
 });
