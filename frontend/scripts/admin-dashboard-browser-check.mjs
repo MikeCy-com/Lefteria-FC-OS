@@ -47,6 +47,12 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
   const draft=(input,i)=>({...input,organization_id:academy,status:'draft',version:1,
     id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0')});
   let calendars=0,progressReads=0,coachReads=0;
+  let staffGroups=['squad-a','squad-b'],coachReply=null;
+  const holdCoach=()=>{
+    const opened=Promise.withResolvers(),reply=Promise.withResolvers();
+    coachReply={opened,reply};
+    return {sent:opened.promise,respond:reply.resolve};
+  };
   await page.route('**/api/admin/**',async route=>{
     const request=route.request(),url=new URL(request.url()),q=url.searchParams;
     const key=url.pathname.replace('/api/admin/','');
@@ -72,7 +78,18 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
       return ok(saved);
     }
     if(request.method()==='PUT'&&key==='football/coach-assignments'&&user.role==='manager'&&q.get('organization_id')===team){
-      coachSaves.push(request.postDataJSON());
+      const data=request.postDataJSON();
+      coachSaves.push(data);
+      const pending=coachReply;coachReply=null;
+      if(pending){
+        pending.opened.resolve();
+        const status=await pending.reply.promise;
+        if(status!==200)return route.fulfill({status,json:{}});
+        staffGroups=[...data.group_ids];
+        return ok({organization_id:team,staff_id:data.staff_id,group_ids:staffGroups});
+      }
+      if(coachSaves.length===2)staffGroups=[];
+      if(coachSaves.length===3)return ok({organization_id:team,staff_id:data.staff_id,group_ids:['squad-a','squad-a']});
       return route.fulfill({status:409,json:{}});
     }
     if(request.method()==='PUT'&&key==='footvers/pages'&&user.role==='footvers_manager'&&q.get('organization_id')===team){
@@ -95,10 +112,12 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     if(key==='football/audiences'&&q.get('organization_id')===team)
       return ok({organization_id:team,ready:true,groups:[{...group,id:'squad-a',kind:'team',name:'Ανδρών'},{...group,id:'squad-b',kind:'team',name:'Νέων'}]});
     if(key==='football/coaches')coachReads++;
+    if(key==='football/coaches'&&user.role==='manager'&&q.get('organization_id')===academy)
+      return ok({organization_id:academy,ready:true,limit:20,offset:0,total:0,coaches:[]});
     if(key==='football/coaches'&&user.role==='manager'&&q.get('organization_id')===team){
       const offset=Number(q.get('offset'));
       const coaches=['Μάριος Ιωάννου','Άρης Νικολάου','Πέτρος Νικολάου'].map((name,i)=>({
-        id:'staff-'+i,name,job_role:i?'Assistant Coach':'Head Coach',group_ids:i===1?[]:i===2?['squad-b']:['squad-a','squad-b']}));
+        id:'staff-'+i,name,job_role:i?'Assistant Coach':'Head Coach',group_ids:i===1?[]:i===2?['squad-b']:staffGroups}));
       assert.equal(q.get('limit'),'20');
       for(let i=3;i<21;i++)coaches.push({...coaches[2],id:'staff-'+i,name:'Προπονητής '+i});
       return ok({organization_id:team,ready:true,limit:20,offset,total:coaches.length,coaches:coaches.slice(offset,offset+20)});
@@ -299,7 +318,9 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
       const bounds=el.getBoundingClientRect();
       return el===document.activeElement&&bounds.top>=0&&bounds.bottom<=innerHeight;
     }));
+    assert.ok(await button(coaches,'Αποθήκευση').isDisabled());
     await choices.first().press('Space');
+    assert.match(await coaches.getByTestId('coach-assignment-changes').innerText(),/Αφαίρεση · Ανδρών/);
     assert.ok(await choices.last().isChecked());
     assert.ok(await assignment.isDisabled()&&await coachSearch.isDisabled()&&await button(coaches,'Επόμενη').isDisabled());
     await capture('coaches',coaches);
@@ -329,11 +350,68 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     await list.getByText('Προπονητής 20').waitFor();
     assert.equal(await conflict.count(),0);
     assert.equal(coachReads,directoryReads+2);
+
+    user.permissions.push('academy:write','academy:read');
+    user.organizations.push({id:academy,name:'Ακαδημία'});
+    await go('/admin/staff');
+    const organization=page.getByTestId('admin-staff-organization');
+    await organization.selectOption(team);
+    await coachSearch.fill('νεων μαριος');
+    await assign.click();
+    await choices.first().uncheck();
+    await button(coaches,'Αποθήκευση').click();
+    await coaches.getByText('Δεν βρέθηκαν προπονητές σε αυτή τη σελίδα.').waitFor();
+    assert.equal(coachSaves.length,2);
+    assert.ok(await conflict.evaluate(el=>el===document.activeElement));
+    await button(coaches,/Εμφάνιση προπονητή · Μάριος Ιωάννου/).press('Enter');
+    await list.locator('[data-edit-coach]:focus').waitFor();
+    assert.equal(await coachSearch.inputValue(),'Μάριος Ιωάννου');
+    await assign.click();
+    assert.deepEqual(await choices.evaluateAll(items=>items.map(input=>input.checked)),[false,false]);
+    await choices.first().check();await choices.last().check();
+    assert.match(await coaches.getByTestId('coach-assignment-changes').innerText(),/Προσθήκη · Ανδρών, Νέων/);
+    await button(coaches,'Αποθήκευση').click();
+    await page.locator('[data-testid="admin-coach-assignment-error"],[data-testid="admin-coach-assignment-success"]').first().waitFor();
+    assert.deepEqual(coachSaves[2],{staff_id:'staff-0',expected_group_ids:[],group_ids:['squad-a','squad-b']});
+    assert.equal(await coaches.getByTestId('admin-coach-assignment-success').count(),0,'Duplicate groups cannot prove success');
+    await conflict.waitFor();
+    await assign.waitFor();
+    assert.equal(coachSaves.length,3);
+    await capture('coaches-recovery',coaches);
+    record('Coach conflict reloads changed assignments, requires explicit retry and rejects duplicate receipts');
+
+    const old=holdCoach();
+    await assign.click();await choices.first().check();
+    await button(coaches,'Αποθήκευση').click();await old.sent;
+    await organization.selectOption(academy);
+    await assignment.waitFor();
+    assert.equal(await conflict.count(),0);
+    await organization.selectOption(team);
+    await coachSearch.fill('μαριος');
+    await assign.click();await choices.last().check();
+    const latest=holdCoach();
+    await button(coaches,'Αποθήκευση').click();await latest.sent;
+    const beforeLateReply=coachReads;
+    const expired=page.waitForResponse(r=>r.url().includes('coach-assignments')&&r.status()===401);
+    old.respond(401);
+    await (await expired).finished();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await organization.inputValue(),team);
+    assert.ok(await choices.last().isChecked()&&await choices.last().isDisabled());
+    assert.equal(await conflict.count(),0);
+    assert.equal(coachReads,beforeLateReply);
+    latest.respond(200);
+    await coaches.getByTestId('admin-coach-assignment-success').waitFor();
+    await assign.waitFor();
+    assert.deepEqual(coachSaves.slice(3).map(s=>s.group_ids),[['squad-a'],['squad-b']]);
+    assert.equal(coachReads,beforeLateReply+1);
+    record('An obsolete coach write cannot expire the replacement scope or unlock its pending save');
+    const beforeDenied=coachReads;
     user.role='school_manager';user.permissions=['playerx:read'];user.organizations=[{id:academy,name:'Ακαδημία'}];
     await go('/admin/staff');
     await page.waitForURL(url=>url.pathname==='/admin/playerx');
     assert.equal(await coaches.count(),0);
-    assert.equal(coachReads,directoryReads+2);
+    assert.equal(coachReads,beforeDenied);
     record('Coach directory preserves focus, assignments on cancel, conflict alerts after reload, pagination and role gates');
 
     await go('/admin/playerx?organization_id='+academy);

@@ -36,16 +36,21 @@
   let unavailable=$state(false);
   let editing=$state<string|null>(null);
   let selectedGroups=$state<string[]>([]);
-  let saving=$state(false);
+  let reviewId=$state<string|null>(null);
+  let coachList=$state<HTMLUListElement>();
   let saveError=$state<string|null>(null);
   let savedNotice=$state<string|null>(null);
   let errorAlert=$state<HTMLParagraphElement>();
   // Keep the result through its own reload, but never across actors, groups or pages.
   const assignmentScope=$derived({owner,actorId,focusGroupId,revision,offset,refresh});
+  let pending=$state.raw<{scope:typeof assignmentScope}>();
+  const saving=$derived(pending?.scope===assignmentScope);
   $effect(()=>{
-    void assignmentScope;
-    saveError=null;savedNotice=null;
+    const scope=assignmentScope;
+    saveError=null;savedNotice=null;reviewId=null;
+    return ()=>{if(pending?.scope===scope)pending=undefined;};
   });
+  const reviewCoach=$derived(page?.coaches.find(row=>row.id===reviewId));
   let coachSearch=$state('');
   let includeOtherCoaches=$state(false);
   const focusedGroup=$derived(groups.find(group=>group.id===focusGroupId));
@@ -62,9 +67,21 @@
     editing=null;selectedGroups=[];
   });
 
+  async function findUpdatedCoach(){
+    const coach=reviewCoach,origin=assignmentScope;
+    if(!coach||loading||locked)return;
+    coachSearch=coach.name;assigned='all';
+    if(focusGroupId&&!coach.group_ids.includes(focusGroupId))includeOtherCoaches=true;
+    await tick();
+    if(assignmentScope!==origin||reviewCoach!==coach)return;
+    const index=visibleCoaches.findIndex(row=>row.id===coach.id);
+    const button=coachList?.children[index]?.querySelector<HTMLElement>('[data-edit-coach]');
+    button?.focus({preventScroll:true});
+    button?.scrollIntoView({block:'center',behavior:'instant'});
+  }
   function editCoach(coach:Coach,button:HTMLElement) {
     if(editing!==null || saving || loading || (focusGroupId&&!focusedGroup)) return;
-    editing=coach.id;
+    editing=coach.id;reviewId=null;
     selectedGroups=focusGroupId&&!coach.group_ids.includes(focusGroupId)?[...coach.group_ids,focusGroupId]:[...coach.group_ids];
     saveError=null;
     savedNotice=null;
@@ -89,59 +106,65 @@
       selectedGroups.filter(group=>group!==id);
   }
   async function saveCoach(coach:Coach){
-    if(!browser || saving || loading || editing!==coach.id || !page)return;
+    if(!browser || saving || loading || editing!==coach.id || !page?.coaches.includes(coach))return;
     const selectedOwner=owner;
     const origin=assignmentScope;
     const previous=[...coach.group_ids];
     const desired=[...selectedGroups].sort();
-    if(desired.length>20 || desired.some(id=>!groups.some(g=>g.id===id)) ||
+    if(desired.length>20 || new Set(desired).size!==desired.length || desired.some(id=>!groups.some(g=>g.id===id)) ||
       (focusGroupId&&(!focusedGroup||previous.filter(id=>id!==focusGroupId).sort().join('|')!==desired.filter(id=>id!==focusGroupId).sort().join('|')))){
       saveError='Μη έγκυρη ανάθεση τμήματος.';
       return;
     }
-    saving=true;
-    saveError=null;
-    savedNotice=null;
+    if(desired.length===previous.length&&desired.every(id=>previous.includes(id)))return;
+    const operation={scope:origin};
+    pending=operation;
+    const current=()=>pending===operation&&assignmentScope===origin;
+    saveError=null;savedNotice=null;reviewId=null;
+    function reconcile(message:string){
+      editing=null;selectedGroups=[];
+      reviewId=coach.id;
+      saveError=message;
+      assignmentRevision++;
+      void tick().then(()=>{
+        if(assignmentScope===origin&&reviewId===coach.id&&errorAlert?.isConnected){
+          errorAlert.focus({preventScroll:true});
+          errorAlert.scrollIntoView({block:'center',behavior:'instant'});
+        }
+      });
+    }
     try{
       const query=new URLSearchParams({organization_id:selectedOwner});
       const response=await fetch('/api/admin/football/coach-assignments?'+query.toString(),{
-        method:'PUT',credentials:'same-origin',cache:'no-store',
+        method:'PUT',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({staff_id:coach.id,expected_group_ids:previous,group_ids:desired})
       });
-      if(assignmentScope!==origin)return;
-      if(response.status===401){onExpired();throw new Error('Η σύνδεση έληξε.');}
-      if(response.status===403){onRevoked();throw new Error('Η ανάθεση δεν επιτρέπεται: ο προπονητής μπορεί να έχει τμήματα εκτός των δικαιωμάτων σας ή η πρόσβαση να έχει ανακληθεί. Για κοινό προσωπικό διαφορετικών τοποθεσιών χρειάζεται Super Admin.');}
+      if(!current())return;
+      if(response.status===401){onExpired();return;}
+      if(response.status===403){onRevoked();return;}
       if(response.status===409){
-        editing=null;selectedGroups=[];
-        saveError='Η αλλαγή δεν αποθηκεύτηκε. Η ανάθεση άλλαξε ή το τμήμα έχει ήδη βασικό προπονητή. Έλεγξε ξανά τις αναθέσεις.';
-        assignmentRevision++;
-        void tick().then(()=>{
-          if(assignmentScope===origin&&errorAlert){
-            errorAlert.focus({preventScroll:true});
-            errorAlert.scrollIntoView({block:'center',behavior:'instant'});
-          }
-        });
+        reconcile('Η αλλαγή δεν αποθηκεύτηκε. Η ανάθεση άλλαξε ή το τμήμα έχει ήδη βασικό προπονητή. Έλεγξε ξανά τις αναθέσεις.');
         return;
       }
-      if(!response.ok)throw new Error('Η ανάθεση προπονητή δεν αποθηκεύτηκε.');
+      if(!response.ok)throw Error();
       const raw:unknown=await response.json();
-      if(assignmentScope!==origin)return;
-      if(!raw || typeof raw!=='object' || Array.isArray(raw))
-        throw new Error('Μη επαληθευμένη απάντηση.');
+      if(!current())return;
+      if(!raw || typeof raw!=='object' || Array.isArray(raw))throw Error();
       const saved=raw as Record<string,unknown>;
       const returnedGroups=saved.group_ids;
       if(saved.staff_id!==coach.id || saved.organization_id!==selectedOwner ||
         !Array.isArray(returnedGroups) || returnedGroups.length!==desired.length ||
-        !returnedGroups.every((id:unknown)=>typeof id==='string' && desired.includes(id)))
-        throw new Error('Μη επαληθευμένη καταχώριση.');
+        new Set(returnedGroups).size!==desired.length ||
+        !returnedGroups.every((id:unknown)=>typeof id==='string' && desired.includes(id)))throw Error();
       editing=null;selectedGroups=[];
       savedNotice='Οι αναθέσεις προπονητή αποθηκεύτηκαν. Ανανέωση καταλόγου.';
       assignmentRevision++;
-    }catch(error){
-      if(assignmentScope===origin)
-        saveError=error instanceof Error?error.message:'Η αποθήκευση απέτυχε.';
-    }finally{saving=false;}
+    }catch{
+      if(current())reconcile('Η αποθήκευση δεν επιβεβαιώθηκε. Έλεγξε τις τρέχουσες αναθέσεις πριν δοκιμάσεις ξανά.');
+    }finally{
+      if(pending===operation)pending=undefined;
+    }
   }
 
   function verified(raw:unknown,expected:Owner,wantedOffset:number):raw is Page {
@@ -212,6 +235,10 @@
   </div>
   {#if saveError}
     <p role="alert" bind:this={errorAlert} tabindex="-1" data-testid="admin-coach-assignment-error">{saveError}</p>
+    {#if reviewCoach && !loading}
+      <button type="button" class="admin-secondary review-coach" disabled={locked}
+        onclick={()=>void findUpdatedCoach()}>Εμφάνιση προπονητή · {reviewCoach.name}</button>
+    {/if}
   {/if}
   {#if loading}
     <p role="status">Φόρτωση προπονητών…</p>
@@ -243,7 +270,7 @@
     {#if !visibleCoaches.length}
       <p class="admin-muted">Δεν βρέθηκαν προπονητές σε αυτή τη σελίδα.</p>
     {:else}
-      <ul class="coach-list" data-testid="admin-coaches-list">
+      <ul class="coach-list" bind:this={coachList} data-testid="admin-coaches-list">
         {#each visibleCoaches as coach (coach.id)}
           <li>
             <div><strong>{coach.name}</strong><span>{roleNames.get(coach.job_role)}</span></div>
@@ -257,6 +284,8 @@
                 {/key}
               {/if}
               {#if editing===coach.id}
+                {@const added=groups.filter(g=>selectedGroups.includes(g.id)&&!coach.group_ids.includes(g.id))}
+                {@const removed=groups.filter(g=>coach.group_ids.includes(g.id)&&!selectedGroups.includes(g.id))}
                 <fieldset class="coach-editor" disabled={saving} data-testid="admin-coach-assignment-editor">
                   <legend>Τμήματα προπονητή · {selectedGroups.length} / 20</legend>
                   {#each (focusedGroup?[focusedGroup]:groups) as group (group.id)}
@@ -267,8 +296,13 @@
                       {group.name}
                     </label>
                   {/each}
+                  <div class="assignment-changes" role="status" data-testid="coach-assignment-changes">
+                    {#if added.length}<strong>Προσθήκη · {added.map(group=>group.name).join(', ')}</strong>{/if}
+                    {#if removed.length}<strong>Αφαίρεση · {removed.map(group=>group.name).join(', ')}</strong>{/if}
+                    {#if !added.length&&!removed.length}Δεν υπάρχουν αλλαγές.{/if}
+                  </div>
                   <div class="coach-editor-buttons">
-                    <button type="button" class="admin-secondary" disabled={saving}
+                    <button type="button" class="admin-secondary" disabled={saving||(!added.length&&!removed.length)}
                       onclick={()=>void saveCoach(coach)}>{saving?'Αποθήκευση…':'Αποθήκευση'}</button>
                     <button type="button" class="admin-secondary" disabled={saving}
                       onclick={cancelEdit}>Ακύρωση</button>
@@ -316,6 +350,8 @@
   .coach-editor{min-inline-size:0;overflow-wrap:anywhere;border:1px solid var(--admin-line);border-radius:10px;padding:12px;display:grid;gap:8px;width:100%;max-height:320px;overflow-y:auto}
   .coach-editor legend{font-size:12px;color:var(--admin-accent)}
   .coach-editor label{display:flex;align-items:center;gap:9px;font-size:14px;min-height:44px}
+  .assignment-changes{display:grid;gap:6px;border-inline-start:3px solid var(--admin-accent);padding:10px;background:var(--admin-soft);font-size:.875rem}
+  .review-coach{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
   .coach-editor-buttons{display:flex;gap:8px;flex-wrap:wrap}
   .coach-paging{display:flex;justify-content:flex-end;align-items:center;gap:9px;flex-wrap:wrap;padding-top:14px}
   .coach-paging span{margin-right:auto}
