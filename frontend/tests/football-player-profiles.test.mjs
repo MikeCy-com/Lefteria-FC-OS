@@ -53,6 +53,14 @@ test('shared profiles visibly change build and haircut at both distances, withou
 test('both head profiles follow the animated head bone at the full glance and pitch limits',()=>{
   for(const id of [9,11]){
     const model=player(id);
+    // Capture the actual bind pose before either animation, including profile morphs.
+    const rest=new Map();
+    for(const mesh of [model.mesh,model.distantMesh]){
+      const vertices=new Map();
+      for(const slot of [6,9])for(const i of members(mesh,slot))
+        vertices.set(i,mesh.getVertexPosition(i,new THREE.Vector3()));
+      rest.set(mesh,vertices);
+    }
     for(const [yaw,pitch] of [[.65,.3],[-.65,-.3]]){
       model.body.rotation.set(.4,.1,.07);
       model.head.rotation.set(pitch,yaw,0);
@@ -61,7 +69,7 @@ test('both head profiles follow the animated head bone at the full glance and pi
         const bone=mesh.skeleton.bones.indexOf(model.head);
         const transform=model.head.matrixWorld.clone().multiply(mesh.skeleton.boneInverses[bone]);
         for(const slot of [6,9])for(const i of members(mesh,slot)){
-          const from=THREE.Mesh.prototype.getVertexPosition.call(mesh,i,new THREE.Vector3());
+          const from=rest.get(mesh).get(i).clone();
           const actual=mesh.getVertexPosition(i,new THREE.Vector3());
           assert.ok(actual.distanceTo(from.applyMatrix4(transform))<1e-6,'No floating eye or hair vertex');
         }
