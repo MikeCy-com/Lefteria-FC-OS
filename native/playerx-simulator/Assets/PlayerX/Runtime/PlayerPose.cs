@@ -144,6 +144,11 @@ namespace PlayerX.Practice
             var redirect = transfer > 0 ? CapturedMotion.Sidestep(direction,takeTime) : default;
             var shot = CapturedMotion.Strike(time);
             bool passing = releasing && delivery.Event != Moment.Shot;
+            // A defender may stop the pass in its very first interval.
+            // Keep clearance on the final, stationary interception frame.
+            bool blocked = b.Controlled == slot && b.Event == Moment.Intercepted && b.Tackler < 0;
+            float clearance = passing ? Ease(Sat(5*(age+1))) * Ease(Sat(6-age)) : 0;
+            if (handoff || blocked) clearance = Mix(clearance,blocked ? 1 : 0,a == b ? 1 : Ease(t));
             if (passing)
             {
                 // A cancelled shot starts from the exact charged pose, even
@@ -199,7 +204,7 @@ namespace PlayerX.Practice
                     // Retarget only around the strike. After impact retain
                     // the measured low drive or raised crossing follow-through.
                     float hit = Ease(Sat(1-MathF.Abs(age))) * strike;
-                    z = Mix(z,.342f,hit);
+                    z = Mix(z,contact.StrikeReach,hit);
                     height = Mix(height,.035f,hit);
                     // The running root carries the swing forward too. Take
                     // that travel out of the ankle until the ball clears it.
@@ -282,6 +287,8 @@ namespace PlayerX.Practice
                         offset = Mix(offset,MathF.Max(offset,contact.InsideEdge+.008f),open);
                     }
                 }
+                if (clearance>0)
+                    contact.ClearDelivery(side,ref offset,ref z,ref height,sole,clearance);
                 float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
                 Leg(side < 0 ? 8 : 11, z, height, rollAngle, toe, true);
 

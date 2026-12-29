@@ -114,50 +114,75 @@ internal static partial class Program
                          / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
         var left = Points(10,-.101f);
         var right = Points(13,.101f);
-        foreach (var (action,receiver,running) in new[] {
-            (Kick.None,0,false), (Kick.Shot,0,false),
-            (Kick.Pass,7,false), (Kick.Pass,11,false), (Kick.Cross,7,false), (Kick.Cross,11,false),
-            (Kick.Pass,7,true), (Kick.Pass,11,true), (Kick.Cross,7,true), (Kick.Cross,11,true)
-        })
+        var pose = new PlayerPose();
+        float nearest = 10, floor = 10, contact = 10;
+        void Sample(Frame a, Frame b, float t, bool launch = false)
         {
-            var pose = new PlayerPose();
-            var play = new Session();
-            bool delivery = action == Kick.Pass || action == Kick.Cross;
-            int release = running ? 204 : 48;
-            float nearest = 10, floor = 10, contact = 10;
-            for (int i = 0; i < (action == Kick.None ? 330 : release+72); i++)
+            pose.Outfield(a,b,t,0);
+            Point pos = a.Position(0) * (1-t) + b.Position(0) * t;
+            Point xy = a.Ball * (1-t) + b.Ball * t;
+            Vector3 ball = new Vector3(xy.X,a.Height * (1-t) + b.Height * t,-xy.Y);
+            void Inspect(int hip, Vector3[] points)
             {
-                var input = delivery ? new Controls(running ? new Point(1,0) : default,running,
-                                         action:i==release?action:Kick.None,receiver:receiver)
-                            : action == Kick.Shot ? new Controls(default, preparing: i < 48, action: i == 48 ? Kick.Shot : Kick.None, aim: 2.25f)
+                Matrix4x4 transform = BootMatrix(pose,0,hip,pos);
+                foreach (var vertex in points)
+                {
+                    Vector3 p = Vector3.Transform(vertex,transform);
+                    float distance = Vector3.Distance(ball,p);
+                    nearest = Math.Min(nearest,distance);
+                    if (launch && hip == 11) contact = Math.Min(contact,distance);
+                    floor = Math.Min(floor,p.Y);
+                }
+            }
+            Inspect(8,left);
+            Inspect(11,right);
+        }
+
+        foreach (bool shot in new[] { false, true })
+        {
+            nearest = floor = 10;
+            var play = new Session();
+            for (int i = 0; i < (shot ? 120 : 330); i++)
+            {
+                var input = shot ? new Controls(default, preparing: i < 48, action: i == 48 ? Kick.Shot : Kick.None, aim: 2.25f)
                                  : new Controls(i < 144 ? new Point(1,-1) : new Point(0,-1),true,cut:i==144);
                 play.Advance(Pitch.Step/12, input);
-                float t = play.Blend;
-                var a = play.From;
-                var b = play.To;
-                pose.Outfield(a,b,t,0);
-                Point pos = a.Position(0) * (1-t) + b.Position(0) * t;
-                Point xy = a.Ball * (1-t) + b.Ball * t;
-                Vector3 ball = new Vector3(xy.X,a.Height * (1-t) + b.Height * t,-xy.Y);
-                void Inspect(int hip, Vector3[] points)
-                {
-                    Matrix4x4 transform = BootMatrix(pose,0,hip,pos);
-                    foreach (var vertex in points)
-                    {
-                        Vector3 p = Vector3.Transform(vertex,transform);
-                        nearest = Math.Min(nearest,Vector3.Distance(ball,p));
-                        if (delivery && hip == 11 && a.Flying && a.Tick == a.EventTick && t < .01f)
-                            contact = Math.Min(contact,Vector3.Distance(ball,p));
-                        floor = Math.Min(floor,p.Y);
-                    }
-                }
-                Inspect(8,left);
-                Inspect(11,right);
+                Sample(play.From,play.To,play.Blend);
             }
-            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f &&
-                  (!delivery || contact <= Pitch.Radius+.016f),
-                  $"240 Hz {action} #{receiver} running {running}, closest {nearest:F5} m, floor {floor:F5} m" +
-                  (delivery ? $", launch {contact:F5} m" : ""));
+            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f,
+                  $"240 Hz {(shot ? "finish" : "cut")}, boot vertex closest to ball centre {nearest:F5} m, floor {floor:F5} m");
+        }
+
+        // Two kicks, three targets (including the back pass), three runs
+        // and 20 release ticks. Include standing deliveries separately.
+        foreach (Kick kick in new[] { Kick.Pass,Kick.Cross })
+        foreach (int receiver in new[] { 7,11,10 })
+        {
+            float worst = 10, worstFloor = 10, widest = 0;
+            for (int steps=0; steps<=20; steps++)
+            for (int dy=-1; dy<=1; dy++)
+            {
+                if (steps==0 && dy!=0) continue;
+                nearest = floor = contact = 10;
+                var play = new Session();
+                Point move = steps == 0 ? default : new Point(1,dy);
+                Run(play,steps,new Controls(move,true));
+                for (int tick=0; tick<=6 && !play.Live.Finished; tick++)
+                {
+                    Run(play,1,new Controls(move,steps>0,action:tick==0 ? kick : Kick.None,receiver:receiver));
+                    // Include both the launch and the last subframe of a
+                    // one-tick interception even when the live clock stops.
+                    for (int sub=1; sub<=12; sub++)
+                        Sample(play.From,play.To,sub/12f,tick==0 && sub==12);
+                }
+                if (!(floor >= -.001f && nearest >= Pitch.Radius-.002f && contact <= Pitch.Radius+.016f))
+                    throw new Exception($"{kick} #{receiver} at {steps},{dy}, nearest {nearest}, launch {contact}, floor {floor}");
+                worst = Math.Min(worst,nearest);
+                widest = Math.Max(widest,contact);
+                worstFloor = Math.Min(worstFloor,floor);
+            }
+            Check(worst>=Pitch.Radius-.002f && widest<=Pitch.Radius+.016f && worstFloor>=-.001f,
+                  $"240 Hz {kick} #{receiver}, 61 paths, nearest {worst:F5} m, launch up to {widest:F5} m, floor {worstFloor:F5} m");
         }
     }
 

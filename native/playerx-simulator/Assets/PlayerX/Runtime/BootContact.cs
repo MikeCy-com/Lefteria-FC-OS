@@ -17,6 +17,52 @@ namespace PlayerX.Practice
             radius = Pitch.Radius / scale;
         }
 
+        // Anchor the wide part of the instep to the last touch. The plant
+        // advances during the launch tick, particularly in a sprint.
+        public float StrikeReach => Math.Clamp(z-.077f,.025f,.401f);
+
+        private static float Smooth(float value)
+        {
+            float t = Math.Clamp(value,0,1);
+            return t*t*(3-2*t);
+        }
+
+        // Work in local metres before the two-link leg solve. Both feet can
+        // cross the flight path during a diagonal pass or a back pass.
+        public void ClearDelivery(int side, ref float offset, ref float forward,
+                                  ref float lift, float sole, float weight)
+        {
+            float across = side*x;
+            float lateral = .101f + side*offset;
+            float along = z-forward;
+            // Fade outside the heel-to-toe range or above the top of the boot.
+            float gap = MathF.Max(0,MathF.Max(-along-.096f,along-.21f));
+            float vertical = MathF.Max(0, MathF.Max(y-(lift+.19f),lift+.08f-sole-y));
+            float close = 1-Smooth((MathF.Max(vertical,gap)-radius-.060f)/.17f);
+            float action = close*weight;
+            if (action==0 || across<-.125f || across>.58f) return;
+
+            // Open the instep first, keeping the ankle within lateral reach.
+            float target = MathF.Min(.362f,across + radius+.056f+.011f*Smooth(MathF.Abs(x)/.048f));
+            float spread = MathF.Max(0,target-lateral)*action*Smooth((across+.12f)/.10f)*(1-Smooth((across-.18f)/.32f));
+            offset += side*spread;
+
+            // As the ball crosses the stance, let the boot pass in front
+            // of a backward touch or trail a forward one. Lift at the
+            // crossover instead of snapping between the two solutions.
+            float arc = Smooth((across-.086f)/.106f) * (1-Smooth((across-.37f)/.20f));
+            float front = MathF.Max(forward,z+.232f);
+            float back = MathF.Min(forward,z-.356f);
+            float blend = Smooth((z-.04f)/.34f);
+            float correction = front + (back-front)*blend - forward;
+            float step = action*arc;
+            forward += step*correction;
+            float over = 1-Smooth((MathF.Abs(z-.21f)-.095f)/.076f);
+            float above = y+radius+sole-.063f;
+            float high = MathF.Max(lift+.37f*MathF.Abs(correction),above*over);
+            lift += step*(high-lift);
+        }
+
         public float InsideEdge => Math.Clamp(x + radius + .056f - .101f, -.10f, .156f);
 
         // Cover the rounded toe and forefoot at the current pitch. Restrict

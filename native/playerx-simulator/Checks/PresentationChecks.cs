@@ -55,6 +55,14 @@ internal static partial class Program
 
         foreach (var kick in new[] { Kick.Pass, Kick.Cross })
         {
+            var stopped = new Session();
+            Run(stopped,19,new Controls(new Point(1,-1),true));
+            Run(stopped,1,new Controls(default,action:kick,receiver:10));
+            var sending = stopped.Live;
+            Run(stopped,1);
+            Check(sending.Flying && stopped.Live.Event==Moment.Intercepted, $"immediate interception of {kick}");
+            Boundary(sending,stopped.Live,stopped.Live,0,kick+" at end of replay");
+
             var game = new Session();
             Run(game,4,new Controls(default,preparing:true));
             var previous = game.From;
