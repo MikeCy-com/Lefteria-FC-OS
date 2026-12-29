@@ -8,7 +8,11 @@ internal static partial class Program
 {
     static void VerifyAthleteDetail()
     {
-        var cuts = Enumerable.Range(0,Pitch.Count+1).Select(slot => new HairMesh(slot)).ToArray();
+        var model = ReadMesh("player-mesh");
+        var data = new FootballerData.Decoded(model);
+        Anatomy.SplitSpine(data,model.positionScale);
+        var scalp = new HairMesh.Scalp(model,data);
+        var cuts = Enumerable.Range(0,Pitch.Count+1).Select(slot => new HairMesh(slot,scalp)).ToArray();
         Check(cuts.All(h => h.Points.Length < 65536 && h.Points.Length == h.Normals.Length &&
               h.Points.Length == h.Strand.Length && h.Triangles.Length % 3 == 0 &&
               h.Triangles.All(i => i >= 0 && i < h.Points.Length)), "bounded head meshes and valid indices");
@@ -17,7 +21,11 @@ internal static partial class Program
               h.Strand.All(s => s.X >= 0 && s.X <= 1 && s.Y >= 0 && s.Y <= 1 && s.Z > 0)),
               "head-local locks with finite unit normals, shade and strand coordinates");
         Check(cuts.Select(h => h.Points[5]).Distinct().Count() == cuts.Length &&
-              cuts[3].Points.SequenceEqual(new HairMesh(3).Points), "eight reproducible cuts");
+              cuts[3].Points.SequenceEqual(new HairMesh(3,scalp).Points), "eight reproducible cuts");
+        var roots = Enumerable.Range(0,352).Select(i => scalp.Sample((i+.5f)/352,.37f,.73f)).ToArray();
+        Check(roots.All(p => p.Y > 1.59f && p.Y < 1.76f && Math.Abs(p.X) < .085f) &&
+              roots.Any(p => p.X < -.06f) && roots.Any(p => p.X > .06f) && roots.Any(p => p.Y > 1.74f),
+              "cap sampling covers the crown and both temples");
 
         var session = new Session();
         var still = new AthleteDetail(session.From,session.To,0,0);
@@ -52,9 +60,6 @@ internal static partial class Program
         Check(Enumerable.Range(0,Pitch.Count+1).All(i => session.Live.KitAt(i).Equals(default(KitMotion))),
               "restart clears displacement and spring velocity");
 
-        var model = ReadMesh("player-mesh");
-        var data = new FootballerData.Decoded(model);
-        Anatomy.SplitSpine(data,model.positionScale);
         var moved = new int[AthleteDetail.Count];
         bool pinned = true;
         for (int i = 0; i < model.vertexCount; i++)

@@ -25,7 +25,8 @@ namespace PlayerX.Practice
             private static readonly int Drape = Shader.PropertyToID("_Drape");
             private readonly MeshRenderer hair;
 
-            public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets, Texture grass)
+            public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets,
+                           Texture grass, HairMesh.Scalp scalp)
             {
                 bool keeper = slot == Pitch.Count;
                 bool attack = slot < Pitch.Attackers;
@@ -78,12 +79,12 @@ namespace PlayerX.Practice
                 Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0xecefe1) : Tint(0x162332));
                 Kit.SetFloat("_Keeper", keeper ? 1 : 0);
                 Skin.sharedMaterial = Kit;
-                hair = MakeHair(slot,assets);
+                hair = MakeHair(slot,assets,scalp);
             }
 
-            private MeshRenderer MakeHair(int slot, ViewAssets assets)
+            private MeshRenderer MakeHair(int slot, ViewAssets assets, HairMesh.Scalp scalp)
             {
-                var locks = new HairMesh(slot);
+                var locks = new HairMesh(slot,scalp);
                 var go = new GameObject("Hair",typeof(MeshFilter),typeof(MeshRenderer));
                 go.transform.SetParent(Bones[1],false);
                 var mesh = assets.Keep(new Mesh { name = "PlayerX hair " + slot });
@@ -154,10 +155,12 @@ namespace PlayerX.Practice
         public Team(Transform parent, ViewAssets assets, Texture grass)
         {
             var model = Read("player-mesh");
-            Prepare(model, detail, assets, true);
+            var body = Prepare(model, detail, assets, true);
+            var scalp = new HairMesh.Scalp(model,body);
             Prepare(Read("player-mesh-low"), distance, assets, false);
             Shader shader = Resources.Load<Shader>("PlayerXAthlete");
-            for (int i = 0; i < athletes.Length; i++) athletes[i] = new Athlete(parent, model, shader, i, assets, grass);
+            for (int i = 0; i < athletes.Length; i++)
+                athletes[i] = new Athlete(parent,model,shader,i,assets,grass,scalp);
         }
 
         public static FootballerData Read(string asset) =>
@@ -166,12 +169,13 @@ namespace PlayerX.Practice
         private static Color32 Tint(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         private static Vector3 XYZ(float[] v) => new Vector3(v[0], v[1], v[2]);
 
-        private static void Prepare(FootballerData model, Mesh[] meshes, ViewAssets assets, bool close)
+        private static FootballerData.Decoded Prepare(FootballerData model, Mesh[] meshes, ViewAssets assets, bool close)
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
             for (int i = 0; i < meshes.Length; i++)
                 meshes[i] = MakeMesh(model, data, Build.At(i), assets, close);
+            return data;
         }
 
         private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets, bool close)

@@ -38,7 +38,52 @@ namespace PlayerX.Practice
         public readonly int[] Triangles = new int[Locks*(Rings-1)*Sides*6];
         public readonly int Tint;
 
-        public HairMesh(int slot)
+        // The source cap is common to all eight heads. Build an area table
+        // once, then apply the same head refinement as the detailed body.
+        internal sealed class Scalp
+        {
+            private readonly Vector3[] vertices;
+            private readonly float[] areas;
+            private readonly float total;
+
+            internal Scalp(FootballerData model, FootballerData.Decoded body)
+            {
+                var cap = model.groups[6];
+                vertices = new Vector3[cap.count];
+                areas = new float[cap.count/3];
+                for (int i = 0; i < cap.count; i++)
+                {
+                    int k = body.Triangles[cap.start+i]*3;
+                    var p = body.Positions;
+                    vertices[i] = new Vector3(p[k],p[k+1],p[k+2]) / model.positionScale;
+                    if (i%3 != 2) continue;
+                    Vector3 a = vertices[i-2], b = vertices[i-1], c = vertices[i];
+                    Vector3 centre = (a+b+c)/3;
+                    float front = Math.Clamp((centre.Z - .088f)/.044f,0,1);
+                    float crown = Math.Clamp((centre.Y - 1.632f - front*.065f)/.053f,0,1);
+                    total += crown*Vector3.Cross(b-a,c-a).Length();
+                    areas[i/3] = total;
+                }
+                if (total <= 0) throw new InvalidOperationException("Empty hair surface");
+            }
+
+            internal Vector3 Sample(float t,float u,float v)
+            {
+                int lo = 0, hi = areas.Length - 1;
+                float target = Math.Clamp(t,0,.999999f)*total;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi)/2;
+                    if (areas[mid] <= target) lo = mid + 1;
+                    else hi = mid;
+                }
+                int i = lo*3;
+                if (u + v > 1) { u = 1-u; v = 1-v; }
+                return vertices[i]*(1-u-v) + vertices[i+1]*u + vertices[i+2]*v;
+            }
+        }
+
+        public HairMesh(int slot,Scalp scalp)
         {
             Cut cut = Cuts[slot];
             Tint = cut.Tint;
@@ -52,33 +97,31 @@ namespace PlayerX.Practice
             }
             for (int lockId = 0; lockId < Locks; lockId++)
             {
-                float longitude = 2.39996323f*lockId + Random()*.073f;
-                float front = MathF.Cos(longitude);
-                float edge = cut.Temple - (cut.Temple - .978f)*MathF.Max(0,front*front*front);
-                float ratio = (lockId + .5f) / Locks;
-                float angle = edge * MathF.Sqrt(ratio);
-                float radius = MathF.Sin(angle);
-                var dir = new Vector3(MathF.Sin(longitude)*radius,MathF.Cos(angle),front*radius);
-                var root = new Vector3(dir.X*.0745f,1.637f+dir.Y*.115f,.047f+dir.Z*.106f);
-                var normal = Vector3.Normalize(new Vector3(dir.X*1.45f,dir.Y,dir.Z));
+                // Stratified sampling keeps the density even across large
+                // triangles and follows the original hairline at the temples.
+                Vector3 root = scalp.Sample((lockId + Random())/Locks,Random(),Random());
+                var normal = Vector3.Normalize(new Vector3(1.85f*root.X,root.Y-1.64f,root.Z-.045f));
+                float ratio = Math.Clamp((1.734f - root.Y)*cut.Temple/.165f,0,1);
+                float front = Math.Clamp((root.Z - .086f)/.040f,0,1);
+                float taper = 1 - front*Math.Clamp((1.719f-root.Y)/.018f,0,1);
                 Anatomy.Refine(6,profile,ref root,ref normal);
                 root.Y -= 1.545f;
                 Vector3 flow = new Vector3(cut.Sweep + (Random()-.5f)*.41f,.12f,-1);
                 Vector3 cross = Vector3.Cross(normal,flow);
                 Vector3 axis = cross.LengthSquared() < .000001f ? Vector3.UnitX : Vector3.Normalize(cross);
                 Vector3 tangent = Vector3.Normalize(Vector3.Cross(axis,normal));
-                float size = (.68f + Random()*.48f)*(1 - .52f*ratio*ratio);
+                float size = (.64f + Random()*.45f)*(1 - .87f*ratio*ratio)*(.22f + .78f*taper);
                 float phase = Random()*MathF.PI*2;
                 float shade = .69f + .56f*Random();
-                float width = (.0052f+.0044f*Random())*(1 - .27f*ratio);
+                float width = (.0031f+.0035f*Random())*(1 - .44f*ratio)*(.16f + .84f*taper);
                 for (int step = 0; step < Rings; step++)
                 {
                     float t = step/(float)(Rings-1);
                     float wave = MathF.Sin(phase + 6.7f*t);
-                    float h = cut.Rise * MathF.Sin(t*2.65f) - .006f*(1-t);
+                    float h = cut.Rise * MathF.Sin(t*2.65f) - .005f*(1-t);
                     Vector3 middle = root + size * (tangent*(cut.Length*t) +
                         normal*(h + cut.Curl*.48f*wave*t) + axis*(cut.Curl*wave*t));
-                    float r = width*(1 - .985f*t*t);
+                    float r = width*(1 - .985f*t*t)*(.14f + .86f*MathF.Min(1,3.8f*t));
                     for (int j = 0; j < Sides; j++)
                     {
                         float a = j*(2*MathF.PI/Sides) + .21f*wave;
