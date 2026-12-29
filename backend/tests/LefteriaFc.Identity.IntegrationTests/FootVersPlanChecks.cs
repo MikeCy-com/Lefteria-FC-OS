@@ -16,6 +16,7 @@ internal static class FootVersPlanChecks
     }
 
     private const string Checks = """
+      SET LOCAL TIME ZONE 'Asia/Nicosia';
       DO $check$
       DECLARE
         org text:='lefteria_fc'; staff uuid:=gen_random_uuid(); manager uuid:=gen_random_uuid();
@@ -65,6 +66,8 @@ internal static class FootVersPlanChecks
           RAISE EXCEPTION 'privileged field';
         EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
         result:=club.footvers_subscription_plans(token,org,change);
+        IF right(result#>>'{plans,0,updated_at}',1) IS DISTINCT FROM 'Z'
+          THEN RAISE EXCEPTION 'expected UTC timestamp under a Cyprus database session'; END IF;
         IF result#>>'{plans,0,status}' IS DISTINCT FROM 'draft' OR
           club.footvers_member_plans(a,1,a,'999000001',expiry,org,NULL)->'plans'<>'[]'::jsonb
           THEN RAISE EXCEPTION 'draft visibility'; END IF;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   checkFields, planFields, priceCents, readPlans, savePlan, transitionPlan
 } from '../src/lib/admin/footvers-subscription-plans.ts';
@@ -86,4 +87,19 @@ test('every successful mutation requires an exact authoritative receipt, includi
     assert.equal(readPlans({plans:[{...paused,...patch}]},pause,[published]),null);
   assert.equal(readPlans({plans:[{...edited,status:'draft'}]},edit,[paused]),null);
   assert.equal(readPlans({plans:[]},archive,[paused]),null);
+});
+
+test('both plan operations reach the correct origin without opening finance on the native host',()=>{
+  const read = path => readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const native = read('deploy/footvers/Caddyfile');
+  const routes = native.match(/^\s*@fan path (.+)$/m)?.[1].split(/\s+/)??[];
+  const member = '/api/mobile/footvers/subscription-plans';
+  const staff = '/api/admin/footvers/finance/subscription-plans';
+  assert.ok(routes.includes(member));
+  assert.ok(!routes.some(path=>path.startsWith('/api/admin') || path==='/api/mobile/footvers/*' || path==='/api/*'));
+  assert.match(native,/handle @fan \{\s+header Cache-Control "private, no-store"\s+reverse_proxy api:8080/);
+  const api = JSON.parse(read('contracts/openapi.json')).paths;
+  for (const [path,scheme] of [[member,'Mobile'],[staff,'WebAdmin']]) {
+    for (const method of ['get','put']) assert.deepEqual(api[path][method].security,[{[scheme]:[]}]);
+  }
 });

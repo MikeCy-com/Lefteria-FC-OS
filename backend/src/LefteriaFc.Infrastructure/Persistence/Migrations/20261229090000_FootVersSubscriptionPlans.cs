@@ -93,14 +93,21 @@ public sealed class FootVersSubscriptionPlans : Migration
           IF choice='create' THEN
             IF (SELECT count(*) FROM footvers.subscription_plans WHERE club_id=_club AND status<>'archived')>=25
               THEN RAISE EXCEPTION 'limit' USING ERRCODE='40001'; END IF;
-            INSERT INTO footvers.subscription_plans(club_id,plan_id,revision,name,duration_days,amount_cents,status)
-              VALUES(_club,target,1,title,days,cents,'draft') RETURNING * INTO plan;
           ELSE
             SELECT * INTO plan FROM footvers.subscription_plans
               WHERE club_id=_club AND plan_id=target AND revision=expected FOR UPDATE;
             IF NOT FOUND OR plan.status='archived' OR (plan.status='published')<>(choice='pause')
               OR (choice<>'edit' AND (title,days,cents)<>(plan.name,plan.duration_days,plan.amount_cents))
               THEN RAISE EXCEPTION 'refresh' USING ERRCODE='40001'; END IF;
+          END IF;
+          -- Role and grant locks prevent revocation races, but wall time can advance
+          -- while waiting for an earlier editor or a member finishing a choice.
+          IF club.footvers_operator(_digest,_club) IS DISTINCT FROM actor
+            THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF;
+          IF choice='create' THEN
+            INSERT INTO footvers.subscription_plans(club_id,plan_id,revision,name,duration_days,amount_cents,status)
+              VALUES(_club,target,1,title,days,cents,'draft') RETURNING * INTO plan;
+          ELSE
             IF choice='pause' THEN
               DELETE FROM footvers.subscription_interests WHERE club_id=_club AND plan_id=target;
             END IF;
@@ -119,7 +126,8 @@ public sealed class FootVersSubscriptionPlans : Migration
         END IF;
         RETURN (SELECT jsonb_build_object('plans',coalesce(jsonb_agg(jsonb_build_object(
             'plan_id',p.plan_id,'revision',p.revision,'name',p.name,'duration_days',p.duration_days,
-            'amount_cents',p.amount_cents,'status',p.status,'updated_at',p.updated_at,
+            'amount_cents',p.amount_cents,'status',p.status,
+            'updated_at',to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
             'interested_count',(SELECT count(*) FROM footvers.subscription_interests i
               WHERE i.club_id=p.club_id AND i.plan_id=p.plan_id))
             ORDER BY p.updated_at DESC,p.plan_id),'[]'::jsonb))
