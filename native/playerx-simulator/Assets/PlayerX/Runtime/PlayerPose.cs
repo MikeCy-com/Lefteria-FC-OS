@@ -16,6 +16,7 @@ namespace PlayerX.Practice
         public readonly Rotation[] Local = new Rotation[15];
         public float Yaw { get; private set; }
         public float Drop { get; private set; }
+        public float Blink { get; private set; }
         private const float Rad = MathF.PI / 180;
         private static float Mix(float a, float b, float t) => a + (b - a) * t;
         private static float Sat(float value) => Math.Clamp(value, 0, 1);
@@ -24,10 +25,18 @@ namespace PlayerX.Practice
         // Two-segment solve. Positive pitch bends the shin behind the thigh.
         // Set the ankle target relative to the moving hip, keeping the sole
         // down throughout support and lifting the heel on the return stroke.
-        private void Leg(int thigh, float forward, float lift, float roll, float toe)
+        private void Leg(int thigh, float forward, float lift, float roll, float toe, bool ground = false)
         {
             const float upper = .43f, lower = .42f;
             float down = MathF.Max(.16f, .85f - Drop - lift);
+            if (ground)
+            {
+                // Account for lateral reach before solving in the leg plane.
+                // Shorten the stride if the requested ankle is out of reach.
+                down /= MathF.Cos(roll * Rad);
+                float span = MathF.Sqrt(MathF.Max(0, .85f * .85f - down * down));
+                forward = Math.Clamp(forward, -span, span);
+            }
             float length = MathF.Min(upper + lower, MathF.Sqrt(forward * forward + down * down));
             float alpha = MathF.Acos(Math.Clamp((upper * upper + length * length - lower * lower) /
                                               (2 * upper * length), -1, 1));
@@ -36,7 +45,24 @@ namespace PlayerX.Practice
             float hip = -(MathF.Atan2(forward, down) + alpha) / Rad;
             Local[thigh] = new Rotation(hip, 0, roll);
             Local[thigh + 1] = new Rotation(knee);
-            Local[thigh + 2] = new Rotation(toe - hip - knee, 0, -roll * .65f);
+            if (!ground)
+            {
+                Local[thigh + 2] = new Rotation(toe - hip - knee, 0, -roll * .65f);
+                return;
+            }
+            // Cancel thigh roll in the bent shin's local frame. Negating the
+            // roll alone leaves one edge of the sole above the turf.
+            float s = MathF.Sin((hip + knee) * Rad), c = MathF.Cos((hip + knee) * Rad);
+            float tilt = MathF.Sin(roll * Rad), upright = MathF.Cos(roll * Rad);
+            Local[thigh + 2] = new Rotation(toe - MathF.Atan2(s * upright, c) / Rad,
+                -MathF.Asin(s * tilt) / Rad, MathF.Atan2(-c * tilt, upright) / Rad);
+        }
+
+        private static float EyeClosure(float tick, int slot)
+        {
+            float period = 62 + slot * 3;
+            float time = (tick + slot * 9) % period;
+            return Ease(Sat(1 - MathF.Abs(time - 26) / 1.65f));
         }
 
         public void Outfield(Frame a, Frame b, float t, int slot)
@@ -46,6 +72,7 @@ namespace PlayerX.Practice
             float speed = Mix(a.Velocity(slot).Length, b.Velocity(slot).Length, t);
             float phase = Mix(a.Phase(slot), b.Phase(slot), t);
             float tick = Mix(a.Tick, b.Tick, t);
+            Blink = EyeClosure(tick, slot);
             float jog = Ease(Sat((speed - 1.15f) / 2.1f));
             float sprint = Sat((speed - 3.25f) / 4.25f);
             float motion = Ease(Sat(speed / 1.2f));
@@ -72,12 +99,26 @@ namespace PlayerX.Practice
                 // Short taps strike immediately. Held shots have already
                 // recorded part or all of the backswing before release.
                 strike = age < 0 ? Mix(a.Backswing, 1, Ease(t)) : 1 - Ease(Sat((age - 2) / 4));
-                time = age < 0 ? age * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
+                // The early backswing samples cover little distance. Advance
+                // those faster so the last 12 ms don't contain half the kick.
+                float swing = t * (1.93f - t * (1.50f - .57f * t));
+                time = age < 0 ? (swing - 1) * MathF.Max(.05f, .20f * a.Backswing) : age * Pitch.Step;
                 if (b.Event != Moment.Shot) strike *= .78f;
             }
             var gait = CapturedMotion.Stride(phase, jog);
             var shot = CapturedMotion.Strike(time);
-            float scale = speed / (Pitch.StrideHz(speed) * Mix(1.31f, 2.25f, jog));
+            float cadence = Pitch.StrideHz(speed);
+            float stature = Build.For(slot).Scale;
+            float stride = speed / (cadence * stature);
+            float scale = stride / Mix(1.31f, 2.25f, jog);
+            Point right = new Point(-facing.Y, facing.X).Unit;
+            Point travel = (a.Velocity(slot) * (1 - t) + b.Velocity(slot) * t).Unit;
+            Point ball = (a.Ball - a.Position(slot)) * (1 - t) + (b.Ball - b.Position(slot)) * t;
+            var contact = new BootContact(ball, facing.Unit, Mix(a.Height,b.Height,t), stature);
+            float carrying = Mix(a.Controlled == slot && a.CanKick ? 1 : 0,
+                                 b.Controlled == slot && b.CanKick ? 1 : 0, t);
+            float attention = Point.Dot(right, ball.Unit) * Sat(.58f + .78f * Point.Dot(facing, ball.Unit));
+            float breath = MathF.Sin(.119f * tick + 1.67f * slot) * (1 - motion);
             float drop = Mix(.029f, Math.Clamp(.001f * gait.Drop + .026f * sprint, .01f, .125f), motion);
             Drop = Mix(drop, Math.Clamp(shot.Drop * .00048f, .045f, .135f), strike) + .038f * receive;
             Drop = Mix(Drop + .052f * load + .03f * brace, .205f, stepOut);
@@ -87,13 +128,15 @@ namespace PlayerX.Practice
             float roll = Mix(gait.Roll * motion, shot.Roll, strike) - 9 * bend;
             // Keep the hips over the planted foot while the chest sells the
             // dummy or absorbs the shoulder. The eyes lead the exit.
-            lean += 6 * load + 12 * stepOut + 10 * back;
+            lean += 6 * load + 12 * stepOut + 10 * back + .91f * breath;
             turn += 12 * cut - 17 * stepOut * foot + 9 * sideways;
             roll += -11 * cut - 14 * sideways + 6 * stepOut * foot;
             float pelvis = 4 * MathF.Sin(phase) * motion * (1 - strike) - 5 * cut;
             Local[0] = new Rotation(.48f * lean, pelvis, .34f * roll);
             Local[14] = new Rotation(.52f * lean, turn - pelvis, .66f * roll);
-            Local[1] = new Rotation(-lean * .72f + 12 * receive, -turn * .7f + 13 * bend, -.70f * roll);
+            float glance = (1 - Sat((ball.Length - .55f) / 2.1f)) * (4 + 3 * motion) + 10 * receive;
+            Local[1] = new Rotation(-lean * .79f + glance - .45f * breath,
+                -turn * .78f + 13 * bend + 36 * attention, -.73f * roll);
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -102,9 +145,48 @@ namespace PlayerX.Practice
                 float z = Mix(.001f * scale * step.Forward, .001f * kick.Forward, strike);
                 float height = Mix(step.Lift * .001f * motion * (1 + .21f * sprint), kick.Lift * .001f, strike);
                 float toe = Math.Clamp(Mix(step.Toe * motion, kick.Toe, strike), -32, 63);
+                // Contact windows are measured in the two source cycles.
+                // Move opposite to the recorded ground travel in metres, not
+                // the actor's original stride. This also survives replay seeks.
+                float cycle = phase / (2 * MathF.PI) - (side > 0 ? .5f : 0) - Mix(.27f,.14f,jog);
+                cycle -= MathF.Floor(cycle + .5f);
+                float hold = Mix(.165f,.083f,jog);
+                float support = 1 - Ease(Sat((MathF.Abs(cycle) - hold) / Mix(.117f,.084f,jog)));
+                support *= (1 - strike) * motion;
+                float across = 0;
+                if (support > 0)
+                {
+                    // Integrate the short arc to mid-stance. Recorded lean
+                    // estimates turn rate even at the edge of a replay seek.
+                    // Include the changing offset from the pelvis to the stud.
+                    float rate = .30f * bend * jog;
+                    float pivot = -cycle * rate / (cadence * Pitch.Step);
+                    float arc = .5f * (rate + pivot);
+                    float reach = -cycle * stride;
+                    float dx = Point.Dot(right, travel) * reach;
+                    float dz = Point.Dot(facing.Unit, travel) * reach;
+                    float behind = .04f * jog * carrying;
+                    float shift = side * .132f, stud = .046f - behind;
+                    float s = MathF.Sin(pivot), c = MathF.Cos(pivot) - 1;
+                    float lateral = dx * MathF.Cos(arc) + dz * MathF.Sin(arc);
+                    float along = dz * MathF.Cos(arc) - dx * MathF.Sin(arc);
+                    across = support * (lateral + shift * c + stud * s);
+                    z = Mix(z, along - shift * s + stud * c - behind, support);
+                }
+                float flat = support;
+                // The standing leg stays beside the ball through the strike.
+                // Leave room for forward travel if the player is still moving.
+                if (side < 0)
+                {
+                    float standing = strike * (1 - Sat(speed / 3.2f));
+                    z = Mix(z, .118f, standing);
+                    flat = MathF.Max(flat, standing);
+                }
+                height *= 1 - flat;
+                toe *= 1 - flat;
                 // The outside boot opens to receive the lateral touch. During
                 // a challenge the far foot supports the extended tackling leg.
-                float touch = Math.Max(0, cut * side);
+                float touch = Math.Max(0, cut * side) * (1 - support);
                 z = Mix(z, .27f, touch);
                 height = Mix(height, .024f, touch);
                 toe = Mix(toe, -7, touch);
@@ -114,9 +196,24 @@ namespace PlayerX.Practice
                 toe = Mix(toe, reaching ? -8 : 0, stepOut);
                 // Raise the ankle as the heel comes up so the toe stays on
                 // the surface even on a shorter leg than the recorded actor's.
-                height = MathF.Max(height, MathF.Max(.145f * MathF.Sin(toe * Rad), -.048f * MathF.Sin(toe * Rad)));
+                float sin = MathF.Sin(toe * Rad), cos = MathF.Cos(toe * Rad);
+                float sole = MathF.Max(.08f * cos + (toe > 0 ? .148f : -.034f) * sin,
+                             MathF.Max(.063f * cos - .082f * sin, MathF.Max(.069f * cos + .185f * sin,
+                                                                            .059f * cos + .207f * sin)));
+                height = MathF.Max(height, MathF.Max(0,sole - .08f));
                 if (side > 0) z += .13f * receive;
-                Leg(side < 0 ? 8 : 11, z, height, side * (2 + 5 * strike + 10 * touch + 4 * load), toe);
+                float width = side * (.031f + .054f * strike + .097f * touch + .054f * load * (1 - support));
+                float offset = Math.Clamp(across + width, -.16f, .16f);
+                if (carrying > 0) z = Mix(z, contact.Limit(.101f * side + offset, z, height, sin, cos),carrying);
+                if (releasing && side > 0)
+                {
+                    // The contact is on the recorded launch frame. Open the
+                    // instep for the swing, then let it follow through.
+                    float reach = Ease(Sat(1 - MathF.Abs(age) / (age < 0 ? 1 : 2)));
+                    offset = Mix(offset,contact.InsideEdge,reach);
+                }
+                float rollAngle = MathF.Atan2(offset, MathF.Max(.18f, .85f - Drop - height)) / Rad;
+                Leg(side < 0 ? 8 : 11, z, height, rollAngle, toe, true);
 
                 int arm = side < 0 ? 2 : 5;
                 float forward = Mix(Mix(9, step.Arm, motion), kick.Arm, strike);
@@ -126,12 +223,14 @@ namespace PlayerX.Practice
                 float balance = 21 * plant + 13 * brace + 10 * MathF.Abs(bend);
                 Local[arm] = new Rotation(forward, -side * 8, side * (7 + 4 * sprint + balance) + .7f * spread);
                 Local[arm + 1] = new Rotation(elbow - 12 * brace);
-                Local[arm + 2] = new Rotation(7 - 12 * jog);
+                Local[arm + 2] = new Rotation(7 - 12 * jog + .10f * forward,
+                    side * (9 + 12 * jog), side * (4 * stepOut - 7 * strike));
             }
         }
 
-        public void InGoal(Keeper keeper)
+        public void InGoal(Keeper keeper, float tick = 0)
         {
+            Blink = EyeClosure(tick, Pitch.Count);
             Local[14] = default;
             Build build = Build.For(Pitch.Count);
             float dive = keeper.Dive;

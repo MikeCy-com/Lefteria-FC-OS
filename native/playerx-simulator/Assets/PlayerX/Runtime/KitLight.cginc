@@ -1,3 +1,45 @@
+// Coordinates in the original head's bind space follow the weighted vertices.
+// The atlas stops before the hair and ears. No camera-space projection.
+float2 portraitUV(float2 location, float4 landmarks)
+{
+    float2 xy = location * landmarks.zw;
+    // Keep out of the photographed hairline and never sample the next cell.
+    xy.x = clamp(xy.x,-128.0,128.0);
+    xy.y += .70 * max(0.0, -57.0 - xy.y);
+    xy.y = clamp(xy.y,-103.0,249.0);
+    float2 pixel = landmarks.xy + xy;
+    return float2(pixel.x / 1774.0, 1.0 - pixel.y / 887.0);
+}
+
+float3 portraitColour(float2 location, float coverage, float3 normalDir, float3 viewDir,
+                      float3 skin, float3 detail, float blink)
+{
+    float3 n = normalize(normalDir);
+    float3 eye = normalize(viewDir);
+    float3 key = normalize(float3(-.44,.80,-.40));
+    float wrap = saturate((dot(n,key) + .32) / 1.32);
+    float socket = abs(abs(location.x) - 1.0);
+    float lid = (1.0 - smoothstep(.065,.105,abs(location.y))) *
+                (1.0 - smoothstep(.36,.60,socket));
+    // Close from the upper lid with a thin curved lash line. Time comes
+    // from the recorded pose, independent of rendering rate and wall time.
+    float edge = -.108 + .156 * blink + .025 * socket;
+    float closed = lid * smoothstep(0.0,.37,blink) * (1.0 - smoothstep(edge,edge+.028,location.y));
+    float crease = 1.0 - smoothstep(.005,.021,abs(location.y - edge));
+    detail = lerp(detail,skin * (.79 - .48 * crease),closed);
+    float blend = smoothstep(.0,.99,coverage);
+    float temple = smoothstep(1.47,1.98,abs(location.x)) * (1.0 - smoothstep(.27,.44,abs(location.y)));
+    float3 pigment = lerp(skin * float3(.928,.897,.88),detail,blend * (1.0 - temple));
+    float neck = 1.0 - smoothstep(1.40,2.20,location.y);
+    float hairline = 1.0 - smoothstep(-1.16,-.58,location.y);
+    float3 sky = float3(.672,.684,.699) + n.y * .052;
+    float3 diffuse = sky + wrap * float3(.366,.327,.278);
+    float specular = pow(saturate(dot(n,normalize(key + eye))),37.0);
+    float rim = pow(1.0 - saturate(dot(n,eye)),4.0) * (.034 + .04 * wrap);
+    return pigment * diffuse * (.72 + .28 * neck) * (1.0 - .255 * hairline) + specular * (.043 + lid * .18 * (1.0 - closed))
+           + rim * float3(.84,.923,1.0);
+}
+
 // The normal and view vectors arrive in world space. Work in the same
 // display-referred palette for linear and gamma colour-space projects.
 float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 normalDir, float3 viewDir,
@@ -34,27 +76,45 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         float fold = ripple * (.029 + .049 * (1.0 - smoothstep(1.00,1.24,height)));
         if (slot < 3.5)
         {
-            base = shirt * (.90 + .083 * smoothstep(.1,.4,band) + fibre + fold);
+            float side = abs(panel.x);
+            float shoulder = height + min(side,.26) * .17;
+            float yoke = smoothstep(1.448,1.455,shoulder);
+            float seam = abs(shoulder - 1.436);
+            // Knit panels darken under the arms, with narrow bound seams.
+            float sideShade = smoothstep(.097,.21,side) * (1.0 - smoothstep(1.18,1.425,height));
+            base = shirt * (.886 + .071 * smoothstep(.1,.4,band) + fibre + fold - .265 * sideShade);
             base *= 1.0 - .06 * piping - .16 * hem;
+            base = lerp(base, trim, .28 * yoke + .16 * (1.0 - smoothstep(.001,.004,seam)));
+            base *= 1.0 - .18 * (1.0 - smoothstep(.0,.149,side)) * smoothstep(1.335,1.48,height);
+            base += float3(.04,.04,.034) * (1.0 - smoothstep(.001,.003,abs(seam-.006)));
             if (slot < 2.5)
             {
                 if (panel.y < -.02) base = lerp(base,trim,ink);
-                // V collar with a narrow neck tape and side panel.
-                float neckline = 1.412 + min(.067,abs(panel.x) * .79);
+                float neckline = 1.449 + min(.063,side * .67);
+                float tape = (1.0 - smoothstep(.03,.076,side));
+                if (abs(height - neckline + .006) < .0025)
+                    base = lerp(base,trim,.72 * tape);
                 if (height > neckline || (abs(panel.x) > .162 && height < 1.294))
                     base = trim;
                 // Two diagonal PlayerX chevrons, attached in rest space.
                 float u = panel.x + .086;
                 float v = height - 1.344;
-                if (panel.y > .048 && abs(u) < .034 && abs(v) < .027 &&
-                    min(abs(v + .7*u), abs(v - .7*u)) < .007) base = trim;
+                if (panel.y > .048 && abs(u) < .022 && abs(v) < .023 &&
+                    min(abs(v + .82*u), abs(v - .82*u)) < .0045) base = trim;
             }
-            else if (height < 1.25 || abs(height - 1.269) < .006) base = trim;
+            else
+            {
+                if (height < 1.25 || abs(height - 1.269) < .005) base = trim;
+                if (shoulder > 1.455 && abs(panel.y - .012) < .028)
+                    base = lerp(trim,shirt,.18 + .12 * smoothstep(.014,.019,abs(panel.y - .012)));
+            }
         }
         else
         {
             base = trim * (1.0 + fibre + fold);
-            if (height < .739 && abs(panel.x) > .148) base = shirt;
+            if (height < .739 && abs(panel.x) > .148 && height > .5) base = shirt;
+            if (height > .712 && abs(abs(panel.x) + .042 * (height - .75) - .169) < .005)
+                base = lerp(base, shirt,.63);
         }
         ao = .866 + .134 * smoothstep(.84,1.36,height);
     }
@@ -67,7 +127,8 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
     else if (slot < 6.5)
     {
         base = hair.rgb * .69;
-        shine = .064;
+        base += saturate((hair.a - .29) * 2.0) * max(0.0,hair.r - .20) * float3(.30,.094,.018);
+        shine = .046;
     }
     else if (slot < 7.5)
     {
@@ -76,6 +137,14 @@ float3 kitColour(float slot, float2 uv, float height, float2 panel, float3 norma
         exponent = 44.0;
         ao = .55 + .45 * smoothstep(.012,.092,height);
         if (height < .035) base *= .56;
+        // Tongue and crossed laces follow the top of each boot.
+        float localX = abs(panel.x) - .101;
+        if (height > .058 && panel.y > .002 && panel.y < .119 && abs(localX) < .027)
+        {
+            float laces = min(abs(frac((panel.y + localX * .43) * 55.0)-.5),
+                              abs(frac((panel.y - localX * .43) * 55.0)-.5));
+            base = lerp(boot * .63,float3(.92,.943,.904),1.0 - smoothstep(.06,.16,laces));
+        }
     }
     else if (slot > 8.5)
     {

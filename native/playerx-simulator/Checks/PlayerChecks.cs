@@ -1,0 +1,208 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using PlayerX.Practice;
+using PlayerX.Simulation;
+
+internal static partial class Program
+{
+    // Forward kinematics independent of the contact solver. Unity composes
+    // the local X pitch, Y yaw and Z roll in this order on the mesh.
+    static Matrix4x4 BootMatrix(PlayerPose pose, int slot, int hip, Point root)
+    {
+        const float rad = MathF.PI / 180;
+        Matrix4x4 Joint(int index)
+        {
+            var a = pose.Local[index];
+            return Matrix4x4.CreateRotationX(a.X * rad) * Matrix4x4.CreateRotationY(a.Y * rad) *
+                   Matrix4x4.CreateRotationZ(a.Z * rad);
+        }
+        return Joint(hip + 2) * Matrix4x4.CreateTranslation(0,-.42f,0) *
+               Joint(hip + 1) * Matrix4x4.CreateTranslation(0,-.43f,0) *
+               Joint(hip) * Matrix4x4.CreateTranslation(hip == 8 ? -.101f : .101f, .93f - pose.Drop, 0) *
+               Matrix4x4.CreateScale(Build.For(slot).Scale) * Matrix4x4.CreateRotationY(pose.Yaw * rad) *
+               Matrix4x4.CreateTranslation(root.X, 0, -root.Y);
+    }
+
+    static Vector3 Stud(PlayerPose pose, int slot, int hip, Point root) =>
+        Vector3.Transform(new Vector3(0,-.08f,.046f),BootMatrix(pose,slot,hip,root));
+
+    static void CheckPlayers()
+    {
+        var pose = new PlayerPose();
+        foreach (float speed in new[] { 1.15f, 4.4f, 7.5f })
+        {
+            float drift = 0, gap = 0;
+            for (int slot = 0; slot < Pitch.Count; slot++)
+            foreach (int leg in new[] { 8, 11 })
+            {
+                var f = new Frame();
+                f.Headings[slot] = new Point(0,-1);
+                f.Velocities[slot] = new Point(0,-speed);
+                float mid = (leg == 8 ? 0f : .5f) + (speed < 2 ? .27f : .14f);
+                Vector3 start = default;
+                for (int i = -7; i <= 7; i++)
+                {
+                    float d = i * .01f;
+                    f.Phases[slot] = (mid + d) * MathF.PI * 2;
+                    f.Positions[slot] = f.Velocity(slot) * (d / Pitch.StrideHz(speed));
+                    pose.Outfield(f, f, .5f, slot);
+                    var sole = Stud(pose, slot, leg, f.Position(slot));
+                    if (i == -7) start = sole;
+                    drift = Math.Max(drift, Vector3.Distance(start, sole));
+                    gap = Math.Max(gap, Math.Abs(sole.Y));
+                }
+            }
+            Check(drift < .002f && gap < .001f,
+                  $"mid-stance on both sides at {speed} m/s across all outfield builds, movement {drift:F6} m, height {gap:F6} m");
+        }
+        var play = new Session();
+        float cutDrift = 0, exitDrift = 0, shotDrift = 0;
+        Vector3 origin = default;
+        int samples = 0;
+        for (int sample = 0; sample <= 85; sample++)
+        {
+            play.Advance(Pitch.Step / 4, new Controls(sample < 48 ? new Point(1,-1) : new Point(0,-1),
+                                                       true, cut: sample == 48));
+            bool inside = sample >= 65 && sample <= 69;
+            if (!inside && (sample < 81 || sample > 85)) continue;
+            float t = play.Blend;
+            pose.Outfield(play.From, play.To, t, 0);
+            Point root = play.From.Position(0) * (1 - t) + play.To.Position(0) * t;
+            Vector3 foot = Stud(pose, 0, inside ? 11 : 8, root);
+            if (sample == 65 || sample == 81) origin = foot;
+            if (inside) cutDrift = Math.Max(cutDrift, Vector3.Distance(origin, foot));
+            else exitDrift = Math.Max(exitDrift, Vector3.Distance(origin, foot));
+            if (Math.Abs(foot.Y) < .002f && play.To.DuelAt(0).CutTick > 0) samples++;
+        }
+        Check(samples == 10 && cutDrift < .012f && exitDrift < .025f,
+              $"two 50 ms support samples in the diagonal cut, movement {cutDrift:F6} and {exitDrift:F6} m");
+        var saved = (PlayerPose.Rotation[])pose.Local.Clone();
+        float blink = pose.Blink;
+        // The live renderer interpolates one tick behind the simulation.
+        int quarters = (int)Math.Round(4 * (play.From.Tick + play.Blend));
+        play.ToggleReplay();
+        pose.Outfield(play.From,play.To,play.Blend,1);
+        for (int i = 0; i < quarters; i++) play.Advance(Pitch.Step / 2,default);
+        pose.Outfield(play.From,play.To,play.Blend,0);
+        Check(saved.SequenceEqual(pose.Local) && blink == pose.Blink, "out-of-order sample reproduces cut joints and eyes");
+        play = new Session();
+        for (int tick = 0; tick < 8; tick++)
+        {
+            play.Advance(Pitch.Step, new Controls(default, preparing: tick < 4,
+                         action: tick == 4 ? Kick.Shot : Kick.None, aim: 2.25f));
+            pose.Outfield(play.From,play.To,1,0);
+            Vector3 foot = Stud(pose,0,8,play.To.Position(0));
+            if (tick == 4) origin = foot;
+            if (tick >= 4 && tick <= 6) shotDrift = Math.Max(shotDrift, Vector3.Distance(origin,foot));
+        }
+        Check(play.Live.Flying && shotDrift < .002f, $"support leg during standing shot moves {shotDrift:F6} m over 100 ms");
+        CheckPortraits();
+        CheckBoots();
+    }
+
+    static void CheckBoots()
+    {
+        var mesh = ReadMesh("player-mesh");
+        var data = new FootballerData.Decoded(mesh);
+        // Inspect the real rigid boot vertices, including laces and studs.
+        Vector3[] Points(int ankle, float axis) => Enumerable.Range(0,mesh.vertexCount)
+            .Where(i => data.Bones[i*4] == ankle && data.Weights[i*4] == 255)
+            .Select(i => new Vector3(data.Positions[i*3], data.Positions[i*3+1], data.Positions[i*3+2])
+                         / mesh.positionScale - new Vector3(axis,.08f,0)).ToArray();
+        var left = Points(10,-.101f);
+        var right = Points(13,.101f);
+        foreach (bool shot in new[] { false, true })
+        {
+            var pose = new PlayerPose();
+            var play = new Session();
+            float nearest = 10, floor = 10;
+            for (int i = 0; i < (shot ? 120 : 330); i++)
+            {
+                var input = shot ? new Controls(default, preparing: i < 48, action: i == 48 ? Kick.Shot : Kick.None, aim: 2.25f)
+                                 : new Controls(i < 144 ? new Point(1,-1) : new Point(0,-1),true,cut:i==144);
+                play.Advance(Pitch.Step/12, input);
+                float t = play.Blend;
+                var a = play.From;
+                var b = play.To;
+                pose.Outfield(a,b,t,0);
+                Point pos = a.Position(0) * (1-t) + b.Position(0) * t;
+                Point xy = a.Ball * (1-t) + b.Ball * t;
+                Vector3 ball = new Vector3(xy.X,a.Height * (1-t) + b.Height * t,-xy.Y);
+                void Inspect(int hip, Vector3[] points)
+                {
+                    Matrix4x4 transform = BootMatrix(pose,0,hip,pos);
+                    foreach (var vertex in points)
+                    {
+                        Vector3 p = Vector3.Transform(vertex,transform);
+                        nearest = Math.Min(nearest,Vector3.Distance(ball,p));
+                        floor = Math.Min(floor,p.Y);
+                    }
+                }
+                Inspect(8,left);
+                Inspect(11,right);
+            }
+            Check(floor >= -.001f && nearest >= Pitch.Radius - .002f && nearest <= Pitch.Radius + .016f,
+                  $"240 Hz {(shot ? "finish" : "cut")}, boot vertex closest to ball centre {nearest:F5} m, floor {floor:F5} m");
+        }
+    }
+
+    static void CheckPortraits()
+    {
+        var mesh = ReadMesh("player-mesh");
+        var data = new FootballerData.Decoded(mesh);
+        Anatomy.SplitSpine(data,mesh.positionScale);
+        var flags = new bool[mesh.vertexCount];
+        foreach (int index in Enumerable.Range(0, Build.Count))
+        {
+            Build build = Build.At(index);
+            float palm = 0, face = 0, calf = 0;
+            for (int i = 0; i < mesh.vertexCount; i++)
+            {
+                Anatomy.Shape(data, mesh.positionScale, i, build, out var p, out var n);
+                var previous = p;
+                byte surface = data.Surface[i];
+                flags[i] = Portrait.IsHead(surface,p.Y);
+                float coverage = Portrait.Coverage(p.Y,p.Z);
+                Anatomy.Refine(surface,build,ref p,ref n);
+                if (!float.IsFinite(p.Length() + n.Length()) || Math.Abs(n.Length()-1) > .001f ||
+                    coverage < 0 || coverage > 1 || (previous.Y < .14f && previous != p))
+                    throw new Exception("Invalid close mesh or moved boot");
+                float delta = Vector3.Distance(p,previous);
+                if (surface == 1) palm = Math.Max(palm,delta);
+                if (flags[i] && coverage > .9f) face = Math.Max(face,delta);
+                if (surface == 5) calf = Math.Max(calf,delta);
+            }
+            Check(face > .002f && palm > .01f && calf > .004f, $"face, hand and calf contours on build {index}");
+        }
+        int faces = 0;
+        for (int k = 0; k < data.Triangles.Length; k += 3)
+        {
+            bool head = flags[data.Triangles[k]];
+            if (head != flags[data.Triangles[k+1]] || head != flags[data.Triangles[k+2]])
+                throw new Exception("Mixed surface attribute on a head triangle");
+            if (head) faces++;
+        }
+        Check(faces > 4000, "portrait triangles stay on one surface");
+        var cells = new System.Collections.Generic.HashSet<int>();
+        var actor = new PlayerPose();
+        var f = new Session().Live;
+        f.Tick = 26;
+        actor.Outfield(f, f, .3f, 0);
+        Check(actor.Blink > .98f, "recorded blink closes on the striker's pose");
+        f.Tick = 0;
+        for (int slot = 0; slot <= Pitch.Count; slot++)
+        {
+            Portrait p = Portrait.At(slot);
+            int Cell(float x,float y) => (int)(4*x/Portrait.Width) + 4*(int)(2*y/Portrait.Height);
+            if (!cells.Add(Cell(p.Centre,p.Eyes)) || Cell(p.Centre - 128,p.Eyes - 103) != slot ||
+                Cell(p.Centre + 128,p.Eyes + 249) != slot || p.Eyes + p.LipDistance >= Portrait.Height)
+                throw new Exception("Invalid player cell");
+            if (slot == Pitch.Count) actor.InGoal(f.Keeper,0);
+            else actor.Outfield(f,f,.3f,slot);
+            if (!(actor.Blink >= 0 && actor.Blink <= 1)) throw new Exception("Invalid eyelids");
+        }
+        Check(cells.Count == 8 && Portrait.Register(-.0305f,1.6365f) == Vector2.UnitX &&
+              Portrait.Register(.0305f,1.6365f) == -Vector2.UnitX, "eight atlas cells and matching eye centres");
+    }
+}

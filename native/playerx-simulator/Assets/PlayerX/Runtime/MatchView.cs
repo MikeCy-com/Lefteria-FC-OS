@@ -100,8 +100,10 @@ namespace PlayerX.Practice
 
         private static Vector3 World(Point p) => new Vector3(p.X, 0, -p.Y);
 
-        public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false)
+        public void Draw(Session game, bool firstPerson, float yaw, bool closeReplay = false, int portrait = -1)
         {
+            if (portrait >= 0 && (portrait > Pitch.Count || firstPerson || closeReplay))
+                throw new System.ArgumentException("Use a visible subject in a dedicated camera check.");
             CloseReplay = game.Watching && closeReplay;
 
             Frame a = game.From, b = game.To;
@@ -134,16 +136,17 @@ namespace PlayerX.Practice
             Keeper goalie = Keeper.Between(a.Keeper, b.Keeper, t);
             KeeperPosition = new Vector3(Keeper.Line, 0, -goalie.Y);
             FrameCamera(firstPerson, yaw, tracking);
-            nearStand.enabled = !lens.orthographic;
+            nearStand.enabled = portrait >= 0 || !lens.orthographic;
             Vector3 eye = lens.transform.position;
             bool Close(Vector3 point) => (firstPerson || tracking) && (point - eye).sqrMagnitude < 12f * 12f;
             for (int i = 0; i < Pitch.Count; i++)
             {
                 bool hidden = firstPerson && i == Display.Controlled;
-                team.Outfield(i, positions[i], a, b, t, hidden, Close(positions[i]));
+                team.Outfield(i, positions[i], a, b, t, hidden, portrait == i || Close(positions[i]));
             }
-            team.Goalkeeper(KeeperPosition, goalie, Close(KeeperPosition));
-            if (!firstPerson && !CloseReplay && Display.Controlled >= 0)
+            team.Goalkeeper(KeeperPosition, goalie, portrait == Pitch.Count || Close(KeeperPosition), Mathf.Lerp(a.Tick,b.Tick,t));
+            if (portrait >= 0) team.FrameHead(lens, portrait);
+            if (portrait < 0 && !firstPerson && !CloseReplay && Display.Controlled >= 0)
                 shape.Hoop(positions[Display.Controlled] + Vector3.up * .027f, .52f, .61f, Ground.Lime);
             shape.Write(markers);
             football.localPosition = Ball;

@@ -20,6 +20,7 @@ namespace PlayerX.Practice
             public readonly Texture2D Number;
             public readonly Transform[] Bones;
             public readonly PlayerPose Pose = new PlayerPose();
+            private static readonly int Blink = Shader.PropertyToID("_Blink");
 
             public Athlete(Transform parent, FootballerData model, Shader shader, int slot, ViewAssets assets, Texture grass)
             {
@@ -65,6 +66,10 @@ namespace PlayerX.Practice
                 Kit.SetTexture("_Print", Number);
                 Kit.SetTexture("_Skin", Resources.Load<Texture2D>(Folder + (slot % 3 == 1 ? "skin-dark" : "skin-light")));
                 Kit.SetTexture("_Hair", Resources.Load<Texture2D>(Folder + "hair-short"));
+                Kit.SetTexture("_Faces", Resources.Load<Texture2D>(Folder + "portraits"));
+                Portrait face = Portrait.At(slot);
+                Kit.SetVector("_Features", new Vector4(face.Centre, face.Eyes, face.HalfSpan, face.LipDistance));
+                Kit.SetVector("_Finish", new Vector4(face.Tint, face.Hair, 0, 0));
                 Kit.SetColor("_Jersey", keeper ? Tint(0x55d6fc) : attack ? Tint(Ground.Lime) : Tint(0xff654b));
                 Kit.SetColor("_Trim", keeper ? Tint(0x082b44) : attack ? Tint(0x0b231a) : Tint(0x822332));
                 Kit.SetColor("_Boot", slot % 2 == 0 ? Tint(0xecefe1) : Tint(0x162332));
@@ -76,6 +81,7 @@ namespace PlayerX.Practice
             {
                 Skin.enabled = visible;
                 if (!visible) return;
+                Kit.SetFloat(Blink, Pose.Blink);
                 if (Skin.sharedMesh != mesh)
                 {
                     Skin.sharedMesh = mesh;
@@ -95,8 +101,8 @@ namespace PlayerX.Practice
         public Team(Transform parent, ViewAssets assets, Texture grass)
         {
             var model = Read("player-mesh");
-            Prepare(model, detail, assets);
-            Prepare(Read("player-mesh-low"), distance, assets);
+            Prepare(model, detail, assets, true);
+            Prepare(Read("player-mesh-low"), distance, assets, false);
             Shader shader = Resources.Load<Shader>("PlayerXAthlete");
             for (int i = 0; i < athletes.Length; i++) athletes[i] = new Athlete(parent, model, shader, i, assets, grass);
         }
@@ -107,15 +113,15 @@ namespace PlayerX.Practice
         private static Color32 Tint(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         private static Vector3 XYZ(float[] v) => new Vector3(v[0], v[1], v[2]);
 
-        private static void Prepare(FootballerData model, Mesh[] meshes, ViewAssets assets)
+        private static void Prepare(FootballerData model, Mesh[] meshes, ViewAssets assets, bool close)
         {
             var data = new FootballerData.Decoded(model);
             Anatomy.SplitSpine(data, model.positionScale);
             for (int i = 0; i < meshes.Length; i++)
-                meshes[i] = MakeMesh(model, data, Build.At(i), assets);
+                meshes[i] = MakeMesh(model, data, Build.At(i), assets, close);
         }
 
-        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets)
+        private static Mesh MakeMesh(FootballerData model, FootballerData.Decoded data, Build build, ViewAssets assets, bool close)
         {
             var vertices = new Vector3[model.vertexCount];
             var normals = new Vector3[vertices.Length];
@@ -136,11 +142,22 @@ namespace PlayerX.Practice
             {
                 int u = 2 * i, w = 4 * i;
                 Anatomy.Shape(data, model.positionScale, i, build, out var pos, out var norm);
+                // Material groups never share vertices. Reuse the panel and
+                // height channels on close faces without adding a draw call.
+                bool face = close && Portrait.IsHead(data.Surface[i], pos.Y);
+                var rest = pos;
+                if (close) Anatomy.Refine(data.Surface[i], build, ref pos, ref norm);
                 vertices[i] = new Vector3(pos.X, pos.Y, pos.Z);
                 normals[i] = new Vector3(norm.X, norm.Y, norm.Z);
                 uv[i] = new Vector2(data.UV[u], data.UV[u + 1]) / model.uvScale;
                 surfaces[i] = new Vector2(data.Surface[i], vertices[i].y);
                 panel[i] = new Vector2(pos.X, pos.Z);
+                if (face)
+                {
+                    var location = Portrait.Register(rest.X, rest.Y);
+                    surfaces[i] = new Vector2(10, Portrait.Coverage(rest.Y, rest.Z));
+                    panel[i] = new Vector2(location.X, location.Y);
+                }
                 weights[i] = new BoneWeight
                 {
                     boneIndex0 = data.Bones[w], boneIndex1 = data.Bones[w + 1],
@@ -170,11 +187,24 @@ namespace PlayerX.Practice
             athlete.Place(position, (close ? detail : distance)[Build.Profile(slot)], !hidden);
         }
 
-        public void Goalkeeper(Vector3 position, Keeper keeper, bool close)
+        public void Goalkeeper(Vector3 position, Keeper keeper, bool close, float tick)
         {
             var athlete = athletes[Pitch.Count];
-            athlete.Pose.InGoal(keeper);
+            athlete.Pose.InGoal(keeper, tick);
             athlete.Place(position, (close ? detail : distance)[Build.Profile(Pitch.Count)], true);
+        }
+
+        internal void FrameHead(Camera camera, int slot)
+        {
+            var athlete = athletes[slot];
+            if (!athlete.Skin.enabled || athlete.Skin.sharedMesh != detail[Build.Profile(slot)])
+                throw new System.InvalidOperationException("Portrait requires the visible, detailed athlete.");
+            Transform head = athlete.Bones[1];
+            camera.orthographic = false;
+            camera.fieldOfView = 23;
+            float angle = slot % 2 == 0 ? .29f : -.32f;
+            camera.transform.position = head.TransformPoint(angle, .104f, 1.078f);
+            camera.transform.LookAt(head.TransformPoint(0, .057f, .103f));
         }
 
         public void Shadows(Geometry g, Transform pitch)

@@ -35,7 +35,7 @@ namespace PlayerX.Editor
                 if (shader == null || ShaderUtil.ShaderHasError(shader))
                     throw new BuildFailedException("Missing or invalid practice shader " + name);
             }
-            foreach (var map in new[] { "skin-light", "skin-dark", "hair-short" })
+            foreach (var map in new[] { "skin-light", "skin-dark", "hair-short", "portraits" })
                 if (!Resources.Load<Texture2D>("Footballer/" + map))
                     throw new BuildFailedException("Missing player map " + map);
             foreach (var mesh in new[] { "player-mesh", "player-mesh-low" })

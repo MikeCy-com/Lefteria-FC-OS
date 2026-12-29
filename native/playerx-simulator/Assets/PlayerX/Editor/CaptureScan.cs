@@ -9,9 +9,9 @@ namespace PlayerX.Editor
     {
         private const int Columns = 80, Rows = 45;
         public readonly byte[] Preview = new byte[Columns * Rows * 3];
-        public readonly float PitchFraction, Contrast;
+        public readonly float PitchFraction, Contrast, CentreContrast, WarmFraction;
 
-        public CaptureScan(byte[] rgba, int width, int height)
+        public CaptureScan(byte[] rgba, int width, int height, bool portrait = false)
         {
             if (rgba == null || width < Columns || height < Rows || (long)width * height * 4 != rgba.Length)
                 throw new InvalidDataException("Invalid camera readback size.");
@@ -29,7 +29,30 @@ namespace PlayerX.Editor
             PitchFraction = green / (float)pixels;
             Contrast = (light - dark) / 255f;
             if (magenta > 0) throw new InvalidDataException("Possible error shader in camera readback.");
-            if (PitchFraction < .012f || Contrast < .28f) throw new InvalidDataException("Missing pitch or blank render.");
+            if (Contrast < .28f || (!portrait && PitchFraction < .012f))
+                throw new InvalidDataException("Missing pitch or blank render.");
+            if (portrait)
+            {
+                // Sample where the camera frames eyes, cheeks and nose. Reject
+                // an empty view of sky, pitch, kit or the source grey backdrop.
+                // This is a framing check for these three known materials.
+                int warm = 0, count = 0, min = 255, max = 0;
+                for (int y = height * 2 / 5; y < height * 7 / 10; y++)
+                for (int x = width * 43 / 100; x < width * 57 / 100; x++)
+                {
+                    int k = (y * width + x) * 4;
+                    int r = rgba[k], g = rgba[k + 1], b = rgba[k + 2];
+                    if (r > g + 4 && r > b + 5) warm++;
+                    int luma = (54 * r + 183 * g + 19 * b) >> 8;
+                    min = Math.Min(min, luma);
+                    max = Math.Max(max, luma);
+                    count++;
+                }
+                CentreContrast = (max - min) / 255f;
+                WarmFraction = warm / (float)count;
+                if (CentreContrast < .12f || WarmFraction < .32f)
+                    throw new InvalidDataException("Missing or flat portrait subject.");
+            }
             for (int y = 0; y < Rows; y++)
             for (int x = 0; x < Columns; x++)
             {

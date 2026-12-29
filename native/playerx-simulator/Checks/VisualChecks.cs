@@ -23,9 +23,9 @@ internal static partial class Program
         Check(dark > 14000 && light > 14000, "grass stroke range survives the bake");
         const int width = 320, height = 180;
         var pixels = new byte[width * height * 4];
-        bool Reject(byte[] data)
+        bool Reject(byte[] data, bool portrait = false)
         {
-            try { _ = new CaptureScan(data, width, height); return false; }
+            try { _ = new CaptureScan(data, width, height, portrait); return false; }
             catch (InvalidDataException) { return true; }
         }
         Check(Reject(Array.Empty<byte>()) && Reject(pixels), "empty and black captures fail");
@@ -46,6 +46,22 @@ internal static partial class Program
         pixels[0] = pixels[1] = pixels[2] = 200;
         for (int i = 0; i < pixels.Length / 2; i += 4) pixels[i] = 96;
         Check(normal.Distinct(new CaptureScan(pixels,width,height).Preview), "changed framing passes sample comparison");
+        Check(Reject(pixels, true), "a pitch alone cannot pass the portrait check");
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int i = 4 * (width * y + x);
+            bool centre = x > 125 && x < 195 && y > 45 && y < 142;
+            pixels[i] = centre ? (byte)157 : (byte)235;
+            pixels[i+1] = centre ? (byte)(x < 160 ? 46 : 137) : (byte)235;
+            pixels[i+2] = centre ? (byte)41 : (byte)235;
+        }
+        var subject = new CaptureScan(pixels,width,height,true);
+        Check(subject.CentreContrast > .2f && subject.WarmFraction > .9f && Reject(pixels),
+              "central portrait material passes independently of the turf gate");
+        pixels[0] = pixels[2] = 255;
+        pixels[1] = 0;
+        Check(Reject(pixels,true), "pink shader failure also rejects portraits");
 
         int Panel(int columns, int rows) => (columns * (rows + 1) + rows * (columns + 1)) * 8;
         int netVertices = Panel(GoalNet.Columns,GoalNet.Rows) + 2 * Panel(GoalNet.Layers,GoalNet.Rows) +

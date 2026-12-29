@@ -32,7 +32,7 @@ namespace PlayerX.Editor
         {
             public string file, moment;
             public int width, height, tick;
-            public float netSeconds, pitchFraction, contrast;
+            public float netSeconds, pitchFraction, contrast, centreContrast, warmFraction;
         }
 
         [MenuItem(Menu, true)]
@@ -107,7 +107,7 @@ namespace PlayerX.Editor
         private static void Capture(MatchView view, Report report, ZipArchive archive)
         {
             var samples = new List<byte[]>();
-            void Render(string name, Session s, bool eye = false, bool close = false)
+            void Render(string name, Session s, bool eye = false, bool close = false, int portrait = -1)
             {
                 Camera lens = view.Lens;
                 int width = eye ? 1560 : 1600, height = eye ? 720 : 900;
@@ -120,7 +120,7 @@ namespace PlayerX.Editor
                 {
                     lens.targetTexture = buffer;
                     lens.aspect = width / (float)height;
-                    view.Draw(s, eye, s.CameraYaw, close);
+                    view.Draw(s, eye, s.CameraYaw, close, portrait);
                     lens.Render();
                     RenderTexture.active = buffer;
                     image = new Texture2D(width, height, TextureFormat.RGBA32, false);
@@ -130,12 +130,14 @@ namespace PlayerX.Editor
                         file = name + ".png", width = width, height = height, tick = view.Display.Tick,
                         moment = view.Display.Event.ToString(), netSeconds = s.NetTime
                     };
-                    var scan = new CaptureScan(image.GetRawTextureData(), width, height);
+                    var scan = new CaptureScan(image.GetRawTextureData(), width, height, portrait >= 0);
                     foreach (var previous in samples)
                         if (!scan.Distinct(previous)) throw new BuildFailedException("Repeated frame " + name);
                     samples.Add(scan.Preview);
                     sample.pitchFraction = scan.PitchFraction;
                     sample.contrast = scan.Contrast;
+                    sample.centreContrast = scan.CentreContrast;
+                    sample.warmFraction = scan.WarmFraction;
                     Write(archive, sample.file, image.EncodeToPNG());
                     report.samples.Add(sample);
                 }
@@ -171,6 +173,10 @@ namespace PlayerX.Editor
             Render("05-net", play, close: true);
             for (int i = 0; i < 22; i++) play.Advance(Pitch.Step, default);
             Render("06-recoil", play, close: true);
+            var squad = new Session();
+            Render("07-striker", squad, portrait: 0);
+            Render("08-wing", squad, portrait: 1);
+            Render("09-keeper", squad, portrait: Pitch.Count);
         }
 
         private static void Write(ZipArchive zip, string name, byte[] data)
