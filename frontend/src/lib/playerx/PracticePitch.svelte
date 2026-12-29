@@ -400,7 +400,7 @@
   .gesture div:after{content:'';position:absolute;right:-7px;top:-5px;width:11px;height:11px;background:var(--lf-accent);border:2px solid #0008;border-radius:50%}
   footer{min-height:80px;padding:10px 0;gap:20px}
   footer p{font-size:1rem;text-align:center;line-height:1.35;text-wrap:pretty}
-  .review{display:grid;gap:6px;padding:3px 0 9px}
+  .review{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:3px 0 9px}
   .track{gap:14px}.scrub{flex:1;position:relative;display:grid;align-items:center}
   time{font-size:.875rem;letter-spacing:.015em;font-variant-numeric:tabular-nums}
   input{min-height:38px;accent-color:var(--lf-accent);cursor:pointer}
@@ -409,8 +409,8 @@
   input[type=checkbox]{width:22px}
   .transport,.events{justify-content:safe center}
   .transport{flex-wrap:wrap}
-  .events{overflow-x:auto;padding:3px;scrollbar-width:thin}
-  .events button{background:transparent;border-color:transparent;gap:9px}
+  .events{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding:3px;scrollbar-width:thin}
+  .events button{flex:0 0 auto;background:transparent;border-color:transparent;gap:9px}
   .events button[aria-pressed=true]{border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .events time,.reduced{color:var(--lf-muted)}
   @container(max-width:740px){
@@ -442,7 +442,18 @@
     .identity img{width:84px;height:44px}
     footer{display:flex;gap:7px}footer p{display:none}
     .standalone .field :global(.scene-shell.practice .surface),.large .field :global(.scene-shell.practice .surface){height:calc(100dvh - 106px);min-height:195px}
-    .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 156px);min-height:170px}
-    .review{gap:1px}.transport button,.transport select{min-height:38px}
+    .review{gap:1px;padding:0}
+    .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 198px - env(safe-area-inset-bottom));min-height:120px}
+    .events{gap:4px}
+    .events button{padding-inline:8px;gap:5px;font-size:.875rem}
+    .events time{font-size:.8125rem}
+    @container(min-width:620px){
+      /* Put scrubbing and playback side by side to keep a full row for moments. */
+      .review{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
+      .track{gap:6px}
+      .scrub{min-width:0}
+      .events{grid-column:1/-1}
+      .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 162px - env(safe-area-inset-bottom))}
+    }
   }
 </style>

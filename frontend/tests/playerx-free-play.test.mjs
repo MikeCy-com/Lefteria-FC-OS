@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {bindField} from '../src/lib/mobile/football-iq-direct-input.ts';
@@ -117,6 +118,15 @@ test('the demo has four paces, a cut, two directed receptions and a scored finis
   assert.equal(directReplay(events,frameEnd(film)).camera,'goal');
   assert.equal(directReplay(events,0).speed,1);
   function frameEnd(frames){return frames.at(-1).at;}
+});
+test('replay labels keep their intrinsic width in a scrollable row on short and narrow screens',()=>{
+  const pitch=readFileSync(new URL('../src/lib/playerx/PracticePitch.svelte',import.meta.url),'utf8');
+  const css=pitch.split('<style>')[1].replace(/\s+/g,' ');
+  assert.match(css,/\.events\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(css,/\.events button\s*\{[^}]*flex:\s*0 0 auto/);
+  const landscape=css.slice(css.indexOf('@media(max-height:520px)'));
+  assert.match(landscape,/\.review\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) auto/);
+  assert.match(landscape,/\.events\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 });
 test('contact loops and frame stepping use absolute source time even after buffer rollover',()=>{
   const g=createFootballPractice(),film=createFootballFilm(pitch,PRACTICE_STEP_MS,481);
