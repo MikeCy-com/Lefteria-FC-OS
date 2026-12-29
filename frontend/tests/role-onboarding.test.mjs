@@ -95,9 +95,11 @@ test('mobile onboarding is integrated with real current-role profile, and web on
   const guided=source('../src/lib/onboarding/GuidedSetup.svelte');
   const admin=source('../src/routes/admin/onboarding/+page.svelte');
   assert.match(app,/onNavigate=\{async href=>\{await goto\(href\);\}\}/);
-  assert.match(app,/activeTab === 'profile' && !composing/);
-  assert.doesNotMatch(app,/if \(role === 'fan' \|\| await controller\.switchRole\('fan'\)\)/);
-  assert.match(profile,/\{#if user\.role === 'fan'\}/);
+  assert.match(app,/\{:else if activeTab === 'profile'\}\s*\{#key user\.id\+':'\+role\}/);
+  assert.match(app,/<MobileProfile bind:this=\{accountProfile\} \{user\}/);
+  assert.match(app,/\{#if !footVers && activeTab === 'home'\}[\s\S]*?steps=\{mobileGuide\(\{\.\.\.user,role\}\)\}\s*scope=\{'mobile:'\+user\.id\+':'\+role\}/);
+  assert.doesNotMatch(app,/controller\.switchRole\(/);
+  assert.match(profile,/\{#if footVers && user\.role === 'fan'\}\s*<form [^>]+data-testid="favorite-team-form"/);
   assert.match(profile,/data-testid="mobile-own-profile"/);
   assert.match(guided,/localStorage\.setItem/);
   assert.match(guided,/scope\.startsWith\('admin:'\)\?ADMIN_ONBOARDING_VERSION:ONBOARDING_VERSION/);

@@ -1,4 +1,5 @@
 using LefteriaFc.Api.Marketing;
+using LefteriaFc.Application.Marketing;
 using LefteriaFc.Api.Hub;
 using Microsoft.Extensions.Configuration;
 using SkiaSharp;
@@ -120,7 +121,7 @@ internal static class AcademyMvpBoundaryChecks
             SignatureData="data:image/png;base64,"+Convert.ToBase64String(encoded.ToArray())
         };
         var id=Guid.NewGuid();
-        var pdf=AcademyRegistrationPdf.Render(form,id,"fixture-policy",2,100,
+        var pdf=AcademyRegistrationPdf.Render(form,id,"fixture-policy",AcademyRegistrationPricing.Default.Quote(2),
             new DateTimeOffset(2026,11,28,12,0,0,TimeSpan.Zero));
         Check.Equal(true,pdf.Length is >500 and <2_000_000 &&
             Encoding.ASCII.GetString(pdf,0,5)=="%PDF-",
@@ -128,7 +129,7 @@ internal static class AcademyMvpBoundaryChecks
         form.SignatureData="data:image/png;base64,invalid";
         try
         {
-            AcademyRegistrationPdf.Render(form,id,"fixture-policy",2,100,DateTimeOffset.UtcNow);
+            AcademyRegistrationPdf.Render(form,id,"fixture-policy",AcademyRegistrationPricing.Default.Quote(2),DateTimeOffset.UtcNow);
             throw new InvalidOperationException("Malformed signature was accepted.");
         }
         catch(InvalidDataException) { }

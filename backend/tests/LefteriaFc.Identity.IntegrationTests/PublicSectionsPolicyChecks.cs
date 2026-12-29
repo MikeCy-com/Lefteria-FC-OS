@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LefteriaFc.Api.PublicContent;
+using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Application.Roster;
 
@@ -9,9 +11,66 @@ internal static class PublicSectionsPolicyChecks
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
+    private static void VerifyPublishedRouteLayouts()
+    {
+        const string academy = "lefteria_fc_academy";
+        const string club = "lefteria_fc";
+        const string academySlug = "canonical-academy-sections";
+        static WebsitePageContent Page(params string[] ids) =>
+            new("Route", "", "", "", "hidden", 0, [], NativeSections: new WebsiteNativeSectionLayout(
+                1, ids.Select(id => new WebsiteNativeSectionPlacement(id.TrimStart('-'), !id.StartsWith('-'))).ToArray()));
+        static void Denied(string owner, string slug, WebsitePageContent page)
+        {
+            try { WebsitePageEndpoints.ValidateNativeSectionLayout(owner, slug, page); }
+            catch (WebAdminException error) when (error.Status == 422) { return; }
+            throw new InvalidOperationException($"Unexpected layout accepted for {owner} {slug}");
+        }
+        foreach (var route in new[] { "news", "events", "contact", "shop" })
+        {
+            var slug = $"canonical-{route}-sections";
+            var placements = Page("editorial", route + "-content");
+            WebsitePageEndpoints.ValidateNativeSectionLayout(club, slug, placements);
+            if (route == "shop") Denied(academy, slug, placements);
+            else WebsitePageEndpoints.ValidateNativeSectionLayout(academy, slug, placements);
+            Denied("unknown", slug, placements);
+            Denied(club, slug, Page("editorial", "-" + route + "-content"));
+            Denied(club, slug, Page("editorial", "editorial"));
+        }
+        string[] academyIds = ["editorial", "-academy-stats", "academy-enquiry", "academy-sponsors",
+            "academy-reviews", "academy-program", "academy-groups", "academy-story", "academy-fixtures"];
+        WebsitePageEndpoints.ValidateNativeSectionLayout(academy, academySlug, Page(academyIds));
+        Denied(club, academySlug, Page(academyIds));
+        const string homeSlug = "canonical-home-sections";
+        var home = Page("hero","news","match-center","standings","destinations","editorial","birthdays",
+            "player-of-the-month","academy-spotlight","sideline-promo","reviews","sponsors");
+        var start = new DateOnly(2026, 12, 27);
+        var creative = new WebsitePublicCreative("all_ages",new string('b',64));
+        var sponsor = new WebsiteSponsorWindow(start,start,creative);
+        var product = new WebsiteShopWindow(start,start,"product",creative);
+        var layout = home.NativeSections! with { SponsorWindow = sponsor, ShopWindow = product,
+            MatchReport = new("club-final","club-story") };
+        WebsitePageEndpoints.ValidateNativeSectionLayout(club, homeSlug, home with { NativeSections = layout });
+        var academyPage = Page(academyIds);
+        var academyLayout = academyPage.NativeSections! with { SponsorWindow = sponsor };
+        WebsitePageEndpoints.ValidateNativeSectionLayout(academy, academySlug, academyPage with { NativeSections = academyLayout });
+        Denied(academy, academySlug, academyPage with { NativeSections = academyLayout with { ShopWindow = product } });
+        Denied(academy, academySlug, academyPage with { NativeSections = academyLayout with { MatchReport = layout.MatchReport } });
+        Denied(club, homeSlug, home with { NativeSections = layout with { MatchReport = new("club-final","../story") } });
+        Denied(club, homeSlug, home with { NativeSections = layout with { ShopWindow = product with { Product = null } } });
+        Denied(club, homeSlug, home with { NativeSections = layout with { SponsorWindow = sponsor with { EndsOn = start.AddDays(-1) } } });
+        foreach (var invalid in new[]{creative with { Audience = "adult" }, creative with { Key = "free-text" }})
+        {
+            Denied(club, homeSlug, home with { NativeSections = layout with { ShopWindow = product with { Product = invalid } } });
+            Denied(club, homeSlug, home with { NativeSections = layout with { SponsorWindow = sponsor with { Sponsor = invalid } } });
+        }
+        foreach (var required in new[] { "academy-enquiry", "academy-groups", "academy-fixtures" })
+            Denied(academy, academySlug, Page(academyIds.Select(id => id == required ? "-" + id : id).ToArray()));
+    }
+
     public static void Run()
     {
         HomepageBirthdayChecks.Run();
+        VerifyPublishedRouteLayouts();
         var bytes = Fixture();
         var plan = PublicSectionsImportValidator.Validate(bytes);
         Check(plan.ManifestBytes.AsSpan().SequenceEqual(bytes), "Original source bytes must remain recoverable.");

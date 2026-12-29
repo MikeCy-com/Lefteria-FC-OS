@@ -1,0 +1,245 @@
+package cy.lefteria.footvers;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.messaging.FirebaseMessaging;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
+
+/** Explicit, per-session consent. A GET never requests permission or initializes Firebase. */
+final class NativeAlerts {
+    private final Activity host;
+    private final Executor requests;
+    private final Supplier<String> account;
+    private final Runnable expired;
+    private AlertDialog dialog;
+    private String session;
+    private TextView status;
+    private CheckBox messages, meetups;
+    private Button save, remove, refresh;
+    private ClubApi.AlertChoices choices;
+    private int permission = -1;
+    private volatile int generation;
+
+    NativeAlerts(Activity host, Executor requests, Supplier<String> account, Runnable expired) {
+        this.host = host;
+        this.requests = requests;
+        this.account = account;
+        this.expired = expired;
+    }
+
+    void open(String token) {
+        close();
+        session = token;
+        ScrollView scroll = new ScrollView(host);
+        LinearLayout form = new LinearLayout(host);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int spacing = Math.round(20 * host.getResources().getDisplayMetrics().density);
+        form.setPadding(spacing, spacing, spacing, 0);
+        scroll.addView(form);
+        status = new TextView(host);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(status);
+        TextView description = new TextView(host);
+        description.setText("Επίλεξε τι θέλεις να λαμβάνεις σε αυτή τη συσκευή. " +
+                "Η ειδοποίηση δείχνει μόνο ότι υπάρχει νέα δραστηριότητα. " +
+                "Η αποθήκευση αντικαθιστά τις προηγούμενες επιλογές.");
+        description.setPadding(0, spacing, 0, spacing);
+        form.addView(description);
+        messages = new CheckBox(host);
+        messages.setText("Νέα μηνύματα");
+        form.addView(messages);
+        meetups = new CheckBox(host);
+        meetups.setText("Προσκλήσεις σε συναντήσεις");
+        form.addView(meetups);
+        save = button(form, "Αποθήκευση επιλογών", this::save);
+        remove = button(form, "Διακοπή ειδοποιήσεων", this::remove);
+        refresh = button(form, "Ανανέωση", this::refresh);
+        dialog = new AlertDialog.Builder(host).setTitle("Ειδοποιήσεις FootVers").setView(scroll)
+                .setNegativeButton("Κλείσιμο", null).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> { if (d == dialog) close(); });
+        dialog.show();
+        refresh();
+    }
+
+    private Button button(LinearLayout form, String label, Runnable action) {
+        Button button = new Button(host);
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setOnClickListener(v -> action.run());
+        form.addView(button);
+        return button;
+    }
+
+    void close() {
+        generation++;
+        permission = -1;
+        session = null;
+        choices = null;
+        AlertDialog old = dialog;
+        dialog = null;
+        if (old != null && old.isShowing()) old.dismiss();
+    }
+
+    private boolean current(int attempt) {
+        return attempt == generation && session != null && session.equals(account.get()) && dialog != null
+                && dialog.isShowing() && !host.isFinishing() && !host.isDestroyed();
+    }
+
+    private int begin(String text) {
+        permission = -1;
+        status.setText(text);
+        messages.setEnabled(false);
+        meetups.setEnabled(false);
+        save.setEnabled(false);
+        refresh.setEnabled(false);
+        return ++generation;
+    }
+
+    private void display(ClubApi.AlertChoices response, String text) {
+        // A stored choice may be for a retired registration. Never preselect it.
+        choices = response;
+        messages.setChecked(false);
+        meetups.setChecked(false);
+        boolean available = response != null && response.available;
+        if (available) {
+            FirebaseOptions options = FirebaseOptions.fromResource(host);
+            available = options != null && options.getGcmSenderId() != null && options.getProjectId() != null;
+        }
+        if (response != null && !available) text += "\nΗ υπηρεσία δεν είναι διαθέσιμη σε αυτή τη συσκευή.";
+        messages.setEnabled(available);
+        meetups.setEnabled(available);
+        save.setEnabled(available);
+        remove.setEnabled(true);
+        refresh.setEnabled(true);
+        status.setText(text);
+    }
+
+    private void refresh() {
+        int attempt = begin("Φόρτωση επιλογών…");
+        String owner = session;
+        request(attempt, () -> ClubApi.alerts(owner), null, false);
+    }
+
+    private void remove() {
+        // Local suppression happens immediately, even during a token request or outage.
+        int attempt = begin("Διακοπή ειδοποιήσεων…");
+        remove.setEnabled(false);
+        FootVersMessagingService.silence(host);
+        String owner = session;
+        request(attempt, () -> ClubApi.disableAlerts(owner), null, true);
+    }
+
+    private void save() {
+        if (!current(generation) || choices == null || !choices.available) return;
+        if (!(messages.isChecked() || meetups.isChecked())) {
+            status.setText("Επίλεξε τουλάχιστον μία κατηγορία ή πάτησε «Διακοπή ειδοποιήσεων».");
+            return;
+        }
+        int attempt = begin("Αναμονή άδειας ειδοποιήσεων…");
+        if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            permission = ThreadLocalRandom.current().nextInt(1000, 65535);
+            host.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, permission);
+        } else register(attempt);
+    }
+
+    void permissionResult(int code, String[] permissions, int[] results) {
+        if (permission == -1 || permission != code || !current(generation)) return;
+        permission = -1;
+        if (permissions.length != 1 || !Manifest.permission.POST_NOTIFICATIONS.equals(permissions[0])
+                || results.length != 1 || results[0] != PackageManager.PERMISSION_GRANTED) {
+            denied();
+            return;
+        }
+        register(generation);
+    }
+
+    private void denied() {
+        generation++;
+        FootVersMessagingService.silence(host);
+        display(choices, "Οι ειδοποιήσεις είναι κλειστές στις ρυθμίσεις Android. Μπορείς να διακόψεις την εγγραφή.");
+    }
+
+    private void register(int attempt) {
+        if (!current(attempt)) return;
+        if (!FootVersMessagingService.permitted(host)) { denied(); return; }
+        status.setText("Εγγραφή συσκευής…");
+        String owner = session, revision = choices.revision;
+        boolean chat = messages.isChecked(), invitations = meetups.isChecked();
+        try {
+            if (FirebaseApp.initializeApp(host.getApplicationContext()) == null) { unavailable(); return; }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(result -> {
+                if (!current(attempt)) return;
+                if (!result.isSuccessful() || result.getResult() == null) { unavailable(); return; }
+                if (!FootVersMessagingService.permitted(host)) { denied(); return; }
+                String registration = result.getResult();
+                int write = begin("Αποθήκευση επιλογών…");
+                request(write, () -> {
+                    ClubApi.registration();
+                    if (generation != write || !FootVersMessagingService.permitted(host)) throw new ClubApi.Changed();
+                    return ClubApi.enableAlerts(owner, registration, revision, chat, invitations);
+                }, registration, false);
+            });
+            status.postDelayed(() -> { if (current(attempt)) unavailable(); }, 20_000);
+        } catch (RuntimeException unavailable) { unavailable(); }
+    }
+
+    private void unavailable() {
+        generation++;
+        display(choices, "Η εγγραφή της συσκευής δεν ολοκληρώθηκε. Δοκίμασε ξανά.");
+    }
+
+    private void request(int attempt, Callable<ClubApi.AlertChoices> action, String registration, boolean removing) {
+        String owner = session;
+        requests.execute(() -> {
+            try {
+                SessionVault vault = new SessionVault(host);
+                if (attempt != generation && !removing) return;
+                if (!owner.equals(vault.restore())) throw new ClubApi.Changed();
+                ClubApi.AlertChoices response = action.call();
+                if (!owner.equals(vault.restore())) throw new ClubApi.Changed();
+                host.runOnUiThread(() -> {
+                    if (!current(attempt)) return;
+                    if (removing) display(response, "Οι ειδοποιήσεις διακόπηκαν.");
+                    else if (registration != null) {
+                        if (!FootVersMessagingService.permitted(host)) { denied(); return; }
+                        try {
+                            FootVersMessagingService.remember(host, response.revision, registration);
+                            display(response, "Οι επιλογές αποθηκεύτηκαν για αυτή τη συσκευή.");
+                        } catch (Exception error) { unavailable(); }
+                    } else {
+                        String saved = response.messages && response.meetups ? "Μηνύματα και συναντήσεις"
+                                : response.messages ? "Μηνύματα" : response.meetups ? "Συναντήσεις" : "Καμία επιλογή";
+                        display(response, "Αποθηκευμένα • " + saved + "\nΗ παράδοση στη συσκευή δεν έχει επιβεβαιωθεί.");
+                    }
+                });
+            } catch (Exception error) {
+                host.runOnUiThread(() -> {
+                    if (!current(attempt)) return;
+                    if (error instanceof ClubApi.SessionExpired) { close(); expired.run(); return; }
+                    display(null, removing ? "Η συσκευή σίγησε. Η διακοπή στον διακομιστή δεν επιβεβαιώθηκε. Δοκίμασε ξανά."
+                            : error instanceof ClubApi.Changed ? "Οι επιλογές άλλαξαν. Πάτησε «Ανανέωση»."
+                            : "Η ενέργεια δεν επιβεβαιώθηκε. Πάτησε «Ανανέωση».");
+                });
+            }
+        });
+    }
+}

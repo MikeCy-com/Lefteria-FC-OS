@@ -1,16 +1,15 @@
 <script lang="ts">
   import { tick, onDestroy, onMount } from 'svelte';
   import { page } from '$app/state';
-  import { publicNavigation, categoryLinks, navigationActive, navigationLinkCurrent, matchNavigationKey, type PublicMenuLink } from './navigation';
-  import { withWebsitePages, type WebsiteNavigationData } from './website-pages';
-  import {publishedNavigationDesign,withNavigationDesign} from './navigation-design';
+  import { publicNavigation, categoryLinks, navigationActive, navigationLinkCurrent, matchNavigationKey, type PublicMenuLink, type PublicNavigationItem } from './navigation';
   import type { PublicClub, PublicGroup, PublicOrganization, PublicTeam } from './types';
   import Icon from './PublicIcon.svelte';
   import type { PublicIconName } from './icon-types';
   import PublicImage from './PublicImage.svelte';
+  import AcademyCover from './AcademyCover.svelte';
   import SiteSearch from './SiteSearch.svelte';
   import { lockPageScroll } from './dialog-scroll';
-  let { club, groups = [], teams = [], organization = 'lefteria_fc' }: { club: PublicClub | null; groups?: PublicGroup[]; teams?: PublicTeam[]; organization?: PublicOrganization } = $props();
+  let { club, groups = [], teams = [], websiteNavigation = publicNavigation, organization = 'lefteria_fc' }: { club: PublicClub | null; groups?: PublicGroup[]; teams?: PublicTeam[]; websiteNavigation?: readonly PublicNavigationItem[]; organization?: PublicOrganization } = $props();
   let menu: HTMLDialogElement;
   let title: HTMLHeadingElement;
   let menuBody: HTMLDivElement;
@@ -29,11 +28,6 @@
     return () => desktop.removeEventListener('change', resetNavigation);
   });
   let unlockScroll: (() => void) | null = null;
-  const publishedPages = $derived(((page.data as {websitePages?: WebsiteNavigationData} | undefined)?.websitePages ??
-    {lefteria_fc:[],lefteria_fc_academy:[]})[organization] ?? []);
-  const websiteNavigation = $derived(withNavigationDesign(
-    withWebsitePages(publicNavigation, publishedPages, organization),
-    publishedNavigationDesign(publishedPages,organization), teams));
   const activeMatchItem = $derived(matchNavigationKey(page.url, teams) ? websiteNavigation.find(item =>
     item.path ? navigationLinkCurrent(item.path,page.url,groups,teams) :
       item.items?.some(([, , path])=>navigationLinkCurrent(path,page.url,groups,teams))) : undefined);
@@ -47,18 +41,44 @@
     results:'event', standings:'trophy', statistics:'target', gallery:'news', venues:'pin',
     trials:'zap', vote:'star', polls:'file', philosophy:'heart', groups:'users', registration:'file'
   };
-  function stepThroughSection(event: KeyboardEvent) {
-    if (!railCategory || event.altKey || event.ctrlKey || event.metaKey ||
-      !['ArrowUp','ArrowDown'].includes(event.key) || !(event.target instanceof HTMLElement)) return;
-    const panel = document.getElementById('rail-links-' + railCategory);
-    if (!panel || (!panel.contains(event.target) && event.target.getAttribute('aria-controls') !== panel.id)) return;
-    const links = Array.from(panel.querySelectorAll('a'));
+  function currentChild(item: (typeof websiteNavigation)[number]) {
+    if (!item.items || !isCurrent(item)) return;
+    const child = categoryLinks(item, groups).find(([, , href]) => navigationLinkCurrent(href, page.url, groups, teams));
+    return child && child[1] !== item.label ? child[1] : undefined;
+  }
+  async function stepThroughSection(event: KeyboardEvent) {
+    const target = event.target;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      !(target instanceof HTMLElement) || !rail?.contains(target)) return;
+    const panel = target.closest<HTMLElement>('.club-rail-children');
+    const trigger = target.closest<HTMLElement>('.club-rail-links > .public-menu-row');
+    if (!panel && !trigger) return;
+    if (event.key === 'ArrowLeft' && railCategory) {
+      event.preventDefault();
+      closeRail();
+      return;
+    }
+    const controls = trigger?.getAttribute('aria-controls');
+    const expanded = trigger?.getAttribute('aria-expanded') === 'true';
+    if (controls && (event.key === 'ArrowRight' || (expanded && ['ArrowDown','ArrowUp'].includes(event.key)))) {
+      event.preventDefault();
+      railCategory = controls.slice('rail-links-'.length);
+      await tick();
+      if (document.activeElement !== trigger || trigger?.getAttribute('aria-expanded') !== 'true') return;
+      const links = Array.from(document.getElementById(controls)?.querySelectorAll('a') ?? []);
+      const current = event.key === 'ArrowRight' ? links.find(link => link.hasAttribute('aria-current')) : null;
+      (current ?? links[event.key === 'ArrowUp' ? links.length - 1 : 0])?.focus();
+      return;
+    }
+    if (!['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+    const links = Array.from((panel ?? rail).querySelectorAll<HTMLElement>(panel ? 'a' : '.club-rail-links > .public-menu-row'));
     if (!links.length) return;
     event.preventDefault();
-    const current = links.findIndex(link => link === event.target);
-    const direction = event.key === 'ArrowDown' ? 1 : -1;
-    const start = current < 0 && direction < 0 ? 0 : current;
-    links[(start + direction + links.length) % links.length].focus();
+    if (!panel) railCategory = null;
+    const index = links.indexOf(trigger ?? target);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 :
+      event.key === 'ArrowUp' ? (index <= 0 ? links.length - 1 : index - 1) : (index + 1) % links.length;
+    links[next].focus();
   }
   // Use the published destination and label even if the club has moved it to another group.
   const shortcuts = $derived.by(() => {
@@ -136,6 +156,10 @@
   }
 </script>
 <svelte:window onkeydown={(event) => { closeRailOnEscape(event); stepThroughSection(event); }} onclick={closeRailOutside} onfocusin={closeRailOutside} />
+{#snippet itemTitle(item: (typeof websiteNavigation)[number])}
+  {@const child = currentChild(item)}
+  <span class="menu-destination">{item.label}{#if child}<small>{child}</small>{/if}</span>
+{/snippet}
 {#snippet sectionLinks(section: string, links: readonly PublicMenuLink[], compact = false)}
   {#each links as [id, label, href], position (href + ':' + id)}
     {@const groupStart = section === 'academy' && groups.length > 0 && position === links.length - groups.length}
@@ -161,11 +185,12 @@
       {#if item.items}
         <button type="button" class="public-menu-row" class:is-current={isCurrent(item)} aria-expanded={railCategory === item.id}
           aria-controls={`rail-links-${item.id}`} onclick={() => railCategory = railCategory === item.id ? null : item.id} data-testid={`public-rail-${item.id}`}>
-          <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={16} />
+          <Icon name={item.icon} size={21} />{@render itemTitle(item)}<Icon name="chevron" size={16} />
         </button>
         <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
           <div class="club-menu-heading section-banner" data-section={item.id}>
-            <h2 class="public-menu-title"><span lang="en">LEFTERIA FC</span>{item.label}</h2>
+            {#if item.id === 'academy' && railCategory === item.id}<AcademyCover {groups} compact/>{/if}
+            <h2 class="public-menu-title"><span lang="el">ΛΕΥΤΕΡΙΑ FC</span>{item.label}</h2>
             <button type="button" class="public-icon-button" onclick={closeRail} aria-label="Κλείσιμο υπομενού"><Icon name="close" size={18} /></button>
           </div>
           <div class="club-menu-body">
@@ -177,7 +202,7 @@
       {:else}
         <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
           class="public-menu-row" class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
-          <Icon name={item.icon} size={21} /><span>{item.label}</span>
+          <Icon name={item.icon} size={21} />{@render itemTitle(item)}
         </a>
       {/if}
     {/each}
@@ -223,6 +248,15 @@
   <p class="sr-only" id="public-menu-description">{category ? `Σύνδεσμοι ενότητας ${category.label}` : 'Πλοήγηση σε όλες τις σελίδες του συλλόγου'}</p>
   <div class="club-menu-body" bind:this={menuBody}>
     {#key category?.id}
+      {#if !category && shortcuts.length}
+        <nav class="drawer-destinations" aria-label="Γρήγορη πρόσβαση">
+          {#each shortcuts as {href, icon, label} (href)}
+            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups, teams)} onclick={followLink}>
+              <Icon name={icon} size={19} /><span>{label}</span>
+            </a>
+          {/each}
+        </nav>
+      {/if}
       <nav class="club-menu-level" class:is-category={!!category} aria-label={category?.label || 'Όλες οι σελίδες'} data-testid="public-menu-navigation">
         {#if category}
           <button class="public-menu-back" type="button" onclick={() => void backToCategories()}>
@@ -239,12 +273,12 @@
                 <button type="button" onclick={() => void open(item.id)} class="public-menu-row"
                   class:is-current={isCurrent(item)}
                   id={`public-menu-category-${item.id}`} data-testid={`public-menu-${item.id}`}>
-                  <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={18} />
+                  <Icon name={item.icon} size={21} />{@render itemTitle(item)}<Icon name="chevron" size={18} />
                 </button>
               {:else}
                 <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
                   onclick={followLink} class="public-menu-row" class:is-current={isCurrent(item)}
-                  data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>
+                  data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} />{@render itemTitle(item)}</a>
               {/if}
             </div>
           {/each}
@@ -265,6 +299,17 @@
 
 
 <style>
+  .public-menu-row .menu-destination { min-width:0; text-align:start; overflow-wrap:anywhere; white-space:normal; }
+  .menu-destination small { display:block; font:500 .8125rem/1.3 var(--club-font-body); margin-block-start:4px; text-transform:none; }
+  .drawer-destinations { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-block-end:16px; }
+  .drawer-destinations a {
+    display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-height:56px;
+    background:var(--lf-color-surface); border-block-end:2px solid var(--lf-color-border); padding:8px 4px;
+    font:600 1rem/1.15 var(--club-display); text-align:center; overflow-wrap:anywhere;
+  }
+  .drawer-destinations a :global(svg) { color:var(--lf-color-accent); }
+  .drawer-destinations a:is(:hover,:focus-visible,[aria-current]) { color:var(--lf-color-accent); border-color:currentColor; }
+  .public-menu-dialog :is(a,button):focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
   .club-menu-category { margin: 0 0 8px; font: 700 19px/1.2 var(--club-font-display); }
   .club-rail-children .section-banner {
     margin: 0;
@@ -276,7 +321,10 @@
       var(--cover, repeating-linear-gradient(-55deg,var(--lf-color-border) 0 24px,transparent 24px 44px)) center / cover;
     border-bottom: 3px solid var(--lf-color-accent);
   }
-  .section-banner[data-section="academy"] { --cover:url('/club/academy-training.webp'); }
+  .section-banner[data-section="academy"] {
+    position:relative; isolation:isolate;
+    --cover-shade:linear-gradient(90deg,var(--lf-color-bg),transparent 125%),linear-gradient(0deg,var(--lf-color-bg),transparent);
+  }
   .section-banner[data-section="club"] { --cover:url('/club/sideline-background.webp'); }
   .section-banner button { align-self:start; background:var(--lf-color-bg); border:1px solid var(--lf-color-border); }
   .section-banner h2.public-menu-title { display:block; font-style:italic; }

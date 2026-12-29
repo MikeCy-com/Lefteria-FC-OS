@@ -21,7 +21,9 @@ test('homepage preserves its working news CMS, filters, navigation and Academy C
   assert.match(page,/<HomeAcademySpotlight site=\{data\.site\} groups=\{data\.navigationGroups\}/);
   assert.match(page,/<SidelineBanner \/>/);
   assert.match(page,/<HomeNews articles=\{data\.news\?\.items \?\? \[\]\} available=\{data\.newsAvailable\}/);
-  assert.match(homepage,/article\.category===filter|article\.category === filter/);
+  assert.match(homepage,/article\.category === category/);
+  assert.match(homepage,/summaries:'true'/);
+  assert.match(homepage,/controller\.abort\(\)/);
   assert.match(homepage,/NewsCards articles=\{rows\}/);
   assert.match(news,/articleLink\(article,newsScope\)/);
   assert.match(spotlight,/data-testid="home-academy-spotlight"/);

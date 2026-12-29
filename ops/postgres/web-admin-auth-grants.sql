@@ -81,7 +81,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA public,identity,club,audit,migration,public_cont
 GRANT USAGE ON SCHEMA identity,club,audit,public_content,pos,hub TO :"admin_auth_role";
 -- Reapply the public reader after the initial revokes; admin may use only the two scoped wrappers.
 GRANT USAGE ON SCHEMA media TO :"app_role", :"admin_auth_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text), media.read_published_shop_product_asset(uuid,text), media.read_published_shop_product_images(text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_website_page_asset(text,uuid,text),
   media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
@@ -93,7 +93,15 @@ GRANT EXECUTE ON FUNCTION media.stage_website_page_asset(text,text,text,uuid,tex
   media.stage_club_image_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
   media.read_admin_club_image_asset(text,uuid,text),
   media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
-  media.read_admin_pos_product_asset(text,uuid,text) TO :"admin_auth_role";
+  media.read_admin_pos_product_asset(text,uuid,text),
+  media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
+  media.read_admin_shop_product_asset(text,uuid,text),
+  media.read_admin_shop_product_images(text,text),
+  media.save_shop_product_image(text,text,text,bigint,uuid,text),
+  media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[]),
+  media.read_admin_academy_group_photo(text,text),
+  media.read_admin_academy_group_photo_asset(text,uuid,text),
+  media.save_academy_group_photo(text,text,bigint,uuid,text) TO :"admin_auth_role";
 \ir media-registry-permissions-check.sql
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public,identity,club,audit,migration,public_content,public_sections,pos FROM :"admin_auth_role";
@@ -116,7 +124,7 @@ BEGIN
     FROM pg_attribute a WHERE a.attrelid=target.oid AND a.attnum>0 AND NOT a.attisdropped;
     IF columns IS NOT NULL THEN
       EXECUTE format('REVOKE ALL PRIVILEGES (%s) ON TABLE %I.%I FROM %I',columns,target.nspname,target.relname,auth_name);
-      IF target.nspname='identity' AND target.relname IN ('admin_sessions','admin_auth_rate_buckets') THEN
+      IF target.nspname='identity' AND target.relname IN ('admin_sessions','admin_auth_rate_buckets','admin_sms_enrollments','admin_sms_preferences','admin_sms_challenges','admin_sms_session_evidence','admin_sms_operator_events','admin_sms_operator_reviews') THEN
         EXECUTE format('REVOKE ALL PRIVILEGES (%s) ON TABLE %I.%I FROM PUBLIC, %I',columns,target.nspname,target.relname,mobile_name);
       END IF;
     END IF;
@@ -362,6 +370,25 @@ REVOKE ALL ON FUNCTION identity.lock_admin_login_account(uuid,text,text)
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.lock_admin_login_account(uuid,text,text)
   TO :"admin_auth_role";
+-- Optional staff SMS factor; only the web-admin boundary may call these routines.
+REVOKE ALL ON identity.admin_sms_enrollments,identity.admin_sms_preferences,identity.admin_sms_challenges,
+  identity.admin_sms_session_evidence,identity.admin_sms_operator_events,identity.admin_sms_operator_reviews FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION identity.require_admin_sms_operator(),
+  identity.operator_admin_sms_status(uuid),
+  identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION identity.admin_sms_required(uuid),
+  identity.admin_sms_session_allowed(uuid,uuid),
+  identity.read_admin_own_sms_setting(text),
+  identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text),
+  identity.mark_admin_sms_delivered(text),
+  identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text),
+  identity.guard_admin_sms_session_insert(),identity.guard_admin_sms_enrollment() FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION identity.admin_sms_required(uuid),
+  identity.admin_sms_session_allowed(uuid,uuid),
+  identity.read_admin_own_sms_setting(text),
+  identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text),
+  identity.mark_admin_sms_delivered(text),
+  identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text) TO :"admin_auth_role";
 -- The verified current admin account may change only its own display name
 -- or rotate its own password through audited account/session-locked routines.
 -- Raw UPDATE of identity.admin_accounts is prohibited for both runtimes.
@@ -557,6 +584,13 @@ GRANT EXECUTE ON FUNCTION club.create_admin_native_coach(
 -- Manager-only active coach/staff assignment projection; no direct staff SELECT.
 REVOKE ALL ON FUNCTION club.read_admin_coaches(text,text,integer,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_coaches(text,text,integer,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.authorize_admin_academy_staff_portrait(text,text,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_academy_staff_portrait(text,text),
+  club.write_admin_academy_staff_portrait(text,text,integer,bytea) TO :"admin_auth_role";
 -- Manager-only, paginated and minimized active player/group projection.
 -- The web-admin role still cannot SELECT club.players directly.
 REVOKE ALL ON FUNCTION club.search_admin_roster_players(text,text,integer,integer,text,text),
@@ -705,7 +739,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
               WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
                 AND has_schema_privilege(auth_name,n.oid,'USAGE') AND has_function_privilege(auth_name,p.oid,'EXECUTE')
-                AND p.oid NOT IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                AND p.oid NOT IN ('club.footvers_manage_settings(text,text,jsonb)'::regprocedure,
+                  'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
+                  'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure,
@@ -717,6 +753,14 @@ BEGIN
                   'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
                   'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
+                  'media.read_admin_shop_product_images(text,text)'::regprocedure,
+                  'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                  'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                  'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                  'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
@@ -764,6 +808,7 @@ BEGIN
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)'::regprocedure,
                   'club.fan_social_moderator_media(text,uuid,integer,uuid,text)'::regprocedure,
+                  'marketing.fan_feed_mix_admin(text,text,text,integer,jsonb)'::regprocedure,
                   'marketing.fan_ad_admin(text,text,text,uuid,integer,jsonb,bytea)'::regprocedure,
                   'marketing.fan_ad_admin_image(text,text,uuid,integer)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
@@ -778,6 +823,12 @@ BEGIN
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
+                  'identity.admin_sms_required(uuid)'::regprocedure,
+                  'identity.admin_sms_session_allowed(uuid,uuid)'::regprocedure,
+                  'identity.read_admin_own_sms_setting(text)'::regprocedure,
+                  'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'::regprocedure,
+                  'identity.mark_admin_sms_delivered(text)'::regprocedure,
+                  'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'::regprocedure,
                    'identity.write_admin_own_name(text,text,text)'::regprocedure,
                    'identity.write_admin_own_password(text,text,text)'::regprocedure,
                    'identity.read_admin_own_contact_email(text)'::regprocedure,
@@ -809,6 +860,8 @@ BEGIN
                    'club.read_admin_group_roster(text,text,text,integer,integer)'::regprocedure,
                   'club.write_admin_roster_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'club.read_admin_coaches(text,text,integer,integer)'::regprocedure,
+                  'club.read_admin_academy_staff_portrait(text,text)'::regprocedure,
+                  'club.write_admin_academy_staff_portrait(text,text,integer,bytea)'::regprocedure,
                   'club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'::regprocedure,
                   'club.write_admin_coach_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'hub.read_admin_editorial(text,text)'::regprocedure,
@@ -946,6 +999,11 @@ REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) TO :"admin_auth_role";
+-- Academy registration fee publication is independent of billing and intake.
+REVOKE ALL ON TABLE academy_pricing.current_revision,academy_pricing.cards FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION academy_pricing.current_card() FROM PUBLIC, :"admin_auth_role";
+GRANT USAGE ON SCHEMA academy_pricing TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean) TO :"admin_auth_role";
 COMMIT;
 -- Keep the existing app/admin provisioning entry point complete. The fan
 -- bindings run in their own guarded transaction and never grant worker access.

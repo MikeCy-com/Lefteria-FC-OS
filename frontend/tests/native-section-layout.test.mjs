@@ -14,8 +14,8 @@ const roster='canonical-team-roster-sections';
 
 test('native section layouts resolve legacy records to the current native module order',()=>{
   assert.deepEqual(defaultNativeSectionLayout(home)?.placements.map(item=>item.id),[
-    'hero','destinations','editorial','sideline-promo','news','match-center',
-    'standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors'
+    'hero','news','match-center','standings','destinations','editorial',
+    'birthdays','player-of-the-month','academy-spotlight','sideline-promo','reviews','sponsors'
   ]);
   assert.deepEqual(defaultNativeSectionLayout(roster)?.placements.map(item=>item.id),[
     'editorial','team-content','sponsors'
@@ -88,15 +88,49 @@ test('homepage and every First Team tab use their published native module order'
   const homePage=read('frontend/src/routes/+page.svelte');
   const teamPage=read('frontend/src/routes/team/+page.svelte');
   const teamLoader=read('frontend/src/routes/team/+page.server.ts');
-  assert.match(homePage,/resolveNativeSectionLayout\('canonical-home-sections'/);
+  const editorial=read('frontend/src/lib/public/homepage-editorial.ts');
+  assert.match(homePage,/activeHomeSections\(websitePages\?\.lefteria_fc \?\? \[\], data\.homeCmsAvailable\)/);
+  assert.match(editorial,/resolveNativeSectionLayout\('canonical-home-sections', home\?\.page\.native_sections\)/);
+  assert.match(editorial,/placements\.filter\(item => item\.enabled && item\.id !== 'hero'\)\.map\(item => item\.id\)/);
   assert.match(homePage,/#each homeSections as section/);
-  assert.match(teamLoader,/nativeSectionOrder:/);
+  assert.match(teamLoader,/nativeSectionOrder:nativeSections\?\.placements\.filter\(item=>item\.enabled\)\.map\(item=>item\.id\)/);
   assert.match(teamPage,/#each teamSectionOrder as section/);
   assert.match(teamPage,/@render teamContent\(\)/);
   assert.match(teamPage,/@render teamEditorial\(\)/);
   assert.match(teamPage,/@render teamSponsors\(\)/);
-  assert.equal(Object.keys(NATIVE_SECTION_CATALOG).length,10);
+  assert.equal(Object.keys(NATIVE_SECTION_CATALOG).length,15);
   for(const section of ['roster','next-match','results','standings','statistics','staff'])
     assert.match(teamPage,new RegExp('data-testid="team-overview-'+section+'"'),
       'The First Team overview keeps its ' + section + ' preview inside Team.');
+});
+
+import {shopPlacement} from '../src/lib/public/website-pages.ts';
+test('the merchandise slot uses an approved artwork choice and an inclusive Cyprus date window',()=>{
+  const window={starts_on:'2026-12-27',ends_on:'2026-12-28',artwork:'catalog'};
+  const site=generated_at=>({generated_at,time_zone:'Asia/Nicosia'});
+  assert.equal(shopPlacement(window,site('2026-12-26T21:59:59Z')),null);
+  assert.equal(shopPlacement(window,site('2026-12-26T22:00:00Z')),'catalog');
+  assert.equal(shopPlacement(window,site('2026-12-28T21:59:59Z')),'catalog');
+  assert.equal(shopPlacement(window,site('2026-12-28T22:00:00Z')),null);
+  assert.equal(shopPlacement(window,null),null);
+  assert.equal(shopPlacement(null,null),'sideline');
+  assert.ok(validNativeSectionLayout(home,{...defaultNativeSectionLayout(home),shop_window:window}));
+  assert.ok(!validNativeSectionLayout(roster,{...defaultNativeSectionLayout(roster),shop_window:window}));
+  assert.ok(!validNativeSectionLayout(home,{...defaultNativeSectionLayout(home),shop_window:{...window,artwork:'external'}}));
+});
+
+import {isPublishedWebsitePage} from '../src/lib/public/website-pages.ts';
+test('published layout-only pages retain disabled sections without allowing empty ordinary or foreign pages',()=>{
+  const owner='lefteria_fc';
+  const layout=defaultNativeSectionLayout(home);
+  layout.placements.find(row=>row.id==='sideline-promo').enabled=false;
+  const page={title:'Home',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+    blocks:[],native_sections:layout};
+  const record={organization_id:owner,slug:home,page,published_at:'2026-12-27T13:00:00Z'};
+  assert.ok(isPublishedWebsitePage(record,owner));
+  assert.equal(resolveNativeSectionLayout(home,page.native_sections).placements.find(row=>row.id==='sideline-promo').enabled,false);
+  for (const invalid of [{...record,slug:'custom'},{...record,page:{...page,native_sections:null}},
+    {...record,page:{...page,menu_parent:'root'}},{...record,page:{...page,native_sections:{version:1,placements:[]}}}])
+    assert.equal(isPublishedWebsitePage(invalid,owner),false);
+  assert.equal(isPublishedWebsitePage({...record,organization_id:'lefteria_fc_academy'},'lefteria_fc_academy'),false);
 });

@@ -11,6 +11,7 @@ const offlineApp = '<!doctype html><html lang="el"><meta charset="utf-8"><meta n
 
 self.addEventListener('fetch', event => {
   if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
+  if (/^\/footvers-admin(?:\/|$)/i.test(new URL(event.request.url).pathname)) return;
   event.respondWith(fetch(event.request).catch(() => {
     const path = new URL(event.request.url).pathname;
     const mobile = path === '/app' || path.startsWith('/app/');

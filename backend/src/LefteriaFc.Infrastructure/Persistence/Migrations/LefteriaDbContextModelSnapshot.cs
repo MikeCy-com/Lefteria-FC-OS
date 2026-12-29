@@ -924,7 +924,7 @@ namespace LefteriaFc.Infrastructure.Persistence.Migrations
 
                     b.ToTable("admin_accounts", "identity", t =>
                         {
-                            t.HasCheckConstraint("ck_admin_account_role", "role IN ('super_admin','manager','editor','marketing','coach','matchday_editor','accountant','cashier')");
+                            t.HasCheckConstraint("ck_admin_account_role", "role IN ('super_admin','manager','editor','marketing','coach','matchday_editor','accountant','cashier','footvers_manager')");
 
                             t.HasCheckConstraint("ck_admin_normalized_phone", "normalized_phone IS NULL OR normalized_phone ~ '^[1-9][0-9]{7,14}$'");
 
@@ -2358,7 +2358,7 @@ namespace LefteriaFc.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_admin_session_digests", "token_digest ~ '^[0-9a-f]{64}$' AND credential_digest ~ '^[0-9a-f]{64}$'");
 
-                            t.HasCheckConstraint("ck_admin_session_expiry", "expires_at > created_at AND expires_at <= created_at + interval '90 days'");
+                            t.HasCheckConstraint("ck_admin_session_expiry", "expires_at > created_at AND expires_at <= created_at + interval '2160 hours'");
 
                             t.HasCheckConstraint("ck_admin_session_revocation", "revoked_at IS NULL OR revoked_at >= created_at");
                         });

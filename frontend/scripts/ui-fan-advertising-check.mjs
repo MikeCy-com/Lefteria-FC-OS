@@ -1,4 +1,5 @@
-/** Actual manager/fan routes with deterministic synthetic API responses. This is not database or hosted-backend acceptance. */
+import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
+/** Actual manager route and retained fan components with synthetic APIs on loopback. */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
@@ -49,7 +50,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       });
       await target.route('**/app/fan-feed.json',route=>publicationsUnavailable
         ?route.fulfill({status:503,json:{}})
-        :route.fulfill({json:{partial:publicationsPartial,items:currentPublications}}));
+        :route.fulfill({json:{partial:publicationsPartial,mix:fanMix,items:currentPublications}}));
       await target.route('**/api/mobile/**',async route=>{
         const request=route.request(),url=new URL(request.url()),p=url.pathname;
         if(request.headers().authorization!=='Bearer ad-fan')return route.fulfill({status:401,json:{}});
@@ -64,6 +65,8 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         const image=p.match(/\/advertisements\/([\da-f-]+)\/image$/);
         if(image){const ad=active().find(item=>item.id===image[1]&&String(item.revision)===url.searchParams.get('revision'));if(!ad||!state.rows.get(ad.id).published_has_image)return route.fulfill({status:404,json:{}});state.imageReads++;return route.fulfill({body:photo,contentType:'image/jpeg'});}
         const post=p.match(/\/social\/posts\/([\da-f-]+)$/);if(post)return route.fulfill({json:posts.find(item=>item.id===post[1])});
+        const extra=request.method()==='GET'&&emptySocialRead(p);
+        if(extra)return route.fulfill({json:extra});
         return route.fulfill({status:503,json:{}});
       });
       await target.route('**/api/admin/**',async route=>{
@@ -73,6 +76,11 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         if(!p.startsWith(base))return route.fulfill({status:503,json:{}});
         assert.equal(url.searchParams.get('organization_id'),owner,'Every placement request carries its explicit authorized organization');
         if(p===base)return route.fulfill({json:{items:[...state.rows.values()].map(project)}});
+        if(p===base+'/mix'){
+          assert.equal(method,'GET');
+          return route.fulfill({json:{organization_id:owner,revision:0,defaults:fanMix.scopes[owner],
+            draft:null,published:null,published_revision:null,published_at:null}});
+        }
         if(p===base+'/sources')return route.fulfill({json:{items:state.sourcesAvailable?[creative,product,reel]:[]}});
         const match=p.slice(base.length).match(/^\/([\da-f-]+)(\/image|\/publication)?$/);assert.ok(match);
         const [,id,suffix='']=match;let row=state.rows.get(id);
@@ -99,7 +107,14 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
         return route.fulfill({json:receipt});
       });
     }
-    async function fresh(fan){const receipt=fan.waitForResponse(response=>new URL(response.url()).pathname===mobile+'/advertisements');await fan.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await receipt;}
+    async function fresh(fan){
+      const receipt=fan.waitForResponse(response=>new URL(response.url()).pathname===mobile+'/advertisements');
+      await fan.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+      const response=await receipt;
+      assert.equal(response.status(),200);
+      await response.finished();
+      await fan.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
     async function approve(panel){await panel.getByRole('button',{name:'Έγκριση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση δημοσίευσης',exact:true}).click();}
     try{
       await setup(context);const admin=await context.newPage();pages.push(admin);admin.on('pageerror',error=>errors.push(error.message));
@@ -119,7 +134,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       const saved=[...state.rows.values()][0];assert.ok(saved);assert.equal(saved.published,null);assert.equal(saved.draft.starts_at,'2026-12-19T11:00:00.000Z','Cyprus time is stored as the corresponding UTC instant');
       await panel.getByLabel('Εικόνα διαφήμισης',{exact:true}).setInputFiles(photoFile);await panel.getByRole('button',{name:'Μεταφόρτωση εικόνας',exact:true}).click();await panel.getByText('Η εικόνα ελέγχθηκε και αποθηκεύτηκε στο ιδιωτικό πρόχειρο. Δημοσίευσε για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(state.uploads,1);assert.equal(saved.published_has_image,false);
       assert.deepEqual(await admin.evaluate(()=>window.__adUploads.at(-1)),{name:path.basename(photoFile),type:'image/jpeg',bytes:photo.length,fields:['file'],sha256:createHash('sha256').update(photo).digest('hex')},'The exact selected native File is passed to the actual multipart fetch');
-      const fan=await context.newPage();pages.push(fan);fan.on('pageerror',error=>errors.push(error.message));await fan.goto(origin+'/app?tab=home');await fan.getByTestId('fan-social-post').first().waitFor();assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Private draft is absent from the fan route');
+      const fan=await context.newPage();await useFanComponentFixture(fan,origin);pages.push(fan);fan.on('pageerror',error=>errors.push(error.message));await fan.goto(origin+'/app?tab=home');await fan.getByTestId('fan-social-post').first().waitFor();assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Private draft is absent from the fan route');
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0,'Future published placement is not yet active');
       await panel.getByLabel('Έναρξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T11:59');await panel.getByLabel('Λήξη διαφήμισης ώρα Κύπρου').fill('2026-12-19T12:05');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.starts_at,'2026-12-19T11:00:00.000Z','Saving a draft preserves the previously approved publication');await fresh(fan);assert.equal(await fan.getByTestId('fan-advertisement').count(),0);
       await approve(panel);await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).waitFor();await fresh(fan);
@@ -131,7 +146,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       assert.equal(await sponsorCta.getAttribute('target'),null,'Sponsor CTAs must not open another browsing context');
       assert.equal(sponsorDestination.searchParams.get('tab'),'home');
       assert.equal(sponsorDestination.searchParams.get('publication'),`sponsor:${creative.organization_id}:${creative.source_id}`);
-      assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),3,'Cadence follows the completed creator/official mix');
+      assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('[data-feed-item]')).findIndex(node=>node.dataset.testid==='fan-advertisement')),3,'Cadence follows the completed creator/official mix');
       assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0);assert.ok(await fan.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       if(viewport.width<768)assert.ok(await fan.evaluate(()=>document.querySelector('.feed-viewport').getBoundingClientRect().bottom<=document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect().top));
       await fan.screenshot({path:path.join(artifacts,'fan-advertisement-'+viewport.name+'.png')});await panel.evaluate(element=>element.scrollIntoView({block:'start'}));await admin.screenshot({path:path.join(artifacts,'fan-advertisement-manager-'+viewport.name+'.png')});
@@ -173,7 +188,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       assert.equal(saved.published_has_image,true,'Private image edits do not mutate approved media');
       await panel.getByLabel('Συχνότητα διαφήμισης').fill('5');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByText('Το ιδιωτικό πρόχειρο αποθηκεύτηκε. Χρειάζεται ξεχωριστή έγκριση για να εμφανιστεί στη ροή.',{exact:true}).waitFor();assert.equal(saved.published.every_n,3);
       state.wrongReceipt=true;await approve(panel);await panel.getByRole('alert').filter({hasText:'Η νέα έκδοση δεν επιβεβαιώθηκε.'}).waitFor();assert.equal(await panel.getByText('Η δημοσίευση επιβεβαιώθηκε. Θα εμφανίζεται μέσα στο επιλεγμένο χρονικό διάστημα.',{exact:true}).count(),0,'A mismatched publication receipt never claims success');
-      await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();await fresh(fan);await advertised.waitFor();assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('.feed-card,.feed-polls')).findIndex(node=>node.dataset.testid==='fan-advertisement')),5);assert.ok(await fan.evaluate(url=>window.__adRevoked.includes(url),oldImage),'Previously loaded creative is revoked on new publication revision');
+      await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();await fresh(fan);await advertised.waitFor();assert.equal(await fan.evaluate(()=>Array.from(document.querySelector('.feed-viewport').children).filter(node=>node.matches('[data-feed-item]')).findIndex(node=>node.dataset.testid==='fan-advertisement')),5);assert.ok(await fan.evaluate(url=>window.__adRevoked.includes(url),oldImage),'Previously loaded creative is revoked on new publication revision');
       state.rows.get(saved.id).revision++;await panel.getByLabel('Προτεραιότητα διαφήμισης').fill('71');await panel.getByRole('button',{name:'Αποθήκευση προχείρου διαφήμισης',exact:true}).click();await panel.getByRole('alert').filter({hasText:'Η διαφήμιση άλλαξε από άλλον διαχειριστή.'}).waitFor();await panel.getByRole('button',{name:'Ανανέωση διαφημίσεων',exact:true}).click();await panel.getByRole('button').filter({hasText:creative.title}).first().click();
       await more.click();
       await panel.getByRole('button',{name:'Απόσυρση διαφήμισης',exact:true}).click();await panel.getByRole('button',{name:'Επιβεβαίωση απόσυρσης',exact:true}).click();await panel.getByText('Η διαφήμιση αποσύρθηκε. Οι ανοιχτές ροές ενημερώνονται το αργότερο σε 30 δευτερόλεπτα.',{exact:true}).waitFor();await fresh(fan);await fan.getByTestId('fan-advertisement').waitFor({state:'detached'});assert.equal(await fan.locator('[data-kind="sponsor"]').count(),0,'Withdrawal cannot fall back to an automatic sponsor promotion');
@@ -246,7 +261,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
       assert.equal(await detail.count(),0);
       assert.equal(context.pages().length,pagesBefore);
       assert.equal(sponsorPopups,0);assert.equal(sponsorExternalRequests,0);
-      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','exact-product-cta','current-product-facts','failed-refresh-clears-product','same-id-organization-isolation','withdrawn-partial-product-recovery','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
+      assert.deepEqual(errors,[]);results.push({kind:'synthetic-fan-advertising-real-browser-not-real-backend',viewport:viewport.name,surface:'retained-fan-components-and-manager',fixture:'synthetic-fan-advertisement.jpg',imageInput:'selected-deterministic-fixture',uploads:state.uploads,...(state.leaseRemovalMs===null?{}:{stalledRenewalRemovalMs:state.leaseRemovalMs}),checks:['manager-draft-save','explicit-cyprus-time-conversion','real-multipart-image-request-receipt','private-image-isolation','future-window-filter','explicit-publication','final-mix-cadence','safe-promoted-destination','same-shell-sponsor-detail-and-back','exact-product-cta','current-product-facts','failed-refresh-clears-product','same-id-organization-isolation','withdrawn-partial-product-recovery','draft-preserves-publication','mismatched-receipt-rejected','stale-revision-error-recovery','published-revision-blob-revocation','withdrawal-on-open-feed','source-revocation-no-sponsor-fallback','known-end-removal',...(viewport.name==='phone'?['stalled-renewal-maximum30s-removal','marketing-cannot-publish-or-withdraw']:[])]});
     }catch(error){console.error('Fan advertising '+viewport.name+': '+(error.stack||error.message));failures.push('Fan advertising '+viewport.name+': '+(error.stack||error.message));for(let index=0;index<pages.length;index++)await pages[index].screenshot({path:path.join(artifacts,'fan-advertisement-failure-'+viewport.name+'-'+index+'.png')}).catch(()=>{});}
     finally{state.blockReads?.resolve();await Promise.all(contexts.map(item=>item.close()));}
   }
@@ -254,7 +269,7 @@ export async function verifyFanAdvertising(browser,origin,viewports,results,fail
   await verifyFilteredFeedReturn(browser,origin,viewports,results,failures,artifacts);
 }
 
-/** Actual app navigation with synthetic public source withdrawal, not campaign withdrawal or live BFCache proof. */
+/** Retained components with synthetic public source withdrawal and page lifecycle events. */
 export async function verifySponsorResume(browser,origin,viewports,results,failures,artifacts){
   assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname));
   const ownerB='lefteria_fc_academy';
@@ -292,6 +307,7 @@ export async function verifySponsorResume(browser,origin,viewports,results,failu
         return route.continue();
       });
       const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+      await useFanComponentFixture(page,origin);
       const detail=page.getByTestId('fan-publication-detail');
       const heading=title=>detail.getByRole('heading',{name:title,exact:true});
       const waitRead=async n=>{const end=Date.now()+15000;while(reads.length<n&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(reads.length,n,'exact public read count');};
@@ -369,6 +385,7 @@ export async function verifyFilteredFeedReturn(browser,origin,viewports,results,
       });
       const waitRead=async n=>{const end=Date.now()+15000;while(reads.length<n&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(reads.length,n,'exact public read count');};
       const respond=(n,items=rows,partial=false,status=200)=>reads[n-1]({status,json:{items,partial}});
+      await useFanComponentFixture(page,origin);
       const links=page.getByTestId('fan-publication-link');
       const targetLink=page.locator('[data-publication-key="'+key+'"] a');
       const geometry=()=>page.evaluate(k=>{

@@ -305,6 +305,10 @@ jobs:
           probe_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$probe_db" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"
           [[ "$primary_count" =~ ^[0-9]+$ && "$primary_count" == "$probe_count" && "$primary_count" -gt 0 ]]
           dotnet ef migrations has-pending-model-changes --context LefteriaDbContext --project backend/src/LefteriaFc.Infrastructure --startup-project backend/src/LefteriaFc.Api --configuration Release --no-build
+      - name: Verify held administrator SMS challenge foundation (disposable PostgreSQL)
+        run: docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/admin-sms-second-factor-checks.sql
+      - name: Verify staff phone approval and lost-phone recovery (disposable PostgreSQL)
+        run: docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/admin-sms-enrollment-operator-checks.sql
       - name: Verify Academy transition operator foundations (disposable PostgreSQL)
         run: |
           set -euo pipefail
@@ -320,6 +324,8 @@ jobs:
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/sponsorship-media-lifecycle-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/club-media-lifecycle-checks.sql
           docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/pos-product-media-checks.sql
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/public-shop-product-media-checks.sql
+          docker exec identity-postgres psql -X -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /opt/lefteria-postgres/academy-group-private-media-checks.sql
       - name: Verify disposable PostgreSQL backup and isolated restore
         env:
           LEFTERIA_RESTORE_DRILL_DISPOSABLE_ONLY: "1"
@@ -667,6 +673,10 @@ jobs:
           api_image="$(docker compose --env-file .env.example config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["api"]["image"])')"
           test -n "$api_image"
           docker buildx build --load --allow=network.host --network host --pull --target runtime --file backend/Dockerfile --tag "$api_image" backend
+          docker buildx build --load --allow=network.host --network host --pull --no-cache \
+            --file deploy/production/images/proxy/Dockerfile \
+            --tag lefteria-fc-os-proxy:local deploy/production/images/proxy
+          docker compose --env-file .env.example build --pull --no-cache postgres
           docker compose --env-file .env.example build --pull web
       - name: Verify Npgsql native GSSAPI runtime in the API and roster-import images
         run: |

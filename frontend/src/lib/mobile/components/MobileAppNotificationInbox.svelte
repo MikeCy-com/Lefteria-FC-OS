@@ -6,9 +6,10 @@
   import type {AppNotification} from '../notification-inbox.ts';
   import {ANNOUNCEMENT_AUDIENCE_LABELS} from '../app-announcements.ts';
 
-  let {controller,onOpen,scopeKey,onUnreadChange}:{
+  let {controller,onOpen,scopeKey,onUnreadChange,previous}:{
     controller:MobileAuthController;
-    onOpen:(notice:AppNotification)=>Promise<void>;
+    onOpen:(notice:AppNotification,unreadOnly:boolean,offset:number)=>Promise<void>;
+    previous?:()=>{unreadOnly:boolean;offset:number}|null;
     scopeKey:string|null;
     onUnreadChange?:(scope:string|null,count:number)=>void;
   }=$props();
@@ -69,8 +70,15 @@
     window.addEventListener('online',availability);
     // Initial state has no private rows. Event-time suspension flushes
     // synchronously before a background or stored page can retain them.
-    if(pageAvailable())resumePage();
-    else clearPrivatePage();
+    if(pageAvailable()){
+      const position=previous?.();
+      if(position){
+        unreadOnly=position.unreadOnly;
+        suspended=false;
+        // The authorized inbox paginates in 30-row steps. Keep only offsets.
+        void loadPage(position.offset,Array.from({length:position.offset/30},(_,index)=>index*30),true);
+      }else resumePage();
+    }else clearPrivatePage();
     return()=>{
       alive=false;request++;
       document.removeEventListener('visibilitychange',availability);
@@ -81,7 +89,7 @@
       window.removeEventListener('online',availability);
     };
   });
-  async function loadPage(offset:number,history:number[]){
+  async function loadPage(offset:number,history:number[],returning=false){
     if(!pageAvailable()||suspended)return;
     const marker=++request,scope=scopeKey;
     // Each page is a fresh server-authorized view. Never append private
@@ -93,6 +101,9 @@
       if(!current(marker,scope))return;
       if(page.next_offset!==null&&page.next_offset<=offset)
         throw new Error('Non-advancing notification page.');
+      if(returning&&page.enabled&&offset>0&&!page.notifications.length){
+        await loadPage(0,[]);return;
+      }
       enabled=page.enabled;
       items=page.enabled?page.notifications:[];
       nextOffset=page.enabled&&page.next_offset!==null&&page.next_offset<=100000
@@ -123,7 +134,7 @@
   data-testid="mobile-app-notification-inbox">
   <header class="header">
     <div class="inbox-title">
-      <h2 id="app-notifications-title">Ομαδικές ανακοινώσεις</h2>
+      <h2 id="app-notifications-title" tabindex="-1">Ομαδικές ανακοινώσεις</h2>
       {#if items.length}<ContextHint label="Πότε διαβάζεται μια ανακοίνωση" text="Οι ανακοινώσεις μένουν αδιάβαστες όσο βλέπεις τη λίστα."/>{/if}
     </div>
     <button type="button" class="outline" disabled={busy}
@@ -148,7 +159,10 @@
       {#each visibleNotices as notice (notice.announcement_id)}
         <li class:unread={!notice.seen}>
           <button type="button" class="notification"
-            onclick={()=>void onOpen(notice)}>
+            onclick={()=>{
+              if(pageAvailable()&&!suspended&&!busy&&scopeKey&&visibleNotices.includes(notice))
+                void onOpen(notice,unreadOnly,currentOffset);
+            }}>
             <span class="top">
               <span class="group">{notice.group_name}</span>
               {#if !notice.seen}<span class="unread-label">Μη αναγνωσμένη</span>

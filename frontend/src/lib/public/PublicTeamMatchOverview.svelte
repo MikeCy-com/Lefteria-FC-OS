@@ -1,6 +1,5 @@
 <script lang="ts">
   import {previewTable} from './team-tables';
-  import {onMount} from 'svelte';
   import type {PublicFixture, PublicSite, PublicTeam} from './types';
   import {withPublishedTeam} from './team-scope';
   import type {PublicSections} from './sections-types';
@@ -9,7 +8,7 @@
   import {fixturePublicLink} from './public-urls';
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
-  import {snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
+  import {followSnapshot, snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
 
   let {fixtures=[],currentSeason,standings=[],site=null,team,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
     fixtures:PublicFixture[];
@@ -23,8 +22,8 @@
   const snapshot=$derived(site?.generated_at && site.time_zone
     ? snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}) : null);
   let clock=$state<number|null>(null);
-  const fixtureRows=$derived(fixtures.map(fixture=>({...fixture,
-    kickoff_at:site?.fixture_clock?.find(instant=>instant.id===fixture.id)?.kickoff_at??null})));
+  const kickoffs=$derived(new Map(site?.fixture_clock?.map(instant=>[instant.id,instant.kickoff_at])));
+  const fixtureRows=$derived(fixtures.map(fixture=>({...fixture, kickoff_at:kickoffs.get(fixture.id)??null})));
   const upcoming=$derived(upcomingPublicFixtures(fixtureRows,snapshot===null?null:clock??snapshot));
   const next=$derived(upcoming[0]??null);
   const nearest=$derived(upcoming.slice(0,4));
@@ -37,13 +36,7 @@
   const moreHref=$derived((scheduleHref ?? '') + '#team-fixture-list');
   const standingsHref=$derived(withPublishedTeam('/team/standings',team));
 
-  onMount(()=>{
-    const update=()=>{clock=Date.now();};
-    update();
-    const timer=window.setInterval(update,1000);
-    window.addEventListener('focus',update);
-    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',update);};
-  });
+  $effect(() => followSnapshot(snapshot, value => clock = value));
 </script>
 
 <section class="match-overview" aria-labelledby="match-overview-title"

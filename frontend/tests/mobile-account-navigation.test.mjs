@@ -42,7 +42,9 @@ test('real member sign-in markup preserves short sessions, code verification and
   assert.match(phone,/class="remember-duration[^"]*"[^>]*hidden/);
   assert.match(phone,/href="\/app\?tab=contact"/);
   assert.doesNotMatch(phone,/href="[^"]*99000000/);
-  const registration=page({step:'fan_register'});
+  assert.doesNotMatch(phone,/fan-register-link|fan-register-step/);
+  assert.doesNotMatch(page({step:'fan_register'}),/fan-register-step|<input [^>]+required/);
+  const registration=page({step:'fan_register',footVers:true});
   assert.equal(registration.match(/<input [^>]+required/g)?.length,4);
   assert.doesNotMatch(registration,/request-otp-btn/);
   const otp=page({step:'otp',rememberDays:60,resendSeconds:10});

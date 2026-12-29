@@ -20,6 +20,25 @@ public static class AdminFirstTeamProfileEndpoints
         [property:JsonPropertyName("description")] string Description,
         [property:JsonPropertyName("banner_url")] string BannerUrl);
 
+    public sealed record FirstTeamDescriptionDecision(
+        [property:JsonPropertyName("expected_revision")] long? ExpectedRevision,
+        [property:JsonPropertyName("expected_approval")] long? ExpectedApproval,
+        [property:JsonPropertyName("publish")] bool? Publish,
+        [property:JsonPropertyName("public_slug")] string? PublicSlug,
+        [property:JsonPropertyName("public_name")] string? PublicName);
+
+    public sealed record FirstTeamDescriptionState(
+        [property:JsonPropertyName("organization_id")] string OrganizationId,
+        [property:JsonPropertyName("team_id")] string TeamId,
+        [property:JsonPropertyName("profile_revision")] long ProfileRevision,
+        [property:JsonPropertyName("approval_revision")] long ApprovalRevision,
+        [property:JsonPropertyName("approved")] bool Approved,
+        [property:JsonPropertyName("visible")] bool Visible,
+        [property:JsonPropertyName("mapped")] bool Mapped,
+        [property:JsonPropertyName("public_slug")] string? PublicSlug,
+        [property:JsonPropertyName("public_name")] string? PublicName,
+        [property:JsonPropertyName("public_description")] string? PublicDescription);
+
     public static IEndpointRouteBuilder MapAdminFirstTeamProfiles(this IEndpointRouteBuilder app)
     {
         var group=app.MapGroup("/api/admin/football/first-team-profiles")
@@ -72,7 +91,46 @@ public static class AdminFirstTeamProfileEndpoints
             command.Parameters.AddWithValue("body",NpgsqlDbType.Jsonb,body);
             return await Execute(command,ct);
         }).WithName("WriteAdminFirstTeamProfile");
+        group.MapGet("/{teamId}/publication", (string teamId, string organization_id,
+            WebAdminService admin, WebAdminConnections connections, IWebAdminSecrets secrets,
+            HttpContext context, CancellationToken ct) =>
+                Publication(teamId, organization_id, null, admin, connections, secrets, context, ct))
+            .WithName("ReadFirstTeamDescriptionPublication").Produces<FirstTeamDescriptionState>();
+
+        group.MapPut("/{teamId}/publication", (string teamId, string organization_id,
+            FirstTeamDescriptionDecision body, WebAdminService admin, WebAdminConnections connections,
+            IWebAdminSecrets secrets, HttpContext context, CancellationToken ct) =>
+                Publication(teamId, organization_id, body, admin, connections, secrets, context, ct))
+            .WithName("DecideFirstTeamDescriptionPublication").Produces<FirstTeamDescriptionState>();
         return app;
+    }
+
+    private static async Task<IResult> Publication(string teamId, string owner, FirstTeamDescriptionDecision? body,
+        WebAdminService admin, WebAdminConnections connections, IWebAdminSecrets secrets, HttpContext context,
+        CancellationToken ct)
+    {
+        var cookie = await Verify(admin,owner,context,ct,requirePublisher:true);
+        if (!ValidId(teamId) || body is not null &&
+            (body.Publish is null || body.ExpectedRevision is null or < 1 or > 1000000000 ||
+             body.ExpectedApproval is null or < 0 or > 1000000000 ||
+             body.Publish == true && (string.IsNullOrWhiteSpace(body.PublicSlug) ||
+               !ValidText(body.PublicSlug,200) || string.IsNullOrWhiteSpace(body.PublicName) ||
+               !ValidText(body.PublicName,500))))
+            throw new WebAdminException(422,"team_publication_invalid","Select a saved profile and its public destination.");
+
+        // Neither the private profile nor an arbitrary image URL is accepted
+        // in a publication request. Only the exact saved revision is eligible.
+        await using var connection = await connections.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT club.first_team_description_publication(@digest,@team,@source,@approval,@publish,@slug,@name)::text",connection);
+        command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+        command.Parameters.AddWithValue("team",teamId);
+        command.Parameters.AddWithValue("source",NpgsqlDbType.Bigint,(object?)body?.ExpectedRevision ?? DBNull.Value);
+        command.Parameters.AddWithValue("approval",NpgsqlDbType.Bigint,(object?)body?.ExpectedApproval ?? DBNull.Value);
+        command.Parameters.AddWithValue("publish",NpgsqlDbType.Boolean,(object?)body?.Publish ?? DBNull.Value);
+        command.Parameters.AddWithValue("slug",NpgsqlDbType.Text,(object?)body?.PublicSlug ?? DBNull.Value);
+        command.Parameters.AddWithValue("name",NpgsqlDbType.Text,(object?)body?.PublicName ?? DBNull.Value);
+        return await Execute(command,ct);
     }
 
     private static bool ValidId(string? id) => id is {Length:>=1 and <=128}&&
@@ -81,7 +139,7 @@ public static class AdminFirstTeamProfileEndpoints
         s is not null&&s.Length<=max&&!s.Any(char.IsControl);
 
     private static async Task<string> Verify(WebAdminService admin,
-        string? owner,HttpContext context,CancellationToken ct)
+        string? owner,HttpContext context,CancellationToken ct,bool requirePublisher=false)
     {
         context.Response.Headers.CacheControl="private, no-store";
         context.Response.Headers.Pragma="no-cache";
@@ -94,6 +152,7 @@ public static class AdminFirstTeamProfileEndpoints
             throw new WebAdminException(401,"not_authenticated","Sign in again.");
         if(session.User.Role is not ("manager" or "super_admin")||
             !AdminPermissions.Has(session.User.Role,"teams:write")||
+            (requirePublisher && !AdminPermissions.Has(session.User.Role,"news:write"))||
             !session.User.Organizations.Any(o=>o.Id==owner))
             throw new WebAdminException(403,"team_profile_denied",
                 "First Team profile access denied.");

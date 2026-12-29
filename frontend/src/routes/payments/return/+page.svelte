@@ -32,7 +32,11 @@
   .payment-brand a { display:inline-flex; align-items:center; min-height:44px; color:inherit; font:800 22px/1 'Fira Sans Extra Condensed',sans-serif; text-decoration:none; }
   .payment-card { width:min(calc(100% - 32px),700px);margin:clamp(16px,3vw,36px) auto;padding:clamp(14px,2vw,20px);background:var(--lf-color-surface,#171717);
     border-block-start:3px solid var(--lf-color-accent,#f6bb38);border-block-end:1px solid var(--lf-color-border,#3e3e3e); }
-  .payment-card h1 { margin:8px 0 12px; font:800 var(--club-title-size)/var(--club-heading-line) var(--club-font-display); }
+  .payment-return {padding-block:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-bottom,0px));}
+  .payment-card {box-sizing:border-box;min-width:0;padding:clamp(16px,3vw,32px);overflow-wrap:anywhere;}
+  .payment-card h1 {margin:12px 0 16px;font:800 clamp(2rem,4vw,3rem)/1.08 var(--club-font-display);text-wrap:balance;}
+  .payment-card .payment-actions {padding-top:16px;border-block-start:1px solid var(--lf-color-border,currentColor);}
+  .payment-actions a {min-width:0;max-width:100%;overflow-wrap:anywhere;text-wrap:balance;}
   .payment-card p { margin:12px 0; color:var(--lf-color-muted,#d5d5d5); font-size:clamp(15px,2vw,18px); line-height:1.55; }
   .payment-card .payment-status { display:flex;align-items:center;gap:8px;margin:0 0 10px;color:var(--lf-color-accent,#f6bb38);font-size:16px;font-weight:700; }
   .payment-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }

@@ -533,7 +533,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
               WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
                 AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE')
-                AND p.oid NOT IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                AND p.oid NOT IN ('club.footvers_manage_settings(text,text,jsonb)'::regprocedure,
+                  'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
+                  'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure,
@@ -545,6 +547,14 @@ BEGIN
                   'media.read_admin_club_image_asset(text,uuid,text)'::regprocedure,
                   'media.stage_pos_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_pos_product_asset(text,uuid,text)'::regprocedure,
+                  'media.stage_shop_product_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_shop_product_asset(text,uuid,text)'::regprocedure,
+                  'media.read_admin_shop_product_images(text,text)'::regprocedure,
+                  'media.save_shop_product_image(text,text,text,bigint,uuid,text)'::regprocedure,
+                  'media.stage_academy_group_photo(text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                  'media.read_admin_academy_group_photo(text,text)'::regprocedure,
+                  'media.read_admin_academy_group_photo_asset(text,uuid,text)'::regprocedure,
+                  'media.save_academy_group_photo(text,text,bigint,uuid,text)'::regprocedure,
                   'identity.founding_admin_setup_available()'::regprocedure,
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
@@ -594,6 +604,7 @@ BEGIN
                   'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)'::regprocedure,
                   'club.fan_social_moderator_media(text,uuid,integer,uuid,text)'::regprocedure,
                   'club.fan_content_policy(text,text,integer,text[],text[])'::regprocedure,
+                  'marketing.fan_feed_mix_admin(text,text,text,integer,jsonb)'::regprocedure,
                   'marketing.fan_ad_admin(text,text,text,uuid,integer,jsonb,bytea)'::regprocedure,
                   'marketing.fan_ad_admin_image(text,text,uuid,integer)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
@@ -608,6 +619,12 @@ BEGIN
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
+                  'identity.admin_sms_required(uuid)'::regprocedure,
+                  'identity.admin_sms_session_allowed(uuid,uuid)'::regprocedure,
+                  'identity.read_admin_own_sms_setting(text)'::regprocedure,
+                  'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)'::regprocedure,
+                  'identity.mark_admin_sms_delivered(text)'::regprocedure,
+                  'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'::regprocedure,
                   'identity.write_admin_own_name(text,text,text)'::regprocedure,
                   'identity.write_admin_own_password(text,text,text)'::regprocedure,
                   'identity.read_admin_own_contact_email(text)'::regprocedure,
@@ -684,6 +701,8 @@ BEGIN
                   'club.update_admin_player_development_goal(text,text,text,uuid,uuid,integer,integer,boolean,text)'::regprocedure,
                   'club.write_admin_roster_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'club.read_admin_coaches(text,text,integer,integer)'::regprocedure,
+                  'club.read_admin_academy_staff_portrait(text,text)'::regprocedure,
+                  'club.write_admin_academy_staff_portrait(text,text,integer,bytea)'::regprocedure,
                   'club.create_admin_native_coach(text,text,uuid,text,text,text,uuid)'::regprocedure,
                   'club.write_admin_coach_assignment(text,text,text,jsonb,jsonb)'::regprocedure,
                   'hub.read_admin_editorial(text,text)'::regprocedure,
@@ -784,6 +803,33 @@ BEGIN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 
+  -- Enrollment/recovery is reserved for the directly connected migration owner.
+  FOREACH target IN ARRAY ARRAY['identity.require_admin_sms_operator()',
+    'identity.operator_admin_sms_status(uuid)',
+    'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)'] LOOP
+    IF has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE')
+    THEN RAISE EXCEPTION 'SMS operator function authority leaked'; END IF;
+  END LOOP;
+  -- SMS functions are available only to the dedicated web-admin role.
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_required(uuid)',
+    'identity.admin_sms_session_allowed(uuid,uuid)',
+    'identity.read_admin_own_sms_setting(text)',
+    'identity.issue_admin_sms_challenge(uuid,text,text,text,text,text,text,integer,text,text)',
+    'identity.mark_admin_sms_delivered(text)',
+    'identity.complete_admin_sms_challenge(text,text,text,text,uuid,text,text)'] LOOP
+    IF NOT has_function_privilege(current_user,target,'EXECUTE')
+      OR has_function_privilege(mobile_name,target,'EXECUTE') THEN
+      RAISE EXCEPTION 'Unexpected SMS function authority'; END IF;
+  END LOOP;
+  FOREACH target IN ARRAY ARRAY['identity.admin_sms_enrollments','identity.admin_sms_preferences',
+    'identity.admin_sms_challenges','identity.admin_sms_session_evidence','identity.admin_sms_operator_events','identity.admin_sms_operator_reviews'] LOOP
+    IF has_any_column_privilege(current_user,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_any_column_privilege(mobile_name,target,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_table_privilege(current_user,target,'DELETE,TRUNCATE,TRIGGER')
+      OR has_table_privilege(mobile_name,target,'DELETE,TRUNCATE,TRIGGER') THEN
+      RAISE EXCEPTION 'Direct SMS table authority was granted'; END IF;
+  END LOOP;
   PERFORM id,username,display_name,role,is_active,invite_pending,otp2fa_enabled,password_hash FROM identity.admin_accounts LIMIT 1;
   PERFORM admin_account_id,organization_id FROM identity.admin_organization_grants LIMIT 1;
   PERFORM id,name FROM club.organizations LIMIT 1;
@@ -809,7 +855,7 @@ BEGIN
   FOREACH target IN ARRAY ARRAY['identity.mobile_identities','identity.mobile_avatars','identity.otp_challenges',
     'identity.auth_rate_buckets','identity.fan_registration_evidence','identity.canonical_contact_bindings',
     'identity.mobile_record_links','identity.admin_staff_links','identity.imported_mobile_subjects',
-    'club.players','club.staff','club.calendar_items','club.calendar_responses',
+    'club.players','club.staff','club.academy_staff_private_profiles','club.calendar_items','club.calendar_responses',
     'migration.roster_source_documents','migration.staff_source_documents','migration.contact_provenance',
     'migration.account_source_documents','migration.account_import_state','migration.account_import_issues',
     'migration.legacy_account_mappings','migration.imported_admin_grants',

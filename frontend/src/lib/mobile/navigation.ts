@@ -21,6 +21,7 @@ export type MobileTab = keyof typeof TAB_NAMES;
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'player' && tab === 'hub') return 'Εκπαίδευση παίκτη';
+  if (role === 'fan' && tab === 'home') return 'Feed';
   if (role === 'fan' && tab === 'hub') return 'Εκπαίδευση & συνδρομές';
   if (role === 'player' && tab === 'team') return 'Ομάδα';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
@@ -34,10 +35,17 @@ export interface MobileRoleDefinition {
 }
 
 const commonTabs = ['home', 'profile', 'notifications', 'more'] as const;
-const memberTabs = ['calendar', 'matches', 'chat', 'announcements', 'social'] as const;
+const memberTabs = ['calendar', 'matches', 'chat', 'announcements'] as const;
 
-// Only the active role contributes navigation. Other identities require an
-// explicit switch. These affordances do not replace server authorization.
+// A legacy fan identity can still manage OS invitations and Football School.
+// Feed, messaging, predictions and games are reachable on FootVers only.
+export const clubTab = (tab: MobileTab) =>
+  tab !== 'social' && tab !== 'reels' && tab !== 'gamehub' && tab !== 'predict';
+export function clubPrimaryTabs(role: MobileRole): readonly MobileTab[] {
+  return role === 'fan' ? ['home','matches','traininghub','shop','profile'] : primaryTabs(role);
+}
+
+// Navigation reflects the role selected at sign-in. API authorization remains independent.
 export const MOBILE_ROLE_DEFINITIONS = {
   fan: {
     label: ROLE_NAMES.fan,
@@ -99,9 +107,7 @@ export function menuTabs(role: MobileRole): readonly MobileTab[] {
 }
 
 export function canComposePost(role: MobileRole): boolean {
-  // Parent mode has no composer, even when a separate fan identity is available.
-  // This is a capability; the player's composer is contextual, not a primary tab.
-  return role === 'fan' || role === 'player';
+  return role === 'fan';
 }
 
 export function isParentEducationAlias(value: string | null | undefined) {
@@ -169,11 +175,17 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
     const value=parameters[key];
     if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
+  if(tab==='team')for(const key of ['group','player','squad']){
+    const value=parameters[key];
+    if(value&&value.length<=210)query.set(key,value);
+  }
+  if(tab==='matches' && query.has('match') && publicFixturePage(query)>1 &&
+      (parameters.list_tab==='matches'||parameters.list_tab==='fixtures'))query.set('list_tab',parameters.list_tab);
   if(tab==='news'&&query.has('article')&&parameters.list_scope==='all')query.set('list_scope','all');
   return '/app?'+query.toString();
 }
 
-function singleParam(query:URLSearchParams,key:string){
+function singleParam(query:Pick<URLSearchParams,'getAll'>,key:string){
   const values=query.getAll(key);
   return values.length===1?values[0]:null;
 }
@@ -187,6 +199,11 @@ export function publicNewsContext(query:URLSearchParams):Record<string,string>{
   return context;
 }
 
+export function publicFixturePage(query:URLSearchParams):number{
+  const page=singleParam(query,'page');
+  return page && /^[1-9][0-9]{0,5}$/.test(page) ? Number(page) : 1;
+}
+
 export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
   const parameters:Record<string,string>={};
   const owner=singleParam(query,'organization_id');
@@ -196,6 +213,14 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
     Object.assign(parameters,publicNewsContext(query));
     const article=singleParam(query,'article');
     if(article&&article.length<=210)parameters.article=article;
+  }else if((tab==='fixtures'||tab==='matches')&&!query.has('match')){
+    const page=publicFixturePage(query);
+    if(page>1)parameters.page=String(page);
+  }else if(tab==='team'){
+    for(const key of ['group','player','squad']){
+      const value=singleParam(query,key);
+      if(value)parameters[key]=value;
+    }
   }else if(tab==='shop'&&singleParam(query,'catalog')==='merchandise'){
     parameters.catalog='merchandise';
   }else if(tab==='events'){
@@ -203,6 +228,21 @@ export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
     if(when==='past'||when==='all')parameters.when=when;
   }
   return publicAppHref(tab,parameters);
+}
+// Return links keep only the public directory scope. A member identity and a
+// roster search string never belong in the profile URL.
+export function rosterReturnHref(query:Pick<URLSearchParams,'getAll'|'has'>):string|null {
+  if(!query.has('player'))return null;
+  const scope:Record<string,string>={};
+  if(singleParam(query,'organization_id')==='lefteria_fc_academy'){
+    scope.organization_id='lefteria_fc_academy';
+    const group=singleParam(query,'group');
+    if(group)scope.group=group;
+  }else{
+    const squad=singleParam(query,'squad');
+    if(squad)scope.squad=squad;
+  }
+  return publicAppHref('team',scope);
 }
 export function fanPublicDestination(tab: string, role: MobileRole | null): string | null {
   return role==='fan'&&isPublicAppTab(tab)&&tab!=='potm'?publicAppHref(tab):null;

@@ -3,7 +3,7 @@
   import { lockPageScroll } from './dialog-scroll';
   import { appInstall } from '../mobile/app-install';
   import Icon from './PublicIcon.svelte';
-  let { footer = false, compact = false }: { footer?: boolean; compact?: boolean } = $props();
+  let { footer = false, compact = false, footVers = false }: { footer?: boolean; compact?: boolean; footVers?: boolean } = $props();
   const instance = $props.id();
   const titleId = `${instance}-app-install-title`;
   const descriptionId = `${instance}-app-install-description`;
@@ -44,11 +44,11 @@
 {/if}
 
 <dialog bind:this={dialog} onclose={restoreScroll} aria-labelledby={titleId} aria-describedby={descriptionId}>
-  <div class="install-heading"><h2 id={titleId}>Η επίσημη εφαρμογή Λευτεριά FC</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης"><Icon name="close" size={18} /></button></div>
-  <p id={descriptionId}>Πρόσθεσε τη Λευτεριά FC στην αρχική οθόνη της συσκευής σου.</p>
+  <div class="install-heading"><h2 id={titleId}>{footVers?'Εγκατάσταση FootVers':'Η επίσημη εφαρμογή Λευτεριά FC'}</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης"><Icon name="close" size={18} /></button></div>
+  <p id={descriptionId}>Πρόσθεσε {footVers?'το FootVers':'τη Λευτεριά FC'} στην αρχική οθόνη της συσκευής σου.</p>
   {#if $appInstall.android}
-    <section aria-label="Εγκατάσταση Lefteria FC στο Android">
-      <h3>Επίσημη εφαρμογή Lefteria FC</h3>
+    <section aria-label={footVers?'Εγκατάσταση FootVers στο Android':'Εγκατάσταση ΛΕΥΤΕΡΙΑ FC στο Android'}>
+      <h3>{footVers?'FootVers':'Επίσημη εφαρμογή ΛΕΥΤΕΡΙΑ FC'}</h3>
       <p>Εγκατέστησε την εφαρμογή που χρησιμοποιείς τώρα. Δεν απαιτείται λήψη APK από άλλη ιστοσελίδα.</p>
       {#if $appInstall.available}
         <button type="button" class="install-open" onclick={installCurrentSite}
@@ -60,7 +60,7 @@
   {/if}
   {#if $appInstall.ios}
     <p>Το iPhone δεν επιτρέπει σε μια ιστοσελίδα να ανοίξει αυτόματα την επιβεβαίωση εγκατάστασης.</p>
-    <ol><li>Άνοιξε αυτή τη σελίδα στο Safari.</li><li>Πάτησε <strong>Κοινοποίηση</strong> και <strong>Προσθήκη στην οθόνη Αφετηρίας</strong>.</li><li>Επιβεβαίωσε με <strong>Προσθήκη</strong> και άνοιξε το εικονίδιο Λευτεριά FC.</li></ol>
+    <ol><li>Άνοιξε αυτή τη σελίδα στο Safari.</li><li>Πάτησε <strong>Κοινοποίηση</strong> και <strong>Προσθήκη στην οθόνη Αφετηρίας</strong>.</li><li>Επιβεβαίωσε με <strong>Προσθήκη</strong> και άνοιξε το εικονίδιο {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}.</li></ol>
   {:else}
     <ol><li>Άνοιξε το μενού του προγράμματος περιήγησης.</li><li>Επίλεξε <strong>Εγκατάσταση εφαρμογής</strong> ή <strong>Προσθήκη στην αρχική οθόνη</strong>, εφόσον εμφανίζεται.</li><li>Επιβεβαίωσε την εγκατάσταση στη συσκευή σου.</li></ol>
     <p>Αν δεν εμφανίζεται αυτή η επιλογή, δοκίμασε Chrome ή Edge, ή συνέχισε από το πρόγραμμα περιήγησης.</p>

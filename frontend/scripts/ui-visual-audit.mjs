@@ -14,11 +14,14 @@ import { chromium } from 'playwright';
 import { ADMIN_ROLE_NAMES } from '../src/lib/admin/permissions.ts';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
+import { verifyPosTerminalSms } from './pos-terminal-sms-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
+import { verifyCoachPhotoRefresh } from './admin-coach-photo-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
 import { verifyAdminClubMedia } from './admin-club-media-browser-check.mjs';
 import { verifyAdminPosProductMedia } from './admin-pos-product-media-browser-check.mjs';
+import { verifyAdminShopImages } from './admin-shop-images-browser-check.mjs';
 import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
 import { resolveVisualAuditScope, assertDrillGraphicsCoverage } from './ui-visual-audit-scope.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
@@ -2852,7 +2855,7 @@ try {
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   elapsedSeconds.bootstrap = secondsSince(auditStarted);
   const results = [];
-  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[];
+  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[],clubMedia=[],posProductMedia=[],shopImages=[];
   if (runRoutes) {
   const routesStarted = performance.now();
   for (const viewport of selectedViewports) {
@@ -2930,6 +2933,7 @@ try {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
           headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
+          hero:!!headline?.closest('.club-hero-copy'),
           poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
         } : null;
       });
@@ -2939,7 +2943,7 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const expected = publicFont.poster
+          const expected = publicFont.hero ? Math.min(76, Math.max(30, 20 + .0225 * viewport.width)) : publicFont.poster
             ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
             : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
           if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
@@ -3160,21 +3164,18 @@ try {
       // Search remains organization-specific even when the news API is absent.
       if (['academy','first-team'].includes(route.name) &&
           ['phone','reference'].includes(viewport.name)) {
-        // The audit navigates with DOMContentLoaded for screenshot speed.
-        // Wait for client hydration before exercising a real event handler,
-        // then retry a few times instead of mistaking SSR markup for a click.
-        await page.waitForLoadState('load',{timeout:12000}).catch(()=>{});
+        // A visible SSR button is not proof of hydration. Playwright waits for
+        // the mounted control to be enabled, then dispatches one real click.
         const trigger=page.getByTestId('public-search-open');
         const dialog=page.getByTestId('public-search-dialog');
-        let opened=false;
-        for(let attempt=0;attempt<3 && !opened;attempt++){
-          await trigger.click();
-          try {await dialog.waitFor({state:'visible',timeout:2000});opened=true;}
-          catch { /* allow client hydration to complete */ }
+        try {
+          await trigger.click({timeout:12000});
+          await dialog.waitFor({state:'visible',timeout:2000});
+        } catch (error) {
+          failures.push(route.name+' '+viewport.name+': search failed on first click: '+error.message);
+          await page.close();
+          continue;
         }
-        if(!opened) {
-          failures.push(route.name+' '+viewport.name+': search did not open after client hydration');
-        }else{
         const contextText=await page.getByTestId('public-search-context').innerText();
         const input=page.getByTestId('public-search-input');
         if(route.name==='academy'){
@@ -3206,8 +3207,7 @@ try {
           animations:'disabled',timeout:30000
         });
         await page.keyboard.press('Escape');
-        await page.getByTestId('public-search-dialog').waitFor({state:'hidden'});
-        }
+        await dialog.waitFor({state:'hidden'});
       }
       await page.close();
     }
@@ -3227,17 +3227,23 @@ try {
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
+  try {await verifyPosTerminalSms(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('POS cashier SMS: '+(error.stack??error.message));}
   try { player360Navigation=[...await verifyPlayer360Navigation(browser,base,artifacts),...await verifyLocationPlayer360Progress(browser,base),
     ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
+  try {await verifyCoachPhotoRefresh(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Private coach portrait: '+(error.stack??error.message));}
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
   try {clubMedia=await verifyAdminClubMedia(browser,base,skipScreenshots?null:artifacts);}
   catch(error) {failures.push('Admin club media: '+(error.stack??error.message));}
   try {posProductMedia=await verifyAdminPosProductMedia(browser,base,skipScreenshots?null:artifacts);}
   catch(error) {failures.push('Admin POS product media: '+(error.stack??error.message));}
+  try {shopImages=await verifyAdminShopImages(browser,base,skipScreenshots?null:artifacts);}
+  catch(error) {failures.push('Admin shop images: '+(error.stack??error.message));}
   elapsedSeconds.routes = secondsSince(routesStarted);
   }
   let drillGraphics=[];
@@ -3253,7 +3259,7 @@ try {
   elapsedSeconds.total = secondsSince(auditStarted);
   const coverage = {routes:runRoutes,drillGraphics:drillCoverage};
   const diagnostics = {routeFilter:routeFilter??null,viewportFilter:viewportFilter??null,skipScreenshots};
-  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, clubMedia, posProductMedia, drillGraphics, failures }, null, 2) + '\n');
+  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, clubMedia, posProductMedia, shopImages, drillGraphics, failures }, null, 2) + '\n');
   console.log(JSON.stringify({scope,elapsedSeconds,coverage,results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect '+reportFile+' and screenshots');
 } finally {

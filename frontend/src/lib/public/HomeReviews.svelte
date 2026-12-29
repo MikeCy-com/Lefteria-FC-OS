@@ -2,8 +2,8 @@
   import { reviewRoleLabel, reviewSummary } from './home-reviews';
   import type { PublicReview } from './types';
 
-  let { reviews = [] }: { reviews?: readonly PublicReview[] } = $props();
-  const summary = $derived(reviewSummary(reviews));
+  let { reviews = [], stats }: { reviews?: readonly PublicReview[]; stats?: ReturnType<typeof reviewSummary> } = $props();
+  const summary = $derived(stats ?? reviewSummary(reviews));
   const shown = $derived(reviews.slice(0, 3));
   const averageLabel = $derived(summary
     ? new Intl.NumberFormat('el-GR', { maximumFractionDigits: 2 }).format(summary.average)

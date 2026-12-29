@@ -43,6 +43,11 @@ function scopedCatalogRow(row:ShopProduct|ShopTicket, organization:ShopOrganizat
   return typeof (row as ShopTicket).available==='boolean';
 }
 
+function distinctOwnerIds(rows:(ShopProduct|ShopTicket)[], owner:ShopOrganization) {
+  const ids=rows.filter(row=>row.organization_id===owner).map(row=>row.id);
+  return new Set(ids).size===ids.length;
+}
+
 /** Mobile explicit scope is a selected public section, not the combined website catalog. */
 export async function loadScopedMobileShop(url: URL, organization: ShopOrganization): Promise<Pick<PublicShopData,'tab'|'products'|'tickets'> | null> {
   try {
@@ -53,7 +58,8 @@ export async function loadScopedMobileShop(url: URL, organization: ShopOrganizat
     if (result.response.status !== 200 || result.response.redirected || data?.organization_id !== organization ||
         !Array.isArray(data.products) || !Array.isArray(data.tickets) ||
         !data.products.every(row=>scopedCatalogRow(row,organization,true)) ||
-        !data.tickets.every(row=>scopedCatalogRow(row,organization,false))) return null;
+        !data.tickets.every(row=>scopedCatalogRow(row,organization,false)) ||
+        !distinctOwnerIds(data.products,organization) || !distinctOwnerIds(data.tickets,organization)) return null;
     return {
       tab:shopTab(url),
       products:uniquePublishedItems([{organization,items:data.products}]),

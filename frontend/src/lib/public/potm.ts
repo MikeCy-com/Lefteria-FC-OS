@@ -8,6 +8,7 @@ export type PotmCandidate = {
   imageUrl: string | null; votes: number | null;
 };
 export type PotmView = {
+  votingOpen?: boolean;
   status: 'published' | 'not-published' | 'unavailable';
   monthKey: string | null; snapshotAt: string | null;
   totalVotes: number | null; candidates: PotmCandidate[];
@@ -85,7 +86,9 @@ export function projectPotm(sections: PublicSections | null): PotmView {
       return unavailable(candidates, monthKey, sections.snapshot_at);
   }
   if (!nativeClosed && !result.results.length && result.total_votes === 0)
-    return { status: 'not-published', monthKey, snapshotAt: sections.snapshot_at, totalVotes: null, candidates };
+    return { status: 'not-published', monthKey, snapshotAt: sections.snapshot_at, totalVotes: null, candidates,
+      ...(result.id === 'native-pending:' + monthKey && result.voting_open === true && candidates.length
+        ? {votingOpen: true} : {}) };
   if ((!nativeClosed && modules[0].status !== 'ready') || snapshotMonth !== monthKey)
     return unavailable(candidates, monthKey, sections.snapshot_at);
 

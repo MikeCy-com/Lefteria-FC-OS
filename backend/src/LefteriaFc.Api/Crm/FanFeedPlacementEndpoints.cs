@@ -40,6 +40,7 @@ public static partial class FanFeedPlacementEndpoints
             Run<FanAdPlacement>(http, service, secrets, db, organization_id, input.Publish ? "publish" : "withdraw", id, input.ExpectedRevision, ct: ct))
             .WithName("PublishFanFeedPlacement").Produces<FanAdPlacement>().Produces(401).Produces(403).Produces(404).Produces(409).Produces(422).Produces(503);
         MapImages(group);
+        MapMix(app, group);
         return app;
     }
 

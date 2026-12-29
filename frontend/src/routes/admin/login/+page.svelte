@@ -8,12 +8,13 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
 
   const controller = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
-  $effect(() => { if (browser && $controller.status === 'authenticated') void goto('/admin', { replace: true }); });
+  $effect(() => { if (browser && $controller.status === 'authenticated') void goto($controller.session?.user.role==='footvers_manager'?'/footvers-admin':'/admin', { replace: true }); });
 </script>
 
 <svelte:head><title>Σύνδεση διαχείρισης | Λευτεριά FC</title></svelte:head>
-{#if $controller.status === 'anonymous'}
-  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login}>
+{#if $controller.status === 'anonymous' || $controller.status === 'sms'}
+  <AdminSignIn busy={$controller.busy} error={$controller.error} onLogin={controller.login}
+    smsPending={$controller.status === 'sms'} onVerifySms={controller.verifySms} onCancelSms={controller.cancelSms}>
     <FoundingAdminSetup />
   </AdminSignIn>
 {:else}

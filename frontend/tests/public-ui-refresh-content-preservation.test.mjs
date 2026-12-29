@@ -34,7 +34,9 @@ test('existing homepage, fixture, navigation and footer remain the content owner
   assert.match(hero, /const fixtureIndex = \$derived\(Math\.max\(0, nextPublicFixtures\.findIndex/);
   assert.match(hero, /nextPublicFixtures\[fixtureIndex\]/);
   assert.match(hero, /fixturePublicLink\(fixture\)/);
-  assert.match(nav, /withWebsitePages\(publicNavigation, publishedPages, organization\)/);
+  assert.match(shell, /withWebsitePages\(publicNavigation, publishedPages, organization\)/);
+  assert.match(shell, /<PublicNavigation [^>]*\{websiteNavigation\}/);
+  assert.match(nav, /<SiteSearch [^>]*navigation=\{websiteNavigation\}/);
   assert.match(nav, /<SiteSearch\b/);
   assert.match(nav, /href="\/app"[^"]*"[^>]*data-testid="public-account-link"/);
   assert.match(nav, /href="\/shop\?tab=merchandise"/);

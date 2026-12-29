@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import {getContext,tick} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -438,8 +439,12 @@
                   </label>
                 </fieldset>
                 <fieldset disabled={busy}>
-                  <legend>Τεκμηρίωση</legend>
-                  <p class="wide">Συμπληρώστε κάθε πεδίο με 10–500 χαρακτήρες χωρίς κενά στην αρχή ή στο τέλος.</p>
+                  <legend>
+                    <span class="admin-hint-row">Τεκμηρίωση · 10–500 χαρακτήρες ανά πεδίο
+                      <ContextHint label="Μορφή τεκμηρίωσης" context={[$auth.session?.user.id,owner,view].join(':')}
+                        text="Συμπληρώστε κάθε πεδίο με 10–500 χαρακτήρες χωρίς κενά στην αρχή ή στο τέλος."/>
+                    </span>
+                  </legend>
                   <label class="wide">Νομική ή λογιστική αναφορά
                     <textarea required maxlength="500" minlength="10" rows="3"
                       bind:value={reference} oninput={resetRequest}></textarea>

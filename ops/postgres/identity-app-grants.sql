@@ -65,7 +65,7 @@ REVOKE ALL PRIVILEGES ON SCHEMA identity, club, audit FROM :"app_role";
 GRANT USAGE ON SCHEMA identity, club, audit, public_content TO :"app_role";
 -- Public media is readable only through the published-page projection.
 GRANT USAGE ON SCHEMA media TO :"app_role";
-GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION media.read_public_asset(uuid,text), media.read_published_news_asset(uuid,text), media.read_published_sponsorship_asset(uuid,text), media.read_published_club_image_asset(uuid,text), media.read_published_shop_product_asset(uuid,text), media.read_published_shop_product_images(text) TO :"app_role";
 
 REVOKE ALL PRIVILEGES ON TABLE
   identity.mobile_identities, identity.mobile_avatars, identity.admin_accounts,
@@ -82,6 +82,12 @@ REVOKE ALL PRIVILEGES ON TABLE
   club.calendar_responses,migration.calendar_source_documents,migration.calendar_import_issues,
   public_content.documents,public_content.import_state,migration.public_content_import_evidence,migration.public_content_source_documents,
   identity.admin_sessions,identity.admin_auth_rate_buckets,public_content.edits,
+  identity.admin_sms_enrollments,
+  identity.admin_sms_preferences,
+  identity.admin_sms_challenges,
+  identity.admin_sms_session_evidence,
+  identity.admin_sms_operator_events,
+  identity.admin_sms_operator_reviews,
   identity.family_invitations,identity.family_invitation_events,
   identity.family_delegated_player_grants
 FROM PUBLIC, :"app_role";
@@ -110,6 +116,12 @@ BEGIN
       ('club','calendar_responses'),('migration','calendar_source_documents'),('migration','calendar_import_issues'),
       ('public_content','documents'),('public_content','import_state'),('migration','public_content_import_evidence'),
       ('migration','public_content_source_documents'),('identity','admin_sessions'),('identity','admin_auth_rate_buckets'),('public_content','edits'),
+      ('identity','admin_sms_enrollments'),
+      ('identity','admin_sms_preferences'),
+      ('identity','admin_sms_challenges'),
+      ('identity','admin_sms_session_evidence'),
+      ('identity','admin_sms_operator_events'),
+      ('identity','admin_sms_operator_reviews'),
       ('identity','family_invitations'),('identity','family_invitation_events'),
       ('identity','family_delegated_player_grants'))
   LOOP
@@ -122,6 +134,10 @@ BEGIN
 END
 $columns$;
 
+-- SMS operator procedures must never be executable by the mobile runtime.
+REVOKE ALL ON FUNCTION identity.require_admin_sms_operator(),
+  identity.operator_admin_sms_status(uuid),
+  identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean) FROM PUBLIC, :"app_role";
 -- Read-only release-schema proof: the application has no permission to
 -- inspect the private EF migration history directly. A SECURITY DEFINER
 -- function returns only yes/no for the compiled migration baseline.
@@ -181,6 +197,28 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON identity.otp_challenges TO :"app_role";
 GRANT SELECT, INSERT ON identity.auth_rate_buckets TO :"app_role";
 GRANT UPDATE (tokens, updated_at) ON identity.auth_rate_buckets TO :"app_role";
 GRANT INSERT ON audit.security_events TO :"app_role";
+-- Only active, individually approved First Team descriptions are readable.
+REVOKE ALL ON TABLE club.team_description_approvals,club.first_team_profiles FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)
+  FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.read_public_first_team_descriptions() FROM PUBLIC, :"app_role";
+DO $description_reader_guard$
+DECLARE runtime_role text:=current_setting('lefteria.runtime_role');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid='club.read_public_first_team_descriptions()'::regprocedure
+      AND prosecdef AND provolatile='s' AND proretset AND prorettype='record'::regtype
+      AND proargnames=ARRAY['team_id','description']::text[]
+      AND EXISTS (SELECT 1 FROM unnest(proconfig) c WHERE replace(c,' ','')='search_path=pg_catalog,pg_temp'))
+    OR EXISTS (SELECT 1 FROM pg_class WHERE oid IN ('club.team_description_approvals'::regclass,
+        'club.first_team_profiles'::regclass) AND (NOT relrowsecurity
+        OR has_any_column_privilege(runtime_role,oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(runtime_role,oid,'DELETE,TRUNCATE,TRIGGER')))
+    OR has_function_privilege(runtime_role,
+        'club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)','EXECUTE')
+  THEN RAISE EXCEPTION 'First Team public description boundary invalid'; END IF;
+END $description_reader_guard$;
+GRANT EXECUTE ON FUNCTION club.read_public_first_team_descriptions() TO :"app_role";
+
 -- Canonical Academy group directory: a manager-controlled, allowlisted
 -- public projection. This is the sole runtime path to admin group names
 -- and edited public metadata; the underlying profile table stays private.
@@ -802,6 +840,8 @@ GRANT EXECUTE ON FUNCTION club.fan_match_engagement(uuid,bigint,uuid,text,text,t
 -- Public native POTM aggregates contain no voter rows and are closed-period only.
 REVOKE ALL ON FUNCTION public_sections.read_native_potm(text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION public_sections.read_native_potm(text) TO :"app_role";
+REVOKE ALL ON FUNCTION public_sections.potm_open_for_month(text),public_content.published_mvp_deadline(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public_sections.potm_open_for_month(text),public_content.published_mvp_deadline(text) TO :"app_role";
 -- Match workspaces expose only guarded operations, never raw history tables.
 REVOKE ALL ON TABLE club.match_workspaces,club.match_workspace_revisions FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.require_mobile_match_host(uuid,text,text,timestamptz,text),
@@ -1102,4 +1142,9 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar_history(text,tex
 REVOKE ALL ON FUNCTION hub.admin_training_school_player_calendar_history(text,text,integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"app_role";
+-- Academy registration fee publication is independent of billing and intake.
+REVOKE ALL ON TABLE academy_pricing.current_revision,academy_pricing.cards FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean) FROM PUBLIC, :"app_role";
+GRANT USAGE ON SCHEMA academy_pricing TO :"app_role";
+GRANT EXECUTE ON FUNCTION academy_pricing.current_card() TO :"app_role";
 COMMIT;

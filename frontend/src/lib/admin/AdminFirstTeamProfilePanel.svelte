@@ -1,9 +1,12 @@
 <script lang="ts">
+  import FirstTeamDescriptionPublication from './FirstTeamDescriptionPublication.svelte';
+  import {publicationChanged} from '../public/publication-updates';
   import PublishedMediaBrowser from './PublishedMediaBrowser.svelte';
   type Team={id:string;name:string;kind:'team'|'academy_group';active_players:number};
   type Profile={organization_id:'lefteria_fc';team_id:string;
     level:string;description:string;banner_url:string;revision:number};
-  let {actorId,groups,onExpired,onRevoked}:{
+  let {actorId,groups,onExpired,onRevoked,canPublish=false}:{
+    canPublish?:boolean;
     actorId:string;groups:Team[];onExpired:()=>void;onRevoked:()=>void
   }=$props();
   const owner='lefteria_fc';
@@ -22,6 +25,9 @@
   const previewBanner=$derived(bannerUrl&&(bannerUrl===record?.banner_url||bannerUrl===pickedBanner)?bannerUrl:'');
   let loading=$state(false);
   let saving=$state(false);
+  let publishing=$state(false);
+  let activeApproval=$state(false);
+  const dirty=$derived(!!record&&(description!==record.description||level!==record.level||bannerUrl!==record.banner_url));
   let error=$state('');
   let notice=$state('');
   let refresh=$state(0);
@@ -66,7 +72,8 @@
     return()=>controller.abort();
   });
   async function save(){
-    if(typeof window === 'undefined'||!record||saving||loading)return;
+    if(typeof window === 'undefined'||!record||saving||publishing||loading)return;
+    if(activeApproval&&!window.confirm('Η ιδιωτική αποθήκευση θα επαναφέρει την αρχική δημόσια περιγραφή μέχρι να εγκριθεί η νέα έκδοση. Συνέχεια;'))return;
     const selected=teamId,actor=actorId,revision=record.revision;
     if(level.trim()!==level||level.length<1||level.length>100||
       description.length>2000||bannerUrl.length>2048||
@@ -94,7 +101,8 @@
       const raw:unknown=await response.json();
       if(!isValid(raw,selected)||raw.revision!==revision+1)
         throw Error('Μη επαληθευμένη αποθήκευση.');
-      record=raw;populate(raw);notice='Το προφίλ της ομάδας αποθηκεύτηκε.';
+      if(activeApproval)publicationChanged();
+      record=raw;populate(raw);notice='Η νέα έκδοση αποθηκεύτηκε. Η δημοσίευση της περιγραφής γίνεται ξεχωριστά.';
     }catch(e){
       if(selected===teamId&&actor===actorId)
         error=e instanceof Error?e.message:'Αδυναμία αποθήκευσης.';
@@ -110,7 +118,7 @@
     από τους ξεχωριστούς επαληθευμένους καταλόγους.</p>
   {#if groups.filter(g=>g.kind==='team').length>1}
   <label for="first-team-profile-selection">Επιλέξτε ομάδα</label>
-  <select id="first-team-profile-selection" bind:value={teamId} disabled={saving}>
+  <select id="first-team-profile-selection" bind:value={teamId} disabled={saving||publishing}>
     <option value="">Επιλέξτε ομάδα</option>
     {#each groups.filter(g=>g.kind==='team') as group (group.id)}
       <option value={group.id}>{group.name}</option>
@@ -123,19 +131,19 @@
   {#if record}
     <form class="first-team-fields" onsubmit={e=>{e.preventDefault();void save();}}>
       <label>Επίπεδο ομάδας
-        <input type="text" maxlength="100" bind:value={level} disabled={saving} required/>
+        <input type="text" maxlength="100" bind:value={level} disabled={saving||publishing} required/>
       </label>
       <label>Περιγραφή
-        <textarea rows="4" maxlength="2000" bind:value={description} disabled={saving}/>
+        <textarea rows="4" maxlength="2000" bind:value={description} disabled={saving||publishing}/>
       </label>
       <label>Banner ομάδας (HTTPS)
-        <input type="url" maxlength="2048" bind:value={bannerUrl} disabled={saving}
+        <input type="url" maxlength="2048" bind:value={bannerUrl} disabled={saving||publishing}
           placeholder="https://..."/>
       </label>
       <div class="group-banner-tools">
-        <button type="button" class="admin-secondary" disabled={saving} onclick={()=>showBannerPicker=!showBannerPicker}
+        <button type="button" class="admin-secondary" disabled={saving||publishing} onclick={()=>showBannerPicker=!showBannerPicker}
           aria-expanded={showBannerPicker}>{showBannerPicker?'Κλείσιμο βιβλιοθήκης':'Επιλογή από δημοσιευμένες εικόνες'}</button>
-        {#if bannerUrl}<button type="button" class="admin-secondary" disabled={saving} onclick={()=>bannerUrl=''}>Αφαίρεση banner</button>{/if}
+        {#if bannerUrl}<button type="button" class="admin-secondary" disabled={saving||publishing} onclick={()=>bannerUrl=''}>Αφαίρεση banner</button>{/if}
       </div>
       {#if showBannerPicker}
         <div class="group-banner-library" data-testid="group-banner-library">
@@ -152,13 +160,20 @@
         <div class="group-banner-preview"><span>{bannerUrl===record.banner_url?'Τρέχον banner':'Προεπισκόπηση νέου banner · αποθηκεύστε τις αλλαγές'}</span><img src={previewBanner} alt="Προεπισκόπηση banner ομάδας" loading="lazy" referrerpolicy="no-referrer"/></div>
       {/if}
       <div class="first-team-buttons">
-        <button class="admin-secondary" type="submit" disabled={saving}>
+        <button class="admin-secondary" type="submit" disabled={saving||publishing||(!dirty&&record.revision>0)}>
           {saving?'Αποθήκευση…':'Αποθήκευση στοιχείων'}
         </button>
-        <button type="button" class="admin-secondary" disabled={saving}
+        <button type="button" class="admin-secondary" disabled={saving||publishing}
           onclick={()=>refresh++}>Επαναφόρτωση</button>
       </div>
+      <small>Η αποθήκευση αλλάζει την έκδοση της ομάδας. Τυχόν δημόσια περιγραφή της προηγούμενης έκδοσης παύει να εμφανίζεται.</small>
     </form>
+    {#if canPublish && record.revision>0 && record.team_id===teamId}
+      {#key JSON.stringify([actorId,teamId,record.revision])}
+        <FirstTeamDescriptionPublication {actorId} {teamId} revision={record.revision} description={record.description}
+          {dirty} {saving} {onExpired} {onRevoked} bind:publishing bind:activeApproval/>
+      {/key}
+    {/if}
   {/if}
 </section>
 <style>

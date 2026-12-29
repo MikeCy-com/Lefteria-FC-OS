@@ -3,13 +3,16 @@
   import {flushSync,onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {ActivityFilter,NotificationActivity} from '../notification-activity.ts';
-  let {controller,privateAllowed,scopeKey,onOpen,onRefresh}:{controller:MobileAuthController;
-    privateAllowed:boolean;scopeKey:string|null;onOpen:(item:NotificationActivity)=>Promise<void>;onRefresh:()=>void}=$props();
+  let {controller,privateAllowed,scopeKey,onOpen,onRefresh,previous}:{controller:MobileAuthController;
+    privateAllowed:boolean;scopeKey:string|null;
+    previous?:()=>{filter:ActivityFilter;offset:number}|null;
+    onOpen:(item:NotificationActivity,filter:ActivityFilter,offset:number)=>Promise<void>;onRefresh:()=>void}=$props();
   const filters:{id:ActivityFilter;label:string}[]=[
     {id:'all',label:'Όλα'},{id:'announcement',label:'Ανακοινώσεις'},
     {id:'group_message',label:'Ομάδες'},{id:'private_message',label:'Ιδιωτικά'}];
   let filter=$state<ActivityFilter>('all'),items=$state<NotificationActivity[]>([]);
   let offset=$state(0),next=$state<number|null>(null),busy=$state(true),available=$state(false),error=$state<string|null>(null);
+  let returnedToFirst=$state(false);
   let alive=false,request=0;
   let suspended=true,pageAway=false;
   function pageVisible(){
@@ -23,7 +26,7 @@
   }
   function clearPrivatePage(){
     request++;suspended=true;available=false;
-    items=[];next=null;offset=0;busy=true;error=null;
+    items=[];next=null;offset=0;busy=true;error=null;returnedToFirst=false;
     if(pageVisible()&&!navigator.onLine){
       busy=false;error='Είσαι εκτός σύνδεσης. Οι ενημερώσεις θα επαληθευτούν μόλις συνδεθείς.';
     }else if(pageVisible()&&!scopeKey){
@@ -31,19 +34,24 @@
     }
   }
   function suspendPage(){if(alive)flushSync(clearPrivatePage);}
-  function resumePage(){
+  function resumePage(initialOffset=0){
     if(pageAvailable()&&suspended){
       suspended=false;available=true;
-      void load(filter==='private_message'&&!privateAllowed?'all':filter,0);
+      if(filter==='private_message'&&!privateAllowed)void load('all',0);
+      else void load(filter,initialOffset);
     }
   }
-  async function load(kind:ActivityFilter,page:number){
+  async function load(kind:ActivityFilter,page:number,fallback=false){
     if(!pageAvailable()||suspended||kind==='private_message'&&!privateAllowed)return;
     const marker=++request,scope=scopeKey,allowed=privateAllowed;
-    filter=kind;offset=page;items=[];next=null;busy=true;error=null;
+    filter=kind;offset=page;items=[];next=null;busy=true;error=null;returnedToFirst=false;
     try{
       const result=await controller.getNotificationActivity(kind,page);
       if(!current(marker,scope,allowed))return;
+      // Reading the last item can remove an unread page. Only retry at the
+      // first page, and only while this scope still owns the request.
+      if(page>0&&!result.items.length){await load(kind,0,true);return;}
+      returnedToFirst=fallback;
       items=result.items;next=result.next_offset;
       onRefresh();
     }catch{
@@ -56,7 +64,7 @@
   function open(item:NotificationActivity){
     if(!pageAvailable()||suspended||busy||item.kind==='private_message'&&!privateAllowed||
       !items.some(row=>row.kind===item.kind&&row.entity_id===item.entity_id))return;
-    void onOpen(item);
+    void onOpen(item,filter,offset);
   }
   onMount(()=>{
     alive=true;
@@ -74,7 +82,11 @@
     window.addEventListener('pageshow',pageshow);
     window.addEventListener('offline',availability);
     window.addEventListener('online',availability);
-    if(pageAvailable())resumePage();else clearPrivatePage();
+    if(pageAvailable()){
+      const position=previous?.();
+      if(position)filter=position.filter;
+      resumePage(position?.offset??0);
+    }else clearPrivatePage();
     return()=>{
       alive=false;request++;
       document.removeEventListener('visibilitychange',availability);
@@ -90,7 +102,7 @@
   }
 </script>
 <section class="activity app-surface" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
-  <header><h2 id="activity-title">Μη αναγνωσμένες ενημερώσεις</h2>
+  <header><h2 id="activity-title" tabindex="-1">Μη αναγνωσμένες ενημερώσεις</h2>
     <button class="refresh" type="button" disabled={busy||!available} onclick={()=>void load(filter,0)} aria-label="Ανανέωση ενημερώσεων"><MobileIcon name="refresh" size={18}/></button>
   </header>
   <div class="filters" class:limited={!privateAllowed} role="group" aria-label="Φίλτρο ενημερώσεων">
@@ -99,6 +111,7 @@
         disabled={!available} onclick={()=>void load(f.id,0)}>{f.label}</button>
     {/each}
   </div>
+  {#if returnedToFirst}<p class="hint" role="status">Η προηγούμενη σελίδα άδειασε. Επιστρέψαμε στην πρώτη σελίδα.</p>{/if}
   {#if items.length}<p class="hint">Η λίστα δεν καταγράφει ανάγνωση. Επίλεξε ενημέρωση για να την ανοίξεις.</p>{/if}
   {#if busy}<p role="status">Έλεγχος ενημερώσεων…</p>
   {:else if error}<p role="alert">{error}</p>

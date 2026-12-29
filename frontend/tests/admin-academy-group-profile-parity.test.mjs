@@ -71,6 +71,6 @@ test('Academy metadata editor handles revoked session, invalid responses and no 
   assert.match(ui,/valid\(raw,id\)/);
   assert.match(ui,/cache:'no-store',credentials:'same-origin'/);
   assert.match(ui,/controller.abort\(\)/);
-  assert.match(ui,/succeeded|saved='Οι πληροφορίες του τμήματος αποθηκεύτηκαν\.'/);
+  assert.match(ui,/saved=raw\.is_public\?'Τα δημόσια στοιχεία του τμήματος ενημερώθηκαν για την ιστοσελίδα και την εφαρμογή\.':\s*'Οι πληροφορίες αποθηκεύτηκαν\. Το τμήμα παραμένει εκτός του δημόσιου καταλόγου\.'/);
   assert.doesNotMatch(ui,/localStorage|sessionStorage|\{@html/);
 });

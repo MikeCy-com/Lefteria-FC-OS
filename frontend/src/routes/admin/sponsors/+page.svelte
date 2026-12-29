@@ -1,4 +1,7 @@
 <script lang="ts">
+  import {publicationChanged} from '../../../lib/public/publication-updates';
+  import { page } from '$app/state';
+  import { requestedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import ContextHint from '../../../lib/ui/ContextHint.svelte';
@@ -74,7 +77,7 @@
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     if(!allowed.some(org=>org.id===organization)){
-      organization=(allowed[0]?.id as PublicOrganization|undefined)??null;
+      organization=requestedAdminOrganization(page.url,allowed)??(allowed[0]?.id as PublicOrganization|undefined)??null;
       resetEditor();items=[];
     }
   });
@@ -232,6 +235,7 @@
       const row=await mutate('/publication',{kind:selected.kind,item_id:selected.item_id,
         expected_version:selected.version,publish:publishNext});
       accept(row);
+      publicationChanged();
       notice=publishNext?'Το εγκεκριμένο περιεχόμενο δημοσιεύτηκε.':
         selected.is_native?'Η νέα εγγραφή αποσύρθηκε από την ιστοσελίδα. Το ιδιωτικό πρόχειρο διατηρήθηκε.':
         'Οι αλλαγές αποσύρθηκαν. Εμφανίζονται τα αρχικά εισαγμένα στοιχεία.';
@@ -335,7 +339,7 @@
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
       <header class="sponsorship-header admin-workspace-intro">
         <h1 class="admin-repeat-title">Χορηγοί & συνεργάτες</h1>
-        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
+        {#if hasAdminPermission($auth.session.user.permissions,'marketing:read')}<a class="admin-secondary" href="#fan-feed-mix">Ρυθμίσεις Feed ↓</a> <a class="admin-secondary" href="#fan-advertisements">Διαφημίσεις στη ροή φιλάθλων ↓</a>{/if}
       </header>
       {#if allowed.length&&organization}
         <section class="sponsorship-target">
@@ -525,9 +529,9 @@
                 <p class="admin-eyebrow">{title}</p>
                 <div class="sponsorship-editor-head">
                   <h2>Επιλέξτε συνεργασία</h2>
-                  <ContextHint label="Περιορισμοί διαχείρισης" context={$auth.session?.user.id} text="Συμβάσεις, οικονομικά και διαγραφή δεν έχουν ενεργοποιηθεί."/>
+                  <ContextHint label="Αναζήτηση και περιορισμοί διαχείρισης" context={$auth.session?.user.id}
+                    text="Αναζητήστε μια επωνυμία για να δείτε τα στοιχεία και την προεπισκόπηση της εγγραφής. Συμβάσεις, οικονομικά και διαγραφή δεν έχουν ενεργοποιηθεί."/>
                 </div>
-                <p>Αναζητήστε μια επωνυμία για να δείτε τα στοιχεία και την προεπισκόπηση της εγγραφής.</p>
                 {#if canWrite}<p class="admin-muted">Η δημοσίευση γίνεται χωριστά, με αρμοδιότητα Manager ή Super Admin.</p>{/if}
               </section>
             {/if}

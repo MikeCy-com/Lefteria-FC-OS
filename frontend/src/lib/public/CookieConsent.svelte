@@ -40,4 +40,11 @@
   .cookie-consent-copy a { color:var(--lf-color-link);text-decoration:underline;text-underline-offset:2px; }
   :global(.public-site) .cookie-consent-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }
   :global(.public-site) .cookie-consent-actions button { min-height:44px;padding:8px 11px;border-radius:var(--lf-layout-button-radius,0); }
+  @media (max-width: 700px) {
+    :global(.public-site) .cookie-consent {
+      position: static;
+      margin: 12px auto;
+      max-width: 100%;
+    }
+  }
 </style>

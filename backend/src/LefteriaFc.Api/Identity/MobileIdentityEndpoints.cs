@@ -40,6 +40,7 @@ public static partial class MobileIdentityEndpoints
         {
             context.Response.Headers.CacheControl = "no-store";
             if (context.Request.Path.StartsWithSegments("/api/mobile/auth") ||
+                context.Request.Path.StartsWithSegments("/api/mobile/footvers") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/family") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/chat") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||
@@ -65,6 +66,7 @@ public static partial class MobileIdentityEndpoints
 
     public static IEndpointRouteBuilder MapMobileIdentity(this IEndpointRouteBuilder endpoints)
     {
+        MapFootVers(endpoints);
         var auth = endpoints.MapGroup("/api/mobile/auth").WithTags("Mobile identity");
         auth.MapPost("/exchange-legacy",(HttpContext context,MobileAuthService service,ILegacyMobileTokenValidator validator,CancellationToken token)=>
                 Execute(()=>service.ExchangeLegacyAsync(validator,LegacyBearer(context),RequestContext(context),token),context))

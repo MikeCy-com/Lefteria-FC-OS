@@ -58,6 +58,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
         return json({...verified, upload_tokens: result.upload_tokens},
           {status: 202, headers});
     }
+    if (response.status === 409)
+      return json({ code: 'quote_changed' }, { status: 409, headers });
     const status = [400, 403, 413, 415, 422, 429].includes(response.status) ? response.status : 503;
     return json({ code: status === 429 ? 'rate_limited' : status === 422 ? 'invalid_registration' : 'registration_unavailable' }, { status, headers });
   } catch {

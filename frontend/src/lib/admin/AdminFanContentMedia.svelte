@@ -1,7 +1,8 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {readFanSocialMedia,type FanSocialPost} from '../mobile/fan-social.ts';
-  let {post,onDenied}:{post:FanSocialPost;onDenied:(status:number)=>void}=$props();
+  import {moderationRoute} from './footvers-routes';
+  let {post,onDenied,footVers=false}:{footVers?:boolean;post:FanSocialPost;onDenied:(status:number)=>void}=$props();
   let host=$state<HTMLElement>(),onscreen=$state(false),url=$state(''),full=$state(false),slot=$state(0),error=$state(''),loading=$state(false),playbackError=$state(false);
   const postId=$derived(post.id),revision=$derived(post.revision),videoId=$derived(post.video?.id),imageSlot=$derived(post.images[slot]);
   onMount(()=>{const observer=new IntersectionObserver(entries=>onscreen=entries.some(row=>row.isIntersecting));if(host)observer.observe(host);return()=>observer.disconnect();});
@@ -9,7 +10,7 @@
     void revision;url='';error='';playbackError=false;if(!onscreen||!videoId&&!imageSlot)return;
     const abort=new AbortController();let objectUrl='';loading=true;
     const path='/api/admin/social/fan-content/posts/'+postId+(videoId?'/video/'+videoId+'/'+(full?'content':'thumbnail'):'/images/'+imageSlot);
-    void fetch(path,{credentials:'same-origin',cache:'no-store',signal:abort.signal}).then(async response=>{
+    void fetch(moderationRoute(path,footVers),{credentials:'same-origin',cache:'no-store',signal:abort.signal}).then(async response=>{
       if(!response.ok){if(response.status===401||response.status===403)onDenied(response.status);throw Error('Το αρχείο δεν είναι πλέον διαθέσιμο.');}
       return readFanSocialMedia(response,videoId&&full?'video':'image');
     }).then(blob=>{if(!abort.signal.aborted){objectUrl=URL.createObjectURL(blob);url=objectUrl;}}).catch(cause=>{if(!abort.signal.aborted)error=cause instanceof Error?cause.message:'Αδυναμία φόρτωσης αρχείου.';}).finally(()=>{if(!abort.signal.aborted)loading=false;});

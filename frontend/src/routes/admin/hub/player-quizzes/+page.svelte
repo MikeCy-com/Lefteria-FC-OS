@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import {getContext,tick} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -281,11 +282,16 @@
             </div>
             {#each questions as question,index (index)}
               <fieldset hidden={index!==currentQuestion} disabled={busy}>
-                <legend>Ερώτηση {index+1} από {questions.length}</legend>
-                <p>Γράψε τέσσερις διαφορετικές απαντήσεις. Χρησιμοποίησε μία γραμμή ανά πεδίο, χωρίς κενά στην αρχή ή στο τέλος.</p>
+                <legend>
+                  <span class="admin-hint-row">Ερώτηση {index+1} από {questions.length}
+                    <ContextHint label="Μορφή απαντήσεων" context={[$auth.session?.user.id,organization,currentQuestion].join(':')}
+                      text="Γράψε τέσσερις διαφορετικές απαντήσεις. Χρησιμοποίησε μία γραμμή ανά πεδίο, χωρίς κενά στην αρχή ή στο τέλος."/>
+                  </span>
+                </legend>
                 <label>Ερώτηση · 10–500 χαρακτήρες
                   <textarea rows="3" maxlength="500" bind:value={question.prompt}></textarea>
                 </label>
+                <strong>4 διαφορετικές απαντήσεις</strong>
                 <div class="answers">
                   {#each [0,1,2,3] as optionIndex}
                     <label>Απάντηση {optionIndex+1}

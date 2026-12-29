@@ -1,7 +1,10 @@
 import { INTERNAL_API_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
-import { publishedHomeReviews } from '../public/home-reviews';
+import { activeHomeSections } from '../public/homepage-editorial';
+import { publishedHomeReviews, reviewSummary } from '../public/home-reviews';
+import { homepagePlacements } from '../public/website-campaigns';
+import type { WebsiteNavigationData } from '../public/website-pages';
 import { publishedHomeSponsors } from '../public/home-sponsors';
 import { publishedCurrentSeason } from '../public/current-season';
 import { previewTable } from '../public/team-tables';
@@ -79,13 +82,13 @@ async function requestAcademyNavigation(): Promise<PublicGroup[]> {
   } catch { return []; }
 }
 
-export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12, summaries = false): Promise<{ value: PublicNews | null; status: number }> {
   try {
-    const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
+    const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(summaries ? { summaries:true } : {}), ...(category ? { category } : {}) } } });
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
-async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
+export async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news/{id}', { params: { path: { id }, ...(organization ? { query: { organization_id: organization } } : {}) } });
     return { value: result.data ?? null, status: result.response.status };
@@ -95,7 +98,7 @@ async function requestArticle(organization: PublicNewsScope, id: string): Promis
 // Bare Node preview has no edge proxy. This single public GET uses the same
 // fixed, credential-free server client as SSR; no caller chooses its upstream.
 export async function requestPublicSearchNews(url: URL) {
-  const allowed = new Set(['organization_id', 'offset', 'limit', 'category']);
+  const allowed = new Set(['organization_id', 'offset', 'limit', 'category', 'summaries']);
   const seen = new Set<string>();
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key) || seen.has(key)) error(400, 'Μη έγκυρα φίλτρα.');
@@ -107,7 +110,9 @@ export async function requestPublicSearchNews(url: URL) {
   if (!/^(0|[1-9][0-9]{0,4})$/.test(offsetText) || !/^[1-9][0-9]{0,2}$/.test(limitText)) error(400, 'Μη έγκυρα φίλτρα.');
   const offset = Number(offsetText); const limit = Number(limitText); const category = url.searchParams.get('category') ?? '';
   if (offset > 20000 || limit > 100 || category.length > 200) error(400, 'Μη έγκυρα φίλτρα.');
-  return requestNews(organization, offset, category, limit);
+  const summaries = url.searchParams.get('summaries');
+  if (summaries !== null && summaries !== 'true') error(400, 'Μη έγκυρα φίλτρα.');
+  return requestNews(organization, offset, category, limit, summaries === 'true');
 }
 
 export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Promise<PublicPageData> {
@@ -131,26 +136,33 @@ type HomepageSections = {
   reviews: PublicReview[];
   standings: PublicSections['standings'];
   productImage: string | null;
+  product?: PublicHomeData['featuredProduct'];
   potm: PublicHomeData['homePotm'];
   available: boolean;
 };
 
-async function requestHomepageSections(organization: PublicOrganization): Promise<HomepageSections> {
+async function requestHomepageSections(organization: PublicOrganization, cms?:Promise<WebsiteNavigationData|undefined>): Promise<HomepageSections> {
   try {
     const result = await publicApi().GET('/api/public/sections', {
-      params: { query: { organization_id: organization } }
+      cache: 'no-store', redirect: 'error',
+      params: { query: { organization_id: organization, projection: 'home' } }
     });
     if (result.response.status !== 200 || result.data?.organization_id !== organization)
       return { sponsors: [], reviews: [], standings: [], productImage: null, potm: projectPotm(null), available: false };
     const data = result.data;
+    const pages = await cms;
+    const slug = organization === 'lefteria_fc' ? 'canonical-home-sections' : 'canonical-academy-sections';
+    const layout = pages?.[organization]?.find(row => row.organization_id === organization && row.slug === slug)?.page.native_sections;
+    const placement = await homepagePlacements(data, organization, layout, publishedHomeSponsors(data, organization));
     return {
-      sponsors: publishedHomeSponsors(data, organization),
+      sponsors: placement.sponsors,
+      product: placement.product,
       reviews: data.reviews ?? [],
       standings: organization === 'lefteria_fc' ? previewTable(
         data.standings.filter(row => row.organization_id === organization),
         null, publishedCurrentSeason(data.seasons, organization)?.name
       )?.rows ?? [] : [],
-      productImage: organization === 'lefteria_fc' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
+      productImage: organization === 'lefteria_fc' && layout?.shop_window?.artwork !== 'product' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
       potm: organization === 'lefteria_fc' ? projectPotm(data) : projectPotm(null),
       available: true
     };
@@ -177,9 +189,9 @@ type HomepageBirthdaysResult = {
 
 async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   try {
-    const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store' });
+    const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store', redirect:'error' });
     const rows = result.data;
-    if (!result.response.ok || !Array.isArray(rows)) return { birthdays: [], available: false };
+    if (result.response.status !== 200 || result.response.redirected || !Array.isArray(rows)) return { birthdays: [], available: false };
 
     const birthdays: PublicHomeData['birthdays'] = [];
     // A verified empty array is the only empty state. A malformed record
@@ -204,28 +216,48 @@ async function homepageBirthdays(): Promise<HomepageBirthdaysResult> {
   }
 }
 
-export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
-  // Filter the actual published feed before selecting the three homepage cards.
+export async function loadPublicHome(url: URL, cms?:Promise<WebsiteNavigationData|undefined>,
+  availability?:Promise<Partial<Record<PublicOrganization,boolean>>|undefined>): Promise<PublicHomeData> {
+  const layout = Promise.all([cms,availability]).then(([pages,status]) => {
+    const homeCmsAvailable = status?.lefteria_fc !== false;
+    const academyCmsAvailable = status?.lefteria_fc_academy !== false;
+    const enabled = new Set(activeHomeSections(pages?.lefteria_fc ?? [],homeCmsAvailable));
+    return { enabled, homeCmsAvailable, academyCmsAvailable };
+  });
+  // Request one page of summary cards and category counts for the full published feed.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
-  const [site, news, firstTeamSections, academySections, birthdayResult] = await Promise.all([
+  const [site, news, firstTeamSections, academySections, birthdayResult, settings] = await Promise.all([
     loadPublicSite(url),
-    requestNews(null, 0, '', 100),
-    requestHomepageSections('lefteria_fc'),
-    requestHomepageSections('lefteria_fc_academy'),
-    homepageBirthdays()
+    requestNews(null, 0, '', 3, true),
+    requestHomepageSections('lefteria_fc', cms),
+    requestHomepageSections('lefteria_fc_academy', cms),
+    layout.then(({enabled}) => enabled.has('birthdays') ? homepageBirthdays() : {birthdays:[],available:false}),
+    layout
   ]);
+  const { enabled,homeCmsAvailable,academyCmsAvailable } = settings;
+  const reviews = enabled.has('reviews') ? publishedHomeReviews(firstTeamSections.reviews, academySections.reviews) : [];
+  const potm = enabled.has('player-of-the-month') ? firstTeamSections.potm : projectPotm(null);
   return {
-    ...site,
-    news: news.value,
+    ...site, homeCmsAvailable, academyCmsAvailable,
+    site: site.site && { ...site.site, news: site.site.news.map(item => ({ ...item, content: '' })) },
+    // Cards never render article bodies. Keep the complete category index.
+    news: enabled.has('news') && news.value ? { ...news.value, items: news.value.items.map(item => ({ ...item, content: '' })) } : null,
     newsAvailable: news.status === 200 && news.value !== null,
-    homeSponsors: [...firstTeamSections.sponsors, ...academySections.sponsors],
-    reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews),
-    homeStandings: firstTeamSections.standings,
-    homeProductImage: firstTeamSections.productImage,
-    homePotm: firstTeamSections.potm,
+    homeSponsors: enabled.has('sponsors')
+      ? [...firstTeamSections.sponsors, ...(academyCmsAvailable ? academySections.sponsors : [])] : [],
+    reviewStats: reviewSummary(reviews),
+    reviews: reviews.slice(0,3),
+    homeStandings: enabled.has('standings') ? firstTeamSections.standings.slice(0,5) : [],
+    homeProductImage: homeCmsAvailable && (enabled.has('destinations') || enabled.has('sideline-promo'))
+      ? firstTeamSections.productImage : null,
+    featuredProduct: enabled.has('sideline-promo') ? firstTeamSections.product ?? null : null,
+    // Eligibility and the tally use the complete roster on the server. The
+    // homepage shows just the published winner, never the whole ballot.
+    homePotm: {...potm, candidates:potm.status==='published' ? potm.candidates.slice(0,1) : []},
     birthdays: birthdayResult.birthdays,
     birthdaysAvailable: birthdayResult.available,
+    homeAcademyAvailable: academySections.available,
     homeFootballAvailable: firstTeamSections.available
   };
 }
