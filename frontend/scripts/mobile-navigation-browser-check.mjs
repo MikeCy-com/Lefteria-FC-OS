@@ -450,7 +450,7 @@ async function installPushFixture(page,origin,initial){
         probe.active=null;return true;
       }
     });
-    const registration={scope:location.origin+'/mobile/',pushManager:{
+    const registration={scope:location.origin+'/mobile/',active:{state:'activated'},pushManager:{
       getSubscription:async()=>probe.active?subscription(probe.active):null,
       subscribe:async options=>{
         if(!options.userVisibleOnly||options.applicationServerKey?.length!==65)throw Error('Unexpected push options');

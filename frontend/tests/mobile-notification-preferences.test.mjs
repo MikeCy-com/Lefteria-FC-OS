@@ -120,39 +120,83 @@ test('browser operations stop at delayed permission, worker, subscription and re
   let step;
   const notification={requestPermission:()=>step('permission','granted')};
   const device={endpoint:'synthetic',getKey:()=>new ArrayBuffer(16),unsubscribe:()=>step('unsubscribe',true)};
-  const worker={scope:'https://example.test/mobile/',pushManager:{
+  const worker={scope:'https://example.test/mobile/',active:{state:'activated'},pushManager:{
     getSubscription:()=>step('lookup',device),
     subscribe:()=>step('subscribe',{...device,unsubscribe:()=>step('rollback',true)})
   }};
-  replace('window',{location:{origin:'https://example.test'},isSecureContext:true,PushManager:{},Notification:notification});
+  replace('window',{location:{origin:'https://example.test'},isSecureContext:true,PushManager:{},Notification:notification,setTimeout,clearTimeout});
   replace('Notification',notification);
   replace('navigator',{serviceWorker:{register:()=>step('register',worker),getRegistration:()=>step('worker',worker)}});
   const enable=current=>enableBrowserPush(key,()=>step('save',true),current);
   const disable=current=>disableBrowserPush(()=>step('remove',true),current);
+  // A second tab can replace the device without changing this account.
+  for(const action of ['enable','reject','disable']){
+    for(const result of ['changed','unavailable']){
+      const calls=[];
+      let written=false;
+      step=async(name,value)=>{
+        calls.push(name);
+        if(name==='lookup'&&written){
+          if(result==='unavailable')throw new Error('Unavailable');
+          return {...device,endpoint:'replacement'};
+        }
+        if(name==='remove'||name==='save'){
+          written=true;
+          if(action==='reject')throw new Error('Rejected');
+        }
+        return value;
+      };
+      if(action==='reject')await assert.rejects(enable(),/Rejected/);
+      else assert.equal(await (action==='enable'?enable():disable()),false);
+      assert.equal(calls.filter(n=>n==='permission').length,action==='disable'?0:1);
+      assert.equal(calls.filter(n=>n==='save'||n==='remove').length,1);
+      assert.deepEqual(calls.slice(calls.indexOf(action==='disable'?'remove':'save')+1),['worker','lookup']);
+    }
+  }
   for(const [operation,order] of [
-    [enable,['permission','register','lookup','unsubscribe','subscribe','save']],
-    [disable,['worker','lookup','remove','unsubscribe']]
+    [enable,['permission','register','lookup','unsubscribe','subscribe','save','worker','lookup']],
+    [disable,['worker','lookup','remove','worker','lookup','unsubscribe']]
   ]){
-    for(const boundary of order){
+    for(const [index,boundary] of order.entries()){
       const waiting=Promise.withResolvers(),release=Promise.withResolvers();
       const calls=[];
       let active=true;
       step=async(name,value)=>{
         calls.push(name);
-        if(name===boundary){waiting.resolve();await release.promise;}
+        if(calls.length===index+1){waiting.resolve();await release.promise;}
         return value;
       };
       const pending=operation(()=>active);
       await waiting.promise;
       active=false;release.resolve();
       assert.equal(await pending,false,boundary);
-      assert.deepEqual(calls,order.slice(0,order.indexOf(boundary)+1),boundary);
+      assert.deepEqual(calls,order.slice(0,index+1),boundary);
     }
     const calls=[];
     step=async(name,value)=>{calls.push(name);return value;};
     assert.equal(await operation(),true);
     assert.deepEqual(calls,order);
   }
+  // A fresh worker can still be installing after register() resolves.
+  for(const outcome of ['activated','redundant','account-change']){
+    const calls=[];
+    let current=true;
+    step=async(name,value)=>{calls.push(name);return value;};
+    worker.active=null;
+    const installing=worker.installing=Object.assign(new EventTarget(),{state:'installing'});
+    const pending=enable(()=>current);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,['permission','register'],'do not access subscriptions before activation');
+    current=outcome!=='account-change';
+    installing.state=outcome==='redundant'?'redundant':'activated';
+    installing.dispatchEvent(new Event('statechange'));
+    if(outcome==='redundant')await assert.rejects(pending,/ενεργοποιήθηκε/);
+    else assert.equal(await pending,current);
+    assert.deepEqual(calls,outcome==='activated'
+      ?['permission','register','lookup','unsubscribe','subscribe','save','worker','lookup']
+      :['permission','register']);
+  }
+  worker.active={state:'activated'};worker.installing=null;
   const calls=[];
   step=async(name,value)=>{calls.push(name);return value;};
   worker.scope='https://example.test/';

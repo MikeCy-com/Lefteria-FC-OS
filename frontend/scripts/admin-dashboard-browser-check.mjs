@@ -406,6 +406,23 @@ export async function verifyAdminDashboards(browser,base,artifacts,viewport){
     assert.deepEqual(coachSaves.slice(3).map(s=>s.group_ids),[['squad-a'],['squad-b']]);
     assert.equal(coachReads,beforeLateReply+1);
     record('An obsolete coach write cannot expire the replacement scope or unlock its pending save');
+    // A valid manager may still lack access to this specific assignment.
+    const denied=holdCoach();
+    await assign.click();await choices.first().check();
+    await button(coaches,'Αποθήκευση').click();await denied.sent;
+    const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/auth/me'&&r.ok());
+    denied.respond(403);
+    await (await refreshed).finished();
+    await conflict.filter({hasText:'Δεν επιτρέπεται η αλλαγή αυτής της ανάθεσης'}).waitFor();
+    await page.locator('[data-testid="admin-coach-assignment-error"]:focus').waitFor();
+    assert.equal(await organization.inputValue(),team);
+    assert.equal(await coaches.getByTestId('admin-coach-assignment-editor').count(),0);
+    assert.equal(await coaches.getByTestId('admin-coach-assignment-success').count(),0);
+    assert.equal(coachSaves.length,6);
+    await assign.click();
+    assert.deepEqual(await choices.evaluateAll(items=>items.map(input=>input.checked)),[false,true]);
+    await button(coaches,'Ακύρωση').click();
+    record('A denied assignment closes the editor, preserves saved groups and explains the denial after revalidation');
     const beforeDenied=coachReads;
     user.role='school_manager';user.permissions=['playerx:read'];user.organizations=[{id:academy,name:'Ακαδημία'}];
     await go('/admin/staff');

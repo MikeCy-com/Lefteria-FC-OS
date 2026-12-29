@@ -121,13 +121,13 @@
     pending=operation;
     const current=()=>pending===operation&&assignmentScope===origin;
     saveError=null;savedNotice=null;reviewId=null;
-    function reconcile(message:string){
+    function reportFailure(message:string,reviewAssignments=true){
       editing=null;selectedGroups=[];
-      reviewId=coach.id;
+      reviewId=reviewAssignments?coach.id:null;
       saveError=message;
-      assignmentRevision++;
+      if(reviewAssignments)assignmentRevision++;
       void tick().then(()=>{
-        if(assignmentScope===origin&&reviewId===coach.id&&errorAlert?.isConnected){
+        if(assignmentScope===origin&&saveError===message&&errorAlert?.isConnected){
           errorAlert.focus({preventScroll:true});
           errorAlert.scrollIntoView({block:'center',behavior:'instant'});
         }
@@ -142,9 +142,13 @@
       });
       if(!current())return;
       if(response.status===401){onExpired();return;}
-      if(response.status===403){onRevoked();return;}
+      if(response.status===403){
+        reportFailure('Δεν επιτρέπεται η αλλαγή αυτής της ανάθεσης. Η αλλαγή δεν αποθηκεύτηκε.',false);
+        onRevoked();
+        return;
+      }
       if(response.status===409){
-        reconcile('Η αλλαγή δεν αποθηκεύτηκε. Η ανάθεση άλλαξε ή το τμήμα έχει ήδη βασικό προπονητή. Έλεγξε ξανά τις αναθέσεις.');
+        reportFailure('Η αλλαγή δεν αποθηκεύτηκε. Η ανάθεση άλλαξε ή το τμήμα έχει ήδη βασικό προπονητή. Έλεγξε ξανά τις αναθέσεις.');
         return;
       }
       if(!response.ok)throw Error();
@@ -161,7 +165,7 @@
       savedNotice='Οι αναθέσεις προπονητή αποθηκεύτηκαν. Ανανέωση καταλόγου.';
       assignmentRevision++;
     }catch{
-      if(current())reconcile('Η αποθήκευση δεν επιβεβαιώθηκε. Έλεγξε τις τρέχουσες αναθέσεις πριν δοκιμάσεις ξανά.');
+      if(current())reportFailure('Η αποθήκευση δεν επιβεβαιώθηκε. Έλεγξε τις τρέχουσες αναθέσεις πριν δοκιμάσεις ξανά.');
     }finally{
       if(pending===operation)pending=undefined;
     }

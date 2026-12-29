@@ -42,6 +42,13 @@ export async function browserPushSubscription(isCurrent:()=>boolean=()=>true):Pr
   const reg=await navigator.serviceWorker.getRegistration(CLUB_PUSH_SCOPE);
   return reg&&isCurrent()&&clubWorker(reg)?reg.pushManager.getSubscription():null;
 }
+// The same account can replace its local registration from another tab while
+// a write is pending. An unavailable lookup cannot authorize removal either.
+async function stillRegistered(device:PushSubscription,isCurrent:()=>boolean){
+  if(!isCurrent()||!device.endpoint)return false;
+  const live=await browserPushSubscription(isCurrent).catch(()=>null);
+  return live?.endpoint===device.endpoint;
+}
 export async function enableBrowserPush(publicKey:string,
   persist:(endpoint:string,p256dh:string,auth:string)=>Promise<boolean>,
   isCurrent:()=>boolean=()=>true,
@@ -59,6 +66,9 @@ export async function enableBrowserPush(publicKey:string,
     '/mobile/push-service-worker.js',{scope:CLUB_PUSH_SCOPE,updateViaCache:'none'});
   if(!isCurrent())return false;
   if(!clubWorker(reg))throw new Error('Δεν επιβεβαιώθηκε η υπηρεσία ειδοποιήσεων συλλόγου.');
+  // On first use, registration can resolve before this worker can accept push.
+  await waitForPushActivation(reg);
+  if(!isCurrent())return false;
   const existing=await reg.pushManager.getSubscription();
   if(!isCurrent())return false;
   if(reviewedEndpoint!==undefined&&(existing?.endpoint??null)!==reviewedEndpoint)
@@ -82,12 +92,12 @@ export async function enableBrowserPush(publicKey:string,
     if(!isCurrent())return false;
     if(!saved)
       throw new Error('Η συσκευή δεν επιβεβαιώθηκε από τον εξυπηρετητή.');
-    return true;
+    return await stillRegistered(current,isCurrent)&&isCurrent();
   }catch(error){
-    // A replacement session may now be using the same browser endpoint.
-    // Only the still-active caller can roll back a failed registration.
+    // Roll back only our own subscription in the still-active session.
+    const ours=await stillRegistered(current,isCurrent);
     if(!isCurrent())return false;
-    await current.unsubscribe().catch(()=>false);
+    if(ours)await current.unsubscribe().catch(()=>false);
     throw error;
   }
 }
@@ -105,6 +115,7 @@ export async function disableBrowserPush(
   if(!isCurrent())return false;
   if(!removed)
     throw new Error('Δεν επιβεβαιώθηκε η διαγραφή της συσκευής.');
+  if(!await stillRegistered(subscription,isCurrent)||!isCurrent())return false;
   const disabled=await subscription.unsubscribe();
   return isCurrent()&&disabled;
 }
