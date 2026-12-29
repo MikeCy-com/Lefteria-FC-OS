@@ -16,6 +16,8 @@
   import type {Settings,Business,Review} from '../mobile/footvers/world';
   import {continuous,deadline,responseClock,serverNow,type WorldClock} from '../mobile/footvers/world-clock';
   import {deliveryFilters,deliveryReport} from './footvers-delivery';
+  import AdminDashboardSummary from './AdminDashboardSummary.svelte';
+  import AdminStatTile from './AdminStatTile.svelte';
 
   let {auth,section}:{auth:AdminAuthController;section:string}=$props();
   const api=createApiClient({baseUrl:typeof window==='undefined'?'':window.location.origin});
@@ -31,7 +33,8 @@
   const requestedStatus=$derived(page.url.searchParams.get('status')??'');
   let kind=$derived<string>(current==='campaigns' && (requestedKind==='ad'||requestedKind==='listing')
     ? requestedKind : 'all');
-  let filter=$derived(current==='campaigns' && deliveryFilters.includes(requestedStatus)
+  let filter=$derived((current==='campaigns' && deliveryFilters.includes(requestedStatus)) ||
+    (current==='business' && requestedStatus==='pending')
     ? requestedStatus : 'all');
   const keys=[
     ['registration','Εγγραφές με SMS','Δημιουργία νέου προφίλ χωρίς εγγραφή σε ομάδα.'],
@@ -54,6 +57,8 @@
   const dirty=$derived(keys.some(([key])=>stored?.[key]!==draft?.[key]));
   const changed=$derived(keys.filter(([key])=>stored?.[key]!==draft?.[key]));
   const campaigns=$derived(businesses?.flatMap(b=>b.campaigns)??[]);
+  const pendingPages=$derived(businesses?.filter(b=>b.state==='pending').length??null);
+  const pendingCampaigns=$derived(businesses?campaigns.filter(c=>c.state==='pending').length:null);
   const params={query:{organization_id:'lefteria_fc'}};
   const headers={'X-Lefteria-Admin':'1'};
   const abort=new AbortController();
@@ -110,7 +115,10 @@
       const sent=performance.now(),wall=Date.now();
       const response=await api.GET('/api/admin/footvers/world',options());
       const data=result(response);
-      if(!denied && Array.isArray(data.businesses)){
+      if(!Array.isArray(data.businesses)||data.businesses.some(b=>!b||!Array.isArray(b.campaigns))){
+        throw Error('Δεν επαληθεύτηκαν τα στοιχεία των επιχειρήσεων.');
+      }
+      if(!denied){
         paymentClock=responseClock(sent,wall,response.response.headers.get('Date'));
         paidUntil=data.paid_delivery_until??'';
         paymentStatus=data.payment_status??'missing';
@@ -227,29 +235,48 @@
       {:else if current==='content'}<AdminFanContentReview {auth} footVers/>
       {:else if stored && draft}
         {#if current==='overview'}
-          <section class="cards">
-            <a href="?section=settings"><small>Ενεργές λειτουργίες</small><strong>{keys.filter(([key])=>stored?.[key]).length} / {keys.length}</strong><span>Ρυθμίσεις</span></a>
-            <a href="?section=business"><small>Σελίδες προς έλεγχο</small><strong>{businesses?.filter(b=>b.state==='pending').length??'—'}</strong><span>Επιχειρήσεις</span></a>
-            <a href="?section=campaigns&status=pending"><small>Νέα αιτήματα προβολής</small><strong>{businesses?campaigns.filter(c=>c.state==='pending').length:'—'}</strong><span>Τιμολόγηση</span></a>
-            <a href="?section=campaigns&status=funding"><small>Παραστατικά προς έλεγχο</small><strong>{delivery?.invoices.size??'—'}</strong><span>Έλεγχος πληρωμών</span></a>
-          </section>
-          {#if commerceError}<p class="admin-error" role="alert">{commerceError}</p>{/if}
+          <AdminDashboardSummary title="Έλεγχοι και λειτουργίες"
+            context={businesses?'Έως 200 σελίδες και 30 προβολές ανά σελίδα · μόνο όσα φορτώθηκαν':undefined}>
+            <AdminStatTile icon="bag" label="Σελίδες προς έλεγχο" value={pendingPages} highlight={!!pendingPages}
+              href="?section=business&status=pending" reload={false}/>
+            <AdminStatTile icon="pin" label="Νέα αιτήματα προβολής" value={pendingCampaigns} highlight={!!pendingCampaigns}
+              href="?section=campaigns&status=pending" reload={false}/>
+            <AdminStatTile icon="scale" label="Παραστατικά προς έλεγχο" value={delivery?.invoices.size??null}
+              highlight={!!delivery?.invoices.size} href="?section=campaigns&status=funding" reload={false}/>
+            <AdminStatTile icon="more" label="Ενεργές λειτουργίες" href="?section=settings" reload={false}
+              value={keys.filter(([key])=>stored?.[key]).length+' / '+keys.length}/>
+          </AdminDashboardSummary>
+          {#if commerceError}
+            <p class="admin-error" role="alert">{commerceError}</p>
+            <button type="button" class="admin-secondary" disabled={busy} onclick={()=>void refreshCommerce()}>Νέα φόρτωση επιχειρήσεων</button>
+          {/if}
           {#if delivery}
             <h2>Πληρωμένες προβολές</h2>
             <div class="cards">
               {#each delivery.groups as group}
-                <a href="?section=campaigns&kind={group.kind}">
-                  <b>{group.title}</b>
+                {@const target='?section=campaigns&kind='+group.kind}
+                <section class="placements" aria-label={group.title}>
+                  <a class="open-group" href={target}>
+                    <b>{group.title}</b><PublicIcon name="arrow" size={18}/>
+                  </a>
                   <small>{group.enabled?'Η λειτουργία είναι ανοικτή':'Η λειτουργία είναι κλειστή'}</small>
-                  <strong>Ενεργές · {group.refresh ? '—' : group.active}</strong>
-                  <small>Σε παύση · {group.paused} / Έληξαν · {group.expired}</small>
-                  {#if group.kind==='ad'}<small>Στο όριο · {group.exhausted} / Χωρίς υπόλοιπο · {group.unfunded}</small>{/if}
-                  {#if group.refresh}<small>Για ανανέωση · {group.refresh}</small>{/if}
-                  <span>Έλεγχος προβολών</span>
-                </a>
+                  <div class="statuses">
+                    {#if group.refresh}
+                      <span>Ενεργές · —</span>
+                      <a href={target+'&status=refresh'}>Για ανανέωση · {group.refresh}</a>
+                    {:else}
+                      <a href={target+'&status=active'}>Ενεργές · {group.active}</a>
+                    {/if}
+                    <a href={target+'&status=paused'}>Σε παύση · {group.paused}</a>
+                    <a href={target+'&status=expired'}>Έληξαν · {group.expired}</a>
+                    {#if group.kind==='ad'}
+                      <a href={target+'&status=exhausted'}>Στο όριο · {group.exhausted}</a>
+                      <a href={target+'&status=unfunded'}>Χωρίς υπόλοιπο · {group.unfunded}</a>
+                    {/if}
+                  </div>
+                </section>
               {/each}
             </div>
-            <p>Μόνο οι εγγραφές που φορτώθηκαν, έως 200 σελίδες και 30 προβολές ανά σελίδα.</p>
             <div class="tasks"><a href="?section=advertising"><PublicIcon name="scale" size={19}/>Τιμή ανά εμφάνιση και αιτήματα πίστωσης διαφημίσεων</a></div>
           {/if}
           <h2>Κοινότητα</h2>
@@ -299,7 +326,7 @@
   .brand strong{display:block;font:800 clamp(1.9rem,4vw,2.4rem)/1 var(--admin-display);color:var(--admin-text)}
   .brand small{font-size:.875rem;display:block;font-weight:600}
   a{color:inherit;text-decoration:none}
-  .mast b,.cards a span,.tasks a:hover{color:var(--admin-gold)}
+  .mast b,.tasks a:hover{color:var(--admin-gold)}
   .account a{display:flex;align-items:center;min-height:44px}
   .account a:hover{text-decoration:underline}
   .heading{margin-block-end:1.3rem}
@@ -319,9 +346,15 @@
   .fv-console>.admin-error{grid-column:1/-1;align-self:start}
   footer small+button{margin-left:auto}
   .cards,.switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.8rem}
-  .cards a,label{padding:1.1rem;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
-  .cards a{display:grid;gap:.65rem}.cards a:hover,.tasks a:hover{border-color:var(--admin-gold)}
-  .cards strong{font:750 2.2rem/1.1 var(--admin-display)}
+  .placements,label{padding:1rem;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius)}
+  .open-group,.statuses a,.statuses span{display:flex;align-items:center;gap:8px;min-height:44px}
+  .open-group{justify-content:space-between;color:var(--admin-accent);font:700 1.125rem var(--admin-display)}
+  .statuses{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .statuses a,.statuses span{background:var(--admin-soft);padding:6px 10px;font-size:.875rem;border-radius:var(--admin-radius);font-variant-numeric:tabular-nums}
+  .statuses span{color:var(--admin-muted)}
+  .placements a:hover,.placements a:focus-visible{color:var(--admin-accent);text-decoration:underline}
+  .placements a:focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
+  .tasks a:hover{border-color:var(--admin-gold)}
   small{color:var(--admin-muted);font-size:.875rem}
   .cards~h2{margin-top:1.75rem}
   .tasks a{padding:1rem 0;border-block-end:1px solid var(--admin-line)}
