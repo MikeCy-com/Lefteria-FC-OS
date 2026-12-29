@@ -29,6 +29,8 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
   const posLink=i=>'/admin/pos?organization_id='+academy+'&pos_location_id=shop&sale_id='+id(i)+'#pos-sites';
   const site={pos_location_id:'shop',city_name:'Λεμεσός',name:'Γήπεδο',academy_city_id:id(87),academy_location_id:id(86)};
   let response='full';
+  let endReport;
+  const reportGate=new Promise(resolve=>{endReport=resolve;});
   const capture=async (label,section)=>{
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),label+' overflows');
@@ -58,6 +60,7 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
       if(pathname==='/api/admin/pos/catalog')return send(200,{organization_id:academy,categories:[],products:[]});
       if(pathname==='/api/admin/pos/sites')return send(200,{organization_id:academy,sites:[site,{...site,pos_location_id:'kiosk',name:'Γραμματεία'}]});
       if(pathname==='/api/admin/pos/sites/shop/sales')return send(200,{organization_id:academy,pos_location_id:'shop',limit:50,sales});
+      if(pathname==='/api/admin/pos/sites/kiosk/finance')return reportGate.then(()=>send(503,{}));
       if(pathname==='/api/admin/pos/sites/kiosk/sales')return send(200,{organization_id:academy,pos_location_id:'kiosk',limit:50,sales:[]});
       if(pathname==='/api/admin/footvers/finance'){
         if(response==='unavailable')return send(503,{});
@@ -233,9 +236,22 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
     await button(sites,'Πωλήσεις & παραγγελίες').click();
     await pos.getByText(/Δεν υπάρχουν πραγματικές συναλλαγές/).waitFor();
     assert.equal(await pos.locator('tbody tr').count(),0);
+    // A manual switch changes the selector, not the previous inbox URL.
+    // The next link for the original site must restore both its site and row.
+    const isKioskReport=request=>new URL(request.url()).pathname==='/api/admin/pos/sites/kiosk/finance';
+    const cancelled=page.waitForEvent('requestfailed',{predicate:isKioskReport});
+    await Promise.all([page.waitForRequest(isKioskReport),button(sites,'Προβολή οικονομικών').click()]);
+    await follow(posLink(1));
+    await cancelled;
+    endReport();
+    await pos.locator('tr.reviewed:focus').filter({hasText:'Κερκίδα 1'}).waitFor();
+    assert.equal(await sites.getByLabel('Πόλη και τοποθεσία').inputValue(),'shop');
+    assert.equal(await sites.getByRole('alert').count(),0);
+    assert.ok(await button(sites,'Προβολή οικονομικών').isEnabled());
+    assert.equal(await pos.locator('tbody tr').count(),5);
     user.permissions=['shop:read'];
     const siteReads=reads.filter(r=>r.includes('/pos/sites')).length;
-    await go(posLink(1));
+    await go(posLink(2));
     await page.getByText(/Δεν έχετε πρόσβαση στα σημεία πώλησης/).waitFor();
     assert.equal(reads.filter(r=>r.includes('/pos/sites')).length,siteReads);
     assert.equal(await pos.count(),0);
@@ -248,5 +264,5 @@ export async function verifyFinanceTables(browser,base,artifacts,{name,width,hei
     return {screenshots,checks:[{name:'Ledger separation, safe table controls, form feedback, scoped denial and recovery',viewport:name,status:'passed'}]};
   }catch(error){
     throw Error('Finance '+name+' '+page.url()+' '+JSON.stringify({writes,errors})+' '+error.message,{cause:error});
-  }finally{await context.close();}
+  }finally{endReport();await context.close();}
 }

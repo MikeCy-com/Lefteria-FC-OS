@@ -50,8 +50,10 @@
   let setupLoading=$state(false);
   let reportLoading=$state(false);
   let historyLoading=$state(false);
-  let historyRead:AbortController|undefined;
-  function cancelHistory(){
+  let historyRead:AbortController|undefined,reportRead:AbortController|undefined;
+  function resetSiteView(){
+    reportRead?.abort();
+    reportRead=undefined;reportLoading=false;finances=null;reportError='';error='';
     historyRead?.abort();
     historyRead=undefined;historyLoading=false;history=null;historyError='';
   }
@@ -156,6 +158,9 @@
   };
   $effect(()=>{
     const selectedOwner=owner,selectedActor=actorId,targetSite=requestedSite;
+    // The operator may have switched the selector since the previous link.
+    // Revalidate the destination even if only the sale ID changed in the URL.
+    void requestedSale;
     void refresh;
     sites=null;finances=null;history=null;error='';notice='';reportError='';historyError='';loading=false;
     if(!browser||!selectedActor)return;
@@ -183,7 +188,7 @@
       }catch(e){if(!abort.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα τοποθεσιών.';}
       finally{if(!abort.signal.aborted)loading=false;}
     })();
-    return()=>{abort.abort();cancelHistory();};
+    return()=>{abort.abort();resetSiteView();};
   });
   $effect(()=>{
     const selectedOwner=owner,selectedActor=actorId,allowed=canProvision;
@@ -219,21 +224,24 @@
   async function viewFinance(){
     if(!browser||!selectedSite||reportLoading)return;
     const expectedOwner=owner,expectedActor=actorId,expectedSite=selectedSite.pos_location_id;
+    const request=new AbortController();
+    reportRead=request;
+    const current=()=>!request.signal.aborted&&owner===expectedOwner&&actorId===expectedActor&&siteId===expectedSite;
     reportLoading=true;finances=null;reportError='';
     try{
       const response=await fetch('/api/admin/pos/sites/'+encodeURIComponent(expectedSite)+
-        '/finance?'+query(expectedOwner),{credentials:'same-origin',cache:'no-store'});
-      if(owner!==expectedOwner||actorId!==expectedActor||siteId!==expectedSite)return;
+        '/finance?'+query(expectedOwner),{credentials:'same-origin',cache:'no-store',signal:request.signal});
+      if(!current())return;
       if(responseScope(response.status))return;
       if(!response.ok)throw Error('Η οικονομική κατάσταση αυτού του σημείου δεν είναι διαθέσιμη.');
       const raw:unknown=await response.json();
+      if(!current())return;
       if(!validFinance(raw,expectedOwner,expectedSite))
         throw Error('Μη επαληθευμένη οικονομική αναφορά.');
       finances=raw;
     }catch(e){
-      if(owner===expectedOwner&&actorId===expectedActor)
-        reportError=e instanceof Error?e.message:'Σφάλμα οικονομικής αναφοράς.';
-    }finally{reportLoading=false;}
+      if(current())reportError=e instanceof Error?e.message:'Σφάλμα οικονομικής αναφοράς.';
+    }finally{if(reportRead===request){reportRead=undefined;reportLoading=false;}}
   }
 
   async function viewSales(){
@@ -380,7 +388,7 @@
     {#if sites.sites.length}
       <div class="pos-site-actions">
         <label>Πόλη και τοποθεσία
-          <select bind:value={siteId} onchange={()=>{finances=null;reportError='';cancelHistory();error='';}}>
+          <select bind:value={siteId} onchange={resetSiteView}>
             {#if !siteId}<option value="" disabled>Επιλέξτε σημείο</option>{/if}
             {#each sites.sites as site (site.pos_location_id)}
               <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
@@ -500,7 +508,7 @@
         <h3>2. Δημιουργία ταμείου</h3>
         {#if sites?.sites.length}
           <label>Τοποθεσία
-            <select bind:value={siteId}>
+            <select bind:value={siteId} onchange={resetSiteView}>
               {#each sites.sites as site (site.pos_location_id)}
                 <option value={site.pos_location_id}>{site.city_name} · {site.name}</option>
               {/each}
