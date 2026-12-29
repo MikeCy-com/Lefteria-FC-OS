@@ -16,6 +16,9 @@ struct WorldCityChecks {
         pair()
         try reconstruction()
         try located()
+        liveVideo()
+        liveGeometry()
+        liveSurface()
         var broken = Data(bytes.prefix(96))
         broken.replaceSubrange(4..<8, with: [3, 0, 0, 0])
         precondition(CityMesh(broken) != nil)
@@ -88,7 +91,7 @@ struct WorldCityChecks {
         precondition(!WorldScanList(enabled: false, can_submit: true, items: [item]).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: false, items: []).accepts)
         precondition(!WorldScanList(enabled: true, can_submit: true, items: [item, item]).valid)
-        print("FootVers · \(mesh.count) vertices. Scene, projection, fresh billboards, private paired markers and deadlines, 4K crop, JPEG privacy and private reconstruction, shot timing, GPS consent and located payload checks passed.")
+        print("FootVers · \(mesh.count) vertices. Scene, projection, fresh billboards, private paired markers and deadlines, 4K crop, JPEG privacy and private reconstruction, shot timing, GPS consent, located payloads, live frame expiry, calibrated 3D and measured surface checks passed.")
     }
 
     static func texture(_ file: URL, vertices: Int) throws {
@@ -211,6 +214,111 @@ struct WorldCityChecks {
         let offscreen = PairMarkers(me: center, peer: CGPoint(x: -1, y: 40), in: screen)
         precondition(offscreen.me == center && offscreen.peer == nil && offscreen.together == nil)
         precondition(PairMarkers.initials("  Αντώνης   Κυριάκου ") == "ΑΚ")
+    }
+
+    static func liveVideo() {
+        let start = 1_800_000_000_000 as Int64
+        let wall = Double(start) / 1000
+        func fix(_ ms: Int64, east: Double = 0, north: Double = 0, accuracy: Double = 5) -> ScanObservation {
+            ScanObservation(latitude: 34.7013 + north / 110_940, longitude: 33.023 + east / 91_620,
+                            accuracy: accuracy, observed: start + ms)
+        }
+        let marker = LiveScanMarker(fix(0))!
+        precondition(marker.x == 0.5 && marker.y == 0.5 && marker.cell == 407 && marker.accuracy == 5)
+        precondition(LiveScanMarker(fix(0, east: -680, north: -680))?.cell == 1)
+        precondition(LiveScanMarker(fix(0, east: 680, north: 680))?.cell == 784)
+        precondition(LiveScanMarker(fix(0, east: 699)) == nil)
+        precondition(LiveScanTiming(host: .nan, wall: wall) == nil)
+        var live = LiveScanTiming(host: 100, wall: wall)!
+        let cycle = live.ticket
+        precondition(!live.active(host: 130, wall: wall + 30))
+        precondition(!live.accept(100.1, ticket: cycle, host: 100.2, wall: wall + 0.2, normal: true))
+        for bad in [fix(-1), fix(260), fix(100, north: 699), fix(100, accuracy: 10.1)] {
+            precondition(!live.update(bad, host: 100.25, wall: wall + 0.25))
+        }
+        precondition(live.update(fix(100), host: 100.25, wall: wall + 0.25))
+        precondition(!live.update(fix(100), host: 100.35, wall: wall + 0.35))
+        precondition(!live.accept(100.2, ticket: cycle, host: 100.4, wall: wall + 0.4, normal: true))
+        precondition(!live.accept(100.3, ticket: cycle, host: 100.5, wall: wall + 0.5, normal: false))
+        precondition(live.accept(100.6, ticket: cycle, host: 100.7, wall: wall + 0.7, normal: true))
+        precondition(live.tracking)
+        for t in [100.6, 100.59, 100.9, Double.nan] {
+            precondition(!live.accept(t, ticket: cycle, host: 100.8, wall: wall + 0.8, normal: true))
+        }
+        precondition(!live.accept(100.75, ticket: cycle, host: 100.8, wall: wall + 0.8, normal: false))
+        precondition(!live.accept(100.75, ticket: cycle, host: 101.3, wall: wall + 1.3, normal: true))
+        precondition(!live.active(host: 100.8, wall: wall + 1.8))
+        precondition(!live.active(host: 102.2, wall: wall + 2.2)) // frozen frame, still fresh GPS
+        precondition(live.update(fix(1_000), host: 101.05, wall: wall + 1.05))
+        precondition(!live.accept(100.95, ticket: cycle, host: 101.1, wall: wall + 1.1, normal: true))
+        for t in [101.5, 102.5, 103.5] {
+            precondition(live.accept(t, ticket: cycle, host: t + 0.1, wall: wall + (t - 99.9), normal: true))
+        }
+        precondition(!live.active(host: 104.01, wall: wall + 4.01)) // fresh video, stale GPS
+        precondition(!live.update(fix(4_000), host: 104.01, wall: wall + 4.01))
+        var restarted = LiveScanTiming(host: 104, wall: wall + 4)!
+        precondition(restarted.position == nil && restarted.ticket != cycle && !restarted.tracking)
+        precondition(restarted.update(fix(4_100), host: 104.2, wall: wall + 4.2))
+        precondition(!restarted.accept(104.3, ticket: cycle, host: 104.4, wall: wall + 4.4, normal: true))
+    }
+
+    static func liveGeometry() {
+        let calibration = LiveDepthCamera(focal: SIMD2(200, 200), centre: SIMD2(99, 99),
+            scale: SIMD2(2, 2), right: SIMD3(0, 0, -1), up: SIMD3(0, 1, 0),
+            back: SIMD3(1, 0, 0), origin: SIMD3(3, 5, 7))
+        let p = calibration.world(x: 49, y: 49, depth: 2, confidence: 2)!
+        precondition(p == SIMD3<Float>(1, 5, 7))
+        precondition(calibration.world(x: 99, y: 24, depth: 2, confidence: 1) == SIMD3<Float>(1, 5.5, 6))
+        precondition(calibration.world(x: 99, y: 24, depth: 2, confidence: 0) == nil)
+        for bad in [Float.nan, .infinity, -1, 0, 0.1, 6.1] {
+            precondition(calibration.world(x: 49, y: 49, depth: bad, confidence: 2) == nil)
+        }
+        var cloud = LiveScanCloud()
+        precondition(!cloud.add(.zero, from: .zero))
+        precondition(!cloud.add(SIMD3(.infinity, 1, 0), from: .zero))
+        precondition(!cloud.add(SIMD3(41, 0, 0), from: .zero))
+        precondition(cloud.add(p, from: .zero) && cloud.add(p, from: .zero))
+        precondition(cloud.vertices == [p])
+        for i in 0...LiveScanCloud.limit {
+            let measured = SIMD3<Float>(Float(i % 100) / 10, Float(i / 100) / 10, -2)
+            precondition(cloud.add(measured, from: .zero))
+        }
+        precondition(cloud.vertices.count == LiveScanCloud.limit && !cloud.vertices.contains(p))
+        let ends: [SIMD3<Float>] = [SIMD3(-1, 0, 0), SIMD3(1, 0, 0)]
+        let front = LiveScanProjection(ends, yaw: 0, pitch: 0)!
+        let side = LiveScanProjection(ends, yaw: .pi / 2, pitch: 0)!
+        precondition(front.project(ends[1]).x == 1 && abs(side.project(ends[1]).x) < 0.001)
+        precondition(side.project(ends[0]).z > side.project(ends[1]).z)
+        cloud = LiveScanCloud()
+        precondition(cloud.vertices.isEmpty && LiveScanProjection(cloud.vertices, yaw: 0, pitch: 0) == nil)
+    }
+
+    static func liveSurface() {
+        let camera = LiveDepthCamera(focal: SIMD2(200, 200), centre: SIMD2(1, 1),
+            scale: SIMD2(2, 2), right: SIMD3(1, 0, 0), up: SIMD3(0, 1, 0),
+            back: SIMD3(0, 0, 1), origin: SIMD3(0, 0, 0))
+        let quad = LiveScanSurface(width: 2, height: 2, camera: camera) { _,_ in (1, 2) }!
+        precondition(quad.vertices.count == 4 && quad.indices == [0,2,1,1,2,3])
+        precondition(quad.vertices[0] == SIMD3<Float>(0, 0, -1))
+        precondition(quad.vertices[3] == SIMD3<Float>(0.01, -0.01, -1))
+        precondition(LiveScanSurface(width: 2, height: 2, camera: camera) { _,_ in (1, 1) } == nil)
+        precondition(LiveScanSurface(width: 2, height: 2, camera: camera) { x,_ in (x == 0 ? 1 : 2, 2) } == nil)
+        let wide = LiveDepthCamera(focal: SIMD2(5, 5), centre: camera.centre, scale: camera.scale,
+            right: camera.right, up: camera.up, back: camera.back, origin: camera.origin)
+        precondition(LiveScanSurface(width: 2, height: 2, camera: wide) { _,_ in (1, 2) } == nil)
+        // Each quad spans 2x2 original pixels here. The hole is between
+        // sampled corners, so checking just the four vertices would bridge it.
+        for hole in [(Float.nan, UInt8(2)), (0, 2), (1, 0), (1, 1), (2, 2)] {
+            let partial = LiveScanSurface(width: 65, height: 3, camera: camera) { x, y in
+                x == 1 && y == 1 ? hole : (1, 2)
+            }!
+            precondition(partial.indices.count == 31 * 6 && partial.vertices.count == 31 * 4)
+            precondition(partial.vertices.allSatisfy { $0.x >= 0.02 })
+        }
+        let bounded = LiveScanSurface(width: 257, height: 257, camera: camera) { _,_ in (1, 2) }!
+        precondition(bounded.vertices.count == 4096 && bounded.indices.count == 2048 * 3)
+        precondition(bounded.indices.allSatisfy { Int($0) < bounded.vertices.count })
+        precondition(LiveScanSurface(width: 512, height: 512, camera: camera) { _,_ in fatalError() } == nil)
     }
 
     static func located() throws {

@@ -6,6 +6,7 @@ struct WorldScreen: View {
     @ObservedObject private var account: StreamModel
     @StateObject private var store: WorldStore
     @StateObject private var scanCamera = WorldScanCamera()
+    @StateObject private var liveScanner = WorldLiveScanner()
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var close
 
@@ -20,6 +21,7 @@ struct WorldScreen: View {
     }
 
     private func hide() {
+        if liveScanner.running { liveScanner.stop() }
         if scanCamera.running { scanCamera.cancel() }
         store.hide()
     }
@@ -35,7 +37,7 @@ struct WorldScreen: View {
                 // Access to one's pending submissions and withdrawal survives
                 // loss of World eligibility. No upload without both live gates.
                 if store.section == .scans {
-                    WorldScans(store: store, camera: scanCamera)
+                    WorldScans(store: store, camera: scanCamera, video: liveScanner)
                 } else if let current = store.snapshot {
                     // A monotonic guard in the model also expires stalled reads even
                     // while a request is in flight or this timeline is throttled.

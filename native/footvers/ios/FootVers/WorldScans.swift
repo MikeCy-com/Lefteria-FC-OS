@@ -5,6 +5,8 @@ import PhotosUI
 struct WorldScans: View {
     @ObservedObject var store: WorldStore
     @ObservedObject var camera: WorldScanCamera
+    @ObservedObject var video: WorldLiveScanner
+    @State private var videoConsent = false
     @State private var access: WorldScanList?
     @State private var labels = [UUID: ScanMapLabel]()
     @State private var labelRead = UUID()
@@ -45,11 +47,17 @@ struct WorldScans: View {
         return access.items.filter { $0.created_at.addingTimeInterval(86_400) > now }
     }
 
+    private var cameraCycle: UUID? {
+        if video.running { return video.ticket }
+        return camera.running ? camera.ticket : nil
+    }
+
     private var waiting: Bool {
-        !camera.running && pending.contains { $0.stage == .queued || $0.stage == .processing }
+        cameraCycle == nil && pending.contains { $0.stage == .queued || $0.stage == .processing }
     }
 
     private func clear() {
+        video.stop()
         camera.cancel()
         photos = []
         picked = []
@@ -58,6 +66,7 @@ struct WorldScans: View {
 
     private func resetConsent() {
         submission = UUID()
+        videoConsent = false
         consent = false
         reconstruct = false
         locationConsent = false
@@ -117,7 +126,7 @@ struct WorldScans: View {
         // A foreground eligibility poll can finish after a retry, an upload
         // or a new session. It never replaces a newer direct response.
         if let ticket {
-            guard camera.running, ticket == camera.ticket, task == nil,
+            guard ticket == cameraCycle, task == nil,
                   clock.map({ $0.started <= start }) ?? true else { return }
         }
         clock = try? WorldTime(response.date, started: start)
@@ -132,16 +141,17 @@ struct WorldScans: View {
         if result.items.contains(where: { $0.id == submission }) {
             clear()
             notice = "Η υποβολή σου έχει καταχωριστεί."
-        } else if !result.accepts || ((camera.running || locationConsent) && !result.offersLocation) {
-            if camera.running { notice = "Η σάρωση με θέση δεν είναι πλέον διαθέσιμη. Οι τοπικές λήψεις διαγράφηκαν." }
+        } else if !result.accepts || ((cameraCycle != nil || locationConsent || videoConsent) && !result.offersLocation) {
+            if cameraCycle != nil { notice = "Η σάρωση με θέση δεν είναι πλέον διαθέσιμη. Τα τοπικά δεδομένα διαγράφηκαν." }
             clear()
-        } else if camera.running {
+        } else if cameraCycle != nil {
             guard canSubmit, let clock, abs(clock.now.timeIntervalSinceNow) <= 30, camera.permission == .ready else {
                 clear()
                 notice = "Έληξε η πρόσβαση στη σάρωση με θέση."
                 return
             }
-            camera.renew(clock)
+            if video.running { video.renew(clock) }
+            else { camera.renew(clock) }
         } else if reconstruct && !result.offersReconstruction {
             if attempted { clear() }
             reconstruct = false
@@ -150,19 +160,36 @@ struct WorldScans: View {
         }
     }
 
+    private func startVideo() {
+        let id = submission
+        run("Έλεγχος πρόσβασης στη ζωντανή σάρωση…") {
+            try await refresh()
+            guard canSubmit, access?.offersLocation == true, !Task.isCancelled, submission == id,
+                  videoConsent, photos.isEmpty, picked.isEmpty, cameraCycle == nil else { return }
+            guard let clock else { throw ClientFailure.unavailable }
+            forgetLabels()
+            camera.cancel()
+            videoConsent = false
+            consent = false
+            reconstruct = false
+            locationConsent = false
+            video.begin(store, camera: camera, server: clock)
+        }
+    }
+
     private func startCamera() {
         let id = submission
         run("Έλεγχος πρόσβασης στη σάρωση με θέση…") {
             try await refresh()
             guard canSubmit, !Task.isCancelled, submission == id, consent, reconstruct, locationConsent,
-                  access?.offersLocation == true, photos.isEmpty, picked.isEmpty, !camera.running else { return }
+                  access?.offersLocation == true, photos.isEmpty, picked.isEmpty, cameraCycle == nil else { return }
             guard let clock else { throw ClientFailure.unavailable }
             camera.begin(store, server: clock)
         }
     }
 
     private func prepare(_ items: [PhotosPickerItem]) {
-        guard !camera.running, !items.isEmpty, canSubmit else { return }
+        guard cameraCycle == nil, !items.isEmpty, canSubmit else { return }
         run("Προετοιμασία στη συσκευή…") {
             clear()
             guard items.count == 3 else { throw ClientFailure.invalidInput }
@@ -179,6 +206,7 @@ struct WorldScans: View {
     }
 
     private func send() {
+        guard !video.running else { return }
         let id = submission
         let requested = reconstruct
         let live = camera.reviewing
@@ -187,7 +215,7 @@ struct WorldScans: View {
             try await refresh()
             // An ambiguous prior response may already be listed. Keep the same
             // nonce and ordered photos on retries, never issue a second scan.
-            guard canSubmit, !Task.isCancelled, id == submission, requested == reconstruct,
+            guard canSubmit, !video.running, !Task.isCancelled, id == submission, requested == reconstruct,
                   consent, let access, camera.ticket == cycle else { return }
             let body: [String: Any]
             if live {
@@ -234,7 +262,7 @@ struct WorldScans: View {
 
     private var guide: some View {
         Section {
-            Label("Τσίρειο · Ιδιωτική σάρωση 4K", systemImage: "viewfinder")
+            Label("Ιδιωτική υποβολή · 3 φωτογραφίες 4K", systemImage: "viewfinder")
                 .font(.headline).foregroundStyle(gold)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -290,6 +318,49 @@ struct WorldScans: View {
         }
     }
 
+    @ViewBuilder private var permissionActions: some View {
+        switch camera.permission {
+        case .camera:
+            Button("Άδεια κάμερας", action: camera.requestPermission).frame(minHeight: 44)
+        case .location:
+            Button("Άδεια θέσης κατά τη χρήση", action: camera.requestPermission).frame(minHeight: 44)
+        case .denied, .imprecise:
+            Text("Στις Ρυθμίσεις επίτρεψε την κάμερα και την ακριβή θέση κατά τη χρήση. Έπειτα επέστρεψε εδώ.")
+            Button("Ρυθμίσεις FootVers") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }.frame(minHeight: 44)
+        case .ready: EmptyView()
+        }
+    }
+
+    private var videoChoice: some View {
+        Section {
+            Label("Ζωντανή σάρωση 3D", systemImage: "viewfinder.circle.fill")
+                .font(.title3.bold()).foregroundStyle(gold)
+            if WorldLiveScanner.supported {
+                Text("Στόχευσε την όψη και δες το μοντέλο 3D να σχηματίζεται ζωντανά για έως 3 λεπτά. Η θέση δείχνει πού βρίσκεσαι στον χάρτη του Τσιρείου.")
+                Label("Μόνο στη συσκευή · χωρίς εγγραφή, αποθήκευση ή αποστολή βίντεο, θέσης ή μοντέλου.",
+                      systemImage: "lock.shield").font(.footnote).foregroundStyle(.secondary)
+                if camera.permission == .ready {
+                    Toggle("Είμαι ενήλικος και συναινώ στη ζωντανή χρήση της κάμερας και της ακριβούς θέσης μου για αυτή τη σάρωση.", isOn: $videoConsent)
+                        .tint(gold)
+                    Button(action: startVideo) {
+                        Label("Έναρξη βίντεο 3D", systemImage: "video.fill")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(gold).foregroundStyle(.black)
+                    .disabled(!videoConsent)
+                } else {
+                    permissionActions
+                }
+            } else {
+                Text("Η συσκευή δεν υποστηρίζει ζωντανή παρακολούθηση 3D. Μπορείς να επιλέξεις την ιδιωτική υποβολή φωτογραφιών παρακάτω.")
+            }
+        } footer: {
+            Text("Στάσου σε ασφαλές δημόσιο σημείο. Απόφυγε πρόσωπα, πινακίδες οχημάτων και ιδιωτικούς χώρους.")
+        }
+    }
+
     private var cameraChoice: some View {
         Section("Σάρωση με θέση") {
             Label("Κάμερα 4K · Ιδιωτική αντιστοίχιση 3D", systemImage: "camera.viewfinder")
@@ -297,17 +368,7 @@ struct WorldScans: View {
             Text("Μόνο για ενήλικες στο Τσίρειο. Για κάθε λήψη χρησιμοποιείται μία πρόσφατη μέτρηση με ακρίβεια έως 10 μ. Η θέση στον χάρτη είναι εκτίμηση και δεν είναι πάντα εφικτή.")
             Text("Οι 3 εικόνες, οι θέσεις και το αποτέλεσμα μένουν ιδιωτικά για έως 24 ώρες. Δεν δημοσιεύονται ούτε χρησιμοποιούνται για φίλους ή διαφημίσεις.")
                 .font(.footnote).foregroundStyle(.secondary)
-            switch camera.permission {
-            case .camera:
-                Button("Άδεια κάμερας", action: camera.requestPermission).frame(minHeight: 44)
-            case .location:
-                Button("Άδεια θέσης κατά τη χρήση", action: camera.requestPermission).frame(minHeight: 44)
-            case .denied, .imprecise:
-                Text("Στις Ρυθμίσεις επίτρεψε την κάμερα και την ακριβή θέση κατά τη χρήση. Έπειτα επέστρεψε εδώ.")
-                Button("Ρυθμίσεις FootVers") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.frame(minHeight: 44)
-            case .ready:
+            if camera.permission == .ready {
                 Toggle("Είμαι ενήλικος, έχω δικαίωμα να μοιραστώ τις λήψεις και συναινώ στην ιδιωτική αποστολή τους.", isOn: $consent)
                     .tint(gold)
                 Toggle("Συναινώ στην αυτόματη ιδιωτική ανακατασκευή 3D.", isOn: $reconstruct)
@@ -318,6 +379,11 @@ struct WorldScans: View {
                     Label("Έναρξη με κάμερα και θέση", systemImage: "camera.fill")
                         .frame(minHeight: 44)
                 }.disabled(!consent || !reconstruct || !locationConsent)
+            } else if !WorldLiveScanner.supported {
+                permissionActions
+            } else {
+                Text("Δώσε τις άδειες κάμερας και θέσης στην αρχή της οθόνης για να συνεχίσεις.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -325,6 +391,7 @@ struct WorldScans: View {
     @ViewBuilder private var library: some View {
         if let access {
             if canSubmit {
+                if access.offersLocation, photos.isEmpty, picked.isEmpty { videoChoice }
                 guide
                 if access.offersLocation, photos.isEmpty, picked.isEmpty { cameraChoice }
                 editor
@@ -362,8 +429,9 @@ struct WorldScans: View {
         }
     }
 
-    var body: some View {
+    private var scanForm: some View {
         Form {
+            if let message = video.message { Text(message).foregroundStyle(gold) }
             if task != nil { ProgressView(progress) }
             if let notice { Text(notice).foregroundStyle(gold) }
             if camera.running {
@@ -374,8 +442,17 @@ struct WorldScans: View {
                 library
             }
         }
+    }
+
+    var body: some View {
+        ZStack {
+            if video.running {
+                WorldLiveScanView(display: video.display, stop: { video.stop() })
+            } else {
+                scanForm.disabled(task != nil || !active)
+            }
+        }
         .privacySensitive()
-        .disabled(task != nil || !active)
         .onAppear { run("Έλεγχος πρόσβασης…") { try await refresh() } }
         .task(id: nextExpiry) {
             guard let deadline = nextExpiry else { return }
@@ -384,26 +461,30 @@ struct WorldScans: View {
             let now = ContinuousClock.now
             labels = labels.filter { now < $0.value.until }
         }
-        .task(id: camera.running) {
+        .task(id: cameraCycle) {
             // Keep the shutter and cancel controls available during checks.
-            let cycle = camera.ticket
-            while camera.running && !Task.isCancelled {
+            guard let cycle = cameraCycle else { return }
+            while cameraCycle == cycle && !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                guard !Task.isCancelled, active, camera.running, camera.ticket == cycle else { return }
+                guard !Task.isCancelled, active, cameraCycle == cycle else { return }
                 guard task == nil else { continue }
                 do { try await refresh(checking: cycle) }
                 catch {
-                    guard !Task.isCancelled, active, camera.running, camera.ticket == cycle else { return }
+                    guard !Task.isCancelled, active, cameraCycle == cycle else { return }
                     switch error {
                     case ClientFailure.invalidSession: store.fail(error)
                     case ClientFailure.unauthorised:
                         forgetLabels()
-                        camera.cancel("Η πρόσβαση στη σάρωση διακόπηκε.")
+                        if video.running { video.stop("Η πρόσβαση στη σάρωση διακόπηκε.") }
+                        else { camera.cancel("Η πρόσβαση στη σάρωση διακόπηκε.") }
                         access = nil
                     default: break // The camera expires independently after 25 seconds.
                     }
                 }
             }
+        }
+        .onChange(of: video.running) { _, running in
+            if !running { resetConsent() }
         }
         .onChange(of: camera.running) { _, running in
             if !running {
@@ -435,7 +516,7 @@ struct WorldScans: View {
                     task = nil
                 }
                 clear()
-            } else if task == nil, !camera.running, removal == nil, picked.isEmpty, photos.isEmpty {
+            } else if task == nil, cameraCycle == nil, removal == nil, picked.isEmpty, photos.isEmpty {
                 run("Ανανέωση σαρώσεων…") { try await refresh() }
             }
         }
