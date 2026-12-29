@@ -149,11 +149,8 @@
             <p>Καμία προβολή ιδιωτικού ιστορικού τρίτων από τη διαχείριση.</p>
           </section>
           <section aria-labelledby="comms-notifications">
-            <div class="admin-hint-row">
-              <h2 id="comms-notifications">Ειδοποιήσεις</h2>
-              <ContextHint label="Παράδοση Web Push" context={organization??''}
-                text="Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο."/>
-            </div>
+            <h2 id="comms-notifications">Ειδοποιήσεις</h2>
+            <p>Η παράδοση Web Push απαιτεί συγκατάθεση στη συσκευή και ενεργό πάροχο.</p>
             <p>Η χειροκίνητη αποστολή και οι επαναλήψεις δεν έχουν ενεργοποιηθεί.</p>
             <p>Διαχειριστικό API σε ανάπτυξη για συνομιλίες και ειδοποιήσεις.</p>
           </section>

@@ -1,4 +1,4 @@
-import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
+import { openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -8,7 +8,7 @@ const fan={id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'
 
 export async function verifyFanPredictions(browser,origin,viewports,results,failures){
   for(const viewport of [...viewports,{name:'compact',width:320,height:740}]){
-    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
     const game={fixture_id:'test-fixture',organization_id:'lefteria_fc',home_team:'Λευτεριά',away_team:'Αετός',
       match_date:'2027-01-10',match_time:'15:00',competition:'Πρωτάθλημα',venue:null,locked:false,my_prediction:null};
     const writes=[];
@@ -48,8 +48,7 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
         kind:'photo',owner:'lefteria_fc',id:'photo-'+i,title:'Από το γήπεδο '+i,summary:null,image:'/club/logo512.png',
         date:'2026-12-01',website:null}))}}));
       const page=await context.newPage();
-      await useFanComponentFixture(page,origin);
-      await page.goto(origin+'/app?tab=home');
+      await openFanComponentHome(page,origin);
       const posts=page.getByTestId('fan-publication-link');
       await posts.first().waitFor();
       if(viewport.width===390){

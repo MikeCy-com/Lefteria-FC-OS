@@ -474,7 +474,15 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
           assert.equal(await page.getByTestId('desktop-extra-nav').getByRole('heading', { name: 'Σχολή Ποδοσφαίρου', exact: true }).count(),
             Number(!clubPrimaryTabs(role).includes(schoolTabs[0])));
       }
-      assert.equal(await directory.locator('[data-directory-group="communication"]').getByRole('heading').textContent(), 'Εφαρμογή & Επικοινωνία');
+      const communications = directory.locator('[data-directory-group="communication"]');
+      if (role === 'fan') {
+        assert.equal(await communications.count(), 0, 'Private fan messages stay in the native client');
+        const family = directory.locator('[data-directory-group="family"]');
+        assert.equal(await family.getByRole('heading').textContent(), 'Οικογένεια');
+        assert.equal(await family.getByTestId('directory-tab-notifications').count(), 1);
+      } else {
+        assert.equal(await communications.getByRole('heading').textContent(), 'Εφαρμογή & Επικοινωνία');
+      }
       report.screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true));
       if (role === 'player') {
         assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'Training Hub');
