@@ -53,7 +53,10 @@ test('Team route renders scoped gallery and venue collections, retaining existin
   const source=readFileSync(new URL('../src/routes/team/+page.svelte',import.meta.url),'utf8');
   assert.match(source,/selectTeamGallery\(data\.sections\?\.gallery \?\? \[\], players,/);
   assert.match(source,/selectTeamVenues\(data\.sections\?\.venues \?\? \[\], fixtures,/);
-  assert.match(source,/\{#each gallery as image/);
+  assert.match(source,/\{#key data\.selectedTeamId\}<ProfileGallery \{gallery\} label=\{'Φωτογραφίες · '\+teamName\} editorial\/>/);
+  const gallery=readFileSync(new URL('../src/lib/public/ProfileGallery.svelte',import.meta.url),'utf8');
+  assert.match(gallery,/\{#each gallery as item, i \(item\.id\)\}/);
+  assert.match(gallery,/<PublicImage src=\{item\.image_url\} alt=\{item\.title\}/);
   assert.match(source,/\{#each venues as venue/);
   assert.match(source,/mapHref\(venue\.map_url\)/);
   for(const tab of ['roster','staff','schedule','results','gallery','venues','statistics'])

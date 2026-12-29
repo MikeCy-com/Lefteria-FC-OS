@@ -1,35 +1,11 @@
 import test from 'node:test';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
-import {fileURLToPath} from 'node:url';
-import {compile} from 'svelte/compiler';
 import {render} from 'svelte/server';
 
 // Reuse the same actual Svelte server-component rendering approach as the
 // established Academy integration tests; no mock markup or live API access.
-registerHooks({
-  resolve(specifier,context,nextResolve){
-    if(specifier==='$app/state')
-      return {url:'data:text/javascript,'+encodeURIComponent(
-        'export const page={url:new URL("https://fixture.test/pages/development-guide"),data:{websitePages:{lefteria_fc:[],lefteria_fc_academy:[]}}};'
-      ),shortCircuit:true};
-    if(specifier.startsWith('.')&&/\/src\//.test(context.parentURL??'')&&!/\.[a-z]+$/i.test(specifier)){
-      const candidate=new URL(specifier+'.ts',context.parentURL);
-      if(existsSync(candidate))return nextResolve(candidate.href,context);
-    }
-    return nextResolve(specifier,context);
-  },
-  load(url,context,nextLoad){
-    if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
-    if(url.endsWith('.svelte')){
-      const filename=fileURLToPath(url);
-      return {format:'module',source:compile(readFileSync(filename,'utf8'),
-        {filename,generate:'server'}).js.code,shortCircuit:true};
-    }
-    return nextLoad(url,context);
-  }
-});
+installPublicSsr({ pathname: '/pages/development-guide' });
 
 const slug='development-guide';
 const content=(organization_id,menu_parent,text)=>({

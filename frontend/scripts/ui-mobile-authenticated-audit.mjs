@@ -1,3 +1,4 @@
+import { useFanComponentFixture, openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 /**
  * Actual /app routes and actual mobile auth controller, exercised with isolated
  * loopback-only mocked GET /api/mobile/auth/me. Unlike disconnected component
@@ -16,7 +17,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-import {primaryTabs,allowedTabs,canComposePost,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
+import {clubPrimaryTabs,clubTab,allowedTabs,ROLE_NAMES,tabNameFor} from '../src/lib/mobile/navigation.ts';
 import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -42,7 +43,11 @@ const viewports=[
   {name:'phone',width:390,height:844},
   {name:'desktop',width:1440,height:900}
 ];
-const roleTab={parent:'children',player:'hub',coach:'squad',fan:'gamehub',management:'teams'};
+const roleTab={parent:'children',player:'hub',coach:'squad',fan:'matches',management:'teams'};
+async function assertNoRoleSwitch(page) {
+  assert.equal(await page.locator('[data-testid="role-switcher"],[data-testid^="switch-role-"],[data-testid^="profile-switch-role-"]').count(),0);
+  assert.equal(await page.getByRole('button',{name:/Ο ρόλος μου|Αλλαγή ρόλου/,includeHidden:true}).count(),0);
+}
 async function openClubDirectory(page) {
   await page.getByTestId('mobile-profile').click();
   await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
@@ -147,7 +152,8 @@ try {
     for(const role of roles){
       const context=await browser.newContext({
         viewport:{width:viewport.width,height:viewport.height},
-        deviceScaleFactor:1,locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce'
+        deviceScaleFactor:1,locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce',
+        ...(role==='fan'?{serviceWorkers:'block'}:{})
       });
       const identity={
         id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',
@@ -197,6 +203,8 @@ try {
             await route.fulfill({json:{video_upload_enabled:true,max_video_bytes:50*1024*1024,max_video_seconds:60}});
           }else if(role==='fan' && request.method()==='GET' && apiPath==='/api/mobile/fan-reels'){
             await route.fulfill({json:{items:[],next_offset:null}});
+          }else if(role==='fan' && request.method()==='GET' && emptySocialRead(apiPath)){
+            await route.fulfill({json:emptySocialRead(apiPath)});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/calendar'){
             const month=new URL(request.url()).searchParams.get('month');
             const session={id:'session-a',kind:'training',event_type:'training',organization_id:'lefteria_fc_academy',
@@ -236,23 +244,33 @@ try {
         if(role==='fan'){
           await context.route('**/app/fan-feed.json',async route=>{
             assert.equal(route.request().headers().authorization,undefined);
-            await route.fulfill({json:{partial:false,items:[
+            await route.fulfill({json:{partial:false,mix:fanMix,items:[
               {kind:'story',owner:'lefteria_fc',id:'club-story',title:'Είδηση δοκιμής',summary:'',date:'2026-03-04',image:null,website:null},
               {kind:'sponsor',owner:'lefteria_fc_academy',id:'academy-partner',title:'Χορηγός δοκιμής',summary:'Επιβεβαιωμένη δημοσίευση.',date:null,image:null,website:'https://example.test/partner'}
             ]}});
           });
         }
         const page=await context.newPage();
+        const forbidden=[];
+        page.on('request',req=>{
+          const path=new URL(req.url()).pathname;
+          if(path==='/api/mobile/auth/switch-role'||path.startsWith('/api/mobile/fan-community/social/'))forbidden.push(path);
+        });
         const response=await page.goto(origin+'/app?tab=home',{
           waitUntil:'domcontentloaded',timeout:60000
         });
         assert.equal(response?.status(),200);
         const shell=page.getByTestId('mobile-app');
         await shell.waitFor({state:'visible',timeout:60000});
-        const homeTestId=role==='fan'?'fan-social-home':role+'-dashboard-home';
-        await page.getByTestId(homeTestId).waitFor({
-          state:'visible',timeout:25000
-        });
+        const home=role==='fan'
+          ? page.getByRole('heading',{name:'Καλώς ήρθες, '+identity.name,exact:true})
+          : page.getByTestId(role+'-dashboard-home');
+        await home.waitFor({state:'visible',timeout:25000});
+        if(role==='fan'){
+          assert.equal(await page.getByTestId('fan-social-home').count(),0);
+          assert.equal(await page.getByTestId('bottom-tab-gamehub').count(),0);
+          assert.equal(await page.getByTestId('mobile-create-post').count(),0);
+        }
         const homeTypefaces = {
           '.brand-role': 'FiraSansExtraCondensed',
           '[data-testid="mobile-club-brand-name"]': 'FiraSansExtraCondensed',
@@ -278,7 +296,7 @@ try {
           assert.equal(await monthSummary.count(),0);
         }
         if (!desktop) {
-          const primary=primaryTabs(role);
+          const primary=clubPrimaryTabs(role);
           assert.equal(primary.includes('more'),false);
           const duplicateLinks=await page.getByRole('main').getByRole('link').evaluateAll((links,{tabs,role})=>{
             return links.filter(link=>{
@@ -297,9 +315,13 @@ try {
           assert.deepEqual(duplicateLinks,[],role+' Home repeats bottom navigation');
         }
         if(role==='fan'){
-          const community=page.getByTestId('fan-social-home');
+          // Keep the club page intact. A separate component page exercises ADR 0008's
+          // retained fan references with the same isolated controller responses.
+          const page=await context.newPage();
+          expectedMeChecks++;
+          const community=await openFanComponentHome(page,origin);
           const communityTabs=community.getByRole('navigation',{name:'Ροή κοινότητας'});
-          assert.deepEqual(await communityTabs.getByRole('link').allTextContents(),['Για εσένα','Ακολουθείς','Φίλοι','Οι στιγμές μου']);
+          assert.deepEqual(await communityTabs.getByRole('link').allTextContents(),['Για εσένα','Ακολουθείς','Θέματα','Δραστηριότητα','Προφίλ','Παίκτες','Φίλοι','Οι στιγμές μου','Αποθηκευμένα','Αναφορές','Αναδημοσιεύσεις']);
           assert.equal(await communityTabs.getByRole('link',{name:'Για εσένα',exact:true}).getAttribute('aria-current'),'page');
           await community.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.match(await community.getByRole('link',{name:/Είδηση δοκιμής/}).getAttribute('href'),/tab=news.*article=club-story.*organization_id=lefteria_fc/);
@@ -354,6 +376,49 @@ try {
           await community.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.equal(await page.getByTestId('mobile-club-preview').count(),0,'All publications must return to the community Home');
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
+          const beforeComposer=privateWrites;
+          await communityTabs.getByRole('link',{name:'Οι στιγμές μου',exact:true}).click();
+          await community.locator('.mine-intro').getByRole('link',{name:'Νέα στιγμή',exact:true}).click();
+          const socialEditor=page.getByRole('dialog',{name:'Μοιράσου τη στιγμή',exact:true});
+          await socialEditor.waitFor();
+          assert.equal(new URL(page.url()).searchParams.get('channel'),'community');
+          assert.equal(new URL(page.url()).searchParams.get('view'),'mine');
+          const caption=socialEditor.getByRole('textbox',{name:'Η λεζάντα σου',exact:true});
+          assert.equal(await socialEditor.getByRole('combobox',{name:'Ποιος θα το βλέπει;',exact:true}).inputValue(),'private');
+          await caption.fill('Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
+          await socialEditor.getByRole('button',{name:'Κλείσιμο δημιουργίας',exact:true}).click();
+          await socialEditor.getByRole('button',{name:'Συνέχεια επεξεργασίας',exact:true}).click();
+          assert.equal(await caption.inputValue(),'Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
+          await page.keyboard.press('Escape');
+          await socialEditor.getByRole('button',{name:'Κλείσιμο',exact:true}).click();
+          await socialEditor.waitFor({state:'hidden'});
+          await page.waitForURL(url=>url.searchParams.get('channel')==='community' && url.searchParams.get('view')==='mine' && !url.searchParams.has('write'));
+          assert.equal(privateWrites,beforeComposer,'Discarding a community draft must not publish or save it');
+          assert.equal(meChecks,expectedMeChecks,'Community composer navigation must reuse the verified session');
+          // Existing private drafts remain reachable by their explicit legacy
+          // route, including preview and unsaved-change cancellation.
+          expectedMeChecks++;
+          await page.goto(origin+'/app?tab=home&channel=mine&write=1&from=home');
+          const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
+          await editor.waitFor();
+          assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
+          const postText=editor.getByRole('textbox',{name:'Γράψε μια ενημέρωση για τον αγώνα ή την ομάδα',exact:true});
+          await postText.fill('Ιδιωτική δοκιμή');
+          await editor.getByRole('button',{name:'Προεπισκόπηση',exact:true}).click();
+          const preview=page.getByRole('dialog',{name:'Προεπισκόπηση ανάρτησης'});
+          await preview.getByText('Ιδιωτική δοκιμή',{exact:true}).waitFor();
+          await page.keyboard.press('Escape');
+          await preview.waitFor({state:'hidden'});
+          await editor.getByRole('button',{name:'Κλείσιμο δημιουργίας ανάρτησης'}).click();
+          await editor.getByRole('button',{name:'Συνέχεια επεξεργασίας'}).click();
+          assert.equal(await postText.inputValue(),'Ιδιωτική δοκιμή');
+          await page.keyboard.press('Escape');
+          await editor.getByRole('button',{name:'Απόρριψη',exact:true}).click();
+          assert.equal(privateWrites,beforeComposer,'Opening a composer must not publish a post');
+          await community.waitFor();
+          assert.equal(meChecks,expectedMeChecks,'Closing a composer must reuse the verified session');
+          results.push({kind:'synthetic-fan-component-navigation',viewport:viewport.name,checks:['community','publication-back','discard','legacy-preview']});
+          await page.close();
         }
         if(role==='coach'){
           const coachHome=page.getByTestId('coach-dashboard-home');
@@ -471,60 +536,10 @@ try {
         assert.equal(snapshot.pathname,'/app','Real protected route must stay at /app');
         assert.equal(snapshot.role,role,'Signed-in role must come from /me');
         assert.equal(meChecks,expectedMeChecks,'Each full page load must validate the synthetic identity exactly once');
-        assert.deepEqual(snapshot.tabs,primaryTabs(role),
+        assert.deepEqual(snapshot.tabs,clubPrimaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
-        const composer=page.getByTestId('mobile-create-post');
-        assert.equal(await composer.count(),canComposePost(role)?1:0,
-          'Only a verified fan/player can enter the post composer state');
-        if(canComposePost(role)){
-          const beforeComposer=privateWrites;
-          await composer.click();
-          if(role==='fan'){
-            const socialEditor=page.getByRole('dialog',{name:'Μοιράσου τη στιγμή',exact:true});
-            await socialEditor.waitFor();
-            assert.equal(new URL(page.url()).searchParams.get('channel'),'community');
-            assert.equal(new URL(page.url()).searchParams.get('view'),'mine');
-            const caption=socialEditor.getByRole('textbox',{name:'Η λεζάντα σου',exact:true});
-            assert.equal(await socialEditor.getByRole('combobox',{name:'Ποιος θα το βλέπει;',exact:true}).inputValue(),'private');
-            await caption.fill('Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
-            await socialEditor.getByRole('button',{name:'Κλείσιμο δημιουργίας',exact:true}).click();
-            await socialEditor.getByRole('button',{name:'Συνέχεια επεξεργασίας',exact:true}).click();
-            assert.equal(await caption.inputValue(),'Ιδιωτική δοκιμή κοινότητας #Λευτεριά');
-            await page.keyboard.press('Escape');
-            await socialEditor.getByRole('button',{name:'Κλείσιμο',exact:true}).click();
-            await socialEditor.waitFor({state:'hidden'});
-            await page.waitForURL(url=>url.searchParams.get('channel')==='community' && url.searchParams.get('view')==='mine' && !url.searchParams.has('write'));
-            assert.equal(privateWrites,beforeComposer,'Discarding a community draft must not publish or save it');
-            assert.equal(meChecks,expectedMeChecks,'Community composer navigation must reuse the verified session');
-            // Existing private drafts remain reachable by their explicit legacy
-            // route, including preview and unsaved-change cancellation.
-            expectedMeChecks++;
-            await page.goto(origin+'/app?tab=home&channel=mine&write=1&from=home');
-            const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
-            await editor.waitFor();
-            assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
-            const postText=editor.getByRole('textbox',{name:'Γράψε μια ενημέρωση για τον αγώνα ή την ομάδα',exact:true});
-            await postText.fill('Ιδιωτική δοκιμή');
-            await editor.getByRole('button',{name:'Προεπισκόπηση',exact:true}).click();
-            const preview=page.getByRole('dialog',{name:'Προεπισκόπηση ανάρτησης'});
-            await preview.getByText('Ιδιωτική δοκιμή',{exact:true}).waitFor();
-            await page.keyboard.press('Escape');
-            await preview.waitFor({state:'hidden'});
-            await editor.getByRole('button',{name:'Κλείσιμο δημιουργίας ανάρτησης'}).click();
-            await editor.getByRole('button',{name:'Συνέχεια επεξεργασίας'}).click();
-            assert.equal(await postText.inputValue(),'Ιδιωτική δοκιμή');
-            await page.keyboard.press('Escape');
-            await editor.getByRole('button',{name:'Απόρριψη',exact:true}).click();
-          }else{
-            await page.getByTestId('under-developments').waitFor({state:'visible'});
-            assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1);
-            await page.getByRole('button',{name:'Πίσω',exact:true}).click();
-          }
-          assert.equal(privateWrites,beforeComposer,'Opening a composer must not publish a post');
-          await page.getByTestId(homeTestId).waitFor({state:'visible'});
-          assert.equal(meChecks,expectedMeChecks,'Closing a composer must reuse the verified session');
-        }
+        assert.equal(await page.getByTestId('mobile-create-post').count(),0,'The club shell never offers the FootVers composer');
         const extra=page.getByTestId('desktop-extra-nav');
         assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
         const secondaryTabs=await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(
@@ -532,7 +547,7 @@ try {
         // The sidebar groups tasks for discovery; membership and exact-once
         // coverage still come exclusively from the active role's allowlist.
         assert.deepEqual([...secondaryTabs].sort(),allowedTabs(role)
-          .filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
+          .filter(tab=>clubTab(tab)&&!clubPrimaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications').sort());
         if(desktop){
           const rect=await shell.evaluate(el=>{
             const nav=el.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();
@@ -549,18 +564,25 @@ try {
           'No synthetic parent/guardian relationships may appear without family data');
         assert.ok(!snapshot.userName.includes('Verification private sibling sentinel'),
           'Unprovided personal data must not render');
-        const switcher=page.getByTestId('role-switcher');
-        await switcher.focus();
-        await page.keyboard.press('Enter');
-        const choices=page.locator('[data-testid^="switch-role-"]');
-        await page.getByTestId('switch-role-'+role).waitFor({state:'visible'});
-        await assertClubTypefaces(page, {
-          '.role-menu h2': 'FiraSansExtraCondensed',
-          '.role-options button span': 'FiraSansExtraCondensed'
-        });
-        assert.equal(await choices.count(),1,'Forged role hints unlocked extra choices');
-        await page.keyboard.press('Escape');
-        assert.equal(await switcher.getAttribute('aria-expanded'),'false');
+        const roleLabel=shell.locator('.brand-role');
+        assert.equal((await roleLabel.textContent()).trim(),ROLE_NAMES[role]);
+        assert.equal(await roleLabel.locator('xpath=ancestor::button').count(),0);
+        await assertNoRoleSwitch(page);
+        // Keep keyboard coverage on the actual role-scoped menu.
+        if(!desktop){
+          const toggle=page.getByTestId('mobile-menu-toggle');
+          await toggle.focus();
+          await page.keyboard.press('Enter');
+          const menu=page.getByRole('dialog',{name:'Κύρια πλοήγηση'});
+          await menu.waitFor();
+          await assertNoRoleSwitch(page);
+          const visibleTabs=await menu.locator('[data-testid^="drawer-tab-"]').evaluateAll(
+            buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('drawer-tab-'.length)));
+          assert.deepEqual(visibleTabs.sort(),[...snapshot.tabs,...secondaryTabs].sort());
+          await page.keyboard.press('Escape');
+          await menu.waitFor({state:'hidden'});
+          assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        }
         const back=page.getByTestId('mobile-header-back');
         assert.equal(await back.count(),0,'Primary screens should not show a back action');
         await openClubDirectory(page);
@@ -573,7 +595,7 @@ try {
         await back.focus();
         await page.keyboard.press('Enter');
         await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
-        if(role==='player')await page.getByTestId('mobile-player-directory').click();
+        if(role==='player'||role==='fan')await page.locator('[data-mobile-directory]').click();
         else await back.click();
         await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
         await page.getByTestId('bottom-tab-home').click();
@@ -596,7 +618,7 @@ try {
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='shop');
           assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'shop');
           await page.getByTestId('bottom-tab-home').click();
-          await page.getByTestId(homeTestId).waitFor({state:'visible',timeout:20000});
+          await home.waitFor({state:'visible',timeout:20000});
         }
         const screenshot='authenticated-app-'+role+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,screenshot),
@@ -633,18 +655,14 @@ try {
           }
           assert.equal(await page.getByTestId('organization-switcher').count(),0);
         }
-        // The switcher's name identifies the role action. Its description
-        // follows the visible workspace as the user navigates.
-        const workspace=switcher.getByTestId('mobile-club-brand-name');
+        const workspace=shell.getByTestId('mobile-club-brand-name');
         await workspace.waitFor({state:'visible'});
         const workspaceLabel=(await workspace.innerText()).trim();
         // A squad deep link opens feedback. The desktop sidebar explicitly selects the roster.
         const roster=new URL(page.url()).searchParams.get('view')==='roster';
         assert.equal(workspaceLabel,role==='coach'?(roster?'Ρόστερ':'Ιδιωτική ανατροφοδότηση'):tabNameFor(secondary,role));
-        const locationId=await workspace.getAttribute('id');
-        assert.ok(locationId && (await switcher.getAttribute('aria-describedby'))?.split(/\s+/).includes(locationId),
-          'Role switcher must describe the active workspace: '+workspaceLabel);
-        assert.equal(await switcher.and(page.getByRole('button',{name:'Ο ρόλος μου · '+ROLE_NAMES[role],exact:true})).count(),1);
+        assert.equal((await roleLabel.textContent()).trim(),ROLE_NAMES[role]);
+        await assertNoRoleSwitch(page);
         if(role==='player'||role==='management'){
           const heading=page.getByRole('main').getByRole('heading',{level:1,
             name:role==='player'?workspaceLabel:'Ομάδες & Τμήματα',exact:true});
@@ -917,6 +935,7 @@ try {
             await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===returnTab&&url.searchParams.get('date')===date);
           }
         }
+        assert.deepEqual(forbidden,[],'Club routes may not switch identity or request FootVers social records');
         results.push({role,viewport:viewport.name,status:200,
           screenshot,secondaryScreenshot,secondary,kind:'synthetic-me-real-protected-route',
           meChecks,unavailablePrivateRequests:unexpected,
@@ -927,66 +946,72 @@ try {
       }finally{await context.close();}
     }
   }
-  // Actual profile navigation and controller switch flow, synthetic server
-  // responses only. Verify distinct profile IDs and no extra OTP on switching.
-  const profileContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR'});
-  try {
-    const phone='+35799123456', grants=['parent','fan'];
-    const profiles={
-      parent:{id:'11111111-1111-4111-8111-111111111111',role:'parent',name:'Synthetic Parent Profile',email:'parent@example.test',favorite_team:null},
-      fan:{id:'22222222-2222-4222-8222-222222222222',role:'fan',name:'Synthetic Fan Profile',email:'fan@example.test',favorite_team:'academy'}
-    };
-    for(const profile of Object.values(profiles)) Object.assign(profile,{phone,available_roles:grants,current_role_available:true,
-      platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',last_login:'2026-11-28T00:00:00Z',avatar_url:null,linked_player_ids:[],academy_group_ids:[]});
-    let active='parent', otpRequests=0, switches=0;
-    await profileContext.addInitScript(()=>{localStorage.setItem('mobile_token','synthetic-parent-token');
-      localStorage.setItem('mobile_available_roles','["parent","fan","management"]');});
-    await profileContext.route('**/api/mobile/**',async route=>{
-      const req=route.request(), endpoint=new URL(req.url()).pathname;
-      const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'no-store'},body:JSON.stringify(body)});
-      if(endpoint.includes('/auth/request-otp')||endpoint.includes('/auth/verify-otp')){otpRequests++;return send(403,{detail:'Unexpected OTP'});}
-      if(req.headers().authorization!=='Bearer synthetic-'+active+'-token')return send(401,{code:'invalid_bearer'});
-      if(endpoint==='/api/mobile/auth/me'&&req.method()==='GET')return send(200,profiles[active]);
-      if(endpoint==='/api/mobile/auth/switch-role'&&req.method()==='POST'){
-        const {role}=req.postDataJSON();
-        if(!grants.includes(role))return send(403,{detail:'Role unavailable'});
-        active=role;switches++;
-        return send(200,{token:'synthetic-'+active+'-token',user:profiles[active],role:active,available_roles:grants});
+  // Distinct synthetic sign-ins sharing one phone. Even a verified second grant
+  // or an overbroad cached role list must not expose a browser switch.
+  const phone='+35799123456', grants=['parent','fan'];
+  const profiles={
+    parent:{id:'11111111-1111-4111-8111-111111111111',role:'parent',name:'Synthetic Parent Profile',email:'parent@example.test',favorite_team:null},
+    fan:{id:'22222222-2222-4222-8222-222222222222',role:'fan',name:'Synthetic Fan Profile',email:'fan@example.test',favorite_team:'academy'}
+  };
+  for(const profile of Object.values(profiles)) Object.assign(profile,{phone,available_roles:grants,current_role_available:true,
+    platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',last_login:'2026-11-28T00:00:00Z',avatar_url:null,linked_player_ids:[],academy_group_ids:[]});
+  for(const active of grants){
+    const profileContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR'});
+    try{
+      let otpRequests=0,switches=0,checks=0;
+      await profileContext.addInitScript(role=>{
+        localStorage.setItem('mobile_token','synthetic-'+role+'-token');
+        localStorage.setItem('mobile_available_roles','["parent","fan","management"]');
+      },active);
+      await profileContext.route('**/api/mobile/**',async route=>{
+        const req=route.request(),endpoint=new URL(req.url()).pathname;
+        const send=(status,json)=>route.fulfill({status,json,headers:{'Cache-Control':'no-store'}});
+        if(endpoint.includes('/auth/request-otp')||endpoint.includes('/auth/verify-otp')){otpRequests++;return send(403,{});}
+        if(endpoint==='/api/mobile/auth/switch-role'){switches++;return send(403,{});}
+        if(req.headers().authorization!=='Bearer synthetic-'+active+'-token')return send(401,{code:'invalid_bearer'});
+        if(endpoint==='/api/mobile/auth/me'&&req.method()==='GET'){checks++;return send(200,profiles[active]);}
+        return send(503,{detail:'No private fixture supplied'});
+      });
+      const page=await profileContext.newPage();
+      await page.goto(origin+'/app?tab=profile',{waitUntil:'domcontentloaded'});
+      const profile=page.getByTestId('mobile-own-profile');
+      const heading=profile.getByRole('heading',{name:profiles[active].name,exact:true});
+      await heading.waitFor();
+      await assertNoRoleSwitch(page);
+      if(active==='parent'){
+        const coldHistoryLength=await page.evaluate(()=>window.history.length);
+        await page.getByTestId('mobile-header-back').click();
+        await page.waitForURL(origin+'/app');
+        assert.equal(await page.evaluate(()=>window.history.length),coldHistoryLength,
+          'A cold profile link should replace itself with app home');
+      }else{
+        assert.equal(await page.getByTestId('mobile-header-back').count(),0);
+        await page.getByTestId('bottom-tab-home').click();
+        await page.getByRole('heading',{name:'Καλώς ήρθες, '+profiles.fan.name,exact:true}).waitFor();
       }
-      return send(503,{detail:'No private fixture supplied'});
-    });
-    const page=await profileContext.newPage();
-    await page.goto(origin+'/app?tab=profile',{waitUntil:'domcontentloaded'});
-    const profile=page.getByTestId('mobile-own-profile');
-    await profile.getByRole('heading',{name:'Synthetic Parent Profile'}).waitFor();
-    const coldHistoryLength=await page.evaluate(()=>window.history.length);
-    await page.getByTestId('mobile-header-back').click();
-    await page.waitForURL(origin+'/app');
-    assert.equal(await page.evaluate(()=>window.history.length),coldHistoryLength,
-      'A cold profile link should replace itself with app home');
-    await page.getByTestId('mobile-profile').click();
-    await profile.getByRole('heading',{name:'Synthetic Parent Profile'}).waitFor();
-    assert.equal(await page.getByTestId('profile-switch-role-management').count(),0);
-    await page.getByTestId('profile-switch-role-fan').click();
-    await profile.getByRole('heading',{name:'Synthetic Fan Profile'}).waitFor();
-    assert.equal(await profile.getByText('parent@example.test',{exact:true}).count(),0);
-    assert.equal(await page.getByTestId('favorite-team-select').inputValue(),'academy');
-    assert.equal(new URL(page.url()).searchParams.get('tab'),'profile');
-    await page.getByTestId('profile-switch-role-parent').click();
-    await profile.getByRole('heading',{name:'Synthetic Parent Profile'}).waitFor();
-    assert.equal(await profile.getByText('fan@example.test',{exact:true}).count(),0);
-    assert.equal(await page.getByTestId('favorite-team-select').count(),0);
-    assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'parent');
-    assert.equal(switches,2);assert.equal(otpRequests,0);
-    await page.getByTestId('profile-logout').click();
-    await page.getByTestId('mobile-guest-app').waitFor();
-    assert.equal(await page.getByTestId('mobile-own-profile').count(),0);
-    results.push({kind:'synthetic-profile-role-roundtrip',switches,otpRequests,logout:'guest'});
-  } catch(error){failures.push('profile role roundtrip: '+(error.stack||error.message));}
-  finally{await profileContext.close();}
+      await page.getByTestId('mobile-profile').click();
+      await heading.waitFor();
+      await assertNoRoleSwitch(page);
+      const other=profiles[active==='parent'?'fan':'parent'];
+      assert.equal(await profile.getByText(other.name,{exact:true}).count(),0);
+      assert.equal(await profile.getByText(other.email,{exact:true}).count(),0);
+      assert.equal(await page.getByTestId('favorite-team-select').count(),0);
+      assert.equal(await page.getByTestId('fan-community-owner').count(),0);
+      assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),active);
+      assert.equal(new URL(page.url()).searchParams.get('tab'),'profile');
+      assert.equal(checks,1);
+      await page.getByTestId('profile-logout').click();
+      await page.getByTestId('mobile-guest-app').waitFor();
+      assert.equal(await page.getByTestId('mobile-own-profile').count(),0);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('mobile_token')),null);
+      assert.equal(switches,0);assert.equal(otpRequests,0);
+      results.push({kind:'synthetic-profile-isolation',active,switches,otpRequests,logout:'guest'});
+    }catch(error){failures.push('Profile isolation '+active+': '+(error.stack||error.message));}
+    finally{await profileContext.close();}
+  }
   // Real Svelte route/controller with synthetic ballot service responses.
   // This is a browser UX check, not real native voting activation.
-  const ballotContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR'});
+  const ballotContext=await browser.newContext({viewport:{width:390,height:844},locale:'el-GR',serviceWorkers:'block'});
   try {
     const month='2026-11';
     let ballot={month_key:month,voting_open:false,my_vote_player_id:null,revision:0};
@@ -1037,8 +1062,9 @@ try {
       return send(503,{detail:'No private fixture supplied'});
     });
     const page=await ballotContext.newPage();
+    await useFanComponentFixture(page,origin);
     await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
-    await openClubDirectory(page);
+    await page.getByTestId('mobile-directory').click();
     await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Παίκτης του μήνα',exact:true}).click();
     const screen=page.getByTestId('mobile-potm-ballot');
     await screen.getByTestId('mobile-potm-closed').waitFor();
@@ -1649,6 +1675,16 @@ try {
       assert.equal(await reviewedExplanation.count(),0,'An open quiz must not show post-submit explanations');
       for(const [i,q] of answerSet.entries())
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
+      assert.equal(await page.getByTestId('mobile-school-navigation').count(),0);
+      assert.equal(await page.getByTestId('training-progress-open').count(),0);
+      const stay=page.waitForEvent('dialog',{timeout:5000}).then(async dialog=>{
+        const type=dialog.type();
+        await dialog.dismiss();
+        assert.equal(type,'confirm');
+      });
+      await Promise.all([stay,page.getByTestId('mobile-notifications').click()]);
+      assert.equal(new URL(page.url()).searchParams.get('tab'),'traininghub');
+      assert.equal(await journey.locator('input[data-training-choice]:checked').count(),answerSet.length);
       await submit.click();
       await reminder.waitFor({state:'hidden'});
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();

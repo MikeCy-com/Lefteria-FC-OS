@@ -63,3 +63,13 @@ test('OS and staff routes do not preload or mix social and financial requests',(
     '/api/admin/footvers/moderation/posts?state=pending&organization_id=lefteria_fc');
   assert.throws(()=>moderationRoute('/api/admin/users',true));
 });
+
+test('staff with optional SMS verification can continue or return to password sign-in',()=>{
+  const page = source('routes/footvers-admin/+page.svelte');
+  assert.ok(page.includes("$auth.status === 'sms'"));
+  assert.match(page, /onsubmit=\{confirmSms\}/);
+  assert.match(page, /autocomplete="one-time-code"/);
+  assert.ok(page.includes("smsCode = '';\n    if (await auth.verifySms(code))"));
+  assert.ok(page.includes("smsCode = ''; auth.cancelSms()"));
+  assert.doesNotMatch(page, /challenge_token|localStorage|sessionStorage/);
+});

@@ -11,7 +11,7 @@ const verify=read('ops/postgres/web-admin-auth-permissions-check.sql');
 test('text review decision is management-only with live owner verification',()=>{
   assert.match(api,/MapPost\("\/api\/admin\/hub\/editorial\/\{id:guid\}\/text-review"/);
   assert.match(api,/RequireAuthorization\(WebAdminServices\.Policy\)/);
-  assert.match(api,/session\.User\.Role is not \("manager" or "super_admin"\)/);
+  assert.match(api,/!AdminPermissions\.CanManageSchoolContent\(session\.User\.Role\)/);
   assert.match(api,/session\.User\.Organizations\.Any\(org => org.Id == organization_id\)/);
   assert.match(api,/SELECT hub\.review_admin_text\(@digest,@owner,@id,@version,@decision\)::text/);
   assert.match(api,/body\.Decision is not \("passed" or "rejected"\)/);

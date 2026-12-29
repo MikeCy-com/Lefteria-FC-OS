@@ -26,10 +26,10 @@ test('admin header reserves space for staff alerts and system health', () => {
   assert.match(admin, /data-testid="admin-logout"/);
 });
 
-test('mobile role menu can be dismissed by tapping outside without changing identity', () => {
+test('the club drawer closes on an outside tap without exposing an identity switch', () => {
   const shell = read('mobile/components/MobileShell.svelte');
-  assert.match(shell, /roleDialog\.showModal\(\)/);
-  assert.match(shell, /if \(event\.target === roleDialog\) closeRoles\(\)/);
-  assert.match(shell, /onclose=\{\(\) => \{ roleMenuOpen = false;/);
-  assert.match(shell, /onRoleChange\(option\)/);
+  assert.match(shell, /menuDialog\.showModal\(\)/);
+  assert.match(shell, /if \(event\.target === menuDialog\) closeMenu\(\)/);
+  assert.match(shell, /onclose=\{\(\) => \{ menuOpen = false; menuQuery = '';/);
+  assert.doesNotMatch(shell, /onRoleChange|role-switcher|switch-role-/);
 });

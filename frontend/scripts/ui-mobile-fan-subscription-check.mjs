@@ -68,16 +68,19 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
       page.setDefaultTimeout(10000);
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/app?tab=gamehub');
-      const games = page.getByTestId('mobile-gamehub');
-      await games.waitFor();
-      assert.equal(await games.getByRole('button', {name: 'Συνδρομές και μαθήματα φιλάθλων'}).count(), 0,
-        'School must not remain duplicated inside Games');
+      await page.getByRole('heading', {name: /^Καλώς ήρθες,/}).waitFor();
+      assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-tab'), 'home');
+      assert.equal(await page.getByTestId('mobile-gamehub').count(), 0, 'Games are unavailable inside the club app');
+      assert.equal(await page.getByTestId('bottom-tab-gamehub').count(), 0);
       await page.getByTestId('mobile-profile').click();
       await page.waitForURL(url => url.searchParams.get('tab') === 'profile');
       await page.getByRole('main').getByRole('button', {name: 'Ενότητες συλλόγου', exact: true}).click();
       const school = page.getByTestId('mobile-more-workspace').locator('[data-directory-group="learning"]');
       await school.getByRole('heading', {name: 'Σχολή Ποδοσφαίρου', exact: true}).waitFor();
-      await school.getByRole('button', {name: 'Εκπαίδευση & συνδρομές', exact: true}).click();
+      await school.getByTestId('directory-tab-traininghub').click();
+      await page.getByTestId('training-hub-workspace').waitFor();
+      const subscriptions = page.getByTestId('school-view-hub');
+      await subscriptions.click();
       await page.waitForURL(url => url.searchParams.get('tab') === 'hub');
       const hub = page.getByTestId('fan-payabl-verified-hub');
       const track = hub.getByRole('combobox');
@@ -120,7 +123,7 @@ export async function verifyFanSubscriptions(browser, origin, viewports, results
       assert.deepEqual(writes, [], 'A fresh Academy player must reach training without starting a legacy schedule');
 
       scopes[academy] = 'parent';
-      await page.getByRole('button', {name: 'Προηγούμενο HUB'}).click();
+      await subscriptions.click();
       await hub.getByRole('heading', {name: 'Fixture parent lesson'}).waitFor();
       await hub.getByTestId('fan-personal-weekly-schedule').waitFor();
       assert.equal(await hub.getByRole('button', {name: 'Άνοιγμα προπόνησης και τάξης'}).count(), 0);

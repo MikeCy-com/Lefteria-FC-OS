@@ -58,6 +58,8 @@
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
+  import PlayerXEntry from '../../../lib/playerx/PlayerXEntry.svelte';
+  import MobileSchoolNavigation from '../../../lib/mobile/components/MobileSchoolNavigation.svelte';
   import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
   import MobileAcademyAgePathwayGate from '../../../lib/mobile/components/MobileAcademyAgePathwayGate.svelte';
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
@@ -81,15 +83,21 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, clubPrimaryTabs, clubTab, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, rosterReturnHref, publicAppHref, isPublicAppTab, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { confirmDiscardSchoolAnswers, protectSchoolAnswers, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, clubPrimaryTabs, clubTab, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, rosterReturnHref, publicAppHref, isPublicAppTab, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
   import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
-  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;playerXOrigin?:string|null;isFootVers:boolean;
     footVersLaunch?:{open:string; ios:string|null; android:string|null}|null;footVersClient:FootVersClient|null}}=$props();
   const footVers = $derived(data.isFootVers);
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
+  let schoolTaskActive = $state(false);
+  let schoolAnswersPending = $state(false);
+  function setSchoolTaskActive(active: boolean, hasAnswers: boolean) {
+    schoolTaskActive = active;
+    schoolAnswersPending = hasAnswers;
+  }
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
   let accountProfile=$state<{openAvatar:()=>void}>();
   const user = $derived($controller.user);
@@ -149,6 +157,9 @@
     await replaceCalendarParameter('player_id',playerId);
   }
   let directoryQuery = $state('');
+  let showDescriptions = $state(false);
+  const searchingDirectory = $derived(!!directoryQuery.trim());
+  const showDirectoryHints = $derived(searchingDirectory || showDescriptions);
   let directorySearch = $state<HTMLInputElement>();
   const directory = $derived.by(()=>{
     const groups = role ? mobileSectionGroups(role) : [];
@@ -159,8 +170,8 @@
   const filteredDirectory = $derived(filterSectionGroups(directory, directoryQuery, role ?? undefined));
   const directoryCount = $derived(sectionDestinationCount(filteredDirectory));
   const directoryScope = $derived(JSON.stringify([user?.id, role, $controller.organization?.organization_id]));
-  $effect(() => { void directoryScope; directoryQuery = ''; });
-  $effect(() => { if (activeTab !== 'more') directoryQuery = ''; });
+  $effect(() => { void directoryScope; directoryQuery = ''; showDescriptions = false; });
+  $effect(() => { if (activeTab !== 'more') { directoryQuery = ''; showDescriptions = false; } });
   async function clearDirectorySearch() {
     directoryQuery = '';
     await tick();
@@ -210,12 +221,18 @@
   const fanPublicationBack = $derived(footVers && role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
   const fromNotifications=$derived(!!backScope && (page.state as MobileHistoryState).mobileBackScope===backScope &&
     (page.state as MobileHistoryState).fromNotifications===true);
-  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !!communityBack || !(footVers ? primaryTabs(role) : clubPrimaryTabs(role)).includes(activeTab)));
+  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !!communityBack ||
+    (activeTab === 'traininghub' && (page.state as MobileHistoryState).mobileBackScope === backScope) ||
+    !(footVers ? primaryTabs(role) : clubPrimaryTabs(role)).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
+  beforeNavigate(navigation => {
+    if (!signingOut && activeTab === 'traininghub' && schoolAnswersPending && user?.current_role_available)
+      protectSchoolAnswers(navigation, confirmDiscardSchoolAnswers);
+  });
   const cardReturn=publicCardReturn();
   const readingScope=$derived(backScope??($controller.status==='anonymous'?'guest':''));
   const matchReturn=$derived(role==='fan' || $controller.status==='anonymous'
@@ -477,6 +494,8 @@
     await openTab('profile');
   }
   async function logout() {
+    if (signingOut) return;
+    if (activeTab === 'traininghub' && schoolAnswersPending && user?.current_role_available && !confirmDiscardSchoolAnswers()) return;
     signingOut = true;
     try {
       if (await controller.logout()) await goto('/app', { replace: true });
@@ -538,6 +557,10 @@
             <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void controller.refreshOrganization()}>Δοκιμή ξανά</button>
           </section>
         {/if}
+      {/if}
+      {#if (role === 'player' || role === 'fan') && (activeTab === 'traininghub' || activeTab === 'hub')
+        && !data.playerXOrigin && !schoolTaskActive && (role === 'fan' || academyLegacyPathway || clubLegacyPathway)}
+        <MobileSchoolNavigation {role} {activeTab} onSelect={openTab} busy={$controller.busy}/>
       {/if}
       {#if activeTab === 'home' && role === 'parent'}
         {#key `${user.id}:${role}`}
@@ -601,12 +624,14 @@
             onLoadCalendar={month=>controller.loadCalendar(month)} onRefreshCalendar={controller.refreshCalendar}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
-          {#if role==='player'&&academyAgePathway}
+          {#if data.playerXOrigin&&(role==='player'||role==='fan')}
+            <PlayerXEntry {role} origin={data.playerXOrigin}/>
+          {:else if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
-              {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+              {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
           {:else if role==='player'}
-            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')}/>
           {/if}
           {#if role==='player'}
             <MobilePlayerCoachFeedback {controller}/>
@@ -673,14 +698,21 @@
         {#key user.id+':'+role}
           <MobileTrainingFees {controller}/>
         {/key}
+      {:else if data.playerXOrigin&&(activeTab==='traininghub'||activeTab==='hub')&&(role==='player'||role==='fan')}
+        <PlayerXEntry {role} origin={data.playerXOrigin}/>
+        {#if role==='fan'&&activeTab==='hub'}
+          {#key user.id+':parent-materials'}
+            <MobileFanPayablHub {controller} parentsOnly onOpenTraining={()=>openTab('traininghub')}/>
+          {/key}
+        {/if}
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')}
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('traininghub')} onOpen={()=>openTab('traininghub')}>
-              {#snippet youth(youthLesson)}<MobileTrainingHub {controller} {youthLesson} role="player" learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+              {#snippet youth(youthLesson)}<MobileTrainingHub {controller} {youthLesson} role="player" learnerName={user.name} onTaskActive={setSchoolTaskActive}/>{/snippet}
             </MobileAcademyAgePathwayGate>
           {:else}
-            <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+            <MobileTrainingHub {controller} {role} learnerName={user.name} onTaskActive={setSchoolTaskActive}/>
           {/if}
         {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan')}
@@ -690,13 +722,10 @@
           {:else}
             {#snippet legacy(legacyRole:'parent'|'player', fixedOrganization?:'lefteria_fc_academy'|'lefteria_fc')}
               <section class="app-destination" aria-labelledby="member-hub-title">
-          <header class="app-workspace-heading" class:shell-title={legacyRole==='parent'||fixedOrganization!=='lefteria_fc'}>
+                <header class="app-workspace-heading" class:shell-title={legacyRole==='parent'||fixedOrganization!=='lefteria_fc'}>
                   <h1 id="member-hub-title">{legacyRole === 'parent' ? 'Εκπαίδευση γονέων' :
                     fixedOrganization==='lefteria_fc' ? 'Εκπαίδευση Πρώτης Ομάδας' : 'Εκπαίδευση παίκτη'}</h1>
                 </header>
-                {#if legacyRole === 'player' && fixedOrganization!=='lefteria_fc'}
-                  <MobileTrainingHub {controller} role={legacyRole} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
-                {/if}
                 <div class="member-hub-columns" class:player-hub={legacyRole === 'player'}>
                   <div>
                     {#if legacyRole === 'player'}<div id="hub-player-lesson" aria-hidden="true"></div>{/if}
@@ -946,40 +975,59 @@
       {:else if activeTab === 'more'}
         <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
           <h1 id="more-title" class="shell-title">{TAB_NAMES.more}</h1>
-          <div class="directory-toolbar">
-            <label class="directory-search">
-              <span class="directory-search-label">Αναζήτηση ενότητας</span>
-              <span class="directory-search-field app-search-frame">
-                <MobileIcon name="search" size={21}/>
-                <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
-                  placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
-                  onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); void clearDirectorySearch(); } }}/>
-                {#if directoryQuery}
-                  <button type="button" class="directory-clear" aria-label="Καθαρισμός αναζήτησης" data-testid="mobile-directory-clear"
-                    onclick={() => void clearDirectorySearch()}><MobileIcon name="close" size={18}/></button>
-                {/if}
-              </span>
-            </label>
-            <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
+          <div class="directory-controls">
+            <div class="directory-toolbar">
+              <label class="directory-search">
+                <span class="directory-search-label">Αναζήτηση ενότητας</span>
+                <span class="directory-search-field app-search-frame">
+                  <MobileIcon name="search" size={21}/>
+                  <input type="search" bind:this={directorySearch} bind:value={directoryQuery} maxlength="100"
+                    placeholder="Αναζήτηση" autocomplete="off" data-testid="mobile-directory-search"
+                    onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); void clearDirectorySearch(); } }}/>
+                  {#if directoryQuery}
+                    <button type="button" class="directory-clear" aria-label="Καθαρισμός αναζήτησης" data-testid="mobile-directory-clear"
+                      onclick={() => void clearDirectorySearch()}><MobileIcon name="close" size={18}/></button>
+                  {/if}
+                </span>
+              </label>
+            </div>
+            <div class="directory-options">
+              <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
+              {#if !searchingDirectory}
+                <button type="button" class="secondary directory-toggle" aria-pressed={showDescriptions}
+                  aria-controls="more-sections" data-testid="mobile-directory-descriptions"
+                  onclick={() => showDescriptions = !showDescriptions}>
+                  <span class="directory-switch" aria-hidden="true"></span>Περιγραφές
+                </button>
+              {/if}
+            </div>
           </div>
-          <nav class="more-links" aria-label="Ενότητες εφαρμογής">
+          <nav id="more-sections" class="more-links" class:expanded={showDirectoryHints} aria-label="Ενότητες εφαρμογής">
             {#each filteredDirectory as group (group.id)}
               <section class="directory-group" aria-labelledby={`more-group-${group.id}`} data-directory-group={group.id}>
                 <h2 id={`more-group-${group.id}`}>{group.title}</h2>
                 <div>
                   {#each group.tabs as tab (tab)}
                     <button class="secondary directory-entry" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}
-                      aria-label={sectionLabelFor(tab, role)} data-testid={`directory-tab-${tab}`}>
+                      aria-label={sectionLabelFor(tab, role)} data-testid={`directory-tab-${tab}`}
+                      aria-describedby={showDirectoryHints ? `description-${tab}` : undefined}>
                       <span class="directory-icon"><MobileIcon name={role === 'fan' && tab === 'notifications' ? 'users' : mobileTabIcon(tab)} size={22} /></span>
-                      <span class="directory-entry-copy"><strong>{sectionLabelFor(tab, role)}</strong><small>{sectionDescriptionFor(tab, role)}</small></span>
+                      <span class="directory-entry-copy">
+                        <strong>{sectionLabelFor(tab, role)}</strong>
+                        {#if showDirectoryHints}<small id={`description-${tab}`}>{sectionDescriptionFor(tab, role)}</small>{/if}
+                      </span>
                       <MobileIcon name="arrow" size={17} />
                     </button>
                   {/each}
                   {#if footVers && role==='fan' && group.communityMessages}
                     <button class="secondary directory-entry" type="button" aria-label="Μηνύματα · επαφές κοινότητας" disabled={$controller.busy}
+                      aria-describedby={showDirectoryHints ? 'description-community-messages' : undefined}
                       onclick={()=>void navigateFromApp(socialHref('friends'))} data-testid="directory-community-messages">
                       <span class="directory-icon"><MobileIcon name="messages" size={22}/></span>
-                      <span class="directory-entry-copy"><strong>Μηνύματα</strong><small>Οι επαφές σου στην κοινότητα</small></span><MobileIcon name="arrow" size={17}/>
+                      <span class="directory-entry-copy">
+                        <strong>Μηνύματα</strong>
+                        {#if showDirectoryHints}<small id="description-community-messages">Οι επαφές σου στην κοινότητα</small>{/if}
+                      </span><MobileIcon name="arrow" size={17}/>
                     </button>
                   {/if}
                 </div>
@@ -1026,12 +1074,12 @@
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
-        {/if}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
-          <AppInstallButton {footVers} />
+          <h2 id="os-install-title">Εφαρμογή ΛΕΥΤΕΡΙΑ FC</h2>
+          <AppInstallButton />
         </section>
+        {/if}
         {#key user.id+':'+role}
           {#if role==='management'}
             {#each managementPollOwners($controller.organization) as owner (owner)}
@@ -1101,7 +1149,8 @@
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links p, .club-mobile-contact-links span { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
   .more-workspace { margin-bottom:16px; gap:16px; }
-  .directory-toolbar { display:flex; align-items:center; gap:10px; }
+  .directory-controls { display:grid; gap:8px; }
+  .directory-toolbar { display:flex; align-items:center; gap:10px; min-width:0; }
   .directory-search { display:grid; flex:1; min-width:0; max-width:560px; gap:8px; }
   .directory-search-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .directory-search-field { padding-inline-end:0; }
@@ -1112,9 +1161,15 @@
   .directory-search-field .directory-clear { display:grid; place-items:center; flex:none; min-width:44px; min-height:44px; margin-right:4px; padding:0; border:0; background:transparent; color:var(--lf-muted); }
   .directory-search-field .directory-clear:hover { color:var(--lf-text); background:var(--lf-elevated); }
   .directory-count { margin:0; flex:none; color:var(--lf-muted); font:600 14px/1.3 var(--lf-heading); }
+  .directory-options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-height:44px; }
+  .directory-options .directory-toggle { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 10px; background:transparent; color:var(--lf-text); border:1px solid var(--lf-line); }
+  .directory-toggle[aria-pressed="true"] { border-color:var(--lf-brand-edge); color:var(--lf-accent); }
+  .directory-switch { display:flex; align-items:center; width:30px; height:18px; padding:3px; border-radius:12px; background:var(--lf-muted); }
+  .directory-switch::before { content:''; width:12px; height:12px; border-radius:50%; background:var(--lf-bg); }
+  .directory-toggle[aria-pressed="true"] .directory-switch { justify-content:flex-end; background:var(--lf-accent); }
   .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,288px),1fr)); align-items:start; gap:16px; }
   .directory-group { display:grid; min-width:0; gap:8px; align-content:start; }
-  .directory-group h2 { margin:0; color:var(--lf-muted); font:700 14px/1.3 var(--lf-heading); }
+  .directory-group h2 { margin:0; color:var(--lf-accent); font:700 14px/1.3 var(--lf-heading); }
   .directory-group > div { border-top:1px solid var(--lf-line); }
   .directory-group .directory-entry { display:grid; grid-template-columns:40px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:66px; margin:0; padding:8px 4px; border:0; border-bottom:1px solid var(--lf-line); border-radius:0; background:transparent; color:var(--lf-text); text-align:start; }
   .directory-group .directory-entry:hover:not(:disabled) { background:var(--lf-surface); }
@@ -1165,7 +1220,9 @@
     .directory-entry > :global(svg) { display:none; }
     .directory-icon { width:28px; height:28px; border:none; background:var(--lf-accent-wash); }
     .directory-entry-copy strong { font-size:15px; text-wrap:balance; }
-    .directory-entry-copy small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .more-links.expanded .directory-group > div { grid-template-columns:1fr; }
+    .more-links.expanded .directory-group .directory-entry { display:grid; grid-template-columns:28px minmax(0,1fr) 18px; gap:10px; min-height:60px; padding:10px; text-align:start; }
+    .more-links.expanded .directory-entry > :global(svg) { display:block; }
     .directory-empty { padding:16px; }
     .more-account-actions { padding-top:10px; gap:8px; }
     .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { gap:10px; }
@@ -1174,12 +1231,18 @@
   }
   @media(min-width:380px) and (max-width:1023px) {
     .directory-group > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .more-links:not(.expanded) .directory-group > div:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .directory-group .directory-entry:last-child:nth-child(3n+1) { grid-column:1/-1; min-height:54px; flex-direction:row; justify-content:start; text-align:start; gap:10px; padding:8px 10px; }
-    .directory-entry:last-child:nth-child(3n+1) .directory-entry-copy small { position:static; width:auto; height:auto; clip-path:none; }
     .directory-entry:last-child:nth-child(3n+1) > :global(svg) { display:block; margin-inline-start:auto; }
   }
   @media(min-width:730px) and (max-width:1023px) {
     .more-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media(min-width:1024px) {
+    .directory-controls { grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:16px; }
+    .directory-options { gap:16px; }
+    .more-links:not(.expanded) .directory-entry { min-height:52px; padding-block:6px; }
+    .more-links:not(.expanded) .directory-icon { width:32px; height:32px; }
   }
   .app-guide { margin-top:16px; }
   .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }

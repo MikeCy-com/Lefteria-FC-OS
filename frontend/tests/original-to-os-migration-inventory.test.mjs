@@ -34,8 +34,9 @@ test('admin work areas use a keyboard focus treatment and compact navigation con
   assert.match(adminShell,/\.admin-navigation-toggle[^}]*display:\s*inline-flex/);
 });
 
-test('member app shell keeps the role switcher and primary navigation', () => {
-  assert.match(mobile,/data-testid="role-switcher"/);
+test('member app shell displays the active role and keeps role selection at sign-in', () => {
+  assert.match(mobile,/ROLE_NAMES\[role\]/);
+  assert.doesNotMatch(mobile,/role-switcher|onRoleChange/);
   assert.match(mobile,/data-testid="bottom-nav"/);
   assert.match(mobile,/aria-current=\{selectedPrimaryTab === tab/);
 });

@@ -7,6 +7,7 @@ import {entryRouteGroups,reviewedHiddenAdminEntries} from '../../deploy/preview/
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const migration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261121160000_HubClassroomLessonSubjectMapping.cs');
+const school=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261228170000_PlayerXManager.cs');
 const backend=read('backend/src/LefteriaFc.Api/Hub/AdminClassroomCurriculumEndpoints.cs');
 const mobile=read('backend/src/LefteriaFc.Api/Hub/MobilePlayerClassroomStore.cs');
 const program=read('backend/src/LefteriaFc.Api/Program.cs');
@@ -45,18 +46,26 @@ test('lesson classification is an audited, supervised, revision-bound overlay',(
   assert.doesNotMatch(migration,/INSERT INTO hub\.education_completions/);
 });
 
-test('Super Admin-only, owner-scoped endpoints have exact audited preview rules',()=>{
+test('only assigned super admins and school managers can access curriculum through the audited preview routes',()=>{
   for(const marker of [
     'MapGroup("/api/admin/hub/classroom-curriculum")',
     '.RequireAuthorization(WebAdminServices.Policy)',
     '.ExcludeFromDescription()',
     'group.MapGet("',
     'group.MapPut("/{contentId:guid}"',
-    'session.User.Role!="super_admin"',
+    '.WithMetadata(PlayerXAdminAction.Allowed)',
+    'session.User.Role is not ("super_admin" or "school_manager")',
+    '!AdminPermissions.CanAccessSchoolEditorial(session.User.Role,write: true)',
     'context.Request.Query["organization_id"].Count!=1',
-    'session.User.Organizations.Any(o=>o.Id==owner)',
+    '!session.User.Organizations.Any(o=>o.Id==owner)',
     'payload.ExpectedVersion'
   ])assert.ok(backend.includes(marker),marker);
+  assert.equal(backend.match(/await AuthorizeAsync\(organization_id,context,admin,secrets,token\)/g)?.length,2);
+  assert.match(school,/hub\.authorize_playerx_staff\(_digest,_owner\)\s+WHERE account_role IN \('super_admin','school_manager'\)/);
+  assert.match(school,/g\.admin_account_id=a\.id AND g\.organization_id=_owner/);
+  assert.match(school,/EXECUTE replace\(definition,anchor,'hub\.assert_playerx_editor\(_digest,_owner\)'\)/);
+  assert.match(school,/'hub\.read_admin_classroom_curriculum\(text,text,integer,integer\)'::regprocedure/);
+  assert.match(school,/'hub\.set_admin_classroom_lesson_subject\(text,text,uuid,uuid,bigint,text,text\)'::regprocedure/);
   assert.match(program,/app\.MapAdminClassroomCurriculum\(\)/);
   assert.match(grants,/GRANT EXECUTE ON FUNCTION hub\.read_admin_classroom_curriculum/);
   assert.match(grants,/GRANT EXECUTE ON FUNCTION hub\.set_admin_classroom_lesson_subject/);
@@ -76,10 +85,12 @@ test('Super Admin-only, owner-scoped endpoints have exact audited preview rules'
   assert.equal(allowed('GET','/api/admin/hub/classroom-curriculum/extra'),false);
 });
 
-test('private classrooms and Super Admin editor compile, reject forged subject totals',()=>{
+test('private classrooms and the restricted school editor compile, reject forged subject totals',()=>{
   assert.ok(compile(editor,{filename:'AdminClassroomCurriculum.svelte',generate:'server'}).js.code.length>1000);
   assert.ok(compile(classroom,{filename:'MobilePlayerClassrooms.svelte',generate:'server'}).js.code.length>1000);
-  assert.match(root,/\$auth\.session\.user\.role==='super_admin'/);
+  assert.match(root,/schoolManager=\$derived\(workspaceUser\?\.role==='school_manager'\)/);
+  assert.match(root,/schoolWriter=\$derived\(schoolManager&&workspaceUser\?\.permissions\.includes\('playerx:write'\)===true\)/);
+  assert.match(root,/\(\$auth\.session\.user\.role==='super_admin'\|\|schoolWriter\) && organization/);
   assert.match(root,/<AdminClassroomCurriculum \{organization\}/);
   assert.match(editor,/expected_version:selectedLesson\.version/);
   assert.match(editor,/revision_id:selectedLesson\.revision_id/);

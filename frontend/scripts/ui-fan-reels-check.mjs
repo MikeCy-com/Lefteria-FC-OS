@@ -1,3 +1,4 @@
+import { openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
@@ -10,6 +11,10 @@ const id='23cc88e7-1d69-4355-8230-a788f139a578', second='d04b00f6-e585-49ab-bebe
 
 function newerReel(reel,number) {
   return {...reel,id:'12345678-1111-4111-8111-'+String(number).padStart(12,'0'),title:'Νεότερο βίντεο '+number};
+}
+
+function reelPreview(page,reel) {
+  return page.getByTestId('fan-reel-open').and(page.getByRole('link',{name:'Άνοιγμα βίντεο · '+reel.title,exact:true}));
 }
 
 async function checkSelectedReel(page,origin,reel,viewer,scenario) {
@@ -31,8 +36,8 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   for(const count of [1,21]) {
     scenario.newer=0;
     await page.goto(home);
-    const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
-    await preview.getByText(reel.title).waitFor();
+    const preview=reelPreview(page,reel);
+    await preview.waitFor();
     assert.equal(new URL(await preview.getAttribute('href'),origin).searchParams.get('reel'),reel.id);
     scenario.newer=count;
     scenario.offsets=[];
@@ -111,8 +116,8 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
   await expectActive(newest);
   scenario.newer=0;
   await viewer.getByRole('link',{name:'Κερκίδα'}).click();
-  const preview=page.getByTestId('fan-reel-open').filter({hasText:reel.title});
-  await preview.getByText(reel.title).waitFor();
+  const preview=reelPreview(page,reel);
+  await preview.waitFor();
   const pending=Promise.withResolvers();
   scenario.holdExact=pending.promise;
   const exactPath='/api/mobile/fan-reels/'+reel.id;
@@ -157,7 +162,7 @@ async function checkSelectedReel(page,origin,reel,viewer,scenario) {
 
 export async function verifyOfficialReels(browser,origin,viewports,results,failures){
   for(const viewport of viewports){
-    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},reducedMotion:'reduce'});
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:viewport.width,height:viewport.height},reducedMotion:'reduce'});
     const reel={id,title:'Στιγμές αγώνα',caption:'Το γκολ του αγώνα',organization_id:'lefteria_fc',likes_count:0,liked:false,
       comments_count:1,published_at:'2026-12-08T11:00:00Z',provider:'youtube',media_url:'https://www.youtube.com/watch?v=abcdefghijk'};
     let rows=[{id:second,author_name:'Κερκίδα',body:'Πάμε ομάδα!',own:false,state:'approved',parent_id:null,created_at:reel.published_at}];
@@ -169,6 +174,12 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
         const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
         if(req.headers().authorization!=='Bearer reel-qa')return route.fulfill({status:401,json:{}});
         if(path.endsWith('/auth/me'))return route.fulfill({json:user});
+        if(path==='/api/mobile/fan-community/social/feed-videos'&&method==='GET'){
+          assert.equal(new URL(req.url()).searchParams.get('view'),'for-you');
+          return route.fulfill({json:{items:withdrawn?[]:[reel],next_offset:null}});
+        }
+        const extra=method==='GET'&&emptySocialRead(path);
+        if(extra)return route.fulfill({json:extra});
         if(path==='/api/mobile/fan-reels/'+id && method==='GET'){
           if(scenario.holdExact)await scenario.holdExact;
           return route.fulfill({status:withdrawn?404:scenario.exactStatus,json:!withdrawn && scenario.exactStatus===200?reel:{}});
@@ -206,9 +217,10 @@ export async function verifyOfficialReels(browser,origin,viewports,results,failu
       });
       await context.route('https://media.lefteriafc.cy/**',route=>route.request().url().endsWith('/test.webm')
         ?route.fulfill({path:clip,contentType:'video/webm'}):route.fulfill({status:404,body:''}));
-      await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[]}}));
-      const page=await context.newPage();await page.goto(origin+'/app?tab=home');
-      await page.getByTestId('fan-reel-open').filter({hasText:reel.title}).click();
+      await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,mix:fanMix,items:[]}}));
+      const page=await context.newPage();
+      await openFanComponentHome(page,origin);
+      await reelPreview(page,reel).click();
       const viewer=page.getByTestId('fan-reels'), first=viewer.getByRole('article',{name:reel.title});
       const providerPlay=first.getByRole('button',{name:'Αναπαραγωγή εδώ · YouTube'});
       await providerPlay.waitFor();

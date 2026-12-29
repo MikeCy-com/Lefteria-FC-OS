@@ -2,6 +2,7 @@
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
+  import PlayerXPaymentMethods from '../../../../lib/admin/PlayerXPaymentMethods.svelte';
   import Icon from '../../../../lib/public/PublicIcon.svelte';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
@@ -148,10 +149,14 @@
             {loading||paymentLoading?'Έλεγχος…':'Ανανέωση κατάστασης'}
           </button>
         </div>
+        <nav class="admin-section-links" aria-label="Πάροχοι">
+          <a href="#twilio-heading">SMS · Twilio</a>
+          <a href="#payabl-heading">Πληρωμές · Payabl</a>
+        </nav>
         <div class="services">
           <section aria-labelledby="twilio-heading" data-testid="admin-twilio-settings" aria-busy={loading}>
             <div class="title">
-              <h2 id="twilio-heading"><Icon name="phone" size={22}/> Twilio</h2>
+              <h2 class="admin-section-target" tabindex="-1" id="twilio-heading"><Icon name="phone" size={22}/> Twilio</h2>
               <span class:ready={twilio?.ready} role="status">{loading?'Έλεγχος…':twilio?.ready?'Ρυθμισμένο':twilio?'Ελλιπείς ρυθμίσεις':'Χωρίς επαλήθευση'}</span>
             </div>
             <p>Κωδικοί σύνδεσης μέσω SMS για την εφαρμογή μελών</p>
@@ -169,7 +174,7 @@
 
           <section aria-labelledby="payabl-heading" data-testid="admin-payabl-settings" aria-busy={paymentLoading}>
             <div class="title">
-              <h2 id="payabl-heading"><Icon name="bag" size={22}/> payabl.</h2>
+              <h2 class="admin-section-target" tabindex="-1" id="payabl-heading"><Icon name="bag" size={22}/> payabl.</h2>
               <span class:ready={payabl?.configured} role="status">{paymentLoading?'Έλεγχος…':payabl?.configured?'Ρυθμισμένο':payabl?'Χωρίς ρύθμιση':'Χωρίς επαλήθευση'}</span>
             </div>
             <p>Πληρωμές σε δοκιμαστικό περιβάλλον (sandbox)</p>
@@ -186,6 +191,11 @@
             <p class="guard"><Icon name="lock" size={18}/>Οι πραγματικές συναλλαγές είναι κλειδωμένες. Δεν εμφανίζονται στοιχεία πρόσβασης.</p>
           </section>
         </div>
+        {#if paymentOwner==='lefteria_fc_academy'}
+          {#key $auth.session.user.id+':'+revision}
+            <PlayerXPaymentMethods onExpired={()=>auth.invalidateSession()}/>
+          {/key}
+        {/if}
         {#if paymentOwner}
           <nav aria-label="Οικονομικές ρυθμίσεις">
             <a href={'/admin/finance?organization_id='+encodeURIComponent(paymentOwner)+'#finance-provider'}

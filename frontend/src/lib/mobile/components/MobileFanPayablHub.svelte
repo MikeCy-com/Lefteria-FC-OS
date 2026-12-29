@@ -3,10 +3,11 @@
  import type {MobileAuthController} from '../controller.ts';
  import type {FanHubOrganization,FanHubTrack,FanHubAudience,FanHubStatus,
    FanHubLessonPage,FanHubDeliverySchedule,FanHubDeliveryInbox,FanHubPlan} from '../fan-payabl.ts';
+ import {fanLessonAllowed} from '../fan-payabl.ts';
  import './mobile-theme.css';
 
- let {controller,onOpenTraining}:{
-   controller:MobileAuthController;onOpenTraining:()=>void|Promise<void>;
+ let {controller,onOpenTraining,parentsOnly=false}:{
+   controller:MobileAuthController;parentsOnly?:boolean;onOpenTraining:()=>void|Promise<void>;
  }=$props();
  let organization=$state<FanHubOrganization>('lefteria_fc_academy');
  let track=$state<FanHubTrack>('parent');
@@ -21,8 +22,7 @@
  let legacyPlayerLessons=$state(false);
  const active=$derived(status?.status==='active');
  const selectedPlan=$derived(plans.find(p=>p.track===track)??null);
- const allowed=$derived(active&&
-   (audience==='parent'?status?.audience_parent:status?.audience_player));
+ const allowed=$derived(fanLessonAllowed(status,audience,parentsOnly));
 
  const academyPlayer=$derived(allowed&&audience==='player'&&organization==='lefteria_fc_academy');
  onMount(()=>{
@@ -45,20 +45,21 @@
      if(alive&&epoch===token&&organization===owner){
        status=data;
        if(data.status==='active'){
-         audience=data.audience_parent?'parent':'player';
+         audience=parentsOnly||data.audience_parent?'parent':'player';
        }else if(data.status==='none'){
          const configured=await controller.getFanHubPlans(owner);
          if(alive&&epoch===token&&organization===owner){
-           plans=configured.plans;
+           plans=parentsOnly?configured.plans.filter(plan=>plan.track==='parent'):configured.plans;
            if(!plans.some(p=>p.track===track))track=plans[0]?.track??'parent';
          }
        }
      }
    }catch{
-     if(alive&&epoch===token)error='Δεν επαληθεύτηκε η συνδρομή HUB.';
+     if(alive&&epoch===token)error='Δεν επιβεβαιώθηκε η συνδρομή σου.';
    }finally{if(alive&&epoch===token)busy=false;}
  }
  async function readLesson(selected=audience){
+   if(!fanLessonAllowed(status,selected,parentsOnly))return;
    const owner=organization,token=++lessonEpoch;
    lesson=null;schedule=null;inbox=null;error=null;
    try{
@@ -82,7 +83,7 @@
    }
  }
  async function completeLesson(){
-   if(!lesson?.next||busy)return;
+   if(!lesson?.next||busy||!fanLessonAllowed(status,lesson.audience,parentsOnly)||lesson.organization_id!==organization)return;
    const token=++epoch,submitted=lesson;
    busy=true;error=null;lesson=null;
    try{
@@ -96,21 +97,23 @@
 
 <section class="fan-hub" data-testid="fan-payabl-verified-hub" aria-labelledby="fan-hub-title">
  <header>
-  <h1 id="fan-hub-title">Εκπαιδευτικό Hub φιλάθλων</h1>
+  <h1 id="fan-hub-title">{parentsOnly?'Εκπαίδευση γονέων':'Συνδρομές και μαθήματα'}</h1>
  </header>
  <div class="toolbar" role="group" aria-label="Οργανισμός">
   <button type="button" class:chosen={organization==='lefteria_fc_academy'}
    aria-pressed={organization==='lefteria_fc_academy'} disabled={busy} onclick={()=>organization='lefteria_fc_academy'}>Ακαδημία</button>
   <button type="button" class:chosen={organization==='lefteria_fc'}
-   aria-pressed={organization==='lefteria_fc'} disabled={busy} onclick={()=>organization='lefteria_fc'}>Lefteria FC</button>
+   aria-pressed={organization==='lefteria_fc'} disabled={busy} onclick={()=>organization='lefteria_fc'}>ΛΕΥΤΕΡΙΑ FC</button>
   <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση κατάστασης</button>
  </div>
  {#if busy}
   <p role="status">Γίνεται ασφαλής επαλήθευση…</p>
+ {:else if active&&parentsOnly&&!status?.audience_parent}
+  <p role="status">Η συνδρομή σου καλύπτει μόνο το πρόγραμμα παίκτη στο PlayerX.</p>
  {:else if active}
   <p role="status" class="success">Ενεργή επαληθευμένη συνδρομή.
    Λήξη: {status?.expires_at?.slice(0,10)}.</p>
-  {#if status?.audience_parent&&status.audience_player}
+  {#if !parentsOnly&&status?.audience_parent&&status.audience_player}
    <div class="toolbar" role="group" aria-label="Εκπαιδευτική διαδρομή">
     <button type="button" aria-pressed={audience==='parent'} onclick={()=>audience='parent'}>Γονέας</button>
     <button type="button" aria-pressed={audience==='player'} onclick={()=>audience='player'}>Παίκτης</button>
@@ -118,7 +121,7 @@
   {/if}
   <h2>{audience==='parent'?'Μαθήματα γονέων':'Εκπαίδευση παίκτη'}</h2>
   {#if academyPlayer}
-   <p>Στο Training Hub θα βρεις την προπόνησή σου, τις ασκήσεις Football IQ και τα μαθήματα της ποδοσφαιρικής τάξης.</p>
+   <p>Στη διαδρομή σου θα βρεις τα μαθήματα της τάξης και τις ασκήσεις Football IQ.</p>
    <button type="button" class="primary" onclick={()=>void onOpenTraining()}>Άνοιγμα προπόνησης και τάξης</button>
    {#if !legacyPlayerLessons}
     <details>
@@ -155,10 +158,12 @@
   <p role="status">Για πρόσβαση στη συνδρομή χρειάζεται επαλήθευση της ηλικίας σου για την επιλεγμένη διαδρομή. Επικοινώνησε με τη γραμματεία του συλλόγου.</p>
  {:else if status}
   <p>Η συνδρομή γονέα δίνει πρόσβαση σε μαθήματα για γονείς από 19 ετών. Η γραμματεία επαληθεύει την ηλικία του συνδρομητή πριν από την πληρωμή.</p>
+  {#if !parentsOnly}
   {#if organization==='lefteria_fc_academy'}
    <p>Η συνδρομή παίκτη καλύπτει ηλικίες από 6 έως και 18 ετών, σύμφωνα με την ενεργή πολιτική της Ακαδημίας. Περιλαμβάνει προπόνηση και μαθήματα της ποδοσφαιρικής τάξης.</p>
   {:else}
    <p>Για συνδρομή παίκτη με προπόνηση και ποδοσφαιρική τάξη, επίλεξε «Ακαδημία».</p>
+  {/if}
   {/if}
   {#if status?.status==='pending'}
    <p>Η συνδρομή σου αναμένει πληρωμή. Δεν έχει ενεργοποιηθεί.</p>

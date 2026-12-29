@@ -7,7 +7,7 @@ export async function load({url,depends}: {url: URL; depends?: (id:'public:footb
   const academyInformation=url.pathname==='/academy' || url.pathname==='/academy/groups' ||
     /^\/academy\/[^/]+\/training$/.test(url.pathname);
   if(url.pathname==='/' || isPublicReadRoute(url.pathname)) depends?.('public:football');
-  if (/^\/(admin|app|api)(\/|$)/.test(url.pathname))
+  if (/^\/(admin|footvers-admin|app|api|playerx|auth)(\/|$)/.test(url.pathname))
     return {isFootVers:false,websitePages: {lefteria_fc: [], lefteria_fc_academy: []}};
   // An unavailable homepage configuration must not look like a verified
   // empty CMS. A missing schedule must never enable a campaign by default.

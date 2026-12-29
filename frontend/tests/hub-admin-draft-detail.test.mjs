@@ -14,7 +14,7 @@ test('draft detail API requires current admin session, correct org and read capa
   assert.match(api,/\.RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(api,/admin\.CurrentAsync\(cookie, token\)/);
   assert.match(api,/session\.User\.Organizations\.Any\(org => org.Id == organization_id\)/);
-  assert.match(api,/AdminPermissions\.Has\(session\.User\.Role, "news:read"\)/);
+  assert.match(api,/!AdminPermissions\.CanAccessSchoolEditorial\(session\.User\.Role\)/);
   assert.match(api,/SELECT hub\.read_admin_editorial_detail\(@digest,@owner,@id\)::text/);
   assert.match(api,/private, no-store/);
   assert.match(api,/hub_draft_not_found/);

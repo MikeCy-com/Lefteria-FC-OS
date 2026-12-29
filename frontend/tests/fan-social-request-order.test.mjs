@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {fanSocialId} from '../src/lib/mobile/fan-social.ts';
+import {freshMix} from '../src/lib/mobile/fan-feed-mix.ts';
 import {compile,compileModule} from 'svelte/compiler';
 
 const source=readFileSync(new URL('../src/lib/mobile/components/MobileFanSocial.svelte',import.meta.url),'utf8');
@@ -20,16 +22,16 @@ async function compileHandlers(source){
   // The actual paging code now includes reactive reelCursor and hasMore.
   // Compile it once, then give every race its own controller and live state.
   const fixture=`
-    export function create(controller,params){
+    export function create(controller,params,fanSocialId,freshMix){
       let alive=true,loadVersion=0,editorVersion=0,loading=false,loadingMore=false,next=$state(1),limit=$state(8);
       let error='',publicError='',notice='',order=[],posts=[{id:'old-root'}],publications=[],reels=[],officials=[];
       let member=null,composer=false,editPost=null,request=null,adVersion=0,adRequest=null,adLease=null,adError='';
       let confirmDelete=null,reelComments=null,likingReel=null,ballots={},reporting=null,sharing=null,session=null;
       const view='mine',author=null,cards=[],viewport=null,topic=null,shared=null,official=null;
       const collection=false,day=false,showDay=false,mail=false,activity=false,activityList=false;
-      const fail=cause=>cause.message,fanSocialId=x=>!!x,href=()=>'',onNavigate=()=>{};
+      const fail=cause=>cause.message,href=()=>'',onNavigate=()=>{};
       const scheduleAdDeadline=()=>{},refreshAdvertisements=()=>{},retainSlide=()=>{},freezeVisible=()=>{};
-      const freshMix=policy=>({seed:0,policy});
+
       ${handlers}
       return {load,more,closeComposer,manualOpen:openComposer,dispose:()=>{alive=false;loadVersion++;},
         snapshot:()=>({posts:posts.map(x=>x.id),next,limit,loading,loadingMore,error,composer,editPost})};
@@ -46,7 +48,7 @@ function harness(edit=false){
   const feeds=[],details=[];
   const controller={getFanSocialFeed(view,offset,author){const d=deferred();feeds.push({offset,...d});return d.promise;},getFanSocialPost(id){const d=deferred();details.push({id,...d});return d.promise;}};
   const params={get:k=>edit?({write:'1',post:'11111111-1111-4111-8111-111111111111'}[k]??null):null};
-  const api=create(controller,params);
+  const api=create(controller,params,fanSocialId,freshMix);
   return {...api,feeds,details,async feed(i,ids,next_offset=null){if(!feeds[i])throw Error('Missing feed '+i);feeds[i].resolve({items:ids.map(id=>({id})),next_offset});for(let j=0;j<10;j++)await Promise.resolve()},async detail(i,post){if(!details[i])throw Error('Missing detail '+i);details[i].resolve(post);for(let j=0;j<8;j++)await Promise.resolve()},async deny(i,message){details[i].reject(new Error(message));for(let j=0;j<8;j++)await Promise.resolve()}};
 }
 const cases=[

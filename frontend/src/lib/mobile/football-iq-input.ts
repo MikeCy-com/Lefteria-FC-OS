@@ -59,6 +59,13 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
     const distance=radius/Math.sin(halfAngle)*1.04;
     return {fov,position:{x:0,y:distance*.86,z:distance*.51},target:{x:0,y:.25,z:0}};
   }
+  if(mode==='goal'){
+    // Above and just outside the attacking net. Rise for a narrow screen.
+    const extra=Math.max(0,1/Math.max(.34,aspect)-1);
+    const line=scenario.width/200;
+    return {fov:51,position:{x:line+5.4+3.1*extra,y:5.25+extra*3,z:1.55},
+      target:{x:Math.min(line-2,centre.x+.22*(line-centre.x)),y:.75,z:centre.z*.82}};
+  }
   if(mode==='broadcast'){
     // Keep active play in a stable television-style frame. A portrait display
     // looks more along the field, leaving useful space ahead of the carrier;
@@ -76,9 +83,63 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
   }
   const angle=Number.isFinite(yaw)?yaw:0,tilt=Math.max(-.45,Math.min(.5,Number.isFinite(pitch)?pitch:0));
   const dx=Math.cos(angle),dz=Math.sin(angle);
+  if(mode==='touchline'){
+    // Keep an entire stride in view. Portrait screens need more room
+    // horizontally. Dragging orbits the action without rotating the player.
+    const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1;
+    const distance=Math.max(4.05,3.8/Math.max(.35,ratio));
+    const x=Math.sin(.32-angle),z=Math.cos(.32-angle);
+    const clearance=Math.min(scenario.width/200-Math.abs(centre.x),
+      scenario.height/200-Math.abs(centre.z));
+    // Rise above goals, boards and dugouts near the edges of a small pitch.
+    const lift=Math.max(0,Math.min(1,(distance-clearance)/2.8));
+    const elevation=Math.max(.10,.18+tilt+.62*lift);
+    const reach=distance*Math.cos(elevation);
+    return {fov:36,position:{x:centre.x+x*reach,y:.92+distance*Math.sin(elevation),z:centre.z+z*reach},
+      target:{x:centre.x,y:.92,z:centre.z}};
+  }
   if(mode==='player')return {fov:72,
     position:{x:centre.x+dx*.06,y:1.6,z:centre.z+dz*.06},
     target:{x:centre.x+dx*8,y:1.6-Math.tan(tilt+.22)*8,z:centre.z+dz*8}};
   return {fov:58,position:{x:centre.x-dx*5.2,y:4.5,z:centre.z-dz*5.2},
     target:{x:centre.x+dx*4,y:.6-Math.tan(tilt)*5,z:centre.z+dz*4}};
+}
+
+/** Free play shares one lens between rendering and touch projection.
+ * A phone looks down the attack. Keep the two wings and the player behind
+ * the ball in reach. The wide preset keeps the stadium's TV composition. */
+export function practiceCameraPose(mode:FootballCamera,scenario:Pick<PassingScenario,'width'|'height'>,
+  focus:Point,aspect:number,yaw=0,pitch=0,zoom=1):FootballCameraPose{
+  if(mode!=='broadcast')return footballCameraPose(mode,scenario,focus,aspect,yaw,pitch);
+  const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1;
+  const centre=scenarioToWorld(focus,scenario);
+  const magnification=Number.isFinite(zoom)?Math.max(1,Math.min(1.5,zoom)):1;
+  const pose=footballCameraPose(mode,scenario,focus,ratio);
+  if(ratio<1.42){
+    // Blend the heading on tablets so a resize never swings by 60 degrees.
+    const transition=Math.max(0,(ratio-.9)/.52);
+    const blend=transition*transition*(3-2*transition);
+    const mix=(near:number,wide:number)=>near+(wide-near)*blend;
+    const dx=pose.target.x-pose.position.x,dz=pose.position.z-pose.target.z;
+    const dy=pose.position.y-pose.target.y;
+    const distance=mix(Math.max(19,13.55/ratio+1.9),Math.hypot(dx,dy,dz));
+    const angle=mix(.045,Math.atan2(dz,dx));
+    const elevation=mix(.61,.64),reach=distance*Math.sqrt(1-elevation*elevation);
+    const x=mix(centre.x*.68+1.3,pose.target.x),z=mix(centre.z*.74-.94,pose.target.z);
+    const y=mix(.35,pose.target.y);
+    pose.fov=mix(51,pose.fov);
+    pose.target={x,y,z};
+    pose.position={x:x-reach*Math.cos(angle),y:y+distance*elevation,z:z+reach*Math.sin(angle)};
+  }
+  // With less space outside the centre, follow the play more closely.
+  const follow=(magnification-1)*1.6;
+  // Leave room to aim upfield while moving the point of focus. Taper
+  // the lead as the ball approaches the net.
+  const lead=Math.max(0,Math.min(4.5,(scenario.width/200-centre.x)*.35));
+  const dx=(centre.x+lead-pose.target.x)*follow,dz=(centre.z-pose.target.z)*follow;
+  pose.target.x+=dx;pose.position.x+=dx;
+  pose.target.z+=dz;pose.position.z+=dz;
+  const fit=ratio>2?Math.min(1.38,ratio/2):1;
+  if(magnification*fit>1)pose.fov=Math.atan(Math.tan(pose.fov*Math.PI/360)/(magnification*fit))*360/Math.PI;
+  return pose;
 }

@@ -1,4 +1,4 @@
-import { allowedTabs, primaryTabs, tabNameFor, type MobileRole, type MobileTab } from './navigation.ts';
+import { menuTabs, primaryTabs, tabNameFor, type MobileRole, type MobileTab } from './navigation.ts';
 import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from './guest-navigation.ts';
 
 export interface MobileSectionGroup {
@@ -54,17 +54,27 @@ const descriptions: Partial<Record<MobileTab, string>> = {
 
 export function sectionDescriptionFor(tab: MobileTab, role?: MobileRole): string {
   if (tab === 'financials' && role === 'parent') return 'Χρεώσεις, πληρωμές, τιμολόγια και αποδείξεις';
+  if (tab === 'traininghub' && role === 'fan') return 'Μαθήματα, Football IQ, πρόοδος και συνδρομές';
   if (tab === 'hub') return role === 'parent' ? 'Η εκπαιδευτική διαδρομή του γονέα'
     : role === 'player' ? 'Προσωπικά μαθήματα και καθοδήγηση' : 'Εκπαιδευτικό υλικό και συνδρομές';
   if (tab === 'notifications' && role === 'fan') return 'Προσκλήσεις και οικογενειακή σύνδεση';
   return descriptions[tab] ?? '';
 }
 
+// The rail, drawer and directory all resolve old names to the same entry.
+export function schoolSearchTerms(tab: MobileTab, role?: MobileRole): string {
+  const aliases = 'Σχολή Ποδοσφαίρου Football School Training Hub';
+  if (tab === 'hub' && role === 'parent') return aliases;
+  if (tab !== 'traininghub') return '';
+  if (role === 'player') return aliases + ' Εκπαίδευση παίκτη προσωπικά μαθήματα τάξη κουίζ καθοδήγηση';
+  if (role === 'fan') return aliases + ' Εκπαίδευση συνδρομές ενδιαφέρον συνδρομής μαθήματα κουίζ';
+  return '';
+}
+
 // Keep alternate wording from the destination searchable without adding menu items.
 function taskTerms(tab: MobileTab, role?: MobileRole): string {
   if (tab === 'children' && role === 'parent') return 'οικογενειακές ρυθμίσεις παίκτες';
-  if (tab === 'hub' && role === 'fan') return 'ενδιαφέρον συνδρομής μαθήματα';
-  return '';
+  return schoolSearchTerms(tab, role);
 }
 
 function groupTabs(tabs: readonly MobileTab[], role?: MobileRole, communityMessages = false): MobileSectionGroup[] {
@@ -81,7 +91,7 @@ function groupTabs(tabs: readonly MobileTab[], role?: MobileRole, communityMessa
 /** Derive every destination from the verified active role; grouping grants no access. */
 export function mobileSectionGroups(role: MobileRole, surface: 'directory' | 'desktop' = 'directory'): MobileSectionGroup[] {
   const primary = primaryTabs(role);
-  const tabs = allowedTabs(role).filter(tab => tab !== 'home' && tab !== 'profile' && tab !== 'more'
+  const tabs = menuTabs(role).filter(tab => tab !== 'home' && tab !== 'profile' && tab !== 'more'
     && (surface === 'directory' || !primary.includes(tab) && tab !== 'notifications'));
   return groupTabs(tabs, role, role === 'fan' && surface === 'directory');
 }
@@ -112,4 +122,11 @@ export function filterSectionGroups(sections: readonly MobileSectionGroup[], que
 
 export function sectionDestinationCount(sections: readonly MobileSectionGroup[]): number {
   return sections.reduce((count, group) => count + group.tabs.length + Number(!!group.communityMessages), 0);
+}
+
+/** When no menu label matches, reuse the directory's vocabulary without adding destinations. */
+export function menuTaskMatches(role: MobileRole, visible: readonly MobileTab[], query: string): MobileTab[] {
+  const groups = filterSectionGroups(mobileSectionGroups(role), query, role);
+  const found = new Set(groups.flatMap(group => group.tabs));
+  return visible.filter(tab => found.has(tab));
 }

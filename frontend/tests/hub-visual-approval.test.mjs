@@ -11,7 +11,7 @@ const permissionCheck=read('ops/postgres/web-admin-auth-permissions-check.sql');
 test('visual signoff is manager-only and version-bound, never a publish action',()=>{
  assert.match(api,/MapPost\("\/api\/admin\/hub\/editorial\/\{id:guid\}\/visual-approve"/);
  assert.match(api,/SELECT hub\.approve_admin_hub_visual\(@digest,@owner,@id,@version\)::text/);
- assert.match(api,/session\.User\.Role is not \("manager" or "super_admin"\)/);
+ assert.match(api,/!AdminPermissions\.CanManageSchoolContent\(session\.User\.Role\)/);
  assert.match(api,/ApproveAdminHubVisual/);
  assert.match(sql,/identity\.lock_admin_club_authority\(_digest,_owner\)/);
  assert.match(sql,/v_role NOT IN \('manager','super_admin'\)/);

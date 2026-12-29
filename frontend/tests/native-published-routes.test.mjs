@@ -1,9 +1,8 @@
 import test from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync,readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { compile } from 'svelte/compiler';
+import { installPublicSsr } from './public-ssr.mjs';
+import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { defaultNativeSectionLayout, isPublishedWebsitePage, validNativeSectionLayout, previousNativeLayout } from '../src/lib/public/website-pages.ts';
 
@@ -20,30 +19,9 @@ function record(slug,owner,layout){
     page:{title:'Published',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'paragraph',text:'Approved public block',url:null}],native_sections:layout}};
 }
-function install(){
-  return registerHooks({
-    resolve(name,context,next){
-      if(name==='$app/state')return {url:'data:text/javascript,export const page={}',shortCircuit:true};
-      if(name==='$app/navigation')return {url:'data:text/javascript,export const goto=()=>{},refreshAll=()=>{}',shortCircuit:true};
-      if(name.startsWith('.')&&context.parentURL?.startsWith('file:')&&!/\.[a-z]+$/i.test(name)){
-        const url=new URL(name+'.ts',context.parentURL);
-        if(existsSync(url))return next(url.href,context);
-      }
-      return next(name,context);
-    },
-    load(url,context,next){
-      if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
-      if(url.endsWith('.svelte')){
-        const filename=fileURLToPath(url);
-        return {format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};
-      }
-      return next(url,context);
-    }
-  });
-}
 
 test('published native layouts protect forms, catalogues, anchors and owner boundaries',async t=>{
-  const hooks=install();
+  const hooks=installPublicSsr();
   try{
     const {page}=await import('$app/state');
     for(const [route,owner,required] of routes){
@@ -143,6 +121,11 @@ test('restore action stays under the write grant and never saves or publishes au
   const source=readFileSync(new URL('../src/routes/admin/website-pages/+page.svelte',import.meta.url),'utf8');
   const button=source.split('{#if canWrite && previousLayout && selected?.previous_layout_at}')[1]?.split('{/if}')[0];
   assert.match(button,/disabled=\{saving\}/);
-  assert.match(button,/draft.native_sections=structuredClone/);
-  assert.doesNotMatch(button,/\b(save|publish|fetch|request)\(/);
+  assert.match(button,/if\(canWrite && !saving && previousLayout\) applyPlacements\(previousLayout\.placements\)/);
+  const apply=source.split('function applyPlacements(')[1]?.split('\n  }')[0];
+  assert.match(apply,/if\(!canWrite\|\|saving\|\|!validNativeSectionLayout\(/);
+  assert.match(apply,/resolveNativeSectionLayout\(slug as NativeEditorialRegion,draft\.native_sections\)/);
+  assert.match(apply,/const after=placements\.map\(\(\{id,enabled\}\)=>\(\{id,enabled\}\)\)/);
+  assert.match(apply,/draft\.native_sections=\{\.\.\.layout,version:1,placements:after\}/);
+  for(const block of [button,apply])assert.doesNotMatch(block,/\b(save|publish|fetch|request)\(/);
 });

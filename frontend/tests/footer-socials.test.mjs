@@ -1,9 +1,6 @@
 import test from 'node:test';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import { footerSocialGroups, isPublicHttps } from '../src/lib/public/footer-socials.mjs';
 
@@ -43,23 +40,7 @@ test('footer uses the edited club profile only when branding groups are absent',
 });
 
 test('footer renders each original social group and refuses an unsafe link', async () => {
-  const hook = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier) && context.parentURL?.includes('/src/')) {
-        const path = new URL(specifier + '.ts', context.parentURL);
-        if (existsSync(path)) return next(path.href, context);
-      }
-      return next(specifier, context);
-    },
-    load(url, context, next) {
-      if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-      if (url.endsWith('.svelte')) {
-        const filename = fileURLToPath(url);
-        return { format: 'module', source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code, shortCircuit: true };
-      }
-      return next(url, context);
-    }
-  });
+  const hook = installPublicSsr();
   try {
     const { default: Footer } = await import('../src/lib/public/PublicFooter.svelte');
     const html = render(Footer, { props: {

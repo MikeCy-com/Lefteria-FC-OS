@@ -108,10 +108,12 @@
           </ul>
         </section>
 
+        {#if !footVers}
         <section class="app-surface guest-install" aria-labelledby="guest-install-heading">
-          <h2 id="guest-install-heading">{footVers?'FootVers':'Επίσημη εφαρμογή'}</h2>
-          <AppInstallButton footVers={!!footVers} />
+          <h2 id="guest-install-heading">Επίσημη εφαρμογή</h2>
+          <AppInstallButton />
         </section>
+        {/if}
       </div>
     {:else if destination}
       <MobilePublicContent tab={destination.tab} view={publicView} guest={true} {matchId} {matchReturn}/>

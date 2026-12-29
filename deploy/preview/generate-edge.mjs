@@ -79,6 +79,20 @@ const entryOperations = [
 // method, path, mandatory parameters and WebAdmin security is rechecked
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
+  ['get','/api/admin/hub/playerx-progress'],
+  ['get','/api/admin/playerx/reading'],
+  ['put','/api/admin/playerx/reading'],
+  ['post','/api/admin/playerx/catalog/search'],
+  ['post','/api/admin/playerx/learners/search'],
+  ['get','/api/admin/playerx/learners/{learner_id}'],
+  ['post','/api/admin/playerx/learners/{learner_id}/access'],
+  ['get','/api/admin/playerx/agents'],
+  ['post','/api/admin/playerx/agents/{agent}/settings'],
+  ['post','/api/admin/playerx/agents/{agent}/runs'],
+  ['get','/api/admin/settings/providers/playerx'],
+  ['put','/api/admin/settings/providers/playerx'],
+  ['get','/api/admin/settings/providers/playerx/plans'],
+  ['post','/api/admin/settings/providers/playerx/plans'],
   ['get','/api/admin/academy/registration-pricing'],
   ['post','/api/admin/academy/registration-pricing'],
   ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
@@ -149,6 +163,9 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/sms'],
   ['get','/api/admin/football/academy-group-profiles/{groupId}'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}'],
+  ['get','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['put','/api/admin/football/academy-group-profiles/{groupId}/photo'],
+  ['post','/api/admin/football/academy-group-profiles/{groupId}/media'],
   ['put','/api/admin/football/academy-group-profiles/{groupId}/visibility'],
   ['put','/api/admin/football/assignments'],
   ['get','/api/admin/football/audiences'],
@@ -157,6 +174,41 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/assistant/intent'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
+  ['get','/api/admin/football/first-team-profiles/{teamId}/publication'],
+  ['put','/api/admin/football/first-team-profiles/{teamId}/publication'],
+  ['get','/api/admin/footvers/advertising'],
+  ['put','/api/admin/footvers/advertising'],
+  ['post','/api/admin/footvers/advertising/verify'],
+  ['get','/api/admin/footvers/business-verification'],
+  ['put','/api/admin/footvers/business-verification'],
+  ['get','/api/admin/footvers/finance'],
+  ['put','/api/admin/footvers/finance'],
+  ['get','/api/admin/footvers/finance/subscription-plans'],
+  ['put','/api/admin/footvers/finance/subscription-plans'],
+  ['get','/api/admin/footvers/finance/subscription-history'],
+  ['get','/api/admin/footvers/moderation/comments'],
+  ['post','/api/admin/footvers/moderation/comments/{commentId}/review'],
+  ['get','/api/admin/footvers/moderation/policy'],
+  ['put','/api/admin/footvers/moderation/policy'],
+  ['get','/api/admin/footvers/moderation/posts'],
+  ['get','/api/admin/footvers/moderation/posts/{postId}/images/{slot}'],
+  ['post','/api/admin/footvers/moderation/posts/{postId}/review'],
+  ['get','/api/admin/footvers/moderation/posts/{postId}/video/{videoId}/{kind}'],
+  ['get','/api/admin/footvers/moderation/profiles'],
+  ['post','/api/admin/footvers/moderation/profiles'],
+  ['get','/api/admin/footvers/moderation/profiles/messaging'],
+  ['put','/api/admin/footvers/moderation/profiles/messaging'],
+  ['get','/api/admin/footvers/moderation/reports'],
+  ['post','/api/admin/footvers/moderation/reports/{postId}/dismiss'],
+  ['get','/api/admin/footvers/moderation/safety-cases'],
+  ['post','/api/admin/footvers/moderation/safety-cases/inbox'],
+  ['post','/api/admin/footvers/moderation/safety-cases/{caseId}/actions'],
+  ['get','/api/admin/footvers/pages'],
+  ['put','/api/admin/footvers/pages'],
+  ['get','/api/admin/footvers/settings'],
+  ['put','/api/admin/footvers/settings'],
+  ['get','/api/admin/footvers/world'],
+  ['post','/api/admin/footvers/world/review'],
   ['get','/api/admin/football/first-team-profiles/{teamId}'],
   ['put','/api/admin/football/first-team-profiles/{teamId}'],
   ['post','/api/admin/football/groups'],
@@ -220,6 +272,9 @@ export const reviewedAdminEntries = [
   ['put','/api/admin/website/pages/{slug}'],
   ['post','/api/admin/website/pages/{slug}/publication'],
   ['post','/api/admin/website/pages/{slug}/media'],
+  ['get','/api/admin/website/shop-products'],
+  ['put','/api/admin/website/shop-products/{id}/image'],
+  ['post','/api/admin/website/shop-products/{id}/media'],
   // Exact sponsor/partner draft and manager-publication APIs. Never wildcard.
   ['get','/api/admin/website/sponsorships'],
   ['post','/api/admin/website/sponsorships/draft'],
@@ -267,6 +322,10 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['post','/api/admin/football/players/{playerId}/private-profile/photo'],
   ['delete','/api/admin/football/players/{playerId}/private-profile/photo'],
+  // Private Academy coach portraits; no public gallery or avatar delivery.
+  ['get','/api/admin/football/coaches/{staffId}/photo'],
+  ['post','/api/admin/football/coaches/{staffId}/photo'],
+  ['delete','/api/admin/football/coaches/{staffId}/photo'],
   ['get','/api/admin/auth/profile/photo'],
   ['post','/api/admin/auth/profile/photo'],
   ['delete','/api/admin/auth/profile/photo'],
@@ -368,6 +427,9 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/academy/office/guardians/revoke'],
   ['post','/api/admin/auth/profile/name'],
   ['post','/api/admin/auth/profile/password'],
+  ['get','/api/admin/auth/profile/sms-2fa'],
+  ['post','/api/admin/auth/profile/sms-2fa/request'],
+  ['post','/api/admin/auth/profile/sms-2fa/confirm'],
   // Future self-service contact address is still an admin-cookie operation;
   // it does not enable auth/recovery email use.
   ['get','/api/admin/auth/profile/contact-email'],
@@ -400,6 +462,9 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if((path==='/api/admin/football/academy-group-profiles/{groupId}/photo'||path==='/api/admin/football/academy-group-profiles/{groupId}/media')&&parameter==='groupId')return '[A-Za-z0-9_-]{1,128}';
+      if(path==='/api/admin/football/coaches/{staffId}/photo'&&parameter==='staffId')return '[^/]{1,128}';
+      if((path==='/api/admin/website/shop-products/{id}/media'||path==='/api/admin/website/shop-products/{id}/image')&&parameter==='id')return '[^/]{1,128}';
       if(path==='/api/admin/pos/products/{id}/media'&&parameter==='id')return '[A-Za-z0-9_-]{1,80}';
       if(path==='/api/admin/club/media/{slot}'&&parameter==='slot')return '(?:logo|stadium)';
       if(path==='/api/admin/website/pages/{slug}/media'&&parameter==='slug')return '[a-z0-9]+(?:-[a-z0-9]+)*';
@@ -409,7 +474,17 @@ function entryPattern(path,operation) {
         if(parameter==='kind')return '(?:sponsor|partner)';
         if(parameter==='id')return '[^/]{1,128}';
       }
+      if(path==='/api/admin/football/first-team-profiles/{teamId}/publication' && parameter==='teamId')return '[A-Za-z0-9_-]{1,128}';
+      if(path.startsWith('/api/admin/footvers/moderation/')){
+        if(['postId','videoId','commentId','caseId'].includes(parameter))return reelUuid;
+        if(parameter==='slot')return '[1-4]';
+        if(parameter==='kind')return '(?:content|thumbnail)';
+        throw new Error('Unreviewed FootVers moderation parameter.');
+      }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
+      if(path.startsWith('/api/admin/playerx/learners/')&&parameter==='learner_id')return reelUuid;
+      if(path.startsWith('/api/admin/playerx/agents/')&&parameter==='agent')
+        return '(?:confidence|teamwork|resilience|learning|wellbeing|passing_decisions|passing_execution)';
       const social = fanSocialParameter(path, parameter);
       if (social) return social;
       if(path===drillImages || path===drillImages+'/{imageId}')
@@ -442,6 +517,18 @@ export function reviewedPublicReads(document) {
   return publicApiPaths;
 }
 
+// Shared learning endpoints retain the Mobile scheme. A PlayerX bearer
+// is an explicit alternative only on these reviewed operation triples.
+const schoolBearers = new Set([
+  'post /api/mobile/hub/learning/complete CompleteMobileHubLesson',
+  'get /api/mobile/hub/learning/deliveries GetMobilePersonalLessonDeliveries',
+  'get /api/mobile/hub/learning/next GetMobileHubNextLesson',
+  'post /api/mobile/hub/learning/schedule EnrollMobilePersonalLessonSchedule',
+  'get /api/mobile/hub/player-quizzes/next GetMobilePlayerWeeklyQuiz',
+  'post /api/mobile/hub/player-quizzes/start StartMobilePlayerQuizTrack',
+  'post /api/mobile/hub/player-quizzes/submit SubmitMobilePlayerWeeklyQuiz'
+]);
+
 export function protectedOperations(document) {
   if (!document || typeof document !== 'object' || Array.isArray(document) ||
       !document.paths || typeof document.paths !== 'object' || Array.isArray(document.paths) ||
@@ -456,8 +543,9 @@ export function protectedOperations(document) {
       const mentionsMobile = Array.isArray(security) && security.some(value =>
         value && typeof value === 'object' && Object.hasOwn(value, 'Mobile'));
       if (!mentionsMobile) continue;
-      if (security.length !== 1 || Object.keys(security[0]).length !== 1 ||
-          !Array.isArray(security[0].Mobile) || security[0].Mobile.length !== 0) {
+      const shared = schoolBearers.has(method+' '+path+' '+operation.operationId);
+      const expected = shared ? [{Mobile:[]},{PlayerX:[]}] : [{Mobile:[]}];
+      if (JSON.stringify(security) !== JSON.stringify(expected)) {
         throw new Error('Ambiguous Mobile operation security.');
       }
       if (!path.startsWith('/api/mobile/') || path.endsWith('/') || path.includes('//')) {
@@ -547,6 +635,10 @@ export function bearerRouteGroups(document) {
 
 // Explicit gated public intake, deliberately not part of the stable public contract yet.
 export const reviewedHiddenPublicEntries = [['post','/api/public/contact']];
+// First-party password/OTP-gated admin login entry points.
+export const reviewedHiddenAdminAuthEntries = [
+  ['post','/api/admin/auth/sms/login'], ['post','/api/admin/auth/sms/verify']
+];
 
 export function entryRouteGroups(document) {
   const groups = new Map();
@@ -580,7 +672,7 @@ export function entryRouteGroups(document) {
         throw new Error('Admin preview route security is not explicit.');
     }
   }
-  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries]){
+  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries,...reviewedHiddenAdminAuthEntries]){
     if(document?.paths?.[path]?.[method])
       throw new Error('Promote newly documented private route to approved contract list.');
     const expression=entryPattern(path);

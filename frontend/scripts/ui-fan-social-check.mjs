@@ -1,5 +1,6 @@
+import { useFanComponentFixture, openFanComponentHome, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 import {clickRecordAction} from './record-actions-browser-helpers.mjs';
-/** Actual /app + admin UI and native MediaRecorder; identities and all service responses remain synthetic. */
+/** Retained Svelte fan components, real staff route and Chromium MediaRecorder with synthetic service data. */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -22,7 +23,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
   execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',source,'-frames:v','1',jpg]);
   const clip=await readFile(mp4),photo=await readFile(jpg);
   for(const viewport of [...viewports,{name:'compact',width:320,height:740}]){
-    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce',permissions:['camera','microphone']});
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block',permissions:['camera','microphone']});
     context.setDefaultTimeout(15000);context.setDefaultNavigationTimeout(30000);
     const pages=[],captures=[],requests=[],errors=[];let secondContext,mediaInput=null;
     const state={videoEnabled:true,posts:new Map([[seed,{...blank(seed,friend),body:'Μαζί σε κάθε αγώνα. Πάμε Λευτεριά!',audience:'public',state:'published',published_at:time,images:[1]}]]),comments:[],official:false,friendFollow:true,messages:[],profile:{handle:'andreas_lfc',display_name:'Ανδρέας Λευτεριάς',bio:'Η ομάδα μας. Η ιστορία μας.',city:'Λεμεσός',revision:1,has_cover:false,can_use_cover:false},
@@ -36,7 +37,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
         if(get)navigator.mediaDevices.getUserMedia=async constraints=>{const stream=await get(constraints);window.__fanTracks.push(...stream.getTracks());return stream;};
         const revoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.__fanRevoked.push(url);revoke(url);};
       },token);
-      await target.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[
+      await target.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,mix:fanMix,items:[
         {owner:'lefteria_fc',kind:'announcement',id:'notice',articleSlug:'matchday',title:'Η Κυριακή ανήκει στη Λευτεριά',summary:'Ελάτε στο γήπεδο για τον επόμενο αγώνα μας.',image:'/club/logo512.png',date:time,website:null},
         {owner:'lefteria_fc',kind:'product',id:'official-kit',title:'Η επίσημη εμφάνιση της Λευτεριάς',summary:'Φόρεσε τα χρώματα της ομάδας σου.',image:'/club/logo512.png',date:null,website:null,priceEur:35,inStock:true,sizes:['S','M','L']},
         {owner:'lefteria_fc',kind:'sponsor',id:'partner',title:'Δίπλα στην ομάδα',summary:'Επίσημος χορηγός του συλλόγου',image:'/club/logo512.png',date:null,website:'https://example.test/partner'},
@@ -100,6 +101,8 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
             return route.fulfill({status:202,json:project(post)});
           }
         }
+        const extra=m==='GET'&&emptySocialRead(p);
+        if(extra)return route.fulfill({json:extra});
         return route.fulfill({status:503,json:{code:'isolated_unavailable'}});
       });
       await target.route('**/api/admin/**',async route=>{
@@ -127,13 +130,22 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
     }
     try{
       await setup(context,'social-a');const page=await context.newPage();pages.push(page);page.on('pageerror',error=>errors.push(error.message));
-      await page.goto(origin+'/app?tab=home');await page.getByTestId('fan-social-post').waitFor();
+      // Exercise the real OS entry before opening a separate component fixture.
+      const club=await context.newPage();
+      await club.goto(origin+'/app?tab=home&channel=community&view=mine&write=1');
+      await club.getByRole('heading',{name:'Καλώς ήρθες, '+identity(first).name,exact:true}).waitFor();
+      assert.equal(await club.locator('[data-testid^="fan-social-"],[data-testid="mobile-create-post"],[data-testid="role-switcher"]').count(),0);
+      assert.ok(requests.some(row=>row.path==='/api/mobile/auth/me'));
+      assert.equal(requests.some(row=>row.path.startsWith(base)||row.path==='/api/mobile/auth/switch-role'),false);
+      await club.close();
+      await openFanComponentHome(page,origin);
+      await page.getByTestId('fan-social-post').scrollIntoViewIfNeeded();
       await page.getByTestId('fan-social-media').locator('img').waitFor();
       await page.screenshot({path:path.join(artifacts,'fan-community-'+viewport.name+'.png'),fullPage:false});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Community fits this viewport');
       if(viewport.width<768)assert.ok(await page.evaluate(()=>document.querySelector('.feed-viewport').getBoundingClientRect().bottom<=document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect().top),'Feed actions stay above fixed bottom navigation');
-      const like=page.getByTestId('fan-social-post').getByRole('button',{name:'Μου αρέσει',exact:true});await like.click();await page.getByRole('button',{name:'Μου αρέσει',pressed:true}).waitFor();
-      await page.getByTestId('fan-social-post').getByRole('button',{name:'Σχόλια',exact:true}).click();const comments=page.getByTestId('fan-social-comments');await comments.getByLabel('Το σχόλιό σου').fill('Μαζί για τη Λευτεριά!');await comments.getByRole('button',{name:'Στείλε σχόλιο'}).click();await comments.getByText('Σε έλεγχο · ορατό μόνο σε εσένα').waitFor();await comments.getByRole('button',{name:'Κλείσιμο σχολίων'}).click();
+      const like=page.getByTestId('fan-social-post').getByRole('button',{name:'Μου αρέσει · 0',exact:true});await like.click();await page.getByRole('button',{name:'Μου αρέσει · 1',exact:true,pressed:true}).waitFor();
+      await page.getByTestId('fan-social-post').getByRole('button',{name:'Σχόλια · 0',exact:true}).click();const comments=page.getByTestId('fan-social-comments');await comments.getByLabel('Το σχόλιό σου').fill('Μαζί για τη Λευτεριά!');await comments.getByRole('button',{name:'Στείλε σχόλιο'}).click();await comments.getByText('Σε έλεγχο · ορατό μόνο σε εσένα').waitFor();await comments.getByRole('button',{name:'Κλείσιμο σχολίων'}).click();
       const product=page.locator('[data-kind="product"]');await product.scrollIntoViewIfNeeded();assert.match(await product.innerText(),/35/);assert.match(await product.locator('a').getAttribute('href'),/tab=shop/);assert.equal(new URL(await product.locator('a').getAttribute('href'),origin).searchParams.get('catalog'),'merchandise');
       assert.equal(await page.locator('[data-kind="sponsor"]').count(),0,'Sponsors require explicit active advertising placements in the community feed');
       await page.goto(origin+'/app?tab=home&channel=community&view=discover');const connections=page.getByTestId('fan-social-connections');await connections.getByRole('button',{name:'Επίσημες σελίδες',exact:true}).click();await clickRecordAction(connections.locator('article').filter({has:page.getByRole('heading',{name:'Λευτεριά FC',exact:true})}).getByRole('button',{name:'Ακολούθησε',exact:true,includeHidden:true}));await connections.locator('article').filter({has:page.getByRole('heading',{name:'Λευτεριά FC',exact:true})}).getByRole('button',{name:'Ακολουθείς ✓',exact:true,includeHidden:true}).waitFor({state:'attached'});assert.equal(state.official,true);
@@ -148,7 +160,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
         await page.waitForFunction(()=>document.querySelector('.record-controls strong')?.textContent?.startsWith('2 /'));
         await composer.getByRole('button',{name:'Τέλος εγγραφής'}).click();await composer.locator('video[aria-label="Προεπισκόπηση επιλεγμένου βίντεο"]').waitFor();
         assert.ok(await page.evaluate(()=>window.__fanTracks.every(track=>track.readyState==='ended')),'Native camera and microphone tracks stop after recording');
-      }else {mediaInput='selected-deterministic-fixture';await composer.locator('input[type="file"]').setInputFiles(mp4);}
+      }else {mediaInput='selected-deterministic-fixture';await composer.locator('input[type="file"][accept*="video/mp4"]').setInputFiles(mp4);}
       await composer.getByLabel('Η λεζάντα σου').fill('Η νέα μας στιγμή από το γήπεδο');await composer.getByRole('button',{name:'Αποθήκευση προχείρου',exact:true}).click();await composer.getByText('Βίντεο: σε επεξεργασία',{exact:true}).waitFor();
       const own=[...state.posts.values()].find(post=>post.author.member_id===first);assert.ok(own);assert.equal(own.state,'draft');assert.equal(own.audience,'private');assert.equal(state.posts.get(seed).state,'published');
       own.video={...own.video,state:'ready',mime_type:'video/mp4',width:32,height:32,duration_ms:1000,bytes:clip.length};await composer.getByRole('button',{name:'Έλεγχος βίντεο'}).click();await composer.getByText('Βίντεο: έτοιμο',{exact:true}).waitFor();await composer.getByLabel('Ποιος θα το βλέπει;').selectOption('public');
@@ -210,12 +222,12 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       await admin.getByRole('link',{name:'Αναρτήσεις & σχόλια',exact:true}).click();
       await clickRecordAction(moderation.locator('article').filter({hasText:flagged.body}).getByRole('button',{name:'Έγκριση δημοσίευσης',includeHidden:true}));await moderation.getByText(/Η ανάρτηση εγκρίθηκε και εμφανίζεται/).waitFor();assert.equal(flagged.state,'published');
       await moderation.getByRole('button',{name:'Δημοσιευμένες',exact:true}).click();const reviewedVideo=moderation.locator('article').filter({has:admin.getByText(historic.body,{exact:true})});await reviewedVideo.getByRole('button',{name:'Προβολή ολόκληρου βίντεο',exact:true}).click();await reviewedVideo.getByLabel('Βίντεο προς έλεγχο').waitFor();
-      secondContext=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});secondContext.setDefaultTimeout(15000);await setup(secondContext,'social-b');const second=await secondContext.newPage();await second.goto(origin+'/app?tab=home&channel=community&post='+historic.id);const received=second.locator('[data-post-id="'+historic.id+'"]');await received.waitFor();await received.scrollIntoViewIfNeeded();const video=received.locator('video');await video.waitFor();
+      secondContext=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});secondContext.setDefaultTimeout(15000);await setup(secondContext,'social-b');const second=await secondContext.newPage();await useFanComponentFixture(second,origin);second.on('pageerror',error=>errors.push(error.message));await second.goto(origin+'/app?tab=home&channel=community&post='+historic.id);const received=second.locator('[data-post-id="'+historic.id+'"]');await received.waitFor();await received.scrollIntoViewIfNeeded();const video=received.locator('video');await video.waitFor();
       const nativeH264=await second.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'));
       if(nativeH264){await second.waitForFunction(id=>{const node=document.querySelector('[data-post-id="'+id+'"] video');return node?.readyState>=1&&node.videoWidth===32;},historic.id);await video.evaluate(element=>element.play());await second.waitForFunction(id=>document.querySelector('[data-post-id="'+id+'"] video')?.currentTime>0.1,historic.id);}
       else{await received.getByTestId('fan-video-playback-error').waitFor();assert.match(await received.getByRole('link',{name:'Άνοιγμα στη συσκευή'}).getAttribute('href'),/^blob:/);assert.notEqual(process.env.LEFTERIA_UI_REQUIRE_H264,'1','This browser build cannot decode the production H264/AAC format');}
 
-      assert.equal(await received.locator('[data-row-action=edit]').count(),0,'Second identity cannot edit creator media');
+      assert.equal(await received.getByRole('button',{name:'Επεξεργασία ανάρτησης',exact:true,includeHidden:true}).count(),0,'Second identity cannot edit creator media');
       const oldUrl=await video.getAttribute('src');await second.getByTestId('mobile-profile').click();await received.waitFor({state:'detached'});assert.ok(await second.evaluate(url=>window.__fanRevoked.includes(url),oldUrl),'Leaving the feed revokes the downloaded clip');
       const deniedStart=requests.length;state.adminFirstTeam=false;await admin.reload();await admin.getByText('Δεν έχεις πρόσβαση στη διαχείριση του FootVers.',{exact:true}).waitFor();
       assert.equal(await admin.getByTestId('admin-fan-moderation-policy').count(),0);assert.equal(await admin.getByTestId('admin-fan-content').count(),0);assert.deepEqual(requests.slice(deniedStart).filter(row=>row.path.startsWith('/api/admin/social/')||row.path.startsWith('/api/admin/footvers/')),[],'An administrator outside the first team never reads the policy or withheld posts');state.adminFirstTeam=true;
@@ -225,7 +237,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
         await page.goto(origin+'/app?tab=home&channel=community&view=mine&write=1');const cancelled=page.getByTestId('fan-social-composer');await cancelled.getByRole('button',{name:'Εγγραφή βίντεο',exact:true}).click();await cancelled.getByRole('button',{name:'Τέλος εγγραφής'}).waitFor();await cancelled.getByRole('button',{name:'Κλείσιμο δημιουργίας'}).click();await cancelled.getByRole('button',{name:'Κλείσιμο',exact:true}).click();await cancelled.waitFor({state:'detached'});assert.ok(await page.evaluate(()=>window.__fanTracks.every(track=>track.readyState==='ended')),'Cancelling the composer stops native capture');
       }
 
-      // The real app route must ignore old pages and old edit bootstrap
+      // The retained component must ignore old pages and old edit bootstrap
       // responses when the network completes out of order.
       const raceId='66666666-6666-4666-8666-666666666666';
       const oldPageId='77777777-7777-4777-8777-777777777777';
@@ -250,7 +262,16 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       assert.equal(await page.locator('.load-more').isDisabled(),true,'Refreshing cannot request the old cursor');
       await deliver(pendingFeed[2],{items:[draft(freshId,'Synthetic fresh feed')],next_offset:1});
       await page.locator('[data-post-id="'+freshId+'"]').waitFor();
-      await more.click();await waitPending(pendingFeed,4);
+      // Scrolling into view can trigger the near-end loader before Playwright
+      // finishes a second click. Both paths must issue exactly one page request.
+      await page.locator('.load-more').evaluate(button=>{if(!button.disabled)button.click();});
+      await waitPending(pendingFeed,4);
+      assert.equal(pendingFeed.length,4,'Refresh must have just one replacement request');
+      for(const index of [1,3]){
+        const request=pendingFeed[index].route.request();
+        assert.equal(new URL(request.url()).searchParams.get('offset'),'1');
+      }
+      assert.equal(await page.locator('.load-more').isDisabled(),true);
       const oldResponse=page.waitForResponse(response=>new URL(response.url()).pathname===base+'/feed'&&new URL(response.url()).searchParams.get('offset')==='1');
       await deliver(pendingFeed[1],{items:[draft(oldPageId,'Synthetic stale page')],next_offset:null});
       await (await oldResponse).finished();await settled();
@@ -280,7 +301,7 @@ export async function verifyFanSocial(browser,origin,viewports,results,failures,
       await page.goto(origin+'/app?tab=home');
       console.log('Fan feed delayed pagination and edit bootstrap passed: '+viewport.name);
       assert.equal(requests.some(row=>row.path==='/api/mobile/app/announcements'),false);assert.deepEqual(errors,[]);
-      results.push({kind:'synthetic-fan-social-real-browser-not-real-backend',viewport:viewport.name,mediaInput,captures,nativeH264Playback:nativeH264?'passed':'unsupported-in-this-browser-build',expectedResponses:[{path:base+'/posts/'+unavailable.id,status:409},{path:policyPath,status:409}],checks:['stale-pagination-and-edit-bootstrap','mixed-published-feed','real-catalog-link','explicit-official-follow','mutual-friend-message','editable-profile','fail-closed-video-capability','draft-processing-submission','visual-media-private-hold','clean-automatic-text-publication','get-only-status-polling','unavailable-audience-edit-draft','unavailable-explicit-current-version-retry','post-conflict-clears-success','flagged-only-human-review','versioned-policy-save-and-conflict','mandatory-minors-category','invalid-literal-rule-local-rejection','admin-organization-denial','actual-admin-review-ui','admin-protected-video-preview','second-identity-protected-video-delivery','blob-revocation',...(viewport.name==='phone'?['native-getUserMedia-MediaRecorder','native-photo-capture','capture-track-cleanup']:[])]});
+      results.push({kind:'synthetic-fan-social-real-browser-not-real-backend',viewport:viewport.name,mediaInput,captures,nativeH264Playback:nativeH264?'passed':'unsupported-in-this-browser-build',expectedResponses:[{path:base+'/posts/'+unavailable.id,status:409},{path:policyPath,status:409}],surface:'retained-fan-components-and-staff-console',checks:['club-fan-social-isolation','stale-pagination-and-edit-bootstrap','mixed-published-feed','real-catalog-link','explicit-official-follow','mutual-friend-message','editable-profile','fail-closed-video-capability','draft-processing-submission','visual-media-private-hold','clean-automatic-text-publication','get-only-status-polling','unavailable-audience-edit-draft','unavailable-explicit-current-version-retry','post-conflict-clears-success','flagged-only-human-review','versioned-policy-save-and-conflict','mandatory-minors-category','invalid-literal-rule-local-rejection','admin-organization-denial','actual-admin-review-ui','admin-protected-video-preview','second-identity-protected-video-delivery','blob-revocation',...(viewport.name==='phone'?['native-getUserMedia-MediaRecorder','native-photo-capture','capture-track-cleanup']:[])]});
     }catch(error){console.error('Fan social '+viewport.name+': '+(error.stack||error.message));failures.push('Fan social '+viewport.name+': '+(error.stack||error.message));if(pages[0])await pages[0].screenshot({path:path.join(artifacts,'fan-community-failure-'+viewport.name+'.png')}).catch(()=>{});}
     finally{await secondContext?.close();await context.close();}
   }

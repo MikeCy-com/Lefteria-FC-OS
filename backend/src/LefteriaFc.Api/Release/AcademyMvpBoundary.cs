@@ -23,6 +23,10 @@ public static class AcademyMvpBoundary
         if (path.StartsWithSegments("/api/admin/pos", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWithSegments("/api/admin/finance/payabl/payment-requests", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWithSegments("/api/payabl", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/admin/settings/providers/playerx", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/playerx/auth/verify-otp", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/playerx/subscription", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/playerx/lessons", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWithSegments("/api/mobile/hub/fan-subscription", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWithSegments("/api/mobile/hub/fan-learning", StringComparison.OrdinalIgnoreCase))
             return true;

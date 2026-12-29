@@ -6,6 +6,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminProfilePhoto from '../../../lib/admin/AdminProfilePhoto.svelte';
+  import AdminSmsSecurity from '../../../lib/admin/AdminSmsSecurity.svelte';
   import {adminPhotoRevision} from '../../../lib/admin/photo-revision.ts';
   import {ADMIN_ROLE_NAMES,isAdminRole,adminCapabilityName} from '../../../lib/admin/permissions.ts';
 
@@ -121,7 +122,7 @@
     const actor=user?.id,revision=emailRevision;
     void revision;
     emailLoaded=false;emailError='';emailValue='';
-    if(!browser||!actor||$auth.status!=='authenticated')return;
+    if(!browser||!actor||$auth.status!=='authenticated'||user?.role==='school_manager')return;
     const controller=new AbortController();
     emailReading=true;
     void(async()=>{
@@ -257,6 +258,7 @@
         <button class="admin-secondary" type="button" disabled={$auth.busy}
           onclick={()=>void auth.bootstrap()}>Ανανέωση στοιχείων</button>
       </header>
+      {#if user.role!=='school_manager'}
       <section class="admin-panel admin-profile-identity" aria-label="Προσωπικά στοιχεία">
         <AdminProfilePhoto actorId={user.id} {initials} size="large"/>
         <div><h2>{user.name || user.username}</h2>
@@ -268,7 +270,9 @@
           <a href={'#'+section.id} aria-current={activeSection===section.id?'location':undefined}>{section.label}</a>
         {/each}
       </nav>
+      {/if}
       <div class="admin-profile-columns">
+        {#if user.role!=='school_manager'}
         <section class="admin-panel" id="account" aria-labelledby="my-profile-account-heading" tabindex="-1">
           <h2 id="my-profile-account-heading">Στοιχεία λογαριασμού</h2>
           <dl class="admin-details">
@@ -336,9 +340,14 @@
             {#if photoSuccess}<p role="status" class="admin-self-success">{photoSuccess}</p>{/if}
           </form>
         </section>
+        {/if}
         <section class="admin-panel" id="security" aria-labelledby="my-profile-security-heading" tabindex="-1">
           <h2 id="my-profile-security-heading">Ασφάλεια & σύνδεση</h2>
           <p>Η τρέχουσα σύνδεση λήγει <time datetime={$auth.session.expires_at}>{expiry}</time> (ώρα Κύπρου).</p>
+          {#key user.id}
+            <AdminSmsSecurity onInvalid={()=>auth.invalidateSession()}
+              onChanged={()=>auth.invalidateSession('Η ρύθμιση 2FA ενημερώθηκε. Συνδεθείτε ξανά.')}/>
+          {/key}
           <p class="admin-muted">Η αλλαγή κωδικού απαιτεί τον τρέχοντα κωδικό.
             Μετά την επιβεβαίωση αποσυνδέονται όλες οι συσκευές.</p>
           <form class="admin-self-form" onsubmit={savePassword} data-testid="admin-self-password-form">

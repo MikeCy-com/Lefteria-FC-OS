@@ -10,6 +10,8 @@ public static class AdminPermissions
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
             {
                 ["super_admin"] = Permissions("*:*"),
+                // Online school only. No club, staff, news, roster or financial permissions.
+                ["school_manager"] = Permissions("playerx:read", "playerx:write"),
                 ["manager"] = Permissions(
                     "teams:*", "academy:*", "fixtures:*", "results:*", "live_score:*", "match_reports:*",
                     "events:*", "attendance:*", "news:*", "sponsors:*", "gallery:*", "messages:*", "wall:*",
@@ -45,6 +47,22 @@ public static class AdminPermissions
         var resource = separator < 0 ? permission : permission[..separator];
         return permissions.Contains(resource + ":*");
     }
+
+    // Use only on the online school's own content, never on a club news route.
+    public static bool CanAccessSchoolEditorial(string? role, bool write = false) =>
+        role == "school_manager" ? Has(role, write ? "playerx:write" : "playerx:read")
+                                 : Has(role, write ? "news:write" : "news:read");
+
+    public static bool CanManageSchoolContent(string? role) =>
+        role is "super_admin" or "manager" or "school_manager" && CanAccessSchoolEditorial(role, true);
+
+    public static bool CanAccessSchoolSettings(string? role, bool write = false) => role switch
+    {
+        "school_manager" => Has(role, write ? "playerx:write" : "playerx:read"),
+        "super_admin" => Has(role, write ? "academy:write" : "academy:read"),
+        "manager" => !write && Has(role, "academy:read"),
+        _ => false
+    };
 
     private static IReadOnlyList<string> Permissions(params string[] values) =>
         Array.AsReadOnly(values.Order(StringComparer.Ordinal).ToArray());

@@ -98,9 +98,9 @@
     {#if notice}<p role="status">{notice}</p>{/if}
     <div class="social-tools">
      {#if owners.length>1}
-      <nav aria-label="Συνδέσεις ανά οργανισμό">
+      <nav class="admin-section-links" aria-label="Συνδέσεις ανά οργανισμό">
        {#each owners as org (org.id)}
-        <a class="admin-secondary" href={'#channels-'+org.id}>{name(org.id)}</a>
+        <a href={'#channels-'+org.id}>{name(org.id)}</a>
        {/each}
       </nav>
      {/if}
@@ -156,7 +156,7 @@
       </section>
      {/each}
     </div>
-    <p class="admin-muted">Οι συνδέσεις αποθηκεύονται χωριστά ανά οργανισμό. Η εξουσιοδότηση δεν σημαίνει ότι έχουν εγκριθεί όλες οι δυνατότητες δημοσίευσης ή σχολίων.</p>
+    <p class="admin-muted">Ξεχωριστές συνδέσεις ανά οργανισμό. Η εξουσιοδότηση δεν εγκρίνει αυτόματα όλες τις δυνατότητες δημοσίευσης ή σχολίων.</p>
    {/if}
   </section>
  </AdminFrame>

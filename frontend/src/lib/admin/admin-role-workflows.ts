@@ -1,6 +1,7 @@
 import type {WebAdminSession} from './controller.ts';
 import {adminSectionsFor} from './module-catalog.ts';
 import {hasAdminPermission,isAdminRole,type AdminRole} from './permissions.ts';
+import {academySchoolSettingsHref,hubEditorialOrganizations} from './hub-workspace-access.ts';
 import {workspaceDirectoryFor} from './workspace-directory.ts';
 
 type AdminUser=WebAdminSession['user'];
@@ -55,8 +56,8 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
   news:{id:'news',title:'Άρθρα & νέα',
     description:'Επεξεργασία άρθρων και πρόχειρων, ανά εξουσιοδοτημένο οργανισμό.',
     area:'marketing'},
-  hub_editorial:{id:'hub_editorial',title:'Training Hub',
-    description:'Μαθήματα, εκπαιδευτικό υλικό και ρυθμίσεις της Σχολής Ποδοσφαίρου.',
+  hub_editorial:{id:'hub_editorial',title:'Σχολή Ποδοσφαίρου',
+    description:'Μαθήματα, εκπαιδευτικό υλικό και εβδομαδιαία κουίζ.',
     area:'education'},
   sponsors:{id:'sponsors',title:'Χορηγοί',
     description:'Διαχείριση περιεχομένου και εγκεκριμένων συνεργασιών.',
@@ -106,12 +107,13 @@ export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
       ['manager','super_admin'].includes(user.role)&&
       hasAdminPermission(user.permissions,'academy:write')
       ?'/admin/groups?organization_id=lefteria_fc_academy&view=players':href;
+    const settingsOnly=id==='hub_editorial'&&!hubEditorialOrganizations(user).length;
     // Only a verified Academy registration page accepts the review-queue hint.
-    const finalHref=id==='registrations'?'/admin/academy-office?queue=action':
+    const finalHref=settingsOnly?academySchoolSettingsHref:id==='registrations'?'/admin/academy-office?queue=action':
       id==='published_fixtures'?href+'?organization_id=lefteria_fc':target;
     if(links.has(finalHref))continue;
     links.add(finalHref);
-    actions.push({...item,href:finalHref});
+    actions.push({...item,href:finalHref,description:settingsOnly?'Ρυθμίσεις και πρόγραμμα παράδοσης μαθημάτων.':item.description});
     if(actions.length>=6)break;
   }
   // An unassigned coach, marketing or matchday account gets no manufactured

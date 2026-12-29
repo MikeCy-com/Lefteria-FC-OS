@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validTrainingEnrollment} from '../src/lib/mobile/training-enrollment.ts';
-import {allowedTabs,normalizeTab,primaryTabs} from '../src/lib/mobile/navigation.ts';
+import {footVersTab} from '../src/lib/mobile/footvers/client.ts';
+import {allowedTabs,clubPrimaryTabs,clubTab,normalizeTab,primaryTabs} from '../src/lib/mobile/navigation.ts';
 import {isGuestPublicTab} from '../src/lib/mobile/guest-navigation.ts';
 import {mobileSectionGroups} from '../src/lib/mobile/section-directory.ts';
 
@@ -25,11 +26,14 @@ test('training enrollment response validates server classification, role and sta
     {...sample,classification_changed:null},{...sample,answer_key:1},null,[],{}])
     assert.equal(validTrainingEnrollment(item,'player'),false);
 });
-test('school is primary for players and remains a private secondary workspace for Fans',()=>{
+test('Training Hub stays private and primary for club players and fans, outside FootVers',()=>{
   for(const role of ['player','fan']){
     assert.ok(allowedTabs(role).includes('traininghub'));
     assert.equal(normalizeTab('traininghub',role),'traininghub');
   }
+  for(const role of ['player','fan']) assert.ok(clubPrimaryTabs(role).includes('traininghub'));
+  assert.ok(clubTab('traininghub'));
+  assert.equal(footVersTab('traininghub'),false);
   assert.ok(primaryTabs('player').includes('traininghub'));
   assert.ok(!primaryTabs('fan').includes('traininghub'));
   for(const role of ['parent','coach','management'])
@@ -53,9 +57,10 @@ test('entry waits for server enrollment and does not start legacy lesson or quiz
   assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-enrollment'+(start?'/start':''),start?'POST':'GET')"));
   assert.ok(route.includes("activeTab==='traininghub'&&(role==='player'||role==='fan')"));
   assert.match(route,/desktopNavigation = new MediaQuery\('\(min-width: 1024px\)'\)/);
-  assert.match(route,/\{#if role==='player'&&academyAgePathway\}\s*<MobileAcademyAgePathwayGate \{controller\} compact=\{true\} scopeCurrent=\{\(\)=>academyPathwayScope\('home'\)\} onOpen=\{\(\)=>openTab\('traininghub'\)\}>\s*\{#snippet youth\(\)\}<MobileTrainingHub \{controller\} role="player" compact=\{true\}/);
-  assert.match(route,/\{:else if role==='player'\|\|\(role==='fan'&&desktopNavigation\.current\)\}\s*<MobileTrainingHub \{controller\} \{role\} compact=\{true\}/);
-  assert.match(route,/const directory = \$derived\(role \? mobileSectionGroups\(role\) : \[\]\)/);
+  assert.match(route,/\{#if data\.playerXOrigin&&\(role==='player'\|\|role==='fan'\)\}\s*<PlayerXEntry \{role\} origin=\{data\.playerXOrigin\}\/>\s*\{:else if role==='player'&&academyAgePathway\}\s*<MobileAcademyAgePathwayGate \{controller\} compact=\{true\} scopeCurrent=\{\(\)=>academyPathwayScope\('home'\)\} onOpen=\{\(\)=>openTab\('traininghub'\)\}>\s*\{#snippet youth\(\)\}<MobileTrainingHub \{controller\} role="player" compact=\{true\}/);
+  assert.match(route,/\{:else if role==='player'\}\s*<MobileTrainingHub \{controller\} \{role\} compact=\{true\}/);
+  assert.match(route,/const groups = role \? mobileSectionGroups\(role\) : \[\]/);
+  assert.match(route,/tabs:group\.tabs\.filter\(footVers \? footVersTab : clubTab\)/);
   for(const role of ['player','fan']){
     const groups=mobileSectionGroups(role);
     assert.ok(groups.find(group=>group.id==='learning')?.tabs.includes('traininghub'));

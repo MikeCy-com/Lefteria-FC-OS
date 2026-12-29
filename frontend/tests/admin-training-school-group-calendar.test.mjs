@@ -87,6 +87,6 @@ test('group requests encode one exact identifier and the integrated panel compil
   const panel=read('AdminTrainingSchoolGroupCalendar.svelte'),parent=read('AdminTrainingSchoolSettings.svelte');
   assert.ok(compile(panel,{filename:'AdminTrainingSchoolGroupCalendar.svelte',generate:'client'}).js.code.length>100);
   assert.ok(compile(parent,{filename:'AdminTrainingSchoolSettings.svelte',generate:'client'}).js.code.length>100);
-  assert.match(parent,/\{#if canEdit\}<AdminTrainingSchoolGroupCalendar /);
+  assert.match(parent,/\{#if canEdit&&!schoolManager\}<AdminTrainingSchoolGroupCalendar /);
   assert.doesNotMatch(panel,/active_players|unassigned_players|player_ids/);
 });

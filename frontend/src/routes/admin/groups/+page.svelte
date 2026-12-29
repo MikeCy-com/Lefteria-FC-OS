@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext, setContext } from 'svelte';
   import IconAction from '../../../lib/public/IconAction.svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
@@ -1019,13 +1020,12 @@
               {:else}
                 <section class="admin-panel admin-scoped-empty" role="status"
                   data-testid="admin-audiences-unassigned-access">
-                  <h3>Δεν εμφανίζονται ανατεθειμένα τμήματα</h3>
-                  <p class="admin-muted">
-                    Η λίστα εμφανίζει μόνο ομάδες και τμήματα στα οποία έχετε ενεργή
-                    εξουσιοδότηση. Δεν σημαίνει ότι ο οργανισμός δεν έχει ομάδες.
-                    Αν αναμένετε να βλέπετε κάποιο τμήμα, ζητήστε από τον Super Admin
-                    να ελέγξει την ανάθεση πόλης, τοποθεσίας ή Πρώτης Ομάδας.
-                  </p>
+                  <div class="admin-hint-row">
+                    <h3>Δεν εμφανίζονται ανατεθειμένα τμήματα</h3>
+                    <ContextHint label="Έλεγχος ανάθεσης" context={[$auth.session?.user.id,organization].join(':')}
+                      text="Αν λείπει κάποιο τμήμα, ζητήστε από τον Super Admin να ελέγξει την ανάθεση πόλης, τοποθεσίας ή Πρώτης Ομάδας."/>
+                  </div>
+                  <p class="admin-muted">Βλέπετε μόνο τμήματα με ενεργή εξουσιοδότηση. Δεν σημαίνει ότι ο οργανισμός δεν έχει ομάδες.</p>
                   <a class="admin-secondary" data-testid="admin-audiences-verify-scope"
                     href={`/admin/territories?organization_id=${encodeURIComponent(organization??'')}`}>
                     Έλεγχος των εξουσιοδοτημένων τοποθεσιών
@@ -1149,10 +1149,8 @@
   .admin-combined-owner li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--admin-line)}
   .admin-combined-owner a{color:var(--admin-accent);overflow-wrap:anywhere}
   .admin-combined-owner li span{color:inherit;font-size:12px}
-  .admin-directory-switch{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
-  .admin-directory-switch button{min-height:40px;padding:9px 15px;border:1px solid var(--admin-line);
-    background:var(--admin-surface);color:var(--admin-muted);border-radius:7px;font:700 13px/1.3 'Fira Sans',sans-serif}
-  .admin-directory-switch button[aria-pressed='true']{color:var(--admin-accent);background:var(--admin-tint);border-color:var(--admin-accent-border)}
+  .admin-directory-switch{margin:12px 0}
+  .admin-directory-switch button{flex:1 1 0}
 
   .admin-directory-metrics{margin-block:12px 16px}
   .admin-audience-search{display:grid;gap:7px;max-width:440px;margin:0 0 8px;

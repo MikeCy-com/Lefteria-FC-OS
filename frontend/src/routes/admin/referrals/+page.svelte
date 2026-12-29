@@ -86,7 +86,7 @@
        {#each rows as row (row.partner_slug)}<div><span>{row.partner_slug??'Χωρίς κωδικό'}</span><strong>{row.count}</strong></div>{/each}
       </div>{/if}
       {#if filtered.length>25}
-       <nav class="referral-paging" aria-label="Σελίδες συνεργατών">
+       <nav class="admin-pager referral-paging" aria-label="Σελίδες συνεργατών">
         <span>{offset+1}–{Math.min(offset+25,filtered.length)} / {filtered.length}</span>
         <button type="button" class="admin-secondary" disabled={offset===0} onclick={()=>{offset=Math.max(0,offset-25);searchBox?.focus()}}>Προηγούμενη</button>
         <button type="button" class="admin-secondary" disabled={offset+25>=filtered.length} onclick={()=>{offset+=25;searchBox?.focus()}}>Επόμενη</button>

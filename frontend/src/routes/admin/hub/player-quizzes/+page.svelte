@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import {getContext,tick} from 'svelte';
   import {browser} from '$app/env';
   import {beforeNavigate,goto} from '$app/navigation';
@@ -11,20 +12,22 @@
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
   import AdminVerifiedLearningPosition from '../../../../lib/admin/AdminVerifiedLearningPosition.svelte';
-  import { scopedAdminOrganization } from '../../../../lib/admin/admin-organization.ts';
+  import {page} from '$app/state';
+  import {hubEditorialOrganizations,hubReturnHref,hubRouteOrganization} from '../../../../lib/admin/hub-workspace-access.ts';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
-  const permitted=$derived($auth.status==='authenticated'&&$auth.session&&
-    ['manager','super_admin','editor'].includes($auth.session.user.role)&&
-    hasAdminPermission($auth.session.user.permissions,'news:read')
-    ? $auth.session.user.organizations.filter(o=>
-        o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')
-        .map(o=>o.id as QuizOrg):[]);
+  const user=$derived($auth.status==='authenticated'?$auth.session?.user??null:null);
+  const permitted=$derived(hubEditorialOrganizations(user));
+  const organization=$derived<QuizOrg|null>(hubRouteOrganization(page.url.searchParams,permitted));
+  const dedicated=$derived(user?.role==='school_manager'||page.url.pathname==='/admin/playerx/quizzes');
+  const hubHref=$derived(hubReturnHref(user,organization,
+    page.url.searchParams.get('from')==='hub-settings'?'hub-settings':'hub-library'));
+  const returnHref=$derived(dedicated&&hubHref?hubHref.replace('/admin/hub','/admin/playerx'):hubHref);
+  const schoolWriter=$derived(user?.role==='school_manager'&&user.permissions.includes('playerx:write'));
   const manager=$derived($auth.status==='authenticated'&&
-    ($auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
-  const canWrite=$derived(permitted.length>0&&
-    hasAdminPermission($auth.session?.user.permissions??[],'news:write'));
-  let organization=$state<QuizOrg|null>(null);
+    (schoolWriter||$auth.session?.user.role==='manager'||$auth.session?.user.role==='super_admin'));
+  const canWrite=$derived(organization!==null&&
+    (schoolWriter||hasAdminPermission($auth.session?.user.permissions??[],'news:write')));
   let items=$state<AdminQuizSummary[]>([]);
   let detail=$state<AdminQuizDetail|null>(null);
   let loading=$state(false),busy=$state(false),reload=$state(0);
@@ -71,9 +74,14 @@
   }
   const dirty=$derived(!!title||weekNumber!==1||topic!=='general'||position!=='all'||
     questions.length!==3||questions.some(started));
+  const mayLeaveQuiz=()=>!canWrite||!dirty||(!busy&&confirm('Να φύγεις και να απορρίψεις το μη αποθηκευμένο κουίζ;'));
   beforeNavigate(navigation=>{
-    if(!browser||!canWrite||!dirty||navigation.to?.url.pathname===navigation.from?.url.pathname)return;
-    if(busy||!confirm('Να φύγεις και να απορρίψεις το μη αποθηκευμένο κουίζ;'))navigation.cancel();
+    if(!browser||!canWrite||!dirty)return;
+    if(navigation.type==='leave'){navigation.cancel();return;}
+    const target=navigation.to?.url;
+    if(!navigation.willUnload&&target?.pathname===page.url.pathname&&
+      hubRouteOrganization(target.searchParams,permitted)===organization)return;
+    if(!mayLeaveQuiz())navigation.cancel();
   });
   function show(next:typeof view){
     if(busy)return;
@@ -93,9 +101,6 @@
   }
 
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
-  $effect(()=>{
-    organization=scopedAdminOrganization($auth.session?.user??null,permitted);
-  });
   const scope=$derived([$auth.session?.user.id,$auth.session?.user.role,organization,canWrite].join(':'));
   $effect(()=>{
     void scope;
@@ -105,7 +110,7 @@
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id,generation=reload;
     void actor;void generation;
-    items=[];detail=null;selectedId=null;error=null;listError=false;activeDetailRequest++;
+    items=[];detail=null;selectedId=null;error=null;listError=false;loading=false;activeDetailRequest++;
     if(!browser||!owner||!permitted.includes(owner))return;
     const abort=new AbortController();
     loading=true;
@@ -215,18 +220,21 @@
   }
 </script>
 
-<svelte:head><title>Εβδομαδιαία κουίζ · HUB Admin | Lefteria FC</title></svelte:head>
+<svelte:head><title>Εβδομαδιαία κουίζ · Σχολή Ποδοσφαίρου | ΛΕΥΤΕΡΙΑ FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
-  <AdminFrame user={$auth.session.user} active="hub" busy={$auth.busy||busy} onLogout={()=>void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="hub" busy={$auth.busy||busy} onLogout={()=>{if(mayLeaveQuiz())void auth.logout();}}>
     <div class="editor" data-testid="weekly-quiz-admin">
       <header class="admin-workspace-intro">
         <h1>Εβδομαδιαία ποδοσφαιρικά κουίζ</h1>
         <p>Άλλος υπεύθυνος εγκρίνει το κουίζ πριν από τη δημοσίευση.</p>
-        <a href="/admin/hub">← Περιεχόμενο HUB</a>
+        {#if returnHref}<a href={returnHref}>Επιστροφή στη Σχολή Ποδοσφαίρου</a>{/if}
       </header>
-      {#if permitted.length}
+      {#if permitted.length&&!organization}
+        <p class="error" role="alert">Ο οργανισμός στον σύνδεσμο δεν είναι διαθέσιμος για τον λογαριασμό σας.</p>
+        <a href={dedicated?'/admin/playerx/quizzes':'/admin/hub/player-quizzes'}>Άνοιγμα διαθέσιμου οργανισμού</a>
+      {:else if organization}
         <div class="toolbar">
-          <span class="admin-organization-context-label" data-testid="quiz-admin-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
+          <span class="admin-organization-context-label" data-testid="quiz-admin-organization">{organization==='lefteria_fc'?'ΛΕΥΤΕΡΙΑ FC · Πρώτη ομάδα':'ΛΕΥΤΕΡΙΑ FC Academy'}</span>
           {#if view==='list'&&!selectedId}
             <button type="button" disabled={loading||busy} onclick={()=>reload++}>Ανανέωση</button>
           {/if}
@@ -277,11 +285,16 @@
             </div>
             {#each questions as question,index (index)}
               <fieldset hidden={index!==currentQuestion} disabled={busy}>
-                <legend>Ερώτηση {index+1} από {questions.length}</legend>
-                <p>Γράψε τέσσερις διαφορετικές απαντήσεις. Χρησιμοποίησε μία γραμμή ανά πεδίο, χωρίς κενά στην αρχή ή στο τέλος.</p>
+                <legend>
+                  <span class="admin-hint-row">Ερώτηση {index+1} από {questions.length}
+                    <ContextHint label="Μορφή απαντήσεων" context={[$auth.session?.user.id,organization,currentQuestion].join(':')}
+                      text="Γράψε τέσσερις διαφορετικές απαντήσεις. Χρησιμοποίησε μία γραμμή ανά πεδίο, χωρίς κενά στην αρχή ή στο τέλος."/>
+                  </span>
+                </legend>
                 <label>Ερώτηση · 10–500 χαρακτήρες
                   <textarea rows="3" maxlength="500" bind:value={question.prompt}></textarea>
                 </label>
+                <strong>4 διαφορετικές απαντήσεις</strong>
                 <div class="answers">
                   {#each [0,1,2,3] as optionIndex}
                     <label>Απάντηση {optionIndex+1}
@@ -400,7 +413,7 @@
           </div>
         {/if}
       {:else}
-        <p role="alert">Δεν υπάρχει επαληθευμένη άδεια διαχείρισης HUB.</p>
+        <p role="alert">Δεν έχετε πρόσβαση στη διαχείριση κουίζ.</p>
       {/if}
     </div>
   </AdminFrame>
@@ -413,7 +426,7 @@
   .editor{min-width:0;overflow-wrap:anywhere}
   h2{margin:0 0 8px;scroll-margin-top:100px}
   .panel p,.toolbar,.row{color:var(--admin-muted);font-size:14px;line-height:1.55}
-  a{color:var(--admin-accent)}
+  a{display:inline-flex;align-items:center;min-height:44px;color:var(--admin-accent)}
   .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
   .toolbar{justify-content:space-between}
   .panel,.row,fieldset{min-width:0;border:1px solid var(--admin-line);padding:12px;background:var(--admin-soft)}

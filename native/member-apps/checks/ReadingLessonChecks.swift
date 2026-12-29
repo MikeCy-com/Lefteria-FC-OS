@@ -1,0 +1,81 @@
+import Foundation
+
+@main
+struct ReadingLessonChecks {
+    static func main() throws {
+        let markerData: [Payload] = [(8,"self"),(22,"teammate"),(11,"opponent"),(3,"space"),(17,"teammate")].map {
+            ["number":$0.0,"kind":$0.1,"x":$0.0*4,"y":50,"label":"Σημείο","cue":"Κοίτα γύρω σου"]
+        }
+        let choices = ["a","b","c"].map { ["id":$0, "label":"Επιλογή " + $0] }
+        let initial: Payload = [
+            "topic":"example","category":"scan","title":"Φάση","position":"Μέσος","objective":"Αναγνώριση",
+            "scene":"Υποδοχή","question":"Πού κοιτάς;","term":"Πίεση","definition":"Πλησιάζει αντίπαλος",
+            "ball":22,"markers":markerData,"choices":choices,"revision":7,"version":1,"attempts":0,
+            "last_correct":NSNull(),"reminder":NSNull(),"review_at":NSNull(),"review_due":false
+        ]
+        let observed = "2026-12-28T15:00:00.123456+00:00"
+        var due = initial
+        due["topic"] = "due"
+        due["attempts"] = 1
+        due["last_correct"] = false
+        due["review_at"] = observed
+        due["review_due"] = true
+        due["reminder"] = "Δες την πίεση"
+        let list = try ReadingLesson.catalogue(["lessons":[initial,due]])
+        precondition(list.count == 2 && list[0].topic == "due" && list[0].lastCorrect == false)
+        let item = list[1]
+        precondition(item.scan.count == 3 && Set(item.scan.map(\.number)).count == 3)
+        precondition(item.scan.contains(where: { $0.number == 22 && $0.description(ball:item.ball).contains("με την μπάλα") }))
+        let body = try item.submission(item.choices[1])
+        precondition(body.count == 5 && body["choice_id"] as? String == "b" &&
+            body["expected_attempts"] as? Int == 0 && body["revision"] as? Int == 7)
+        var result: Payload = [
+            "topic":"example","attempts":1,"correct":false,"target":17,"review_at":observed,
+            "review_due":false,"explanation":"Κοίτα ξανά","reminder":"Θυμήσου","reflection":"Τι είδες;"
+        ]
+        let feedback = try item.feedback(result)
+        precondition(feedback.target == 17 && !feedback.correct)
+        for (key,value) in ["target":1,"attempts":2] {
+            var invalid = result
+            invalid[key] = value
+            precondition((try? item.feedback(invalid)) == nil)
+        }
+        result["topic"] = "other"
+        precondition((try? item.feedback(result)) == nil)
+        precondition((try? ReadingLesson.catalogue(["lessons":[initial,initial]])) == nil)
+        for (key,value) in ["ball":3,"revision":0,"attempts":1] {
+            var invalid = initial
+            invalid[key] = value
+            precondition((try? ReadingLesson.catalogue(["lessons":[invalid]])) == nil)
+        }
+        let tip: Payload = ["topic":"example","version":1,"revision":7,"attempts":0,
+            "priority":"new","core":true,"reason":"Στόχος","observe":"Κοίτα",
+            "question":"Πού;","challenge":"Δοκίμασε","video_prompt":"Πάγωσε τη φάση"]
+        func page(_ items: [Payload], _ steps: [Payload]) -> Payload {
+            let tracks: [Payload] = ["goalkeeper","defender","midfielder","forward"].map {
+                ["position":$0,"title":"Ακαδημία","focus":"Στόχος","steps":steps]
+            }
+            return ["lessons":items,"plan":["tracks":tracks]]
+        }
+        let plans = try ReadingGuide(page([initial],[tip]))
+        let empty = try ReadingGuide(page([],[]))
+        precondition(plans.tracks.count == 4 && empty.tracks.allSatisfy({ $0.steps.isEmpty }))
+        precondition(plans.contains(plans.tracks[0].steps[0]))
+        precondition((try? ReadingGuide(page([initial],[]))) == nil)
+        precondition((try? ReadingGuide(page([],[tip]))) == nil)
+        for key in ["attempts","revision","version"] {
+            var stale = tip
+            stale[key] = 9
+            precondition((try? ReadingGuide(page([initial],[stale]))) == nil)
+        }
+        var clip = FilmPoints(180)!
+        precondition(clip.stops == [45,90,135] && FilmPoints(180.01) == nil && FilmPoints(0) == nil)
+        precondition(!clip.mark(0,at:90) && !clip.mark(1,at:135) && !clip.mark(2,at:181))
+        precondition(clip.mark(1,at:123.45) && clip.stops[1] == 123.45)
+        let mp4 = Data([0,0,0,24,102,116,121,112,105,115,111,109])
+        precondition(FilmPoints.mp4(bytes:FilmPoints.maxBytes,lead:mp4))
+        precondition(!FilmPoints.mp4(bytes:FilmPoints.maxBytes+1,lead:mp4))
+        precondition(!FilmPoints.mp4(bytes:512,lead:Data(repeating:0,count:12)))
+        print("PlayerX reading, guided positions, stale feedback, MP4 limits and pause points passed")
+    }
+}

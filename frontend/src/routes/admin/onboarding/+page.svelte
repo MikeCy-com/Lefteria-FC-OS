@@ -37,7 +37,11 @@
       <h1>Οδηγός διαχείρισης</h1>
       {#if isAdminRole($auth.session.user.role)}<span class="admin-organization-context-label">{ADMIN_ROLE_NAMES[$auth.session.user.role]}</span>{/if}
     </header>
-    <div class="guide" use:revealStep>
+    <nav class="admin-section-links" aria-label="Ενότητες οδηγού">
+      <a href="#guide-steps">Βήματα</a>
+      <a href="#guide-account">Λογαριασμός</a>
+    </nav>
+    <div class="guide admin-section-target" id="guide-steps" tabindex="-1" role="group" aria-label="Βήματα οδηγού" use:revealStep>
     {#key $auth.session.user.id+':'+$auth.session.user.role+':'+$auth.session.user.organizations.map(o=>o.id).join(',')+':'+$auth.session.user.permissions.join(',')}
       <GuidedSetup
         steps={adminGuide($auth.session.user)}
@@ -49,7 +53,7 @@
     <p class="admin-muted">Η πρόοδος δεν αλλάζει τα δικαιώματά σας.</p>
     <section class="admin-panel guide-account">
       <div>
-        <h2>Προσωπικός λογαριασμός</h2>
+        <h2 class="admin-section-target" id="guide-account" tabindex="-1">Προσωπικός λογαριασμός</h2>
         <p class="admin-muted">Το email επικοινωνίας δεν χρησιμοποιείται για σύνδεση ή ανάκτηση κωδικού.</p>
       </div>
       <a class="admin-secondary" href="/admin/profile">Προφίλ</a>
