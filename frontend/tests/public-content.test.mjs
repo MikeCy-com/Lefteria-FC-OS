@@ -149,6 +149,10 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
     else { response.statusCode = 404; response.end('{}'); }
   });
+  // The synchronous Svelte compilation between reads can exceed Node's
+  // five-second idle socket timeout on busy workers. Keep only the test
+  // listener alive across compiles. The application deadlines stay unchanged.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const hooks = installPublicModuleHooks('http://127.0.0.1:' + server.address().port);
   try {
