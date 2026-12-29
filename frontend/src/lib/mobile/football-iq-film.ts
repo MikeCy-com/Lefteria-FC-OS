@@ -75,7 +75,8 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
   const frames:FilmFrame[]=[];
   const players=new Map(scenario.actors.map(actor=>[actor.id,{actor,angle:Math.PI/2,targetAngle:Math.PI/2,
     group:{position:scenarioToWorld(actor.start,scenario)},kickAt:-Infinity,receiveAt:-Infinity}]));
-  const {pressure}=createFootballPressure(players);
+  const contact=createFootballPressure(players);
+  const {pressure}=contact;
   const seconds=stepMs/1000;
   let previous:PassingFrame|undefined;
   let flight:{origin:Point;offset:Point;to?:Point}|undefined;
@@ -237,7 +238,27 @@ export function createFootballFilm(scenario:PassingScenario,stepMs:number,capaci
     if(frames.length>capacity)frames.shift();
     return result;
   }
-  return {frames,append};
+  // Only free practice asks for checkpoints. Save the as-issued sample:
+  // a later kick can replace the last four film keys with a wind-up which
+  // would be wrong on an alternate run. The raw and displayed balls differ.
+  function checkpoint(){
+    const sample=frames.at(-1);
+    if(!sample||!previous||!details(previous))throw Error('Free practice required');
+    return {sample,previous,flight,reception,pressure:contact.snapshot(),
+      headings:Array.from(players,([id,p])=>({id,targetAngle:p.targetAngle}))};
+  }
+  function resume(saved:ReturnType<typeof checkpoint>){
+    if(frames.length||!details(saved.previous)||!details(saved.sample.frame))throw Error('Invalid practice film');
+    previous=saved.previous;flight=saved.flight;reception=saved.reception;
+    for(const [i,pose] of saved.sample.poses.entries()){
+      const actor=players.get(pose.id)!;
+      actor.angle=pose.angle;actor.targetAngle=saved.headings[i].targetAngle;
+      actor.kickAt=pose.kickAt;actor.receiveAt=pose.receiveAt;
+    }
+    contact.restore(saved.pressure);
+    frames.push(saved.sample);
+  }
+  return {frames,append,checkpoint,resume};
 }
 
 export function filmPlant(pose:PlayerSample,position:Point,at:number){

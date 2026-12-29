@@ -1,27 +1,34 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MobileFootballIqScene from '../mobile/components/MobileFootballIqScene.svelte';
-  import {createFootballPractice,practiceScenario,PRACTICE_STEP_MS as step,type PracticeGait} from '../mobile/football-iq-practice.ts';
-  import {createFootballFilm,sampleFilm,type FilmFrame} from '../mobile/football-iq-film.ts';
+  import {practiceScenario,PRACTICE_STEP_MS as step,type PracticeGait} from '../mobile/football-iq-practice.ts';
+  import {sampleFilm,type FilmFrame} from '../mobile/football-iq-film.ts';
   import {createFootballPlayback} from '../mobile/football-iq-playback.ts';
-  import {eventNames,momentsOf,practiceExample} from '../mobile/football-iq-rehearsal.ts';
+  import {eventNames,momentsOf,practiceDemonstration} from '../mobile/football-iq-rehearsal.ts';
+  import {createPracticeTake,decisionPoint,type PracticeTake} from '../mobile/football-iq-take.ts';
   import {directReplay,adjacentSample,contactWindow} from '../mobile/football-iq-director.ts';
   import {bindField,type FieldFeedback} from '../mobile/football-iq-direct-input.ts';
-  import {approach,type FieldCommand,type FieldDrive} from '../mobile/football-iq-gesture.ts';
+  import {approach,defaults,readTuning,saveTuning,travelOptions,holdOptions,holdTime,
+    type FieldTuning,type FieldCommand,type FieldDrive} from '../mobile/football-iq-gesture.ts';
   import type {FootballCamera,FootballViewBasis} from '../mobile/football-iq-scene-types.ts';
   import {readFootballGraphicsQuality,saveFootballGraphicsQuality,type FootballGraphicsQuality} from '../football/graphics-quality.ts';
   import type {Point} from '../mobile/football-iq-engine.ts';
 
   let {standalone=false}:{standalone?:boolean}=$props();
-  const scenario=practiceScenario(),engine=createFootballPractice(scenario);
+  const scenario=practiceScenario();
   const team=scenario.actors.filter(a=>a.attacker).map(a=>a.id);
   const gaits:Record<PracticeGait,string>={walk:'Βάδισμα',jog:'Χαλαρό τρέξιμο',run:'Τρέξιμο',sprint:'Σπριντ'};
   const cameras:Record<FootballCamera,string>={broadcast:'Τηλεοπτική',tactical:'Τακτική',follow:'Πίσω από παίκτη',
     touchline:'Κοντινή',goal:'Πίσω από την εστία',player:'Πρώτο πρόσωπο'};
-  const newFilm=()=>createFootballFilm(scenario,step,481);
-  let live=newFilm();
-  let current=$state.raw(engine.initial);
-  let image=$state.raw(live.append(engine.initial));
+  let live=createPracticeTake(scenario),recording=live;
+  let current=$state.raw(live.current);
+  let image=$state.raw(live.frames[0]);
+  let tuning=$state<FieldTuning>({...defaults}),temporary=$state(false);
+  let original=$state.raw<{
+    run:PracticeTake;recording:PracticeTake;decision:number;at:number;isolate:number|null;
+    showcase:boolean;rate:number;repeat:boolean;manual:boolean;camera:FootballCamera;
+    lastAction:string;lastActionTime:number;
+  }|null>(null);
   let view=$state<'ready'|'live'|'paused'|'over'|'replay'>('ready');
   let panel=$state<'help'|'actions'|null>(null),large=$state(false),fallback=$state(false);
   let field=$state<MobileFootballIqScene>(),container=$state<HTMLElement>();
@@ -44,6 +51,8 @@
   let tape=$state.raw<FilmFrame[]>([]),showcase=$state(false),rolling=$state(false);
   let at=$state(0),rate=$state(0),repeat=$state(false),manual=$state(false),reduced=$state(false);
   let isolate=$state<number|null>(null);
+  const decision=$derived(view==='replay'&&!original?decisionPoint(tape,at,isolate):null);
+  const started=$derived(current.tick*step>(original?.decision??0));
   const events=$derived(momentsOf(tape));
   const first=$derived(tape[0]?.at??0),end=$derived(tape.at(-1)?.at??0);
   const segment=$derived(isolate===null?{from:first,to:end}:contactWindow(isolate,first,end));
@@ -71,9 +80,35 @@
   }
   function pause(){stop();if(view==='live')view='paused';}
   function reset(){
-    stop();current=engine.reset();live=newFilm();image=live.append(current);
+    stop();original=null;recording=live=createPracticeTake(scenario);
+    current=live.current;image=live.frames[0];
     view='ready';tape=[];chosen=11;lastAction='';lastActionTime=-Infinity;
     at=0;panel=null;showcase=false;isolate=null;
+  }
+  function tune(next:FieldTuning){
+    release();tuning=next;temporary=!saveTuning(next);
+  }
+  function takeOver(){
+    const point=original?.decision??decision;
+    if(point===null)return;
+    const branch=(original?.recording??recording).fork(point);
+    if(!branch)return;
+    stop();
+    // Only one alternate run is retained. The source stays frozen even
+    // when the learner watches the new run or retries the same touch.
+    original??={run:live,recording,decision:point,at,isolate,showcase,rate,repeat,manual,camera,lastAction,lastActionTime};
+    recording=live=branch;current=branch.current;image=branch.frames[0];
+    tape=[];view='ready';panel=null;isolate=null;showcase=false;repeat=false;at=0;
+    lastAction='';lastActionTime=-Infinity;
+  }
+  function returnOriginal(){
+    if(!original)return;
+    stop();
+    const saved=original;original=null;
+    live=saved.run;current=live.current;recording=saved.recording;
+    tape=recording.frames.slice();panel=null;view='replay';
+    ({showcase,rate,repeat,manual,camera,isolate,lastAction,lastActionTime}=saved);
+    seek(saved.at);
   }
   function direction(){
     if(landing){
@@ -87,10 +122,10 @@
   }
   function stepOnce(){
     const moving=direction(),cmd=pending;pending=undefined;
-    current=engine.step({move:moving?.direction??undefined,action:cmd?.action,
+    current=live.advance({move:moving?.direction??undefined,action:cmd?.action,
       gait:autoPace?moving?.gait??pace:pace,close:close||!!moving?.close,target:cmd?.target,
       power:cmd?.power??power/100,aim:{x:scenario.width,y:cmd?.aim??scenario.height/2+aim}});
-    const fresh=live.append(current);
+    const fresh=live.frames.at(-1)!;
     if(current.practice.event){
       lastAction=eventNames[current.practice.event];lastActionTime=fresh.at;
       if(current.carrier!==null)buffered=null;
@@ -122,7 +157,7 @@
   function go(point:Point|null){coastUntil=0;landing=point;heading=buffered=null;if(point)play();}
   function gestures(node:HTMLElement){
     const instance=bindField(node,{team,
-      read:()=>({controlled:controlling,carrier:current.carrier,camera:fallback?'tactical':camera,basis,enabled:free&&!panel}),
+      read:()=>({controlled:controlling,carrier:current.carrier,camera:fallback?'tactical':camera,basis,enabled:free&&!panel,tuning}),
       hit:(x,y)=>field?.practiceHit(x,y)??null,
       move:(drive,keep,impulse)=>{
         // Keep a very short flick for the next few simulation ticks even
@@ -165,8 +200,9 @@
   }
   function review(example=false,finish=false){
     stop();showcase=example;manual=false;isolate=null;repeat=false;
-    tape=example?practiceExample():live.frames.slice();
-    if(tape.length<2){reset();return;}
+    recording=example?practiceDemonstration():live;
+    tape=recording.frames.slice();
+    if(tape.length<2){returnLive();return;}
     view='replay';rate=reduced?.5:0;at=finish?Math.max(first,end-4700):first;panel=null;
     runFilm();
   }
@@ -186,7 +222,7 @@
   }
   function returnLive(){
     stop();image=live.frames.at(-1)!;tape=[];showcase=false;panel=null;
-    view=current.finished?'over':current.tick?'paused':'ready';
+    view=current.finished?'over':started?'paused':'ready';
   }
   function showPanel(next:'help'|'actions'){
     if(panel===next){panel=null;return;}
@@ -202,7 +238,7 @@
     if(panel)panel=null;else if(large)large=false;else if(view==='replay')returnLive();else pause();
   }
   onMount(()=>{
-    quality=readFootballGraphicsQuality();
+    quality=readFootballGraphicsQuality();tuning=readTuning();
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     const update=()=>{reduced=motion.matches;if(reduced){autoReview=false;clearTimeout(reviewTimer);if(!rate)rate=.5;}};
     update();
@@ -220,6 +256,12 @@
       {#if standalone}<img src="/playerx/wordmark.webp" width="118" height="58" alt="PlayerX"/>{/if}
       <h2>{view==='replay'?showcase?'Παράδειγμα':'Επανάληψη':'Ελεύθερο παιχνίδι'}</h2>
     </div>
+    {#if original}
+      <button class="branch" onclick={returnOriginal} title="Επιστροφή στην αρχική επανάληψη">Αρχική φάση</button>
+    {:else if view==='replay'}
+      <button class="branch accent" disabled={decision===null} onclick={takeOver}
+        title={decision===null?'Η αρχή της ενέργειας δεν είναι στην επανάληψη':'Πάρε τον έλεγχο πριν από την επαφή'}>Παίξε από εδώ</button>
+    {/if}
     <div class="tools">
       {#if fallback}<span class="reduced">Τακτική</span>{:else}
         <label class="camera">
@@ -243,9 +285,13 @@
       onFallback={()=>{release();fallback=true;}} onCameraChange={release} onViewBasis={v=>basis=v}>
       {#snippet controls()}
         <div class="hud" aria-hidden="true">
-          <span><b>#{image.controlled}</b> {view==='replay'?time(at-first):time(current.tick*step)}</span>
+          <span><b>#{image.controlled}</b> {view==='replay'?time(at-first):time(current.tick*step-(original?.decision??0))}</span>
           {#if view==='replay'}<span><b>{(rate||director.speed).toFixed(2)}×</b> {director.label}</span>
-          {:else if actionText}<span>{actionText} <b>{feedback?.preview?.power?Math.round(feedback.preview.power*100)+'%':''}</b></span>
+          {:else if actionText}
+            <span class="charge">{actionText} <b>{feedback?.preview?.power?Math.round(feedback.preview.power*100)+'%':''}</b>
+              {#if feedback?.hold!==undefined}<i style:width={feedback.hold*100+'%'}></i>{/if}
+            </span>
+          {:else if original&&!started}<span>{current.carrier===null?'Κατεύθυνε την υποδοχή':'Σειρά σου'}</span>
           {:else if guiding?.direction}<span>{gaits[autoPace?guiding.gait:pace]}</span>
           {:else if notice}<span>{notice}</span>
           {:else if !owns&&current.carrier!==null}<span>Χωρίς μπάλα</span>{/if}
@@ -272,11 +318,12 @@
           <p>Χρησιμοποίησε το δάχτυλο ή το ποντίκι.</p>
           <dl>
             <dt>Κίνηση</dt><dd>Σύρε τον παίκτη με τον πράσινο κύκλο. Μικρή κίνηση για κοντρόλ, μεγαλύτερη για τρέξιμο ή σπριντ. Άλλαξε κατεύθυνση χωρίς να αφήσεις τον παίκτη.</dd>
-            <dt>Πάσα και σέντρα</dt><dd>Πάτησε συμπαίκτη για πάσα. Κράτησε λίγο και άφησε για σέντρα. Με δεύτερο δάχτυλο μπορείς να πασάρεις ενώ τρέχεις.</dd>
+            <dt>Πάσα και σέντρα</dt><dd>Πάτησε συμπαίκτη για πάσα. Κράτησε μέχρι να γεμίσει η πράσινη γραμμή και άφησε για σέντρα. Με δεύτερο δάχτυλο μπορείς να πασάρεις ενώ τρέχεις.</dd>
             <dt>Πρώτη επαφή</dt><dd>Όσο ταξιδεύει η μπάλα, σύρε προς τον χώρο που θέλεις να την οδηγήσεις.</dd>
             <dt>Σουτ</dt><dd>Πάτησε στην αντίπαλη εστία εκεί που στοχεύεις. Κράτησε για περισσότερη δύναμη.</dd>
             <dt>Χωρίς μπάλα</dt><dd>Σύρε άλλον συμπαίκτη στον χώρο. Πάτησε τον κάτοχο της μπάλας για να ζητήσεις πάσα.</dd>
             <dt>Επανάληψη</dt><dd>Σύρε οριζόντια πάνω στο βίντεο ή στη γραμμή χρόνου. Επίλεξε μια επαφή για να την ξαναδείς σε βρόχο. Στην κοντινή προβολή σύρε το φόντο για αλλαγή γωνίας.</dd>
+            <dt>Παίξε από εδώ</dt><dd>Διάλεξε μια στιγμή στην επανάληψη. Πάρε τον έλεγχο πριν από την επαφή και δοκίμασε άλλη επιλογή. Η «Αρχική φάση» σε επιστρέφει στο ίδιο καρέ.</dd>
           </dl>
         {:else}
           <label>Συμπαίκτης <select bind:value={chosen}>{#each targets as id}<option value={id}>#{id}</option>{/each}</select></label>
@@ -286,6 +333,24 @@
             <button disabled={current.carrier===null} onclick={()=>{panel=null;play({action:'switch',target});}}>Αλλαγή</button>
             <button class="accent" disabled={!owns} onclick={()=>{panel=null;play({action:'shoot'});}}>Σουτ</button>
           </div>
+          <fieldset>
+            <legend>Αφή και ποντίκι</legend>
+            <label>Διαδρομή για σπριντ
+              <select value={tuning.travel} onchange={e=>tune({...tuning,travel:e.currentTarget.value as FieldTuning['travel']})}>
+                {#each Object.entries(travelOptions) as [id,label]}<option value={id}>{label}</option>{/each}
+              </select>
+            </label>
+            <label>Κράτημα για σέντρα
+              <select value={tuning.hold} onchange={e=>tune({...tuning,hold:e.currentTarget.value as FieldTuning['hold']})}>
+                {#each Object.entries(holdOptions) as [id,label]}<option value={id}>{label}</option>{/each}
+              </select>
+            </label>
+            <div class="tune-info">
+              <small>{(holdTime(tuning.hold)/1000).toFixed(2).replace('.',',')}″ για σέντρα</small>
+              <button onclick={()=>tune({...defaults})} disabled={tuning.travel==='normal'&&tuning.hold==='normal'}>Επαναφορά</button>
+            </div>
+            {#if temporary}<small role="status">Οι αλλαγές ισχύουν μόνο μέχρι να κλείσεις το παιχνίδι.</small>{/if}
+          </fieldset>
           <label>Δύναμη {power}% <input type="range" min="0" max="100" step="5" bind:value={power}/></label>
           <label>Στόχος <input aria-label="Στόχος σουτ" type="range" min="-300" max="300" step="5" bind:value={aim}/></label>
           <label>Αυτόματος ρυθμός <input type="checkbox" bind:checked={autoPace}/></label>
@@ -341,8 +406,11 @@
       </div>
       <p role="status">{hint}</p>
       <div class="row">
-        {#if current.tick||view==='over'}
+        {#if original&&!started}
           <button onclick={reset}>Νέα φάση</button>
+        {:else if started||view==='over'}
+          {#if original}<button onclick={takeOver}>Ξανά</button>
+          {:else}<button onclick={reset}>Νέα φάση</button>{/if}
           <button class:accent={view==='over'} onclick={()=>review()}>Επανάληψη</button>
         {:else}
           <button class="demo" onclick={()=>review(true)}>
@@ -381,6 +449,16 @@
   article{position:absolute;inset:8px 8px auto auto;z-index:4;display:grid;gap:13px;width:min(410px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;background:#0a0c0af7;border:1px solid var(--lf-line);padding:16px;border-radius:14px;box-shadow:0 10px 24px #0004}
   .title button{font-size:1.5rem;line-height:1}
   article .row{flex-wrap:wrap}
+  .branch{margin-left:auto}
+  .branch+.tools{margin-left:4px}
+  .identity:has(+.branch) img+h2{display:none}
+  .charge{position:relative;overflow:hidden}
+  .charge i{display:block;position:absolute;inset:auto auto 0 0;height:4px;background:var(--lf-accent)}
+  fieldset{margin:0;min-width:0;display:grid;gap:8px;border:1px solid var(--lf-line);border-radius:11px;padding:12px}
+  legend{padding-inline:6px;color:var(--lf-accent-bright);font-weight:700}
+  .tune-info{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+  fieldset small{font-size:.875rem;color:var(--lf-muted)}
+  fieldset select{min-width:0;max-width:52%;padding-right:25px}
   dt{font-weight:700;color:var(--lf-accent-bright);margin-bottom:3px}
   dd{margin-bottom:14px}
   dd,article p,footer p{color:#d8dbd8}
@@ -424,18 +502,29 @@
     footer p{grid-row:2;grid-column:span 2;font-size:.94rem}
     footer .row:last-child{justify-self:end}
     .row{gap:5px}
-    button,select,button.accent{font-size:.875rem;padding:8px}
+    button,button.accent{font-size:.875rem;padding:8px}
+    select{font-size:.875rem;padding:8px 29px 8px 10px}
     .hud{font-size:.9rem;inset:8px 8px auto}.hud span{padding:6px 9px}
-    .transport{gap:4px}.transport select{max-width:104px}
+    .transport{gap:4px}.transport select{max-width:101px;padding-inline:6px 21px;background-position:right 5px center}
     .standalone .field :global(.scene-shell.practice .surface),.large .field :global(.scene-shell.practice .surface){height:calc(100dvh - 184px - env(safe-area-inset-bottom))}
     .practice[data-mode=replay] .field :global(.scene-shell.practice .surface){height:calc(100dvh - 253px - env(safe-area-inset-bottom))}
   }
+  @container(max-width:480px){
+    header:has(.branch){gap:5px}
+    .branch,.branch.accent{font-size:.875rem;min-height:44px;padding-inline:8px}
+    .identity:has(+.branch) img{width:74px}
+    .tools{flex-shrink:0}
+    fieldset label{display:grid;gap:4px;justify-content:stretch}
+    fieldset select{max-width:none;width:100%}
+  }
   @container(max-width:365px){
+    .identity:has(+.branch){display:none}
+    .branch{margin-left:0}
     footer{column-gap:4px}
     footer .row button{padding-inline:6px}
     .transport{gap:3px}
     .transport button{min-width:40px;padding-inline:6px}
-    .transport select{max-width:84px;font-size:.81rem}
+    .transport select{max-width:84px;font-size:.81rem;padding-inline:4px 17px;background-position:right 3px center}
   }
   @media(max-height:520px) and (orientation:landscape){
     header,footer{min-height:49px;padding:2px 0}

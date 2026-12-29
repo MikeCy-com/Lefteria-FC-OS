@@ -7,8 +7,28 @@ export type PracticeHit=FootballPick|{kind:'goal';y:number};
 export type FieldCommand={action:PracticeAction;target?:number;power?:number;aim?:number};
 export type FieldDrive={direction:Point|null;gait:PracticeGait;close:boolean;amount:number};
 export const LOFT_MS=340;
+export const travelOptions={short:'Μικρή',normal:'Κανονική',long:'Μεγάλη'} as const;
+export const holdOptions={quick:'Σύντομο',normal:'Κανονικό',patient:'Παρατεταμένο'} as const;
+export type FieldTuning={travel:keyof typeof travelOptions;hold:keyof typeof holdOptions};
+export const defaults:FieldTuning={travel:'normal',hold:'normal'};
+const tuningKey='playerx.practice.controls.v1';
+export function readTuning(store?:Pick<Storage,'getItem'>):FieldTuning{
+  try{
+    const [travel,hold]=(store??window.localStorage).getItem(tuningKey)?.split('|')??[];
+    if(Object.hasOwn(travelOptions,travel)&&Object.hasOwn(holdOptions,hold))return {travel,hold} as FieldTuning;
+  }catch{ /* Storage can be disabled. */ }
+  return {...defaults};
+}
+export function saveTuning(value:FieldTuning,store?:Pick<Storage,'setItem'>){
+  try{
+    (store??window.localStorage).setItem(tuningKey,value.travel+'|'+value.hold);
+    return true;
+  }catch{return false;}
+}
+export const holdTime=(mode:FieldTuning['hold']='normal')=>({quick:230,normal:LOFT_MS,patient:530})[mode];
 const clamp=(x:number,lo:number,hi:number)=>Math.max(lo,Math.min(x,hi));
-export const travelRadius=(w:number,h:number)=>clamp(Math.min(w,h)*.225,76,122);
+export const travelRadius=(w:number,h:number,travel:FieldTuning['travel']='normal')=>
+  clamp(Math.min(w,h)*.225,76,122)*({short:.73,normal:1,long:1.32})[travel];
 export const strikePower=(ms:number)=>clamp(.42+Math.max(0,ms-90)*.00074,.42,1);
 
 /** CSS distances are independent of pixel density. The camera, not the
@@ -26,7 +46,7 @@ export function approach(gap:number):{gait:PracticeGait;close:boolean}{
   return {gait:gap>1160?'sprint':gap>470?'run':gap>160?'jog':'walk',close:gap<220};
 }
 
-export function tapCommand(hit:PracticeHit,held:number,controlled:number,carrier:number|null,team:readonly number[]):FieldCommand|null{
+export function tapCommand(hit:PracticeHit,held:number,controlled:number,carrier:number|null,team:readonly number[],loftMs=LOFT_MS):FieldCommand|null{
   if(carrier===null||!team.includes(controlled)||!team.includes(carrier))return null;
   const power=strikePower(held);
   if(hit.kind==='goal')return controlled===carrier?{action:'shoot',power,aim:hit.y}:null;
@@ -35,7 +55,7 @@ export function tapCommand(hit:PracticeHit,held:number,controlled:number,carrier
     return hit.id===carrier||hit.id===controlled?{action:'call',power}:{action:'switch',target:hit.id};
   }
   if(hit.id===controlled)return null;
-  return {action:held>=LOFT_MS?'cross':'pass',power,target:hit.id};
+  return {action:held>=loftMs?'cross':'pass',power,target:hit.id};
 }
 
 /** A drag that starts on a runner takes control without kicking. A drag

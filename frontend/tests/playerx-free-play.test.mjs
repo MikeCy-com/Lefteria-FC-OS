@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {bindField} from '../src/lib/mobile/football-iq-direct-input.ts';
-import {tapCommand,driveFromDrag,travelRadius,diagramHit,steerPlayer} from '../src/lib/mobile/football-iq-gesture.ts';
+import {saveTuning,readTuning,holdTime,tapCommand,driveFromDrag,travelRadius,diagramHit,steerPlayer} from '../src/lib/mobile/football-iq-gesture.ts';
 import {practiceCameraPose,scenarioToWorld} from '../src/lib/mobile/football-iq-input.ts';
 import {trainingHit} from '../src/lib/mobile/football-iq-picking.ts';
 import {createFootballPractice,practiceScenario,PRACTICE_STEP_MS} from '../src/lib/mobile/football-iq-practice.ts';
@@ -71,10 +71,10 @@ test('the same captured pointer controller supports mouse and touch, cancellatio
     removeEventListener(name){this.events.delete(name);}
   }
   Object.assign(globalThis,{Element:Surface,window:globalThis});
-  const node=new Surface(),actions=[],moves=[];
+  const node=new Surface(),actions=[],moves=[],feedback=[];
   const h={controlled:9,carrier:9,enabled:true,camera:'broadcast',basis};
   let pick=player(9);
-  const control=bindField(node,{team,read:()=>h,hit:()=>pick,move:(d,b)=>moves.push([d?.gait,b]),pass:c=>actions.push(c),go(){},feedback(){}});
+  const control=bindField(node,{team,read:()=>h,hit:()=>pick,move:(d,b)=>moves.push([d?.gait,b]),pass:c=>actions.push(c),go(){},feedback:f=>feedback.push(f)});
   function send(type,id,x=60){
     node.events.get('pointer'+type)({type:'pointer'+type,button:0,target:node,pointerId:id,clientX:x,clientY:100,
       pointerType:id===1?'mouse':'touch',preventDefault(){},stopPropagation(){}});
@@ -90,6 +90,29 @@ test('the same captured pointer controller supports mouse and touch, cancellatio
   assert.deepEqual(moves.at(-1),[undefined,true]);assert.equal(actions.length,1);
   h.camera='touchline';h.carrier=9;pick={kind:'ground',point:{x:1,y:1}};
   send('down',6);assert.equal(node.held.size,0,'unclaimed ground stays available to orbit');
+  h.camera='broadcast';pick=player(11);
+  const old=globalThis.performance;let time=0,refresh;
+  t.after(()=>{globalThis.performance=old;});
+  globalThis.performance={now:()=>time};
+  globalThis.window={setTimeout:fn=>{refresh=fn;return 0;}};
+  for(const [hold,ms] of [['quick',230],['normal',340],['patient',530]]){
+    assert.equal(holdTime(hold),ms);
+    for(const delta of [-1,0]){
+      h.tuning={hold,travel:'short'};
+      pick=player(9);send('down',5);send('move',5,120);
+      assert.equal(moves.at(-1)[0],'sprint');
+      pick=player(11);send('down',7);
+      h.tuning={hold:hold==='quick'?'patient':'quick',travel:'long'};
+      time+=ms+delta;send('move',5,121);refresh();
+      assert.equal(moves.at(-1)[0],'sprint');
+      const expected=delta?'pass':'cross';
+      assert.equal(feedback.at(-1).preview.action,expected);
+      assert.equal(feedback.at(-1).hold,(ms+delta)/ms);
+      send('up',7);
+      assert.equal(actions.at(-1).action,expected);
+      assert.equal(node.held.size,0);
+    }
+  }
   control.destroy();assert.equal(node.events.size,0);
 });
 test('a moving runner calls into space and receives the pass on the chosen side',()=>{
@@ -154,4 +177,20 @@ test('playback speed changes only elapsed source time and stop clears the one cl
   }
   player.play(800,850,()=>1);draw(performance.now()+200);
   assert.equal(frames.at(-1),850);assert.equal(ended,1);
+});
+
+test('touch and mouse settings retain only the selected distances and delays, including restricted storage',()=>{
+  const memory=new Map(),storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
+  const normal={travel:'normal',hold:'normal'},custom={travel:'long',hold:'patient'};
+  const blocked={getItem(){throw Error();},setItem(){throw Error();}};
+  assert.deepEqual(readTuning(blocked),normal);
+  assert.equal(saveTuning(custom,blocked),false);
+  assert.equal(saveTuning(custom,storage),true);
+  assert.deepEqual([...memory.values()],['long|patient']);
+  assert.deepEqual(readTuning(storage),custom);
+  assert.deepEqual(readTuning({getItem:()=>'short|constructor'}),normal);
+  assert.equal(saveTuning(normal,storage),true);
+  assert.deepEqual(readTuning(storage),normal);
+  const gait=mode=>driveFromDrag(0,-62,travelRadius(390,640,mode),basis).gait;
+  assert.deepEqual(['short','normal','long'].map(gait),['sprint','run','jog']);
 });

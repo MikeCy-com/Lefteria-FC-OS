@@ -45,6 +45,13 @@ type Flight={
   kind:'pass'|'cross'|'shot';from:number;target:Player|null;
   start:Point;end:Point;release:number;steps:number;rise:number;runner?:Point;
 };
+// Private to free play. The flight refers to an ID, never a Player from a
+// different run. Frames carry the physical ball before the renderer offsets it.
+export type PracticeSnapshot={
+  frame:PracticeFrame;
+  velocities:Point[];
+  flight:(Omit<Flight,'target'>&{target:number|null})|null;
+};
 const dt=PRACTICE_STEP_MS/1000;
 // Planar velocities in cm/s. A change of pace accelerates through the
 // intermediate speeds instead of changing the step length on one frame.
@@ -314,5 +321,24 @@ export function createFootballPractice(scenario:PassingScenario=practiceScenario
     }
     return frame();
   }
-  return {initial:reset(),step,reset};
+  function snapshot():PracticeSnapshot{
+    return {frame:frame(),velocities:players.map(p=>({...p.velocity})),
+      flight:flight?{...flight,target:flight.target?.id??null,start:{...flight.start},end:{...flight.end},
+        runner:flight.runner&&{...flight.runner}}:null};
+  }
+  function restore(saved:PracticeSnapshot){
+    const {frame:f,velocities,flight:arc}=saved;
+    if(f.finished||f.actors.length!==players.length||f.actors.some((a,i)=>a.id!==players[i].id)||
+       velocities.length!==players.length||!!arc!==(f.carrier===null)||
+       arc&&arc.target!==null&&!teammates.includes(arc.target))throw Error('Invalid practice snapshot');
+    for(const [i,p] of players.entries()){
+      p.position={...f.actors[i].position};p.velocity={...velocities[i]};
+    }
+    tick=f.tick;carrier=f.carrier;ball={...f.ball};finished=false;
+    ({controlled,gait,close,event,from,target,height:elevation}=f.practice);
+    direction=f.practice.direction&&{...f.practice.direction};
+    flight=arc?{...arc,target:arc.target===null?null:actor(arc.target)}:null;
+    return frame();
+  }
+  return {initial:reset(),step,reset,snapshot,restore};
 }

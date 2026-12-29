@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {asCatalog,countFor,schoolDraft,schoolOperator,takeSchoolDraft} from '../src/lib/admin/playerx-catalog.ts';
-import {directory,profile} from '../src/lib/admin/playerx-learners.ts';
+import {directory,profile,pageProgress,unitProgress} from '../src/lib/admin/playerx-learners.ts';
 const academy='lefteria_fc_academy',team='lefteria_fc';
 const id='5e5506a6-42bb-44f9-843d-bb7cd67811ee';
 const owner={role:'school_manager',permissions:['playerx:read','playerx:write'],organizations:[{id:academy}]};
@@ -67,6 +67,9 @@ test('learner directory and detail never reuse a different learner, status or or
   const query={organization_id:academy,status:'paused',kind:'all',q:'',offset:0,limit:20};
   const page={organization_id:academy,total:3,active:2,paused:1,items:[learner]};
   assert.equal(directory(page,query),page);
+  assert.equal(directory(page,{...query,q:'px5e55'}),page);
+  assert.equal(directory(page,{...query,q:'PX-FFFFFFFFFFFF'}),null);
+  assert.equal(directory({...page,items:[{...learner,kind:'first_team_player'}]},query),null);
   for(const patch of [{display_name:'Private name'},{position:'bad'},{organization_id:team},{access:'active'},{revision:-1}])
     assert.equal(directory({...page,items:[{...learner,...patch}]},query),null);
   const event={action:'pause',reason:'school_review',revision:1,occurred_at:now};
@@ -88,4 +91,31 @@ test('the school shortcut points only to the configured club panel, with no requ
   assert.match(layout,/authenticated[\s\S]*@render children/);
   assert.match(layout,/AdminSignIn school/);
   assert.doesNotMatch(layout,/FoundingAdminSetup|sessionStorage|localStorage/);
+});
+
+test('progress counts and adjacent cards follow the visible page, including empty and stale selections',()=>{
+  const learner=(learner_id,assigned_units,completed_lessons,assessments)=>({learner_id,assigned_units,completed_lessons,assessments});
+  const rows=[learner('a',1,0,0),learner('b',2,3,0),learner('c',0,0,0),learner('d',2,4,0),learner('e',1,1,1)];
+  const page=pageProgress(rows,'studying','b');
+  assert.deepEqual(page.counts,{all:5,unassigned:1,untouched:1,studying:2,assessed:1});
+  assert.deepEqual(page.items,[rows[1],rows[3]]);
+  assert.equal(page.previous,null);assert.equal(page.next,rows[3]);
+  const last=pageProgress(rows,'studying','d');
+  assert.equal(last.previous,rows[1]);assert.equal(last.next,null);
+  for(const result of [pageProgress(rows,'untouched','d'),pageProgress([],'all','a')]){
+    assert.equal(result.index,-1);assert.equal(result.next,null);assert.equal(result.previous,null);
+  }
+  assert.equal(pageProgress(rows,'unassigned').items[0],rows[2]);
+  assert.deepEqual(pageProgress(rows,'all').items,rows);
+});
+test('unit filters preserve full lesson totals without counting empty units as completed study',()=>{
+  const units=[[0,0,false],[2,5,false],[3,3,false],[1,1,true]].map(([completed_lessons,lesson_count,assessed])=>
+    ({completed_lessons,lesson_count,assessed}));
+  for(const [filter,index] of [['incomplete',1],['studied',2],['assessed',3]]){
+    const summary=unitProgress(units,filter);
+    assert.deepEqual(summary.items,[units[index]]);
+    assert.deepEqual(summary.counts,{all:4,incomplete:1,studied:1,assessed:1});
+    assert.equal(summary.lessons,9);assert.equal(summary.completed,6);assert.equal(summary.remaining,3);
+  }
+  assert.equal(unitProgress([],'studied').remaining,0);
 });

@@ -102,5 +102,16 @@ export function createFootballPressure(models:ReadonlyMap<number,FootballAthlete
     state.set(model,{pressure:engagement,ready,side,heading,carrying,settling});
     return {heading,pressureSide:side,footwork:{dx,dz,carrying,pressure:engagement,ready,pressureSide:side}};
   }
-  return {pressure,pressurePending,resetPressure};
+  // A replay branch owns a different set of actor instances.
+  function snapshot(){
+    return Array.from(state,([model,weights])=>({id:model.actor.id,weights:{...weights}}));
+  }
+  function restore(saved:ReturnType<typeof snapshot>){
+    state.clear();
+    for(const {id,weights} of saved){
+      const actor=models.get(id);
+      if(actor)state.set(actor,{...weights});
+    }
+  }
+  return {pressure,pressurePending,resetPressure,snapshot,restore};
 }

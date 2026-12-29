@@ -27,7 +27,8 @@ function valid(row:Learner,owner:HubOrganization){
   return row&&row.organization_id===owner&&typeof row.learner_id==='string'&&
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(row.learner_id)&&
     typeof row.display_name==='string'&&/^PX-[A-F0-9]{12}$/.test(row.display_name)&&
-    Object.hasOwn(enrollmentKinds,row.kind)&&(row.access==='paused'||row.access==='active')&&
+    Object.hasOwn(enrollmentKinds,row.kind)&&(row.kind==='first_team_player')===(owner==='lefteria_fc')&&
+    (row.access==='paused'||row.access==='active')&&
     count(row.revision)&&count(row.assessments)&&count(row.assigned_units)&&count(row.completed_lessons)&&
     (row.started_at===null||date(row.started_at))&&date(row.joined_at)&&
     (row.age_band===null||typeof row.age_band==='string'&&row.age_band.length<=18)&&
@@ -43,6 +44,7 @@ export function directory(data:unknown,query:LearnerSearch){
   for(const item of page.items){
     if(!valid(item,query.organization_id)||ids.has(item.learner_id)||
       query.status!=='all'&&item.access!==query.status||query.kind!=='all'&&item.kind!==query.kind)return null;
+    if(query.q&&!item.display_name.replaceAll('-','').includes(query.q.toUpperCase().replaceAll('-','')))return null;
     ids.add(item.learner_id);
   }
   return page;
@@ -62,4 +64,43 @@ export function profile(data:unknown,owner:HubOrganization,id:string){
         event.action==='resume'&&event.reason==='resolved'))return null;
   }
   return detail;
+}
+
+// These are subsets of the current response. Only the server knows directory totals.
+export const progressLabels={
+  all:'Όλοι οι μαθητές',unassigned:'Χωρίς ανάθεση',untouched:'Χωρίς ολοκληρωμένο μάθημα',
+  studying:'Με μαθήματα, χωρίς αξιολόγηση',assessed:'Με αξιολόγηση'
+} as const;
+export type ProgressFilter=keyof typeof progressLabels;
+export function pageProgress(rows:readonly Learner[],filter:ProgressFilter,id?:string){
+  const counts={all:rows.length,unassigned:0,untouched:0,studying:0,assessed:0};
+  const items=rows.filter(row=>{
+    const key=row.assessments?'assessed':row.completed_lessons?'studying':row.assigned_units?'untouched':'unassigned';
+    counts[key]++;
+    return filter==='all'||filter===key;
+  });
+  const index=items.findIndex(row=>row.learner_id===id);
+  return {counts,items,index,previous:index>0?items[index-1]:null,next:index>=0?items[index+1]??null:null};
+}
+
+export const unitLabels={
+  all:'Όλες οι ενότητες',incomplete:'Με εκκρεμή μαθήματα',
+  studied:'Όλα τα μαθήματα, χωρίς αξιολόγηση',assessed:'Αξιολογημένες'
+} as const;
+export type UnitFilter=keyof typeof unitLabels;
+export function unitProgress(units:readonly Unit[],filter:UnitFilter){
+  const counts={all:units.length,incomplete:0,studied:0,assessed:0};
+  let lessons=0,completed=0;
+  const items=units.filter(unit=>{
+    lessons+=unit.lesson_count;
+    completed+=unit.completed_lessons;
+    const incomplete=unit.completed_lessons<unit.lesson_count;
+    const studied=unit.lesson_count>0&&!incomplete&&!unit.assessed;
+    if(incomplete)counts.incomplete++;
+    if(studied)counts.studied++;
+    if(unit.assessed)counts.assessed++;
+    return filter==='all'||filter==='incomplete'&&incomplete||filter==='studied'&&studied||
+      filter==='assessed'&&unit.assessed;
+  });
+  return {items,counts,lessons,completed,remaining:lessons-completed};
 }

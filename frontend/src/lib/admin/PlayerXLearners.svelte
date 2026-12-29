@@ -3,6 +3,7 @@
   import {createApiClient} from '../api/client.ts';
   import type {HubOrganization} from './hub-editorial.ts';
   import {directory,profile,enrollmentKinds,positions,pauseReasons,
+    pageProgress,progressLabels,unitLabels,unitProgress,type ProgressFilter,type UnitFilter,
     type Directory,type LearnerSearch,type Profile} from './playerx-learners.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
@@ -15,7 +16,10 @@
   let status=$state<LearnerSearch['status']>('all');
   let error=$state(''),notice=$state(''),busy=$state(false),loading=$state(true);
   let confirm=$state(false),reason=$state<keyof typeof pauseReasons|''>('');
-  let heading=$state<HTMLHeadingElement>(),last:HTMLButtonElement|undefined;
+  let heading=$state<HTMLHeadingElement>(),list=$state<HTMLUListElement>(),lastId='';
+  let progress=$state<ProgressFilter>('all'),unitFilter=$state<UnitFilter>('all');
+  const visible=$derived(pageProgress(page?.items??[],progress,detail?.learner.learner_id));
+  const study=$derived(unitProgress(detail?.units??[],unitFilter));
   const limit=20;
   const total=$derived(page?(status==='all'?page.total:page[status]):0);
   const statuses={all:'Όλοι',active:'Χωρίς παύση',paused:'Σε παύση'} as const;
@@ -36,6 +40,7 @@
     return true;
   }
   async function search(at=0){
+    if(busy)return;
     const current=start();
     const filter:LearnerSearch={organization_id:organization,q,kind,status,offset:at,limit};
     offset=at;page=null;detail=null;loading=true;
@@ -51,10 +56,10 @@
     }catch{if(!current.signal.aborted)error='Δεν φορτώθηκε ο κατάλογος μαθητών. Δοκιμάστε ξανά.';}
     finally{if(!current.signal.aborted)loading=false;}
   }
-  async function inspect(id:string,source?:HTMLButtonElement){
-    if(busy)return;
-    if(source)last=source;
-    const current=start();busy=true;detail=null;
+  async function inspect(id:string){
+    if(busy||loading)return;
+    lastId=id;
+    const current=start();busy=true;unitFilter='all';
     try{
       const api=createApiClient({baseUrl:location.origin});
       const {data,response}=await api.GET('/api/admin/playerx/learners/{learner_id}',{
@@ -65,7 +70,10 @@
       if(!next)throw Error();
       detail=next;
       await tick();heading?.focus();
-    }catch{if(!current.signal.aborted)error='Δεν ήταν δυνατό το άνοιγμα του μαθητή. Ανανεώστε τον κατάλογο.';}
+    }catch{if(!current.signal.aborted){
+      detail=null;
+      error='Δεν ήταν δυνατό το άνοιγμα του μαθητή. Ανανεώστε τον κατάλογο.';
+    }}
     finally{if(!current.signal.aborted)busy=false;}
   }
   async function update(){
@@ -92,13 +100,17 @@
   }
   async function back(){
     if(busy)return;
-    detail=null;confirm=false;notice='';error='';
+    detail=null;confirm=false;reason='';notice='';error='';
     if(!page)await search(offset);
-    await tick();last?.focus();
+    await tick();
+    const index=visible.items.findIndex(row=>row.learner_id===lastId);
+    const target=list?.querySelectorAll('button')[index];
+    (target??heading)?.focus();
   }
   function apply(event:SubmitEvent){
     event.preventDefault();
-    q=term.trim().toUpperCase();void search();
+    if(busy)return;
+    q=term.trim().toUpperCase();progress='all';void search();
   }
   onMount(()=>{void search();return ()=>request?.abort();});
 </script>
@@ -110,7 +122,16 @@
     {@const row=detail.learner}
     <div class="bar">
       <button onclick={back} disabled={busy}><PublicIcon name="back" size={16}/> Μαθητές</button>
-      <button onclick={()=>inspect(row.learner_id)} disabled={busy}>Ανανέωση</button>
+      {#if visible.index>=0}
+        <div class="neighbors" role="group" aria-label="Μαθητές στη σελίδα">
+          <button aria-label="Προηγούμενος μαθητής" disabled={busy||confirm||!visible.previous}
+            onclick={()=>visible.previous&&inspect(visible.previous.learner_id)}><PublicIcon name="back" size={16}/></button>
+          <span>{visible.index+1} / {visible.items.length}</span>
+          <button aria-label="Επόμενος μαθητής" disabled={busy||confirm||!visible.next}
+            onclick={()=>visible.next&&inspect(visible.next.learner_id)}><PublicIcon name="chevron" size={16}/></button>
+        </div>
+      {/if}
+      <button onclick={()=>inspect(row.learner_id)} disabled={busy||confirm}>Ανανέωση</button>
     </div>
     <div class="box">
       <div class="bar">
@@ -120,9 +141,37 @@
       <p>{enrollmentKinds[row.kind]}{row.age_band?' · '+row.age_band:''}{row.position?' · '+positions[row.position]:''} · Εγγραφή {date(row.joined_at)}</p>
       <dl>
         <div><dt>Αναθέσεις</dt><dd>{row.assigned_units}</dd></div>
-        <div><dt>Ολοκληρωμένα μαθήματα</dt><dd>{row.completed_lessons}</dd></div>
+        <div><dt>Μαθήματα</dt><dd>{study.completed} / {study.lessons}</dd></div>
         <div><dt>Αξιολογήσεις</dt><dd>{row.assessments}</dd></div>
       </dl>
+      {#if study.lessons}
+        <progress aria-label="Ολοκληρωμένα μαθήματα" max={study.lessons} value={study.completed}></progress>
+        <p>{study.remaining===0?'Ολοκληρώθηκαν όλα τα μαθήματα.':study.remaining===1?'Απομένει 1 μάθημα.':'Απομένουν '+study.remaining+' μαθήματα.'}</p>
+      {/if}
+    </div>
+    <div class="box">
+      <div class="bar">
+        <h3>Πρόοδος ανά ενότητα</h3>
+        {#if detail.units.length}
+          <select class="units" aria-label="Φίλτρο ενοτήτων" bind:value={unitFilter} disabled={busy}>
+            {#each Object.entries(unitLabels) as [key,title]}
+              <option value={key}>{title} ({study.counts[key as UnitFilter]})</option>
+            {/each}
+          </select>
+        {/if}
+      </div>
+      {#each study.items as unit}
+        <article>
+          <strong>{unit.unit_number}. {unit.title}</strong>
+          <span>{unit.completed_lessons} / {unit.lesson_count} {unit.lesson_count===1?'μάθημα':'μαθήματα'} · {unit.assessed?'Αξιολογήθηκε':'Χωρίς αξιολόγηση'}</span>
+          {#if unit.lesson_count}<progress aria-label={unit.title} max={unit.lesson_count} value={unit.completed_lessons}></progress>{/if}
+        </article>
+      {:else}
+        <p role="status">{detail.units.length?'Καμία ενότητα με αυτό το φίλτρο.':row.started_at?'Δεν έχουν ανατεθεί ενότητες.':'Δεν έχει ξεκινήσει το πρόγραμμα μαθημάτων.'}</p>
+      {/each}
+    </div>
+    <div class="box">
+      <h3>Πρόσβαση στο PlayerX</h3>
       {#if canWrite}
         {#if confirm}
           <div class="decision">
@@ -140,22 +189,10 @@
             </div>
           </div>
         {:else}
-          <button onclick={()=>{reason='';confirm=true;}} disabled={busy}>{row.access==='active'?'Παύση πρόσβασης':'Επαναφορά πρόσβασης'}</button>
+          <button class="access" onclick={()=>{reason='';confirm=true;}} disabled={busy}>{row.access==='active'?'Παύση πρόσβασης':'Επαναφορά πρόσβασης'}</button>
         {/if}
       {/if}
-    </div>
-    <div class="box">
-      <h3>Πρόοδος ανά ενότητα</h3>
-      {#each detail.units as unit}
-        <article>
-          <strong>{unit.unit_number}. {unit.title}</strong>
-          <span>{unit.completed_lessons} / {unit.lesson_count} μαθήματα · {unit.assessed?'Αξιολογήθηκε':'Χωρίς αξιολόγηση'}</span>
-          <progress aria-label={unit.title} max={unit.lesson_count||1} value={unit.completed_lessons}></progress>
-        </article>
-      {:else}<p>{row.started_at?'Δεν έχουν ανατεθεί ενότητες.':'Δεν έχει ξεκινήσει το πρόγραμμα μαθημάτων.'}</p>{/each}
-    </div>
-    <div class="box">
-      <h3>Ιστορικό πρόσβασης</h3>
+      <strong>Ιστορικό πρόσβασης</strong>
       {#each detail.history as event}
         <article><strong>{event.action==='pause'?'Παύση':'Επαναφορά'} · {date(event.occurred_at)}</strong>
           <span>{event.reason==='resolved'?'Το θέμα επιλύθηκε':pauseReasons[event.reason]}</span></article>
@@ -163,42 +200,55 @@
     </div>
   {:else}
     <div class="box">
-      <div class="bar"><h2>Κατάλογος μαθητών</h2><button disabled={busy||loading} onclick={()=>search(offset)}>Ανανέωση</button></div>
-      <p>Ο κωδικός μαθητή εμφανίζεται στον λογαριασμό του στο PlayerX. Τα εξωτερικά μέλη χρειάζονται και ενεργή συνδρομή.</p>
+      <div class="bar"><h2 tabindex="-1" bind:this={heading}>Κατάλογος μαθητών</h2><button disabled={busy||loading} onclick={()=>search(offset)}>Ανανέωση</button></div>
+      <p>Ο κωδικός βρίσκεται στο προφίλ PlayerX. Τα εξωτερικά μέλη χρειάζονται ενεργή συνδρομή.</p>
       <form onsubmit={apply}>
-        <label>Κωδικός μαθητή<input type="search" placeholder="PX-…" maxlength="15" autocomplete="off" spellcheck="false"
+        <label>Κωδικός μαθητή<input type="search" placeholder="PX-…" maxlength="15" autocomplete="off" spellcheck="false" disabled={busy}
           pattern={"[A-Za-z0-9\\-]{1,15}"} title="Γράμματα, αριθμοί και παύλα" bind:value={term}/></label>
-        <label>Προέλευση<select bind:value={kind} disabled={busy} onchange={event=>{kind=event.currentTarget.value as LearnerSearch['kind'];void search();}}>
+        <label>Προέλευση<select bind:value={kind} disabled={busy} onchange={event=>{kind=event.currentTarget.value as LearnerSearch['kind'];progress='all';void search();}}>
           <option value="all">Όλες</option>
           {#each Object.entries(enrollmentKinds) as [key,title]}
             {#if (key==='first_team_player')===(organization==='lefteria_fc')}<option value={key}>{title}</option>{/if}
           {/each}
         </select></label>
         <button class="primary" type="submit" disabled={busy}>Αναζήτηση</button>
-        {#if term||q||kind!=='all'||status!=='all'}
-          <button type="button" disabled={busy} onclick={()=>{term=q='';kind=status='all';void search();}}>Καθαρισμός</button>
+        {#if term||q||kind!=='all'||status!=='all'||progress!=='all'}
+          <button type="button" disabled={busy} onclick={()=>{term=q='';kind=status=progress='all';void search();}}>Καθαρισμός</button>
         {/if}
       </form>
-      <div class="actions" role="group" aria-label="Πρόσβαση στο PlayerX">
+      <div class="actions statuses" role="group" aria-label="Πρόσβαση στο PlayerX">
         {#each ['all','active','paused'] as value}
           {@const key=value as LearnerSearch['status']}
-          <button aria-pressed={status===key} disabled={busy} onclick={()=>{status=key;void search();}}>
-            {statuses[key]}{page?' ('+page[key==='all'?'total':key]+')':''}
+          <button aria-pressed={status===key} disabled={busy} onclick={()=>{status=key;progress='all';void search();}}>
+            {statuses[key]}{#if page}<span>{page[key==='all'?'total':key]}</span>{/if}
           </button>
         {/each}
       </div>
       {#if loading}<p role="status">Φόρτωση μαθητών…</p>
       {:else if page}
         {#if busy}<p role="status">Άνοιγμα καρτέλας…</p>{/if}
-        <ul>
-          {#each page.items as row (row.learner_id)}
-            <li><button class="member" disabled={busy} onclick={event=>inspect(row.learner_id,event.currentTarget)}>
+        {#if page.items.length}
+          <div class="bar filter">
+            <label>Πρόοδος στη σελίδα
+              <select bind:value={progress} disabled={busy}>
+                {#each Object.entries(progressLabels) as [key,title]}
+                  <option value={key}>{title} ({visible.counts[key as ProgressFilter]})</option>
+                {/each}
+              </select>
+            </label>
+            <small role="status">Σελίδα {offset/limit+1} / {Math.ceil(total/limit)} · Εμφάνιση {visible.items.length} από {page.items.length}</small>
+          </div>
+        {/if}
+        <ul bind:this={list}>
+          {#each visible.items as row (row.learner_id)}
+            <li><button class="member" disabled={busy} onclick={()=>inspect(row.learner_id)}>
               <span><strong>{row.display_name}</strong><small>{enrollmentKinds[row.kind]}{row.age_band?' · '+row.age_band:''}</small></span>
-              <span>{row.completed_lessons} μαθήματα<small>{row.assessments} αξιολογήσεις</small></span>
+              <span>{row.assigned_units?row.completed_lessons+' '+(row.completed_lessons===1?'μάθημα':'μαθήματα'):'Χωρίς ανάθεση'}
+                {#if row.assigned_units}<small>{row.assessments} {row.assessments===1?'αξιολόγηση':'αξιολογήσεις'}</small>{/if}</span>
               <span class="badge" class:paused={row.access==='paused'}>{statuses[row.access]}</span>
               <PublicIcon name="chevron" size={17}/>
             </button></li>
-          {:else}<li role="status">{q||kind!=='all'||status!=='all'?'Δεν βρέθηκαν μαθητές με αυτά τα φίλτρα.':'Δεν υπάρχουν ακόμη εγγραφές στο PlayerX.'}</li>{/each}
+          {:else}<li role="status">{page.items.length?'Κανένας μαθητής σε αυτή τη σελίδα με το επιλεγμένο φίλτρο.':q||kind!=='all'||status!=='all'?'Δεν βρέθηκαν μαθητές με αυτά τα φίλτρα.':'Δεν υπάρχουν ακόμη εγγραφές στο PlayerX.'}</li>{/each}
         </ul>
         {#if total>limit}
           <footer>
@@ -216,6 +266,12 @@
   .box,.decision{background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:var(--admin-radius);padding:clamp(14px,2vw,24px)}
   .decision{background:var(--admin-soft);border-color:var(--admin-border)}
   .bar,.actions,form,footer,article{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .learners{container-type:inline-size}
+  .box{grid-template-columns:minmax(0,1fr)}
+  .neighbors{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+  .neighbors button{padding:8px;min-width:44px}
+  .filter{align-items:flex-end}.filter label,.units{max-width:min(100%,360px)}
+  .filter small{align-self:center}.access{justify-self:start}
   .bar,article{justify-content:space-between}
   h2,h3,p,dl,dd,ul{margin:0}h2{font-size:1.35rem}h3{font-size:1.125rem}
   p,small,dt,footer,article span{color:var(--admin-muted);line-height:1.55}
@@ -228,6 +284,9 @@
   form{align-items:flex-end}
   label{display:grid;flex:1 1 155px;gap:6px;min-width:0;font-size:.875rem}
   input,select{width:100%;border-color:var(--admin-border);font-size:1rem}
+  select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='white' stroke-width='1.7'/%3E%3C/svg%3E");background-position:right 12px center;background-repeat:no-repeat}
+  .statuses span{font-variant-numeric:tabular-nums;font-weight:700}
+  .statuses button[aria-pressed=true]{background:var(--playerx-wash,var(--admin-soft))}
   ul{list-style:none;padding:0}
   .member{display:grid;grid-template-columns:1.4fr 1fr minmax(112px,auto) 24px;text-align:left;background:none;border-color:transparent;border-top-color:var(--admin-line);width:100%;padding:14px 6px;border-radius:0}
   strong{overflow-wrap:anywhere}small{display:block;font-weight:400;font-size:.875rem}
@@ -237,7 +296,14 @@
   article{border-top:1px solid var(--admin-line);padding-top:12px}
   progress{width:100%;accent-color:var(--playerx-green);height:8px}
   footer span{margin-right:auto}
-  @media(max-width:680px){
+  .member:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--playerx-green);outline-offset:2px}
+  @container(max-width:680px){
+    .neighbors{order:3;flex:0 0 100%;justify-content:space-between}
+    .filter label{max-width:100%;flex-basis:100%}select{font-size:.875rem}
+    .statuses{display:grid;grid-template-columns: .8fr 1.28fr 1fr;gap:6px;align-items:stretch}
+    .statuses button{flex-direction:column;gap:3px;padding:7px 4px;line-height:1.2}
+    .statuses span{font-size:1.1rem}
+    .badge{font-size:.875rem}
     .member{grid-template-columns:minmax(0,1fr) auto;font-size:.875rem}.member span:nth-child(2){grid-area:2/1}
     .member :global(svg){justify-self:end}.actions button{font-size:.875rem;padding:8px}
     dl{gap:12px}

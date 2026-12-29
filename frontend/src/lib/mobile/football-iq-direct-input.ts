@@ -1,15 +1,15 @@
 import type {Point} from './football-iq-engine.ts';
-import {driveFromDrag,steerPlayer,tapCommand,travelRadius,type FieldCommand,type FieldDrive,type PracticeHit} from './football-iq-gesture.ts';
+import {holdTime,type FieldTuning,driveFromDrag,steerPlayer,tapCommand,travelRadius,type FieldCommand,type FieldDrive,type PracticeHit} from './football-iq-gesture.ts';
 import type {FootballCamera,FootballViewBasis} from './football-iq-scene-types.ts';
 
 export type FieldFeedback={
-  start:Point;end:Point;drive?:FieldDrive;preview?:FieldCommand;target?:number;
+  start:Point;end:Point;drive?:FieldDrive;preview?:FieldCommand;target?:number;hold?:number;
 };
 type Session={id:number;time:number;start:Point;end:Point;hit:PracticeHit;controlled:number;carrier:number|null;
-  drag:boolean;flight:boolean;secondary:boolean;radius:number;rect:DOMRect;switched?:number};
+  drag:boolean;flight:boolean;secondary:boolean;radius:number;rect:DOMRect;loftMs:number};
 type Host={
   team:number[];
-  read:()=>{controlled:number;carrier:number|null;camera:FootballCamera;basis:FootballViewBasis;enabled:boolean};
+  read:()=>{controlled:number;carrier:number|null;camera:FootballCamera;basis:FootballViewBasis;enabled:boolean;tuning?:FieldTuning};
   hit:(x:number,y:number)=>PracticeHit|null;
   move:(drive:FieldDrive|null,buffer:boolean,impulse?:boolean)=>void;
   pass:(command:FieldCommand)=>void;
@@ -25,11 +25,15 @@ export function bindField(node:HTMLElement,host:Host){
   function show(s:Session,drive?:FieldDrive){
     const held=performance.now()-s.time;
     const local=(p:Point)=>({x:p.x-s.rect.left,y:p.y-s.rect.top});
-    const preview=s.drag?undefined:tapCommand(s.hit,held,s.controlled,s.carrier,host.team)??undefined;
-    host.feedback({start:local(s.start),end:local(s.end),drive,preview,
+    const preview=s.drag?undefined:tapCommand(s.hit,held,s.controlled,s.carrier,host.team,s.loftMs)??undefined;
+    const hold=preview?.action==='pass'||preview?.action==='cross'?Math.min(1,held/s.loftMs):undefined;
+    host.feedback({start:local(s.start),end:local(s.end),drive,preview,hold,
       target:s.hit.kind==='player'&&host.team.includes(s.hit.id)?s.hit.id:undefined});
     clearTimeout(charge);
-    if(preview&&held<920)charge=window.setTimeout(()=>show(s),40);
+    if(preview&&held<920){
+      const delay=held<s.loftMs?Math.min(40,Math.ceil(s.loftMs-held)):40;
+      charge=window.setTimeout(()=>{if(sessions.has(s.id))show(s);},delay);
+    }
   }
   function finish(s:Session,commit:boolean){
     if(!sessions.delete(s.id))return;
@@ -37,9 +41,14 @@ export function bindField(node:HTMLElement,host:Host){
     clearTimeout(charge);
     host.feedback(null);
     const current=host.read();
-    if(s.drag){host.move(null,commit&&current.carrier===null,commit&&performance.now()-s.time<135);return;}
+    if(s.drag){
+      host.move(null,commit&&current.carrier===null,commit&&performance.now()-s.time<135);
+      const aiming=Array.from(sessions.values()).find(other=>other.secondary);
+      if(aiming&&current.enabled)show(aiming);
+      return;
+    }
     if(!commit||!current.enabled||current.controlled!==s.controlled||current.carrier!==s.carrier)return;
-    const cmd=tapCommand(s.hit,performance.now()-s.time,s.controlled,s.carrier,host.team);
+    const cmd=tapCommand(s.hit,performance.now()-s.time,s.controlled,s.carrier,host.team,s.loftMs);
     if(cmd){
       // A steering finger still on glass belongs to the old player.
       for(const other of sessions.values())finish(other,false);
@@ -68,7 +77,7 @@ export function bindField(node:HTMLElement,host:Host){
     e.preventDefault();e.stopPropagation();
     const s:Session={id:e.pointerId,time:performance.now(),start:{x,y},end:{x,y},hit,
       controlled:h.controlled,carrier:h.carrier,drag:false,flight:h.carrier===null,secondary,rect,
-      radius:travelRadius(rect.width,rect.height)};
+      radius:travelRadius(rect.width,rect.height,h.tuning?.travel),loftMs:holdTime(h.tuning?.hold)};
     sessions.set(s.id,s);show(s);
   }
   function move(e:PointerEvent){
