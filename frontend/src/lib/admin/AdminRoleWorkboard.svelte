@@ -1,16 +1,18 @@
 <script lang="ts">
   import type {PublicIconName} from '../public/icon-types.ts';
   import type {WebAdminSession} from './controller.ts';
-  import {adminRoleActions,dashboardTasks} from './admin-role-workflows.ts';
+  import {adminRoleActions,adminRoleIntro,dashboardTasks} from './admin-role-workflows.ts';
+  import {adminOrganizationsFor} from './admin-organization.ts';
   import {workspaceLinkReload} from './workspace-navigation.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
 
   let {user}:{user:WebAdminSession['user']}=$props();
   const actions=$derived(dashboardTasks(user,adminRoleActions(user)));
   let descriptions=$state(false);
-  const assigned=$derived(user.organizations.filter(org=>
-    org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'));
+  const assigned=$derived(adminOrganizationsFor(user).map(id=>
+    id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'));
   const icons: Record<string, PublicIconName> = {
+    'first-team':'trophy',
     attendance:'users','family-reports':'mail','academy-methodology':'academy','site-finance':'scale',
     'supplier-bills':'file','supplier-payments':'clock',vat:'scale','pos-install':'download',
     campaigns:'zap',media:'eye','fan-reels':'play',published_fixtures:'trophy',registrations:'file',groups:'users',schedule:'calendar',drills:'target',
@@ -54,25 +56,26 @@
       {/if}
     </div>
   {/if}
-  {#if descriptions && assigned.length}
-    <ul class="admin-workboard-scopes" aria-label="Αναθέσεις">
-      {#each assigned as org (org.id)}<li>{org.name}</li>{/each}
-    </ul>
+  {#if descriptions && actions.length}
+    <p class="role-hint">{adminRoleIntro(user.role)}</p>
   {/if}
-  <a class="assignments" href="/admin/profile#access" title={assigned.map(org=>org.name).join(' · ') || undefined} data-testid="admin-workboard-access">
-    <PublicIcon name="user" size={16}/> Οι αναθέσεις μου <PublicIcon name="arrow" size={15}/>
+  <a class="assignments" href="/admin/profile#access" data-testid="admin-workboard-access">
+    <PublicIcon name="user" size={16}/> Οι αναθέσεις μου
+    {#if assigned.length}<span>{assigned.join(' · ')}</span>{/if}
   </a>
 </section>
 
 <style>
-  .admin-workboard-scopes {display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;padding:0;margin:0;color:var(--admin-muted);font-size:.875rem;}
+  .role-hint {margin:0;color:var(--admin-muted);font-size:.875rem;line-height:1.5;}
   .admin-role-workboard { display:grid; min-width:0; gap:8px; }
   .admin-workboard-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; }
   .admin-workboard-header h2 { margin:0; font:650 1.125rem/1.35 var(--admin-type); }
   .task-help,.assignments { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:.875rem; font-weight:550; }
   .task-help { padding:6px 9px; border:1px solid transparent; background:transparent; color:var(--admin-muted); }
   .task-help[aria-pressed=true] { border-color:var(--admin-accent-border); color:var(--admin-gold); background:var(--admin-tint); }
-  .assignments { justify-self:start; color:var(--admin-muted); text-decoration:none; }
+  .assignments { justify-self:start; flex-wrap:wrap; color:var(--admin-muted); text-decoration:none; }
+  .assignments span { color:var(--admin-text); }
+  .assignments:focus-visible,.task-help:focus-visible { outline:2px solid var(--admin-gold); outline-offset:2px; }
   .assignments:hover,.task-help:hover { color:var(--admin-gold); }
   .admin-workboard-actions {
     display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));
