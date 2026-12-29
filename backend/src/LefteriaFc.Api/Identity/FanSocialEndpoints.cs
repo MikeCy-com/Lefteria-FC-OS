@@ -9,10 +9,9 @@ public static partial class MobileIdentityEndpoints
     {
         var group = endpoints.MapGroup("/api/mobile/fan-community/social")
             .RequireAuthorization(IdentityServices.Policy).WithTags("Fan social community");
-        group.MapGet("/feed", (string? view, int? offset, Guid? author, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
-            Execute(() => SocialPosts<FanSocialPostPage>(db, MobilePrincipal.Read(http.User), "feed",
-                view: view ?? "for-you", offset: offset ?? 0, author: author, ct: ct), http))
-            .WithName("ListFanSocialFeed").Produces<FanSocialPostPage>().WithMobileErrors();
+        MapDistribution(group);
+        MapFanDiscovery(group);
+        MapFanStories(group);
         group.MapGet("/posts/{postId:guid}", (Guid postId, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
             Execute(() => SocialPosts<FanSocialPost>(db, MobilePrincipal.Read(http.User), "read", postId, ct: ct), http))
             .WithName("ReadFanSocialPost").Produces<FanSocialPost>().WithMobileErrors();
@@ -31,8 +30,8 @@ public static partial class MobileIdentityEndpoints
         group.MapPut("/posts/{postId:guid}/like", (Guid postId, FanSocialLikeInput input, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
             Execute(() => SocialEngagement<FanSocialLike>(db, MobilePrincipal.Read(http.User), "like", postId, liked: input.Liked, ct: ct), http))
             .WithName("LikeFanSocialPost").Produces<FanSocialLike>().WithMobileErrors();
-        group.MapGet("/posts/{postId:guid}/comments", (Guid postId, int? offset, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
-            Execute(() => SocialEngagement<FanSocialCommentPage>(db, MobilePrincipal.Read(http.User), "comments", postId, offset: offset ?? 0, ct: ct), http))
+        group.MapGet("/posts/{postId:guid}/comments", (Guid postId, int? offset, bool? mentions, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
+            Execute(() => SocialEngagement<FanSocialCommentPage>(db, MobilePrincipal.Read(http.User), mentions == true ? "mentions" : "comments", postId, offset: offset ?? 0, ct: ct), http))
             .WithName("ListFanSocialComments").Produces<FanSocialCommentPage>().WithMobileErrors();
         group.MapPut("/posts/{postId:guid}/comments/{commentId:guid}", (Guid postId, Guid commentId, FanSocialCommentInput input, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
             Execute(() => SocialEngagement<FanSocialComment>(db, MobilePrincipal.Read(http.User), "comment", postId,

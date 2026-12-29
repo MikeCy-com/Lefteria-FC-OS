@@ -50,7 +50,9 @@ test('School and application search aliases never mix the domains',()=>{
   assert.equal(currentWorkspaceDestination(areas,url)?.link.id,'school-settings');
   assert.equal(workspaceLinkCurrent('/admin/hub',url,areas),'location');
   assert.equal(currentWorkspaceDestination(areas,'/admin/marketing/contact-inbox')?.area.id,'marketing');
-  assert.equal(currentWorkspaceDestination(areas,'/admin/social')?.area.id,'app');
+  assert.equal(currentWorkspaceDestination(areas,'/admin/social'),null);
+  assert.equal(currentWorkspaceDestination(areas,'/admin/footvers')?.area.id,'finance');
+  assert.equal(currentWorkspaceDestination(areas,'/footvers-admin'),null);
   assert.equal(currentWorkspaceDestination(areas,'/admin/groups?organization_id=lefteria_fc_academy&view=players')?.area.id,'crm');
 });
 

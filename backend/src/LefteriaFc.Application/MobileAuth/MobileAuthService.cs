@@ -24,7 +24,7 @@ public sealed partial class MobileAuthService(
             await repository.GetLegacyFanRegistrationAsync(phone, cancellationToken);
         var pending = evidence is { IsActive: true } ? evidence.Registration : null;
         var detectedRole = Available(profiles).FirstOrDefault()?.Role ?? (pending is not null ? MobileRole.Fan : (MobileRole?)null);
-        await IssueChallengeAsync(phone, pending, detectedRole, cancellationToken);
+        await IssueChallengeAsync(phone, pending, detectedRole, context.IsFootVers, cancellationToken);
         // SMS routing may use the internal role, but an unauthenticated caller
         // must not learn whether the supplied phone belongs to a club member.
         return new OtpRequestResult("OTP sent", phone.WireValue, null, 300);
@@ -35,6 +35,8 @@ public sealed partial class MobileAuthService(
     {
         ArgumentNullException.ThrowIfNull(command);
         var phone = ParsePhone(command.Phone);
+        if (context.IsFootVers && !await repository.FootVersRegistrationEnabledAsync(cancellationToken))
+            throw FootVersRegistry.Denied();
         var registration = ValidateRegistration(command);
         await EnforceOtpRequestThrottleAsync(phone, context, cancellationToken);
         var profiles = ValidateProfiles(await repository.GetIdentityProfilesAsync(phone, cancellationToken), phone);
@@ -54,7 +56,7 @@ public sealed partial class MobileAuthService(
             : registration;
         var deliveryRole = Available(profiles).FirstOrDefault()?.Role
             ?? (pending is not null ? MobileRole.Fan : (MobileRole?)null);
-        await IssueChallengeAsync(phone, pending, deliveryRole, cancellationToken);
+        await IssueChallengeAsync(phone, pending, deliveryRole, context.IsFootVers, cancellationToken);
         return new FanRegistrationResult(phone.WireValue, MobileRole.Fan.ToWireValue());
     }
 
@@ -105,7 +107,7 @@ public sealed partial class MobileAuthService(
 
         var profiles = ValidateProfiles(
             await transaction.LoadIdentityProfilesForUpdateAsync(phone, cancellationToken), phone);
-        var requestedWire = FirstRoleValue(command.Role, command.RequestedRole);
+        var requestedWire = context.IsFootVers ? "fan" : FirstRoleValue(command.Role, command.RequestedRole);
         var requestedIsKnown = MobileRoles.TryParse(requestedWire, out var requestedRole);
         var predictedRoles = Available(profiles).Select(profile => profile.Role).ToHashSet();
         var hasFan = profiles.Any(profile => profile.Role == MobileRole.Fan);
@@ -118,9 +120,10 @@ public sealed partial class MobileAuthService(
         // candidate. The challenge must have been issued AFTER that review.
         // A disabled Parent is never reactivated, and proof alone grants no
         // child visibility until the correct OTP is confirmed below.
-        var academyProofPending = await transaction.HasPendingAcademyGuardianProofAsync(
+        // FootVers login cannot confirm a guardian case or provision a club role.
+        var academyProofPending = !context.IsFootVers && await transaction.HasPendingAcademyGuardianProofAsync(
             phone, stored.Id, cancellationToken);
-        var familyGrantAvailable = !hasParent &&
+        var familyGrantAvailable = !context.IsFootVers && !hasParent &&
             await transaction.HasCurrentGuardianPhoneGrantAsync(phone,cancellationToken);
         var canCreateParent = !hasParent && (familyGrantAvailable || academyProofPending);
         if (canCreateParent || academyProofPending)
@@ -141,13 +144,24 @@ public sealed partial class MobileAuthService(
         // Unknown phones consume the proof before returning the source-compatible 404.
         var consume = predictedRoles.Count == 0 || (!needsPicker && requestedIsAvailable);
         var now = timeProvider.GetUtcNow();
-        var outcome = challenge.Verify(otpProtector.ComputeDigest(stored.Id, phone, code), now, consume);
+        var proof = context.IsFootVers ? otpProtector.ComputeFootVersDigest(stored.Id, phone, code)
+            : otpProtector.ComputeDigest(stored.Id, phone, code);
+        var outcome = challenge.Verify(proof, now, consume);
         if (outcome != OtpVerificationOutcome.Accepted)
         {
             var terminal = outcome is OtpVerificationOutcome.Expired or OtpVerificationOutcome.NotYetValid
                 or OtpVerificationOutcome.TooManyAttempts or OtpVerificationOutcome.AlreadyConsumed;
             await RejectChallengeAsync(transaction, stored.Id, challenge.VerificationCalls,
                 terminal || challenge.IsConsumed, outcome.ToString(), FaultFor(outcome), cancellationToken);
+        }
+
+        // The switch may change between SMS delivery and verification. Lock
+        // the current revision through commit before creating a fan identity.
+        if (context.IsFootVers && (canCreateFan || stored.PendingFan is not null) &&
+            !await transaction.FootVersRegistrationEnabledAsync(cancellationToken))
+        {
+            await RejectChallengeAsync(transaction, stored.Id, challenge.VerificationCalls, true,
+                "footvers_registration_closed", FootVersRegistry.Denied(), cancellationToken);
         }
 
         if (predictedRoles.Count == 0)
@@ -176,7 +190,7 @@ public sealed partial class MobileAuthService(
         if (academyProofPending)
         {
             await transaction.ConfirmAcademyGuardianOtpAsync(phone, stored.Id,
-                otpProtector.ComputeDigest(stored.Id, phone, code), cancellationToken);
+                proof, cancellationToken);
         }
 
         var platform = NormalizePlatform(context.Platform);
@@ -235,17 +249,20 @@ public sealed partial class MobileAuthService(
         {
             throw InvalidIdentityState();
         }
-        var session = new MobileSession(Guid.NewGuid(), selected.Id, phone.Digits, selected.Role, now + duration);
+        if (context.IsFootVers && selected.Role != MobileRole.Fan) throw RoleUnavailable();
+        var session = new MobileSession(Guid.NewGuid(), selected.Id, phone.Digits, selected.Role, now + duration)
+            { IsFootVers = context.IsFootVers };
         await transaction.SaveChallengeProgressAsync(stored.Id, challenge.VerificationCalls, true, cancellationToken);
         // Same transaction as the successful OTP consumption. Never register
         // a role-picker, a legacy exchange or an already-issued bearer token.
         var generation = await transaction.RegisterTrainingSessionAsync(session, stored.Id,
-            otpProtector.ComputeDigest(stored.Id, phone, code), cancellationToken);
+            proof, cancellationToken);
+        if (context.IsFootVers && generation < 1) throw InvalidIdentityState();
         session = session with { TrainingGeneration = generation };
-        await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.login", "success", now,
+        await transaction.AppendAuditAsync(new AuthAuditEntry(context.IsFootVers ? "mobile.footvers.login" : "mobile.login", "success", now,
             selected.Id, session.DeviceSessionId, stored.Id), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        var roles = WireRoles(available);
+        var roles = SessionRoles(session, available);
         return new MobileLoginResult(tokenIssuer.Issue(session), ToUserDto(selected, roles, true),
             selected.Role.ToWireValue(), roles);
     }
@@ -254,6 +271,7 @@ public sealed partial class MobileAuthService(
         MobileAuthRequestContext context, CancellationToken cancellationToken = default)
     {
         RequireSession(session);
+        if (session.IsFootVers) throw RoleUnavailable();
         var requested = rawRole?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(requested))
         {
@@ -349,7 +367,7 @@ public sealed partial class MobileAuthService(
         {
             RequireProfileIdentity(latest, phone, session.IdentityId, session.Role);
         }
-        return ToUserDto(latest ?? profile, WireRoles(Available(profiles)), latest is not null && IsAvailable(latest));
+        return ToUserDto(latest ?? profile, SessionRoles(session, Available(profiles)), latest is not null && IsAvailable(latest));
     }
 
     public async Task<MobileProfilePreferenceResult> UpdateFavoriteTeamAsync(MobileSession session,
@@ -374,7 +392,7 @@ public sealed partial class MobileAuthService(
         await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.profile.preference.update", "success",
             timeProvider.GetUtcNow(), current.Id, session.DeviceSessionId, ReasonCode: "favorite_team"), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(true, ToUserDto(updated, WireRoles(Available(profiles)), true));
+        return new(true, ToUserDto(updated, SessionRoles(session, Available(profiles)), true));
     }
 
     public async Task<MobileOrganizationContextDto> GetOrganizationAsync(MobileSession session,
@@ -425,7 +443,7 @@ public sealed partial class MobileAuthService(
     }
 
     private async Task IssueChallengeAsync(PhoneNumber phone, PendingFanRegistration? registration,
-        MobileRole? detectedRole, CancellationToken cancellationToken)
+        MobileRole? detectedRole, bool footVers, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
         var now = timeProvider.GetUtcNow();
@@ -434,7 +452,7 @@ public sealed partial class MobileAuthService(
         {
             throw DeliveryUnavailable();
         }
-        var digest = otpProtector.ComputeDigest(id, phone, code);
+        var digest = footVers ? otpProtector.ComputeFootVersDigest(id, phone, code) : otpProtector.ComputeDigest(id, phone, code);
         _ = new OtpChallenge(id, digest, now, now + OtpChallenge.MaximumLifetime);
         await repository.IssueOrReplaceChallengeAsync(new OtpChallengeSnapshot(id, phone, digest,
             now, now + OtpChallenge.MaximumLifetime, 0, false, registration),
@@ -442,7 +460,7 @@ public sealed partial class MobileAuthService(
         bool sent;
         try
         {
-            sent = await smsSender.SendOtpAsync(phone, code, detectedRole, cancellationToken);
+            sent = await smsSender.SendOtpAsync(phone, code, footVers ? MobileRole.Fan : detectedRole, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -607,6 +625,10 @@ public sealed partial class MobileAuthService(
 
     private static IReadOnlyList<MobileIdentityProfile> Available(IReadOnlyList<MobileIdentityProfile> profiles) =>
         profiles.Where(IsAvailable).OrderBy(profile => profile.Role).ToArray();
+
+    private static string[] SessionRoles(MobileSession session, IReadOnlyList<MobileIdentityProfile> profiles) =>
+        session.IsFootVers ? profiles.Where(p => p.Role == MobileRole.Fan && p.Id == session.IdentityId)
+            .Select(p => p.Role.ToWireValue()).ToArray() : WireRoles(profiles);
 
     private static string[] WireRoles(IReadOnlyList<MobileIdentityProfile> profiles) =>
         profiles.Select(profile => profile.Role.ToWireValue()).ToArray();

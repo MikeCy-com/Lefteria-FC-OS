@@ -5,7 +5,7 @@
   import Icon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
 
-  let { gallery, label = 'Φωτογραφίες παίκτη' }: { gallery: PublicSections['gallery']; label?: string } = $props();
+  let { gallery, label = 'Φωτογραφίες παίκτη', editorial=false }: { gallery: PublicSections['gallery']; label?: string;editorial?:boolean } = $props();
   let dialog = $state<HTMLDialogElement>();
   let index = $state<number | null>(null);
   const photo = $derived(index === null ? null : gallery[index]);
@@ -30,6 +30,18 @@
       index = (index + delta + gallery.length) % gallery.length;
   }
 
+  let origin:{x:number;y:number}|null=null;
+  function start(event:TouchEvent){
+    origin=event.touches.length===1?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
+  }
+  function finish(event:TouchEvent){
+    const from=origin;
+    origin=null;
+    if(!from||event.touches.length||event.changedTouches.length!==1)return;
+    const dx=event.changedTouches[0].clientX-from.x;
+    const dy=event.changedTouches[0].clientY-from.y;
+    if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);
+  }
   function navigate(event: KeyboardEvent) {
     if (!dialog?.open || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -40,7 +52,7 @@
 </script>
 
 <svelte:window onkeydown={navigate} />
-<div class="photos">
+<div class="photos" class:editorial class:collection={gallery.length>=3}>
   {#each gallery as item, i (item.id)}
     <figure>
       <PublicImage src={item.image_url} alt={item.title}/>
@@ -48,12 +60,16 @@
         onclick={() => open(i)}>
         <span><Icon name="search" size={18}/></span>
       </button>
-      <figcaption>{item.title}</figcaption>
+      <figcaption>
+        {#if editorial&&item.category}<small>{item.category}</small>{/if}
+        <strong>{item.title}</strong>
+        {#if editorial&&item.description}<p>{item.description}</p>{/if}
+      </figcaption>
     </figure>
   {/each}
 </div>
 
-<dialog bind:this={dialog} onclose={reset} aria-label={label} data-testid="profile-viewer">
+<dialog ontouchstart={start} ontouchend={finish} ontouchcancel={()=>origin=null} bind:this={dialog} onclose={reset} aria-label={label} data-testid="profile-viewer">
   <header>
     <strong>Φωτογραφίες</strong>
     <button type="button" aria-label="Κλείσιμο φωτογραφίας" onclick={() => dialog?.close()}><Icon name="close"/></button>
@@ -93,4 +109,16 @@
   footer p {margin:0 auto;text-align:center;overflow-wrap:anywhere}
   footer span {display:block;color:var(--lf-color-accent);font-variant-numeric:tabular-nums}
   @media(scripting:none) {button {display:none}}
+  figure{border-radius:var(--club-card-radius);overflow:hidden}
+  figcaption{border-top:2px solid var(--lf-color-accent)}
+  figcaption strong,figcaption small{display:block;font:700 21px/1.15 var(--club-display)}
+  figcaption small{font-size:14px;color:var(--lf-color-accent);margin-bottom:6px}
+  figcaption p{margin-bottom:0}
+  dialog :global(img){touch-action:pan-y pinch-zoom}
+  @media(min-width:960px){
+    .photos.collection{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+    .collection figure:first-child{grid-column:span 2;grid-row:span 2}
+    .collection figure:first-child :global(img){aspect-ratio:5/4}
+    .editorial figure:first-child figcaption strong{font-size:clamp(26px,3vw,42px)}
+  }
 </style>

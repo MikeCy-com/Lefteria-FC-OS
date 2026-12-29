@@ -19,18 +19,28 @@ test('public section and page titles use a single vertical gold accent',()=>{
   assert.doesNotMatch(section,/box-shadow|skew|gradient/);
   assert.doesNotMatch(base,/\.public-site \.section-heading h2::before/);
   assert.match(read('src/lib/public/club-site.css'),/border-inline-start: var\(--club-title-mark\) solid var\(--lf-color-accent\)/);
-  for (const sheet of ['lib/public/club-home.css','routes/team/+page.svelte']) {
-    const mark=read('src/'+sheet).match(/\.(?:club-story-label|team-edition)::before\s*\{([^}]+)\}/)?.[1];
-    assert.match(mark,/var\(--club-title-mark\)/);
-    assert.doesNotMatch(mark,/box-shadow|skew|gradient/);
-  }
+  const team=read('src/routes/team/+page.svelte').match(/\.team-edition::before\s*\{([^}]+)\}/)?.[1];
+  assert.match(team,/width:var\(--club-title-mark\);height:1em;background:var\(--lf-color-accent\)/);
+  assert.doesNotMatch(team,/box-shadow|skew|gradient/);
+});
+
+test('the homepage slide marker stays separate from the page title',()=>{
+  const hero=read('src/lib/public/HomeHero.svelte');
+  const label=hero.match(/<div class="club-story-label">([\s\S]*?)<\/div>/)?.[1];
+  assert.match(label,/class="story-position" aria-hidden="true"/);
+  assert.doesNotMatch(label,/<h[1-6]\b/);
+  assert.match(hero,/<div class="club-hero-copy"[^>]*>\s*<h1 [^>]*data-testid="public-hero-title"/);
+  const mark=read('src/lib/public/club-home.css').match(/\.club-story-label::before\s*\{([^}]+)\}/)?.[1];
+  assert.match(mark,/height: 1\.2em/);
+  assert.match(mark,/background: linear-gradient\(90deg, var\(--lf-color-accent\) 50%, transparent 50% 70%, var\(--lf-color-accent\) 70%\)/);
 });
 
 test('player profile preserves the published identity, portrait and verified statistics',()=>{
   assert.match(person,/data-testid=\{player \? "player-hero" : undefined\}/);
   assert.match(person,/data-testid=\{player \? 'player-hero-photo' : undefined\}/);
   assert.match(person,/data-testid="player-stat-bars"/);
-  assert.match(person, /grid-template-columns: minmax\(0, 280px\) minmax\(0, 1fr\) minmax\(0, 280px\)/);
+  assert.match(person, /\.player-hero-inner\s*\{[^}]*grid-template-columns: minmax\(0, min\(25%,340px\)\) minmax\(0, 1fr\) minmax\(0, min\(26%,340px\)\)/);
+  assert.match(person, /@media \(max-width: 600px\)[\s\S]*?\.player-hero-inner\s*\{[^}]*grid-template-columns: minmax\(76px,\.55fr\) minmax\(0,1fr\)/);
   assert.ok(person.indexOf('{@render portrait()}') < person.indexOf('<div class="player-nameplate">'));
   assert.ok(person.indexOf('<div class="player-nameplate">') < person.indexOf('<aside class="player-record">'));
   assert.match(person, /width: min\(224px, 100%\); height: 288px/);

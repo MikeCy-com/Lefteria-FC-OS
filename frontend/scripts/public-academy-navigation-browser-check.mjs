@@ -11,6 +11,7 @@ import { verifyPublicAccess } from './public-account-journey.mjs';
 import { academyFixtures, publicSections, verifyAcademyJourney } from './public-academy-group-journey.mjs';
 
 const club='lefteria_fc', academy='lefteria_fc_academy';
+const teamOnly=process.argv.includes('--team-fixtures');
 const group={id:'fixture-native-group',organization_id:academy,name:'Ομάδα πλοήγησης',display_order:2,
   public_slug:'fixture-current-group',public_slug_aliases:['fixture-former-group']};
 const kickoff=new Date(Date.now()+4*86400000);
@@ -30,7 +31,7 @@ function homeMatches() {
 }
 async function verifyTeamMatches(page,width) {
   const test=id=>page.getByTestId(id);
-  await page.goto(origin+'/team',{waitUntil:'networkidle'});
+  await page.goto(origin+'/team',{waitUntil:'networkidle',timeout:90_000});
   const next=test('team-next-match-details');
   assert.match(await next.innerText(),/Ομάδα δοκιμής/i);
   assert.equal(await next.getAttribute('href'),'/team?tab=schedule');
@@ -51,6 +52,7 @@ async function verifyTeamMatches(page,width) {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.setViewportSize({width,height:900});
   await cup.click();
+  await page.waitForURL(url=>url.searchParams.get('cup')==='1');
   assert.equal(await rows.count(),1);
   assert.match(await rows.innerText(),/Δεύτερη ομάδα/i);
   await test('team-switch-matches').click();
@@ -59,17 +61,73 @@ async function verifyTeamMatches(page,width) {
   assert.equal(await rows.count(),2);
   assert.equal(await rows.first().locator('time').getAttribute('datetime'),'2025-11-15');
   await test('fixture-competition').selectOption({label:'Κύπελλο'});
+  await page.waitForURL(url=>url.searchParams.get('competition')==='Κύπελλο');
   await test('fixture-season').selectOption({label:'2024/25'});
+  await page.waitForURL(url=>url.searchParams.get('season')==='2024/25');
   assert.equal(await rows.count(),0);
   await test('fixture-reset').click();
+  await page.waitForURL(origin+'/team?tab=results');
   assert.equal(await rows.count(),2);
   await cup.click();
+  await page.waitForURL(url=>url.searchParams.get('cup')==='1');
   assert.equal(await rows.count(),1);
   assert.equal(await rows.locator('time').getAttribute('datetime'),'2025-11-15');
 }
+function fixtureArchive() {
+  const finals=Array.from({length:18},(_,index)=>({...sample,id:'final-'+index,public_slug:'final-'+index,
+    team_id:'first',status:'Completed',home_score:2,away_score:0,match_time:null,season:'Spring tournament',
+    away_team:index===17?'Νίκη':'Opponent '+index,match_date:index<16?'2025-03-16':'2025-01-19'}));
+  return [...finals,{...finals[0],id:'women-result',team_id:'women',away_team:'Wrong team'}];
+}
+
+async function verifyFixtureArchive(page) {
+  mode='history';
+  const base=origin+'/team?tab=results&team=first-team';
+  const test=id=>page.getByTestId(id);
+  const rows=page.locator('.fixture-schedule-row');
+  const response=await page.goto(base,{waitUntil:'networkidle'});
+  assert.equal(response.status(),200);
+  assert.doesNotMatch(await response.text(),/Wrong team|final-17|hidden-archive-only/);
+  assert.equal(await rows.count(),12);
+  assert.match(await test('fixture-counter').innerText(),/1–12 από 18/);
+  await test('fixture-season').selectOption('Spring tournament');
+  await page.waitForURL(url=>url.searchParams.get('season')==='Spring tournament');
+  await test('fixture-pagination').locator('[rel=next]').click();
+  await page.waitForURL(url=>url.searchParams.get('page')==='2');
+  assert.equal(await rows.count(),6);
+  assert.equal(new URL(page.url()).searchParams.get('team'),'first-team');
+  assert.equal(await test('fixture-season').inputValue(),'Spring tournament');
+  await test('fixture-search').fill('νικη');
+  await page.waitForURL(url=>url.searchParams.get('q')==='νικη');
+  assert.equal(await rows.count(),1);
+  assert.equal(await rows.locator('.fixture-pair-col a').getAttribute('href'),'/match/final-17');
+  assert.equal(new URL(page.url()).searchParams.has('page'),false);
+  assert.equal(await test('fixture-search').evaluate(el=>el===document.activeElement),true);
+  await test('fixture-reset').click();
+  await page.waitForURL(base);
+  await test('fixture-calendar-mode').click();
+  const day=page.locator('[data-date="2025-03-16"]');
+  assert.match(await day.getAttribute('aria-label'),/16 αγώνες/);
+  await day.click();
+  await page.waitForURL(url=>url.searchParams.get('day')==='2025-03-16');
+  await test('fixture-pagination').locator('[rel=next]').click();
+  await page.waitForURL(url=>url.searchParams.get('page')==='2');
+  assert.equal(await rows.count(),4);
+  assert.equal(await day.getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'Προηγούμενος μήνας με αγώνες'}).click();
+  await page.waitForURL(url=>url.searchParams.get('month')==='2025-01');
+  assert.equal(await rows.count(),2);
+  assert.equal(new URL(page.url()).searchParams.has('day'),false);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  mode='home';
+}
+
 const site=owner=>({
   organization_id:owner,club:{organization_id:owner,name:'Λευτεριά FC',email:owner===academy?'academy@example.test':'club@example.test'},
-  teams:[],academy_groups:owner===academy?[group]:[],fixtures:owner===academy?academyFixtures(group):[],news:[],
+  teams:mode==='history'&&owner===club?[
+    {id:'women',organization_id:club,name:'Women',level:'Women',public_slug:'women-team'},
+    {id:'first',organization_id:club,name:'First',level:'First Team',public_slug:'first-team'}
+  ]:[],academy_groups:owner===academy?[group]:[],fixtures:owner===academy?academyFixtures(group):[],news:[],
   ...(mode==='home' && owner===club ? homeMatches() : {})
 });
 const navPath='/api/public/academy/navigation';
@@ -92,7 +150,15 @@ const service=createServer((req,res)=>{
   if(url.pathname==='/api/public/site')return json(site(owner));
   if(url.pathname==='/api/public/sections'){
     if(mode==='sections-unavailable' && owner===academy)return json({code:'unavailable'},503);
-    return json(publicSections(owner,group,mode));
+    const sections=publicSections(owner,group,mode);
+    if(owner===club&&mode==='home'){
+      const {generated_at,time_zone,fixtures}=homeMatches();
+      return json({...sections,generated_at,time_zone,fixtures:fixtures.filter(row=>row.organization_id===owner)
+        .map(row=>({...row,kickoff_at:row.id===sample.id?kickoff.toISOString():null}))});
+    }
+    if(owner===club&&mode==='history')return json({...sections,fixtures:fixtureArchive(),
+      archived_seasons:[{fixtures:[{id:'hidden-archive-only'}]}]});
+    return json(sections);
   }
   if(url.pathname==='/api/public/matches/lookup'){
     const fixture=publicSections(academy,group,mode).fixtures.find(row=>row.public_slug===url.searchParams.get('selector'));
@@ -134,6 +200,12 @@ try{
     await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
     mode='home';
     await page.emulateMedia({reducedMotion:'reduce'});
+    if(teamOnly){
+      await verifyTeamMatches(page,width);
+      await verifyFixtureArchive(page);
+      await page.close();
+      continue;
+    }
     await page.goto(origin+'/',{waitUntil:'networkidle'});
     assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-rotating'),'false');
     if(width===390){
@@ -162,6 +234,7 @@ try{
     await page.getByTestId('hero-fixture-prev').click();
     assert.equal(await countdown.count(),1);
     await verifyTeamMatches(page,width);
+    await verifyFixtureArchive(page);
     await verifyPublicAccess(page,origin,width);
     await page.emulateMedia({reducedMotion:'no-preference'});
     for(const state of ['current','legacy','unavailable']){
@@ -277,8 +350,11 @@ try{
       await page.keyboard.press('Escape');
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       assert.equal(await category.evaluate(node=>document.activeElement===node),true);
+      const chevron=category.locator('svg').last();
+      assert.equal(await chevron.evaluate(node=>getComputedStyle(node).transform),'none');
       await category.click();
-      assert.equal(await category.locator('svg').last().evaluate(node=>getComputedStyle(node).transform),'none');
+      assert.equal(await category.getAttribute('aria-expanded'),'true');
+      assert.equal(await chevron.evaluate(node=>getComputedStyle(node).transform),'matrix(-1, 0, 0, -1, 0, 0)');
       await masthead.getByTestId('public-search-open').focus();
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       await category.click();
@@ -324,7 +400,8 @@ try{
   assert.equal(edge.status,404,'The internal SSR side-read is not a bare preview route.');
   assert.ok(!requests.slice(before).some(row=>row.target===navPath),'Bare preview must not proxy internal navigation.');
   assert.ok(requests.every(row=>!row.cookie&&!row.authorization),'SSR forwarded incoming identity.');
-  console.log('Academy navigation and canonical aliases, section headings, six group tabs, the published season record, recent match drill-down, management season selection and contact routing passed at 390px and 1440px, including unavailable public data.');
+  if(teamOnly)console.log('Team schedules, filters, pagination and calendar passed at 390px and 1440px.');
+  else console.log('Academy navigation and canonical aliases, section headings, six group tabs, the published season record, recent match drill-down, management season selection and contact routing passed at 390px and 1440px, including unavailable public data.');
 }finally{
   await app?.close();runtime?.kill();
   await new Promise(resolve=>service.close(resolve));

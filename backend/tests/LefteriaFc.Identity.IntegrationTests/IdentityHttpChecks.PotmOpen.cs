@@ -30,9 +30,15 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(state+month,result.GetProperty("id").GetString(),"Unexpected public tally source.");
             Check.Equal(month,result.GetProperty("month_key").GetString(),"Wrong public tally month.");
             Check.Equal(total,result.GetProperty("total_votes").GetInt32(),"Wrong public vote count.");
+            Check.Equal(org,result.GetProperty("organization_id").GetString(),"Wrong public tally organization.");
+            var open=org=="lefteria_fc"&&state=="native-pending:";
+            var expected=open
+                ?new[]{"id","month_key","organization_id","results","total_votes","voting_open"}
+                :new[]{"id","month_key","organization_id","results","total_votes"};
             Check.True(result.EnumerateObject().Select(x=>x.Name).OrderBy(x=>x,StringComparer.Ordinal)
-                .SequenceEqual(new[]{"id","month_key","organization_id","results","total_votes"}),
-                "Public tally contains unexpected fields.");
+                .SequenceEqual(expected),"Public tally contains unexpected fields.");
+            if(open)Check.True(result.GetProperty("voting_open").ValueKind==JsonValueKind.True,
+                "The approved open period must expose a true voting flag.");
             foreach(var row in result.GetProperty("results").EnumerateArray())
                 Check.True(row.EnumerateObject().Select(x=>x.Name).OrderBy(x=>x,StringComparer.Ordinal)
                     .SequenceEqual(new[]{"image_url","name","number","player_id","position","votes"}),

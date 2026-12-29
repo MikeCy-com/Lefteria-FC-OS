@@ -1,7 +1,8 @@
 <script lang="ts">
+  import FootVersLauncher from '../../../lib/mobile/components/FootVersLauncher.svelte';
   import { getContext, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
   import { mobileTabIcon } from '../../../lib/mobile/components/mobile-tab-icon.ts';
@@ -13,6 +14,7 @@
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref, readFanMemberChannel } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
+  import {readingInterrupted,watchActiveView} from '../../../lib/active-view';
   import {readClubHome,type ClubHomePreview} from '../../../lib/mobile/club-home.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
@@ -31,10 +33,11 @@
   import MobileMemberActions from '../../../lib/mobile/components/MobileMemberActions.svelte';
   import MobileInvitationActions from '../../../lib/mobile/components/MobileInvitationActions.svelte';
   import MobileNotificationActivity from '../../../lib/mobile/components/MobileNotificationActivity.svelte';
-  import {activityDestination,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
+  import {activityDestination,validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivity} from '../../../lib/mobile/notification-activity.ts';
   import MobileGroupUnreadActions from '../../../lib/mobile/components/MobileGroupUnreadActions.svelte';
   import {canOpenPrivateChat,privateChatMode} from '../../../lib/mobile/invitation-actions.ts';
-  import type {AppNotification} from '../../../lib/mobile/notification-inbox.ts';
+  import { matchArchiveReturn, publicCardReturn } from '../../../lib/mobile/public-card-return.ts';
+  import {validAppNotification,type AppNotification} from '../../../lib/mobile/notification-inbox.ts';
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
@@ -68,6 +71,9 @@
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
+  import {threadHref} from '../../../lib/mobile/fan-stories.ts';
+  import {fanSocialId} from '../../../lib/mobile/fan-social.ts';
+  import FootVersWorld from '../../../lib/mobile/footvers/FootVersWorld.svelte';
   import MobileFanSocial from '../../../lib/mobile/components/MobileFanSocial.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
@@ -75,25 +81,41 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, clubPrimaryTabs, clubTab, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, rosterReturnHref, publicAppHref, isPublicAppTab, type MobileTab } from '../../../lib/mobile/navigation.ts';
   import { mobileSectionGroups, filterSectionGroups, sectionLabelFor, sectionDescriptionFor, sectionDestinationCount } from '../../../lib/mobile/section-directory.ts';
 
-  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean}}=$props();
+  import { footVersTab, socialHref, type FootVersClient } from '../../../lib/mobile/footvers/client';
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean;isFootVers:boolean;
+    footVersLaunch?:{open:string; ios:string|null; android:string|null}|null;footVersClient:FootVersClient|null}}=$props();
+  const footVers = $derived(data.isFootVers);
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
-  let composing = $state(false);
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
+  let accountProfile=$state<{openAvatar:()=>void}>();
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
-  const guestTab = $derived(guestRequestedTab(page.url));
-  const guestMemberChannel = $derived(guestTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('channel')) : null);
-  const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  // A restore timeout must not turn a private launch URL into an automatic
+  // login redirect. Render a public home immediately, even while offline.
+  // Keep the URL for a later reload. Explicit sign-in uses its own route.
+  const deferredGuest = $derived(footVers && $controller.status==='anonymous' && $controller.restoreDeferred);
+  const guestTab = $derived.by(()=>{
+    const tab=guestRequestedTab(page.url);
+    if (deferredGuest && (!isGuestPublicTab(tab) || !footVersTab(tab))) return 'home';
+    return footVers || clubTab(tab) ? tab : 'home';
+  });
+  const requestedTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  $effect(()=>{
+    if (footVers && !footVersTab(requestedTab))
+      void goto(requestedTab==='notifications' ? (role ? socialHref('activity') : '/app/login?fv_view=activity') : '/app',{replace:true});
+  });
+  const guestMemberChannel = $derived(footVers && !deferredGuest && guestTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('channel')) : null);
+  const activeTab = $derived((footVers ? footVersTab(requestedTab) : clubTab(requestedTab)) ? requestedTab : 'home');
   const academyAgePathway=$derived(data.academyAgePathwayEnabled===true);
   const hubOwners=$derived(page.url.searchParams.getAll('organization_id'));
   const clubLegacyPathway=$derived(hubOwners.length===1&&hubOwners[0]==='lefteria_fc');
   const academyLegacyPathway=$derived(hubOwners.length===0||(hubOwners.length===1&&hubOwners[0]==='lefteria_fc_academy'));
   function academyPathwayScope(surface:'home'|'traininghub'|'hub'){
-    return academyAgePathway&&role==='player'&&user?.current_role_available===true&&!composing&&activeTab===surface&&
+    return academyAgePathway&&role==='player'&&user?.current_role_available===true&&activeTab===surface&&
       (surface!=='hub'||academyLegacyPathway);
   }
   const calendarDetail = $derived(calendarDeepLinkFromLocation(page.url));
@@ -120,7 +142,7 @@
     url.searchParams.set(key,value);
     const scope=(page.state as MobileHistoryState).mobileBackScope;
     const hasOrigin=!!scope && scope===backScope;
-    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope} : {},persistState:hasOrigin});
+    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope,fromNotifications:(page.state as MobileHistoryState).fromNotifications} : {},persistState:hasOrigin});
   }
   async function selectCalendarChild(playerId: string) {
     if(role!=='parent' || !$controller.calendar?.players.some(player=>player.id===playerId)) return;
@@ -131,7 +153,12 @@
   const searchingDirectory = $derived(!!directoryQuery.trim());
   const showDirectoryHints = $derived(searchingDirectory || showDescriptions);
   let directorySearch = $state<HTMLInputElement>();
-  const directory = $derived(role ? mobileSectionGroups(role) : []);
+  const directory = $derived.by(()=>{
+    const groups = role ? mobileSectionGroups(role) : [];
+    return groups.map(group=>({...group,communityMessages:footVers && group.communityMessages,
+      tabs:group.tabs.filter(footVers ? footVersTab : clubTab)}))
+      .filter(group=>group.tabs.length || group.communityMessages);
+  });
   const filteredDirectory = $derived(filterSectionGroups(directory, directoryQuery, role ?? undefined));
   const directoryCount = $derived(sectionDestinationCount(filteredDirectory));
   const directoryScope = $derived(JSON.stringify([user?.id, role, $controller.organization?.organization_id]));
@@ -143,7 +170,7 @@
     directorySearch?.focus();
   }
   type ChatMode = 'groups' | 'private';
-  type MobileHistoryState = { mobileBackScope?: string; chatDirectory?: ChatMode };
+  type MobileHistoryState = { mobileBackScope?: string; chatDirectory?: ChatMode; fromNotifications?: boolean };
   const backScope = $derived(user?.current_role_available && role
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
     : undefined);
@@ -160,7 +187,15 @@
   const coachFeedback = $derived(coachSquad && !coachRoster);
   const feedbackFromRoster = $derived(coachFeedback && page.url.searchParams.get('from')==='roster');
   const rosterRecipient = $derived(feedbackFromRoster ? page.url.searchParams.get('recipient') : null);
-  const locationTitle = $derived(familySettings ? 'Οικογένεια' : parentTeamView ? (parentTeamView.memberId!==null?'Προφίλ παίκτη':'Ομάδα') : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
+  const rosterBack=$derived(role==='fan'&&activeTab==='team'?rosterReturnHref(page.url.searchParams):null);
+  const communityBack=$derived(footVers&&role==='fan'&&activeTab==='home'&&page.url.searchParams.get('channel')==='community'&&
+    (page.url.searchParams.has('author')||page.url.searchParams.has('official')||page.url.searchParams.has('post')||
+    page.url.searchParams.has('shared')||['mine','friends','discover','connections','tag','saved','reposts','mentions','activity','topics','day','mail'].includes(page.url.searchParams.get('view')??''))?
+    (page.url.searchParams.get('view')==='mail'&&fanSocialId(page.url.searchParams.get('member'))?
+      threadHref(page.url.searchParams.get('member')!):
+      page.url.searchParams.get('view')==='activity'&&page.url.searchParams.has('post')?'/app?tab=home&channel=community&view=activity':
+      page.url.searchParams.get('view')==='mine'&&!page.url.searchParams.has('write')?'/app?tab=profile':'/app'):null);
+  const locationTitle = $derived(rosterBack ? 'Προφίλ παίκτη' : familySettings ? 'Οικογένεια' : parentTeamView ? (parentTeamView.memberId!==null?'Προφίλ παίκτη':'Ομάδα') : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
@@ -168,14 +203,44 @@
   const announcementSection=$derived(activeTab==='announcements' && !!role && role!=='fan' &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
-  const fanPublicationBack = $derived(role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
-  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !primaryTabs(role).includes(activeTab)));
+  const academyBack=$derived(role==='fan' && activeTab==='contact' && (data.publicView.kind==='contact'
+    ? !!data.publicView.group : data.publicView.kind==='unavailable' && data.publicView.academyReturn)
+    ? publicAppHref('academy') : null);
+  const shopBack=$derived(role==='fan' && activeTab==='contact'
+    ? data.publicView.kind==='contact' ? data.publicView.enquiry?.backHref
+      : data.publicView.kind==='unavailable' ? data.publicView.shopReturn : undefined
+    : undefined);
+  const fanPublicationBack = $derived(footVers && role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
+  const fromNotifications=$derived(!!backScope && (page.state as MobileHistoryState).mobileBackScope===backScope &&
+    (page.state as MobileHistoryState).fromNotifications===true);
+  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !!communityBack ||
+    (activeTab === 'traininghub' && (page.state as MobileHistoryState).mobileBackScope === backScope) ||
+    !(footVers ? primaryTabs(role) : clubPrimaryTabs(role)).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
+  const cardReturn=publicCardReturn();
+  const readingScope=$derived(backScope??($controller.status==='anonymous'?'guest':''));
+  const matchReturn=$derived(role==='fan' || $controller.status==='anonymous'
+    ? cardReturn.matchList(new URL(page.url.href),readingScope) ?? matchArchiveReturn(new URL(page.url.href)) : null);
+  $effect(()=>{
+    void readingScope;
+    return ()=>cardReturn.clear();
+  });
+  beforeNavigate(({from,to})=>{
+    if(from && to && readingScope)cardReturn.leave(from.url,to.url,readingScope);
+    else cardReturn.clear();
+  });
   afterNavigate(({from,to})=>{
+    if(from && to && readingScope)cardReturn.arrive(from.url,to.url,readingScope);
+    if(from && to && activeTab==='notifications' && role && tabFromLocation(from.url,role)!=='notifications'){
+      const announcementList=notificationReturn.resume?.position.list==='inbox';
+      const target=document.getElementById(announcementList?'app-notifications-title':'activity-title');
+      target?.focus({preventScroll:true});
+      if(announcementList)target?.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
     if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
     if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
       document.querySelector<HTMLElement>('[data-chat-list-heading]')?.focus({preventScroll:true});
@@ -194,7 +259,7 @@
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
     $controller.organization?.organization_id??null));
   const brandActor=$derived($controller.status==='anonymous' ? 'guest' : user?.id);
-  const canShowClubHome=$derived($controller.status==='anonymous'||role==='fan');
+  const canShowClubHome=$derived(footVers && ($controller.status==='anonymous'||role==='fan'));
   let publicClubBrand=$state<ClubBrand|null>(null);
   let clubHome=$state<ClubHomePreview|null>(null);
   let clubHomeLoading=$state(false);
@@ -204,27 +269,36 @@
     clubHome=null;
     clubHomeLoading=false;
     if(!browser||!owner||!actor)return;
-    const request=new AbortController();
-    clubHomeLoading=includeClubHome;
-    void(async()=>{
+    const session=new AbortController();
+    const current=()=>!session.signal.aborted&&brandOwner===owner&&brandActor===actor&&canShowClubHome===includeClubHome;
+    let loading=false;
+    async function read(signal:AbortSignal){
+      if(loading||!owner||!current())return;
+      loading=true;
       try{
-        // Public organization data only. No mobile access token or account
-        // details are passed to the branding request.
+        // Public profile and released club cards only, with no account data.
         const response=await fetch('/api/public/site?organization_id='+encodeURIComponent(owner),{
-          credentials:'omit',cache:'no-store',signal:request.signal,
-          headers:{Accept:'application/json'}
+          credentials:'omit',cache:'no-store',signal,headers:{Accept:'application/json'}
         });
-        if(!response.ok)return;
+        if(!response.ok)throw new Error('Public profile unavailable');
         const raw:unknown=await response.json();
-        const verified=readPublicBrand(raw,owner);
-        if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor){
-          publicClubBrand=verified;
+        if(!signal.aborted&&current()){
+          publicClubBrand=readPublicBrand(raw,owner);
           if(includeClubHome)clubHome=readClubHome(raw);
         }
-      }catch{/* An unavailable public profile must not block authenticated app use. */}
-      finally{if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor)clubHomeLoading=false;}
-    })();
-    return()=>request.abort();
+      }catch{
+        if(current()&&!signal.aborted){publicClubBrand=null;clubHome=null;}
+      }finally{
+        loading=false;
+        if(current())clubHomeLoading=false;
+      }
+    }
+    clubHomeLoading=includeClubHome;
+    void read(session.signal);
+    const stop=watchActiveView(async signal=>{
+      if(activeTab==='home'&&!readingInterrupted())await read(signal);
+    },true);
+    return()=>{session.abort();stop();};
   });
   const mobileClubName=$derived(publicClubBrand?.name ??
     (brandOwner==='lefteria_fc_academy'?'ΛΕΥΤΕΡΙΑ FC ACADEMY':'ΛΕΥΤΕΡΙΑ FC'));
@@ -236,6 +310,48 @@
       ?JSON.stringify([user.id,role,role==='management'?$controller.organization?.organization_id:null])
       :null);
   const notificationCount=$derived(notificationSnapshot?.scope===notificationScope?notificationSnapshot?.count??0:0);
+  type ListPosition = {list:'activity'; filter:ActivityFilter; offset:number} |
+    {list:'inbox'; unreadOnly:boolean; offset:number};
+  type NotificationReturn = {
+    scope:string; privateAllowed:boolean; destination:'chat'|'announcements'; position:ListPosition; opened:boolean;
+  };
+  // One trip, scoped to this mounted session. Never copy a notification, group,
+  // conversation ID or list position to the URL, history state or storage.
+  const notificationReturn:{pending?:NotificationReturn;resume?:NotificationReturn}={};
+  function validListOffset(offset:number){
+    return Number.isSafeInteger(offset)&&offset>=0&&offset<=100000&&offset%30===0;
+  }
+  function sameReader(marker:NotificationReturn){
+    return !!notificationScope && marker.scope===notificationScope && marker.privateAllowed===canOpenPrivateChat(role);
+  }
+  $effect(()=>{
+    void notificationScope;
+    void role;
+    return ()=>{delete notificationReturn.pending;delete notificationReturn.resume;};
+  });
+  beforeNavigate(navigation=>{
+    const marker=notificationReturn.pending;
+    delete notificationReturn.resume;
+    delete notificationReturn.pending;
+    if(!marker||!sameReader(marker)||!role||!navigation.from||!navigation.to||navigation.willUnload)return;
+    const source=tabFromLocation(navigation.from.url,role);
+    const destination=tabFromLocation(navigation.to.url,role);
+    if(!marker.opened && navigation.type==='goto' && source==='notifications' && destination===marker.destination){
+      notificationReturn.pending={...marker,opened:true};
+    }else if(marker.opened && fromNotifications && navigation.type==='popstate' && navigation.delta===-1 &&
+      source===marker.destination && destination==='notifications'){
+      notificationReturn.resume=marker;
+    }
+  });
+  function previousActivity(){
+    const marker=notificationReturn.resume;
+    return marker && sameReader(marker) && marker.position.list==='activity'?marker.position:null;
+  }
+  function previousInbox(){
+    const marker=notificationReturn.resume;
+    return marker && sameReader(marker) && marker.position.list==='inbox'?marker.position:null;
+  }
+
   let refreshNotificationBadge:()=>void=()=>{};
   $effect(()=>{
     const scope=notificationScope,tab=activeTab;
@@ -272,7 +388,8 @@
   }
   async function navigateFromApp(href: string, chatDirectory?: ChatMode) {
     if (href === page.url.pathname + page.url.search) return;
-    const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory };
+    const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory,
+      fromNotifications: activeTab==='notifications' && !!notificationScope && notificationScope===backScope };
     await goto(href, { reset: true, state, persistState: !!backScope });
   }
   async function goBack(fallback = '/app') {
@@ -288,11 +405,20 @@
     const tab = allowedTabs('fan').find(option => option === origin);
     return goBack(tab ? '/app?tab=' + tab : '/app?tab=home&channel=mine');
   }
-  async function openActivity(item:NotificationActivity){
-    if(!notificationScope||item.kind==='private_message'&&!canOpenPrivateChat(role))return;
+  async function openActivity(item:NotificationActivity,filter:ActivityFilter,offset:number){
+    if(!notificationScope || activeTab!=='notifications' || !role ||
+      !validActivityFilter(filter) || !validListOffset(offset) ||
+      !validActivityPage({items:[item],next_offset:null},filter,offset,canOpenPrivateChat(role),
+        role==='management'?$controller.organization?.organization_id:null))return;
+    notificationReturn.pending={scope:notificationScope,privateAllowed:canOpenPrivateChat(role),opened:false,
+      destination:item.kind==='announcement'?'announcements':'chat',position:{list:'activity',filter,offset}};
     await navigateFromApp(activityDestination(item));
   }
-  async function openNotification(notice:AppNotification){
+  async function openNotification(notice:AppNotification,unreadOnly:boolean,offset:number){
+    if(!notificationScope || activeTab!=='notifications' || !validAppNotification(notice) ||
+       (role==='management' && notice.organization_id!==$controller.organization?.organization_id))return;
+    notificationReturn.pending={scope:notificationScope,privateAllowed:canOpenPrivateChat(role),opened:false,
+      destination:'announcements',position:{list:'inbox',unreadOnly,offset:validListOffset(offset)?offset:0}};
     const query=new URLSearchParams({tab:'announcements',
       organization_id:notice.organization_id,
       group:notice.group_id,notice:notice.announcement_id});
@@ -300,21 +426,22 @@
   }
   let signingOut = $state(false);
   $effect(() => {
-    if (browser && !signingOut && $controller.status === 'anonymous' && (!isGuestPublicTab(guestTab) || guestMemberChannel))
-      void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
+    if (browser && !signingOut && $controller.status === 'anonymous') {
+      if (deferredGuest || (footVers && !footVersTab(guestTab))) return;
+      const params=page.url.searchParams,shared=params.get('shared');
+      const view=params.get('view');
+      if(footVers && guestTab==='home' && params.get('channel')==='community' &&
+         (view==='world'||view==='friends'||view==='discover'||view==='activity')){
+        void goto('/app/login?fv_view='+view,{replace:true});
+        return;
+      }
+      if(footVers&&guestTab==='home'&&params.get('channel')==='community'&&params.getAll('shared').length===1&&fanSocialId(shared)){
+        void goto('/app/login?'+new URLSearchParams({return_tab:'home',return_share:shared}),{replace:true});
+      }else if(!isGuestPublicTab(guestTab)||guestMemberChannel)void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
+    }
   });
-  $effect(() => { void role; composing = false; });
-  async function showPlayerPostInfo(open: boolean) {
-    if (role !== 'player' || !user?.current_role_available) return;
-    const actor = user.id, tab = activeTab;
-    composing = open;
-    await tick();
-    if (user?.id !== actor || !user.current_role_available || role !== 'player' || activeTab !== tab || composing !== open) return;
-    document.getElementById(open ? 'development-title' : 'player-post-info')?.focus();
-  }
   async function openChatDestination(mode:ChatMode, record?:Record<string,string>){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
-    composing=false;
     const query = new URLSearchParams({tab:'chat',chat_mode:mode,...(mode==='groups'?{channel:groupChannel}:{}),...record});
     const fromDirectory=record && activeTab==='chat' && !inChatRecord ? chatMode : undefined;
     await navigateFromApp('/app?'+query.toString(),fromDirectory);
@@ -324,6 +451,7 @@
   }
   async function closeChatRecord(outcome?:'invite-sent'){
     const state=page.state as MobileHistoryState;
+    if(fromNotifications)return goBack('/app?tab=notifications');
     const cancelledGroupInvite=outcome!=='invite-sent' && state.chatDirectory==='groups'
       && chatMode==='private' && page.url.searchParams.get('compose')==='invite';
     if(backScope && state.mobileBackScope===backScope && (state.chatDirectory===chatMode || cancelledGroupInvite)){
@@ -336,7 +464,6 @@
   }
 
   async function openTab(tab: MobileTab, childId?: string) {
-    composing = false;
     if(role&&!allowedTabs(role).includes(tab))return;
     // Caller-supplied child selection never replaces the server's current
     // guardian authorization check.
@@ -346,25 +473,12 @@
   }
   async function openCoachRoster() {
     if (role !== 'coach') return;
-    composing = false;
     await navigateFromApp('/app?tab=squad&view=roster');
   }
   async function openAchievements(code?:AchievementCode){
-    composing=false;
     await navigateFromApp('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString());
   }
-  async function changeRole(nextRole: MobileRole, destination: 'home' | 'profile' = 'home') {
-    const match = nextRole === 'fan' && destination === 'home' && data.publicView.kind === 'football' &&
-      data.publicView.selectedMatch ? memberPublicMatch : null;
-    if (await controller.switchRole(nextRole)) {
-      const verifiedFan = $controller.user?.current_role_available && $controller.user.role === 'fan';
-      const target = match && verifiedFan ? publicAppHref('matches', { match }) : '/app?tab=' + destination;
-      await goto(target, { reset: true, replace: true, refreshAll: !!match && !!verifiedFan });
-    }
-  }
   async function openProfile() {
-    // Own-profile updates are supported for the current mobile identity.
-    // Never switch a parent, player or coach into the fan identity to edit it.
     await openTab('profile');
   }
   async function logout() {
@@ -375,30 +489,32 @@
   }
 </script>
 
-<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, footVers ? 'fan' : role==='fan' ? undefined : role)} | {footVers?'FootVers':'ΛΕΥΤΕΡΙΑ FC'}</title><meta name="robots" content="noindex" /></svelte:head>
+
+{#snippet footVersEntry()}
+  {#if !footVers && data.footVersLaunch}
+    <FootVersLauncher href={data.footVersLaunch.open}
+      ios={data.footVersLaunch.ios} android={data.footVersLaunch.android}/>
+  {/if}
+{/snippet}
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack || !!shopBack || !!rosterBack || !!communityBack} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null} hasClubContact={!!publicClubBrand}
     notificationCount={notificationCount} busy={$controller.busy}
-    onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
+    onTabChange={(tab) => tab==='shop' && shopBack ? goto(shopBack,{replace:true}) :
+      role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)}
+    onBack={hasBack ? () => inChatRecord ? closeChatRecord() : goBack(rosterBack ?? communityBack ?? announcementBack ?? fanPublicationBack ?? academyBack ?? shopBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
-    onCreatePost={user.current_role_available ? () => {
-      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab);
-      return showPlayerPostInfo(true);
-    } : undefined}
-    >
-    {#snippet workspace(playerPost)}
-    {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
+    onCreatePost={footVers && role==='fan' && user.current_role_available
+      ? ()=>navigateFromApp('/app?tab=home&channel=community&view=mine&write=1&from=' + activeTab) : undefined}>
+    {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
       <section class="app-surface content-card" aria-labelledby="revoked-title" data-testid="revoked-role">
         <h1 id="revoked-title">Ο ρόλος δεν είναι πλέον διαθέσιμος</h1>
         <p>Η πρόσβαση με αυτόν τον ρόλο έχει αφαιρεθεί.</p>
-        {#if $controller.availableRoles.includes('fan')}
-          <button class="primary" type="button" disabled={$controller.busy} onclick={() => void changeRole('fan')} data-testid="recover-fan">Συνέχεια ως φίλαθλος</button>
-        {/if}
+        <p>Αποσυνδέσου και συνδέσου ξανά με διαθέσιμο λογαριασμό.</p>
         <button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button>
       </section>
     {:else}
@@ -428,7 +544,7 @@
           </section>
         {/if}
       {/if}
-      {#if activeTab === 'home' && role === 'parent' && !composing}
+      {#if activeTab === 'home' && role === 'parent'}
         {#key `${user.id}:${role}`}
           <MobileParentHome identityId={user.id} parentName={user.name} {controller} onNavigate={navigateFromApp} hasBottomNavigation={!desktopNavigation.current}
             family={$controller.family} familyStatus={$controller.familyStatus} familyError={$controller.familyError}
@@ -441,36 +557,43 @@
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
-      {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='reels' && !composing}
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('view')==='world'}
+        {#key user.id}<FootVersWorld {controller}/>{/key}
+      {:else if !footVers && activeTab==='home' && role==='fan'}
+        <section class="app-surface content-card">
+          <h1>Καλώς ήρθες, {user.name}</h1>
+          <p>Στο προφίλ σου θα βρεις τις προσκλήσεις οικογενειακής πρόσβασης.</p>
+        </section>
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='reels'}
         {#key user.id+':'+page.url.search}
           <MobileFanReels {controller} selectedId={page.url.searchParams.get('reel')}/>
         {/key}
-      {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='members' && !composing}
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='members'}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanNetwork {controller} params={page.url.searchParams}/>
         {/key}
-      {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine' && !composing}
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine'}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
         {/key}
-      {:else if activeTab==='home' && role==='fan' && user.current_role_available && !composing && !page.url.searchParams.get('publication') && (!page.url.searchParams.get('channel')||page.url.searchParams.get('channel')==='community')}
+      {:else if footVers && activeTab==='home' && role==='fan' && user.current_role_available && !page.url.searchParams.get('publication') && (!page.url.searchParams.get('channel')||page.url.searchParams.get('channel')==='community')}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanSocial {controller} params={page.url.searchParams} preview={clubHome} onNavigate={navigateFromApp}/>
         {/key}
-      {:else if activeTab==='team' && role==='player' && !composing}
+      {:else if activeTab==='team' && role==='player'}
         {#key user.id+':'+role+':'+page.url.search+':'+clubToday()}
           <MobilePlayerTeam {controller} identityId={user.id} initialKind={page.url.searchParams.get('kind')}
             initialTeam={page.url.searchParams.get('team_id')} day={clubToday()} onNavigate={navigateFromApp}/>
         {/key}
-      {:else if activeTab==='teams' && role==='management' && !composing}
+      {:else if activeTab==='teams' && role==='management'}
         {#key user.id}<MobileManagementTeams context={$controller.organization} read={controller.getChatRooms}/>{/key}
       {:else if activeTab === 'reports' && role === 'coach'}
         {#key user.id}<MobileCoachReports {controller} identityId={user.id}/>{/key}
-      {:else if activeTab === 'home' && role !== 'parent' && !composing}
+      {:else if activeTab === 'home' && role !== 'parent'}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
-          <MobileRoleHome {role} {playerPost} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
+          <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
-            {clubHome} {clubHomeLoading} fanController={role==='fan'&&user.current_role_available?controller:undefined}
+            {clubHome} {clubHomeLoading} fanController={footVers&&role==='fan'&&user.current_role_available?controller:undefined}
             onLoadCoachRoster={user.current_role_available && role==='coach' ? controller.getCoachFeedbackTargets : undefined}
             onOpenRoster={openCoachRoster}
             onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
@@ -480,27 +603,27 @@
               ? combinedManagement($controller.organization) ? BOTH_ORGANIZATIONS : $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
-            onLoadCalendar={month=>controller.loadCalendar(month)}
+            onLoadCalendar={month=>controller.loadCalendar(month)} onRefreshCalendar={controller.refreshCalendar}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
               {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
-          {:else if role==='player'||(role==='fan'&&desktopNavigation.current)}
+          {:else if role==='player'}
             <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
           {/if}
           {#if role==='player'}
             <MobilePlayerCoachFeedback {controller}/>
           {/if}
         {/key}
-      {:else if activeTab === 'profile' && !composing}
+      {:else if activeTab === 'profile'}
         {#key user.id+':'+role}
-        {#if role==='fan'&&user.current_role_available}
-          <MobileFanCommunityProfile {controller} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
+        {#if footVers && role==='fan' && user.current_role_available}
+          <MobileFanCommunityProfile {controller} onPhoto={()=>accountProfile?.openAvatar()} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
         {/if}
         {#snippet profileAwards()}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/snippet}
-        <MobileProfile {user} clubName={mobileClubName} showNotificationPreferences={page.url.searchParams.get('settings')==='notifications'}
+        <MobileProfile bind:this={accountProfile} {user} clubName={mobileClubName} showNotificationPreferences={page.url.searchParams.get('settings')==='notifications'}
           awards={role==='player'||role==='parent' ? profileAwards : undefined} focusAward={page.url.searchParams.get('achievement')} clubLogoUrl={publicClubBrand?.logoUrl}
           busy={$controller.busy} error={$controller.error}
           playerOptions={$controller.playerOptions} playerOptionsStatus={$controller.playerOptionsStatus} playerOptionsError={$controller.playerOptionsError}
@@ -508,14 +631,13 @@
           onSaveFavoriteTeam={(value) => controller.updateFavoriteTeam(value)}
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
-          onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
-          onOpenFamily={role === 'parent' ? ()=>navigateFromApp('/app?tab=family') : undefined}
-          onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
+          onOpenMore={footVers && role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
+          onOpenFamily={role === 'parent' ? ()=>navigateFromApp('/app?tab=family') : undefined} />
         {#if role === 'player' && user.current_role_available}
           <MobileAthleticGoals {controller} identityId={user.id}/>
         {/if}
         {/key}
-        {#if role === 'fan'}
+        {#if role === 'fan' && !footVers}
         {#key `${user.id}:${user.phone}`}
           <MobileRecipientInvitations
             inbox={$controller.recipientInvitations}
@@ -544,7 +666,7 @@
             onLoad={() => controller.loadRecipientInvitations()} />
         {/key}
         {/if}
-      {:else if activeTab === 'squad' && role === 'coach' && !composing}
+      {:else if activeTab === 'squad' && role === 'coach'}
         {#key JSON.stringify([user.id,role,rosterRecipient])}
           {#if coachRoster}
             <MobileCoachFeedbackTargets {controller} onOpenFeedback={target=>navigateFromApp(rosterFeedbackHref(target))}/>
@@ -552,11 +674,11 @@
             <MobileCoachFeedbackComposer {controller} {rosterRecipient}/>
           {/if}
         {/key}
-      {:else if activeTab === 'financials' && role === 'parent' && !composing}
+      {:else if activeTab === 'financials' && role === 'parent'}
         {#key user.id+':'+role}
           <MobileTrainingFees {controller}/>
         {/key}
-      {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
+      {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')}
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('traininghub')} onOpen={()=>openTab('traininghub')}>
@@ -566,7 +688,7 @@
             <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
           {/if}
         {/key}
-      {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
+      {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan')}
         {#key user.id+':'+role}
           {#if role === 'fan'}
             <MobileFanPayablHub {controller} onOpenTraining={()=>openTab('traininghub')}/>
@@ -619,11 +741,11 @@
             {/if}
           {/if}
         {/key}
-      {:else if parentChildId !== null && role === 'parent' && !composing}
+      {:else if parentChildId !== null && role === 'parent'}
         {#key user.id+':'+parentChildId}
           <MobileParentChildProfile {controller} identityId={user.id} playerId={parentChildId} showProgress={childProgress} teamView={parentTeamView} onNavigate={navigateFromApp}/>
         {/key}
-      {:else if activeTab === 'children' && role === 'parent' && !composing}
+      {:else if activeTab === 'children' && role === 'parent'}
         {#key `${user.id}:${role}:${familySettings}`}
           <MobileFamily family={$controller.family} settingsPage={familySettings} parentName={user.current_role_available ? user.name : undefined}
             parentPhone={user.current_role_available ? user.phone : undefined} status={$controller.familyStatus}
@@ -664,7 +786,7 @@
             {/each}
           {/if}
         {/key}
-      {:else if activeTab === 'announcements' && role !== 'fan' && !composing}
+      {:else if activeTab === 'announcements' && role !== 'fan'}
         {#if role==='management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="announcements-organization-required">
             <h1>Ανακοινώσεις</h1><p>Η πρόσβαση διαχείρισης δεν έχει επιβεβαιωθεί.</p>
@@ -691,7 +813,7 @@
             {/if}
           {/key}
         {/if}
-      {:else if activeTab === 'notifications' && !composing}
+      {:else if activeTab === 'notifications'}
         <section class="app-destination notification-board" aria-labelledby="notification-board-title">
           <h1 id="notification-board-title" class="shell-title">Ειδοποιήσεις</h1>
         {#if role==='fan'}
@@ -708,12 +830,12 @@
               <div>
                 {#key notificationScope}
                   <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
-                    scopeKey={notificationScope} onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                    scopeKey={notificationScope} onOpen={openActivity} previous={previousActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                  <MobileAppNotificationInbox {controller}
+                    scopeKey={notificationScope} previous={previousInbox}
+                    onUnreadChange={acceptInboxCount}
+                    onOpen={openNotification}/>
                 {/key}
-                <MobileAppNotificationInbox {controller}
-                  scopeKey={notificationScope}
-                  onUnreadChange={acceptInboxCount}
-                  onOpen={openNotification}/>
               </div>
               <div>
                 <MobileMemberActions {controller} {role}
@@ -729,7 +851,7 @@
           {/key}
         {/if}
         </section>
-      {:else if activeTab === 'chat' && role !== 'fan' && !composing}
+      {:else if activeTab === 'chat' && role !== 'fan'}
         {#if role === 'management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Η πρόσβαση στα μηνύματα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
@@ -754,15 +876,9 @@
             {/if}
           {/key}
         {/if}
-      {:else if memberPublicMatch && !composing}
-        <MobilePublicContent tab="matches" view={data.publicView} memberMatch>
-          {#snippet matchActions()}
-            {#if data.publicView.kind === 'football' && data.publicView.matchEntry && $controller.availableRoles.includes('fan')}
-              <p>Για να συμμετάσχεις, επίλεξε «Φίλαθλος» από την Αλλαγή ρόλου.</p>
-            {/if}
-          {/snippet}
-        </MobilePublicContent>
-      {:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing}
+      {:else if memberPublicMatch}
+        <MobilePublicContent tab="matches" view={data.publicView} memberMatch/>
+      {:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan'}
         {#if role === 'management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Η πρόσβαση στο πρόγραμμα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
@@ -782,22 +898,24 @@
               onCloseResponses={() => controller.clearCalendarResponses()} />
           {/key}
         {/if}
-      {:else if activeTab === 'predict' && role === 'fan' && !composing}
+      {:else if footVers && activeTab === 'predict' && role === 'fan'}
         {#key user.id}<MobileFanPredictions {controller}/>{/key}
-      {:else if activeTab === 'potm' && role === 'fan' && !composing}
-        {#if page.url.searchParams.get('view') === 'results'}
+      {:else if activeTab === 'potm' && role === 'fan'}
+        {#if !footVers}
+          <MobilePublicContent tab="potm" view={data.publicView}/>
+        {:else if page.url.searchParams.get('view') === 'results'}
           <a class="workspace-link" href="/app?tab=potm" data-testid="mobile-potm-back">‹ Επιστροφή στην ψηφοφορία</a>
           <MobilePublicContent tab="potm" view={data.publicView}/>
         {:else}
           {#key user.id+':'+role}<MobilePotmBallot {controller}/>{/key}
         {/if}
-      {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
-        <MobilePublicContent tab={activeTab} view={data.publicView}
+      {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab)}
+        <MobilePublicContent tab={activeTab} view={data.publicView} {matchReturn} fan={role==='fan'} fanController={footVers&&role==='fan'&&user.current_role_available?controller:undefined}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
           {#snippet matchActions(fixture,entry)}
-            {#if role==='fan' && user.current_role_available && entry==='prediction'}
+            {#if footVers && role==='fan' && user.current_role_available && entry==='prediction'}
               {#key user.id+':'+fixture.id}<MobileFanPredictions {controller} fixtureId={fixture.id}/>{/key}
-            {:else if role==='fan' && user.current_role_available && entry==='mvp'}
+            {:else if footVers && role==='fan' && user.current_role_available && entry==='mvp'}
               {#key user.id+':'+fixture.id}
                 <MobileFanMatchBallot {controller} fixtureId={fixture.id}/>
                 <MobileMatchSavedPrediction {controller} fixtureId={fixture.id}/>
@@ -805,7 +923,7 @@
             {/if}
           {/snippet}
         </MobilePublicContent>
-      {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
+      {:else if footVers&&activeTab==='gamehub'&&role==='fan'}
         <section class="app-destination" data-testid="mobile-gamehub" aria-labelledby="game-hub-title">
           <h1 id="game-hub-title" class="shell-title">Παιχνίδια</h1>
           <div class="game-options">
@@ -830,7 +948,7 @@
             </article>
           </div>
         </section>
-      {:else if activeTab === 'more' && !composing}
+      {:else if activeTab === 'more'}
         <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
           <h1 id="more-title" class="shell-title">{TAB_NAMES.more}</h1>
           <div class="directory-controls">
@@ -848,7 +966,6 @@
                   {/if}
                 </span>
               </label>
-              {@render playerPost()}
             </div>
             <div class="directory-options">
               <p class="directory-count" role="status" data-testid="mobile-directory-count">{directoryCount === 1 ? '1 ενότητα' : directoryCount + ' ενότητες'}</p>
@@ -878,10 +995,10 @@
                       <MobileIcon name="arrow" size={17} />
                     </button>
                   {/each}
-                  {#if role==='fan' && group.communityMessages}
+                  {#if footVers && role==='fan' && group.communityMessages}
                     <button class="secondary directory-entry" type="button" aria-label="Μηνύματα · επαφές κοινότητας" disabled={$controller.busy}
                       aria-describedby={showDirectoryHints ? 'description-community-messages' : undefined}
-                      onclick={()=>void navigateFromApp('/app?tab=home&channel=members&view=following')} data-testid="directory-community-messages">
+                      onclick={()=>void navigateFromApp(socialHref('friends'))} data-testid="directory-community-messages">
                       <span class="directory-icon"><MobileIcon name="messages" size={22}/></span>
                       <span class="directory-entry-copy">
                         <strong>Μηνύματα</strong>
@@ -923,6 +1040,7 @@
             </div>
           </section>
         {/if}
+        {#if !footVers}
         {#key user.id+':'+role}
           <div class="app-guide">
             <GuidedSetup
@@ -932,10 +1050,11 @@
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}
+        {/if}
         <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
           <h2 id="os-install-title">Πρόσβαση από την αρχική οθόνη</h2>
-          <AppInstallButton />
+          <AppInstallButton {footVers} />
         </section>
         {#key user.id+':'+role}
           {#if role==='management'}
@@ -951,26 +1070,16 @@
 
       {:else}
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">
-          <h1 id="development-title" tabindex="-1" class:shell-title={!composing}>{composing ? 'Δημιουργία ανάρτησης' : tabNameFor(activeTab, role)}</h1>
+          <h1 id="development-title" class="shell-title">{tabNameFor(activeTab, role)}</h1>
           <p class="development-label">Υπό ανάπτυξη</p>
-          {#if composing}
-            <p>Οι αναρτήσεις παικτών δεν είναι ακόμη διαθέσιμες.</p>
-            <button class="secondary" type="button" onclick={()=>void showPlayerPostInfo(false)}>Πίσω</button>
-            {#if role==='player' && allowedTabs(role).includes('chat')}
-              <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
-            {/if}
-          {:else if activeTab==='social'}
-            {@render playerPost()}
-            <p>Για νέα της ομάδας, άνοιξε τις ανακοινώσεις ή τη συζήτηση.</p>
-            <button class="secondary" type="button" onclick={()=>void openTab('announcements')}>Ανακοινώσεις</button>
-            <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
-          {:else if role==='management' && (activeTab==='teams'||activeTab==='financials')}
+          {#if role==='management' && (activeTab==='teams'||activeTab==='financials')}
             <p>Χρειάζεται ξεχωριστή σύνδεση στη διαχείριση.</p>
             <a class="workspace-link" href={activeTab==='teams' ? '/admin/groups' : '/admin/finance'}>Άνοιγμα διαχείρισης <MobileIcon name="arrow" size={17}/></a>
           {/if}
         </section>
       {/if}
-      {#if activeTab === 'home' && !composing}
+      {#if !footVers && activeTab === 'home'}
+        {@render footVersEntry()}
         {#key user.id+':'+role}
           <div class="app-guide">
             <GuidedSetup
@@ -983,10 +1092,9 @@
         {/key}
       {/if}
     {/if}
-    {/snippet}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab) && !guestMemberChannel}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
+  <MobileGuestHome {footVersEntry} {matchReturn} activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
     matchId={calendarDetail?.kind==='match'?calendarDetail.id:null} {clubHome}/>
 {:else}
   <div class="lf-mobile-theme app-status">

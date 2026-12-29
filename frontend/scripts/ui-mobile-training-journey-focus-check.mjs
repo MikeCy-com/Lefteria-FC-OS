@@ -389,7 +389,12 @@ try{
     assert.equal(await explanationHeading(page).count(),0,kind+' cannot show reviewed feedback');
     await page.close();
   }
-  async function beginMinuteRefresh(page){
+  async function recheckVisibleAssessment(page){
+    assert.equal(await page.evaluate(()=>document.visibilityState),'visible');
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await waitCall(page,1,{operation:'read'});
+  }
+  async function beginAssessmentRecheck(page){
     await start(page);
     await respond(page,0,ready);
     await align(page,'Αξιολόγηση');
@@ -402,13 +407,16 @@ try{
     assert.equal(await chosen.isChecked(),true);
     assert.equal(await focused.isChecked(),false,'Focus is not necessarily on a selected option');
     await page.clock.fastForward(60000);
-    await waitCall(page,1,{operation:'read'});
+    assert.equal(await page.evaluate(()=>window.fixture.calls.length),1,'No timer read during an active assessment');
+    assert.equal(await chosen.isChecked(),true);
+    assert.equal(await focused.evaluate(node=>document.activeElement===node),true);
+    await recheckVisibleAssessment(page);
     assert.equal(await quiz(page).count(),0,'Private assessment must clear while refreshing the active quiz');
     return {chosen,group,focused};
   }
   for(const width of [390,1440]){
     const page=await fixture(width,true);
-    const {chosen,group,focused}=await beginMinuteRefresh(page);
+    const {chosen,group,focused}=await beginAssessmentRecheck(page);
     await respond(page,1,unit);
     await waitCall(page,2,{operation:'assessment',...target});
     assert.equal(await quiz(page).count(),0,'The lesson read alone cannot reveal previous questions');
@@ -417,7 +425,7 @@ try{
     assert.equal(await chosen.isChecked(),true,'Exact reauthorization keeps the learner’s selection');
     assert.equal(await focused.isChecked(),false,'Restoring focus does not select an answer');
     assert.equal(await focused.evaluate(node=>document.activeElement===node),true,
-      'The minute refresh must return keyboard focus to the same assessment option at width '+width);
+      'The access recheck must return keyboard focus to the same assessment option at width '+width);
     await page.keyboard.press('ArrowRight');
     const next=group.getByRole('radio',{name:'Third'});
     assert.equal(await next.isChecked(),true,'Keyboard navigation continues in the same question');
@@ -426,7 +434,7 @@ try{
   }
   for(const kind of ['moved','moved-then-blurred','session-switch','inactive-window','hidden','denied','revision','unmatched-assessment','questions']){
     const page=await fixture(390,true);
-    const {chosen,focused}=await beginMinuteRefresh(page);
+    const {chosen,focused}=await beginAssessmentRecheck(page);
     if(kind==='revision'){
       await respond(page,1,{...unit,unit_version_id:'another-revision'});
       await openButton(page).waitFor();
@@ -464,7 +472,7 @@ try{
     assert.notEqual(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio',kind+' cannot focus an assessment option');
     await page.close();
   }
-  // A second device may submit between the minute-refresh unit read and
+  // A second device may submit between the access recheck and
   // the assessment read. Reconcile only the exact canonical grade; the
   // refresh must neither submit nor restore answers or steal focus.
   for(const [width,kind] of [[390,'matched'],[1440,'matched'],[390,'receipt-pair'],
@@ -478,9 +486,10 @@ try{
       await start(page);await respond(page,0,ready);await quiz(page).waitFor();
       await outside(page).focus();
       await page.clock.fastForward(60000);
-      await waitCall(page,1,{operation:'read'});
+      assert.equal(await page.evaluate(()=>window.fixture.calls.length),1);
+      await recheckVisibleAssessment(page);
     }else{
-      await beginMinuteRefresh(page);
+      await beginAssessmentRecheck(page);
     }
     await respond(page,1,unit);
     await waitCall(page,2,{operation:'assessment',...target});
@@ -558,7 +567,7 @@ try{
     await page.close();
   }
   console.log('Training journey language recovery: reload, wrong-language hold, explicit English replacement and Greek first use at 390 and 1440px passed');
-  console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, 11 minute-refresh cases, and 9 reviewed feedback cases passed');
+  console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, 11 assessment rechecks, and 9 reviewed feedback cases passed');
   }
 }finally{
   await browser?.close();

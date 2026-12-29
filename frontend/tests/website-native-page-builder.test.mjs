@@ -8,6 +8,7 @@ const api=file('backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs
 const admin=file('frontend/src/routes/admin/website-pages/+page.svelte');
 const blocks=file('frontend/src/lib/public/WebsitePageBlocks.svelte');
 const nav=file('frontend/src/lib/public/website-pages.ts');
+const shell=file('frontend/src/lib/public/PublicShell.svelte');
 const publicNav=file('frontend/src/lib/public/PublicNavigation.svelte');
 const page=file('frontend/src/routes/pages/[slug]/+page.svelte');
 const loader=file('frontend/src/lib/server/website-pages.ts');
@@ -60,7 +61,9 @@ test('public page output is typed blocks without raw HTML and menu respects orga
   assert.match(nav,/p.organization_id === organization/);
   assert.match(nav,/withWebsitePages/);
   assert.match(nav,/menu_order/);
-  assert.match(publicNav,/withWebsitePages\(publicNavigation, publishedPages, organization\)/);
+  assert.match(shell,/withWebsitePages\(publicNavigation, publishedPages, organization\)/);
+  assert.match(shell,/<PublicNavigation [^>]*\{websiteNavigation\}/);
+  assert.match(publicNav,/\{#each websiteNavigation as item \(item\.id\)\}/);
   assert.match(page,/<WebsitePageBlocks blocks=\{content.blocks\}/);
   assert.doesNotMatch(blocks, /\{@html\}|innerHTML|document\.write/);
   assert.match(blocks,/rel="noopener noreferrer"/);

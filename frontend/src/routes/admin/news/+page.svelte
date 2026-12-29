@@ -8,7 +8,7 @@
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
-  import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
+  import { requestedAdminOrganization, scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminNewsEditor from '../../../lib/admin/AdminNewsEditor.svelte';
   import AdminNewsDraftWorkspace from '../../../lib/admin/AdminNewsDraftWorkspace.svelte';
@@ -86,7 +86,8 @@
   $effect(() => {
     // Never keep the prior organization's selection across fresh revocations.
     if (!allowedOrganizations.some(org => org.id === organization)) {
-      organization = scopedAdminOrganization($auth.session?.user ?? null, allowedOrganizations.map(org => org.id));
+      organization = requestedAdminOrganization(page.url, allowedOrganizations) ??
+        scopedAdminOrganization($auth.session?.user ?? null, allowedOrganizations.map(org => org.id));
       offset = 0;
       editingId = null;
     }

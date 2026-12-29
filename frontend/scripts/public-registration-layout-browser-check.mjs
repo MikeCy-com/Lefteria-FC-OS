@@ -74,6 +74,7 @@ async function verifySiblingDocumentRemoval(page) {
   }
 }
 
+let rateRevision=0;
 let sportingPublished=true;
 const sportingFixture={organization_id:academy,player_id:'fixture-academy-player',coverage:'verified_native_official_only',
   all_verified:{observed_matches:5,verified_matches:4,statistics_incomplete:true,appearances:3,minutes_played:100,
@@ -87,6 +88,21 @@ const fixture=createServer((req,res)=>{
   const json=(body,status=200)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
   };
+  if(req.method==='GET' && url.pathname==='/api/public/website/pages' && [club,academy].includes(owner)){
+    assert.equal(req.headers.cookie,undefined);
+    assert.equal(req.headers.authorization,undefined);
+    return json([]);
+  }
+  if(url.pathname==='/api/public/academy/registration' && req.method==='GET'){
+    assert.equal(req.headers.cookie,undefined);
+    assert.equal(req.headers.authorization,undefined);
+    return json([69,115,180,210,270].map((rate,index)=>({
+      version:'fixture-'+rateRevision+'-'+index,players:index+1,monthly_eur:rate+rateRevision,
+      registration_fee_eur:24,kit_fee_eur:120,printing_fee_eur:12,
+      registration_total_eur:24*(index+1),kit_total_eur:120*(index+1),printing_total_eur:12*(index+1),
+      initial_total_eur:rate+rateRevision+156*(index+1)
+    })));
+  }
   if(url.pathname==='/api/public/site')return json({organization_id:owner,
     club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
@@ -133,6 +149,7 @@ try{
   assert.ok(ready,output);
   browser=await chromium.launch();
   for(const width of [390,1440]){
+    rateRevision=0;
     const page=await browser.newPage({viewport:{width,height:900}});
     let posts=0;
     await page.route('**/*',async route=>{
@@ -149,6 +166,8 @@ try{
       const gender=page.getByTestId('player-gender');
       const address=page.getByTestId('player-address');
       await first.waitFor();
+      const fees=page.getByTestId('registration-fee-summary');
+      assert.match(await fees.innerText(),/€225/);
       const [a,b,c,street]=await Promise.all([first,family,gender,address].map(field=>field.boundingBox()));
       assert.ok(a&&b&&c&&street);
       if(width>=1024) assert.ok(Math.abs(a.y-c.y)<2 && a.x<b.x && b.x<c.x && street.width>a.width*1.9,'Four primary fields share a desktop row with wide address');
@@ -185,6 +204,7 @@ try{
       assert.equal(await dob.getAttribute('aria-invalid'),null);
 
       await page.getByTestId('add-player').click();
+      assert.match(await fees.innerText(),/€427/);
       const siblingDob=page.locator('[data-field="child_0_player_dob"]');
       await siblingDob.fill('1999-12-31');
       await next.click();
@@ -281,7 +301,14 @@ async function verifyRegistrationRetry(page,width,origin) {
   // Intercept both POSTs in Chromium. No application or document leaves the test.
   await page.route(endpoint,route=>{
     assert.equal(route.request().method(),'POST');
-    if(++submissions===1)return route.fulfill({status:503,json:{code:'unavailable'}});
+    const payload=route.request().postDataJSON();
+    assert.equal(payload.quote_version,'fixture-'+rateRevision+'-0');
+    assert.equal(Object.keys(payload).some(key=>key.endsWith('_eur')),false);
+    if(++submissions===1){
+      rateRevision++;
+      return route.fulfill({status:409,json:{code:'quote_changed'}});
+    }
+    if(submissions===2)return route.fulfill({status:503,json:{code:'unavailable'}});
     return route.fulfill({status:202,json:{receipt,receipts:[receipt],upload_tokens:['b'.repeat(64)]}});
   });
   await page.route(endpoint+'/'+receipt+'/documents',route=>{
@@ -313,23 +340,45 @@ async function verifyRegistrationRetry(page,width,origin) {
   await advance(4);
   for(const id of ['consent-participation','consent-medical','consent-gdpr','consent-liability','consent-financial','media-no'])
     await test(id).check();
+  // A rate change between reading the consent and signing requires a new decision.
+  rateRevision++;
+  await test('next-step-btn').click();
+  await test('registration-quote-changed').waitFor();
+  assert.match(await test('registration-fee-summary').innerText(),/€226/);
+  assert.equal(await test('consent-financial').isChecked(),false);
+  assert.equal(submissions,0);
+  await test('consent-financial').check();
   await advance(5);
   await test('payment-cash').check();
-  const canvas=test('signature-canvas');
-  await canvas.scrollIntoViewIfNeeded();
-  const {x,y}=await canvas.boundingBox();
-  await page.mouse.move(x+15,y+30);
-  await page.mouse.down();
-  await page.mouse.move(x+90,y+64,{steps:10});
-  await page.mouse.move(x+140,y+22,{steps:10});
-  await page.mouse.up();
+  const sign=async()=>{
+    const canvas=test('signature-canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const {x,y}=await canvas.boundingBox();
+    await page.mouse.move(x+15,y+30);
+    await page.mouse.down();
+    await page.mouse.move(x+90,y+64,{steps:10});
+    await page.mouse.move(x+140,y+22,{steps:10});
+    await page.mouse.up();
+  };
+  await sign();
+  await test('submit-btn').click();
+  // A change during submission also requires a fresh signature and no upload.
+  await test('registration-quote-changed').waitFor();
+  assert.match(await test('registration-fee-summary').innerText(),/€227/);
+  assert.equal(await test('consent-financial').isChecked(),false);
+  assert.equal(uploads,0);
+  await test('consent-financial').check();
+  await advance(5);
+  await test('submit-btn').click();
+  assert.equal(submissions,1,'An old signature cannot be reused');
+  await sign();
   await test('submit-btn').click();
   await page.locator('[data-testid="registration-submit-error"]:focus').waitFor();
-  assert.equal(submissions,1);
+  assert.equal(submissions,2);
   await test('submit-btn').click();
   await test('registration-success').locator('h1:focus').waitFor();
   await test('retry-child-uploads').click();
   await test('documents-uploaded').waitFor();
-  assert.equal(submissions,2,'Retrying a document must never resubmit the application');
+  assert.equal(submissions,3,'Retrying a document must never resubmit the application');
   assert.equal(uploads,2);
 }

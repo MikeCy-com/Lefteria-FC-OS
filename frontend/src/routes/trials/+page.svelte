@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { firstTeamHeroBanner } from '../../lib/public/first-team-hero';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import type { PublicPageData } from '../../lib/public/types';
   import type { components } from '../../lib/api/schema';
   type FirstTeamTrialSettings = components['schemas']['FirstTeamTrialsSettings'];
   let { data }: { data: PublicPageData & { trialSettings: FirstTeamTrialSettings } } = $props();
+  const cover = $derived(firstTeamHeroBanner(data.site?.teams) ||
+    (data.site?.club?.organization_id === 'lefteria_fc' ? data.site.club.stadium_image_url : null));
+  let failedCover = $state<string | null>(null);
 </script>
 
 <svelte:head>
@@ -18,7 +22,10 @@
       <span aria-hidden="true">←</span> Πίσω στην πρώτη ομάδα
     </a>
 
-    <header class="trials-header">
+    <header class="trials-header" class:photographic={cover && cover !== failedCover}>
+      {#if cover && cover !== failedCover}
+        <img src={cover} alt="" decoding="async" onerror={event => failedCover = event.currentTarget.getAttribute('src')}/>
+      {/if}
       <p class="team-badge">Πρώτη ομάδα</p>
       <h1 data-testid="trials-headline">{data.trialSettings.headline.toLocaleUpperCase("el-CY") || "Δοκιμαστικά πρώτης ομάδας"}</h1>
       <p class="subtitle">{data.trialSettings.subtitle || "Επίσημες πληροφορίες για τα δοκιμαστικά της πρώτης ομάδας."}</p>
@@ -52,7 +59,22 @@
     margin:0;text-align:start;border:0;border-block-start:1px solid var(--lf-color-border);background:var(--lf-color-surface);
     border-radius:var(--lf-layout-card-radius,0);
   }
+  .trials-header.photographic {
+    position:relative;isolation:isolate;display:grid;align-content:end;min-height:clamp(300px,32vw,520px);
+    padding:clamp(16px,2.4vw,36px);background:var(--lf-color-surface);
+  }
+  .trials-header.photographic img,.trials-header.photographic::after {
+    position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:-1;
+  }
+  .trials-header.photographic::after {
+    content:'';background:linear-gradient(0deg,var(--lf-color-bg),color-mix(in srgb,var(--lf-color-bg) 85%,transparent) 46%,transparent);
+  }
+  .trials-header.photographic .subtitle {color:var(--lf-color-text)}
+  .trials-header .subtitle,.closed-card .source-closed {max-width:60ch;text-wrap:pretty;overflow-wrap:anywhere;line-height:1.55}
+  .trials-shell .closed-card {min-width:0;align-self:center;}
   .closed-card .actions {justify-content:start}
+  .closed-card .actions a {min-height:48px;min-width:0;overflow-wrap:anywhere;text-wrap:balance;}
+  @media(max-width:720px) {.trials-header.photographic {min-height:260px;}}
   .closed-card .academy-trials {display:flex;align-items:center;gap:12px;min-height:44px;margin-top:12px;color:var(--lf-color-muted);text-underline-offset:4px}
   .closed-card .academy-trials:is(:hover,:focus-visible) {color:var(--lf-color-accent)}
   @media(max-width:720px) {

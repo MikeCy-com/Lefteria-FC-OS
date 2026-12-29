@@ -6,13 +6,15 @@ using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.Marketing;
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Infrastructure.Persistence;
+using LefteriaFc.Infrastructure.PublicContent;
 using LefteriaFc.Infrastructure.WebAdmin;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace LefteriaFc.Api.Marketing;
 
-public sealed record WebsiteContactInput(string? OrganizationId,string? SenderName,string? SenderEmail,string? Subject,string? Message,bool? PrivacyAcknowledged);
+public sealed record WebsiteContactInput(string? OrganizationId,string? SenderName,string? SenderEmail,string? Subject,string? Message,bool? PrivacyAcknowledged,
+    string? GroupSlug=null,string? GroupIntent=null);
 public sealed record WebsiteContactArchive(Guid? Id,bool? ExpectedArchived,bool? Archived);
 
 public static class WebsiteContactEndpoints
@@ -100,13 +102,22 @@ public static class WebsiteContactEndpoints
             body.Subject is not ("general" or "academy" or "tickets" or "partnership" or "other")||
             message is not {Length:>=1 and <=2000}||message.Any(c=>char.IsControl(c)&&c is not ('\n' or '\r' or '\t')))
             return Error(422,"invalid_contact");
+        var groupRequest=body.GroupSlug is not null || body.GroupIntent is not null;
+        if(groupRequest && !AcademyGroupEnquiry.Valid(body.OrganizationId,body.Subject,body.GroupSlug,body.GroupIntent))
+            return Error(422,"invalid_academy_group");
         try
         {
             var cs=database.Database.GetConnectionString();
             if(string.IsNullOrWhiteSpace(cs))return Error(503,"contact_unavailable");
             await using var connection=new NpgsqlConnection(cs);
             await connection.OpenAsync(ct);
-            await using var cmd=new NpgsqlCommand("SELECT public_content.submit_website_contact(@id,@owner,@name,@email,@subject,@message,@fingerprint)",connection);
+            await using var cmd=new NpgsqlCommand(groupRequest ? AcademyGroupContact.Submit :
+                "SELECT public_content.submit_website_contact(@id,@owner,@name,@email,@subject,@message,@fingerprint)",connection);
+            if(groupRequest)
+            {
+                cmd.Parameters.AddWithValue("slug",body.GroupSlug!);
+                cmd.Parameters.AddWithValue("intent",body.GroupIntent!);
+            }
             cmd.CommandTimeout=10;
             cmd.Parameters.AddWithValue("id",Guid.NewGuid());cmd.Parameters.AddWithValue("owner",body.OrganizationId);
             cmd.Parameters.AddWithValue("name",name);cmd.Parameters.AddWithValue("email",email);
@@ -115,6 +126,8 @@ public static class WebsiteContactEndpoints
             return await cmd.ExecuteScalarAsync(ct) switch
             {
                 "stored"=>Error(202,"received"),"invalid"=>Error(422,"invalid_contact"),
+                "group_unavailable"=>Error(409,"academy_group_unavailable"),
+                "trial_closed"=>Error(409,"academy_trial_closed"),
                 "rate_limited"=>Error(429,"rate_limited"),_=>Error(503,"contact_unavailable")
             };
         }

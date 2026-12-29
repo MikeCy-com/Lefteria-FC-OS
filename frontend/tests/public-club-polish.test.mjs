@@ -37,7 +37,7 @@ test('homepage organization boundaries are visible in the media and fixture sele
   const hero = source('HomeHero.svelte');
   const cards = source('HomeDestinations.svelte');
   const spotlight = source('HomeAcademySpotlight.svelte');
-  assert.match(hero,/site\?\.fixtures\.filter\(row => row\.organization_id === 'lefteria_fc' &&\s*matchesPublicClubTeam\(row\.team_id,defaultTeamId,clubTeams\.length\)\)/);
+  assert.match(hero,/site\?\.fixtures\.filter\(row => row\.organization_id === 'lefteria_fc' && !row\.academy_group_id &&\s*matchesPublicClubTeam\(row\.team_id,defaultTeamId,clubTeams\.length\)\)/);
   assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
   assert.match(cards,/'Ακαδημία'[^\n]*'\/academy'/);
   assert.match(cards,/'Ομάδα'[^\n]*'\/team'/);

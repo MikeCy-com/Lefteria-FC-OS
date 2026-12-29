@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { HomeBirthday } from './types';
-  let { birthdays, available }: { birthdays: HomeBirthday[]; available: boolean } = $props();
-  const monthLabel = new Intl.DateTimeFormat('el-CY', {month:'long',timeZone:'Asia/Nicosia'});
-  const currentMonth = monthLabel.format(new Date());
+  import { CLUB_TIME_ZONE } from './fixture-clock';
+  let { birthdays, available, pending=false, snapshot=null }: {
+    birthdays: HomeBirthday[]; available: boolean; pending?: boolean; snapshot?: number|null
+  } = $props();
+  const monthLabel = new Intl.DateTimeFormat('el-CY', {month:'long',timeZone:CLUB_TIME_ZONE});
+  const currentMonth = $derived(snapshot === null ? '' : monthLabel.format(snapshot));
   const month = $derived((birthdays.length
     ? monthLabel.format(new Date(Date.UTC(2000,birthdays[0].month-1,1)))
     : currentMonth).toLocaleUpperCase('el'));
@@ -10,10 +13,12 @@
 
 <section class="birthdays" aria-labelledby="home-birthday-heading" data-testid="birthday-section">
   <header class="public-section-heading"><div>
-    <p class="public-eyebrow" data-section-eyebrow>ΓΕΝΕΘΛΙΑ · {month}</p>
+    <p class="public-eyebrow" data-section-eyebrow>ΓΕΝΕΘΛΙΑ{month?' · '+month:''}</p>
     <h2 id="home-birthday-heading" data-section-title>ΧΡΟΝΙΑ <span>ΠΟΛΛΑ!</span></h2>
   </div></header>
-  {#if !available}
+  {#if pending}
+    <p class="birthday-state" role="status">Ενημέρωση γενεθλίων…</p>
+  {:else if !available}
     <p class="birthday-state" role="status" data-testid="birthday-unavailable">
       Η ενότητα γενεθλίων δεν είναι προσωρινά διαθέσιμη. Δοκιμάστε ξανά αργότερα.
     </p>

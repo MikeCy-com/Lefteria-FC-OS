@@ -1,0 +1,3 @@
+<!-- Keep all four corners of the square poster inside the system splash mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/loader_poster" android:inset="27%" />

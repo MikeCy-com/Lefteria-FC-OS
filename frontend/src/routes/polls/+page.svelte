@@ -71,7 +71,18 @@
   .poll-scopes a:is(:hover,:focus-visible),.poll-retry:is(:hover,:focus-visible) {border-color:var(--lf-color-accent)}
   .poll-list {display:grid;gap:var(--club-card-gap);grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
   .poll-card {display:grid;gap:10px;padding:20px;border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
-  .poll-card h2 { margin: 0;overflow-wrap:anywhere; }
+  .poll-card {min-width:0;align-content:start;border-block-start:3px solid var(--lf-color-accent);overflow-wrap:anywhere}
+  .poll-card h2 {margin:0;line-height:1.12;text-wrap:balance;font-size:clamp(1.5rem,2.2vw,2rem)}
+  .poll-card :is(strong,small,.poll-total) {font-variant-numeric:tabular-nums}
+  .poll-card li small {color:var(--lf-color-muted)}
+  .poll-card p {margin:0;line-height:1.55;max-width:62ch}
+  @media(max-width:540px) {
+    .poll-scopes a {flex:1 1 40%;min-width:0;padding:8px;text-align:center}
+    .poll-card {padding:16px}
+    .poll-list .poll-card li {grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+    .poll-card small {grid-column:1/-1}
+    .poll-card ul {row-gap:16px}
+  }
   .poll-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .poll-card li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline}
   .poll-result-track {grid-column:1/-1;min-height:6px;border-radius:4px;background:var(--lf-color-bg)}

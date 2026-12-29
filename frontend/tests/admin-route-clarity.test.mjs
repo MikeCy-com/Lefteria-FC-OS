@@ -11,11 +11,16 @@ const directory = role => workspaceDirectoryFor({
 
 test('compact admin page titles agree with the authorized destination and preserve distinct editor titles',()=>{
   const areas=directory('super_admin');
-  for(const name of ['news','media','sponsors','leads','referrals','marketing/contact-inbox','social','staff','users','settings/pos-vat']){
+  for(const name of ['news','media','sponsors','leads','referrals','marketing/contact-inbox','staff','users','settings/pos-vat']){
     const destination=currentWorkspaceDestination(areas,'/admin/'+name);
     assert.ok(destination,name);
     assert.ok(page(name).includes('<h1 class="admin-repeat-title">'+destination.link.name+'</h1>'),name);
   }
+  assert.equal(currentWorkspaceDestination(areas,'/admin/social'),null);
+  const alias=page('social');
+  assert.ok(alias.includes("const destination = '/footvers-admin?section=members'"));
+  assert.ok(alias.includes('goto(destination, {replace:true})'));
+  assert.ok(alias.includes('href={destination}'));
   assert.equal(currentWorkspaceDestination(directory('coach'),'/admin/marketing/contact-inbox'),null);
   assert.ok(page('drills').includes('class:admin-repeat-title={!editorOpen}'));
   assert.match(page('groups'),/<h1 id="admin-focused-group-heading">\{focusedGroup\.name\}/);

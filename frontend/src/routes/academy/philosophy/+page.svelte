@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AcademyCover from '../../../lib/public/AcademyCover.svelte';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicSectionLinks from '../../../lib/public/PublicSectionLinks.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
@@ -33,6 +34,7 @@
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <div class="academy-philosophy" data-testid="philosophy-page">
     <section class="philosophy-hero" aria-labelledby="philosophy-heading">
+      <AcademyCover groups={data.site?.academy_groups ?? data.navigationGroups}/>
       <div class="philosophy-container">
         <a class="philosophy-back" href="/academy"><PublicIcon name="back" size={18}/>Ακαδημία Λευτεριά FC</a>
         <h1 id="philosophy-heading" class="philosophy-title">
@@ -91,10 +93,11 @@
 </PublicShell>
 
 <style>
+  .academy-philosophy .philosophy-container {max-width:var(--club-page-width);padding-inline:var(--club-page-padding);}
   .philosophy-hero {
-    background:
-      linear-gradient(90deg,var(--lf-color-bg) 4%,color-mix(in srgb,var(--lf-color-bg) 94%,transparent) 34%,color-mix(in srgb,var(--lf-color-bg) 28%,transparent)),
-      url('/club/academy-training.webp') 75% 42% / cover no-repeat;
+    position:relative;isolation:isolate;
+    --cover-position:75% 42%;
+    --cover-shade:linear-gradient(90deg,var(--lf-color-bg) 4%,color-mix(in srgb,var(--lf-color-bg) 94%,transparent) 34%,color-mix(in srgb,var(--lf-color-bg) 28%,transparent));
   }
   .philosophy-back {
     display:inline-flex;align-items:center;gap:8px;min-height:44px;
@@ -114,7 +117,7 @@
   @media(max-width:680px) {
     .philosophy-hero {
       padding:24px 0 34px;
-      background-image:linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg) 94%,transparent),color-mix(in srgb,var(--lf-color-bg) 66%,transparent)),url('/club/academy-training.webp');
+      --cover-shade:linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg) 94%,transparent),color-mix(in srgb,var(--lf-color-bg) 66%,transparent));
     }
     .philosophy-hero .philosophy-lead {max-width:none;color:var(--lf-color-text)}
     .philosophy-actions a {flex:1 1 190px}

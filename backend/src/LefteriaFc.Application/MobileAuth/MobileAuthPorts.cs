@@ -3,7 +3,7 @@ using LefteriaFc.Domain.Organizations;
 
 namespace LefteriaFc.Application.MobileAuth;
 
-public enum MobileAuthThrottleScope { OtpRequest, OtpVerify, LegacyExchange, FamilyInvitation, FamilyInvitationTarget }
+public enum MobileAuthThrottleScope { OtpRequest, OtpVerify, LegacyExchange, FamilyInvitation, FamilyInvitationTarget, FootVersHandoff }
 
 public sealed record AuthThrottleDecision(bool IsAllowed, int? RetryAfterSeconds = null);
 
@@ -24,6 +24,8 @@ public interface IOtpProtector
 {
     string CreateSixDigitCode();
     byte[] ComputeDigest(Guid challengeId, PhoneNumber phone, string code);
+    byte[] ComputeFootVersDigest(Guid challengeId, PhoneNumber phone, string code) =>
+        throw new InvalidOperationException("FootVers OTP is not configured.");
 }
 
 public interface IMobileTokenIssuer
@@ -85,6 +87,7 @@ public sealed record OrganizationSelectionSnapshot(MobileIdentityProfile? Identi
 
 public interface IMobileAuthRepository
 {
+    Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) => Task.FromResult(false);
     Task<LegacyFanRegistrationEvidence?> GetLegacyFanRegistrationAsync(PhoneNumber phone, CancellationToken cancellationToken) =>
         Task.FromResult<LegacyFanRegistrationEvidence?>(null);
     Task<MobileAvatarContent?> GetPublicAvatarAsync(string fileName, CancellationToken cancellationToken);
@@ -113,6 +116,7 @@ public interface IMobileAuthRepository
 
 public interface IMobileAuthTransaction : IAsyncDisposable
 {
+    Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) => Task.FromResult(false);
     // Exact imported mobile subject mapping only; no same-phone/native fallback.
     Task<Guid?> ResolveLegacyMobileSubjectAsync(string legacySubject,CancellationToken cancellationToken) =>
         Task.FromResult<Guid?>(null);

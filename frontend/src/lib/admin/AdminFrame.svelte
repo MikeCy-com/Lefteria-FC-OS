@@ -230,7 +230,7 @@
       <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
         onOpen={()=>{profileMenu.open=false;}}/>
       {#if showHealth}<AdminHealthCenter onOpen={()=>{profileMenu.open=false;}}/>{/if}
-      <AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>
+      {#if user.role!=='footvers_manager'}<AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>{/if}
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
@@ -242,7 +242,8 @@
           <a href="/admin/profile" data-testid="admin-profile-link">Το προφίλ μου</a>
           <a href="/admin/profile#security">Ασφάλεια & σύνδεση</a>
           <a href="/admin/profile#access" data-testid="admin-my-access-link">Οι αναθέσεις & τα δικαιώματά μου</a>
-          <a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>
+          {#if user.role==='footvers_manager'}<a href="/footvers-admin">Διαχείριση FootVers</a>
+          {:else}<a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>{/if}
           <button type="button" disabled={busy} onclick={onLogout} data-testid="admin-logout">Αποσύνδεση</button>
         </div>
       </details>
@@ -387,7 +388,7 @@
         </details>
       {/each}
 
-      {#if liveIds.has('payabl') || linksFor('finance',['site-finance']).length}
+      {#if liveIds.has('payabl') || linksFor('finance',['footvers','site-finance']).length}
         <details class="admin-nav-disclosure" open={active==='finance'||currentDestination?.area.id==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
@@ -402,7 +403,7 @@
                   data-testid={'workspace-link-'+link.id}>{link.name}</a>
               {/each}
             {/if}
-            {#each linksFor('finance',['site-finance']) as link (link.id)}
+            {#each linksFor('finance',['footvers','site-finance']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}

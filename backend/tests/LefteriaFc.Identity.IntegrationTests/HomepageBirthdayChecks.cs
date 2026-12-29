@@ -29,6 +29,17 @@ internal static class HomepageBirthdayChecks
             throw new InvalidOperationException("An incomplete or duplicated homepage layout was accepted.");
         }
 
+        var window = new WebsiteShopWindow(new(2026,12,30), new(2027,1,1), "catalog");
+        WebsitePageContent Scheduled(WebsiteShopWindow setting) =>
+            legacy with { NativeSections = legacy.NativeSections! with { ShopWindow = setting } };
+        WebsitePageEndpoints.ValidateNativeSectionLayout(owner, home, Scheduled(window));
+        foreach (var invalid in new[] { window with { StartsOn = new(2027,1,2) }, window with { Artwork = "external" } })
+        {
+            try { WebsitePageEndpoints.ValidateNativeSectionLayout(owner, home, Scheduled(invalid)); }
+            catch (WebAdminException e) when (e.Status == 422) { continue; }
+            throw new InvalidOperationException("An invalid public shop window was accepted.");
+        }
+
         var options = new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower };
         foreach (var missing in new[] { "{}", """{"expected_revision":0}""", """{"consented":false}""" })
         {

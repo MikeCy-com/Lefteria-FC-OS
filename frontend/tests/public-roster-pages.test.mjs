@@ -1,10 +1,8 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { registerHooks } from 'node:module';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
 test('public roster routes use scoped recorded sections, preserve opaque IDs and distinguish unavailable from missing', async () => {
@@ -55,22 +53,18 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     } else if(url.pathname==='/api/public/site') response.end(JSON.stringify({organization_id:url.searchParams.get('organization_id'),club:null,teams:publishedTeams,academy_groups:[],fixtures:publishedFixtures,news:[]}));
     else {response.statusCode=404;response.end('{}');}
   });
+  // The synchronous Svelte compilation between reads can exceed Node's
+  // five-second idle socket timeout on busy workers. Keep only the test
+  // listener alive across compiles. The application deadlines stay unchanged.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
-  const hooks = registerHooks({
-    resolve(specifier,context,next) {
-      if(specifier==='$app/state')return {url:'data:text/javascript,'+encodeURIComponent('export const page={url:new URL("https://fixture.test/team")};'),shortCircuit:true};
-      if(specifier==='$app/env/private')return {url:'data:text/javascript,'+encodeURIComponent('export const INTERNAL_API_ORIGIN='+JSON.stringify(origin)+';export let ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED=false;export function setSportingRead(value){ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED=value;}'),shortCircuit:true};
-      if(specifier.startsWith('.') && /\/src\//.test(context.parentURL??'') && !/\.[a-z]+$/i.test(specifier)) {
-        const candidate=new URL(specifier+'.ts',context.parentURL);if(existsSync(candidate))return next(candidate.href,context);
-      }
-      return next(specifier,context);
-    },
-    load(url,context,next) {
-      if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
-      if(url.endsWith('.svelte')) {const filename=fileURLToPath(url);return {format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};}
-      return next(url,context);
-    }
+  const hooks = installPublicSsr({
+    pathname: '/team', origin,
+    privateExports: `
+      export let ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED = false;
+      export function setSportingRead(value) { ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED = value; }
+    `
   });
   try {
     const {loadTeamPage,loadPlayerPage,loadStaffPage}=await import('../src/lib/server/public-sections.ts');
@@ -224,7 +218,11 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.match(seasonHtml,/Σεζόν 2026\/27/);
     assert.doesNotMatch(seasonHtml,/2024\/25|Academy season sentinel/);
     const rosterSeason=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?tab=roster'))}}).body;
-    assert.match(rosterSeason,/data-testid="team-roster-season"/);
+    assert.match(rosterSeason,/data-team-page="roster"/);
+    assert.match(rosterSeason,/data-testid="team-current-season"[^>]*>Σεζόν 2026\/27/);
+    assert.match(rosterSeason,/data-testid="team-public-player"/);
+    const teamSource = readFileSync(new URL('../src/routes/team/+page.svelte', import.meta.url), 'utf8');
+    assert.match(teamSource, /<caption data-testid="team-roster-season">\{teamName\} — ΣΕΖΟΝ \{currentSeason\?\.name \?\? '—'\}<\/caption>/);
     assert.match(rosterSeason,/Σεζόν 2026\/27/);
     sections.seasons = [
       {id:'one',organization_id:'lefteria_fc',name:'Ambiguous One',is_current:true,is_archived:false,competitions:[]},
@@ -307,7 +305,10 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const directWomen = await loadPlayerPage(new URL('https://preview.test/player/paiktis-2'), 'paiktis-2');
     assert.equal(directWomen.returnTeamId, 'women-id');
     const directWomenHtml = render(Profile, { props:directWomen }).body;
-    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team=women-team"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
+    assert.equal(directWomen.rosterContext.name, 'Women Team');
+    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team=women-team"[^>]*>Women Team<\/a>/);
+    const fallback = render(Profile, {props:{...directWomen, rosterContext:undefined}}).body;
+    assert.match(fallback, /href="\/team\?tab=roster&amp;team=women-team"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ<\/a>/);
     assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team=women-team"/);
     const forgedProfile=await loadPlayerPage(new URL('https://preview.test/player/paiktis-2?team_id=first-team-id'),'paiktis-2');
     assert.equal(forgedProfile.returnTeamId,null);

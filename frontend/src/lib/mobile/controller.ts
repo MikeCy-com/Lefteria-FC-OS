@@ -1,3 +1,4 @@
+import {responseClock} from './footvers/world-clock.ts';
 import {memberAthleticGoals} from './athletic-goals.ts';
 import {readReel,readComment,readReelPage,readReelLike,reelUuid} from './fan-reels.ts';
 import {readMatchBallot} from './fan-match-ballot.ts';
@@ -10,8 +11,11 @@ import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
+import {topicKey} from './fan-social-text.ts';
+import {readStories,readLiveSource,readShareFriends,readReceipt,type ReferenceKind,type StoryItem} from './fan-stories.ts';
+import {activityFilters,readActivity,readActivityThread,readFanDay,readInterests,type ActivityFilter as FanActivityFilter,type TopicAction} from './fan-discovery.ts';
 import {readFanSocialPost,readFanSocialPage,readFanTargetPage,readFanSocialComments,readFanSocialComment,readFanSocialMedia,
-  fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
+  readMentions,readFanChoices,socialViews,type FanChoices,fanSocialId,fanSocialFileError,fanAudiences,type FanAudience,type FanSocialView,type FanTargetKind} from './fan-social.ts';
 import {readFanAdvertisementPage,fanAdImagePath,fanAdInteger} from './fan-advertisements.ts';
 import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
@@ -139,6 +143,7 @@ export function avatarFileError(file: File): string | null {
 
 export interface MobileAuthState {
   status: 'initializing' | 'anonymous' | 'authenticated' | 'unavailable';
+  restoreDeferred?: boolean;
   busy: boolean;
   error: string | null;
   step: MobileLoginStep;
@@ -225,9 +230,12 @@ export const MOBILE_AUTH_CONTEXT = Symbol('mobile-auth-controller');
 export function createMobileAuthController(options: {
   baseUrl: string;
   storage: MobileSessionStorage;
+  footVers?: false;
   fetch?: typeof globalThis.fetch;
   now?: () => number;
 }) {
+  // Never reuse a retired fan client account for the OS authentication endpoints.
+  if (options.footVers) throw new Error('FootVers requires a native app');
   const api = createApiClient(options);
   const now = options.now ?? Date.now;
   let state: MobileAuthState = {
@@ -354,7 +362,7 @@ export function createMobileAuthController(options: {
     token = null;
     pendingCode = null;
     options.storage.clear();
-    update({ status: 'anonymous', user: null, availableRoles: [], organization: null,
+    update({ status: 'anonymous', restoreDeferred: false, user: null, availableRoles: [], organization: null,
       organizationError: null, identities: [], detectedRole: null, step: 'phone', error });
   }
 
@@ -428,6 +436,44 @@ export function createMobileAuthController(options: {
         !managementPollOwners(state.organization).includes(organization)))
       throw new ApiFailure(403,'Η δημοσκόπηση δεν είναι διαθέσιμη για αυτόν τον λογαριασμό.');
   }
+  type FootVersOptions={headers:{Authorization:string};redirect:'error';signal:AbortSignal;credentials:'omit'};
+  // Keep sensitive editors scoped to this login, even across a same-account sign-in.
+  function footVersSession(){
+    const actor=state.user?.id,credential=token;
+    const current=()=>!!options.footVers && !!actor && !!credential && token===credential &&
+      state.status==='authenticated' && state.user?.id===actor && state.user.role==='fan' &&
+      state.user.current_role_available;
+    return current() ? current : null;
+  }
+
+  async function footVersRequest<T>(send:(o:FootVersOptions)=>Promise<{response:Response;data?:T;error?:unknown}>,signal?:AbortSignal):Promise<T>{
+    requireCommunityFan();
+    if(!options.footVers) throw Error('Η ενέργεια είναι διαθέσιμη μόνο στο FootVers.');
+    const actor=state.user?.id,credential=token,operation=revision;
+    const timeout=AbortSignal.timeout(14000);
+    const result=await send({headers:authorization(),redirect:'error',credentials:'omit',
+      signal:signal?AbortSignal.any([signal,timeout]):timeout});
+    if (operation!==revision || credential!==token || state.user?.id!==actor || !state.user?.current_role_available)
+      throw Error('Η σύνδεση άλλαξε.');
+    if (result.response.status===401) endSession('Η σύνδεση έληξε.');
+    if (result.response.status===403) throw Error('Η λειτουργία δεν είναι ενεργή ή το προφίλ σου δεν έχει δικαίωμα πρόσβασης.');
+    if (result.response.status===409) throw Error('Κάτι άλλαξε. Έλεγξε ξανά τη σελίδα, την ώρα και την πρόσκληση.');
+    if (result.response.status===429) throw Error('Περίμενε λίγο πριν δοκιμάσεις ξανά.');
+    return responseData(result);
+  }
+
+  async function timedWorld<T>(send:(o:FootVersOptions & {cache:'no-store'})=>
+    Promise<{response:Response;data?:T;error?:unknown}>,signal?:AbortSignal) {
+    const sent=performance.now(),wall=Date.now();
+    let date:string|null=null;
+    const data=await footVersRequest(async options=>{
+      const result=await send({...options,cache:'no-store'});
+      date=result.response.headers.get('Date');
+      return result;
+    },signal);
+    return {data,clock:responseClock(sent,wall,date)};
+  }
+
   function requireCommunityFan(){
     if(state.user?.role!=='fan'||!state.user.current_role_available)throw new Error('Απαιτείται ενεργός λογαριασμός φιλάθλου.');
   }
@@ -455,6 +501,10 @@ export function createMobileAuthController(options: {
 
   function applyUser(user: User, behavior: { preserveOrganization?: boolean } = {}) {
     validateUser(user);
+    if (options.footVers) {
+      if (user.role !== 'fan') throw new Error('Invalid FootVers identity');
+      user = { ...user, available_roles:user.current_role_available ? ['fan'] : [] };
+    }
     const roles = validRoles(user.available_roles);
     if (!user.current_role_available || state.user?.id !== user.id || state.user?.role !== user.role || state.user?.phone !== user.phone) {
       verifiedPlayerChannels.clear();
@@ -463,7 +513,7 @@ export function createMobileAuthController(options: {
     }
     clearFamily();
     clearRecipientInvitations();
-    update({ status: 'authenticated', user, availableRoles: roles, error: null,
+    update({ status: 'authenticated', restoreDeferred: false, user, availableRoles: roles, error: null,
       ...(behavior.preserveOrganization && user.current_role_available ? {} : { organization: null, organizationError: null }),
       identities: [], detectedRole: null, phone: user.phone });
     if (token) options.storage.write(token, roles);
@@ -597,7 +647,36 @@ export function createMobileAuthController(options: {
         (response.updated_at == null || typeof response.updated_at === 'string')));
   }
 
-  async function loadCalendar(month: string, playerId?: string, append = false) {
+  // The current query belongs to the confirmed response. A detail is not
+  // a one-item month, and a first page must never replace expanded results.
+  type CalendarRead = {kind:'month'} | {kind:'match'|'training'|'event'; id:string};
+  type PassiveRead = { signal: AbortSignal; current: () => boolean };
+  let calendarRead: CalendarRead | null = null;
+
+  async function refreshCalendar(expected: MobileCalendar, signal: AbortSignal, idle: () => boolean) {
+    const target = calendarRead;
+    const previous = state.calendar;
+    const responseRevision = calendarResponsesRevision;
+    const current = () => !signal.aborted && !state.busy && !state.calendarLoadingMore &&
+      state.calendar === previous && state.calendarStatus === 'ready' &&
+      state.calendarResponsesStatus === 'idle' && responseRevision === calendarResponsesRevision && idle();
+    if (!target || !previous || !current() || previous.identity_id !== expected.identity_id ||
+        previous.role !== expected.role || previous.month !== expected.month ||
+        previous.selected_player_id !== expected.selected_player_id ||
+        previous.organization_id !== expected.organization_id) return false;
+    const passive = {signal, current};
+    const playerId = previous.selected_player_id ?? undefined;
+    return target.kind === 'month'
+      ? loadCalendar(previous.month, playerId, false, passive)
+      : loadCalendarEvent(target.kind, target.id, previous.role === 'parent' ? playerId : undefined, passive);
+  }
+
+  function sameSelection(before: MobileCalendar | null, after: MobileCalendar) {
+    return before && before.organization_id === after.organization_id &&
+      before.selected_player_id === after.selected_player_id && before.time_zone === after.time_zone;
+  }
+
+  async function loadCalendar(month: string, playerId?: string, append = false, passive?: PassiveRead) {
     const identity = calendarIdentity();
     if (state.busy || !identity || !isCalendarMonth(month) || (playerId !== undefined && !playerId.trim())) return false;
     const previous = state.calendar;
@@ -605,23 +684,23 @@ export function createMobileAuthController(options: {
     if (append && (state.calendarLoadingMore || state.calendarStatus !== 'ready' || previous?.month !== month ||
         previous.selected_player_id !== (playerId ?? null) || offset == null)) return false;
     if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) return false;
-    const operationRevision = ++calendarRevision;
+    const operationRevision = passive ? calendarRevision : ++calendarRevision;
     const sessionToken = token;
     const organizationId = state.organization?.organization_id;
-    const isCurrent = () => calendarRevision === operationRevision && calendarScopeCurrent(identity, sessionToken, organizationId);
-    clearCalendarResponses();
-    update(append ? { calendarLoadingMore: true, calendarError: null }
+    const isCurrent = () => calendarRevision === operationRevision && calendarScopeCurrent(identity, sessionToken, organizationId) && (!passive || passive.current());
+    if (!passive) clearCalendarResponses();
+    if (!passive) update(append ? { calendarLoadingMore: true, calendarError: null }
       : { calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
     try {
-      const data = responseData(await api.GET('/api/mobile/calendar', { headers: authorization(),
+      const data = responseData(await api.GET('/api/mobile/calendar', { headers: authorization(), cache:'no-store', signal:passive?.signal,
         params: { query: { month, offset: String(offset), ...(playerId ? { player_id: playerId } : {}) } } }));
       if (!isCurrent()) return false;
-      if (!validCalendar(data, identity, month, playerId, offset) || (append &&
-          (data.selected_player_id !== previous?.selected_player_id || data.organization_id !== previous.organization_id || data.time_zone !== previous.time_zone))) {
+      if (!validCalendar(data, identity, month, playerId, offset) || ((append || passive) && !sameSelection(previous, data))) {
         throw new Error('Invalid calendar response');
       }
       const items = new Map<string, MobileCalendarItem>();
       for (const item of [...(append ? previous?.items ?? [] : []), ...data.items]) items.set(calendarItemKey(item), item);
+      calendarRead = append ? null : {kind:'month'};
       update({ calendar: { ...data, items: [...items.values()] }, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
       return true;
     } catch (error) {
@@ -629,25 +708,25 @@ export function createMobileAuthController(options: {
       if (error instanceof ApiFailure && error.status === 401) endSession(error.message);
       else if (error instanceof ApiFailure && error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
       else if (error instanceof ApiFailure && error.status === 403) denyCalendarAccess(error);
-      else update({ calendarStatus: append ? 'ready' : 'error', calendarError: message(error), calendarLoadingMore: false });
+      else update({ calendar: append ? previous : null, calendarStatus: append ? 'ready' : 'error', calendarError: message(error), calendarLoadingMore: false });
       return false;
     }
   }
 
-  async function loadCalendarEvent(kind: 'match' | 'training' | 'event', eventId: string, playerId?: string) {
+  async function loadCalendarEvent(kind: 'match' | 'training' | 'event', eventId: string, playerId?: string, passive?: PassiveRead) {
     const identity = calendarIdentity();
     if (state.busy || !identity || !/^[A-Za-z0-9_-]{1,128}$/.test(eventId) ||
         (playerId !== undefined && (identity.role !== 'parent' || !/^[A-Za-z0-9_-]{1,128}$/.test(playerId)))) return false;
-    const operationRevision = ++calendarRevision;
+    const operationRevision = passive ? calendarRevision : ++calendarRevision;
     const sessionToken = token;
     const organizationId = state.organization?.organization_id;
     const isCurrent = () => calendarRevision === operationRevision &&
-      calendarScopeCurrent(identity, sessionToken, organizationId);
-    clearCalendarResponses();
-    update({ calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
+      calendarScopeCurrent(identity, sessionToken, organizationId) && (!passive || passive.current());
+    if (!passive) clearCalendarResponses();
+    if (!passive) update({ calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
     try {
       const result = responseData(await api.GET('/api/mobile/calendar/{event_type}/{event_id}', {
-        headers: authorization(),
+        headers: authorization(), cache:'no-store', signal:passive?.signal,
         params: { path: { event_type: kind, event_id: eventId },
           query: playerId ? { player_id: playerId } : {} }
       }));
@@ -668,9 +747,11 @@ export function createMobileAuthController(options: {
       };
       if (!validCalendar(data, identity, month, playerId, 0) ||
           result.item.id !== eventId || result.item.kind !== kind ||
+          (passive && (!sameSelection(state.calendar, data) || state.calendar?.items[0]?.organization_id !== result.item.organization_id)) ||
           (identity.role === 'management' && (!managementOwner(state.organization,result.organization_id) || result.item.organization_id!==result.organization_id))) {
         throw new Error('Unverified calendar event response');
       }
+      calendarRead = {kind, id:eventId};
       update({ calendar: data, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
       return true;
     } catch (error) {
@@ -678,7 +759,7 @@ export function createMobileAuthController(options: {
       if (error instanceof ApiFailure && error.status === 401) endSession(error.message);
       else if (error instanceof ApiFailure && error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
       else if (error instanceof ApiFailure && error.status === 403) denyCalendarAccess(error);
-      else update({ calendarStatus: 'error', calendarError: message(error), calendarLoadingMore: false });
+      else update({ calendar:null, calendarStatus: 'error', calendarError: message(error), calendarLoadingMore: false });
       return false;
     }
   }
@@ -1377,6 +1458,48 @@ export function createMobileAuthController(options: {
   return {
     subscribe: store.subscribe,
     getState: () => state,
+    footVersSession,
+    async reportFootVersPost(postId:string,version:number,reason:string,signal:AbortSignal){
+      if(!fanSocialId(postId)||!Number.isSafeInteger(version)||version<1)throw Error();
+      const receipt=await footVersRequest(async options=>{
+        const result=await api.POST('/api/mobile/fan-community/social/posts/{postId}/reports',{
+          ...options,params:{path:{postId}},body:{expected_version:version,reason}
+        });
+        if([403,404,409,429].includes(result.response.status))
+          throw new ApiFailure(result.response.status,'Η αναφορά δεν επιβεβαιώθηκε.');
+        return result;
+      },signal);
+      if(receipt?.accepted!==true)throw Error();
+    },
+    world:{
+      read:(signal?:AbortSignal)=>timedWorld(o=>api.GET('/api/mobile/footvers/world',o),signal),
+      createBusiness:(body:components['schemas']['FootVersBusinessRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/businesses',{...o,body})),
+      bookCampaign:(body:components['schemas']['FootVersCampaignRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/campaigns',{...o,body})),
+      withdraw:(body:components['schemas']['FootVersWithdrawal'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/withdraw',{...o,body})),
+      invite:(body:components['schemas']['FootVersMeetupRequest'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/meetups',{...o,body})),
+      respond:(body:components['schemas']['FootVersMeetupReply'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/meetups/respond',{...o,body})),
+      start:(body:components['schemas']['FootVersPresenceStart'])=>
+        timedWorld(o=>api.POST('/api/mobile/footvers/world/presence/start',{...o,body})),
+      sample:(body:components['schemas']['FootVersPresenceSample'],signal:AbortSignal)=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/update',{...o,body}),signal),
+      stop:(body:components['schemas']['FootVersPresenceStop'])=>
+        footVersRequest(o=>api.POST('/api/mobile/footvers/world/presence/stop',{...o,body}))
+    },
+    async authorizeFootVers(body:import('./footvers/handoff.ts').AuthorizationRequest) {
+      const current = state.user, requestRevision = revision;
+      if (options.footVers || state.busy || state.status!=='authenticated' || current?.role!=='player' ||
+          !current.current_role_available) throw new Error('Current player required');
+      const grant = responseData(await api.POST('/api/mobile/footvers/authorize',
+        { headers:authorization(), body, redirect:'error', signal:AbortSignal.timeout(15000) }));
+      if (revision !== requestRevision || state.user !== current || !state.user.current_role_available)
+        throw new Error('Player changed');
+      return grant;
+    },
     async bootstrap() {
       return action(async (operationRevision) => {
         clearPlayerOptions();
@@ -1384,7 +1507,7 @@ export function createMobileAuthController(options: {
         clearFamily();
         clearRecipientInvitations();
         pendingCode = null;
-        update({ status: 'initializing', user: null, availableRoles: [], organization: null,
+        update({ status: 'initializing', restoreDeferred: false, user: null, availableRoles: [], organization: null,
           organizationError: null, identities: [], detectedRole: null, phone: '', step: 'phone' });
         token = options.storage.readToken();
         if (!token) { anonymous(); return; }
@@ -1430,10 +1553,9 @@ export function createMobileAuthController(options: {
         clearPlayerOptions();
         clearCalendar();
         clearFamily();
-        const data = responseData(await api.POST('/api/mobile/auth/register-fan', { body: {
-          phone: registration.phone, first_name: registration.firstName, last_name: registration.lastName,
-          birthday: registration.birthday, name: null
-        } }));
+        const body = {phone:registration.phone,first_name:registration.firstName,last_name:registration.lastName,
+          birthday:registration.birthday,name:null};
+        const data = responseData(await api.POST('/api/mobile/auth/register-fan',{body}));
         if (revision !== operationRevision) return;
         pendingCode = null;
         update({ status: 'anonymous', step: 'otp', phone: data.phone, detectedRole: 'fan', identities: [], resendAvailableAt: now() + 60_000 });
@@ -1446,6 +1568,7 @@ export function createMobileAuthController(options: {
       update({ step, error: null, identities: [] });
     },
     async switchRole(role: MobileRole) {
+      if (options.footVers) return false;
       if (!state.user || !isMobileRole(role) ||
           (!state.user.current_role_available && role !== 'fan')) return false;
       return action(async (operationRevision) => {
@@ -1503,6 +1626,7 @@ export function createMobileAuthController(options: {
     declineRecipientInvitation,
     acceptRecipientInvitation,
     loadCalendar,
+    refreshCalendar,
     loadCalendarEvent,
     loadMoreCalendar() {
       const calendar = state.calendar;
@@ -1675,12 +1799,151 @@ export function createMobileAuthController(options: {
         !('max_video_bytes'in value)||value.max_video_bytes!==50*1024*1024||!('max_video_seconds'in value)||value.max_video_seconds!==60)throw Error('Η διαθεσιμότητα βίντεο δεν επαληθεύτηκε.');
       return {video_upload_enabled:value.video_upload_enabled,max_video_bytes:value.max_video_bytes,max_video_seconds:value.max_video_seconds};
     },
-    async getFanSocialFeed(view:FanSocialView='for-you',offset=0,author:string|null=null){
+    async getFanStories(offset:number,signal:AbortSignal){
       requireCommunityFan();
-      if(!['for-you','following','mine'].includes(view)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
-      const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη σελίδα.');
+      const started=performance.now();
+      return readStories(await chatRequest('/api/mobile/fan-community/social/stories?offset='+offset,'GET',undefined,undefined,'json',signal),offset,started);
+    },
+    async createFanStory(id:string,body:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(id)||body.length>2000)throw Error('Μη έγκυρη ιστορία.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/stories/'+id+'/draft','PUT',{body},undefined,'json',signal));
+      if(!post.own||!post.is_story||post.id!==id||post.state!=='draft'||post.audience!=='private')throw Error('Η ιστορία δεν επιβεβαιώθηκε.');
+      return post;
+    },
+    async getFanStory(item:StoryItem,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(item.id)||!Number.isSafeInteger(item.revision)||item.revision<1)throw Error('Μη έγκυρη ιστορία.');
+      const started=performance.now();
+      const data=await chatRequest('/api/mobile/fan-community/social/stories/'+item.id+'?revision='+item.revision,'GET',undefined,undefined,'json',signal);
+      const source=readLiveSource(data,'story',started);
+      if(source.post.id!==item.id||source.post.revision!==item.revision||source.post.author.member_id!==item.member_id||
+        source.post.own!==item.own)throw Error('Η ιστορία άλλαξε.');
+      return source;
+    },
+    async getShareFriends(query:string,offset:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(query.length>60||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη αναζήτηση.');
+      const args=new URLSearchParams({query:query.trim().replace(/^@/,''),offset:String(offset)});
+      return readShareFriends(await chatRequest('/api/mobile/fan-community/social/share-friends?'+args,'GET',undefined,undefined,'json',signal),offset);
+    },
+    async sendFanReference(kind:ReferenceKind,postId:string,revision:number,member:string,clientId:string,body:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(![member,clientId,postId].every(fanSocialId)||!Number.isSafeInteger(revision)||revision<1||body.length>1000||
+        (kind==='story'&&!body.trim()))throw Error('Μη έγκυρο μήνυμα.');
+      const path=kind==='story'?'stories/'+postId+'/replies':'posts/'+postId+'/messages/'+member;
+      const payload={client_id:clientId,expected_revision:revision,body:body.trim()};
+      return readReceipt(await chatRequest('/api/mobile/fan-community/social/'+path,'POST',payload,undefined,'json',signal),clientId,member);
+    },
+    async getFanMessageSource(member:string,number:number,kind:ReferenceKind,signal?:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(member)||!Number.isSafeInteger(number)||number<1)throw Error('Μη έγκυρο συνημμένο.');
+      const started=performance.now();
+      const path='/api/mobile/fan-community/social/messages/'+number+'/source?memberId='+encodeURIComponent(member);
+      return readLiveSource(await chatRequest(path,'GET',undefined,undefined,'json',signal),kind,started);
+    },
+    async getFanSocialChoices(){
+      requireCommunityFan();
+      return readFanChoices(await chatRequest('/api/mobile/fan-community/social/preferences'));
+    },
+    async saveFanSocialChoices(value:FanChoices){
+      requireCommunityFan();
+      const {revision,mentions,reposts,sharing,portrait}=readFanChoices(value);
+      return readFanChoices(await chatRequest('/api/mobile/fan-community/social/preferences','PUT',
+        {expected_revision:revision,mentions,reposts,sharing,portrait}));
+    },
+    async getFanInterests(signal:AbortSignal){
+      requireCommunityFan();
+      return readInterests(await chatRequest('/api/mobile/fan-community/social/my-topics','GET',undefined,undefined,'json',signal));
+    },
+    async changeFanInterest(tag:string,action:TopicAction,revision:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(topicKey(tag)!==tag||!Number.isSafeInteger(revision)||revision<0||!['follow','mute','clear'].includes(action))
+        throw Error('Μη έγκυρο θέμα.');
+      const current=readInterests(await chatRequest('/api/mobile/fan-community/social/my-topics','PUT',
+        {tag,action,expected_revision:revision},undefined,'json',signal));
+      if(current.revision!==revision+1||current.followed.includes(tag)!==(action==='follow')||
+        current.muted.includes(tag)!==(action==='mute'))throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
+      return current;
+    },
+    async getFanDay(signal:AbortSignal){
+      requireCommunityFan();
+      const started=performance.now();
+      return readFanDay(await chatRequest('/api/mobile/fan-community/social/day','GET',undefined,undefined,'json',signal),started);
+    },
+    async getFanFeedVideos(view:FanSocialView,tag:string|null,offset=0){
+      requireCommunityFan();
+      if(!['for-you','following','topics','tag'].includes(view)||(view==='tag')!==(tag!==null)||
+        !Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη σελίδα.');
+      const query=new URLSearchParams({view,offset:String(offset)});
+      if(tag)query.set('tag',tag);
+      return readReelPage(await chatRequest('/api/mobile/fan-community/social/feed-videos?'+query),offset,readReel);
+    },
+    async getFanActivity(filter:FanActivityFilter,offset:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(!activityFilters.includes(filter)||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('Μη έγκυρη δραστηριότητα.');
+      const query=new URLSearchParams({filter,offset:String(offset)});
+      return readActivity(await chatRequest('/api/mobile/fan-community/social/activity?'+query,'GET',undefined,undefined,'json',signal),offset,filter);
+    },
+    async getFanActivityThread(postId:string,revision:number,commentId:string){
+      requireCommunityFan();
+      if(!fanSocialId(postId)||!fanSocialId(commentId)||!Number.isSafeInteger(revision)||revision<1)throw Error('Μη έγκυρη συζήτηση.');
+      const query=new URLSearchParams({postId,revision:String(revision),commentId});
+      return readActivityThread(await chatRequest('/api/mobile/fan-community/social/activity/thread?'+query),postId,commentId);
+    },
+    async replyToFanActivity(postId:string,revision:number,commentId:string,id:string,parentId:string,body:string){
+      requireCommunityFan();
+      if(![postId,commentId,id,parentId].every(fanSocialId)||!Number.isSafeInteger(revision)||revision<1||!body.trim()||body.length>1000)
+        throw Error('Μη έγκυρη απάντηση.');
+      const reply=readFanSocialComment(await chatRequest('/api/mobile/fan-community/social/activity/thread/'+commentId+'/replies/'+id,
+        'PUT',{post_id:postId,expected_revision:revision,body:body.trim()}));
+      if(reply.id!==id||!reply.own||reply.parent_id!==parentId)throw Error('Η απάντηση δεν επαληθεύτηκε.');
+      return reply;
+    },
+    async getFanTopics(signal:AbortSignal){
+      requireCommunityFan();
+      const page=await chatRequest('/api/mobile/fan-community/social/topics','GET',undefined,undefined,'json',signal);
+      if(!page||typeof page!=='object'||!('tags'in page)||!Array.isArray(page.tags)||page.tags.length>8||
+        page.tags.some(tag=>typeof tag!=='string'||topicKey(tag)!==tag)||new Set(page.tags).size!==page.tags.length)
+        throw Error('Μη έγκυρα θέματα.');
+      return page.tags as string[];
+    },
+    async suggestFanMentions(query:string,signal:AbortSignal){
+      requireCommunityFan();
+      if(!/^[a-z0-9][a-z0-9_.-]{1,29}$/.test(query))return [];
+      const value=await chatRequest('/api/mobile/fan-community/social/mentions?'+new URLSearchParams({query}),'GET',undefined,undefined,'json',signal);
+      if(!value||typeof value!=='object'||!('items' in value))throw Error('Μη έγκυρη πρόταση.');
+      return readMentions(value.items).filter(item=>item.handle.startsWith(query));
+    },
+    async setFanPostMark(id:string,revision:number,kind:'save'|'repost',enabled:boolean){
+      requireCommunityFan();
+      if(!fanSocialId(id)||!['save','repost'].includes(kind)||!Number.isSafeInteger(revision)||revision<1)throw Error('Μη έγκυρη ανάρτηση.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/'+kind,'PUT',{expected_revision:revision,enabled}));
+      if(post.id!==id||post.revision!==revision||!post.signals||(kind==='save'?post.signals.saved:post.signals.reposted)!==enabled)
+        throw Error('Η ενέργεια δεν επιβεβαιώθηκε.');
+      return post;
+    },
+    async getFanShareReference(id:string,revision:number,signal:AbortSignal){
+      requireCommunityFan();
+      if(!fanSocialId(id)||!Number.isSafeInteger(revision)||revision<1)throw Error('Μη έγκυρη ανάρτηση.');
+      const value=await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/share','PUT',{expected_revision:revision},undefined,'json',signal);
+      if(!value||typeof value!=='object'||!('reference' in value)||!fanSocialId(value.reference))throw Error('Μη έγκυρος σύνδεσμος.');
+      return value.reference;
+    },
+    async resolveFanShare(reference:string){
+      requireCommunityFan();
+      if(!fanSocialId(reference))throw Error('Ο σύνδεσμος δεν είναι διαθέσιμος.');
+      const post=readFanSocialPost(await chatRequest('/api/mobile/fan-community/social/shared?'+new URLSearchParams({reference})));
+      if(post.state!=='published'||post.audience!=='public')throw Error('Μη διαθέσιμη ανάρτηση.');
+      return post;
+    },
+    async getFanSocialFeed(view:FanSocialView='for-you',offset=0,author:string|null=null,tag:string|null=null){
+      requireCommunityFan();
+      if(!socialViews.includes(view)||(view==='tag')!==(tag!==null)||!Number.isSafeInteger(offset)||offset<0||offset>10000||author!==null&&!fanSocialId(author))throw Error('Μη έγκυρη ροή.');
+      const query=new URLSearchParams({view,offset:String(offset)});if(author)query.set('author',author);if(tag)query.set('tag',tag);
       const result=readFanSocialPage(await chatRequest('/api/mobile/fan-community/social/feed?'+query));
-      if(view==='mine'&&result.items.some(post=>!post.own)||author!==null&&result.items.some(post=>post.author.member_id!==author))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
+      if(view!=='mine'&&result.items.some(post=>post.is_story)||view==='mine'&&result.items.some(post=>!post.own)||author!==null&&view!=='reposts'&&result.items.some(post=>post.author.member_id!==author)||view==='saved'&&result.items.some(post=>!post.signals?.saved))throw Error('Το περιεχόμενο της ροής δεν επαληθεύτηκε.');
       if(result.next_offset!==null&&result.next_offset<=offset)throw Error('Η επόμενη σελίδα δεν επαληθεύτηκε.');
       return result;
     },
@@ -1748,9 +2011,9 @@ export function createMobileAuthController(options: {
       requireCommunityFan();if(!fanSocialId(id))throw Error('Μη έγκυρη ανάρτηση.');
       return readReelLike(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/like','PUT',{liked}),liked);
     },
-    async getFanSocialComments(id:string,offset=0){
+    async getFanSocialComments(id:string,offset=0,mentions=false){
       requireCommunityFan();if(!fanSocialId(id)||!Number.isInteger(offset)||offset<0)throw Error('Μη έγκυρα σχόλια.');
-      const page=readFanSocialComments(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/comments?offset='+offset));
+      const page=readFanSocialComments(await chatRequest('/api/mobile/fan-community/social/posts/'+id+'/comments?offset='+offset+(mentions?'&mentions=true':'')));
       if(page.next_offset!==null&&page.next_offset<=offset)throw Error('Η επόμενη σελίδα σχολίων δεν επαληθεύτηκε.');return page;
     },
     async saveFanSocialComment(postId:string,id:string,body:string,parent_id:string|null=null){
@@ -1800,12 +2063,14 @@ export function createMobileAuthController(options: {
     async fetchFanMail(member:string,before:number|null=null){
       requireCommunityFan();
       if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
-      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')));
+      const started=performance.now();
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')),started);
     },
     async sendFanMail(member:string,client_id:string,body:string){
       requireCommunityFan();
       if(!networkId(member)||!networkId(client_id))throw new Error('Μη έγκυρο μήνυμα.');
-      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}));
+      const started=performance.now();
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}),started);
     },
     async listFanPosts(tag:string|null,offset=0){
       requireCommunityFan();

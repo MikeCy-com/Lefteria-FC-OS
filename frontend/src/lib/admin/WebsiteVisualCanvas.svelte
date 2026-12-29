@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {canvasDrag,slotAt,type CanvasDrag} from './canvas-drag';
   import {DEFAULT_BLOCK_LAYOUT,resolveWebsitePageLayout,validBlockLayout,type WebsiteBlock,type WebsiteBlockLayout,type WebsitePageLayout} from '../public/website-pages.ts';
   type Props={
     blocks:WebsiteBlock[];
@@ -63,7 +64,22 @@
   function drop(event:DragEvent,index:number){
     if(!drag||locked||busy||!editable)return;
     event.preventDefault();
+    place(index);
+  }
+  function grip(operation:NonNullable<typeof drag>):CanvasDrag{
+    return {
+      start(){
+        if(!editable||locked||busy||drag||operation.kind==='insert'&&blocks.length>=maxBlocks)return false;
+        drag=operation;
+        return true;
+      },
+      move(x,y,handle){hover=slotAt(handle,x,y);},
+      end(commit){if(commit && hover!==null)place(hover);else end();}
+    };
+  }
+  function place(index:number){
     const operation=drag;end();
+    if(!operation||locked||busy||!editable||index<0||index>blocks.length)return;
     if(operation.kind==='insert'){
       if(blocks.length<maxBlocks)onInsert(index,operation.type);
     }else{
@@ -74,11 +90,12 @@
   function end(){drag=null;hover=null;}
 </script>
 
-<div class="visual-workspace" data-testid="website-visual-canvas">
+<div data-sort-surface class="visual-workspace" data-testid="website-visual-canvas">
   {#if editable&&!locked}
     <div class="visual-palette" role="group" aria-label="Ενότητες περιεχομένου">
       {#each types as tool (tool.kind)}
         <button type="button" draggable={!busy&&blocks.length<maxBlocks} disabled={busy||blocks.length>=maxBlocks}
+          use:canvasDrag={grip({kind:'insert',type:tool.kind})}
           ondragstart={event=>startInsert(event,tool.kind)} ondragend={end}
           onclick={()=>onInsert(selected===null?blocks.length:Math.min(selected+1,blocks.length),tool.kind)}
           data-testid={'website-palette-'+tool.kind}>+ {tool.label}</button>
@@ -86,9 +103,9 @@
     </div>
   {/if}
 <div class="visual-canvas"
-  style={`--cms-max-width:${resolvedPage.max_width}px;--cms-gap:${resolvedPage.gap}px;--cms-side:${resolvedPage.side_padding}px`}>
+  style={`--cms-max-width:${resolvedPage.max_width===95?'95%':resolvedPage.max_width+'px'};--cms-gap:${resolvedPage.gap}px;--cms-side:${resolvedPage.side_padding}px`}>
   {#each blocks as block,index (block)}
-    <div class="visual-slot" data-width={blockLayout(block).width}
+    <div class="visual-slot" data-drop-slot={index} data-width={blockLayout(block).width}
       role="group" aria-label={'Ενότητα '+(index+1)}
       style={`--cms-min-height:${blockLayout(block).min_height}px;--cms-mt:${blockLayout(block).margin_top}px;--cms-mb:${blockLayout(block).margin_bottom}px`}
       class:selected={selected===index}
@@ -118,6 +135,7 @@
               <button type="button" title="Κάτω" aria-label="Μετακίνηση ενότητας προς τα κάτω"
                 disabled={busy||index===blocks.length-1} onclick={()=>onMove(index,index+1)}>↓</button>
               <button type="button" draggable={!busy} class="visual-grip"
+                use:canvasDrag={grip({kind:'reorder',index})}
                 disabled={busy} ondragstart={e=>start(e,index)} ondragend={end}
                 aria-label={'Σύρετε την ενότητα '+(index+1)} title="Σύρετε για μετακίνηση">⠿</button>
             </div>
@@ -186,7 +204,7 @@
     </div>
   {/each}
   {#if editable&&!locked}
-    <div class="visual-insert-row last" class:over={hover===blocks.length} data-testid="website-canvas-append"
+    <div class="visual-insert-row last" data-drop-slot={blocks.length} class:over={hover===blocks.length} data-testid="website-canvas-append"
       role="group" aria-label="Προσθήκη στο τέλος"
       ondragover={event=>over(event,blocks.length)} ondrop={event=>drop(event,blocks.length)}>
       Σύρετε εδώ για προσθήκη ή μετακίνηση στο τέλος
@@ -205,7 +223,7 @@
   color:var(--admin-text);border:1px solid var(--admin-line);border-radius:5px;background:var(--admin-soft);
   min-height:44px;padding:6px 9px;font-size:.79rem;
 }
-.visual-palette button[draggable='true'],.visual-grip { cursor:grab; }
+.visual-palette button[draggable='true'],.visual-grip { cursor:grab;touch-action:none;user-select:none; }
 .visual-palette button[draggable='true']:active,.visual-grip:active { cursor:grabbing; }
 .visual-canvas {
   display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--cms-gap);

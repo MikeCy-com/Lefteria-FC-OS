@@ -8,7 +8,8 @@
   }
 </script>
 
-<img class={className} src={src || fallback} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async"
+<img class={className} src={src || fallback} alt="" loading={eager ? 'eager' : 'lazy'}
+  fetchpriority={eager ? 'high' : 'auto'} decoding="async"
   class:unavailable onload={() => unavailable = false} onerror={recover} />
 
 <style>

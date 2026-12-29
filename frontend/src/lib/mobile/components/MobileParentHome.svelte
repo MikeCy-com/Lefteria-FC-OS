@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { readingInterrupted, watchActiveView } from '../../active-view';
   import { CALENDAR_KIND_LABELS, clubToday, formatCalendarDate, isCalendarKind } from '../calendar.ts';
   import type { CalendarLoadStatus,AvailabilityStatus,MobileCalendarItem } from '../calendar.ts';
   import { matchingParentHomeCalendar, parentHomeCalendarMonth, parentHomeSchedule,
@@ -130,6 +131,13 @@
       untrack(() => { void onLoadCalendar(parentHomeCalendarMonth(today), activeChild.id); });
     }
   });
+
+  onMount(()=>watchActiveView(async signal=>{
+    const current=calendar, child=activeChild?.id;
+    const idle=()=>trustworthyCalendar && current===calendar && child===activeChild?.id &&
+      calendarRequestedFor===child && !expandedQueueChild && !busy && !readingInterrupted();
+    if(controller && current && child && idle())await controller.refreshCalendar(current,signal,idle);
+  }));
 
   function calendarDateLabel(day: string): string {
     return formatCalendarDate(day, { weekday: 'short', day: 'numeric', month: 'short' });

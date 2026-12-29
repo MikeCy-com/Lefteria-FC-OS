@@ -62,6 +62,18 @@ const viewports = [
   { name:'reference', width:1672, height:941 },
   { name:'4k', width:3840, height:2160 }
 ];
+// Independent pixel expectations for the three native title roles in
+// public-section-type.css. Keep role assignment tied to the audited routes.
+function nativeTitleSize(name, width) {
+  if (['home','first-team','academy'].includes(name))
+    return width <= 767 ? Math.min(64, Math.max(32, .1025 * width))
+      : Math.min(92, Math.max(46, .05 * width));
+  if (['team-schedule','team-roster-unavailable','news','news-academy','shop','potm-unavailable',
+       'academy-groups-unavailable','academy-philosophy','about','contact'].includes(name))
+    return Math.min(72, Math.max(36, 24 + .028 * width));
+  return Math.min(56, Math.max(32, 24 + .019 * width));
+}
+
 const routeFilter = process.env.LEFTERIA_UI_ROUTE_FILTER?.trim();
 const viewportFilter = process.env.LEFTERIA_UI_VIEWPORT_FILTER?.trim();
 const skipScreenshots = process.env.LEFTERIA_UI_SKIP_SCREENSHOTS === '1';
@@ -136,6 +148,7 @@ async function verifyPublishedThemeControls(browser, base) {
         legacyButtonRadius:style(sampleLegacyButton).borderTopLeftRadius,
         nativeInputRadius:style(sampleInput).borderTopLeftRadius,
         sectionSize:style(sectionTitle).fontSize,sectionFamily:style(sectionTitle).fontFamily,
+        sectionWeight:style(sectionTitle).fontWeight,sectionLine:parseFloat(style(sectionTitle).lineHeight),
         h2Size:style(headingTwo).fontSize,h2Family:style(headingTwo).fontFamily,
         paragraphSize:style(paragraph).fontSize,paragraphFamily:style(paragraph).fontFamily,
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
@@ -166,8 +179,10 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
     assert.equal(computed.h2Size,'33px','Published H2 role applies to the fixture card');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
-    assert.equal(computed.sectionSize,'19px','Section titles share the desktop voting hierarchy');
-    assert.match(computed.sectionFamily,/Fira Sans Extra Condensed/);
+    assert.equal(computed.sectionSize,'33px','Published H2 size must also control section titles');
+    assert.match(computed.sectionFamily,/Georgia/);
+    assert.equal(computed.sectionWeight,'600');
+    assert.ok(Math.abs(computed.sectionLine - 33 * 1.35) < .1, 'Published H2 line height must control section titles');
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
     assert.equal(computed.navigationSize,'16px','Published navigation size must override original');
@@ -1466,18 +1481,22 @@ async function checkAdminTitle(title) {
     // Check that label's text and fit as well as the semantic heading's size.
     const repeated = el.matches('.admin-workspace[data-admin-location] h1.admin-repeat-title') &&
       matchMedia('(min-width:1024px)').matches;
+    const footVers = el.matches('[data-testid="footvers-admin"] .heading h1');
     const displayed = repeated ? document.querySelector('[data-testid="admin-current-location"]') : el;
     const rect = displayed?.getBoundingClientRect();
     return {
       label:el.textContent, size:parseFloat(style.fontSize), line:parseFloat(style.lineHeight),
-      expected:Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      expected:footVers ? Math.max(1.75*root,Math.min(2.5*root,.04*innerWidth))
+        : Math.max(1.25*root,Math.min(1.5*root,1.0625*root+.006*innerWidth)),
+      footVers,
       matches:!repeated || (el.offsetWidth===1 && displayed?.textContent.trim()===el.textContent.trim()),
       fits:rect && rect.width>1 && rect.height>1 && rect.left >= -1 && rect.right <= innerWidth+1 &&
         displayed.scrollWidth <= displayed.clientWidth+1 && displayed.scrollHeight <= displayed.clientHeight+1
     };
   });
   assert.ok(metrics.matches && Math.abs(metrics.size - metrics.expected)<.1 &&
-    metrics.line >= metrics.size*1.15 && metrics.fits, JSON.stringify(metrics));
+    (metrics.footVers ? Math.abs(metrics.line - metrics.size*1.1)<.1 : metrics.line >= metrics.size*1.15) &&
+    metrics.fits, JSON.stringify(metrics));
   return metrics.size;
 }
 
@@ -1489,6 +1508,13 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
     await page.route('**/api/admin/**',route => {
       const {pathname} = new URL(route.request().url());
       if (pathname === '/api/admin/auth/me') return route.fulfill({json:actor});
+      if (actor.user.role === 'footvers_manager' && route.request().method() === 'GET') {
+        if (pathname === '/api/admin/footvers/settings') return route.fulfill({json:{
+          revision:1,registration:false,posts:false,stories:false,messages:false,ads:false,
+          paid_listings:false,meetups:false,presence:false,alerts:false
+        }});
+        if (pathname === '/api/admin/footvers/world') return route.fulfill({json:{businesses:[],payment_status:'missing'}});
+      }
       if (pathname.startsWith('/api/admin/academy/office/')) {
         officeReads++;
         return route.fulfill({json:[]});
@@ -1499,17 +1525,28 @@ async function verifyAdminRoleHeadings(browser, base, session, artifacts) {
       return route.fulfill({status:503,json:{code:'isolated_backend_unavailable'}});
     });
     for (const role of Object.keys(ADMIN_ROLE_NAMES)) {
-      const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read'] : [];
-      actor = {...session,user:{...session.user,role,permissions}};
+      const footVers = role === 'footvers_manager';
+      const permissions = role === 'super_admin' ? ['*:*'] : role === 'manager' ? ['academy:read']
+        : footVers ? ['footvers:manage'] : [];
+      const organizations = footVers ? session.user.organizations.filter(org=>org.id==='lefteria_fc')
+        : session.user.organizations;
+      actor = {...session,user:{...session.user,role,permissions,organizations}};
       await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
-      const dashboard = page.getByTestId('admin-dashboard-heading').locator('h1');
+      // This role opens its own console and must never render the club dashboard.
+      const dashboard = page.getByTestId(footVers ? 'footvers-admin' : 'admin-dashboard-heading').locator('h1');
+      if (footVers) {
+        await page.waitForURL(base+'/footvers-admin');
+        await page.getByTestId('footvers-admin').locator('.cards a[href="?section=settings"]').waitFor();
+        assert.equal(await dashboard.innerText(),'Επισκόπηση');
+        assert.equal(await page.getByTestId('admin-dashboard-heading').count(),0);
+      }
       for (const width of [390,1440]) {
         await page.setViewportSize({width,height:900});
         await checkAdminTitle(dashboard);
       }
       const before = officeReads;
       await page.goto(base+'/admin/academy-office',{waitUntil:'domcontentloaded'});
-      if (!permissions.length) {
+      if (role !== 'super_admin' && role !== 'manager') {
         await page.locator('#admin-main [role="alert"]').waitFor();
         assert.equal(officeReads,before,role+' requested restricted registrations');
         assert.equal(await page.getByTestId('academy-registration-unified-inbox').count(),0);
@@ -2816,6 +2853,17 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
 
 let server;
 let browser;
+// The normal route pass exercises an unavailable backend. For a second home
+// reference only, distinguish a verified empty CMS from a failed public read.
+// All other requests stay isolated, including every non-GET request.
+let serveEmptyCms = false;
+const cmsFixture = createFixtureServer((request, response) => {
+  const empty = serveEmptyCms && request.method === 'GET' &&
+    ['/api/public/website/pages?organization_id=lefteria_fc',
+     '/api/public/website/pages?organization_id=lefteria_fc_academy'].includes(request.url);
+  response.writeHead(empty ? 200 : 503, {'Content-Type':'application/json','Cache-Control':'no-store'});
+  response.end(empty ? '[]' : '{"code":"isolated_backend_unavailable"}');
+});
 let ownArtifacts = !process.env.LEFTERIA_UI_ARTIFACTS;
 let failures = [];
 const auditStarted = performance.now();
@@ -2823,6 +2871,12 @@ const elapsedSeconds = {bootstrap:0,routes:null,drillGraphics:null,total:0};
 const secondsSince = started => Math.round(performance.now()-started)/1000;
 try {
   await mkdir(artifacts, { recursive:true });
+  let apiOrigin = 'http://127.0.0.1:1';
+  if (runRoutes && selectedRoutes.some(route=>route.name==='home') && selectedViewports.some(view=>view.name==='reference')) {
+    cmsFixture.listen(0, '127.0.0.1');
+    await once(cmsFixture, 'listening');
+    apiOrigin = 'http://127.0.0.1:'+cmsFixture.address().port;
+  }
   const probe = createServer();
   browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
     ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
@@ -2840,7 +2894,7 @@ try {
   const base = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd:frontend, stdio:['ignore','pipe','pipe'], windowsHide:true,
-    env:{...process.env, INTERNAL_API_ORIGIN:'http://127.0.0.1:1', HOST:'127.0.0.1'}
+    env:{...process.env, INTERNAL_API_ORIGIN:apiOrigin, HOST:'127.0.0.1'}
   });
   let serverLogs = '';
   for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => {
@@ -2938,8 +2992,7 @@ try {
         return root ? {
           family:getComputedStyle(root).fontFamily,
           size:parseFloat(getComputedStyle(root).fontSize),
-          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null,
-          poster:!!headline?.closest('.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)')
+          headlineSize:headline ? parseFloat(getComputedStyle(headline).fontSize) : null
         } : null;
       });
       if(publicFont) {
@@ -2948,9 +3001,7 @@ try {
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const expected = publicFont.poster
-            ? Math.min(32, Math.max(26, 22 + .008 * viewport.width))
-            : Math.min(24, Math.max(20, 17 + .006 * viewport.width));
+          const expected = nativeTitleSize(route.name,viewport.width);
           if(!Number.isFinite(publicFont.headlineSize) || Math.abs(publicFont.headlineSize - expected) > .1)
             failures.push(route.path+' '+viewport.name+': native page heading '+publicFont.headlineSize+'px, expected '+expected+'px');
         }
@@ -3004,13 +3055,13 @@ try {
       },route.name);
       if(displayType) {
         const caps = {
-          home:viewport.width<=767?64:88,
-          academy:viewport.width<=767?55:82,
-          'first-team':viewport.width<=767?55:84,
-          'team-schedule':viewport.width<=767?40:68,
+          home:viewport.width<=767?64:92,
+          academy:viewport.width<=767?64:92,
+          'first-team':viewport.width<=767?64:92,
+          'team-schedule':viewport.width<=767?46:72,
           'app-login':viewport.width<=720?35:57
         };
-        const cap=publicFont?.headlineSize!=null ? 40 : caps[route.name];
+        const cap=caps[route.name];
         if(displayType.px===null || !Number.isFinite(displayType.px) || displayType.px>cap)
           failures.push(route.path+' '+viewport.name+': display typography '+JSON.stringify(displayType)+' exceeds '+cap+'px');
       }
@@ -3020,7 +3071,7 @@ try {
       let referenceLayout = null;
       if (viewport.name === 'reference' &&
           ['admin-login','app-login','academy-registration','home','contact','first-team'].includes(route.name)) {
-        referenceLayout = await page.evaluate(kind => {
+        const measureReference = () => {
           const rect = selector => {
             const element = document.querySelector(selector);
             if (!element) return null;
@@ -3055,18 +3106,24 @@ try {
             homeMotto:rect('[data-testid="home-brand-interval"]'),
             homeSupporter:rect('[data-testid="public-supporter-banner"]'),
             homeNews:rect('[data-testid="public-home-news"]'),
+            homeMatches:rect('[data-testid="home-match-showcase"]'),
+            homeStandings:rect('[data-testid="home-standings-preview"]'),
             teamHeading:rect('.team-heading:not(.team-secondary-page)'),
             teamCover:rect('[data-testid="team-heading-photo"]'),
             teamTabs:rect('.team-heading .team-tabs')
           };
           return result;
-        },route.name);
+        };
+        referenceLayout = await page.evaluate(measureReference);
         if (route.name==='home') {
-          const {hero,heroCopy:copy,heroImage:image,homeFixture:fixture,publicNavigation:navigation,publicTopbar:top,homeTiles:tiles,
-            homeMotto:motto,homeSupporter:supporter,homeNews:news}=referenceLayout;
-          if(!hero||!copy||!image||!fixture||!navigation||!top||!tiles||!motto||!supporter||!news){
-            failures.push('home 1672×941: one or more club sections are missing');
-          }else{
+          const checkHomeLayout = (layout, cmsAvailable) => {
+            const {hero,heroCopy:copy,heroImage:image,homeFixture:fixture,publicNavigation:navigation,publicTopbar:top,
+              homeTiles:tiles,homeMotto:motto,homeSupporter:supporter,homeNews:news,
+              homeMatches:matches,homeStandings:standings}=layout;
+            if(!hero||!copy||!image||!fixture||!navigation||!top||!tiles||!motto||!news||!matches||!standings){
+              failures.push('home 1672×941: one or more club sections are missing '+JSON.stringify(layout));
+              return;
+            }
             if(top.right>viewport.width+2||navigation.width<=0||navigation.height<=navigation.width||
                navigation.right>hero.x+2)
               failures.push('home: desktop sidebar must fit beside the page content');
@@ -3075,10 +3132,35 @@ try {
               failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
             if(fixture.x<image.x-2||fixture.right>image.right+2||fixture.y<image.bottom-2||fixture.bottom>hero.bottom+2||fixture.width<hero.width*.7)
               failures.push('home: next match strip must span the page below the photograph '+JSON.stringify({fixture,hero,copy,image}));
-          if(tiles.y<hero.bottom-2||supporter.y<tiles.bottom-2||news.y<supporter.bottom-2)
-            failures.push('home: destination cards, supporter artwork and news must follow the hero in sequence');
-          if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||supporter.height<120)
-            failures.push('home: the club motto must remain inside the hero and supporter artwork must remain visible');
+            if(news.y<hero.bottom-2||matches.y<news.bottom-2||tiles.y<matches.bottom-2||
+               news.height<=0||matches.height<=0||tiles.height<=0)
+              failures.push('home: news, match centre and destination cards must follow the hero in sequence');
+            if(standings.x<matches.x+matches.width/2||standings.right>matches.right+2||
+               standings.y<matches.y-2||standings.bottom>matches.bottom+2||standings.height<=0)
+              failures.push('home: standings must fit in the right column of the desktop match centre');
+            if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||motto.height<=0)
+              failures.push('home: the club motto must remain visible inside the hero');
+            if(cmsAvailable && (!supporter||supporter.y<tiles.bottom-2||supporter.height<120))
+              failures.push('home: supporter artwork must remain visible after destinations');
+            if(!cmsAvailable && supporter!==null)
+              failures.push('home: an unavailable CMS must never enable a campaign');
+          };
+          checkHomeLayout(referenceLayout,false);
+          if(!await page.getByTestId('home-source-unavailable').getByRole('button').isVisible())
+            failures.push('home: an unavailable CMS must show the retry state');
+          const defaultHome = await context.newPage();
+          try {
+            serveEmptyCms = true;
+            const loaded = await defaultHome.goto(base+'/',{waitUntil:'domcontentloaded'});
+            await defaultHome.evaluate(async()=>{ await document.fonts.ready; });
+            referenceLayout.defaultSections = await defaultHome.evaluate(measureReference);
+            checkHomeLayout(referenceLayout.defaultSections,true);
+            if(loaded?.status()!==200 || !await defaultHome.locator('[data-testid="public-supporter-shop"][href="/shop?tab=merchandise"]').isVisible())
+              failures.push('home: the default supporter campaign must link to merchandise');
+            if (!skipScreenshots) await defaultHome.screenshot({path:path.join(artifacts,'home-default-reference.png'),fullPage:true,animations:'disabled'});
+          } finally {
+            serveEmptyCms = false;
+            await defaultHome.close();
           }
         }
         if (route.name==='first-team') {
@@ -3155,7 +3237,7 @@ try {
         const aboutHeadings=sectionDesign.sections
           .filter(item=>item.selector==='.section-heading' && item.heading)
           .map(item=>parseFloat(item.heading.fontSize));
-        const sectionSize=Math.min(19,Math.max(17,15.5 + .003 * viewport.width));
+        const sectionSize=Math.min(40,Math.max(24,19.2 + .011 * viewport.width));
         if(aboutHeadings.length!==2 || aboutHeadings.some(size=>!Number.isFinite(size) || Math.abs(size-sectionSize)>.1))
           failures.push('About '+viewport.name+': section headings differ from the shared Academy hierarchy: '+JSON.stringify(aboutHeadings));
       }
@@ -3270,5 +3352,6 @@ try {
     server.kill('SIGTERM');
     await Promise.race([stopped,delay(3000).then(()=>server.kill('SIGKILL'))]);
   }
+  if (cmsFixture.listening) await new Promise(resolve => cmsFixture.close(resolve));
   if (ownArtifacts) await rm(artifacts,{recursive:true,force:true});
 }

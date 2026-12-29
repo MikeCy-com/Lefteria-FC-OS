@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { getContext, onMount } from 'svelte';
-  import { goto, replaceState } from '$app/navigation';
+  import FootVersLauncher from '../../../lib/mobile/components/FootVersLauncher.svelte';
+  import { returnToConsent } from '../../../lib/mobile/footvers/handoff';
+  import { getContext } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { mobileAfterLogin, readMobileTab, readFanMemberChannel, type GuestMatchReturn } from '../../../lib/mobile/guest-navigation.ts';
+  import { mobileAfterLogin, readMobileTab, type GuestMatchReturn } from '../../../lib/mobile/guest-navigation.ts';
   import { browser } from '$app/env';
   import MobileLogin from '../../../lib/mobile/components/MobileLogin.svelte';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
   import type { RememberDays } from '../../../lib/mobile/components/component-types.ts';
 
-  let { data }: { data: { matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
+  let { data }: { data: { footVersLaunch?: {open:string; ios:string|null; android:string|null}|null; matchReturn: GuestMatchReturn | null; matchUnavailable: boolean } } = $props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let phone = $state('');
   let rememberDays = $state<RememberDays>(null);
@@ -18,21 +20,20 @@
   let resendSeconds = $state(0);
   const returnTab = $derived(page.url.searchParams.has('return_match') && !data.matchReturn
     ? null : readMobileTab(page.url.searchParams.get('return_tab')));
-  const returnChannel = $derived(returnTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('return_channel')) : null);
   $effect(() => {
-    if (browser && $controller.status === 'authenticated' && $controller.user)
-      void goto(mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, returnChannel, data.matchReturn), { replace: true, refreshAll: !!data.matchReturn });
+    if (browser && $controller.status === 'authenticated' && $controller.user) {
+      const consent = returnToConsent(new URLSearchParams(page.url.search));
+      if (consent) { void goto(consent, { replace: true }); return; }
+      void goto(mobileAfterLogin(returnTab, $controller.user.role, $controller.user.current_role_available, null, data.matchReturn),
+        { replace: true, refreshAll: !!data.matchReturn });
+    }
   });
   $effect(() => { if (confirmedPhone) phone = confirmedPhone; });
-  onMount(() => {
-    // This public link may choose the first form only. Verification and role
-    // selection always remain with the existing authentication controller.
-    if ($controller.status === 'anonymous' && $controller.step === 'phone' &&
-        page.url.searchParams.get('mode') === 'register') {
-      controller.changeStep('fan_register');
-      const url = new URL(page.url.href);
-      url.searchParams.delete('mode');
-      replaceState(url, page.state);
+  $effect(() => {
+    // Public registration links still land on the OS handoff.
+    if (browser && $controller.status === 'anonymous' && !$controller.busy &&
+        page.url.searchParams.size === 1 && page.url.searchParams.get('mode') === 'register') {
+      void goto('/app?mode=register', { replace: true });
     }
   });
   $effect.pre(() => {
@@ -49,23 +50,31 @@
   });
 </script>
 
-<svelte:head><title>{$controller.step === 'fan_register' ? 'Εγγραφή φιλάθλου' : 'Σύνδεση'} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>Σύνδεση | ΛΕΥΤΕΡΙΑ FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'anonymous'}
   <MobileLogin step={$controller.step} bind:phone bind:rememberDays identities={$controller.identities}
-    detectedRole={$controller.detectedRole} busy={$controller.busy} error={$controller.error} {resendSeconds} {returnTab} {returnChannel} returnMatch={data.matchReturn} matchUnavailable={data.matchUnavailable}
+    detectedRole={$controller.detectedRole} busy={$controller.busy} error={$controller.error} {resendSeconds} {returnTab} returnMatch={data.matchReturn} matchUnavailable={data.matchUnavailable}
     onRequestOtp={async (value) => { await controller.requestOtp(value); }}
     onVerifyOtp={async (code, selection) => { await controller.verifyOtp(code, selection); }}
     onChooseRole={async (role, selection) => { await controller.chooseRole(role, selection); }}
-    onRegisterFan={async (registration) => { await controller.registerFan(registration); }}
+    onRegisterFan={() => {}}
     onStepChange={(step) => controller.changeStep(step)}>
-    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton compact /></div>{/snippet}
+    {#snippet install()}
+      <div class="install-options" data-testid="mobile-login-os-install">
+        {#if data.footVersLaunch && $controller.step==='phone' && !page.url.search}
+          <FootVersLauncher href={data.footVersLaunch.open} compact
+            ios={data.footVersLaunch.ios} android={data.footVersLaunch.android}/>
+        {/if}
+        <AppInstallButton compact/>
+      </div>
+    {/snippet}
   </MobileLogin>
 {:else}
   <main class="lf-mobile-theme login-status">
     {#if $controller.status === 'unavailable'}
       <section class="recovery app-surface" aria-labelledby="access-unavailable">
-        <img src="/mobile/club-logo.png" alt="Λευτεριά FC" width="84" height="84"/>
+        <img src="/mobile/club-logo.png" alt="ΛΕΥΤΕΡΙΑ FC" width="84" height="84"/>
         <h1 id="access-unavailable">Έλεγχος σύνδεσης</h1>
         <p role="alert">{$controller.error}</p>
         <button type="button" class="retry" disabled={$controller.busy} onclick={() => void controller.bootstrap()}>Δοκιμή ξανά</button>
@@ -76,6 +85,7 @@
 {/if}
 
 <style>
+  .install-options{display:grid;gap:12px;inline-size:min(100%,400px)}
   .login-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; }
   .login-status .recovery{display:grid;gap:12px;justify-items:center;width:min(100%,400px);text-align:center;border-top:3px solid var(--lf-accent)}
   .recovery h1{font:700 26px/1.2 var(--lf-heading)}

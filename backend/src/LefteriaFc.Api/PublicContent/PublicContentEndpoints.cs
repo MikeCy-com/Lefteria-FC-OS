@@ -29,7 +29,7 @@ public static class PublicContentEndpoints
             catch (Exception) { return Unavailable(); }
         }).WithName("GetPublicAcademyNavigation").Produces<PublicAcademyNavigation>()
             .Produces<PublicContentError>(400).Produces(404).Produces<PublicContentError>(503);
-        group.MapGet("/news", async (string? organization_id, string? category, int? offset, int? limit,
+        group.MapGet("/news", async (string? organization_id, string? category, int? offset, int? limit, bool? summaries,
             PublicContentService service, HttpContext context, CancellationToken token) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -38,7 +38,17 @@ public static class PublicContentEndpoints
             return await ExecuteNews(organization_id, service, context, token, news =>
             {
                 var rows = news.Where(row => category is null || row.Category == category).ToArray();
-                return new PublicNewsResult(rows.Skip(offset ?? 0).Take(limit ?? 20).ToArray(), rows.Length, offset ?? 0, limit ?? 20);
+                var page = rows.Skip(offset ?? 0).Take(limit ?? 20);
+                if (summaries is not true)
+                    return new PublicNewsResult(page.ToArray(), rows.Length, offset ?? 0, limit ?? 20);
+                // Only count the already scoped, deduplicated public feed.
+                return new PublicNewsResult(page.Select(row => row with { Content = string.Empty }).ToArray(),
+                    rows.Length, offset ?? 0, limit ?? 20)
+                {
+                    Categories = news.Where(row => !string.IsNullOrWhiteSpace(row.Category) && row.Category.Length <= 200)
+                        .GroupBy(row => row.Category, StringComparer.Ordinal)
+                        .Select(group => new PublicNewsCategory(group.Key, group.Count())).ToArray()
+                };
             });
         }).WithName("GetPublicNews").Produces<PublicNewsResult>().Produces<PublicContentError>(400).Produces<PublicContentError>(503);
         group.MapGet("/news/{id}", async (string id, string? organization_id, PublicContentService service, HttpContext context, CancellationToken token) =>

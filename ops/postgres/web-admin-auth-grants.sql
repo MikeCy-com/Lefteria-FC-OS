@@ -739,7 +739,21 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
               WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND p.prosecdef
                 AND has_schema_privilege(auth_name,n.oid,'USAGE') AND has_function_privilege(auth_name,p.oid,'EXECUTE')
-                AND p.oid NOT IN ('media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
+                AND p.oid NOT IN ('club.footvers_manage_settings(text,text,jsonb)'::regprocedure,
+                  'club.footvers_world_admin(text,text,jsonb)'::regprocedure,
+                  -- The optional FootVers grant scripts remain separate. Only these exact routines are recognized.
+                  'academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean)'::regprocedure,
+                  'club.first_team_description_publication(text,text,bigint,bigint,boolean,text,text)'::regprocedure,
+                  'club.footvers_report_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_queue(text,text,integer)'::regprocedure,
+                  'club.footvers_safety_inbox(text,text,text,uuid)'::regprocedure,
+                  'club.footvers_safety_action(text,text,uuid,integer,text)'::regprocedure,
+                  'club.footvers_report_dismiss(text,text,uuid,integer,uuid)'::regprocedure,
+                  'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
+                  'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
+                  'club.footvers_finance(text,text,jsonb)'::regprocedure,
+                  'club.footvers_page_admin(text,text,jsonb)'::regprocedure,
+                  'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,
                   'media.stage_news_draft_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_news_draft_asset(text,uuid,text)'::regprocedure,
@@ -806,6 +820,7 @@ BEGIN
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'club.fan_social_moderate(text,text,uuid,integer,uuid,boolean,text,integer)'::regprocedure,
                   'club.fan_social_moderator_media(text,uuid,integer,uuid,text)'::regprocedure,
+                  'marketing.fan_feed_mix_admin(text,text,text,integer,jsonb)'::regprocedure,
                   'marketing.fan_ad_admin(text,text,text,uuid,integer,jsonb,bytea)'::regprocedure,
                   'marketing.fan_ad_admin_image(text,text,uuid,integer)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
@@ -996,6 +1011,11 @@ REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) TO :"admin_auth_role";
+-- Academy registration fee publication is independent of billing and intake.
+REVOKE ALL ON TABLE academy_pricing.current_revision,academy_pricing.cards FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION academy_pricing.current_card() FROM PUBLIC, :"admin_auth_role";
+GRANT USAGE ON SCHEMA academy_pricing TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION academy_pricing.admin_card(text,boolean,uuid,text,text,integer[],integer,integer,integer,boolean) TO :"admin_auth_role";
 COMMIT;
 -- Keep the existing app/admin provisioning entry point complete. The fan
 -- bindings run in their own guarded transaction and never grant worker access.

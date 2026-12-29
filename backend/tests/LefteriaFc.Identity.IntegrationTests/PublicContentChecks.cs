@@ -121,6 +121,12 @@ internal sealed partial class IdentityHttpChecks
             if (pagedResponse.StatusCode != HttpStatusCode.OK || pagedNews.RootElement.GetProperty("total").GetInt32() != 3 ||
                 pagedNews.RootElement.GetProperty("items").GetArrayLength() != 1 || pagedNews.RootElement.GetProperty("items")[0].GetProperty("id").GetString() != "first")
                 throw new InvalidOperationException("Global public pagination must operate after shared-article deduplication.");
+            using var cards = JsonDocument.Parse(await client.GetStringAsync("/api/public/news?limit=1&summaries=true"));
+            if (cards.RootElement.GetProperty("items").GetArrayLength() != 1 ||
+                cards.RootElement.GetProperty("items")[0].GetProperty("content").GetString() != "" ||
+                !cards.RootElement.GetProperty("categories").EnumerateArray().Any(row =>
+                    row.GetProperty("name").GetString() == "Ακαδημία" && row.GetProperty("count").GetInt32() == 1))
+                throw new InvalidOperationException("Homepage summaries lost a category or included a full article.");
             var categoryResponse = await client.GetAsync("/api/public/news?category=" + Uri.EscapeDataString("Ακαδημία"));
             using var categoryNews = JsonDocument.Parse(await categoryResponse.Content.ReadAsStringAsync());
             if (categoryResponse.StatusCode != HttpStatusCode.OK || categoryNews.RootElement.GetProperty("total").GetInt32() != 1 ||
@@ -446,6 +452,9 @@ internal sealed partial class TestDatabase
         const string newsCount="""SELECT count(*)::int AS "Value" FROM public_content.news_slug_current""";
         var newsBefore=await context.Database.SqlQueryRaw<int>(newsCount).SingleAsync();
         Check.True(newsBefore>0,"A populated upgrade must preserve existing public news.");
+        // Only in this rollback-only fixture, detach the newer match projection
+        // before replaying the old permalink migration. Keep the World ledger intact.
+        await context.Database.ExecuteSqlRawAsync("DROP VIEW footvers.matches");
         await ExecuteMigrationOperationsAsync(context,"PublicMatchPermalinks",true);
         // Model the older installation: fixture data exists before its first
         // permalink registration. Remove only this synthetic current route.
@@ -476,6 +485,8 @@ internal sealed partial class TestDatabase
         Check.True(plan?.Contains("Index Cond",StringComparison.Ordinal)==true && plan.Contains(id,StringComparison.Ordinal),
             "Fixture selector must be eligible for an exact indexed predicate.");
         await tx.RollbackAsync(); // Test-only replay preserves the runtime grants and registry contents.
+        Check.True(await context.Database.SqlQueryRaw<bool>("SELECT to_regclass('footvers.matches') IS NOT NULL AS \"Value\"").SingleAsync(),
+            "Rollback did not restore the World match view.");
     }
 
     public async Task SeedRetiredAcademyMatchAliasAsync(string id)

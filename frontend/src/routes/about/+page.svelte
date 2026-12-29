@@ -6,6 +6,7 @@
   import type { PublicIconName } from '../../lib/public/icon-types';
   import type { PublicPageData } from '../../lib/public/types';
   let { data }: { data: PublicPageData & {aboutIntro: {heading:string;description:string}|null; aboutHistory: {heading:string;paragraphs:[string,string,string]}|null} } = $props();
+  const city = $derived(data.site?.club?.organization_id === data.organization ? data.site.club.city?.trim() : null);
   const values: {icon: PublicIconName;title:string;desc:string}[] = [{"title": "Αριστεία", "desc": "Επιδιώκουμε την αριστεία σε όλα όσα κάνουμε, εντός και εκτός γηπέδου.", "icon": "trophy"}, {"title": "Πάθος", "desc": "Το ποδόσφαιρο είναι περισσότερο από ένα παιχνίδι - είναι το πάθος και ο τρόπος ζωής μας.", "icon": "heart"}, {"title": "Φιλοδοξία", "desc": "Θέτουμε υψηλούς στόχους και εργαζόμαστε ακούραστα για να τους επιτύχουμε.", "icon": "target"}];
 </script>
 <svelte:head>
@@ -40,7 +41,7 @@
           <a class="public-button public-button-outline" href="/events">Εκδηλώσεις <PublicIcon name="arrow" size={17} /></a>
         </div>
       </div>
-      <span class="about-city" aria-hidden="true">ΛΕΜΕΣΟΣ</span>
+      <span class="about-city" aria-hidden="true">{city?.toLocaleUpperCase('el-CY') || 'ΛΕΜΕΣΟΣ'}</span>
     </section>
     <PublicSectionLinks label="Γνώρισε τον σύλλογο" links={[
       {label:'Ιστορία', href:'#club-history', icon:'clock'},
@@ -181,7 +182,7 @@
     letter-spacing:-.02em;overflow-wrap:anywhere;max-width:18ch;text-wrap:balance;
   }
   .about-city {
-    justify-self:center;
+    justify-self:center;min-width:0;max-width:100%;text-align:center;overflow-wrap:anywhere;text-wrap:balance;
     border-bottom:4px solid var(--lf-color-accent);
     color:var(--lf-color-text);
     font:italic 900 clamp(36px,6vw,96px)/1.2 var(--club-display);
@@ -208,6 +209,9 @@
     text-wrap:balance;
     overflow-wrap:anywhere;
   }
+  .source-about section[id] > .max-w-7xl {max-width:var(--club-page-width);margin-inline:auto;}
+  .source-about section[id] {padding-inline:var(--club-page-padding)}
+  .source-about .about-community-actions {gap:12px;}
   .about-history>.max-w-7xl {
     display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);
     gap:var(--lf-layout-section-gap,36px);
@@ -217,7 +221,11 @@
     border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);
     background:var(--lf-color-surface);padding:clamp(14px,4vw,36px)
   }
-  .about-values .card {border-radius:var(--club-card-radius);text-align:start}
+  .about-values .card {
+    min-width:0;text-align:start;border-radius:var(--club-card-radius);
+    border-block-start:3px solid var(--lf-color-accent);padding:clamp(16px,2.4vw,32px);
+  }
+  .about-values .card p {max-width:52ch;line-height:1.6}
   .about-values .card :global(svg) {color:var(--lf-color-accent);margin-inline:0;margin-block-end:16px}
   @media(max-width:767px){
     .about-history>.max-w-7xl,

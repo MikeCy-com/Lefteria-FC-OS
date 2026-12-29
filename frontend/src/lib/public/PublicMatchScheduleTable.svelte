@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { calendarMonths, monthGrid, matchesFixture, searchKey } from './fixture-month';
+  import { onDestroy } from 'svelte';
+  import { monthGrid } from './fixture-month';
+  import { fixtureHistoryHref, type FixturePage, type FixtureFilters } from './fixture-history';
   import { displayedFinalScore } from './home-match-showcase';
   import PublicSectionHeading from './PublicSectionHeading.svelte';
   import type { PublicFixture } from './types';
@@ -8,53 +10,53 @@
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
 
-  let { fixtures=[],clubName='ΛΕΥΤΕΡΙΑ FC',clubLogo=null,view='schedule' }: {
-    fixtures:PublicFixture[]; clubName?:string; clubLogo?:string|null; view?: 'schedule' | 'results'
+  let { fixtures=[],history,base,now=null,kickoffById=new Map<string,string|null>(),clubName='ΛΕΥΤΕΡΙΑ FC',clubLogo=null,view='schedule' }: {
+    history: FixturePage; base: string;
+    fixtures:PublicFixture[]; now?: number|null; kickoffById?: Map<string,string|null>; clubName?:string; clubLogo?:string|null; view?: 'schedule' | 'results'
   } = $props();
-  let competition = $state('');
-  let season = $state('');
-  const seasonFor = (day:string) => {
-    const year=Number(day.slice(0,4)), month=Number(day.slice(5,7));
-    if(!Number.isInteger(year) || !Number.isInteger(month) || month<1 || month>12) return '—';
-    const start=month>=7?year:year-1;
-    return start+'/'+String((start+1)%100).padStart(2,'0');
-  };
-  const competitions = $derived([...new Set(fixtures.map(row=>row.competition).filter((value):value is string=>Boolean(value)))].sort((a,b)=>a.localeCompare(b,'el-GR')));
-  const seasons = $derived([...new Set(fixtures.map(row=>seasonFor(row.match_date)).filter(value=>value!=='—'))].sort().reverse());
-  let query = $state('');
-  const term = $derived(searchKey(query));
-  const filtered = $derived(fixtures
-    .filter(row => matchesFixture(row, term))
-    .filter(row=>(!competition||row.competition===competition)&&(!season||seasonFor(row.match_date)===season))
-    .toSorted((a,b)=>{
-      const direction = view === 'results' ? -1 : 1;
-      return direction * (a.match_date.localeCompare(b.match_date) ||
-        (a.match_time ?? '').localeCompare(b.match_time ?? '')) || a.id.localeCompare(b.id);
-    }));
-  let calendar = $state(false);
-  let selectedMonth = $state('');
-  let day = $state('');
-  const months = $derived(calendarMonths(filtered));
-  const options = $derived([...months.keys()].sort());
-  const month = $derived(months.has(selectedMonth) ? selectedMonth :
-    (view === 'results' ? options.at(-1) : options[0]) ?? '');
-  const index = $derived(options.indexOf(month));
-  const grid = $derived(calendar && month ? monthGrid(month) : null);
-  const days = $derived(months.get(month));
-  const activeDay = $derived(days?.has(day) ? day : '');
-  const rows = $derived(calendar && days
-    ? filtered.filter(row => activeDay ? row.match_date === activeDay : days.has(row.match_date))
-    : filtered);
-  function showMonth(value = '') {
-    selectedMonth = value;
-    day = '';
+  let pending = $state<FixtureFilters | null>(null);
+  const filters = $derived(pending ?? history.filters);
+  let competition = $derived(filters.competition);
+  let season = $derived(filters.season);
+  let query = $derived(filters.query);
+  const calendar = $derived(history.filters.calendar);
+  const activeDay = $derived(history.filters.day);
+  const grid = $derived(calendar && history.filters.month ? monthGrid(history.filters.month) : null);
+  const labels = $derived(Array.from({ length: Math.min(history.pageCount, 3) }, (_, index) =>
+    Math.max(1, Math.min(history.page - 1, history.pageCount - 2)) + index));
+  const pageLink = (page: number) => fixtureHistoryHref(base, history.filters, page) + '#team-fixture-list';
+  let timer: ReturnType<typeof setTimeout>;
+  let version = 0;
+  let failed = $state(false);
+  onDestroy(() => { clearTimeout(timer); version++; });
+
+  // Keep the search field focused while the server filters the entire
+  // directory. A previous response may not overwrite a newer draft.
+  function apply(change: Partial<FixtureFilters>, typing = false) {
+    clearTimeout(timer);
+    failed = false;
+    const next = { ...filters, ...change };
+    pending = next;
+    const request = ++version;
+    async function navigate() {
+      try {
+        const { goto } = await import('$app/navigation');
+        if (request === version)
+          await goto(fixtureHistoryHref(base, next), { reset: false, replace: typing });
+      } catch {
+        if (request === version) failed = true;
+      } finally {
+        if (request === version) pending = null;
+      }
+    }
+    if (typing) timer = setTimeout(navigate, 300);
+    else void navigate();
+  }
+  function filter(change: Partial<FixtureFilters>, typing = false) {
+    apply({ month: '', day: '', ...change }, typing);
   }
   function reset() {
-    competition = '';
-    season = '';
-    query = '';
-    calendar = false;
-    showMonth();
+    filter({ competition: '', season: '', query: '', calendar: false, cupOnly: false });
   }
 </script>
 <section id="team-fixture-list" class="reference-fixture-schedule" tabindex="-1" aria-labelledby="public-fixture-schedule-title" data-testid="reference-fixture-schedule">
@@ -65,45 +67,50 @@
     </PublicSectionHeading>
     <div class="reference-fixture-filters">
       <div class="calendar-switch" role="group" aria-label="Προβολή αγώνων">
-        <button type="button" aria-pressed={!calendar} onclick={() => { calendar = false; showMonth(); }}>Λίστα</button>
-        <button type="button" aria-pressed={calendar} disabled={!months.size && !calendar} data-testid="fixture-calendar-mode" onclick={() => calendar = true}>Ημερολόγιο</button>
+        <button type="button" aria-pressed={!calendar} onclick={() => filter({calendar:false})}>Λίστα</button>
+        <button type="button" aria-pressed={calendar} disabled={!history.matched && !calendar} data-testid="fixture-calendar-mode" onclick={() => filter({calendar:true})}>Ημερολόγιο</button>
       </div>
       <label class="fixture-search">Ομάδα ή γήπεδο
-        <input type="search" bind:value={query} data-testid="fixture-search" oninput={() => showMonth()} placeholder="Αναζήτηση αγώνα" />
+        <input type="search" bind:value={query} data-testid="fixture-search" maxlength="120"
+          oninput={event => filter({query:event.currentTarget.value}, true)}
+          onkeydown={event => { if (event.key === 'Enter') filter({query:event.currentTarget.value}); }} placeholder="Αναζήτηση αγώνα" />
       </label>
-      <label>Διοργάνωση <select onchange={() => showMonth()} bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
+      <label>Διοργάνωση <select onchange={event => filter({competition:event.currentTarget.value})} bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
         <option value="">Όλες</option>
-        {#each competitions as item (item)}<option value={item}>{item}</option>{/each}
+        {#if competition && !history.competitions.includes(competition)}<option value={competition}>Μη διαθέσιμη διοργάνωση</option>{/if}
+        {#each history.competitions as item (item)}<option value={item}>{item}</option>{/each}
       </select></label>
-      <label>Περίοδος <select onchange={() => showMonth()} bind:value={season} aria-label="Φίλτρο περιόδου" data-testid="fixture-season">
+      <label>Περίοδος <select onchange={event => filter({season:event.currentTarget.value})} bind:value={season} aria-label="Φίλτρο περιόδου" data-testid="fixture-season">
         <option value="">Όλες</option>
-        {#each seasons as item (item)}<option value={item}>{item}</option>{/each}
+        {#if season && !history.seasons.includes(season)}<option value={season}>Μη διαθέσιμη περίοδος</option>{/if}
+        {#each history.seasons as item (item)}<option value={item}>{item}</option>{/each}
       </select></label>
-      <button type="button" class="reset-fixtures" data-testid="fixture-reset" disabled={!competition && !season && !query && !calendar}
+      <button type="button" class="reset-fixtures" data-testid="fixture-reset" disabled={!competition && !season && !query && !calendar && !filters.cupOnly}
         onclick={reset}>
         <Icon name="close" size={15}/>Καθαρισμός
       </button>
     </div>
   </header>
-  {#if calendar && grid && days}
+  {#if failed}<p role="alert">Η ανανέωση των αγώνων απέτυχε. Δοκιμάστε ξανά.</p>{/if}
+  {#if calendar && grid}
     <section class="calendar" aria-label="Ημερολόγιο αγώνων" data-testid="fixture-calendar">
       <div class="month-nav">
         <div>
-          <button type="button" aria-label="Προηγούμενος μήνας με αγώνες" disabled={index <= 0} onclick={() => showMonth(options[index-1])}>‹</button>
+          <button type="button" aria-label="Προηγούμενος μήνας με αγώνες" disabled={!history.previousMonth} onclick={() => filter({month:history.previousMonth ?? ''})}>‹</button>
           <h3 aria-live="polite">{grid.label}</h3>
-          <button type="button" aria-label="Επόμενος μήνας με αγώνες" disabled={index >= options.length-1} onclick={() => showMonth(options[index+1])}>›</button>
+          <button type="button" aria-label="Επόμενος μήνας με αγώνες" disabled={!history.nextMonth} onclick={() => filter({month:history.nextMonth ?? ''})}>›</button>
         </div>
         <p>Επίλεξε μια φωτισμένη ημέρα για τους αγώνες της.</p>
-        <button type="button" class="month-reset" disabled={!activeDay} onclick={() => day = ''}>Όλος ο μήνας</button>
+        <button type="button" class="month-reset" disabled={!activeDay} onclick={() => apply({day:''})}>Όλος ο μήνας</button>
       </div>
       <div class="day-grid">
         {#each ['Δε','Τρ','Τε','Πε','Πα','Σα','Κυ'] as weekday}<strong aria-hidden="true">{weekday}</strong>{/each}
         {#each Array(grid.offset) as _}<span aria-hidden="true"></span>{/each}
         {#each grid.days as date, i (date)}
-          {@const count = days.get(date)}
+          {@const count = history.dayCounts[date]}
           {#if count}
             <button type="button" aria-label={greekDate(date) + ', ' + count + (count === 1 ? ' αγώνας' : ' αγώνες')}
-              data-date={date} aria-pressed={activeDay === date} onclick={() => day = activeDay === date ? '' : date}>
+              data-date={date} aria-pressed={activeDay === date} onclick={() => apply({day:activeDay === date ? '' : date})}>
               {i+1}
             </button>
           {:else}<span aria-hidden="true">{i+1}</span>{/if}
@@ -111,7 +118,7 @@
       </div>
     </section>
   {/if}
-  <div class="reference-fixture-scroll">
+  <div class="reference-fixture-scroll" aria-busy={!!pending}>
     <!-- svelte-ignore a11y_no_redundant_roles (Preserve table semantics when CSS changes display on compact screens.) -->
     <table role="table">
       <caption class="sr-only">Δημοσιευμένοι αγώνες και αποτελέσματα {clubName}</caption>
@@ -119,7 +126,7 @@
         <th scope="col">ΑΓΩΝΑΣ</th><th scope="col">ΓΗΠΕΔΟ</th><th scope="col">ΩΡΑ</th><th scope="col">ΚΑΤΑΣΤΑΣΗ</th></tr></thead>
       <!-- svelte-ignore a11y_no_redundant_roles (Keep rowgroup semantics with display:block.) -->
       <tbody role="rowgroup">
-        {#each rows as fixture (fixture.id)}
+        {#each fixtures as fixture (fixture.id)}
           <!-- svelte-ignore a11y_no_redundant_roles (Keep row semantics with display:grid.) -->
           <tr class="fixture-schedule-row" role="row">
             <td class="fixture-date-col" role="cell"><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time></td>
@@ -127,28 +134,56 @@
             <th scope="row" role="rowheader" class="fixture-pair-col">
               <a href={fixturePublicLink(fixture)} aria-label={`Πληροφορίες αγώνα ${fixture.home_team} με ${fixture.away_team}`}>
                 <span class="fixture-club"><TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} {clubName} {clubLogo}/>{fixture.home_team}</span>
-                <span class="fixture-vs">{displayedFinalScore(fixture) ?? (fixture.status === 'Completed' ? '—' : 'VS')}</span>
+                <span class="fixture-vs">{(['Completed','Live','Half Time'].includes(fixture.status) ? displayedFinalScore(fixture) : null) ?? (fixture.status === 'Completed' ? '—' : 'VS')}</span>
                 <span class="fixture-club"><TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} {clubName} {clubLogo}/>{fixture.away_team}</span>
               </a>
             </th>
             <td class="fixture-venue-col" role="cell"><span class="fixture-compact-icon" aria-hidden="true"><Icon name="pin" size={14}/></span>{fixture.venue || '—'}</td>
             <td class="fixture-time-col" role="cell"><span class="fixture-compact-icon" aria-hidden="true"><Icon name="clock" size={14}/></span>{fixture.match_time || '—'}</td>
             <td class="fixture-status-col" role="cell">
-              <a class="fixture-status" href={fixturePublicLink(fixture)}>{fixtureStatus(fixture)}</a>
+              <a class="fixture-status" href={fixturePublicLink(fixture)}>{fixtureStatus(fixture, now, kickoffById.get(fixture.id))}</a>
               {#if fixturePublicLink(fixture)}
                 <a class="fixture-compact-detail" href={fixturePublicLink(fixture)}>Λεπτομέρειες <Icon name="arrow" size={16}/></a>
               {/if}
             </td>
           </tr>
         {:else}
-          <tr><td colspan="6" class="fixture-empty">{term || competition || season
+          <tr><td colspan="6" class="fixture-empty">{query || competition || season || filters.cupOnly
             ? 'Δεν υπάρχουν δημοσιευμένοι αγώνες για τα επιλεγμένα φίλτρα.'
             : view === 'results' ? 'Δεν έχουν δημοσιευτεί αποτελέσματα.' : 'Δεν έχουν δημοσιευτεί αγώνες.'}</td></tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="fixture-counter" role="status" aria-live="polite">{rows.length} από {fixtures.length} δημοσιευμένοι αγώνες</p>
+  <div class="fixture-page-footer">
+    <p class="fixture-counter" role="status" aria-live="polite" data-testid="fixture-counter">
+      {#if pending}
+        Ανανέωση αγώνων…
+      {:else}
+        {history.pageCount > 1 ? (history.offset + 1) + '–' + (history.offset + fixtures.length) + ' από ' : ''}{history.visible} {history.visible === 1 ? 'αγώνας' : 'αγώνες'}
+        {#if calendar && history.visible !== history.matched}{' · ' + history.matched + ' σε όλους τους μήνες'}{/if}
+        {#if history.matched !== history.total}{' · ' + history.total + ' συνολικά'}{/if}
+      {/if}
+    </p>
+    {#if history.pageCount > 1}
+      <nav class="fixture-pages" aria-label="Σελίδες αγώνων" data-testid="fixture-pagination">
+        {#if history.page > 1}
+          <a rel="prev" href={pageLink(history.page - 1)} aria-label="Προηγούμενη σελίδα">‹</a>
+        {/if}
+        {#if labels[0] > 1}<a class="fixture-boundary" href={pageLink(1)} aria-label="Πρώτη σελίδα">1</a>{/if}
+        {#each labels as page (page)}
+          <a href={pageLink(page)} aria-current={page === history.page ? 'page' : undefined}
+            aria-label={'Σελίδα ' + page + ' από ' + history.pageCount}>{page}</a>
+        {/each}
+        {#if labels.at(-1) !== history.pageCount}
+          <a class="fixture-boundary" href={pageLink(history.pageCount)} aria-label="Τελευταία σελίδα">{history.pageCount}</a>
+        {/if}
+        {#if history.page < history.pageCount}
+          <a rel="next" href={pageLink(history.page + 1)} aria-label="Επόμενη σελίδα">›</a>
+        {/if}
+      </nav>
+    {/if}
+  </div>
 </section>
 <style>
   .reference-fixture-schedule{border-block:1px solid var(--lf-color-border,#595955);background:var(--lf-color-bg,#0b0d0e);color:var(--lf-color-text,#fafafa);margin:18px 0 0;min-width:0}
@@ -178,6 +213,13 @@
   .fixture-status::before{content:"";width:6px;height:6px;background:var(--lf-color-accent);border-radius:50%}
   .fixture-compact-detail{display:none}
   .fixture-compact-icon{display:none}
+  .fixture-page-footer {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-block:10px}
+  .fixture-pages {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+  .fixture-pages a {display:grid;place-items:center;min-height:44px;min-width:44px;padding-inline:6px;border:1px solid var(--lf-color-border);color:var(--lf-color-text);font-weight:700;font-variant-numeric:tabular-nums}
+  .fixture-pages [aria-current] {background:var(--lf-color-accent);color:var(--lf-color-on-accent)}
+  .fixture-pages a:is(:hover,:focus-visible) {outline:2px solid var(--lf-color-accent);outline-offset:1px}
+  .fixture-pages [rel] {font-size:24px}
+  @container (max-width:370px) { .fixture-pages .fixture-boundary {display:none} }
   .fixture-counter{margin:0;padding:6px 0 12px;font-size:14px;color:var(--lf-color-muted)}
   .fixture-empty{text-align:center;padding:25px!important;color:var(--lf-color-text,#d3d3d3)}
   @container (max-width:960px){

@@ -19,7 +19,7 @@
       <p class="card-location">{[group.city, group.location_name].filter(Boolean).join(' · ')}</p>
     {/if}
     {#if coaches.length}
-      <p class="card-coaches" data-testid="academy-public-coach">ΠΡΟΠΟΝΗΤΗΣ: {coaches.map(coach => coach.name).join(' · ')}</p>
+      <p class="card-coaches" data-testid="academy-public-coach"><span>{coaches.length===1?'Προπονητής':'Προπονητές'} · </span>{coaches.map(coach => coach.name).join(' · ')}</p>
     {/if}
     {#if group.training_schedule}<p class="card-training"><Icon name="clock" size={17}/><span>{group.training_schedule}</span></p>{/if}
     {#if group.season}<p class="card-season">Σεζόν {group.season}</p>{/if}
@@ -36,7 +36,13 @@
   .group-card-heading span,.card-season { color:var(--lf-color-muted);font-size:14px;overflow-wrap:anywhere }
 
   .card-coaches,.card-training{font-size:15px;line-height:1.55;color:var(--lf-color-muted,#cacaca);overflow-wrap:anywhere}
-  .card-coaches{color:var(--lf-color-accent,#e7c47f);font-weight:700}
+  .card-coaches{color:var(--lf-color-accent);font-weight:700}
   .card-training{display:grid;align-items:baseline;grid-template-columns:18px minmax(0,1fr);gap:8px;white-space:pre-line}
   .card-training :global(svg){color:var(--lf-color-accent);align-self:start;margin-top:3px}
+  .academy-card .card-visual{aspect-ratio:16/9;overflow:hidden}
+  .card-visual :global(img){width:100%;height:100%;object-fit:cover}
+  .academy-card .card-content{border-top:3px solid var(--lf-color-accent);padding:clamp(16px,2vw,24px)}
+  .group-card-heading h3{font:800 clamp(26px,3vw,40px)/1.04 var(--club-display);overflow-wrap:anywhere}
+  .group-card-heading span{background:var(--lf-color-bg);padding:6px 10px;font-weight:700}
+  .card-training{background:var(--lf-color-bg);padding:14px;color:var(--lf-color-text);font-variant-numeric:tabular-nums}
 </style>

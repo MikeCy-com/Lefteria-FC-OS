@@ -22,6 +22,11 @@
   const copy = $derived(labels[data.kind]);
   const index = $derived(catalogIndex(data.kind, data.cards));
   const active = $derived(Boolean(query.trim() || category));
+  // Keep the search on a fresh projection of the same list. A withdrawn
+  // category must never leave the visitor stuck behind an invisible filter.
+  $effect(() => {
+    if (category && !index.options.some(([value]) => value === category)) category = '';
+  });
   const cards = $derived(active ? index.filter(query, category) : data.cards);
 
   function clearSearch() {
@@ -32,14 +37,14 @@
 </script>
 
 <div class="catalog-finder" data-testid="catalog-finder">
-  {#if data.cards.length > 1}
+  {#if data.cards.length > 1 || active}
     <div class="tools" role="search" aria-label="Αναζήτηση στη λίστα">
       <label>
         <Icon name="search" size={19}/>
         <input bind:this={input} type="search" bind:value={query} placeholder={copy[0]} aria-label={copy[0]}
           maxlength="120" onkeydown={e => { if (e.key === 'Escape' && active) { e.preventDefault(); clearSearch(); } }}/>
       </label>
-      {#if index.options.length > 1}
+      {#if index.options.length > 1 || category}
         <select bind:value={category} aria-label={copy[1]}>
           <option value="">{copy[1]}</option>
           {#each index.options as [value, title] (value)}
@@ -59,7 +64,7 @@
       {@render reset?.()}
     {/if}
   </div>
-  {#if active && !cards.length}
+  {#if active && data.cards.length && !cards.length}
     <div class="no-match">
       <Icon name="search" size={28}/>
       <h2>Δεν βρέθηκαν αποτελέσματα</h2>
@@ -72,7 +77,7 @@
 {/if}
 
 <style>
-  .catalog-finder {max-width:80rem;margin:16px auto 10px;color:var(--lf-color-text)}
+  .catalog-finder {max-width:var(--club-page-width);margin:16px auto;color:var(--lf-color-text)}
   .tools,.summary,label,button {display:flex;align-items:center;gap:10px}
   .tools {flex-wrap:wrap}
   label,select {min-width:0;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);padding-inline:10px}

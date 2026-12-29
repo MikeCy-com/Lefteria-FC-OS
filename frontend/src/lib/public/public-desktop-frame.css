@@ -58,9 +58,21 @@
     background: var(--lf-color-surface);
   }
   .public-site[data-experience="club"] .club-rail-links > .public-menu-row.is-current {
-    background: var(--lf-color-accent);
+    background-color: var(--lf-color-accent);
     color: var(--lf-color-on-accent);
     font-weight: 800;
+  }
+  .public-site[data-experience="club"] .club-rail-links > .public-menu-row:is(:hover,:focus-visible):not(.is-current) {
+    color: var(--lf-color-accent);
+    background-color: var(--lf-color-surface);
+  }
+  .club-main-navigation :is(a,button):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  .club-rail-links > button.public-menu-row[aria-expanded="true"] > svg:last-child { transform:rotate(180deg); }
+  .club-rail-links > .public-menu-row.is-current {
+    background-image: linear-gradient(112deg, transparent calc(100% - 18px), color-mix(in srgb, currentColor 12%, transparent) 0);
   }
   .club-rail-fast {
     border-top: 1px solid var(--lf-color-border);

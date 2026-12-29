@@ -172,6 +172,8 @@ builder.Services.AddHostedService<HubCohortSchedulerWorker>();
 builder.Services.AddScoped<PostgresMobilePrivateChatStore>();
 builder.Services.AddMobileIdentity(builder.Configuration);
 builder.Services.AddWebAdmin(builder.Configuration);
+LefteriaFc.Api.FootVersWorld.FootVersWorldEndpoints.AddFootVersWorld(builder.Services);
+LefteriaFc.Api.FootVersAlerts.FootVersAlertEndpoints.AddFootVersAlerts(builder.Services);
 builder.Services.AddAdminAssistant();
 builder.Services.AddPayabl(builder.Configuration);
 builder.Services.AddPublicContent();

@@ -16,7 +16,8 @@ test('first team match overview presents reference next game, upcoming and stand
     assert.ok(matches.includes('data-testid="'+id+'"'));
   assert.ok(matches.includes('grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr)'));
   assert.match(matches,/upcomingPublicFixtures\(fixtureRows,snapshot===null\?null:clock\?\?snapshot\)/);
-  assert.match(matches,/site\?\.fixture_clock\?\.find\(instant=>instant\.id===fixture\.id\)\?\.kickoff_at/);
+  assert.match(matches,/site\?\.fixture_clock\?\.map\(instant=>\[instant\.id,instant\.kickoff_at\]\)/);
+  assert.match(matches,/kickoff_at:kickoffs\.get\(fixture\.id\)/);
   assert.ok(matches.includes('nearest=$derived(upcoming.slice(0,4))'));
   assert.ok(matches.includes('href={fixturePublicLink(next)}'));
   assert.ok(matches.includes('@media(max-width:780px)'));

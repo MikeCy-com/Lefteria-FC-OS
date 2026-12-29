@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/env';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import WebsitePageBlocks from '../../../lib/public/WebsitePageBlocks.svelte';
@@ -49,7 +51,7 @@
             <summary><Icon name="menu" size={18}/>Σε αυτή τη σελίδα <span>{sections.length}</span><Icon name="chevron" size={16}/></summary>
             <nav aria-label="Περιεχόμενα σελίδας" data-testid="page-contents">
               {#each sections as section, number (section.index)}
-                <a href={'#' + section.id}><span aria-hidden="true">{String(number + 1).padStart(2, '0')}</span>{section.label}</a>
+                <a href={'#' + section.id} aria-current={browser && page.url.hash === '#' + section.id ? 'location' : undefined}><span aria-hidden="true">{String(number + 1).padStart(2, '0')}</span>{section.label}</a>
               {/each}
             </nav>
           </details>
@@ -85,7 +87,13 @@
     background:var(--lf-color-border);border-top:1px solid var(--lf-color-border)
   }
   .contents a {padding:10px 15px;overflow-wrap:anywhere;background:var(--lf-color-surface);text-decoration:none}
-  .contents a:hover {color:var(--public-gold)}
+  .contents a:is(:hover,:focus-visible,[aria-current]) {color:var(--public-gold)}
+  .contents a[aria-current] {box-shadow:inset 3px 0 var(--lf-color-accent)}
+  .contents a span {font:700 1.25rem/1 var(--club-display);font-variant-numeric:tabular-nums}
+  .contents a:focus-visible,.contents summary:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:-3px}
+  .website-page-content :global([id^="page-section-"]:target) {
+    text-decoration:underline;text-decoration-color:var(--lf-color-accent);text-underline-offset:.18em;
+  }
   .contents :is(a,summary):focus-visible {outline:2px solid var(--public-gold);outline-offset:-3px}
   .website-page-header{
     scroll-margin-top:var(--public-header,64px);

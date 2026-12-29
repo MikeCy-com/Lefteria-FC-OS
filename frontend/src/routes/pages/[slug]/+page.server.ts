@@ -3,7 +3,8 @@ import { loadPublicSite, publicOrganization } from '../../../lib/server/public-c
 import { readWebsitePages } from '../../../lib/server/website-pages';
 import { isHomepageEditorialSlug } from '../../../lib/public/website-pages';
 
-export async function load({url,params}: {url: URL;params:{slug:string}}) {
+export async function load({url,params,depends}: {url: URL;params:{slug:string};depends?: (id:'public:football')=>void}) {
+  depends?.('public:football');
   if (isHomepageEditorialSlug(params.slug) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(params.slug) || params.slug.length > 80)
     error(404, 'Η σελίδα δεν βρέθηκε.');
   const org = publicOrganization(url);

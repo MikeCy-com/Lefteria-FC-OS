@@ -20,6 +20,8 @@ public static class AdminPermissions
                 // organizations explicitly granted to that account.
                 ["marketing"] = Permissions("news:*", "sponsors:*", "gallery:*",
                     "marketing:*", "social:write"),
+                // Separate operators cannot manage marketing, editorial, staff, finance or football operations.
+                ["footvers_manager"] = Permissions("footvers:*"),
                 // Accounting has no roster, messaging, CMS, or user privileges.
                 ["accountant"] = Permissions("finance:read", "finance:write"),
                 // A cashier can access assigned POS register operations only.

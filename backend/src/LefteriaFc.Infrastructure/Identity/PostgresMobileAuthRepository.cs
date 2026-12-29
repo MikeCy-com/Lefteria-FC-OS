@@ -12,6 +12,14 @@ namespace LefteriaFc.Infrastructure.Identity;
 public sealed class PostgresMobileAuthRepository(LefteriaDbContext database,
     IOptions<MobileAuthOptions>? options = null) : IMobileAuthRepository
 {
+    public Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) =>
+        RegistrationEnabledAsync(database, cancellationToken);
+
+    private static Task<bool> RegistrationEnabledAsync(LefteriaDbContext context, CancellationToken ct) =>
+        context.Database.SqlQuery<bool>($"""
+            SELECT coalesce((club.footvers_public_settings({OrganizationIds.Club})->>'registration')::boolean,false) AS "Value"
+            """).SingleAsync(ct);
+
     public Task<LegacyFanRegistrationEvidence?> GetLegacyFanRegistrationAsync(PhoneNumber phone, CancellationToken cancellationToken) =>
         ReadLegacyFanAsync(database, phone, cancellationToken);
 
@@ -142,6 +150,9 @@ public sealed class PostgresMobileAuthRepository(LefteriaDbContext database,
     private sealed class Transaction(LefteriaDbContext context, IDbContextTransaction transaction,
         bool trainingSessionTrackingEnabled) : IMobileAuthTransaction
     {
+        public Task<bool> FootVersRegistrationEnabledAsync(CancellationToken cancellationToken) =>
+            RegistrationEnabledAsync(context, cancellationToken);
+
         public async Task<Guid?> ResolveLegacyMobileSubjectAsync(string legacySubject,CancellationToken cancellationToken)
         {
             try

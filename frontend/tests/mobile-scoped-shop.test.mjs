@@ -38,6 +38,10 @@ test('explicit mobile shop scope reads only the selected public catalog and pres
  const origin='http://127.0.0.1:'+server.address().port;
  const hooks=registerHooks({
   resolve(specifier,context,nextResolve){
+   if (specifier === '$app/state')
+     return { url: 'data:text/javascript,export const page={url:new URL("https://fixture.test/app")}', shortCircuit: true };
+   if (specifier === '$app/navigation')
+     return { url: 'data:text/javascript,export function invalidate(){throw Error("Unexpected SSR invalidation")}', shortCircuit: true };
    if(specifier==='$app/env/private')return {url:'data:text/javascript,'+encodeURIComponent('export const INTERNAL_API_ORIGIN='+JSON.stringify(origin)),shortCircuit:true};
    if(specifier.startsWith('.') && /\/src\//.test(context.parentURL??'') && !/\.[a-z]+$/i.test(specifier)){
     const candidate=new URL(specifier+'.ts',context.parentURL);
@@ -54,7 +58,8 @@ test('explicit mobile shop scope reads only the selected public catalog and pres
  try{
   const {loadMobilePublicContent}=await import('../src/lib/server/mobile-public-content.ts');
   const {default:Screen}=await import('../src/lib/mobile/components/MobilePublicContent.svelte');
-  const read=async q=>{requests.length=0;return loadMobilePublicContent(new URL('https://fixture.test/app?tab=shop'+q));};
+  const {page}=await import('$app/state');
+  const read=async q=>{requests.length=0;page.url=new URL('https://fixture.test/app?tab=shop'+q);return loadMobilePublicContent(page.url);};
   const only=owner=>assert.deepEqual(requests,[{path:'/api/public/sections',owner,cookie:undefined,authorization:undefined,method:'GET'}]);
   const html=(view,guest)=>render(Screen,{props:{tab:'shop',view,guest}}).body;
   for(const [owner,productName,ticketName] of [[academy,'Academy edition','Academy ticket'],[club,'FC edition','FC ticket']]){

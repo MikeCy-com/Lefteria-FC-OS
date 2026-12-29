@@ -1,5 +1,6 @@
 <script lang="ts">
   import {flushSync,onMount,tick} from 'svelte';
+  import {readingInterrupted} from '../../active-view';
   import MobileAcademyReminderOptOut from './MobileAcademyReminderOptOut.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
@@ -8,7 +9,8 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold,TrainingAssessmentFeedback,TrainingDelivery,TrainingGrade} from '../training-delivery.ts';
   import {sameYouthLesson,type AcademyYouthLessonAccess,type AcademyYouthLessonPair} from '../academy-youth-lesson.ts';
-  let {controller,onClassificationApplied,youthLesson,onGameActive}:{
+  let {controller,onClassificationApplied,youthLesson,onGameActive,onActivity}:{
+    onActivity?:(active:boolean)=>void;
     controller:MobileAuthController;onClassificationApplied:()=>void;youthLesson?:AcademyYouthLessonAccess;onGameActive?:(active:boolean)=>void;
   }=$props();
   let unstarted=$state<AcademyYouthLessonPair|null>(null);
@@ -33,6 +35,12 @@
     const active=gameOpen&&!!unit,notify=onGameActive;
     notify?.(active);
     return()=>{if(active)notify?.(false);};
+  });
+  $effect(()=>{
+    const notify=onActivity;
+    const active=gameOpen || busy || questions.length>0;
+    notify?.(active);
+    return ()=>{if(active)notify?.(false);};
   });
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
@@ -144,6 +152,7 @@
     if(!alive||pageIsHidden()||gameOpen||busy&&request.operation!=='read')return;
     if(youthLesson&&(youthRequest||request.operation==='set_reminders'&&
       (!unit||reminderPreference===undefined||request.reminders_enabled===reminderPreference)))return;
+    lastRead=performance.now();
     const id=++epoch;
     const access=youthLesson,pending=access?youthPending():null;
     const live=()=>alive&&id===epoch&&!pageIsHidden()&&!pending?.signal.aborted;
@@ -314,7 +323,15 @@
     recommendedPractice=r;gameOpen=true;
   }
   function closeGame(){gameOpen=false;recommendedPractice=null;if(alive&&!pageIsHidden())void perform({operation:'read'});}
-  function visible(){if(pageIsHidden())clear();else void perform({operation:'read'});}
+  // The parent continues checking enrollment. A background lesson read
+  // must never reopen an assessment, replace a game or submit an answer.
+  let lastRead=-Infinity;
+  function refreshLesson(){
+    if(!alive||busy||gameOpen||questions.length||youthRequest||pageIsHidden()||
+        readingInterrupted()||performance.now()-lastRead<2500)return;
+    void perform({operation:'read'},undefined,true);
+  }
+  function visible(){if(pageIsHidden())clear();else if(!busy)void perform({operation:'read'});}
   // Flush protected nodes before a browser can freeze and store this document.
   // Restored documents must not retain an old assessment, action or lesson.
   function pagehide(){suspended=true;flushSync(clear);}
@@ -342,7 +359,8 @@
     window.addEventListener('pageshow',pageshow);
     window.addEventListener('offline',connectionChanged);
     window.addEventListener('online',connectionChanged);
-    const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'},undefined,true);},60000);
+    window.addEventListener('focus',refreshLesson);
+    const timer=window.setInterval(()=>{gameNow=Date.now();refreshLesson();},60000);
     return()=>{
       alive=false;clear();unsubscribe();
       document.removeEventListener('focusin',focused);
@@ -351,6 +369,7 @@
       window.removeEventListener('pageshow',pageshow);
       window.removeEventListener('offline',connectionChanged);
       window.removeEventListener('online',connectionChanged);
+      window.removeEventListener('focus',refreshLesson);
       window.clearInterval(timer);
     };
   });

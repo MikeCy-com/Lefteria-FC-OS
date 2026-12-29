@@ -1,3 +1,4 @@
+import {useFanComponentFixture} from './ui-fan-component-fixture.mjs';
 import assert from 'node:assert/strict';
 
 async function useGuestOtp(page, role, beforeRoleChoice) {
@@ -12,7 +13,7 @@ async function useGuestOtp(page, role, beforeRoleChoice) {
   await choice.click();
 }
 
-export async function verifyGuestMatchEngagement(browser, origin, width, { scheduled, completed, academy, setScheduledPublished }) {
+export async function verifyGuestMatchEngagement(browser, origin, width, { scheduled, completed, academy, setScheduledPublished, referencePath }) {
   const viewport = { width, height: width === 390 ? 844 : 900 };
   const cases = [
     { fixture: scheduled, role: 'fan' },
@@ -21,11 +22,12 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
     { fixture: scheduled, role: 'fan', withdrawn: true }
   ];
   for (const { fixture, role, withdrawn } of cases) {
-    const context = await browser.newContext({ viewport, locale: 'el-GR' });
+    const context = await browser.newContext({ viewport, locale: 'el-GR', serviceWorkers:'block' });
     const publicPath = '/app?tab=matches&match=' + fixture.public_slug;
     const loginPath = '/app/login?return_tab=matches&return_match=' + fixture.public_slug;
     const privateBeforeLogin = [], engagement = [], calendarReads = [], pageErrors = [];
-    let token = 'synthetic-guest-to-match', switches = 0;
+    const token = 'synthetic-guest-to-match';
+    let switches = 0;
     let signedIn = false;
     const identity = {
       id: '11111111-1111-4111-8111-111111111111', phone: '+35799123456', role, name: 'Fixture role',
@@ -53,12 +55,9 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
           return route.fulfill({ status: 401, json: { detail: 'No verified role' } });
         }
         if (url.pathname === '/api/mobile/auth/me') return reply(identity);
-        if (url.pathname === '/api/mobile/auth/switch-role' && request.method() === 'POST' &&
-            role === 'parent' && request.postDataJSON().role === 'fan') {
+        if (url.pathname === '/api/mobile/auth/switch-role') {
           switches++;
-          token = 'synthetic-verified-fan-switch';
-          identity.role = 'fan';
-          return reply({ token, user: identity, role: 'fan', available_roles: identity.available_roles });
+          return route.fulfill({ status: 403, json: {} });
         }
         if (url.pathname.startsWith('/api/mobile/calendar')) {
           calendarReads.push(url.pathname);
@@ -91,6 +90,14 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
       const web = page.getByTestId('public-match-fan-entry');
       assert.equal(await web.getAttribute('href'), publicPath);
       await web.click();
+      await page.waitForURL(origin+publicPath);
+      await page.getByTestId('mobile-guest-app').waitFor();
+      await page.getByTestId('public-match-detail').getByText(fixture.venue,{exact:false}).waitFor();
+      assert.equal(await page.getByTestId('guest-match-sign-in').count(),0);
+      assert.deepEqual(engagement,[]);
+      // The public OS detail has no social actions. Exercise the reference CTA
+      // separately and check that its link opens the real OS sign-in screen.
+      await page.goto(origin+referencePath+'?tab=matches&match='+fixture.public_slug);
       const guest = page.getByTestId('guest-match-sign-in');
       assert.equal(await guest.getAttribute('href'), loginPath);
       await guest.click();
@@ -98,10 +105,13 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
       await intent.getByText(fixture.home_team, { exact: false }).first().waitFor();
       assert.ok((await intent.innerText()).includes(fixture.away_team));
       if (role === 'parent') {
-        // Switching between registration and sign-in preserves a published match intent.
-        await page.getByTestId('fan-register-link').click();
-        await page.getByTestId('fan-register-step').waitFor();
-        await page.getByTestId('fan-back-btn').click();
+        assert.equal(await page.getByTestId('fan-register-link').count(),0);
+        const back=page.getByTestId('continue-as-guest');
+        assert.equal(await back.getAttribute('href'),publicPath);
+        await back.click();
+        await page.getByTestId('public-match-detail').waitFor();
+        await page.goto(origin+loginPath);
+        await intent.getByText(fixture.home_team,{exact:false}).first().waitFor();
       }
       await useGuestOtp(page, role, () => { if (withdrawn) setScheduledPublished(false); });
       await page.waitForURL(url => url.pathname + url.search === (role === 'fan' ? publicPath : '/app'));
@@ -110,6 +120,12 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
         await page.getByTestId('public-match-unavailable').waitFor();
         assert.deepEqual(engagement, []);
       } else if (role === 'fan') {
+        await page.getByTestId('public-match-detail').waitFor();
+        assert.equal(await page.getByTestId('fan-score-guess').count(),0);
+        assert.equal(await page.getByTestId('fan-match-mvp').count(),0);
+        assert.deepEqual(engagement,[]);
+        await useFanComponentFixture(page,origin);
+        await page.reload();
         const initialRead = [{ method: 'GET', id: fixture.id, kind: 'guess' }];
         if (fixture === completed) {
           const ballot = page.getByTestId('fan-match-mvp');
@@ -159,14 +175,12 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
         await page.locator('[data-mobile-role="parent"]').waitFor();
         await detail.waitFor();
         assert.equal(switches, 0);
-        await page.getByTestId('role-switcher').click();
-        await page.getByTestId('switch-role-fan').click();
-        await page.locator('[data-mobile-role="fan"]').waitFor();
-        await page.getByTestId('fan-score-guess').waitFor();
+        assert.equal(await page.locator('[data-testid="role-switcher"],[data-testid^="switch-role-"]').count(),0);
+        assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'parent');
         assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, publicPath);
-        assert.deepEqual(engagement, [{ method: 'GET', id: fixture.id, kind: 'guess' }]);
-        assert.equal(switches, 1);
+        assert.deepEqual(engagement, []);
       }
+      assert.equal(switches,0);
       assert.deepEqual(privateBeforeLogin, []);
       assert.deepEqual(pageErrors, []);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -180,9 +194,24 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
     await page.goto(origin + '/match/' + academy.public_slug);
     await page.getByTestId('public-match-detail').waitFor();
     assert.equal(await page.getByTestId('public-match-fan-entry').count(), 0);
-    await page.goto(origin + '/app?tab=matches&match=' + academy.public_slug);
+    await page.getByTestId('public-match-app-entry').click();
+    await page.waitForURL(url=>url.pathname==='/app' && url.searchParams.get('match')===academy.public_slug &&
+      url.searchParams.get('organization_id')===academy.organization_id);
     await page.getByTestId('public-match-detail').waitFor();
     assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
+    await page.getByTestId('public-match-back').click();
+    await page.waitForURL(url=>url.pathname==='/app' && url.searchParams.get('tab')==='matches' &&
+      url.searchParams.get('organization_id')===academy.organization_id && !url.searchParams.has('match'));
+    const owner=page.getByRole('navigation',{name:'Ποδόσφαιρο ανά τμήμα',exact:true});
+    assert.equal(await owner.getByRole('link',{name:'Ακαδημία'}).getAttribute('aria-current'),'true');
+    await owner.getByRole('link',{name:'ΛΕΥΤΕΡΙΑ FC'}).click();
+    await page.waitForURL(url=>url.search==='?tab=matches');
+    assert.equal(await owner.getByRole('link',{name:'ΛΕΥΤΕΡΙΑ FC'}).getAttribute('aria-current'),'true');
+    await page.getByRole('navigation',{name:'Ποδόσφαιρο',exact:true}).getByText('Πρόγραμμα').click();
+    await page.waitForURL(url=>url.search==='?tab=fixtures');
+    await owner.getByRole('link',{name:'Ακαδημία'}).click();
+    await page.waitForURL(url=>url.searchParams.get('tab')==='fixtures' && url.searchParams.get('organization_id')===academy.organization_id);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     for (const query of [
       'return_match=' + academy.public_slug, 'return_match=' + scheduled.id, 'return_match=historic-match-alias',
       'return_match=withdrawn-fixture', 'return_match=' + scheduled.public_slug + '&return_match=' + completed.public_slug

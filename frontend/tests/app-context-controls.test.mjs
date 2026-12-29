@@ -17,7 +17,7 @@ test('staff and member menus carry a label and a context for invalidation',()=>{
     for(const [menu] of source.matchAll(/<RecordActions\b[\s\S]*?<\/RecordActions>/g)){
       if(!menu.includes('#snippet more('))continue;
       const props=menu.split('{#snippet')[0];
-      assert.match(props,/\blabel=/,file);
+      assert.match(props,/(?:\blabel=|\{label\})/,file);
       assert.match(props,/\bcontext=/,file);
       surfaces.add(file.split('/')[1]);
     }
