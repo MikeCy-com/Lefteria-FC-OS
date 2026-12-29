@@ -26,6 +26,31 @@
   let rows=$state<Row[]>([]),offset=$state(0),next=$state<number|null>(null);
   let busy=$state(false),error=$state(''),notice=$state(''),preview=$state('');
 
+  // Count each post once per reason. The server orders the queue, including urgent posts.
+  const reasonGroups=$derived(Array.from(labels,([reason,label])=>{
+    let total=BigInt(0);
+    const batches:string[]=[];
+    for(const row of rows){
+      const match=row.reasons.find(item=>item.reason===reason);
+      if(!match)continue;
+      total+=BigInt(match.count);
+      batches.push(row.batch);
+    }
+    return {reason,label,batches,reports:total.toLocaleString('el-CY')};
+  }).filter(group=>group.batches.length));
+  let position=$state<{reason:string;index:number}|null>(null);
+  const selected=$derived(reasonGroups.find(group=>group.reason===position?.reason));
+  function jump(reason:string){
+    if(busy||caseBusy||scope.signal.aborted)return;
+    const group=reasonGroups.find(item=>item.reason===reason);
+    if(!group)return;
+    const index=position?.reason===reason?(position.index+1)%group.batches.length:0;
+    const heading=document.getElementById('report-'+group.batches[index]);
+    if(!heading)return;
+    position={reason,index};
+    heading.focus();
+  }
+
   const filters=[
     ['urgent','Επείγουσες'],['unassigned','Χωρίς ανάθεση'],['mine','Δικές μου'],['all','Όλες']
   ] as const;
@@ -40,7 +65,7 @@
 
   function denied(status:number){
     if(scope.signal.aborted)return;
-    scope.abort();counts=null;anchors=[];cases=[];caseNext=null;rows=[];preview='';next=null;
+    scope.abort();counts=null;anchors=[];cases=[];caseNext=null;rows=[];preview='';next=null;position=null;
     onDenied();
     if(status===401)auth.invalidateSession();else void auth.bootstrap();
   }
@@ -139,7 +164,7 @@
 
   async function load(start=0,confirmation=''){
     if(busy || scope.signal.aborted)return;
-    busy=true;error='';notice=confirmation;rows=[];preview='';next=null;
+    busy=true;error='';notice=confirmation;rows=[];preview='';next=null;position=null;
     try{
       const data=result(await api.GET('/api/admin/footvers/moderation/reports',{
         ...options(),params:{query:{...query,offset:start}}
@@ -147,7 +172,8 @@
       if(!Array.isArray(data.items)||data.items.length>20||
          (data.next_offset!==null && data.next_offset!==start+20))throw Error();
       const page=data.items.map(readRow);
-      if(new Set(page.map(row=>row.post.id)).size!==page.length)throw Error();
+      if(new Set(page.map(row=>row.post.id.toLowerCase())).size!==page.length ||
+         new Set(page.map(row=>row.batch.toLowerCase())).size!==page.length)throw Error();
       rows=page;next=data.next_offset;offset=start;
     }catch{
       error='Δεν ήταν δυνατή η φόρτωση των αναφορών. Δοκίμασε ξανά.';
@@ -249,7 +275,7 @@
   </nav>
 </section>
 
-<section aria-busy={busy}>
+<section aria-busy={busy} aria-label="Αναφορές φιλάθλων">
   <header>
     <h2>Αναφορές φιλάθλων</h2>
     <button class="admin-secondary" disabled={busy} onclick={()=>void load()}>Ανανέωση αναφορών</button>
@@ -261,6 +287,23 @@
   {:else if !error && !rows.length}
     <p>{offset?'Δεν υπάρχουν άλλες αναφορές σε αυτή τη σελίδα.':'Δεν υπάρχουν ανοιχτές αναφορές αναρτήσεων.'}</p>
   {/if}
+  {#if !busy && rows.length}
+    <div class="summary">
+      <strong>Αναρτήσεις σε αυτή τη σελίδα · {rows.length}</strong>
+      <p>Μια ανάρτηση μπορεί να έχει πολλούς λόγους αναφοράς. Επίλεξε λόγο για μετάβαση στην επόμενη σχετική ανάρτηση.</p>
+      <nav aria-label="Αναφορές ανά λόγο">
+        {#each reasonGroups as group (group.reason)}
+          <button type="button" class="admin-secondary" disabled={caseBusy} class:urgent={group.reason==='child_safety'}
+            id={'reason-'+group.reason} onclick={()=>jump(group.reason)}>
+            <strong>{group.label}</strong>
+            <span>Αναφορές · {group.reports}</span>
+            <span>Αναρτήσεις · {group.batches.length}</span>
+          </button>
+        {/each}
+      </nav>
+      <span role="status">{#if position && selected}{selected.label} · {position.index+1} από {selected.batches.length}{/if}</span>
+    </div>
+  {/if}
   {#each rows as row (row.batch)}
     {@const post=row.post}
     <article>
@@ -271,6 +314,17 @@
         {/if}
         <small>Πρώτη αναφορά · {time.format(new Date(row.first_at))}</small>
       </header>
+      {#if position && selected && selected.batches[position.index]===row.batch}
+        <nav aria-label="Πλοήγηση στις σχετικές αναρτήσεις">
+          <strong>{selected.label} · {position.index+1} από {selected.batches.length}</strong>
+          {#if selected.batches.length>1}
+            <button type="button" class="admin-secondary" disabled={busy || caseBusy}
+              onclick={()=>selected && jump(selected.reason)}>Επόμενη σχετική ανάρτηση</button>
+          {/if}
+          <button type="button" class="admin-secondary" disabled={busy || caseBusy}
+            onclick={()=>document.getElementById('reason-'+selected?.reason)?.focus()}>Πίσω στη σύνοψη</button>
+        </nav>
+      {/if}
       <ul aria-label="Λόγοι αναφοράς">
         {#each row.reasons as reason}
           <li class:urgent={reason.reason==='child_safety'}>{labels.get(reason.reason)} · {reason.count}</li>
@@ -306,6 +360,12 @@
   footer{border-top:1px solid var(--admin-line);padding-top:1rem}
   ul{padding:0;list-style:none}
   li{padding:.35rem .65rem;border:1px solid var(--admin-line);border-radius:var(--lf-radius);font-weight:600}
+  .summary{display:grid;min-width:0;gap:.75rem}
+  .summary nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+  .summary button{display:grid;justify-items:start;gap:.3rem;min-width:0;padding:1rem;text-align:start}
+  .summary button span{font-weight:500;font-variant-numeric:tabular-nums}
+  h3,.summary button{scroll-margin-block:6rem}
+  h3:focus{outline:2px solid var(--admin-gold);outline-offset:4px}
   .body{white-space:pre-wrap;max-width:100%;line-height:1.55}
   button{white-space:normal;min-height:44px}
   .filters button{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex:1 1 auto}

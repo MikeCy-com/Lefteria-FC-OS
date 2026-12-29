@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-// Local fixtures exercise the routed Svelte screens. The only POST allowed is a scoped read.
+// Local fixtures exercise the routed Svelte screens. POST is limited to scoped reads.
 export async function verifyOperations(browser,base,artifacts,{name,width,height}){
   assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname));
   const context=await browser.newContext({viewport:{width,height},locale:'el-GR',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -18,7 +18,15 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     assigned_units:2,completed_lessons:n,assessments:0}));
   const plans=[1,4].map((n,i)=>({name:i?'Ετήσιο':'Μηνιαίο',plan_id:id(31),revision:i+1,status:'published',
     changed_at:stamp,amount_cents:1000,duration_days:30,settled_count:n,reversed_count:i,net_cents:(n-i)*1000,pending_count:i}));
-  let directoryReads=0,historyReads=0;
+  let directoryReads=0,historyReads=0,caseReads=0,reportReads=0;
+  const reportedPost=n=>({
+    first_at:stamp,batch:id(61+n),
+    post:{id:id(71+n),body:'Δοκιμή '+n,revision:n,tags:[],images:[1],video:null,
+      audience:'public',state:'published',created_at:stamp,changed_at:stamp,published_at:stamp,
+      own:false,liked:false,likes_count:0,comments_count:0,
+      author:{member_id:id(58),handle:null,display_name:'Ίδιος συντάκτης',avatar_url:null}},
+    reasons:n===1?[{reason:'child_safety',count:1},{reason:'spam',count:4}]:[{reason:'spam',count:3}]
+  });
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('**/api/admin/**',route=>{
     const req=route.request(),url=new URL(req.url()),key=url.pathname.slice('/api/admin/'.length);
@@ -27,6 +35,17 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
         req.postDataJSON().organization_id===academy){
       directoryReads++;
       return send({organization_id:academy,total:3,active:3,paused:0,items:learners});
+    }
+    if(user.role==='footvers_manager'&&url.searchParams.get('organization_id')===team){
+      if(req.method()==='POST'&&key==='footvers/moderation/safety-cases/inbox'&&
+         req.postDataJSON().view==='overview'&&req.postDataJSON().after===null){
+        caseReads++;
+        return send({view:'all',items:[],total:0,mine:0,urgent:0,unassigned:0,next_after:null});
+      }
+      if(req.method()==='GET'&&key==='footvers/moderation/reports'&&url.searchParams.get('offset')==='0'){
+        reportReads++;
+        return send({items:[reportedPost(1),reportedPost(2)],next_offset:null});
+      }
     }
     if(req.method()!=='GET'){errors.push(req.method()+' '+key);return send({},405);}
     if(key==='auth/me')return send({user,expires_at:'2090-01-01T00:00:00Z'});
@@ -44,7 +63,10 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     if(key==='hub/playerx-progress')return send({organization_id:academy,learners:3,assigned_units:6,completed_lessons:13,assessments:0});
     if(key.startsWith('playerx/learners/')&&owner===academy){
       const learner=learners.find(r=>key==='playerx/learners/'+r.learner_id);
-      if(learner)return send({organization_id:academy,learner,units:[],history:[]});
+      if(learner)return send({organization_id:academy,learner,history:[],units:learner===learners[1]?[
+        {unit_number:1,title:'Πρώτη επαφή',lesson_count:3,completed_lessons:3,assessed:false,released_at:stamp},
+        {unit_number:2,title:'Πάσα',lesson_count:4,completed_lessons:1,assessed:false,released_at:stamp}
+      ]:[]});
     }
     if(key==='footvers/finance/subscription-history'&&owner===team){
       historyReads++;
@@ -108,16 +130,69 @@ export async function verifyOperations(browser,base,artifacts,{name,width,height
     assert.equal(await history.getByRole('heading',{name:'Εκδόσεις πλάνων'}).evaluate(el=>el===document.activeElement),true);
     assert.equal(historyReads,1);
     await check('footvers-history',history);
+    user.role='footvers_manager';user.permissions=['footvers:manage'];
+    await go('/footvers-admin?section=reports');
+    const queue=page.getByRole('region',{name:'Αναφορές φιλάθλων'});
+    const reasons=queue.getByRole('navigation',{name:'Αναφορές ανά λόγο'});
+    const spam=button(reasons,/Ανεπιθύμητο περιεχόμενο/);
+    await spam.waitFor();
+    await page.getByRole('navigation',{name:'Φίλτρα υποθέσεων'}).waitFor();
+    assert.match(await spam.innerText(),/Αναφορές · 7/);
+    assert.match(await spam.innerText(),/Αναρτήσεις · 2/);
+    assert.match(await reasons.getByRole('button').first().innerText(),/Ασφάλεια παιδιού/);
+    await reasons.scrollIntoViewIfNeeded();
+    await check('footvers-report-summary',queue);
+    const snapshot=()=>page.evaluate(()=>({
+      url:location.href,length:history.length,local:{...localStorage},session:{...sessionStorage},
+      titles:[...document.querySelectorAll('h3[id^="report-"]')].map(node=>node.id)
+    }));
+    const baseline=await snapshot();
+    assert.deepEqual(baseline.titles,['report-'+id(62),'report-'+id(63)]);
+    for(const [index,step] of [1,2,1].entries()){
+      if(index===1)await button(queue,'Επόμενη σχετική ανάρτηση').press('Enter');
+      else await spam.press('Enter');
+      await queue.locator('h3:focus').waitFor();
+      assert.equal(await queue.locator('h3:focus').getAttribute('id'),'report-'+id(61+step));
+      assert.equal(await queue.getByRole('status').innerText(),'Ανεπιθύμητο περιεχόμενο · '+step+' από 2');
+      assert.deepEqual(await snapshot(),baseline);
+      if(index===1){
+        await button(queue,'Πίσω στη σύνοψη').press('Enter');
+        assert.equal(await spam.evaluate(el=>el===document.activeElement),true);
+      }
+    }
+    assert.equal(await queue.locator('button[aria-expanded=true]').count(),0);
+    assert.deepEqual([reportReads,caseReads],[1,1]);
+    await button(queue,'Ανανέωση αναφορών').click();
+    await spam.waitFor();
+    assert.equal(await queue.getByRole('status').innerText(),'');
+    await spam.click();
+    assert.equal(await queue.locator('h3:focus').getAttribute('id'),'report-'+id(62));
+    assert.deepEqual([reportReads,caseReads],[2,1]);
     user.role='school_manager';user.permissions=['playerx:read'];user.organizations=user.organizations.slice(0,1);
     await go('/admin/playerx?organization_id='+academy+'#px-learners');
     const school=page.getByRole('region',{name:'Διαχείριση μαθητών'});
     const cards=school.locator('button.member');
     await cards.nth(2).waitFor();
+    await school.locator('details.report summary').click();
+    const report=school.getByRole('group',{name:'Πρόοδος τρέχουσας σελίδας'});
+    const empty=button(report,/Χωρίς ανάθεση/);
+    await empty.click();
+    assert.equal(await cards.count(),0);
+    await empty.click();
+    assert.equal(await cards.count(),3);
+    await check('playerx-page-report',school);
     await school.getByLabel('Ταξινόμηση').selectOption({label:'Περισσότερα μαθήματα'});
     assert.match(await cards.first().innerText(),/PX-000000000003/);
     await cards.first().press('Enter');
     await button(school,'Επόμενος μαθητής').click();
     await school.getByRole('heading',{name:learners[1].display_name}).waitFor();
+    await school.getByRole('searchbox',{name:'Αριθμός ή τίτλος'}).fill('πασα');
+    assert.equal(await school.locator('article').count(),1);
+    assert.match(await school.locator('article').innerText(),/Πάσα/);
+    const lessons=school.getByRole('progressbar',{name:'Ολοκληρωμένα μαθήματα'});
+    assert.equal(await lessons.getAttribute('value'),'4');
+    assert.equal(await lessons.getAttribute('max'),'7');
+    await check('playerx-learner-units',school);
     await button(school,'Μαθητές').click();
     await school.locator('button.member:focus').waitFor();
     assert.equal(await cards.nth(1).evaluate(el=>el===document.activeElement),true);

@@ -9,7 +9,12 @@
   let {controller}:{controller:MobileAuthController}=$props();
   let supported=$state(false);
   let settings=$state<DevicePushConfig|null>(null);
-  let subscribed=$state(false);
+  let subscribed=$state(false),inspected=$state(false);
+  let permission=$state<NotificationPermission|null>(null);
+  let preference=$state<boolean|null>(null);
+  function inspectPermission(){
+    permission=supported&&typeof Notification!=='undefined'?Notification.permission:null;
+  }
   let busy=$state(true),countStale=$state(false);
   let error=$state<string|null>(null);
   let success=$state<string|null>(null);
@@ -24,10 +29,22 @@
         state.user.id===id&&state.user.role===role&&
         (role!=='management'||state.organization?.organization_id===organizationId);
     };
-    const invalidate=()=>{current=()=>false;};
-    const stop=owner.subscribe(()=>{if(!current())invalidate();});
+    const invalidate=()=>{
+      current=()=>false;settings=null;subscribed=false;inspected=false;
+      preference=null;permission=null;success=null;error=null;
+    };
+    const stop=owner.subscribe(()=>{
+      if(!current()){invalidate();return;}
+      const saved=owner.getState().user?.notification_prefs?.administrative;
+      preference=typeof saved==='boolean'?saved:null;
+    });
+    const check=()=>{if(current())inspectPermission();};
+    if(typeof window!=='undefined')window.addEventListener('focus',check);
     supported=hasDevicePushSupport();void refresh();
-    return()=>{invalidate();stop();};
+    return()=>{
+      if(typeof window!=='undefined')window.removeEventListener('focus',check);
+      invalidate();stop();
+    };
   });
   function canChange(){return current()&&!controller.getState().busy;}
   async function persist(write:()=>Promise<boolean>){
@@ -37,20 +54,21 @@
   }
   async function refresh(){
     if(!current())return;
-    busy=true;error=null;success=null;
+    busy=true;error=null;success=null;settings=null;inspected=false;subscribed=false;
+    inspectPermission();
     try{
-      const config=await controller.getDevicePushConfig();
+      const [config,device]=await Promise.allSettled([
+        controller.getDevicePushConfig(),browserPushSubscription(()=>current())
+      ]);
       if(!current())return;
-      const device=await browserPushSubscription(()=>current());
-      if(!current())return;
-      settings=config;countStale=false;
-      subscribed=!!device;
-    }catch{
-      if(current())error='Δεν φορτώθηκαν οι ρυθμίσεις ειδοποιήσεων συσκευής.';
+      if(config.status==='fulfilled'){settings=config.value;countStale=false;}
+      if(device.status==='fulfilled'){subscribed=!!device.value;inspected=supported;}
+      if(config.status==='rejected'||device.status==='rejected')
+        error='Δεν επιβεβαιώθηκαν όλες οι ρυθμίσεις. Κάνε επανέλεγχο.';
     }finally{if(current())busy=false;}
   }
   async function enable(){
-    if(busy||!canChange()||!supported||!settings?.enabled||!settings.public_key)return;
+    if(busy||!canChange()||!supported||!inspected||permission==='denied'||!settings?.enabled||!settings.public_key)return;
     busy=true;error=null;success=null;
     try{
       const result=await enableBrowserPush(settings.public_key,
@@ -58,11 +76,14 @@
       if(!canChange())return;
       if(result){
         subscribed=true;countStale=true;
-        success='Η συσκευή ενεργοποιήθηκε για νέες ανακοινώσεις.';
+        success='Αποθηκεύτηκε η εγγραφή αυτής της συσκευής.';
       }
-    }catch(e){
-      if(current())error=e instanceof Error?e.message:'Η ενεργοποίηση απέτυχε.';
-    }finally{if(current())busy=false;}
+    }catch{
+      if(current()){
+        inspected=false;settings=null;
+        error='Η εγγραφή δεν επιβεβαιώθηκε. Έλεγξε την άδεια και κάνε επανέλεγχο.';
+      }
+    }finally{if(current()){inspectPermission();busy=false;}}
   }
   async function disable(){
     if(busy||!canChange()||!subscribed)return;
@@ -73,7 +94,9 @@
       if(!canChange())return;
       if(!result)throw new Error('Το πρόγραμμα περιήγησης δεν επιβεβαίωσε την απενεργοποίηση.');
       subscribed=false;countStale=true;success='Απενεργοποιήθηκαν οι ειδοποιήσεις αυτής της συσκευής.';
-    }catch(e){if(current())error=e instanceof Error?e.message:'Η απενεργοποίηση απέτυχε.';}
+    }catch{
+      if(current()){settings=null;inspected=false;error='Η απενεργοποίηση δεν επιβεβαιώθηκε. Κάνε επανέλεγχο πριν δοκιμάσεις ξανά.';}
+    }
     finally{if(current())busy=false;}
   }
 </script>
@@ -83,37 +106,51 @@
   <header>
     <MobileIcon name="bell" size={22}/>
     <h2 id="device-push-heading">Ειδοποιήσεις συσκευής</h2>
-    <ContextHint label="Τι εμφανίζεται στην ειδοποίηση" text="Ακόμη και με κλειστή εφαρμογή, λαμβάνεις μια γενική ειδοποίηση χωρίς ονόματα ή κείμενο. Με ένα πάτημα ανοίγεις τις ανακοινώσεις."/>
+    <ContextHint label="Τι εμφανίζεται στην ειδοποίηση" text="Η ειδοποίηση εμφανίζεται χωρίς ονόματα ή κείμενο. Με ένα πάτημα ανοίγεις τις ανακοινώσεις. Η εγγραφή δεν επιβεβαιώνει την παράδοση."/>
   </header>
   <div class="content">
     {#if !supported&&!busy}
       <p class="note" role="status">Αυτό το πρόγραμμα περιήγησης δεν υποστηρίζει ειδοποιήσεις συσκευής.
         Σε iPhone/iPad μπορεί να χρειάζεται προσθήκη της εφαρμογής στην αρχική οθόνη.</p>
-    {:else if settings&&!settings.enabled}
-      <p class="note" role="status">Οι ειδοποιήσεις συσκευής δεν είναι ακόμα ενεργοποιημένες για τον σύλλογο.
-        Οι ειδοποιήσεις μέσα στην εφαρμογή λειτουργούν κανονικά.</p>
-    {:else if settings?.enabled&&supported}
-      <dl>
-        <div>
-          <dt>Στο πρόγραμμα περιήγησης</dt>
-          <dd class:registered={subscribed}>{subscribed?'Υπάρχει εγγραφή':'Χωρίς εγγραφή'}</dd>
+    {:else if supported}
+      <dl data-testid="device-push-readiness">
+        <div><dt>Άδεια συσκευής</dt>
+          <dd class:registered={permission==='granted'}>{permission==='granted'?'Επιτρέπεται':permission==='denied'?'Αποκλεισμένη':permission==='default'?'Δεν δόθηκε ακόμη':'Άγνωστη'}</dd>
         </div>
-        {#if !countStale}
-          <div>
-            <dt>Ενεργές συσκευές στον λογαριασμό</dt>
-            <dd>{settings.active_devices}</dd>
-          </div>
+        <div><dt>Εγγραφή εδώ</dt>
+          <dd class:registered={inspected&&subscribed}>{!inspected?'Άγνωστη':subscribed?'Υπάρχει εγγραφή':'Χωρίς εγγραφή'}</dd>
+        </div>
+        <div><dt>Υπηρεσία συλλόγου</dt><dd>{!settings?'Άγνωστη':settings.enabled?'Ενεργή':'Ανενεργή'}</dd></div>
+        {#if preference!==null}
+          <div><dt>Ενημερώσεις στο προφίλ</dt><dd>{preference?'Ενεργές':'Ανενεργές'}</dd></div>
+        {/if}
+        {#if settings}
+          {#if !countStale}
+            <div><dt>Ενεργές συσκευές στον λογαριασμό</dt><dd>{settings.active_devices}</dd></div>
+          {:else}
+            <div><dt>Συσκευές λογαριασμού</dt><dd>Χρειάζεται έλεγχος</dd></div>
+          {/if}
         {/if}
       </dl>
-      <p class="note">Χρειάζεται άδεια στο πρόγραμμα περιήγησης και ενεργή η επιλογή «Ενημερώσεις συλλόγου» στο προφίλ.</p>
+      {#if permission==='denied'}
+        <p class="note">Επίτρεψε τις ειδοποιήσεις στις ρυθμίσεις του προγράμματος περιήγησης και κάνε επανέλεγχο.</p>
+      {/if}
+      {#if settings&&!settings.enabled}
+        <p class="note">Οι ανακοινώσεις παραμένουν διαθέσιμες στην εφαρμογή.</p>
+      {:else if preference!==true}
+        <p class="note">Έλεγξε την επιλογή «Ενημερώσεις συλλόγου» στο προφίλ σου.</p>
+      {/if}
+      {#if inspected&&subscribed}
+        <p class="note">Η εγγραφή αφορά αυτό το πρόγραμμα περιήγησης. Δεν επιβεβαιώνει παράδοση σε αυτόν τον λογαριασμό.</p>
+      {/if}
       <div class="actions">
-        {#if subscribed}
+        {#if inspected&&subscribed}
           <button type="button" disabled={busy} onclick={()=>void disable()}>Απενεργοποίηση συσκευής</button>
-        {:else}
+        {:else if inspected&&settings?.enabled&&permission!=='denied'}
           <button type="button" class="primary" disabled={busy} onclick={()=>void enable()}>Ενεργοποίηση ειδοποιήσεων</button>
         {/if}
-        {#if countStale&&!error}
-          <button type="button" disabled={busy} onclick={()=>void refresh()}>Έλεγχος συσκευών</button>
+        {#if !error}
+          <button type="button" disabled={busy} onclick={()=>void refresh()}>{countStale?'Έλεγχος συσκευών':'Επανέλεγχος συσκευής'}</button>
         {/if}
       </div>
     {/if}

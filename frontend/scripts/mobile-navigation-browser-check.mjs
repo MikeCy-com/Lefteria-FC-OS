@@ -78,7 +78,15 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (endpoint === '/api/mobile/app/notifications/unread-summary') return send(200, { unread_count: 0,
       announcements: { enabled: true, unread_count: 0 }, group_messages: { enabled: true, unread_count: 0 },
       private_messages: { enabled: false, unread_count: 0 } });
-    if(options.notificationFixture||options.activityFixture){
+    if(options.notificationFixture||options.activityFixture||options.pushFixture){
+      if(options.pushFixture&&endpoint==='/api/mobile/app/push'&&request.method()==='GET'){
+        const reads=state.requests.filter(row=>row.endpoint===endpoint).length;
+        if(reads===2){
+          state.expectedFailures.push({endpoint,status:503});
+          return send(503,{});
+        }
+        return send(200,{enabled:false,public_key:null,active_devices:reads===1?2:1});
+      }
       if(options.activityFixture&&endpoint==='/api/mobile/app/notifications/activity'&&request.method()==='GET'){
         const index=state.activityReads.length;
         const response=await new Promise(resolve=>state.activityReads.push({kind:url.searchParams.get('kind'),offset:Number(url.searchParams.get('offset')),resolve}));
@@ -86,7 +94,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
         if(status>=400)state.expectedFailures.push({endpoint,status});
         return route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store','X-Fixture-Activity-Read':String(index)},body:JSON.stringify(response.body)});
       }
-      if(options.activityFixture&&endpoint==='/api/mobile/app/notifications')return send(200,{enabled:true,notifications:[],unread_count:0,next_offset:null});
+      if((options.activityFixture||options.pushFixture)&&endpoint==='/api/mobile/app/notifications')return send(200,{enabled:true,notifications:[],unread_count:0,next_offset:null});
       if(endpoint==='/api/mobile/app/notifications'&&request.method()==='GET'){
         const index=state.inboxReads.length;
         const response=await new Promise(resolve=>state.inboxReads.push({offset:Number(url.searchParams.get('offset')),resolve}));
@@ -393,6 +401,41 @@ async function verifyRenderedDestinationOracle(browser, origin) {
   }
 }
 
+async function verifyDevicePushReadiness({page,state,viewport},origin,artifacts){
+  await page.addInitScript(()=>{
+    window.promptCount=0;
+    Object.defineProperty(window,'Notification',{value:{
+      permission:'denied',requestPermission(){window.promptCount++;return Promise.resolve('denied');}
+    }});
+    Object.defineProperty(window,'PushManager',{value:class{}});
+    Object.defineProperty(navigator.serviceWorker,'getRegistration',{value:async scope=>scope==='/mobile/'?
+      {scope:location.origin+scope,pushManager:{getSubscription:async()=>({})}}:undefined});
+  });
+  await page.goto(origin+'/app?tab=notifications',{waitUntil:'domcontentloaded'});
+  const controls=page.getByTestId('web-push-controls');
+  const summary=controls.getByTestId('device-push-readiness');
+  const remove=controls.getByRole('button',{name:'Απενεργοποίηση συσκευής'});
+  await summary.getByText('2',{exact:true}).waitFor();
+  assert.match(await summary.innerText(),/Αποκλεισμένη/);
+  assert.match(await summary.innerText(),/Υπάρχει εγγραφή/);
+  assert.match(await summary.innerText(),/Ανενεργή/);
+  assert.ok(await remove.isEnabled());
+  assert.equal(await controls.getByRole('button',{name:'Ενεργοποίηση ειδοποιήσεων'}).count(),0);
+  assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const file=path.join(artifacts,'device-push-'+viewport.name+'.png');
+  await controls.screenshot({path:file,animations:'disabled'});
+  await controls.getByRole('button',{name:'Επανέλεγχος συσκευής'}).click();
+  const retry=controls.getByTestId('device-push-retry');
+  await retry.waitFor();
+  assert.equal(await summary.getByText('2',{exact:true}).count(),0);
+  assert.ok(await remove.isEnabled());
+  await retry.click();
+  await summary.getByText('1',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.promptCount),0);
+  assert.deepEqual(state.requests.filter(row=>row.endpoint==='/api/mobile/app/push').map(row=>row.method),['GET','GET','GET']);
+  return file;
+}
+
 export async function verifyMobileNavigation(browser, origin, artifacts) {
   await mkdir(artifacts, { recursive: true });
   const report = { kind: 'actual-app-synthetic-navigation-api', checks: [], screenshots: [], failures: [], contexts: [] };
@@ -682,6 +725,9 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
     await page.locator('[data-mobile-directory]').click();
     await page.getByTestId('mobile-more-workspace').waitFor();
     assert.equal(await page.getByTestId('directory-tab-reports').isVisible(), true);
+  });
+  for(const viewport of viewports)await check('device-push-'+viewport.name,viewport,'coach',{pushFixture:true},async app=>{
+    report.screenshots.push(await verifyDevicePushReadiness(app,origin,artifacts));
   });
   for(const viewport of [viewports[1],viewports[2]])await check('notification-lifecycle-'+viewport.name,viewport,'coach',{notificationFixture:true},async app=>{
     const {page,state}=app;

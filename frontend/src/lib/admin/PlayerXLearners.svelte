@@ -6,6 +6,7 @@
     pageProgress,progressLabels,unitLabels,unitProgress,type ProgressFilter,type UnitFilter,
     type Directory,type LearnerSearch,type Profile} from './playerx-learners.ts';
   import PublicIcon from '../public/PublicIcon.svelte';
+  import AdminStatTile from './AdminStatTile.svelte';
   import AdminListControls from './AdminListControls.svelte';
   import {orderRecords,type ListOrder} from './records-table.ts';
 
@@ -31,6 +32,13 @@
   const ordered=$derived(orderRecords(page?.items??[],orders[order]));
   const visible=$derived(pageProgress(ordered,progress,detail?.learner.learner_id));
   const study=$derived(unitProgress(detail?.units??[],unitFilter));
+  let unitQuery=$state(''),unitOrder=$state(-1);
+  const unitOrders:ListOrder<Profile['units'][number]>[]=[
+    {label:'Περισσότερα σε εκκρεμότητα',by:u=>u.lesson_count-u.completed_lessons,descending:true},
+    {label:'Πρόσφατη ανάθεση',by:u=>Date.parse(u.released_at),descending:true},
+    {label:'Αριθμός ενότητας',by:u=>u.unit_number}
+  ];
+  const listedUnits=$derived(orderRecords(study.items,unitOrders[unitOrder],unitQuery,u=>u.unit_number+' '+u.title));
   const limit=20;
   const total=$derived(page?(status==='all'?page.total:page[status]):0);
   const statuses={all:'Όλοι',active:'Χωρίς παύση',paused:'Σε παύση'} as const;
@@ -70,7 +78,7 @@
   async function inspect(id:string){
     if(busy||loading)return;
     lastId=id;
-    const current=start();busy=true;unitFilter='all';
+    const current=start();busy=true;unitFilter='all';unitQuery='';unitOrder=-1;
     try{
       const api=createApiClient({baseUrl:location.origin});
       const {data,response}=await api.GET('/api/admin/playerx/learners/{learner_id}',{
@@ -170,7 +178,12 @@
           </select>
         {/if}
       </div>
-      {#each study.items as unit}
+      {#if detail.units.length}
+        <AdminListControls label="Αναζήτηση ενοτήτων" searchLabel="Αριθμός ή τίτλος" orders={unitOrders}
+          bind:order={unitOrder} bind:query={unitQuery} filtered={unitFilter!=='all'} reset={()=>unitFilter='all'} disabled={busy}/>
+        <small role="status">{listedUnits.length} από {detail.units.length} ενότητες · Σύνολο μαθημάτων {study.completed} / {study.lessons}</small>
+      {/if}
+      {#each listedUnits as unit}
         <article>
           <strong>{unit.unit_number}. {unit.title}</strong>
           <span>{unit.completed_lessons} / {unit.lesson_count} {unit.lesson_count===1?'μάθημα':'μαθήματα'} · {unit.assessed?'Αξιολογήθηκε':'Χωρίς αξιολόγηση'}</span>
@@ -238,6 +251,17 @@
       {:else if page}
         {#if busy}<p role="status">Άνοιγμα καρτέλας…</p>{/if}
         {#if page.items.length}
+          <details class="report">
+            <summary>Αναφορά σελίδας · {page.items.length} από {total} μαθητές</summary>
+            <div class="admin-stat-grid" role="group" aria-label="Πρόοδος τρέχουσας σελίδας">
+              {#each ['unassigned','untouched','studying','assessed'] as statusKey}
+                {@const key=statusKey as ProgressFilter}
+                <AdminStatTile icon={key==='assessed'?'shield':key==='studying'?'academy':'file'} label={progressLabels[key]}
+                  value={visible.counts[key]} pressed={progress===key} disabled={busy}
+                  onclick={()=>progress=progress===key?'all':key}/>
+              {/each}
+            </div>
+          </details>
           <AdminListControls label="Σειρά μαθητών στη σελίδα" resetLabel="Καθαρισμός σελίδας" {orders} bind:order disabled={busy}
             filtered={progress!=='all'} reset={()=>progress='all'}>
             <label>Πρόοδος στη σελίδα
@@ -280,6 +304,9 @@
   .decision{background:var(--admin-soft);border-color:var(--admin-border)}
   .bar,.actions,form,footer,article{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .learners{container-type:inline-size}
+  .report{min-width:0}
+  .report summary{min-height:44px;cursor:pointer;font-weight:600;line-height:1.55;padding-block:10px}
+  .report summary:focus-visible{outline:2px solid var(--playerx-green);outline-offset:2px}
   .box{grid-template-columns:minmax(0,1fr)}
   .neighbors{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
   .neighbors button{padding:8px;min-width:44px}
