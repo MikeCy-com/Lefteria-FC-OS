@@ -1,10 +1,12 @@
 <script lang="ts">
   import RecordActions from '../../public/RecordActions.svelte';
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {goto} from '$app/navigation';
   import {confirmFollowChange} from '../fan-action-guards.ts';
   import type {MobileAuthController} from '../controller.ts';
   import {networkViews,networkId,type NetworkView,type NetworkMember,type NetworkOwner,type NetworkAction,type NetworkMessage} from '../fan-community-network.ts';
+  import MobileFanStoryViewer from './MobileFanStoryViewer.svelte';
+  import {mailPostHref} from '../fan-stories.ts';
   import MobileIcon from './MobileIcon.svelte';
   let {controller,params}:{controller:MobileAuthController;params:Pick<URLSearchParams,'get'>}=$props();
   const sections={discover:'Αναζήτηση',requests:'Αιτήματα',sent:'Απεσταλμένα',following:'Ακολουθώ',followers:'Με ακολουθούν',blocked:'Αποκλεισμοί',muted:'Σίγαση'} as const;
@@ -17,7 +19,33 @@
   let owner=$state<NetworkOwner|null>(null),rows=$state<NetworkMember[]>([]),next=$state<number|null>(null);
   let messages=$state<NetworkMessage[]>([]),older=$state<number|null>(null);
   let discoverable=$state(false),follows=$state(false),dm=$state(false),withdraw=$state(false);
-  let alive=false,messageId='',lastBody='';
+  let alive=false,messageId='',lastBody='',version=0;
+  let clock=$state(0),storyNumber=$state<number|null>(null),list=$state<HTMLOListElement>();
+  let requestNo=0,refreshing=false,paged=false;
+  async function showLatest(ticket:number){
+    await tick();
+    if(alive&&ticket===version&&list)list.scrollTop=list.scrollHeight;
+  }
+  async function refreshLatest(){
+    if(!networkId(member)||document.hidden||!rows[0]?.can_message||!list||storyNumber!==null||
+      paged||busy||loading||refreshing||list.scrollHeight-list.clientHeight-list.scrollTop>48)return;
+    const ticket=version,request=++requestNo;
+    refreshing=true;
+    try{
+      const data=await controller.fetchFanMail(member);
+      if(!alive||request!==requestNo||ticket!==version||storyNumber!==null||document.hidden)return;
+      if(!list||list.scrollHeight-list.clientHeight-list.scrollTop>48)return;
+      messages=data.items;older=data.next_before;
+      void showLatest(ticket);
+    }catch(cause){
+      if(alive&&ticket===version&&request===requestNo&&cause&&typeof cause==='object'&&'status' in cause&&
+        (cause.status===401||cause.status===403||cause.status===404))error=failure(cause);
+    }finally{refreshing=false;}
+  }
+  function hideThread(){
+    version++;messages=[];older=null;rows=[];storyNumber=null;owner=null;status='';error='';
+    busy=false;loading=true;
+  }
   function href(tab:string,id?:string|null,search?:string){
     const q=new URLSearchParams({tab:'home',channel:'members',view:tab});
     if(id)q.set('member',id);if(search)q.set('q',search);return '/app?'+q;
@@ -27,33 +55,35 @@
   }
   function failure(cause:unknown){
     if(cause&&typeof cause==='object'&&'status' in cause){
-      if(cause.status===401||cause.status===403||cause.status===404){rows=[];messages=[];draft='';return 'Η πρόσβαση δεν είναι διαθέσιμη.';}
+      if(cause.status===401||cause.status===403||cause.status===404){rows=[];messages=[];older=null;storyNumber=null;draft='';return 'Η πρόσβαση δεν είναι διαθέσιμη.';}
       if(cause.status===429)return 'Έφτασες το όριο. Δοκίμασε αργότερα.';
       if(cause.status===409)return 'Η κατάσταση άλλαξε. Ανανέωσε τη σελίδα.';
     }
     return 'Η ενέργεια δεν ολοκληρώθηκε. Δοκίμασε ξανά.';
   }
   async function load(offset=0){
+    const ticket=++version;
     loading=true;error='';
     try{
-      const latest=await controller.getFanNetworkOwner();if(!alive)return;applyOwner(latest);
+      const latest=await controller.getFanNetworkOwner();if(!alive||ticket!==version)return;applyOwner(latest);
+      if(thread&&!latest.listed){messages=[];rows=[];older=null;draft='';return;}
       if(settings||(!latest.listed && view!=='blocked' && view!=='muted'))return;
       if(thread){
         if(!networkId(member))throw new Error('member');
         const result=await controller.findFanMembers('member','',member);
-        if(!alive)return;rows=result.items;
-        if(!rows[0]?.can_message){messages=[];return;}
+        if(!alive||ticket!==version)return;rows=result.items;
+        if(!rows[0]?.can_message){messages=[];older=null;storyNumber=null;return;}
         const mail=await controller.fetchFanMail(member);
-        if(alive){messages=mail.items;older=mail.next_before;}
+        if(alive&&ticket===version){messages=mail.items;older=mail.next_before;paged=false;void showLatest(ticket);}
       }else{
         const result=await controller.findFanMembers(view,params.get('q')??'',view==='member'?member:null,offset);
-        if(alive){rows=offset?[...rows,...result.items.filter(n=>!rows.some(r=>r.member_id===n.member_id))]:result.items;next=result.next_offset;}
+        if(alive&&ticket===version){rows=offset?[...rows,...result.items.filter(n=>!rows.some(r=>r.member_id===n.member_id))]:result.items;next=result.next_offset;}
       }
-    }catch(cause){if(alive)error=failure(cause);}finally{if(alive)loading=false;}
+    }catch(cause){if(alive&&ticket===version)error=failure(cause);}finally{if(alive&&ticket===version)loading=false;}
   }
   async function act(fn:()=>Promise<void>){
-    if(busy)return;busy=true;status='';error='';
-    try{await fn();}catch(cause){if(alive)error=failure(cause);}finally{if(alive)busy=false;}
+    if(busy||loading)return;requestNo++;const ticket=version;busy=true;status='';error='';
+    try{await fn();}catch(cause){if(alive&&ticket===version)error=failure(cause);}finally{if(alive&&(!thread||ticket===version))busy=false;}
   }
   function preferences(action:'submit'|'withdraw'|'preferences'){
     if(!owner)return;const version=owner.revision;
@@ -70,22 +100,46 @@
       if(alive){await load();if(alive)status='Η αλλαγή αποθηκεύτηκε.';}});
   }
   function send(event:SubmitEvent){
-    event.preventDefault();if(!networkId(member)||!draft.trim())return;
-    const recipient=member,body=draft.trim();
+    event.preventDefault();if(busy||loading||!networkId(member)||!draft.trim())return;
+    const recipient=member,body=draft.trim(),ticket=version;
     if(body!==lastBody||!messageId){messageId=crypto.randomUUID();lastBody=body;}
     void act(async()=>{const result=await controller.sendFanMail(recipient,messageId,body);
-      if(alive){messages=result.items;older=result.next_before;draft='';lastBody='';messageId='';status='Το μήνυμα στάλθηκε.';}});
+      if(alive&&ticket===version){messages=result.items;older=result.next_before;paged=false;void showLatest(ticket);draft='';lastBody='';messageId='';status='Το μήνυμα στάλθηκε.';}});
   }
   function previous(){
-    if(!networkId(member)||!older)return;const recipient=member,prior=older;
+    if(!networkId(member)||!older)return;const recipient=member,prior=older,ticket=version;
     void act(async()=>{const result=await controller.fetchFanMail(recipient,prior);
-      if(alive){messages=[...result.items,...messages];older=result.next_before;}});
+      if(!alive||ticket!==version)return;
+      const previousHeight=list?.scrollHeight??0;
+      messages=[...result.items,...messages];older=result.next_before;paged=true;
+      await tick();
+      if(list&&ticket===version)list.scrollTop+=list.scrollHeight-previousHeight;
+    });
   }
-  onMount(()=>{alive=true;query=params.get('q')??'';void load();return()=>{alive=false;};});
+  function closeStory(){
+    storyNumber=null;
+    if(alive&&!document.hidden)void load();
+  }
+  onMount(()=>{
+    alive=true;query=params.get('q')??'';clock=performance.now();
+    if(!thread||!document.hidden)void load();
+    const visibility=()=>{
+      if(!thread)return;
+      if(document.hidden)hideThread();
+      else{clock=performance.now();void load();}
+    };
+    document.addEventListener('visibilitychange',visibility);
+    const poll=thread?setInterval(()=>void refreshLatest(),25000):undefined;
+    const timer=thread?setInterval(()=>{if(!document.hidden)clock=performance.now();},1000):undefined;
+    return()=>{
+      alive=false;version++;clearInterval(timer);clearInterval(poll);
+      document.removeEventListener('visibilitychange',visibility);
+    };
+  });
 </script>
 
 <section class="network" data-testid="fan-network" aria-labelledby={titleId}>
-  <a class="back" href={thread?href('member',member):settings||view==='member'?href('discover'):'/app?tab=home'}><MobileIcon name="back" size={18}/>{thread?'Προφίλ':settings||view==='member'?'Κερκίδα':'Ροή συλλόγου'}</a>
+  <a class="back" href={thread?'/app?tab=home&channel=community&view=friends':settings||view==='member'?href('discover'):'/app?tab=home'}><MobileIcon name="back" size={18}/>{thread?'Συνομιλίες':settings||view==='member'?'Κερκίδα':'Ροή συλλόγου'}</a>
   <header><h1 id={titleId}>{settings?'Ορατότητα & επικοινωνία':thread?'Προσωπικά μηνύματα':view==='member'?'Προφίλ φιλάθλου':'Κερκίδα'}</h1>
     {#if !settings}<a href={href('settings')}>Ρυθμίσεις προφίλ</a>{/if}</header>
   {#if error}<p role="alert">{error}</p><button disabled={busy||loading} onclick={()=>void load()}>Ανανέωση</button>{/if}
@@ -115,13 +169,36 @@
     <p>{labels[owner.state]}</p><a class="primary" href={href('settings')}>Διαχείριση ορατότητας</a>
   {:else if thread}
     {#if rows[0]?.can_message}
-      <h2>{rows[0].display_name} <small>@{rows[0].handle}</small></h2>
-      {#if older}<button disabled={busy} onclick={previous}>Προηγούμενα μηνύματα</button>{/if}
-      <ol class="messages">{#each messages as message (message.number)}<li class:outgoing={message.outgoing}>
-        <strong>{message.outgoing?'Εγώ':rows[0].display_name}</strong><p>{message.body}</p>
+      <div class="thread-tools">
+        <h2><a href={href('member',member)}>{rows[0].display_name} <small>@{rows[0].handle}</small></a></h2>
+        <button type="button" disabled={busy||loading} onclick={()=>void load()}><MobileIcon name="refresh" size={16}/> Τελευταία μηνύματα</button>
+      </div>
+      {#if older}<button disabled={busy||loading} onclick={previous}>Προηγούμενα μηνύματα</button>{/if}
+      {#if !messages.length&&!loading&&!error}<p>Στείλε το πρώτο μήνυμα στη συνομιλία.</p>{/if}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable conversation history supports keyboard navigation.) -->
+      <ol class="messages" bind:this={list} tabindex="0" aria-label="Ιστορικό συνομιλίας">{#each messages as message (message.number)}<li class:outgoing={message.outgoing}>
+        <strong>{message.outgoing?'Εγώ':rows[0].display_name}</strong>
+        {#if message.attachment}
+          {@const attached=message.attachment}
+          {#if !attached.available||(attached.deadline!==null&&clock>=attached.deadline)}
+            <small class="attachment expired">{attached.kind==='story'?'Η ιστορία έληξε ή δεν είναι διαθέσιμη.':'Η ανάρτηση δεν είναι πλέον διαθέσιμη.'}</small>
+          {:else if attached.kind==='story'}
+            <button type="button" class="attachment" disabled={busy||loading}
+              onclick={()=>storyNumber=message.number}>
+              <MobileIcon name="clock" size={20}/>
+              <span>Απάντηση σε ιστορία<small>Προβολή ιστορίας →</small></span>
+            </button>
+          {:else if networkId(member)}
+            <a class="attachment" href={mailPostHref(member,message.number)}>
+              <MobileIcon name="messages" size={20}/>
+              <span>Κοινοποιημένη ανάρτηση<small>Άνοιγμα στο Feed →</small></span>
+            </a>
+          {/if}
+        {/if}
+        {#if message.body}<p>{message.body}</p>{/if}
         <time datetime={message.created_at}>{new Date(message.created_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})}</time></li>{/each}</ol>
-      <form onsubmit={send}><label for={titleId+'-text'}>Μήνυμα</label><textarea id={titleId+'-text'} bind:value={draft} required maxlength="1000" rows="3"></textarea>
-        <button class="primary" disabled={busy||!draft.trim()}>Αποστολή</button></form>
+      <form onsubmit={send}><label for={titleId+'-text'}>Μήνυμα</label><textarea id={titleId+'-text'} bind:value={draft} disabled={busy} required maxlength="1000" rows="3"></textarea>
+        <button class="primary" disabled={busy||loading||!draft.trim()}>Αποστολή</button></form>
     {:else if !loading&&!error}<p>Η συνομιλία δεν είναι διαθέσιμη.</p>{/if}
   {:else if owner}
     {#if view!=='member'}<nav aria-label="Κατάλογος φιλάθλων">{#each Object.entries(sections) as [key,label]}
@@ -165,7 +242,23 @@
     {#if next!==null}<button disabled={busy||loading} onclick={()=>next!==null&&void load(next)}>Εμφάνιση επόμενων μελών</button>{/if}
   {/if}
 </section>
+{#if storyNumber!==null&&networkId(member)}
+  {#key storyNumber}
+    <MobileFanStoryViewer {controller} selection={{kind:'message',member,number:storyNumber}} onClose={closeStory}/>
+  {/key}
+{/if}
+
 <style>
+  .thread-tools {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .thread-tools h2 {min-width:0;margin:0}
+  .thread-tools h2 a {display:block;text-decoration:none;padding:10px 0}
+  .messages:focus-visible {outline:2px solid var(--lf-accent);outline-offset:3px}
+  .thread-tools button,.messages .attachment {display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px}
+  .messages .attachment {box-sizing:border-box;width:100%;margin:8px 0;padding:10px 12px;color:var(--lf-accent);background:var(--lf-bg);text-align:left;text-decoration:none;border:1px solid var(--lf-brand-edge);border-radius:var(--lf-radius);overflow-wrap:anywhere}
+  .attachment small {display:block;font-weight:400;color:var(--lf-text);margin-top:3px}
+  .messages .expired {color:var(--lf-text);border-color:var(--lf-line);font-weight:400}
+  .attachment:focus-visible {outline:2px solid var(--lf-accent);outline-offset:3px}
+
   .network { max-width:790px;margin:auto;color:var(--lf-text); }
   header,.actions,nav,.search { display:flex;align-items:center;gap:12px;flex-wrap:wrap; }
   header { justify-content:space-between;margin:16px 0 20px; }
@@ -185,8 +278,8 @@
   button,.primary { cursor:pointer;border-radius:var(--lf-radius); }
   .primary { background:var(--lf-accent);color:var(--lf-on-accent);padding:8px 16px;font-weight:700; }
   p,code,h2 { overflow-wrap:anywhere; }
-  .messages { list-style:none;padding:0;display:grid;gap:12px; }
-  .messages li { max-width:82%;justify-self:start;padding:12px;border-left:2px solid var(--lf-line);background:var(--lf-surface); }
+  .messages { list-style:none;padding:4px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-height:min(50dvh,560px);overflow-y:auto;overflow-anchor:none;scrollbar-width:thin; }
+  .messages li { min-width:0;max-width:90%;overflow-wrap:anywhere;box-sizing:border-box;border-radius:var(--lf-radius);justify-self:start;padding:12px;border-left:2px solid var(--lf-line);background:var(--lf-surface); }
   .messages .outgoing { justify-self:end;border-left-color:var(--lf-accent); }
   .messages p { white-space:pre-wrap;margin:5px 0; }
 </style>

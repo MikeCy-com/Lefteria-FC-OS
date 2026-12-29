@@ -17,11 +17,15 @@ public sealed record MobileSession(
     MobileRole Role,
     DateTimeOffset ExpiresAt)
 {
+    // Set only by the OS sign-in service, carried in a separate signed audience.
+    public bool IsFootVers { get; init; }
+
     // Zero denotes an older or legacy token, which can never enter Training Hub.
     public long TrainingGeneration { get; init; }
 
     public MobileRoleSwitch RecoverFanAccess(MobileIdentityGrant fanIdentity, DateTimeOffset now)
     {
+        if (IsFootVers) throw new MobileSessionAccessException(MobileSessionDenial.TargetIdentityUnavailable);
         if (ExpiresAt <= now)
         {
             throw new MobileSessionAccessException(MobileSessionDenial.Expired);
@@ -48,6 +52,7 @@ public sealed record MobileSession(
         MobileIdentityGrant targetIdentity,
         DateTimeOffset now)
     {
+        if (IsFootVers) throw new MobileSessionAccessException(MobileSessionDenial.TargetIdentityUnavailable);
         if (ExpiresAt <= now)
         {
             throw new MobileSessionAccessException(MobileSessionDenial.Expired);

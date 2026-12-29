@@ -18,7 +18,7 @@ test('public team pages keep published team context across tabs and scoped recor
   for(const path of [link,'/team?team=women','/team?team_id='+teams[0].id])
     assert.equal(requestedClubTeam(new URL(path,'https://fixture.test'),teams).id,teams[0].id);
   assert.equal(requestedClubTeam(new URL('https://fixture.test/team?team=unknown'),teams),undefined);
-  assert.match(loader,/selectedTeamId: requestedTeam/);
+  assert.match(loader,/const selectedTeamId = requestedTeam/);
   assert.match(page,/data-testid="public-team-selector"/);
   assert.match(page,/data-testid="public-team-select"/);
   assert.match(page,/aria-current=\{team\.id === data\.selectedTeamId/);

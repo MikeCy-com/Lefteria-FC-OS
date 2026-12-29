@@ -1,3 +1,4 @@
+import {noise} from './fan-feed-mix.ts';
 import type {PublicOrganization} from '../public/types.ts';
 import {publishedMediaUrl} from '../admin/published-media.ts';
 import {publicationKey} from './fan-club-publications.ts';
@@ -73,21 +74,39 @@ export function fanAdvertisementDeadline(lease:FanAdLease|null,now:number):numbe
   const future=lease.items.map(item=>lease.observedAt+Date.parse(item.ends_at)-lease.serverTime).filter(deadline=>deadline>now);
   return Math.max(now,Math.min(lease.deadline,...future));
 }
-/** Rotate due campaigns after the organic merge. Priority breaks equal recency; it cannot starve another campaign. */
-export function insertFanAdvertisements<T extends {key:string}>(organic:readonly T[],advertisements:readonly FanAdvertisement[]):(T|{key:string;kind:'advertisement';advertisement:FanAdvertisement})[]{
-  const ranked=[...advertisements].sort((a,b)=>b.priority-a.priority||a.id.localeCompare(b.id));
+export function paidSource(ad:FanAdvertisement){
+  return [ad.creative.source_kind,ad.organization_id,ad.creative.source_id].join(':');
+}
+type PaidOptions={seed?:number; gap?:(ad:FanAdvertisement)=>number};
+/** Windows, current source, stock and role are checked by the lease service. Within
+ * that pool use oldest eligible exposure first, priority second and a stable draw
+ * for ties. Alternate placement ids cannot reset the same creative's cooldown. */
+export function insertFanAdvertisements<T extends {key:string}>(organic:readonly T[],advertisements:readonly FanAdvertisement[],options:PaidOptions={}):(T|{key:string;kind:'advertisement';advertisement:FanAdvertisement})[]{
+  const ranked=[...advertisements].filter(ad=>ad.every_n<=organic.length).map(ad=>({
+    ad,source:paidSource(ad),draw:noise(options.seed??0,ad.id),gap:Math.max(3,options.gap?.(ad)??3)
+  })).sort((a,b)=>b.ad.priority-a.ad.priority||b.draw-a.draw||a.ad.id.localeCompare(b.ad.id));
   const result:(T|{key:string;kind:'advertisement';advertisement:FanAdvertisement})[]=[];
-  const lastShown=new Map<string,number>();let lastAdvertisement=0;
+  const lastShown=new Map<string,number>(),lastOwner=new Map<string,number>(),nextSource=new Map<string,number>();
+  let lastAdvertisement=0;
   for(let index=0;index<organic.length;index++){
     result.push(organic[index]);
-    const position=index+1;if(position-lastAdvertisement<3)continue;
-    let ad:FanAdvertisement|undefined;
+    const position=index+1;
+    if(position-lastAdvertisement<3)continue;
+    let chosen:typeof ranked[number]|undefined,oldest=Infinity;
     for(const candidate of ranked){
-      const previous=lastShown.get(candidate.id)??0;
-      if(position-previous<candidate.every_n)continue;
-      if(!ad||previous<(lastShown.get(ad.id)??0))ad=candidate;
+      const {ad,source,gap}=candidate;
+      const previous=lastShown.get(source)??0;
+      if(position<(nextSource.get(source)??0)||position-previous<ad.every_n||position-(lastOwner.get(ad.organization_id)??0)<gap)continue;
+      if(previous<oldest){chosen=candidate;oldest=previous;}
+      if(!previous)break;
     }
-    if(ad){result.push({key:'advertisement:'+ad.id+':'+position,kind:'advertisement',advertisement:ad});lastShown.set(ad.id,position);lastAdvertisement=position;}
+    if(!chosen)continue;
+    const {ad,source}=chosen;
+    result.push({key:'advertisement:'+ad.id+':'+position,kind:'advertisement',advertisement:ad});
+    lastShown.set(source,position);
+    nextSource.set(source,position+ad.every_n);
+    lastOwner.set(ad.organization_id,position);
+    lastAdvertisement=position;
   }
   return result;
 }

@@ -5,7 +5,8 @@
     readFanModerationPolicy,fanModerationCategoryLabel,fanModerationTermsFromText,fanModerationPolicyInput,
     type FanModerationPolicy,type FanModerationPolicyInput} from './fan-moderation.ts';
 
-  let {auth}:{auth:AdminAuthController}=$props();
+  import {moderationRoute} from './footvers-routes';
+  let {auth,footVers=false}:{auth:AdminAuthController;footVers?:boolean}=$props();
   let policy=$state<FanModerationPolicy|null>(null),terms=$state(''),categories=$state<string[]>([]);
   let loading=$state(true),busy=$state(false),error=$state(''),notice=$state('');
   let alive=false,generation=0,abort:AbortController;
@@ -16,7 +17,7 @@
   function apply(value:FanModerationPolicy){policy=value;terms=value.blocked_terms.join('\n');categories=[...value.review_categories];}
   function denied(status:number){policy=null;terms='';categories=[];if(status===401)auth.invalidateSession();else void auth.bootstrap();}
   async function response(method:'GET'|'PUT',body?:FanModerationPolicyInput):Promise<FanModerationPolicy>{
-    const result=await fetch(FAN_MODERATION_POLICY_PATH,{method,credentials:'same-origin',cache:'no-store',signal:abort.signal,
+    const result=await fetch(moderationRoute(FAN_MODERATION_POLICY_PATH,footVers),{method,credentials:'same-origin',cache:'no-store',signal:abort.signal,
       headers:body?{'Accept':'application/json','Content-Type':'application/json','X-Lefteria-Admin':'1'}:{'Accept':'application/json'},
       body:body?JSON.stringify(body):undefined});
     if(result.status===401||result.status===403){denied(result.status);throw new FanModerationHttpError(result.status,'Η πρόσβαση διαχείρισης δεν είναι διαθέσιμη.');}

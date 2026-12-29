@@ -140,12 +140,21 @@
 <style>
   .club-directory-profile section[id] {scroll-margin-top:clamp(90px,14vh,155px)}
   .club-directory-profile :global(.section-links) {margin-block:0 24px}
+  .club-directory-profile .catalog-prose {max-width:74ch;line-height:1.7;text-wrap:pretty;}
+  .club-directory-profile .catalog-facts a {display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere;}
+  .club-directory-profile .catalog-facts :global(img[data-fallback="true"]) {display:none;}
+  .club-directory-profile .directory-masthead:has(.catalog-detail-image :global(img[data-fallback="true"])) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .club-directory-profile .catalog-detail-image:has(:global(img[data-fallback="true"])) {display:none;}
   .club-directory-profile .catalog-facts:only-child {grid-column:1/-1}
   .club-directory-profile[data-kind="events"] .catalog-facts {padding:clamp(16px,2vw,28px)}
   .catalog-facts dl {display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);margin:18px 0;align-items:baseline}
   .catalog-facts :is(dt,dd) {margin:0;padding:9px 0;border-top:1px solid var(--lf-color-border);align-self:stretch}
   .catalog-facts dt {padding-right:10px;font:600 14px/1.45 var(--club-display);text-transform:none;letter-spacing:normal}
-  .catalog-facts dd {line-height:1.45;font-variant-numeric:tabular-nums}
+  .catalog-facts dd {min-width:0;overflow-wrap:anywhere;line-height:1.45;font-variant-numeric:tabular-nums}
+  .catalog-table-scroll:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .catalog-table-scroll tbody tr:focus-within {background:var(--lf-color-surface)}
   .catalog-facts :global(a.public-button) {display:flex;justify-content:center;text-align:center;width:100%;min-height:44px}
   .catalog-table-scroll :is(th,td) {font-variant-numeric:tabular-nums}
   .catalog-table-scroll small {color:var(--lf-color-muted);font-size:13px}

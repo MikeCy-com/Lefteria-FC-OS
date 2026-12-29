@@ -87,13 +87,13 @@ function activityHarness(source,strip,options={}){
   const window={addEventListener:(n,f)=>add('window',n,f),removeEventListener:(n,f)=>remove('window',n,f)};
   const navigator={onLine:options.online??true};
   const controller={getNotificationActivity(kind,offset){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});reads.push({kind,offset,resolve,reject});return promise}};
-  const api=new Function('document','window','navigator','controller','onMount','flushSync','onRefresh','onOpen','initialScope','initialAllowed',`
-    let filter='all',items=[],offset=0,next=null,busy=true,available=false,error=null,scopeKey=initialScope,privateAllowed=initialAllowed;
+  const api=new Function('document','window','navigator','controller','onMount','flushSync','onRefresh','onOpen','initialScope','initialAllowed','previous',`
+    let returnedToFirst=false,filter='all',items=[],offset=0,next=null,busy=true,available=false,error=null,scopeKey=initialScope,privateAllowed=initialAllowed;
     ${handlers}
-    return {load,openItem:()=>{if(items.length){if(typeof open==='function')open(items[0]);else onOpen(items[0]);}},
+    return {load,openItem:()=>{if(items.length)open(items[0]);},
       setScope:value=>{scopeKey=value;},setAllowed:value=>{privateAllowed=value;},
-      snapshot:()=>({titles:items.map(x=>x.title),next,offset,busy,error,filter,available})};
-  `)(document,window,navigator,controller,fn=>{cleanup=fn()},fn=>{flushes++;fn()},()=>refreshes.push(1),item=>opened.push(item),options.scope===undefined?'coach-scope':options.scope,options.allowed??true);
+      snapshot:()=>({titles:items.map(x=>x.title),next,offset,busy,error,filter,available,returnedToFirst})};
+  `)(document,window,navigator,controller,fn=>{cleanup=fn()},fn=>{flushes++;fn()},()=>refreshes.push(1),item=>opened.push(item),options.scope===undefined?'coach-scope':options.scope,options.allowed??true,options.previous);
   const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve()};
   return {...api,reads,refreshes,opened,listeners,flushes:()=>flushes,
     hide(){document.visibilityState='hidden';emit('document','visibilitychange')},show(){document.visibilityState='visible';emit('document','visibilitychange')},
@@ -102,6 +102,26 @@ function activityHarness(source,strip,options={}){
     dispose(){cleanup()},async reply(i,title,next_offset=null){if(!reads[i])throw Error('Missing read '+i);reads[i].resolve({items:[{kind:'announcement',entity_id:'id-'+i,title}],next_offset});await settle()},
     async deny(i){if(!reads[i])throw Error('Missing read '+i);reads[i].reject(Error('Synthetic denial'));await settle()}};
 }
+test('activity return restores the authorized filter and offset, then falls back once if that page emptied',async()=>{
+  const h=activityHarness(panel,stripTypeScriptTypes,{previous:()=>({filter:'announcement',offset:30})});
+  assert.equal(h.reads[0].kind,'announcement');
+  assert.equal(h.reads[0].offset,30);
+  h.reads[0].resolve({items:[],next_offset:null});
+  await Promise.resolve();
+  assert.equal(h.reads[1].offset,0);
+  assert.equal(h.reads[1].kind,'announcement');
+  await h.reply(1,'Current');
+  assert.deepEqual(h.snapshot().titles,['Current']);
+  assert.equal(h.snapshot().returnedToFirst,true);
+  assert.equal(h.refreshes.length,1);
+  h.dispose();
+});
+test('activity return rechecks private access before restoring a saved filter',()=>{
+  const h=activityHarness(panel,stripTypeScriptTypes,{allowed:false,previous:()=>({filter:'private_message',offset:30})});
+  assert.equal(h.reads[0].kind,'all');
+  assert.equal(h.reads[0].offset,0);
+  h.dispose();
+});
 const lifecycleCases=[
   ["loaded activity is synchronously cleared at pagehide",async(h,check)=>{await h.reply(0,'Loaded',30);h.pagehide();check(h.snapshot().titles.length===0&&h.snapshot().next===null&&h.flushes()>0)}],
   ["late success after pagehide cannot publish or refresh the badge",async(h,check)=>{h.pagehide();await h.reply(0,'Old');check(!h.snapshot().titles.length&&!h.refreshes.length)}],

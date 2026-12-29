@@ -22,12 +22,13 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
   assert.deepEqual(Object.entries(contract.paths['/api/admin/social/fan-content/policy'])
     .map(([method,operation])=>[method,operation.operationId]),
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
-  assert.equal(guarded.length,187);
+  assert.equal(guarded.length,230);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,170);
+  assert.equal(reviewed.size,213);
   assert.ok(reviewed.has('get|/api/admin/hub/playerx-progress'));
   assert.ok(reviewed.has('get|/api/admin/settings/providers/playerx'));
   assert.ok(reviewed.has('put|/api/admin/settings/providers/playerx'));
+  for(const entry of ['get|/api/admin/website/shop-products','put|/api/admin/website/shop-products/{id}/image','post|/api/admin/website/shop-products/{id}/media'])assert.ok(reviewed.has(entry));
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
   assert.ok(reviewed.has('post|/api/admin/website/sponsorships/{kind}/{id}/media'));
@@ -44,7 +45,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
         .replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555'))),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,187);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,230);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
@@ -74,6 +75,14 @@ test('school ingress has exact methods, learner IDs and managed topics',()=>{
     ['POST','agents'],['GET','agents/teamwork/runs'],['POST','agents/parent/runs'],
     ['GET','catalog/search'],['GET','learners/search'],['POST','learners/missing/access'],
     ['POST','learners/11111111-2222-4333-8444-555555555555/delete']])assert.ok(!permitted(method,root+path));
+});
+test('Academy fee editor allows exact authenticated read and publish routes only',()=>{
+  const path='/api/admin/academy/registration-pricing';
+  for(const method of ['GET','POST']) {
+    assert.equal(permitted(method,path),true);
+    assert.equal(permitted(method,path+'/other'),false);
+  }
+  for(const method of ['PUT','DELETE','PATCH']) assert.equal(permitted(method,path),false);
 });
 test('family report publication uses only the reviewed coach backend routes',()=>{
   for(const [method,path] of [
@@ -167,7 +176,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,120);
+  assert.equal(reviewedHiddenAdminEntries.length,126);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -625,6 +634,21 @@ test('sponsor and partner uploads are exact owner-authenticated POST routes',()=
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
 });
 
+test('optional staff SMS entry and own preference routes are explicitly reviewed',async()=>{
+  for(const [method,path] of [
+    ['POST','/api/admin/auth/sms/login'],['POST','/api/admin/auth/sms/verify'],
+    ['GET','/api/admin/auth/profile/sms-2fa'],['POST','/api/admin/auth/profile/sms-2fa/request'],
+    ['POST','/api/admin/auth/profile/sms-2fa/confirm']
+  ]){
+    assert.equal(permitted(method,path),true);
+    assert.equal(permitted(method==='GET'?'POST':'GET',path),false);
+    assert.equal(permitted(method,path+'/other-account'),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/WebAdmin/WebAdminSmsEndpoints.cs');
+  assert.equal(source.match(/\.RequireAuthorization\(WebAdminServices\.Policy\)/g)?.length,3);
+  assert.equal(source.match(/\.ExcludeFromDescription\(\)/g)?.length,5);
+});
+
 test('club image upload permits only the two reviewed profile slots',()=>{
   const base='/api/admin/club/media/';
   for(const slot of ['logo','stadium']){
@@ -649,4 +673,56 @@ test('private POS image upload is an exact reviewed catalog-management route',()
   const tampered=structuredClone(contract);
   tampered.paths['/api/admin/pos/products/{id}/media'].post.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('public merchandise editor has only the reviewed image-only routes',()=>{
+  const base='/api/admin/website/shop-products';
+  assert.equal(permitted('GET',base),true);
+  assert.equal(permitted('POST',base),false);
+  assert.equal(permitted('PUT',base+'/item-1/image'),true);
+  assert.equal(permitted('POST',base+'/item-1/media'),true);
+  for(const path of [base+'/item-1/image',base+'/item-1/media']){
+    for(const method of ['GET','HEAD','PATCH','DELETE','OPTIONS'])assert.equal(permitted(method,path),false);
+    assert.equal(permitted('POST',path+'/extra'),false);
+  }
+  assert.equal(permitted('POST',base+'/item-1/image'),false);
+  assert.equal(permitted('PUT',base+'/item-1/media'),false);
+  assert.equal(permitted('POST',base+'/'+'a'.repeat(129)+'/media'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths['/api/admin/website/shop-products/{id}/image'].put.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('private Academy photo routes use exact group IDs and WebAdmin security',()=>{
+  const base='/api/admin/football/academy-group-profiles';
+  assert.equal(permitted('GET',base+'/group_1/photo'),true);
+  assert.equal(permitted('PUT',base+'/group_1/photo'),true);
+  assert.equal(permitted('POST',base+'/group_1/media'),true);
+  assert.equal(permitted('POST',base+'/group_1/photo'),false);
+  assert.equal(permitted('GET',base+'/group_1/media'),false);
+  assert.equal(permitted('PUT',base+'/group_1/media'),false);
+  assert.equal(permitted('DELETE',base+'/group_1/photo'),false);
+  assert.equal(permitted('POST',base+'/invalid.name/media'),false);
+  assert.equal(permitted('POST',base+'/'+'a'.repeat(129)+'/media'),false);
+  assert.equal(permitted('POST',base+'/group_1/media/extra'),false);
+  const tampered=structuredClone(contract);
+  tampered.paths[base+'/{groupId}/photo'].put.security=[];
+  assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('FootVers staff routes require the admin cookie and exact moderation identifiers',()=>{
+  const id='11111111-2222-4333-8444-555555555555';
+  const base='/api/admin/footvers/moderation/posts/';
+  const post=base+id;
+  assert.equal(permitted('GET',post+'/images/1'),true);
+  assert.equal(permitted('GET',post+'/images/5'),false);
+  assert.equal(permitted('GET',post+'/video/'+id+'/thumbnail'),true);
+  assert.equal(permitted('GET',post+'/video/'+id+'/other'),false);
+  assert.equal(permitted('POST',base+'invalid/review'),false);
+  assert.equal(permitted('GET',post+'/review'),false);
+  assert.equal(permitted('PUT','/api/admin/footvers/settings/extra'),false);
+  assert.equal(permitted('POST','/api/admin/football/first-team-profiles/team-1/publication'),false);
+  const changed=structuredClone(contract);
+  changed.paths['/api/admin/footvers/finance'].put.security=[{Mobile:[]}];
+  assert.throws(()=>entryRouteGroups(changed),/entry security/);
 });

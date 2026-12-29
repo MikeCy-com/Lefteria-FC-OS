@@ -51,7 +51,7 @@ test('mobile roles share themed typography with the organization logo and primar
   assert.match(mobile,/--lf-heading:\s*var\(--club-font-display\)/);
   assert.match(shell,/src=\{crestUrl\}/);
   assert.match(shell,/clubLogoUrl && failedCrest !== clubLogoUrl \? clubLogoUrl : '\/mobile\/club-logo\.png'/);
-  for(const testid of ['mobile-app','bottom-nav','role-switcher','mobile-notifications','mobile-profile'])
+  for(const testid of ['mobile-app','bottom-nav','mobile-menu-toggle','mobile-notifications','mobile-profile'])
     assert.ok(shell.includes(testid),testid);
 });
 

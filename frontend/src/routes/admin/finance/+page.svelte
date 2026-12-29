@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import { getContext, onMount } from 'svelte';
   import RecordActions from '../../../lib/public/RecordActions.svelte';
   import { browser } from '$app/env';
@@ -298,8 +299,12 @@
       {#if !providerAccess}
         <section class="admin-panel" data-testid="finance-scoped-access">
           {#if $auth.session.user.role === 'accountant'}
-            <h2>Πρόσβαση λογιστή</h2>
-            <p>Βλέπετε μόνο τους οργανισμούς που σας έχουν ανατεθεί. Καταχωρίστε τιμολόγια προμηθευτών και υποβάλετε εξοφλήσεις για ανεξάρτητο έλεγχο. Η τραπεζική συμφωνία, η έκδοση εισπράξεων και η διπλογραφία παραμένουν υπό ανάπτυξη.</p>
+            <div class="admin-hint-row">
+              <h2>Πρόσβαση λογιστή</h2>
+              <ContextHint label="Εργασίες λογιστή" context={[$auth.session?.user.id,owner].join(':')}
+                text="Καταχωρίστε τιμολόγια προμηθευτών και υποβάλετε εξοφλήσεις για ανεξάρτητο έλεγχο."/>
+            </div>
+            <p>Βλέπετε μόνο τους οργανισμούς που σας έχουν ανατεθεί. Η τραπεζική συμφωνία, η έκδοση εισπράξεων και η διπλογραφία παραμένουν υπό ανάπτυξη.</p>
           {:else}
             <h2>Οικονομικά ανατεθειμένων τοποθεσιών</h2>
             <p>Οι διαχειριστές πόλης ή τοποθεσίας δεν έχουν πρόσβαση στα συνολικά

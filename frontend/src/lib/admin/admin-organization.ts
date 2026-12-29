@@ -41,3 +41,11 @@ export function scopedAdminOrganization(
 ): AdminOrganizationId | null {
   return adminOrganizationsFor(user, permitted)[0] ?? null;
 }
+
+// A deep link can choose an initial workspace only from the destination's
+// currently authorized organizations. Never carry it into another session.
+export function requestedAdminOrganization(url: {readonly searchParams: Pick<URLSearchParams,'getAll'>}, allowed: readonly {id:string}[]): AdminOrganizationId | null {
+  const values=url.searchParams.getAll('organization_id');
+  const id=values[0];
+  return values.length===1 && validId(id) && allowed.some(org=>org.id===id) ? id : null;
+}

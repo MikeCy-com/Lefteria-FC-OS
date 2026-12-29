@@ -5,6 +5,7 @@ export const imageRecommendations = {
   stadium: {width:1920,height:1080,detail:'Οριζόντια φωτογραφία με το γήπεδο στο κέντρο.'},
   partner: {width:1600,height:900,detail:'Κρατήστε το πρόσωπο ή το βασικό θέμα στο κέντρο.'},
   product: {width:1200,height:1200,detail:'Ολόκληρο το προϊόν μέσα στον καμβά, με καθαρό φόντο.'},
+  'academy-group': {width:1920,height:1080,detail:'Οριζόντια φωτογραφία με ολόκληρη την ομάδα, χωρίς ονόματα ή προσωπικά στοιχεία.'},
   portrait: {width:800,height:1000,detail:'Πρόσωπο στο κέντρο, με χώρο γύρω από το κεφάλι.'},
   avatar: {width:512,height:512,detail:'Το πρόσωπο στο κέντρο, κατάλληλο για κυκλική προεπισκόπηση.'},
   announcement: {width:1280,height:720,detail:'Οριζόντια εικόνα με ευανάγνωστο κείμενο σε μικρή οθόνη.'},

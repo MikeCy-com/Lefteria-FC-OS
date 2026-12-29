@@ -2,7 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import { articleLink, articlePublicSlug } from '../../../lib/public/content';
 import { loadPublicArticle } from '../../../lib/server/public-content';
 
-export const load = async ({ url, params }: { url: URL; params: { slug: string } }) => {
+export const load = async ({ url, params, depends }: { url: URL; depends?: (id:"public:football")=>void; params: { slug: string } }) => {
+  depends?.('public:football');
   // Obtain the published article from the bounded public endpoint first.
   // A 404, unavailable API or wrong organization never creates a redirect.
   const data = await loadPublicArticle(url, params.slug);

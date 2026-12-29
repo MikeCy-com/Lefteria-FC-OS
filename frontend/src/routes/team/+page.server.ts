@@ -1,3 +1,4 @@
+import { fixtureHistoryHref, readFixtureQuery } from '../../lib/public/fixture-history';
 import {redirect} from '@sveltejs/kit';
 import {clubRouteSegment,registeredRosterSlug} from '../../lib/public/public-urls';
 import {publishedClubTeams} from '../../lib/public/team-scope';
@@ -19,10 +20,14 @@ const regions={
   standings:'canonical-team-standings-sections'
 } as const satisfies Record<TeamTab, NativeEditorialRegion>;
 
-export async function load({ url }: { url: URL }) {
+export async function load({ url, parent, depends }: {
+  url: URL; parent?: () => Promise<{ websitePages: import('../../lib/public/website-pages').WebsiteNavigationData }>;
+  depends?: (id: 'public:football') => void
+}) {
+  depends?.('public:football');
   const [team, pages] = await Promise.all([
     loadTeamPage(url),
-    readWebsitePages('lefteria_fc')
+    parent ? parent().then(layout => layout.websitePages.lefteria_fc) : readWebsitePages('lefteria_fc')
   ]);
   if(url.searchParams.has('team_id')||url.searchParams.has('team')){
     const selected=publishedClubTeams(team.site?.teams).find(row=>row.id===team.selectedTeamId);
@@ -32,7 +37,12 @@ export async function load({ url }: { url: URL }) {
         const query=new URLSearchParams();
         if(url.pathname!=='/team/standings'&&team.tab!=='overview')query.set('tab',team.tab);
         query.set('team',slug);
-        redirect(registeredRosterSlug('team',selected)?301:307,url.pathname+'?'+query);
+        let path = url.pathname + '?' + query;
+        if (team.tab === 'schedule' || team.tab === 'results') {
+          const {filters, page} = readFixtureQuery(url.searchParams);
+          path = fixtureHistoryHref(path, filters, page);
+        }
+        redirect(registeredRosterSlug('team',selected)?301:307,path);
       }
     }
   }

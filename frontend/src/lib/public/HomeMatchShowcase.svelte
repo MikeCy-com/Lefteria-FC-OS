@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { type Snippet } from 'svelte';
   import type { PublicSite } from './types';
-  import { snapshotInstant, upcomingPublicFixtures } from './fixture-clock';
+  import { followSnapshot, snapshotInstant, upcomingPublicFixtures } from './fixture-clock';
   import { greekDate } from './content';
   import { fixturePublicLink } from './public-urls';
   import { latestCompletedFirstTeamFixtures, displayedFinalScore } from './home-match-showcase';
@@ -23,12 +23,7 @@
   const rows = $derived((view === 'results' ? latestCompletedFirstTeamFixtures(firstTeam)
     : upcomingPublicFixtures(timed, snapshot === null ? null : now ?? snapshot)).slice(0, 4));
   const fullSchedule = $derived(view === 'results' ? '/team?tab=results' : '/team?tab=schedule');
-  onMount(() => {
-    const update = () => { now = Date.now(); };
-    update();
-    const interval = window.setInterval(update, 1000);
-    return () => window.clearInterval(interval);
-  });
+  $effect(() => followSnapshot(snapshot, value => now = value));
 </script>
 <section class="match-centre" aria-labelledby="home-match-centre-title" data-testid="home-match-showcase">
   <header>

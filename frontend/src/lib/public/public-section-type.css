@@ -1,46 +1,54 @@
-/* Keep native page and section headings on one scale across the public routes.
-   The tenant's published type settings still own ordinary headings when active. */
-/* Only the photographic landing panels use poster-sized headlines. */
-.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(.club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)) {
-  --public-title-size: clamp(1.625rem, 1.375rem + .8vw, 2rem);
-}
-
-.public-site[data-experience="club"] .public-main :is(h1, h2, h3, h4) {
+/* Keep the CMS font families, weights, desktop/mobile sizes and line heights
+   authoritative. Only native layouts without a published type scale opt in. */
+.public-site[data-experience="club"] .public-main :is(h1,h2,h3,h4) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.public-site[data-experience="club"] .public-main :is(h1,[data-section-title]) {
+  text-wrap: balance;
+}
 
-/* Route components use their own display treatments, including scoped font
-   shorthands. Normalize size and leading without removing their emphasis. */
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main {
+  --public-title-size: clamp(2rem, 1.5rem + 1.9vw, 3.5rem);
+  --public-section-title-size: clamp(1.5rem, 1.2rem + 1.1vw, 2.5rem);
+}
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(
+  .public-page-heading, .catalog-heading, .person-hero, .about-intro, .store-masthead, .philosophy-hero,
+  .academy-groups-hero-copy, .group-hero, .website-page-header, .editorial-story-heading, .match-intro,
+  .partners-intro, .sponsors-directory > header, .directory-profile-heading, .journey-heading, .potm-heading,
+  .poll-page-heading, .trials-header
+) {
+  --public-title-size: clamp(2.25rem, 1.5rem + 2.8vw, 4.5rem);
+}
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(
+  .club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)
+) {
+  --public-title-size: clamp(2.875rem, 5vw, 5.75rem);
+}
+@media (max-width:767px) {
+  .public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(
+    .club-hero-copy, .academy-intro, .team-heading:not(.team-secondary-page)
+  ) {
+    --public-title-size: clamp(2rem, 10.25vw, 4rem);
+  }
+}
 .public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h1 {
   font-size: var(--public-title-size) !important;
-  line-height: var(--club-heading-line) !important;
+  line-height: 1.06 !important;
 }
-
-.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h2 {
-  font-size: var(--public-section-title-size) !important;
-  line-height: var(--club-heading-line) !important;
+/* Compact headings in controls, forms and cards retain their component scale. */
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main :is(
+  .news-feature-copy, .academy-section-heading, .public-section-heading, .section-heading, .store-section-heading
+) h2 {
+  font-size: var(--public-section-title-size);
+  line-height: 1.12;
 }
-
-.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h3:not([data-section-title]) {
-  font-size: var(--club-subheading-size) !important;
-  line-height: var(--club-heading-line) !important;
-}
-
-.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main h4:not([data-section-title]) {
-  font-size: var(--club-subheading-size) !important;
-  line-height: var(--club-heading-line) !important;
-}
-
-/* Native and published editorial sections share the voting callout's type. */
-.public-site[data-experience="club"] .public-main [data-section-title] {
-  display: block;
-  color: var(--lf-color-text, #fff) !important;
-  font: 700 var(--public-section-title-size)/var(--club-heading-line) var(--club-font-display, 'Fira Sans Extra Condensed', sans-serif) !important;
-  letter-spacing: normal;
-  text-transform: uppercase;
-  text-wrap: wrap;
-  overflow-wrap: anywhere;
+.public-site[data-experience="club"]:not([data-global-design="true"]) .public-main [data-section-title] {
+  display:block;
+  color:var(--lf-color-text);
+  font:700 var(--public-section-title-size)/1.12 var(--club-font-display) !important;
+  letter-spacing:normal;
+  text-transform:uppercase;
 }
 
 /* Keep the text and its emphasis in one line flow, including icon-led titles. */

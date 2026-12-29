@@ -21,10 +21,10 @@
       <img class="club-access-crest" src={data.branding?.logo_url || '/mobile/club-logo.png'} alt="" width="84" height="84" />
       <h1 id="app-access-heading">Σύνδεση στην εφαρμογή</h1>
       <a class="club-access-action" href="/app/login" data-testid="public-member-login">
-        Σύνδεση με κινητό <span aria-hidden="true">→</span>
+        <PublicIcon name="lock" size={18}/><span>Σύνδεση με κινητό</span><PublicIcon name="arrow" size={18}/>
       </a>
       <a class="club-access-action secondary" href="/app/login?mode=register" data-testid="public-fan-register">
-        Εγγραφή φιλάθλου <span aria-hidden="true">→</span>
+        <PublicIcon name="user" size={18}/><span>Εγγραφή φιλάθλου</span><PublicIcon name="arrow" size={18}/>
       </a>
       <a class="club-access-guest" href="/app">Συνέχεια ως επισκέπτης <span aria-hidden="true">→</span></a>
       <p class="academy-link"><a href="/academy/registration">Εγγραφή αθλητή στην Ακαδημία <span aria-hidden="true">→</span></a></p>
@@ -124,6 +124,13 @@
     color: var(--lf-color-on-accent, var(--club-ink));
     font-weight: 700;
     text-decoration: none;
+  }
+  .club-access-action {display:grid;grid-template-columns:20px minmax(0,1fr) 20px;align-items:center;gap:12px;min-height:52px;}
+  .club-access-action span {text-align:start;overflow-wrap:anywhere;}
+  .club-access-panel :is(a,summary):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px;}
+  .club-access-photo:not(.club-access-identity)::after {
+    position:absolute;content:'';inset:0;pointer-events:none;
+    background:linear-gradient(108deg,var(--lf-color-bg),transparent 30%,transparent 85%,var(--lf-color-bg));
   }
   .club-access-action:hover { box-shadow: inset 0 0 0 2px currentColor; }
   .club-access-action.secondary { margin-top:0; border:1px solid var(--lf-color-border); background:transparent; color:var(--lf-color-text); }

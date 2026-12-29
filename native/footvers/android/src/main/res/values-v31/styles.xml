@@ -1,0 +1,7 @@
+<resources>
+    <style name="FootVersStartup" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/startup_mark</item>
+    </style>
+</resources>

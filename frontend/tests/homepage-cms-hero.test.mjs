@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {homepageHeroPage} from '../src/lib/public/homepage-editorial.ts';
+import {homepageHeroPage,activeHeroImage} from '../src/lib/public/homepage-editorial.ts';
 import {HOMEPAGE_HERO_SLUGS,withWebsitePages,isHomeHeroSlug} from '../src/lib/public/website-pages.ts';
 const file=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const page=(org)=>({organization_id:org,slug:HOMEPAGE_HERO_SLUGS[org],published_at:'2026-11-15T00:00:00Z',
@@ -47,4 +47,21 @@ test('original hero dynamic carousel and match components are preserved',()=>{
   const tools=admin.slice(admin.indexOf('<div class="cms-block-tools">'),admin.indexOf('{#if isLockedRegion || selectedCanvasBlock===index}'));
   assert.match(tools,/\{#if !isLockedRegion&&canWrite\}\s*<RecordActions\b[\s\S]*?\{#snippet more\(\)\}/);
   assert.match(tools,/disabled=\{index===0 \|\| !canWrite \|\| saving\} onclick=\{\(\)=>moveBlock\(index,-1\)\}/);
+});
+test('scheduled media respects owner, inclusive Cyprus days and phone crop',()=>{
+  const team=page('lefteria_fc');
+  const url='/api/media/bbbbbbbb-2222-4222-8222-222222222222/large';
+  team.page.blocks.push({type:'image',url,text:'Αγώνας'});
+  team.page.hero_window={starts_on:'2026-12-27',ends_on:'2026-12-28',phone_x:18,phone_y:75};
+  const source=homepageHeroPage([team],'lefteria_fc');
+  assert.ok(source);
+  assert.equal(homepageHeroPage([team],'lefteria_fc_academy'),null);
+  for(const date of ['2026-12-27','2026-12-28'])assert.deepEqual(activeHeroImage(source,date),{url,position:'18% 75%'});
+  for(const date of [null,'2026-12-26','2026-12-29'])assert.equal(activeHeroImage(source,date),null);
+  for(const changed of [{phone_x:101},{phone_y:-1},{phone_y:0.1},{starts_on:'2026-02-30'},{ends_on:'2026-12-26'}])
+    assert.equal(activeHeroImage({...source,hero_window:{...source.hero_window,...changed}},'2026-12-27'),null);
+  for(const path of ['/api/private/preview','https://invalid.example/photo',url+'?draft=true']){
+    const copy=structuredClone(team);copy.page.blocks[2].url=path;
+    assert.equal(homepageHeroPage([copy],'lefteria_fc'),null);
+  }
 });

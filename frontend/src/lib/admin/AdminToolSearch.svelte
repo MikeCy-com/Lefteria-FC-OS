@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onDestroy,tick,untrack} from 'svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
+  import ContextHint from '../ui/ContextHint.svelte';
   import type {PublicIconName} from '../public/icon-types.ts';
   import {lockPageScroll} from '../public/dialog-scroll.ts';
   import type {WorkspaceArea} from './workspace-directory.ts';
@@ -99,7 +100,13 @@
   data-testid="admin-tool-search-dialog">
   {#if opened}
     <header class="admin-tool-search-heading">
-      <h2 id={`${id}-title`}>Πού θέλεις να πας;</h2>
+      <h2 id={`${id}-title`}>Εργαλεία διαχείρισης</h2>
+      <ContextHint label="Αναζήτηση εργαλείων" context={contextKey}>
+        Γράψε μια λέξη ή διάλεξε ενότητα.
+        <span class="tool-keys"><kbd>↑</kbd><kbd>↓</kbd> Επιλογή εργαλείου</span>
+        <span class="tool-keys"><kbd>Enter</kbd> Άνοιγμα</span>
+        <span class="tool-keys"><kbd>Esc</kbd> Κλείσιμο</span>
+      </ContextHint>
       <button type="button" class="admin-tool-search-close" aria-label="Κλείσιμο αναζήτησης" onclick={()=>close()}><PublicIcon name="close" size={20}/></button>
     </header>
     <div class="admin-tool-search-field">
@@ -134,12 +141,11 @@
         <div class="admin-tool-search-empty" data-testid="admin-tool-search-empty">
           <PublicIcon name="search" size={28}/>
           <h3>{query.trim()?'Δεν βρέθηκε εργαλείο':'Δεν υπάρχουν διαθέσιμα εργαλεία'}</h3>
-          <p>{query.trim()?'Δοκίμασε άλλη λέξη ή δες όλες τις ενότητες.':'Οι ενότητες εμφανίζονται σύμφωνα με την πρόσβασή σου.'}</p>
+          {#if !query.trim()}<p>Οι ενότητες εμφανίζονται σύμφωνα με την πρόσβασή σου.</p>{/if}
           {#if query.trim()}<button type="button" class="admin-secondary" onclick={resetSearch}>Όλα τα εργαλεία</button>{/if}
         </div>
       {/each}
     </nav>
-    <footer><span><kbd>↑</kbd><kbd>↓</kbd> επιλογή <kbd>Enter</kbd> άνοιγμα</span><span><kbd>Esc</kbd> κλείσιμο</span></footer>
   {/if}
 </dialog>
 
@@ -148,11 +154,13 @@
   .admin-tool-search-trigger :global(svg){color:var(--admin-gold)}
   kbd{font:500 .6875rem/1.2 var(--admin-type);border:1px solid var(--admin-line);border-radius:3px;padding:3px 4px;color:var(--admin-muted);background:var(--admin-canvas)}
   .admin-tool-search-trigger kbd{margin-inline-start:8px}
+  .tool-keys{display:flex;align-items:center;gap:6px;margin-top:8px}
   .admin-tool-search{position:fixed;inset:0;width:min(42rem,calc(100vw - 32px));height:fit-content;max-width:none;max-height:calc(100dvh - 48px);margin:auto;padding:0;border:1px solid var(--admin-border);border-radius:12px;background:var(--admin-surface);color:var(--admin-text);box-shadow:0 24px 80px #000b}
   .admin-tool-search[open]{display:flex;flex-direction:column}
   .admin-tool-search::backdrop{background:rgb(0 0 0 / .7);backdrop-filter:blur(4px)}
   .admin-tool-search-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px 6px}
-  .admin-tool-search-heading h2{margin:0;font:700 var(--club-section-size)/1.2 var(--admin-display)}
+  .admin-tool-search-heading h2{margin:0 auto 0 0;font:700 var(--club-section-size)/1.2 var(--admin-display)}
+  .admin-tool-search-heading :global(button.lf-hint-trigger){width:44px;height:44px}
   .admin-tool-search-close{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid var(--admin-line);background:var(--admin-canvas)}
   .admin-tool-search-field{display:flex;align-items:center;position:relative;isolation:isolate;gap:8px;margin:0 16px;padding:0 6px 0 10px}
   .admin-tool-search-field::before{content:'';position:absolute;inset:3px 0;z-index:-1;border:1px solid var(--admin-border);border-radius:var(--admin-radius);background:var(--admin-canvas)}
@@ -181,10 +189,8 @@
   .admin-tool-search-empty h3{padding:0;color:var(--admin-text);font-size:1.125rem}
   .admin-tool-search-empty p{max-width:34ch;margin:0;color:var(--admin-muted);font-size:.875rem}
   .admin-tool-search-empty button{margin-top:6px}
-  .admin-tool-search footer{display:flex;justify-content:space-between;gap:8px;padding:12px 20px;border-top:1px solid var(--admin-line);color:var(--admin-muted);font-size:.6875rem}
-  .admin-tool-search footer span{display:flex;align-items:center;gap:5px}
   @media(max-width:1279px){.admin-tool-search-trigger kbd{display:none}}
   @media(max-width:1023px){.admin-tool-search-trigger{width:44px;justify-content:center;padding:0}.admin-tool-search-trigger>span{display:none}}
-  @media(max-width:600px){.admin-tool-search{inset:12px 0 auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:0 auto}.admin-tool-search-heading{padding:6px 12px}.admin-tool-search-field{margin:0 12px}.tool-filter{padding-inline:12px;gap:8px}.tool-filter select{font-size:1rem;padding-inline:5px}.admin-tool-search-count{font-size:.75rem}.admin-tool-search-results{max-height:calc(100dvh - 220px)}.admin-tool-search footer{display:none}}
+  @media(max-width:600px){.admin-tool-search{inset:12px 0 auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:0 auto}.admin-tool-search-heading{padding:6px 12px;gap:4px}.admin-tool-search-field{margin:0 12px}.tool-filter{padding-inline:12px;gap:8px}.tool-filter select{font-size:1rem;padding-inline:5px;min-width:0}.admin-tool-search-count{font-size:.75rem}.admin-tool-search-results{max-height:calc(100dvh - 220px)}}
   @media(prefers-reduced-motion:no-preference){.admin-tool-search[open]{animation:tool-search-enter .16s ease-out}@keyframes tool-search-enter{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}}
 </style>

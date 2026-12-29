@@ -6,15 +6,22 @@
   import PlayerXBrand from '../playerx/PlayerXBrand.svelte';
   import type { AdminRememberDays } from './controller.ts';
 
-  let { busy = false, error = null, onLogin, children, school = false }: {
+  let { busy = false, error = null, smsPending = false, onLogin, onVerifySms, onCancelSms, children, school = false }: {
     school?: boolean;
-    busy?: boolean; error?: string | null; children?: Snippet;
+    busy?: boolean; error?: string | null; children?: Snippet; smsPending?: boolean;
+    onVerifySms?: (code: string) => Promise<boolean>; onCancelSms?: () => void;
     onLogin: (username: string, password: string, rememberDays: AdminRememberDays) => Promise<boolean>;
   } = $props();
   let username = $state('');
   let password = $state('');
   let rememberDays = $state<AdminRememberDays>(null);
   let showPassword = $state(false);
+  let smsCode = $state('');
+  async function submitSms(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || !onVerifySms || !/^[0-9]{6}$/.test(smsCode)) return;
+    try { await onVerifySms(smsCode); } finally { smsCode = ''; }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -34,9 +41,24 @@
     <section class="admin-panel" aria-labelledby="admin-login-title">
       <div class="admin-signin-heading">
         <span class="admin-signin-icon"><PublicIcon name="lock" size={17} /> {school?'PlayerX · Διαχείριση σχολής':'Διαχείριση συλλόγου'}</span>
-        <h1 id="admin-login-title">Σύνδεση προσωπικού</h1>
+        <h1 id="admin-login-title">{smsPending ? 'Επαλήθευση ασφαλείας' : 'Σύνδεση προσωπικού'}</h1>
       </div>
       {#if error}<p class="admin-error" role="alert" data-testid="admin-login-error">{error}</p>{/if}
+      {#if smsPending}
+        <form onsubmit={submitSms} aria-busy={busy} data-testid="admin-sms-login-form">
+          <p>Στείλαμε έναν κωδικό SMS στον εγκεκριμένο αριθμό του λογαριασμού σας.</p>
+          <label for="admin-sms-code">Εξαψήφιος κωδικός SMS</label>
+          <input id="admin-sms-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+            required pattern={'[0-9]{6}'} maxlength="6" bind:value={smsCode} disabled={busy}
+            aria-describedby="admin-sms-help" data-testid="admin-sms-code" />
+          <small id="admin-sms-help" class="admin-muted">Ο κωδικός ισχύει για 5 λεπτά. Για νέο κωδικό, επιστρέψτε στη σύνδεση.</small>
+          <button type="submit" class="admin-primary" disabled={busy || !/^[0-9]{6}$/.test(smsCode)}>
+            {busy ? 'Επιβεβαίωση…' : 'ΕΠΙΒΕΒΑΙΩΣΗ'} <PublicIcon name="arrow" size={20} />
+          </button>
+          <button type="button" class="admin-secondary" disabled={busy}
+            onclick={() => {smsCode='';onCancelSms?.();}}>Επιστροφή στη σύνδεση</button>
+        </form>
+      {:else}
       <form onsubmit={submit} aria-busy={busy}>
         <label for="admin-username">Όνομα χρήστη</label>
         <input id="admin-username" name="username" bind:value={username} required maxlength="80"
@@ -73,6 +95,7 @@
         </ContextHint>
       </div>
       {@render children?.()}
+      {/if}
     </section>
     <aside class="admin-signin-story" aria-hidden="true">{#if school}<PlayerXBrand alt=""/>{:else}<SignInPitch />{/if}</aside>
   </div>

@@ -52,6 +52,8 @@ test('settings is one entry point with grant-scoped real tools and no second nes
 });
 
 test('compact settings retain role-change and provider safety guidance',()=>{
+  assert.match(settings,/id="personal-settings"[\s\S]*?<ContextHint label="Προφίλ & ασφάλεια"[\s\S]*?href="\/admin\/profile"/);
+  assert.match(settings,/<p class="admin-settings-note">Δεν ενεργοποιούνται/);
   assert.match(settings,/Ο Super Admin μπορεί να αλλάζει ρόλο/);
   assert.match(settings,/Η αλλαγή ανακαλεί τις ενεργές συνεδρίες/);
   assert.match(settings,/ενεργές βάρδιες POS/);

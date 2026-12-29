@@ -16,6 +16,7 @@ const configuration = { title: 'Διαχείριση & ρυθμίσεις', icon
 
 export const ADMIN_AREAS = {
   account: overview,
+  footvers: { title: 'Οικονομικά FootVers', icon: 'scale' },
   profile: { title: 'Λογαριασμός', icon: 'users' },
   settings: configuration,
   club: configuration,
@@ -23,6 +24,7 @@ export const ADMIN_AREAS = {
   users: configuration,
   onboarding: configuration,
   pos: { title: 'POS & κατάστημα', icon: 'bag' },
+  'shop-images': { title: 'Εικόνες ηλεκτρονικού καταστήματος', icon: 'bag' },
   finance: { title: 'Οικονομικά', icon: 'scale' },
   attendance: academy,
   drills: academy,

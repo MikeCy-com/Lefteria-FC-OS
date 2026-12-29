@@ -1,10 +1,7 @@
 import test from 'node:test';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import { articleLink, greekDate, inlineTokens, markdownBlocks, newsLink, safePublicHref } from '../src/lib/public/content.ts';
 import { defaultNativeSectionLayout } from '../src/lib/public/website-pages.ts';
@@ -35,30 +32,8 @@ test('public Markdown permits safe links and preserves text without executing HT
   assert.deepEqual(inlineTokens(malformed), [{ kind: 'text', text: malformed }]);
 });
 
-function installPublicModuleHooks(origin) {
-  return registerHooks({
-    resolve(specifier, context, nextResolve) {
-      if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page = { url: new URL("https://fixture.test/") };'), shortCircuit: true };
-      if (specifier === '$app/env/private' && origin) return { url: 'data:text/javascript,' + encodeURIComponent('export const INTERNAL_API_ORIGIN=' + JSON.stringify(origin) + '; export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED=false, PLAYERX_ENABLED=false, PLAYERX_WEB_ORIGIN="https://school.example.org", PLAYERX_CLUB_ORIGIN="https://club.example.org";'), shortCircuit: true };
-      if (specifier.startsWith('.') && /\/src\/(?:lib\/(?:public|server|api)|routes)\//.test(context.parentURL ?? '') && !/\.[a-z]+$/i.test(specifier)) {
-        const candidate = new URL(specifier + '.ts', context.parentURL);
-        if (existsSync(candidate)) return nextResolve(candidate.href, context);
-      }
-      return nextResolve(specifier, context);
-    },
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };
-      if (url.endsWith('.svelte')) {
-        const filename = fileURLToPath(url);
-        return { format: 'module', source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code, shortCircuit: true };
-      }
-      return nextLoad(url, context);
-    }
-  });
-}
-
 test('rendered public article and cards escape source text and do not invent unpublished content', async () => {
-  const hooks = installPublicModuleHooks();
+  const hooks = installPublicSsr();
   try {
     const { default: Markdown } = await import('../src/lib/public/MarkdownContent.svelte');
     const html = render(Markdown, { props: { content: '# Safe heading\n\n<script>alert(1)</script> **Strong** [Unsafe](javascript:alert)' } }).body;
@@ -146,11 +121,23 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     }
     else if (['/api/public/news/academy-only','/api/public/news/fixture-academy-global-article'].includes(url.pathname)) response.end(JSON.stringify(academyArticle));
     else if (['/api/public/news/record--legacy','/api/public/news/recorded-article'].includes(url.pathname)) response.end(JSON.stringify(separatorArticle));
+    else if (url.pathname === '/api/public/news' && url.searchParams.get('summaries')==='true') {
+      const limit=Number(url.searchParams.get('limit'));
+      response.end(JSON.stringify({items:homeFeed.slice(0,limit),total:homeFeed.length,offset:0,limit,
+        categories:[{name:'Ακαδημία',count:3},{name:'Νέα',count:1}]}));
+    }
     else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
     else { response.statusCode = 404; response.end('{}'); }
   });
+  // The synchronous Svelte compilation between reads can exceed Node's
+  // five-second idle socket timeout on busy workers. Keep only the test
+  // listener alive across compiles. The application deadlines stay unchanged.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const hooks = installPublicModuleHooks('http://127.0.0.1:' + server.address().port);
+  const hooks = installPublicSsr({
+    origin: 'http://127.0.0.1:' + server.address().port,
+    privateExports: 'export const ACADEMY_MOBILE_AGE_PATHWAY_ENABLED = false, PLAYERX_ENABLED=false, PLAYERX_WEB_ORIGIN="https://school.example.org", PLAYERX_CLUB_ORIGIN="https://club.example.org";'
+  });
   try {
     const { loadPublicSite, loadPublicHome, loadPublicNews, loadPublicArticle } = await import('../src/lib/server/public-content.ts');
     const { verifiedPublicSite } = await import('../src/lib/public/verified-site.ts');
@@ -202,7 +189,9 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.deepEqual(home.site.academy_groups, []);
     assert.equal(home.site.news[0].id, 'first');
     assert.equal(home.news.items[0].id, 'academy-only');
-    assert.ok(home.news.items.some(article => article.id === 'older-general'), 'A homepage category must include older published news beyond the first three cards.');
+    assert.equal(home.news.items.length,3);
+    assert.ok(home.news.items.every(article => article.content===''));
+    assert.ok(home.news.categories.some(row => row.name==='Νέα' && row.count===1), 'Include categories from beyond the first three cards.');
     assert.equal(home.navigationGroups[0].id, 'academy-group');
     assert.deepEqual(home.reviews, []);
     assert.deepEqual(home.birthdays,[{name:'Ανδρέας',day:8,month:12,today:true}]);
@@ -248,7 +237,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     let disabledHomeHtml = '';
     try {
       publicPage.data = { websitePages: { lefteria_fc: [{
-        slug: 'canonical-home-sections',
+        organization_id: 'lefteria_fc', slug: 'canonical-home-sections',
         page: { native_sections: disabledBirthdayLayout }
       }] } };
       disabledHomeHtml = render(Home, { props: { data: home } }).body;
@@ -390,13 +379,13 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
       const mobile = new URL('/app?tab=news&organization_id=lefteria_fc_academy','https://preview.test');
       mobile.searchParams.set('article',olderEdition[index].id);
       mobile.searchParams.set('academyAgePathwayEnabled','true');
-      mobile.searchParams.set('playerXOrigin','https://unregistered.example.org');
       const headers=[];
-      const page=await mobilePage({url:mobile,setHeaders:value=>headers.push(value)});
+      const dependencies=[];
+      const page=await mobilePage({url:mobile,setHeaders:value=>headers.push(value),depends:key=>dependencies.push(key)});
       assert.equal(page.publicView.article.id,olderEdition[index].id);
       assert.equal(page.academyAgePathwayEnabled,false);
-      assert.equal(page.playerXOrigin,null);
-      assert.deepEqual(headers,[]);
+      assert.deepEqual(dependencies,['public:football']);
+      assert.deepEqual(headers,[{'Cache-Control':'private, no-store'}]);
     }
   } finally { hooks.deregister(); await new Promise(resolve => server.close(resolve)); }
 });

@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../'+filename, import.meta.url), 'utf8');
 test('all five step headings describe progress and only completed steps allow returning', () => {
   const {warnings} = compile(page, {filename, generate:'client'});
   assert.deepEqual(warnings.filter(w => w.code.startsWith('a11y_') || w.code==='non_reactive_update'), []);
-  assert.match(page, /id="registration-progress"[^>]*>Βήμα \{currentStep\} από \{steps\.length\}/);
+  assert.match(page, /id="registration-progress"[^>]*>\s*Βήμα \{currentStep\} από \{steps\.length\}/);
   assert.equal(page.match(/<h2 [^>]*tabindex="-1" aria-describedby="registration-progress"/g)?.length, 5);
   assert.match(page, /aria-current=\{currentStep===index\+1\?'step':undefined\}/);
   assert.match(page, /<button type="button" class="registration-step" disabled=\{pending\|\|index\+1>=currentStep\}\s+onclick=\{\(\)=>void goToStep\(index\+1\)\}/);

@@ -90,6 +90,8 @@ test('the school shortcut points only to the configured club panel, with no requ
   const layout=read('frontend/src/routes/admin/playerx/+layout.svelte');
   assert.match(layout,/authenticated[\s\S]*@render children/);
   assert.match(layout,/AdminSignIn school/);
+  assert.ok(layout.includes("smsPending={$auth.status==='sms'}"));
+  assert.ok(layout.includes("onVerifySms={auth.verifySms} onCancelSms={auth.cancelSms}"));
   assert.doesNotMatch(layout,/FoundingAdminSetup|sessionStorage|localStorage/);
 });
 

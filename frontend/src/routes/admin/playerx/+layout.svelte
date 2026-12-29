@@ -15,9 +15,10 @@
 
 {#if $auth.status==='authenticated' && $auth.session}
   {@render children()}
-{:else if $auth.status==='anonymous'}
+{:else if $auth.status==='anonymous' || $auth.status==='sms'}
   <!-- Keep the original school URL, organization and section throughout login. -->
-  <AdminSignIn school busy={$auth.busy} error={$auth.error} onLogin={auth.login}/>
+  <AdminSignIn school busy={$auth.busy} error={$auth.error} onLogin={auth.login}
+    smsPending={$auth.status==='sms'} onVerifySms={auth.verifySms} onCancelSms={auth.cancelSms}/>
 {:else}
   <main class="playerx-surface playerx-admin entry" aria-busy={$auth.busy}>
     <PlayerXBrand/>

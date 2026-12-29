@@ -44,6 +44,13 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Use the supplied supporter emblem's green on the separate FootVers client. */
+.lf-mobile-theme.footvers {
+  --lf-accent: #83ff16;
+  --lf-accent-bright: #aaff61;
+  --lf-accent-wash: #162610;
+}
+
 .lf-mobile-theme :where(button, input, select, textarea) { font: inherit; }
 .lf-mobile-theme :where(h1, h2, h3) { font-family: var(--lf-heading); font-weight: 800; line-height: 1.12; }
 /* The route sets the size. Directory and filter labels keep their smaller scale. */

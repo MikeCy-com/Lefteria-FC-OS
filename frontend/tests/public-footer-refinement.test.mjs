@@ -54,21 +54,22 @@ test('shared footer styling supports focus and phone layout',()=>{
 test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(footer,/organization = 'lefteria_fc'/);
   assert.match(footer,/const isAcademy = \$derived\(organization === 'lefteria_fc_academy'\)/);
-  assert.match(footer,/const links = \$derived\(isAcademy \? academyLinks : clubLinks\)/);
+  assert.match(footer,/const links = \$derived\.by\(\(\) => \{\s*const slots = isAcademy \? academyLinks : clubLinks;/);
+  assert.match(footer,/const destinations = \$derived\(websiteNavigation\.flatMap/);
   assert.match(footer,/\['groups','Ηλικιακά τμήματα','\/academy\/groups'\]/);
   assert.match(footer,/\['partners','Συνεργάτες Ακαδημίας','\/partners\?scope=academy'\]/);
   assert.match(footer,/\['sponsors','Χορηγοί Ακαδημίας','\/sponsors\/academy'\]/);
   assert.match(footer,/data-organization=\{organization\}/);
   assert.match(footer,/site\?\.academy_groups\?\.find\(group => group\.organization_id === 'lefteria_fc_academy' && group\.banner_url\)/);
   assert.match(footer,/cityBannerImage \? `url\("\$\{cityBannerImage\}"\)` : 'none'/);
-  assert.match(footer,/const links = \$derived\(isAcademy \? academyLinks : clubLinks\)/);
+  assert.match(footer,/return slots\.flatMap\([\s\S]*?if \(rank < 0\) return \[\];\s*const \[key, title, path\] = destinations\[rank\]/);
   assert.match(footer,/each secondary as \[id,label,path\]/);
   assert.match(footer,/isAcademy \? \['groups','registration','contact'\] : \['matches','registration','contact'\]/);
   assert.match(footer,/compact\.current \? links\.filter\(\(\[id\]\)=>!shortcuts\.includes\(id\)\) : links/);
   assert.match(footer,/aria-expanded=\{showLinks\} aria-controls="footer-links"/);
   assert.match(footer,/aria-expanded=\{showServices\} aria-controls="footer-services"/);
   assert.match(footer,/\['groups','Ηλικιακά τμήματα','\/academy\/groups'\]/);
-  assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
+  assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \{websiteNavigation\} groups=\{navigationGroups\} \/>/);
 });
 
 test('member settings use the native link and preserve a separate browser fallback',()=>{

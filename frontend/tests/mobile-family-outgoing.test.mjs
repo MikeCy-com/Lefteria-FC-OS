@@ -178,5 +178,5 @@ test('real Svelte parent Children screen labels pending as NOT sent and never pr
   const route = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
   assert.match(route,/outgoingInvitations=\{\$controller\.outgoingInvitations\}/);
   assert.match(route,/onLoadOutgoing=\{\(\) => controller\.loadOutgoingInvitations\(\)\}/);
-  assert.match(route,/activeTab === 'children' && role === 'parent' && !composing/);
+  assert.match(route,/\{:else if activeTab === 'children' && role === 'parent'\}\s*\{#key `\$\{user\.id\}:\$\{role\}:\$\{familySettings\}`\}\s*<MobileFamily /);
 });

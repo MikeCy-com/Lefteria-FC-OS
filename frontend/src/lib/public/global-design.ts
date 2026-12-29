@@ -15,7 +15,7 @@ const layoutValues:Record<keyof GlobalDesignLayout,readonly number[]>={
   card_radius:[0,4,6,9,12,16,20,24],
   button_radius:[0,4,5,8,12,16,24],
   motto_height:[80,100,120,160,240,320,360],
-  page_max_width:[960,1120,1280,1440],
+  page_max_width:[960,1120,1280,1440,1920,2560,95],
   page_gap:[8,16,24,32,48],
   page_side_padding:[12,16,24,32,48],
   page_margin_top:[0,8,12,16,24,32,48,64,80],
@@ -114,7 +114,7 @@ export function globalDesignCssVars(theme:GlobalDesign|null):string {
   const backgroundLuma=linearBackground[0]*0.2126+
     linearBackground[1]*0.7152+linearBackground[2]*0.0722;
   const colorScheme=backgroundLuma>0.179?'light':'dark';
-  return [...parts,...(Object.keys(layoutValues) as (keyof GlobalDesignLayout)[]).map(key=>'--lf-layout-'+key.replaceAll('_','-')+':'+layout[key]+'px'),'--lf-color-scheme:'+colorScheme,'--lf-color-bg:'+theme.colors.background,
+  return [...parts,...(Object.keys(layoutValues) as (keyof GlobalDesignLayout)[]).map(key=>'--lf-layout-'+key.replaceAll('_','-')+':'+layout[key]+(key==='page_max_width'&&layout[key]===95?'%':'px')),'--lf-color-scheme:'+colorScheme,'--lf-color-bg:'+theme.colors.background,
     '--lf-color-text:'+theme.colors.foreground,'--lf-color-accent:'+theme.colors.accent,'--lf-color-on-accent:'+accentForeground(theme.colors.accent),
     '--lf-color-surface:'+theme.colors.surface,'--lf-color-muted:'+theme.colors.muted,
     '--lf-color-border:'+theme.colors.border,'--lf-color-link:'+theme.colors.link].join(';');

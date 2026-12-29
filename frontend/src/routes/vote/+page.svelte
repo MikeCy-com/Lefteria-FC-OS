@@ -78,7 +78,7 @@
   .tally-grid .portrait {height:100%;aspect-ratio:auto}
   .tally-grid .candidate-votes {font-variant-numeric:tabular-nums}
   @media(max-width:600px){.candidate-grid.tally-grid{grid-template-columns:minmax(0,1fr)}}
-  .potm-page{width:min(100%,var(--lf-layout-page-max-width,1280px));margin:auto;padding:clamp(16px,3vw,40px);box-sizing:border-box}
+  .potm-page{width:min(100%,var(--club-page-width));margin:auto;padding:clamp(16px,3vw,40px) var(--club-page-padding);box-sizing:border-box}
   .potm-heading{padding:clamp(20px,4vw,48px);background:var(--lf-color-surface,#151719);border:1px solid var(--lf-color-border,#3b3830);border-radius:var(--lf-layout-card-radius,10px)}
   .potm-heading h1{margin:8px 0 12px;font-size:clamp(30px,5vw,52px);line-height:1.08;overflow-wrap:anywhere}
   .potm-heading h1 span,.month,.number,.tally strong{color:var(--lf-color-accent,#f6bb38)}
@@ -104,7 +104,14 @@
   .candidate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:var(--lf-layout-card-gap,14px);margin-top:20px}
   .candidate{min-width:0;display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:14px;padding:14px;background:var(--lf-color-surface,#151719);border:1px solid var(--lf-color-border,#343434);border-radius:var(--lf-layout-card-radius,8px)}
   .portrait{width:74px;aspect-ratio:1;overflow:hidden;border-radius:6px}
-  .portrait :global(img){width:100%;height:100%;object-fit:cover}
+  .portrait :global(img){width:100%;height:100%;object-fit:cover;object-position:center top}
+  .portrait :global(img[data-fallback="true"]){object-fit:contain;object-position:center;padding:12px}
+  .candidate-grid .candidate {position:relative;border-radius:var(--club-card-radius)}
+  .candidate-grid .candidate:focus-within,.candidate-grid .candidate:hover {border-color:var(--lf-color-accent)}
+  .candidate-details h3 a::after {content:'';position:absolute;inset:0}
+  .candidate-details h3 a:focus-visible::after {outline:2px solid var(--lf-color-accent);outline-offset:-3px}
+  .candidate-details {min-width:0}
+  .tally-grid .candidate-details .candidate-votes {color:var(--lf-color-accent);font:700 1.125rem/1.2 var(--club-display)}
   .candidate-details h3{margin:5px 0;font-size:19px;line-height:1.15;overflow-wrap:anywhere}
   .candidate-details a{color:var(--lf-color-text,#ffffff);text-decoration:none}
   .candidate-details a:focus-visible,.candidate-details a:hover{color:var(--lf-color-accent,#f6bb38)}

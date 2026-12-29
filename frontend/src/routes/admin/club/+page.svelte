@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { requestedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import { getContext, onDestroy } from 'svelte';
   import { browser } from '$app/env';
   import { beforeNavigate, goto } from '$app/navigation';
@@ -12,7 +14,7 @@
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const confirmDiscard = () => window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Θέλετε να τις απορρίψετε;');
   const editor = createClubEditorController({ baseUrl: browser ? window.location.origin : '',
-    preferredOrganization: user => preferredAdminOrganization(user),
+    preferredOrganization: user => requestedAdminOrganization(page.url,user.organizations) ?? preferredAdminOrganization(user),
     confirmDiscard, onUnauthenticated: auth.invalidateSession, onForbidden: () => void auth.bootstrap() });
   $effect(() => {
     if ($auth.status === 'authenticated' && $auth.session) void editor.setAuthority($auth.session.user);

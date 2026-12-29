@@ -1,0 +1,51 @@
+# Optional additional file for the existing compose.yaml. No new API, data service
+# or published port. All paths are relative to the repository's base Compose file.
+services:
+  api:
+    environment:
+      FootVers__WebPushEnabled: "${FOOTVERS_WEB_PUSH_ENABLED:-false}"
+      FootVers__IssuerOrigin: ${PUBLIC_ORIGIN:?Set the verified club app origin}
+      FootVers__AppOrigin: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
+  web:
+    environment:
+      FOOTVERS_ISSUER_ORIGIN: ${PUBLIC_ORIGIN:?Set the verified club app origin}
+      FOOTVERS_APP_STORE_ID: "${FOOTVERS_APP_STORE_ID:-}"
+      FOOTVERS_APP_STORE_PUBLISHED: "${FOOTVERS_APP_STORE_PUBLISHED:-false}"
+      FOOTVERS_PLAY_PUBLISHED: "${FOOTVERS_PLAY_PUBLISHED:-false}"
+      FOOTVERS_APP_ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
+  footvers-web:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    init: true
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:size=32m]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 160
+    networks: [app]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
+      FOOTVERS_STANDALONE: "true"
+      FOOTVERS_APP_ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
+      FOOTVERS_ISSUER_ORIGIN: ${PUBLIC_ORIGIN:?Set the verified club app origin}
+      FOOTVERS_APP_STORE_ID: "${FOOTVERS_APP_STORE_ID:-}"
+      FOOTVERS_APP_STORE_PUBLISHED: "${FOOTVERS_APP_STORE_PUBLISHED:-false}"
+      FOOTVERS_PLAY_PUBLISHED: "${FOOTVERS_PLAY_PUBLISHED:-false}"
+      INTERNAL_API_ORIGIN: http://api:8080
+  proxy:
+    environment:
+      FOOTVERS_APP_ORIGIN: ${FOOTVERS_APP_ORIGIN:?Set the separate verified HTTPS origin}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/club.Caddyfile:ro
+      - ./deploy/footvers/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${FOOTVERS_ASSOCIATIONS_DIR:?Set directory with verified association files}:/srv/links:ro

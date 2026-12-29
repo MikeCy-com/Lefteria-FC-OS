@@ -1,11 +1,13 @@
 <script lang="ts">
   import { recommendationLabel } from '../../ui/image-recommendations.ts';
-  import { onMount, tick, type Snippet } from 'svelte';
+  import { getContext, onMount, tick, type Snippet } from 'svelte';
+  import { FOOTVERS_CONTEXT, type FootVersClient } from '../footvers/client';
+  const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
   import { MediaQuery } from 'svelte/reactivity';
   import type { components } from '../../api/schema';
   import type { FavoriteTeam, MobilePlayerOption, MobilePlayerOptionsStatus, MobileProfileUpdate } from '../controller.ts';
   import { AVATAR_FILE_TYPES, avatarFileError } from '../controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, isMobileRole, type MobileRole } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, isMobileRole } from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import './mobile-theme.css';
@@ -29,11 +31,10 @@
     clubLogoUrl?: string | null;
     onOpenMore?: () => void;
     onOpenFamily?: () => void;
-    onSwitchRole?: (role: MobileRole) => void | Promise<void>;
   }
 
   let { user, busy = false, error = null, playerOptions = [], playerOptionsStatus = 'idle', playerOptionsError = null,
-    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, awards, focusAward = null, showNotificationPreferences = false, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
+    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onOpenMore, onOpenFamily, awards, focusAward = null, showNotificationPreferences = false, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
   const id = $props.id();
   const wideProfile = new MediaQuery('(min-width: 730px)');
   let awardsOpen = $state(false);
@@ -69,7 +70,7 @@
   let playerSaved = $state(false);
   let playerImageFailed = $state(false);
   // Keys/defaults come from pinned notification_center.py and GameHub.jsx.
-  const notificationGroups = [
+  const preferenceGroups = [
     { label: 'Λευτεριά FC', options: [
       { key: 'events', label: 'Εκδηλώσεις' }, { key: 'training', label: 'Προπονήσεις' },
       { key: 'match_reminders', label: 'Υπενθυμίσεις αγώνων' }, { key: 'messages', label: 'Μηνύματα' },
@@ -86,10 +87,12 @@
     ] },
     { label: 'Παιχνίδια', options: [{ key: 'game_hub_giveaways', label: 'Διαγωνισμοί Game Hub' }] }
   ] as const;
+  // Keep the existing saved dictionary intact when the OS edits club preferences.
+  const notificationGroups = footVers ? preferenceGroups : [
+    { ...preferenceGroups[0], options: preferenceGroups[0].options.filter(option=>option.key!=='reels') }
+  ];
   const identityId = $derived(user.id);
   const activeRole = $derived(isMobileRole(user.role) ? user.role : null);
-  const accountRoles = $derived(user.current_role_available && activeRole ?
-    [...new Set((user.available_roles ?? []).filter(isMobileRole))].filter(role => role !== activeRole) : []);
   const savedPreference = $derived(user.favorite_team ?? null);
   const savedPlayerId = $derived(user.favourite_player_id ?? '');
   const storedPlayerUnlisted = $derived(savedPlayerId !== '' && !playerOptions.some((player) => player.id === savedPlayerId));
@@ -126,7 +129,11 @@
     return () => URL.revokeObjectURL(preview);
   });
 
-  function openAvatar() {
+  export function openAvatar() {
+    if(isBusy||editor!==null){
+      profileHeading?.focus();
+      return;
+    }
     selectedAvatar = null;
     avatarSelectionError = null;
     avatarPreviewFailed = false;
@@ -172,7 +179,7 @@
   }
 
   function openPlayer() {
-    if (user.role !== 'fan') return;
+    if (!footVers || user.role !== 'fan') return;
     playerDraft = savedPlayerId;
     playerSaved = false;
     editor = 'player';
@@ -262,7 +269,11 @@
 
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
   <div class="identity-card">
-    <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
+    {#if footVers && activeRole==='fan' && user.current_role_available}
+      <h2 class="account-heading">Ο λογαριασμός μου</h2>
+    {:else}
+      <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
+    {/if}
   <header class="profile-heading">
     <div class="photo">
       <div class="avatar" aria-hidden="true">
@@ -282,6 +293,13 @@
     </div>
     <button bind:this={detailsTrigger} class="edit" type="button" disabled={isBusy || editor !== null} onclick={openDetails} data-testid="profile-edit-details">Επεξεργασία</button>
   </header>
+    {#if activeRole==='player'&&user.current_role_available}
+      <nav class="player-paths" aria-label="Το ποδόσφαιρό μου">
+        <a href="/app?tab=team">Η ομάδα μου</a>
+        <a href="/app?tab=calendar">Πρόγραμμα</a>
+        <a href="/app?tab=traininghub">Εκπαίδευση</a>
+      </nav>
+    {/if}
   </div>
 
   <div class="profile-settings">
@@ -296,7 +314,7 @@
       oncancel={event => { event.preventDefault(); cancelEditor(); }}>
       <button class="close-editor" type="button" disabled={isBusy} onclick={cancelEditor} aria-label="Κλείσιμο">×</button>
       {#if error}<p class="feedback error" role="alert" data-testid="profile-error">{error}</p>{/if}
-  {#if editor === 'player' && user.role === 'fan'}
+  {#if footVers && editor === 'player' && user.role === 'fan'}
     <form class="profile-editor" onsubmit={savePlayer} aria-labelledby={`${id}-player-title`} aria-busy={playerOptionsStatus === 'loading' || isBusy} data-testid="favorite-player-form">
       <h2 id={`${id}-player-title`}>Αγαπημένος παίκτης</h2>
       <p class="hint" id={`${id}-player-help`}>Επίλεξε παίκτη από την πρώτη ομάδα ή αφαίρεσε την προτίμησή σου.</p>
@@ -396,7 +414,7 @@
       {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span>{@render menuArrow()}</button>{/if}
       <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span>{@render menuArrow()}</button>
       {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="grid" size={18}/><span>{TAB_NAMES.more}</span>{@render menuArrow()}</button>{/if}
-      {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span>{@render menuArrow()}</button>{/if}
+      {#if footVers && user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span>{@render menuArrow()}</button>{/if}
     <details class="account-info">
       <summary>{@render infoIcon()}<span>Στοιχεία λογαριασμού</span>{@render menuArrow()}</summary>
       <dl class="identity-details">
@@ -408,7 +426,7 @@
     </div>
   {/if}
 
-  {#if user.role === 'fan'}
+  {#if footVers && user.role === 'fan'}
   <form class="preference-form" onsubmit={save} aria-labelledby={`${id}-preference-title`} data-testid="favorite-team-form">
     <h2 id={`${id}-preference-title`}>Η ομάδα που υποστηρίζω</h2>
     <p id={`${id}-preference-help`}>Διάλεξε την προτίμησή σου για την πρώτη ομάδα και την Ακαδημία.</p>
@@ -425,17 +443,6 @@
     <button type="submit" class="primary" disabled={isBusy || !changed || editor !== null} data-testid="favorite-team-save">{isBusy ? 'Αποθήκευση…' : 'Αποθήκευση προτίμησης'}</button>
   </form>
 
-  {/if}
-
-  {#if onSwitchRole && accountRoles.length > 0 && editor === null}
-    <section class="account-roles" aria-labelledby={`${id}-roles-title`} data-testid="profile-account-roles">
-      <h2 id={`${id}-roles-title`}>Οι ρόλοι μου</h2>
-      <p>Ένας αριθμός τηλεφώνου, ξεχωριστό προφίλ και δικαιώματα για κάθε ρόλο.</p>
-      {#each accountRoles as target (target)}
-        <button class="secondary" type="button" disabled={isBusy || (activeRole === 'fan' && changed)} onclick={() => void onSwitchRole?.(target)} data-testid={`profile-switch-role-${target}`}>Μετάβαση: {ROLE_NAMES[target]}</button>
-      {/each}
-      {#if activeRole === 'fan' && changed}<p role="status">Αποθήκευσε την προτίμηση ομάδας ή επανάφερε την επιλογή πριν αλλάξεις ρόλο.</p>{/if}
-    </section>
   {/if}
 
   <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5m5 5H3" transform="translate(6 0)"/><path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>Αποσύνδεση</button>
@@ -456,7 +463,7 @@
   .profile-awards summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .profile-awards summary span { flex:1; font:400 14px/20px var(--lf-body); color:#fff; }
   .profile-awards[open] summary :global(svg:last-child) { transform:rotate(180deg); }
-  .profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
+  .profile-actions,.account-info,.profile-editor,.preference-form {
     min-width:0; border:1px solid #1e1e1e; border-radius:16px; background:#121212;
   }
   .profile-heading { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:16px; padding:16px; border-color:var(--lf-line); }
@@ -486,7 +493,7 @@
   .profile-actions button:focus-visible { outline-offset:-2px; }
   .profile-actions button span,.account-info summary span { flex:1; color:#fff; }
   .menu-arrow { flex:none; color:var(--lf-muted); }
-  .profile-editor,.preference-form,.account-roles { padding:16px; }
+  .profile-editor,.preference-form { padding:16px; }
   dialog { position:fixed; inset:0; width:min(calc(100% - 32px),448px); max-width:none; max-height:85dvh; margin:auto; padding:16px; color:#fff; background:#101010; border:1px solid #292929; border-radius:16px; overflow-y:auto; overscroll-behavior:contain; }
   dialog::backdrop { background:#000b; }
   dialog.full-editor { inset:0 0 0 auto; width:min(100%,576px); height:100dvh; max-height:none; margin:0; padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px)); border-radius:0; }
@@ -540,9 +547,6 @@
   .error { padding:11px; border:1px solid #ef444455; border-radius:6px; background:#ef444411; color:#fca5a5; font-size:13px; overflow-wrap:anywhere; }
   .success { color:#a4deb2; font-size:13px; }
   form .success { margin:13px 0 0; }
-  .account-roles { display:grid; gap:9px; }
-  .account-roles p { color:var(--lf-muted); font-size:12px; line-height:1.5; margin:0 0 5px; }
-  .account-roles button { text-align:start; font-family:var(--lf-heading); font-weight:600; }
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(max-width:1023px) {
     .profile-actions,.logout { border-radius:12px; }
@@ -554,13 +558,19 @@
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .profile { grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr); align-items:start; }
   }
-  .profile :is(.profile-heading,.profile-actions,.profile-awards summary,.logout,.account-roles,.preference-form) {border-radius:var(--lf-radius);border-color:var(--lf-line)}
+  .profile :is(.profile-heading,.profile-actions,.profile-awards summary,.logout,.preference-form) {border-radius:var(--lf-radius);border-color:var(--lf-line)}
   .profile :is(.profile-actions button,.account-info summary,.profile-awards summary span,.logout) {font-size:16px;line-height:1.35}
-  .profile :is(.account-roles p,form>p,.hint,.optional,label,dt) {font-size:14px;line-height:1.5}
+  .profile :is(form>p,.hint,.optional,label,dt) {font-size:14px;line-height:1.5}
   .profile .account-info summary:focus-visible {outline-offset:-3px}
-  .profile :is(.profile-editor,.preference-form,.account-roles) h2 {font:700 var(--lf-workspace-section)/1.3 var(--lf-heading)}
+  .profile :is(.profile-editor,.preference-form) h2 {font:700 var(--lf-workspace-section)/1.3 var(--lf-heading)}
   .profile :is(input,select) {font-size:16px}
   .profile .form-actions {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
   .notification-group .checkbox-row:has(:checked) {color:var(--lf-text)}
   .notification-group .checkbox-row:focus-within {background:var(--lf-elevated)}
+  .account-heading{margin:0;padding:16px 16px 0;font:700 var(--lf-workspace-section)/1 var(--lf-heading);color:var(--lf-accent)}
+  .player-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--lf-line);border-top:1px solid var(--lf-line)}
+  .player-paths a{display:grid;place-items:center;min-height:48px;color:var(--lf-accent);background:var(--lf-bg);font:700 16px/1.2 var(--lf-heading);text-align:center;text-decoration:none;padding:6px;overflow-wrap:anywhere}
+  .player-paths a:is(:hover,:focus-visible){color:var(--lf-on-accent);background:var(--lf-accent)}
+  .identity-card:has(.player-paths){background:linear-gradient(110deg,var(--lf-accent-wash),transparent 80%),var(--lf-surface);overflow:hidden}
+  .identity-card:has(.player-paths) .avatar{width:clamp(76px,15vw,108px);height:auto;aspect-ratio:1}
 </style>

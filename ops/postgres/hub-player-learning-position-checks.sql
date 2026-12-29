@@ -3,6 +3,13 @@
 -- Only synthetic, disposable migrated PostgreSQL. No real player, receipt,
 -- external sender, AI worker or production Hostinger connection.
 BEGIN;
+-- Both history readers serialize timestamptz in UTC. Match their full JSON
+-- representation without changing the timezone of the calling fixture.
+CREATE FUNCTION pg_temp.expected_calendar_before(timestamptz) RETURNS jsonb
+LANGUAGE sql SET timezone='UTC' AS $expected$
+  SELECT jsonb_build_object('mode','not_before','not_before',$1)
+$expected$;
+
 -- This role exists only inside the rollback-only fixture. No password or login
 -- connection is created. SET LOCAL ROLE exercises the real effective ACL.
 CREATE ROLE ci_training_passing_verifier LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
@@ -1528,7 +1535,7 @@ BEGIN
         OR v_first->>'next_before_revision' IS DISTINCT FROM '3'
         OR v_first->'entries'->0->>'revision' IS DISTINCT FROM '27'
         OR v_first->'entries'->24->>'revision' IS DISTINCT FROM '3'
-        OR v_first->'entries'->24->'before' IS DISTINCT FROM jsonb_build_object('mode','not_before','not_before',v_future)
+        OR v_first->'entries'->24->'before' IS DISTINCT FROM pg_temp.expected_calendar_before(v_future)
         OR (SELECT count(*) FROM hub.training_school_player_calendar_events WHERE organization_id='lefteria_fc_academy' AND player_id=forward_player)<>27
         OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_first->'entries') e WHERE (SELECT count(*) FROM jsonb_object_keys(e))<>5
           OR (SELECT count(*) FROM jsonb_object_keys(e->'before'))<>2 OR (SELECT count(*) FROM jsonb_object_keys(e->'after'))<>2)
@@ -1706,7 +1713,7 @@ BEGIN
         OR v_first->>'next_before_revision' IS DISTINCT FROM '3'
         OR v_first->'entries'->0->>'revision' IS DISTINCT FROM '27'
         OR v_first->'entries'->24->>'revision' IS DISTINCT FROM '3'
-        OR v_first->'entries'->24->'before' IS DISTINCT FROM jsonb_build_object('mode','not_before','not_before',v_future)
+        OR v_first->'entries'->24->'before' IS DISTINCT FROM pg_temp.expected_calendar_before(v_future)
         OR (SELECT count(*) FROM hub.training_school_group_calendar_events WHERE group_id=training_group)<>27
         OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_first->'entries') e WHERE (SELECT count(*) FROM jsonb_object_keys(e))<>5
           OR (SELECT count(*) FROM jsonb_object_keys(e->'before'))<>2 OR (SELECT count(*) FROM jsonb_object_keys(e->'after'))<>2)

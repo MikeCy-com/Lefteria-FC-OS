@@ -1,10 +1,7 @@
 import test from 'node:test';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
 test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and distinguish unavailable from missing', async () => {
@@ -57,7 +54,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       { ...match, team_type:'Academy', id:'full-result', status:'Completed', match_date:'2025-04-20', away_team:'Παλαιότερο αποτέλεσμα',
         recorded_season:'2024/25', home_score:4, away_score:3, public_slug:'palaioteros-agonas', public_slug_aliases:['old-match-alias'] },
       { ...match, team_type:'First Team', id:'wrong-team', away_team:'First-team fixture sentinel' }
-    ],sponsors:[],modules:['fixture','player','gallery','season'].map(id=>({id,organization_id:group.organization_id,status:'ready'})),
+    ],sponsors:[],modules:['fixture','player','gallery','season'].map(id=>({id,organization_id:group.organization_id,status:'ready',quarantined_count:0})),
     events:[],partners:[],seasons:[],reviews:[
       {id:'approved-review-1',organization_id:'lefteria_fc_academy',author_name:'Published Guardian',
         author_role:'Γονέας',rating:5,title:'Πολύ καλή συνεργασία',
@@ -80,9 +77,15 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
   let sectionsUnavailable = false;
   const requests=[];
   const server=createServer((request,response)=>{
+    // Synchronous SSR compilation can outlive an idle loopback socket under load.
+    // Use a fresh connection per request without changing the loader's deadlines.
+    response.setHeader('Connection','close');
     const url=new URL(request.url,'http://fixture.test');
     requests.push({url,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
+    if(url.pathname==='/api/public/academy/registration'){
+      response.statusCode=503;response.end('{}');return;
+    }
     if(url.pathname==='/api/public/sections'){
       response.statusCode = sectionsUnavailable ? 503 : 200;
       response.end(JSON.stringify(sectionsUnavailable ? {} : sections));return;
@@ -94,35 +97,32 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
-  const hooks=registerHooks({
-    resolve(specifier,context,nextResolve){
-      if(specifier==='$app/state') return {url:'data:text/javascript,'+encodeURIComponent('export const page={url:new URL("https://fixture.test/academy")};'),shortCircuit:true};
-      if(specifier==='$app/env/private') return {url:'data:text/javascript,'+encodeURIComponent('export const INTERNAL_API_ORIGIN='+JSON.stringify(origin)),shortCircuit:true};
-      if(specifier.startsWith('.')&&/\/src\//.test(context.parentURL??'')&&!/\.[a-z]+$/i.test(specifier)) {
-        const candidate=new URL(specifier+'.ts',context.parentURL); if(existsSync(candidate))return nextResolve(candidate.href,context);
-      }
-      return nextResolve(specifier,context);
-    },
-    load(url,context,nextLoad){
-      if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
-      if(url.endsWith('.svelte')){const filename=fileURLToPath(url);return {format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};}
-      return nextLoad(url,context);
-    }
-  });
+  const hooks=installPublicSsr({ pathname: '/academy', origin });
   try {
     const {load:listLoad}=await import('../src/routes/academy/groups/+page.server.ts');
     const {load:layoutLoad}=await import('../src/routes/+layout.server.ts');
     const loadDirectory=url=>{
       const layout=layoutLoad({url});
-      return listLoad({url,parent:()=>layout});
+      const dependencies=[];
+      const headers=[];
+      const result=listLoad({url,parent:()=>layout,
+        depends:key=>dependencies.push(key),setHeaders:value=>headers.push(value)});
+      return result.finally(()=>{
+        assert.deepEqual(dependencies.sort(),['academy:registration-pricing','public:football']);
+        assert.deepEqual(headers,[{'cache-control':'private, no-store'}]);
+      });
     };
     const {load:detailLoad}=await import('../src/routes/academy/[slug]/+page.server.ts');
     const {academyGroupLink}=await import('../src/lib/public/navigation.ts');
     const list=await loadDirectory(new URL('https://fixture.test/academy/groups?organization_id=lefteria_fc'));
     assert.equal(list.organization,'lefteria_fc_academy');
+    assert.equal(list.quotes,null);
+    assert.deepEqual(requests.filter(row=>row.url.pathname==='/api/public/academy/registration')
+      .map(row=>row.url.search),['']);
     const {default:ListPage}=await import('../src/routes/academy/groups/+page.svelte');
     const listHtml=render(ListPage,{props:{data:list}}).body;
     assert.match(listHtml,/Ηλικιακές κατηγορίες/);
+    assert.match(listHtml,/Η εκτίμηση κόστους δεν είναι προσωρινά διαθέσιμη/);
     assert.ok(listHtml.includes(academyGroupLink(group)));
     assert.match(listHtml,/Καταχωρισμένο γήπεδο/);
     assert.equal(list.sectionsAvailable,true);
@@ -291,15 +291,18 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.doesNotMatch(singular,/unlisted-role|private-review@example\.test|Invalid rating sentinel|Other organization review sentinel/);
 
     assert.ok(requests.every(row=>row.cookie===undefined&&row.authorization===undefined));
-    assert.ok(requests.every(row=>['lefteria_fc_academy','lefteria_fc'].includes(row.url.searchParams.get('organization_id'))));
+    assert.ok(requests.every(({url})=>url.pathname==='/api/public/academy/registration'
+      ? url.search==='' : ['/api/public/site','/api/public/sections','/api/public/website/pages'].includes(url.pathname) &&
+        ['lefteria_fc_academy','lefteria_fc'].includes(url.searchParams.get('organization_id'))));
     const modules = sections.modules;
     const fixtureHtml = (data, tab) => {
       const html = render(DetailPage,{props:{data}}).body;
       return html.slice(html.indexOf('id="'+tab+'"')).split('</section>')[0];
     };
-    for (const withoutFixtureMetadata of [false, true]) {
-      sections.modules = withoutFixtureMetadata ? modules.filter(row=>row.id!=='fixture')
-        : modules.map(row=>row.id==='fixture'?{...row,status:'partial'}:row);
+    for (const metadata of [{status:'partial'}, {quarantined_count:1}, null]) {
+      sections.modules = metadata
+        ? modules.map(row=>row.id==='fixture'?{...row,...metadata}:row)
+        : modules.filter(row=>row.id!=='fixture');
       const partial = await loadSection('matches');
       assert.equal(partial.groupCounts.matches,null);
       assert.equal(partial.groupCounts.results,null);

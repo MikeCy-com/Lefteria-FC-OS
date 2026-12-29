@@ -38,6 +38,10 @@ public static class IdentityServices
         services.AddScoped<IAuthThrottle, PostgresAuthThrottle>();
         services.AddScoped<IMobileAuthRepository, PostgresMobileAuthRepository>();
         services.AddScoped<MobileAuthService>();
+        services.AddSingleton(sp => new FootVersRegistry(configuration["FootVers:IssuerOrigin"],
+            configuration["FootVers:AppOrigin"], sp.GetRequiredService<IOptions<MobileAuthOptions>>().Value.TrainingSessionTrackingEnabled));
+        services.AddScoped<IFootVersStore, PostgresFootVersStore>();
+        services.AddScoped<FootVersService>();
         services.AddHttpClient<ISmsSender, TwilioSmsSender>(client =>
         {
             client.Timeout=TimeSpan.FromSeconds(10);
@@ -49,9 +53,10 @@ public static class IdentityServices
 
         services.AddPlayerX(configuration);
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
-        services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>>((options, configured) =>
+        services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>, FootVersRegistry>((options, configured, registry) =>
         {
             var settings = configured.Value;
+            var footVersAudience = registry.SessionAudience(settings.Audience);
             options.MapInboundClaims = false;
             options.ForwardDefaultSelector = PlayerXIdentity.Forward;
             options.TokenValidationParameters = new TokenValidationParameters
@@ -62,12 +67,32 @@ public static class IdentityServices
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 ValidateIssuer = true, ValidIssuer = settings.Issuer,
                 ValidateAudience = true, ValidAudience = settings.Audience,
+                ValidAudiences = footVersAudience is null ? null : [footVersAudience],
+                IgnoreTrailingSlashWhenValidatingAudience = false,
                 ValidateLifetime = true, RequireExpirationTime = true, ClockSkew = TimeSpan.Zero
             };
             options.Events = new JwtBearerEvents
             {
                 OnTokenValidated = async context =>
                 {
+                    // JWT validation permits any matching audience in a list.
+                    // These sessions are issued to exactly one application.
+                    if (context.Principal is not { } principal ||
+                        principal.FindAll("aud").ToArray() is not [{ Value: var audience }])
+                    {
+                        context.Fail("Invalid mobile audience.");
+                        return;
+                    }
+                    if (footVersAudience is not null && audience == footVersAudience)
+                    {
+                        await FootVersAccess.ValidateAsync(context);
+                        return;
+                    }
+                    if (audience != settings.Audience || principal.FindAll("client").Any())
+                    {
+                        context.Fail("Invalid mobile client.");
+                        return;
+                    }
                     var role=context.Principal?.FindFirst("role")?.Value;
                     if(role is not ("management" or "player" or "coach") ||
                         !context.Request.Path.StartsWithSegments("/api/mobile") ||

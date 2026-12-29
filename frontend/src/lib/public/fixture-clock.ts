@@ -20,16 +20,24 @@ export function kickoffInstant(fixture: FixtureClockFields): number | null {
   const value = Date.parse(fixture.kickoff_at);
   return Number.isFinite(value) && clubDay(value) === fixture.match_date ? value : null;
 }
+export function validMatchDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const day = Date.parse(date);
+  return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === date;
+}
+
+export function scheduledPhase(row: FixtureClockFields, now: number | null, today = now === null ? null : clubDay(now)) {
+  if (row.status !== 'Scheduled' || now === null || !today || !validMatchDate(row.match_date)) return 'unknown';
+  const kickoff = kickoffInstant(row);
+  if (kickoff !== null) return kickoff > now ? 'upcoming' : 'elapsed';
+  if (row.match_date < today) return 'elapsed';
+  // A non-null unresolvable wall time is not a date-only fixture.
+  return row.match_time === null && row.kickoff_at === null ? 'upcoming' : 'unknown';
+}
+
 export function upcomingPublicFixtures<T extends FixtureClockFields>(fixtures: readonly T[], now: number | null): T[] {
   const today = now === null ? null : clubDay(now);
-  if (!today || now === null) return [];
-  const candidates = fixtures.filter(fixture => {
-    if (fixture.status !== 'Scheduled' || !/^\d{4}-\d{2}-\d{2}$/.test(fixture.match_date)) return false;
-    const kickoff = kickoffInstant(fixture);
-    if (kickoff !== null) return kickoff > now;
-    // A non-null unresolvable wall time is not a date-only fixture.
-    return fixture.match_time === null && fixture.kickoff_at === null && fixture.match_date >= today;
-  });
+  const candidates = fixtures.filter(row => scheduledPhase(row, now, today) === 'upcoming');
   const ordinal = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
   return candidates.sort((a,b) => ordinal(a.match_date,b.match_date) ||
     (kickoffInstant(a) ?? Infinity) - (kickoffInstant(b) ?? Infinity) || ordinal(a.id,b.id));
@@ -42,4 +50,18 @@ export function fixtureCountdown(fixture: FixtureClockFields, now: number) {
   if (kickoff === null || !Number.isFinite(now) || kickoff <= now) return null;
   const seconds = Math.floor((kickoff - now) / 1000);
   return [Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60] as const;
+}
+
+// Only the server can establish wall time. A visitor's device clock may be off by hours.
+export function followSnapshot(snapshot: number | null, update: (instant: number | null) => void, interval = 1000) {
+  update(snapshot);
+  if (snapshot === null) return;
+  const started = performance.now();
+  const tick = () => update(snapshot + (performance.now() - started));
+  const timer = window.setInterval(tick, interval);
+  window.addEventListener('focus', tick);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener('focus', tick);
+  };
 }

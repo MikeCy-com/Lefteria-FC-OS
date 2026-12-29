@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../lib/ui/ContextHint.svelte';
   import ImageResolutionHint from '../../../lib/ui/ImageResolutionHint.svelte';
   import AdminStatTile from '../../../lib/admin/AdminStatTile.svelte';
   import { getContext, onMount, onDestroy, tick } from 'svelte';
@@ -759,8 +760,12 @@
                     </label>
                   </div>
                   <div class="admin-pos-variant-editor">
-                    <h3>Παραλλαγές & ποσά (€)</h3>
-                    <p class="admin-muted">Τιμές πώλησης και κόστη με έως δύο δεκαδικά. Η αποθήκευση αντικαθιστά ολόκληρο τον κατάλογο παραλλαγών του προϊόντος.</p>
+                    <div class="admin-hint-row">
+                      <h3>Παραλλαγές & ποσά (€)</h3>
+                      <ContextHint label="Δεκαδικά ψηφία" context={[$auth.session?.user.id,owner,activeSection].join(':')}
+                        text="Τιμές πώλησης και κόστη με έως δύο δεκαδικά."/>
+                    </div>
+                    <p class="admin-muted">Η αποθήκευση αντικαθιστά ολόκληρο τον κατάλογο παραλλαγών του προϊόντος.</p>
                     {#each productVariants as variant, index (index)}
                       <div class="admin-pos-variant-row">
                         <label>Κωδικός

@@ -30,7 +30,7 @@ public sealed record WebsitePageLayout(
     // Every field is an independent override. Null/omitted means inherit the
     // published organization's global page layout, not a hardcoded page value.
     public bool Valid() =>
-        MaxWidth is null or 960 or 1120 or 1280 or 1440 &&
+        MaxWidth is null or 95 or 960 or 1120 or 1280 or 1440 or 1920 or 2560 &&
         Gap is null or 8 or 16 or 24 or 32 or 48 &&
         SidePadding is null or 12 or 16 or 24 or 32 or 48 &&
         MarginTop is null or 0 or 8 or 12 or 16 or 24 or 32 or 48 or 64 or 80 &&
@@ -41,7 +41,30 @@ public sealed record WebsitePageLayout(
 public sealed record WebsiteNativeSectionPlacement(string Id, bool Enabled);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements);
+public sealed record WebsiteHeroWindow(DateOnly StartsOn, DateOnly EndsOn, int PhoneX, int PhoneY);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteMatchReport(string FixtureSlug, string ArticleSlug);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteShopWindow(DateOnly StartsOn, DateOnly EndsOn, string Artwork,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsitePublicCreative? Product = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsitePublicCreative(string Audience, string Key);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteTrialWindow(DateOnly StartsOn, DateOnly EndsOn);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteSponsorWindow(DateOnly StartsOn, DateOnly EndsOn, WebsitePublicCreative Sponsor);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements,
+    WebsiteShopWindow? ShopWindow = null,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteMatchReport? MatchReport = null,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteSponsorWindow? SponsorWindow = null,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteTrialWindow? TrialWindow = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteBlock(string Type, string Text, string? Url, WebsiteBlockLayout? Layout = null, int? Level = null)
@@ -63,7 +86,8 @@ public sealed record WebsiteBlock(string Type, string Text, string? Url, Website
 public sealed record WebsitePageContent(
     string Title, string Summary, string SeoTitle, string SeoDescription,
     string MenuParent, int MenuOrder, IReadOnlyList<WebsiteBlock> Blocks,
-    WebsitePageLayout? Layout = null, WebsiteNativeSectionLayout? NativeSections = null)
+    WebsitePageLayout? Layout = null, WebsiteNativeSectionLayout? NativeSections = null,
+    [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WebsiteHeroWindow? HeroWindow = null)
 {
     public static bool SafeUrl(string? value, bool image) =>
         value is { Length: > 0 and <= 2048 } &&
@@ -111,7 +135,9 @@ public sealed record WebsitePageRevision(long ExpectedVersion, WebsitePageConten
 public sealed record WebsitePagePublication(long ExpectedVersion, bool Publish);
 public sealed record WebsitePageRecord(
     string OrganizationId, string Slug, long Version, WebsitePageContent Draft,
-    WebsitePageContent? Published, DateTimeOffset? PublishedAt, DateTimeOffset UpdatedAt);
+    WebsitePageContent? Published, DateTimeOffset? PublishedAt, DateTimeOffset UpdatedAt,
+    IReadOnlyList<WebsiteNativeSectionPlacement>? PreviousPlacements = null,
+    DateTimeOffset? PreviousLayoutAt = null);
 
 /// <summary>
 /// First-party, plugin-free website CMS. Editing is ALWAYS a private draft;
@@ -212,8 +238,10 @@ public static class WebsitePageEndpoints
         // Only the fixed SQL definer projection is accessible to the public
         // runtime. It returns neither draft_json nor private version/actor.
         endpoints.MapGet("/api/public/website/pages", async (
-            string? organization_id, string? slug, LefteriaDbContext database, CancellationToken ct) =>
+            string? organization_id, string? slug, LefteriaDbContext database, HttpContext context, CancellationToken ct) =>
         {
+            // Approved media can become unavailable between two requests.
+            context.Response.Headers.CacheControl = "private, no-store";
             var owner = Owner(organization_id ?? "lefteria_fc");
             if (slug is not null) Slug(slug);
             var json = await database.Database.SqlQueryRaw<string>(
@@ -229,7 +257,7 @@ public static class WebsitePageEndpoints
         NpgsqlConnection db, NpgsqlTransaction tx, string owner, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("""
-            SELECT slug,version,draft_json::text,published_json::text,published_at,updated_at
+            SELECT slug,version,draft_json::text,published_json::text,published_at,updated_at,previous_placements::text,previous_layout_at
             FROM public_content.website_pages WHERE organization_id=@org
             ORDER BY updated_at DESC,slug LIMIT 100
             """, db, tx);
@@ -242,7 +270,9 @@ public static class WebsitePageEndpoints
                 JsonSerializer.Deserialize<WebsitePageContent>(reader.GetString(2), Json)!,
                 reader.IsDBNull(3) ? null : JsonSerializer.Deserialize<WebsitePageContent>(reader.GetString(3), Json),
                 reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
-                reader.GetFieldValue<DateTimeOffset>(5)));
+                reader.GetFieldValue<DateTimeOffset>(5),
+                reader.IsDBNull(6) ? null : JsonSerializer.Deserialize<WebsiteNativeSectionPlacement[]>(reader.GetString(6), Json),
+                reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7)));
         }
         return rows;
     }
@@ -381,9 +411,21 @@ public static class WebsitePageEndpoints
             "homepage-hero-first-team" => "lefteria_fc",
             _ => null
         };
-        if (requiredOwner is null) return;
+        if (requiredOwner is null)
+        {
+            if (content.HeroWindow is not null) throw Invalid();
+            return;
+        }
+        // Keep the existing page-owned media publication boundary. Only the
+        // optional third block can supply a scheduled background.
+        if (content.HeroWindow is { } window &&
+            (window.StartsOn == default || window.EndsOn < window.StartsOn ||
+             window.PhoneX is < 0 or > 100 || window.PhoneY is < 0 or > 100 ||
+             content.Blocks.Count != 3 || content.Blocks[2].Type != "image" ||
+             content.Blocks[2].Url?.StartsWith("/api/media/", StringComparison.Ordinal) != true))
+            throw Invalid();
         if (owner != requiredOwner || content.MenuParent != "hidden" || content.MenuOrder != 0 ||
-            content.Blocks.Count != 2 || content.Blocks[0].Type != "heading" ||
+            content.HeroWindow is null && content.Blocks.Count != 2 || content.Blocks[0].Type != "heading" ||
             content.Blocks[1].Type != "paragraph" ||
             content.Blocks[0].Text.Length > 180 || content.Blocks[1].Text.Length > 500 ||
             content.Blocks[0].Text.Split('\n').Length > 3)
@@ -504,7 +546,12 @@ public static class WebsitePageEndpoints
     private static readonly IReadOnlyDictionary<string, (string Owner, string[] Ids, string Required)> NativeSectionCatalog =
         new Dictionary<string, (string, string[], string)>(StringComparer.Ordinal)
         {
-            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "editorial", "sideline-promo", "news", "match-center", "standings", "birthdays", "player-of-the-month", "academy-spotlight", "reviews", "sponsors"], "hero"),
+            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "news", "match-center", "standings", "destinations", "editorial", "birthdays", "player-of-the-month", "academy-spotlight", "sideline-promo", "reviews", "sponsors"], "hero"),
+            ["canonical-academy-sections"] = ("lefteria_fc_academy", ["academy-stats", "academy-enquiry", "academy-sponsors", "academy-reviews", "academy-program", "academy-groups", "academy-story", "academy-fixtures", "editorial"], "academy-enquiry"),
+            ["canonical-contact-sections"] = ("both", ["contact-content", "editorial"], "contact-content"),
+            ["canonical-news-sections"] = ("both", ["editorial", "news-content"], "news-content"),
+            ["canonical-events-sections"] = ("both", ["events-content", "editorial"], "events-content"),
+            ["canonical-shop-sections"] = ("lefteria_fc", ["shop-content", "editorial"], "shop-content"),
             ["canonical-team-overview-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-roster-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-staff-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
@@ -519,19 +566,48 @@ public static class WebsitePageEndpoints
     public static void ValidateNativeSectionLayout(string owner, string slug, WebsitePageContent content)
     {
         if (content.NativeSections is null) return; // Old published drafts keep their existing native order.
-        if (!NativeSectionCatalog.TryGetValue(slug, out var definition) || owner != definition.Owner ||
+        if (!NativeSectionCatalog.TryGetValue(slug, out var definition) ||
+            (definition.Owner == "both" ? owner is not ("lefteria_fc" or "lefteria_fc_academy") : owner != definition.Owner) ||
             content.NativeSections.Version != 1 || content.NativeSections.Placements is null ||
             (content.NativeSections.Placements.Count != definition.Ids.Length &&
              !(slug=="canonical-home-sections" && content.NativeSections.Placements.Count==definition.Ids.Length-1 &&
                content.NativeSections.Placements.All(p=>p?.Id!="birthdays"))))
             throw Invalid();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        // Anonymous visitors are never assumed to be adults. Public placements
+        // use an all-ages approval for one exact published creative, never a fan
+        // campaign, tracking URL, custom audience or private marketing record.
+        static bool Approved(WebsitePublicCreative? creative) =>
+            creative is { Audience: "all_ages", Key: { Length: 64 } } &&
+            Regex.IsMatch(creative.Key, @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
+        if (content.NativeSections.TrialWindow is { } trials &&
+            (slug != "canonical-academy-sections" || owner != "lefteria_fc_academy" ||
+             trials.StartsOn == default || trials.EndsOn < trials.StartsOn))
+            throw Invalid();
+        if (content.NativeSections.SponsorWindow is { } sponsor &&
+            (!((slug == "canonical-home-sections" && owner == "lefteria_fc") ||
+               (slug == "canonical-academy-sections" && owner == "lefteria_fc_academy")) ||
+             sponsor.StartsOn == default || sponsor.EndsOn < sponsor.StartsOn || !Approved(sponsor.Sponsor)))
+            throw Invalid();
+        if (content.NativeSections.ShopWindow is { } window &&
+            (slug != "canonical-home-sections" || owner != "lefteria_fc" ||
+             window.StartsOn == default || window.EndsOn < window.StartsOn ||
+             window.Artwork is not ("sideline" or "catalog" or "product") ||
+             (window.Artwork == "product" ? !Approved(window.Product) : window.Product is not null)))
+            throw Invalid();
+        static bool PublishedSegment(string? value) => value is { Length: >0 and <=80 } &&
+            Regex.IsMatch(value, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.CultureInvariant);
+        if (content.NativeSections.MatchReport is { } report &&
+            (slug != "canonical-home-sections" || owner != "lefteria_fc" ||
+             !PublishedSegment(report.FixtureSlug) || !PublishedSegment(report.ArticleSlug))) throw Invalid();
         var requiredIndex = Array.IndexOf(definition.Ids, definition.Required);
         for (var index = 0; index < content.NativeSections.Placements.Count; index++)
         {
             var placement = content.NativeSections.Placements[index];
             if (placement is null || !definition.Ids.Contains(placement.Id, StringComparer.Ordinal) ||
-                !seen.Add(placement.Id) || placement.Id == definition.Required &&
+                !seen.Add(placement.Id) ||
+                !placement.Enabled && (placement.Id == definition.Required || placement.Id is "academy-groups" or "academy-fixtures") ||
+                definition.Required is "hero" or "team-content" && placement.Id == definition.Required &&
                 (!placement.Enabled || index != requiredIndex))
                 throw Invalid();
         }
@@ -612,7 +688,7 @@ public static class WebsitePageEndpoints
                 {
                     foreach (var item in new[]
                     {
-                        (Name: "page_max_width", Choices: new[] {960,1120,1280,1440}),
+                        (Name: "page_max_width", Choices: new[] {960,1120,1280,1440,1920,2560,95}),
                         (Name: "page_gap", Choices: new[] {8,16,24,32,48}),
                         (Name: "page_side_padding", Choices: new[] {12,16,24,32,48}),
                         (Name: "page_margin_top", Choices: new[] {0,8,12,16,24,32,48,64,80}),

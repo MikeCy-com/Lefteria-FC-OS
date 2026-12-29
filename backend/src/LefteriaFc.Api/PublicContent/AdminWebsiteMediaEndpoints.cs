@@ -17,7 +17,7 @@ namespace LefteriaFc.Api.PublicContent;
 
 public static class AdminWebsiteMediaEndpoints
 {
-    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage, PosProduct }
+    private enum OwnerKind { WebsitePage, NewsDraft, NewsArticle, Sponsor, Partner, ClubImage, PosProduct, ShopProduct, AcademyGroupPhoto }
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
     public static IEndpointRouteBuilder MapAdminWebsiteMedia(this IEndpointRouteBuilder endpoints)
@@ -85,6 +85,16 @@ public static class AdminWebsiteMediaEndpoints
         IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
         UploadOwned(id, organization_id, OwnerKind.PosProduct, context, sanitizer, secrets, ct);
 
+    internal static Task<IResult> UploadShopProduct(
+        string id, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(id, organization_id, OwnerKind.ShopProduct, context, sanitizer, secrets, ct);
+
+    internal static Task<IResult> UploadAcademyGroupPhoto(
+        string groupId, string? organization_id, HttpContext context,
+        IMediaImageSanitizer sanitizer, IWebAdminSecrets secrets, CancellationToken ct) =>
+        UploadOwned(groupId, organization_id, OwnerKind.AcademyGroupPhoto, context, sanitizer, secrets, ct);
+
     // Select only a fixed owner-specific wrapper, never a caller-supplied routine.
     private static async Task<IResult> UploadOwned(
         string slug, string? organization_id, OwnerKind kind, HttpContext context,
@@ -108,8 +118,16 @@ public static class AdminWebsiteMediaEndpoints
         var sponsorshipKind = kind == OwnerKind.Sponsor ? "sponsor" : "partner";
         var clubImage = kind == OwnerKind.ClubImage;
         var posProduct = kind == OwnerKind.PosProduct;
-        var capability = posProduct ? "shop:write" :
+        var shopProduct = kind == OwnerKind.ShopProduct;
+        var academyGroupPhoto = kind == OwnerKind.AcademyGroupPhoto;
+        if (academyGroupPhoto && (owner != "lefteria_fc_academy" ||
+            !Regex.IsMatch(slug, @"\A[A-Za-z0-9_-]{1,128}\z", RegexOptions.CultureInvariant)))
+            throw new WebAdminException(400,"academy_group_photo_invalid","Choose one Academy group.");
+        var capability = academyGroupPhoto ? "academy:write" : posProduct ? "shop:write" : shopProduct ? "shop:write" :
             clubImage ? "settings:write" : sponsorship ? "sponsors:write" : "news:write";
+        if (shopProduct && (string.IsNullOrWhiteSpace(slug) || slug is "." or ".." || slug.Length>128 ||
+            slug.Trim()!=slug || slug.Any(char.IsControl) || slug.Contains('/') || slug.Contains('\\')))
+            throw new WebAdminException(400,"invalid_shop_product","Choose an existing merchandise item.");
         if (posProduct && !Regex.IsMatch(slug, @"\A[A-Za-z0-9_-]{1,80}\z", RegexOptions.CultureInvariant))
             throw new WebAdminException(400,"invalid_product","Choose an existing product.");
         if (clubImage && slug is not ("logo" or "stadium"))
@@ -133,6 +151,35 @@ public static class AdminWebsiteMediaEndpoints
             async (db,tx,_,_) =>
             {
                 if (kind == OwnerKind.WebsitePage) return true;
+                if (academyGroupPhoto)
+                {
+                    await using var targetPhoto = new NpgsqlCommand(
+                        "SELECT media.read_admin_academy_group_photo(@digest,@id)::text",db,tx);
+                    targetPhoto.Parameters.AddWithValue("digest",digest);
+                    targetPhoto.Parameters.AddWithValue("id",slug);
+                    try
+                    {
+                        if (await targetPhoto.ExecuteScalarAsync(ct) is not string) throw MissingOwner(kind);
+                    }
+                    catch(PostgresException error) { throw SqlError(error,kind); }
+                    return true;
+                }
+                if (shopProduct)
+                {
+                    await using var shopTarget = new NpgsqlCommand("""
+                        SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(
+                          media.read_admin_shop_product_images(@digest,@org)->'products') p WHERE p->>'id'=@id)
+                        """,db,tx);
+                    shopTarget.Parameters.AddWithValue("digest",digest);
+                    shopTarget.Parameters.AddWithValue("org",owner);
+                    shopTarget.Parameters.AddWithValue("id",slug);
+                    try
+                    {
+                        if (await shopTarget.ExecuteScalarAsync(ct) is not true) throw MissingOwner(kind);
+                    }
+                    catch(PostgresException error) { throw SqlError(error,kind); }
+                    return true;
+                }
                 if (posProduct)
                 {
                     // The restricted admin runtime has no direct POS table grant.
@@ -227,6 +274,14 @@ public static class AdminWebsiteMediaEndpoints
                             """,
                         OwnerKind.PosProduct => """
                             SELECT media.stage_pos_product_asset(
+                              @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        OwnerKind.AcademyGroupPhoto => """
+                            SELECT media.stage_academy_group_photo(
+                              @digest,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
+                            """,
+                        OwnerKind.ShopProduct => """
+                            SELECT media.stage_shop_product_asset(
                               @digest,@org,@slug,@request,@alt,@variants,@types,@widths,@heights,@payloads)
                             """,
                         _ => """
@@ -385,6 +440,8 @@ public static class AdminWebsiteMediaEndpoints
         OwnerKind.Sponsor or OwnerKind.Partner => new(404,"sponsorship_not_found","The sponsor or partner does not exist."),
         OwnerKind.ClubImage => new(404,"club_profile_not_found","The public club profile does not exist."),
         OwnerKind.PosProduct => new(404,"pos_product_not_found","The product does not exist."),
+        OwnerKind.ShopProduct => new(404,"shop_product_not_found","The public merchandise item does not exist."),
+        OwnerKind.AcademyGroupPhoto => new(404,"academy_group_photo_not_found","The Academy group is unavailable."),
         _ => new(404,"website_page_not_found","The website page was not found.")
     };
 
@@ -392,7 +449,7 @@ public static class AdminWebsiteMediaEndpoints
     {
         "42501" => new(403,"media_access_denied","Your website access changed. Reload and try again."),
         "23503" => MissingOwner(kind),
-        "55000" when kind is OwnerKind.NewsArticle or OwnerKind.ClubImage => new(503,"public_content_unavailable","Public content is not initialized."),
+        "55000" when kind is OwnerKind.NewsArticle or OwnerKind.ClubImage or OwnerKind.ShopProduct => new(503,"public_content_unavailable","Public content is not initialized."),
         "55000" when kind is OwnerKind.Sponsor or OwnerKind.Partner => new(503,"sponsorship_source_unavailable","Published sponsors are not initialized."),
         "22023" => new(422,"media_image_invalid","The image or its metadata is invalid."),
         "23505" => new(409,"media_upload_conflict","This upload request conflicts with an earlier attempt."),

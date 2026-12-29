@@ -353,7 +353,7 @@
               </article>
             {/each}
           </div>
-          <nav class="actions" aria-label="Σελίδες βιβλιοθήκης">
+          <nav class="admin-pager actions" aria-label="Σελίδες βιβλιοθήκης">
             <button type="button" disabled={saving||offset===0} onclick={()=>offset=Math.max(0,offset-30)}>Προηγούμενη</button>
             <span>Σελίδα {Math.floor(offset/30)+1}</span>
             <button type="button" disabled={saving||nextOffset===null} onclick={()=>{if(nextOffset!==null)offset=nextOffset;}}>Επόμενη</button>

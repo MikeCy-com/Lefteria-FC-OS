@@ -26,15 +26,17 @@ test('announcement surfaces use only the private client and local, scoped contro
 });
 
 test('hidden archive loses private rows and search and ignores late responses',async()=>{
-  const refresh=functions(archive,'  async function refresh()', '  onMount(');
+  const refresh=functions(archive,'  let pending=false;', '  onMount(');
   const old=Promise.withResolvers(),calls=[];
   const h=new Function('controller',`
     let document={visibilityState:'visible'},revision=0,offset=20,team='current',search='private',page=null,failed=false;
     ${refresh}
-    return {read:visible=>{document.visibilityState=visible?'visible':'hidden';return refresh();},
+    return {read:(visible,signal)=>{document.visibilityState=visible?'visible':'hidden';return refresh(signal);},
       state:()=>({page,team,search,failed})};
   `)({getAnnouncementArchive:offset=>{calls.push(offset);return calls.length===1?old.promise:Promise.reject();}});
   const pending=h.read(true);
+  await h.read(true,{aborted:false});
+  assert.deepEqual(calls,[20],'A background refresh must not duplicate a pending archive read');
   await h.read(false);
   old.resolve({announcements:[{title:'Old'}]});await pending;
   assert.deepEqual(h.state(),{page:null,team:'',search:'',failed:false});

@@ -13,9 +13,13 @@ public static class PublicFixtureClock
         return candidates.Select(row => new
             {
                 Row = row,
+                // Never let fifty future games displace an official live game or today's final.
+                Priority = row.Status is "Live" or "Half Time" ? 0 :
+                    row.MatchDate == today && row.Status == "Completed" && row.HomeScore >= 0 && row.AwayScore >= 0 ? 1 : 2,
                 Future = KickoffAt(row.MatchDate,row.MatchTime) is { } kickoff
                     ? kickoff > now : row.MatchTime is null && row.MatchDate >= today
-            }).OrderBy(item => item.Future ? 0 : 1)
+            }).OrderBy(item => item.Priority)
+            .ThenBy(item => item.Future ? 0 : 1)
             .ThenBy(item => item.Future ? item.Row.MatchDate.DayNumber : -item.Row.MatchDate.DayNumber)
             .ThenBy(item => item.Row.MatchTime,StringComparer.Ordinal).ThenBy(item => item.Row.Id,StringComparer.Ordinal)
             .Take(50).Select(item=>item.Row).ToArray();

@@ -42,8 +42,23 @@ BEGIN
     OR has_any_column_privilege(current_user,media_usage,'SELECT,INSERT,UPDATE,REFERENCES')
     OR EXISTS(SELECT 1 FROM pg_proc p WHERE p.pronamespace=media_schema
       AND has_function_privilege(current_user,p.oid,'EXECUTE') <>
-          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure,'media.read_published_club_image_asset(uuid,text)'::regprocedure)))
+          (p.oid IN ('media.read_public_asset(uuid,text)'::regprocedure,'media.read_published_news_asset(uuid,text)'::regprocedure,'media.read_published_sponsorship_asset(uuid,text)'::regprocedure,'media.read_published_club_image_asset(uuid,text)'::regprocedure,'media.read_published_shop_product_asset(uuid,text)'::regprocedure,'media.read_published_shop_product_images(text)'::regprocedure)))
   THEN RAISE EXCEPTION 'media_registry_mobile_runtime_boundary'; END IF;
+
+  FOREACH private_table IN ARRAY ARRAY['identity.admin_sms_enrollments',
+    'identity.admin_sms_preferences',
+    'identity.admin_sms_challenges',
+    'identity.admin_sms_session_evidence',
+    'identity.admin_sms_operator_events',
+    'identity.admin_sms_operator_reviews'] LOOP
+    IF has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'Mobile role can access administrator SMS storage'; END IF;
+  END LOOP;
+  IF has_function_privilege(current_user,'identity.require_admin_sms_operator()','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_admin_sms_status(uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.operator_change_admin_sms_enrollment(uuid,text,uuid,boolean,text,text,uuid,uuid,uuid,boolean)','EXECUTE')
+  THEN RAISE EXCEPTION 'Mobile role can execute SMS operator functions'; END IF;
 
   -- The dashboard uses the web-admin connection. The mobile connection
   -- must have neither schema access nor even a dormant grant on its readers.
@@ -550,7 +565,7 @@ BEGIN
     END;
     IF NOT denied THEN RAISE EXCEPTION 'Runtime can read an owner-only staff relationship table'; END IF;
   END LOOP;
-  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
+  FOREACH private_table IN ARRAY ARRAY['club.teams','club.academy_groups','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches',
     'identity.canonical_contact_bindings','identity.fan_registration_evidence']
   LOOP
     denied := false;
@@ -561,7 +576,7 @@ BEGIN
     IF NOT denied THEN RAISE EXCEPTION 'Runtime exceeded the allowlisted canonical projection'; END IF;
   END LOOP;
   FOREACH private_table IN ARRAY ARRAY['identity.mobile_record_links','identity.admin_staff_links','identity.canonical_contact_bindings',
-    'identity.fan_registration_evidence','club.staff','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
+    'identity.fan_registration_evidence','club.staff','club.academy_staff_private_profiles','club.staff_teams','club.staff_academy_groups','club.academy_group_coaches','club.player_academy_groups']
   LOOP
     denied := false;
     BEGIN
@@ -956,6 +971,7 @@ BEGIN
       'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
     OR has_function_privilege(current_user,'hub.lock_training_academy_dob_read(text)','EXECUTE')
     OR has_any_column_privilege(current_user,'club.academy_player_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.academy_staff_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Academy age pathway exceeded its age-routing-only permissions'; END IF;
   IF has_function_privilege(current_user,'hub.start_mobile_lesson_schedule_private(uuid,text,text,timestamptz,text)','EXECUTE')

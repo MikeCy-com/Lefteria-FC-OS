@@ -5,7 +5,8 @@
   import AdminFanContentMedia from './AdminFanContentMedia.svelte';
   import RecordActions from '../public/RecordActions.svelte';
   import {FanModerationHttpError,fanModerationReasonLabel} from './fan-moderation.ts';
-  let {auth}:{auth:AdminAuthController}=$props();
+  import {moderationRoute} from './footvers-routes';
+  let {auth,footVers=false}:{auth:AdminAuthController;footVers?:boolean}=$props();
   const base='/api/admin/social/fan-content';
   const states={pending:'Προς έλεγχο',published:'Δημοσιευμένες',rejected:'Απορριφθείσες'} as const;
   let filter=$state<keyof typeof states>('pending'),rows=$state<FanSocialPost[]>([]),next=$state<number|null>(null),offset=$state(0),loading=$state(true),busy=$state(''),error=$state(''),notice=$state('');
@@ -13,7 +14,7 @@
   let alive=false,revision=0,commentRevision=0,abort:AbortController;
   function denied(status:number){rows=[];comments=[];if(status===401)auth.invalidateSession();else void auth.bootstrap();}
   async function response(path:string,body?:unknown){
-    const result=await fetch(base+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:abort.signal,
+    const result=await fetch(moderationRoute(base+path,footVers),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:abort.signal,
       headers:body===undefined?undefined:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},body:body===undefined?undefined:JSON.stringify(body)});
     if(result.status===401||result.status===403){denied(result.status);throw Error('Η πρόσβαση διαχείρισης δεν είναι διαθέσιμη.');}
     if(result.status===409)throw new FanModerationHttpError(409,'Η ανάρτηση άλλαξε. Έλεγξε τη νέα έκδοση πριν αποφασίσεις.');
@@ -48,7 +49,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}{#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if loading}<p role="status">Φόρτωση αναρτήσεων…</p>{:else if !rows.length&&!error}<p>{filter==='pending'?'Δεν υπάρχουν επισημασμένες αναρτήσεις για έλεγχο.':'Δεν υπάρχουν αναρτήσεις σε αυτή την κατάσταση.'}</p>{/if}
   <div class="review-grid">{#each rows as post(post.id+':'+post.revision)}<article><header><h3>{post.author.display_name}</h3><span>{post.author.handle?'@'+post.author.handle:'Φίλαθλος'} · {new Date(post.changed_at).toLocaleString('el-CY',{timeZone:'Asia/Nicosia'})}</span></header>
-    {#if post.body}<p class="post-body">{post.body}</p>{/if}{#if post.images.length||post.video}<AdminFanContentMedia {post} onDenied={denied}/>{/if}
+    {#if post.body}<p class="post-body">{post.body}</p>{/if}{#if post.images.length||post.video}<AdminFanContentMedia {post} {footVers} onDenied={denied}/>{/if}
     {#if post.moderation?.reason_codes.length}<div class="review-reasons" data-testid="fan-moderation-reasons"><strong>Λόγοι επισήμανσης</strong><ul>{#each post.moderation.reason_codes as reason}<li>{fanModerationReasonLabel(reason)} <code>{reason}</code></li>{/each}</ul></div>{/if}
     <p class="audience">Κοινό: {post.audience==='public'?'Όλη η κοινότητα':post.audience==='followers'?'Ακόλουθοι':post.audience==='friends'?'Αμοιβαίες συνδέσεις':'Μόνο δημιουργός'} · Έκδοση {post.revision}</p>
     <div class="actions">

@@ -10,7 +10,6 @@
   const marketing=$derived(active==='leads'||active==='referrals');
   let width = $state<number>();
   let expanded = $state(false);
-  const compact = $derived(width !== undefined && width <= 760);
   const links=$derived([
     {id:'registrations',label:'Εγγραφές',href:'/admin/academy-office',allowed:live.has('registrations')},
     {id:'academy_players',label:'Παίκτες Ακαδημίας',href:'/admin/groups?organization_id=lefteria_fc_academy&view=players',allowed:live.has('groups')&&football.academyGroups&&hasAdminPermission(user.permissions,'academy:write')},
@@ -19,6 +18,7 @@
     {id:'leads',label:'Ενδιαφερόμενοι',href:'/admin/leads',allowed:live.has('leads')},
     {id:'referrals',label:'Συστάσεις',href:'/admin/referrals',allowed:live.has('referrals')}
   ].filter(link=>link.allowed&&(['leads','referrals'].includes(link.id)===marketing)));
+  const compact = $derived(width !== undefined && width <= 760 && links.length > 2);
 </script>
 <svelte:window bind:innerWidth={width}/>
 {#if links.length>1}

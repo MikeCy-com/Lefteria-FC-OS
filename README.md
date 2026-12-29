@@ -87,6 +87,8 @@ Read: [School roadmap #626](https://github.com/MikeCy-com/Lefteria-FC-OS/issues/
 
 ## Fan Super App
 
+[FootVers powered by ΛΕΥΤΕΡΙΑ FC](docs/implementation/footvers.md) is the separate fan application in development. It includes a dedicated web experience and [native Apple and Android projects](native/footvers/README.md). The OS retains administration, data and player sign-in. Store releases and deployment are pending.
+
 A football-focused community and discovery experience designed to connect supporters with the club throughout the week, not only on matchday.
 
 The merged social foundation supports fan identity, profiles, follows, explicit post publication, moderation, creator and official content, camera/file selection, processed media paths and consent-aware reciprocal-friend messaging. Club content, match engagement, voting, products and scheduled advertising are integrated into the fan experience through existing authorities.
