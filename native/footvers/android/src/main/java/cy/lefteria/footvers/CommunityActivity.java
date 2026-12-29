@@ -74,17 +74,18 @@ public final class CommunityActivity extends Activity {
     }
 
     private void open() {
-        loadingProfileRoot = "pages".equals(getIntent().getAction()) || "profile".equals(getIntent().getAction());
+        loadingProfileRoot = "pages".equals(getIntent().getAction()) || "profile".equals(getIntent().getAction())
+                || "discover".equals(getIntent().getAction()) || "author".equals(getIntent().getAction());
         run(ClubApi::settings, config -> {
             loadingProfileRoot = false;
             settings = config;
             switch (getIntent().getAction()) {
-                case "profile", "pages", "activity", "comments", "world", "scans", "predictions" -> {
-                    fields.setSaveFromParentEnabled(false);
-                    fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-                    if (Build.VERSION.SDK_INT >= 30)
-                        fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+                case "profile", "pages", "discover", "author", "activity", "comments", "world", "scans", "predictions" -> {
                     if ("profile".equals(getIntent().getAction())) profile();
+                    else if ("discover".equals(getIntent().getAction())) new Discovery(this).open();
+                    else if ("author".equals(getIntent().getAction())) new ProfilePages(this).author(
+                            PostComments.uuid(getIntent().getStringExtra("author")),
+                            PostComments.uuid(getIntent().getStringExtra("post")), getIntent().getIntExtra("revision", -1));
                     else if ("pages".equals(getIntent().getAction())) {
                         String business = getIntent().getStringExtra("business");
                         getIntent().removeExtra("business");
@@ -116,8 +117,15 @@ public final class CommunityActivity extends Activity {
                     inbox.friends(0);
                 }
                 case "video" -> {
-                    page("Βίντεο", null);
-                    movie(getIntent().getStringExtra("path"));
+                    ProfilePages screen = new ProfilePages(this);
+                    screen.begin("Βίντεο", null, this::open);
+                    String path = getIntent().getStringExtra("path");
+                    String post = getIntent().getStringExtra("post");
+                    int revision = getIntent().getIntExtra("revision", -1);
+                    screen.request(() -> ClubApi.current(post, revision, token), row -> {
+                        if (!row.clip() || !row.videoPath.equals(path)) throw new ClubApi.Changed();
+                        movie(path, () -> ClubApi.currentClip(row, token));
+                    });
                 }
                 default -> finish();
             }
@@ -151,6 +159,10 @@ public final class CommunityActivity extends Activity {
         root.addView(notice);
         scroll = new ScrollView(this);
         fields = column();
+        fields.setSaveFromParentEnabled(false);
+        fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 30)
+            fields.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         scroll.addView(fields);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
@@ -297,6 +309,7 @@ public final class CommunityActivity extends Activity {
     void failed(Exception error) {
         if (scans != null && !(error instanceof ClubApi.SessionExpired)) {
             if (!sameAccount()) { finish(); return; }
+            if (scans.cameraError(error)) return;
             if (error instanceof ClubApi.InputError) {
                 message("Χρειάζονται τρεις διαφορετικές φωτογραφίες JPEG, PNG ή HEIC τουλάχιστον 3840 × 2160 ή 2160 × 3840. Το τελικό JPEG δεν μπορεί να ξεπερνά τα 3 MiB.");
             } else if (error instanceof ClubApi.Changed || error instanceof ClubApi.Limited) {
@@ -309,7 +322,7 @@ public final class CommunityActivity extends Activity {
             } else message("Δεν λάβαμε επιβεβαίωση. Έλεγξε τις εκκρεμείς λήψεις πριν δοκιμάσεις ξανά.");
             return;
         }
-        if (loadingProfileRoot) {
+        if (loadingProfileRoot && !(error instanceof ClubApi.SessionExpired)) {
             loadingProfileRoot = false;
             page("FootVers", null);
             message("Δεν ήταν δυνατή η φόρτωση. Έλεγξε τη σύνδεσή σου.");
@@ -548,6 +561,10 @@ public final class CommunityActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ScanCamera.REQUEST && scans != null && !isFinishing() && !isDestroyed()) {
+            scans.permissionResult();
+            return;
+        }
         if (code == WorldPresence.REQUEST && !isFinishing() && !isDestroyed()) {
             message(WorldPresence.permitted(this)
                     ? "Η άδεια δόθηκε. Έλεγξε τον φίλο και τη διάρκεια πριν πατήσεις έναρξη."
@@ -571,7 +588,7 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
-        if ((worldView && (scans == null || !scans.picking)) || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
+        if ((worldView && (scans == null || !scans.externalUi())) || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
             // Invalidate queued reads and drop peer aliases, card drafts and payment dates.
             // Reopen from the authenticated root. Never replay a write on return.
             page("FootVers", null);
@@ -589,12 +606,14 @@ public final class CommunityActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused && sharing != null) sharing.leave();
+        if (!focused && scans != null) scans.lostFocus();
     }
 
     @android.annotation.TargetApi(29)
     @Override public void onTopResumedActivityChanged(boolean top) {
         super.onTopResumedActivityChanged(top);
         if (!top && sharing != null) sharing.leave();
+        if (!top && scans != null) scans.lostFocus();
     }
 
     @Override protected void onStop() {
@@ -602,7 +621,7 @@ public final class CommunityActivity extends Activity {
         stopPlayback();
         if ("comments".equals(getIntent().getAction())) fields.removeAllViews();
         if (!reopenProfiles && pickingCover < 0 && (editor == null || !editor.picking)
-                && (scans == null || !scans.picking)) { generation++; finish(); }
+                && (scans == null || !scans.externalUi())) { generation++; finish(); }
     }
     @Override protected void onDestroy() {
         if (sharing != null) sharing.stop();

@@ -7,6 +7,7 @@ struct WorldMap: View {
     let world: WorldSnapshot
     @State private var selected: UUID?
     @State private var activated: CitySelection?
+    @State private var preview: CitySign?
     @State private var expanded = false
     @State private var filter = ""
     @State private var query = ""
@@ -41,8 +42,11 @@ struct WorldMap: View {
                 directory
             }
         }
-        .onDisappear { live.end(); activated = nil; consentChoice = nil }
-        .onChange(of: live.starting) { _, starting in if starting { activated = nil } }
+        .onDisappear { live.end(); activated = nil; preview = nil; consentChoice = nil }
+        .onChange(of: world.clock.started) { _, _ in preview = nil }
+        .onChange(of: mapAvailable) { _, available in
+            if !available { activated = nil; preview = nil }
+        }
         .alert(item: $blocking) { friend in
             Alert(title: Text("Αποκλεισμός χρήστη;"),
                   message: Text("\(friend.label)\nΗ κοινοποίηση έχει ήδη σταματήσει. Ο αποκλεισμός θα διακόψει και την επικοινωνία."),
@@ -63,6 +67,7 @@ struct WorldMap: View {
               let shown = venues.first(where: { $0.id == id }),
               let current = latest.selection(for: venue), world.selection(for: shown) == current,
               expected == nil || expected == current else { return }
+        preview = nil
         selected = id
         activated = current
         watching = nil
@@ -73,23 +78,78 @@ struct WorldMap: View {
         proxy.scrollTo("selected-venue", anchor: .top)
     }
 
+    private func currentBoards(_ sign: CitySign) -> CityBoards? {
+        guard mapAvailable, let latest = store.snapshot, latest.clock.started == sign.issued,
+              world.clock.started == sign.issued else { return nil }
+        let signs = venues.compactMap { latest.sign(for: $0) }
+        return CityBoards(sign, in: signs)
+    }
+
+    private func inspect(_ sign: CitySign) {
+        guard let deck = currentBoards(sign) else { return }
+        preview = deck.selected
+        watching = nil
+        lens.east = sign.anchor.east
+        lens.north = sign.anchor.north
+        lens.width = 300
+    }
+
+    private func panel(_ deck: CityBoards, proxy: ScrollViewProxy) -> CityBoardPreview {
+        let source = deck.selected
+        return CityBoardPreview(deck: deck, shift: { delta in
+            guard preview == source, let next = currentBoards(source)?.step(delta) else { return }
+            inspect(next)
+        }, focus: {
+            if preview == source { inspect(source) }
+        }, open: {
+            guard preview == source, currentBoards(source) != nil else { return }
+            view(source.id.venue.id, expected: source.id, using: proxy)
+        }, close: {
+            if preview == source { preview = nil }
+        })
+    }
+
     private func city(_ visible: [WorldBusiness], proxy: ScrollViewProxy, height: CGFloat) -> some View {
         let signs = mapAvailable ? visible.compactMap { world.sign(for: $0) } : []
+        let deck = preview.flatMap { CityBoards($0, in: signs) }
+        let frame = expanded ? max(440, height - 12) : 440
         let resize: (() -> Void)? = height > 470 ? {
             expanded.toggle()
             proxy.scrollTo("city", anchor: .top)
         } : nil
         return Section {
-            WorldCityMap(lens: $lens, signs: signs, selected: selected, select: { target in
-                view(target.venue.id, expected: target, using: proxy)
-            }, expanded: expanded, resize: resize)
-                .frame(height: expanded ? max(440, height - 12) : 440).id("city")
+            WorldCityMap(lens: $lens, signs: signs, selected: deck?.selected.id.venue.id ?? selected, select: { sign in
+                guard sign.issued == store.snapshot?.clock.started, sign.until > ContinuousClock.now else { return }
+                if sign.id.offer != nil { inspect(sign) }
+                else { view(sign.id.venue.id, expected: sign.id, using: proxy) }
+            }, preview: deck.map { panel($0, proxy: proxy) },
+                viewport: max(280, frame - 88 - (deck == nil ? 0 : 140)), expanded: expanded, resize: resize)
+                .id("city")
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .onDisappear { preview = nil }
+                .onChange(of: signs) { _, current in
+                    if let preview, !current.contains(preview) { self.preview = nil }
+                }
         } header: {
-            Label("Λεμεσός · Τσίρειο", systemImage: "view.3d")
-                .font(.headline).foregroundStyle(gold).textCase(nil)
+            HStack {
+                Label("Λεμεσός · Τσίρειο", systemImage: "view.3d")
+                    .font(.headline).foregroundStyle(gold)
+                Spacer(minLength: 0)
+                if deck == nil, let first = signs.first(where: { $0.delivered(at: .now) }) {
+                    Button {
+                        inspect(first)
+                        proxy.scrollTo("city", anchor: .top)
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Label("Διαφημίσεις", systemImage: "megaphone.fill").fixedSize()
+                            Image(systemName: "megaphone.fill")
+                        }.frame(minWidth: 44, minHeight: 44)
+                    }.buttonStyle(.borderless)
+                        .accessibilityLabel("Προεπισκόπηση διαφημίσεων στον χάρτη")
+                }
+            }.textCase(nil)
         } footer: {
             Text("Περιοχή 1,4 × 1,4 χλμ. · Ενδεικτικά ύψη, προσόψεις και οχήματα. Σύρε για μετακίνηση. Με δύο δάχτυλα άλλαξε κλίμακα ή περίστρεψε τον χάρτη.")
         }
@@ -118,7 +178,7 @@ struct WorldMap: View {
                 }
                 if let current {
                     Section {
-                        venueCard(current, proxy: proxy)
+                        venueCard(current, proxy: proxy).disabled(preview != nil)
                     }
                     DisclosureGroup("Όλοι οι χώροι · 2D", isExpanded: $overview) {
                         if overview {
@@ -180,7 +240,7 @@ struct WorldMap: View {
                     Text("Εκτός χάρτη Τσιρείου · Δες όλους τους χώρους σε 2D.").font(.caption)
                 }
             }
-            .modifier(BusinessExposure(token: store.token, signal: mapAvailable && watching == nil ? current.exposure(listing) : nil,
+            .modifier(BusinessExposure(token: store.token, signal: mapAvailable && preview == nil && watching == nil ? current.exposure(listing) : nil,
                                        until: world.exposureDeadline(listing)))
             .id("selected-venue")
             WorldPageLink(store: store, page: current, campaign: listing, requiredSelection: target)
@@ -193,7 +253,7 @@ struct WorldMap: View {
                     Text(ad.copy)
                     WorldPageLink(store: store, page: current, campaign: ad, requiredSelection: target)
                 }
-                .modifier(BusinessExposure(token: store.token, signal: mapAvailable && watching == nil ? current.exposure(ad) : nil,
+                .modifier(BusinessExposure(token: store.token, signal: mapAvailable && preview == nil && watching == nil ? current.exposure(ad) : nil,
                                            until: min(world.exposureDeadline(listing), world.exposureDeadline(ad))))
             }
             WorldReels(store: store, venue: current, listing: listing, watching: $watching)
@@ -290,6 +350,12 @@ private struct ActiveWorldMap: View {
     @Environment(\.verticalSizeClass) private var vertical
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            content(at: ContinuousClock.now)
+        }
+    }
+
+    private func content(at now: ContinuousClock.Instant) -> some View {
         VStack(spacing: vertical == .compact ? 4 : 10) {
             HStack(spacing: 12) {
                 Button { live.end("Η κοινοποίηση σταμάτησε στη συσκευή.") } label: {
@@ -301,14 +367,14 @@ private struct ActiveWorldMap: View {
                         .frame(minHeight: 44)
                 }
             }.layoutPriority(1)
-            if let lease = live.lease {
-                let remaining = ContinuousClock().now.duration(to: lease.until).components.seconds
+            if let lease = live.lease, lease.until > now {
+                let remaining = now.duration(to: lease.until).components.seconds
                 let what = lease.consent.speed ? "Θέση και ταχύτητα" : "Μόνο θέση"
-                Text("Προς \(lease.consent.friend.label)").font(.headline)
-                Text("\(what) · \(max(0, remaining) / 60)′ \(max(0, remaining) % 60)″")
+                Text("Προς \(lease.consent.friend.label)").font(.headline).lineLimit(1)
+                Text("\(what) · Απομένουν \(max(0, remaining) / 60)′ \(max(0, remaining) % 60)″")
                     .font(.subheadline.monospacedDigit())
-                if let pair = live.pair, pair.until > ContinuousClock().now {
-                    WorldPairPlot(pair: pair)
+                if let pair = live.pair, live.current(pair), let age = pair.freshness.age(at: now) {
+                    WorldPairPlot(live: live, pair: pair, age: age).id(lease.id)
                 } else {
                     Spacer()
                     Label("Αναμονή αμοιβαίας κοινοποίησης και πρόσφατης θέσης.", systemImage: "location.circle")

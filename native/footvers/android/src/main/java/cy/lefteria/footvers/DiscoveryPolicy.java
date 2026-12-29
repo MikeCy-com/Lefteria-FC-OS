@@ -1,0 +1,154 @@
+package cy.lefteria.footvers;
+
+import java.io.IOException;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** Shared, platform-independent checks at the boundaries of private social views. */
+final class DiscoveryPolicy {
+    private static final Pattern TAG = Pattern.compile("[a-zA-Z0-9_Α-ΡΣ-Ωα-ωΆΈΉΊΌΎΏΪΫάέήίόύώϊϋΐΰ]{1,64}");
+    private DiscoveryPolicy() {}
+
+    static String tag(String input) {
+        if (input == null || input.length() > 128) return null;
+        String cleaned = Normalizer.normalize(input.trim(), Normalizer.Form.NFC);
+        if (cleaned.startsWith("#")) cleaned = cleaned.substring(1);
+        return TAG.matcher(cleaned).matches() ? fold(cleaned) : null;
+    }
+
+    static String fold(String input) {
+        return Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ς', 'σ');
+    }
+
+    static List<String> tags(Object[] values, int limit) throws IOException {
+        if (values.length > limit) throw new IOException();
+        List<String> result = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof String text) || !text.equals(tag(text)) || result.contains(text))
+                throw new IOException();
+            result.add(text);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    static final class Interests {
+        final int revision;
+        final List<String> followed, muted;
+
+        Interests(Object version, Object[] followed, Object[] muted) throws IOException {
+            if (!(version instanceof Integer n) || n < 0 || n == 0 && (followed.length > 0 || muted.length > 0))
+                throw new IOException();
+            revision = n;
+            this.followed = tags(followed, 50);
+            this.muted = tags(muted, 50);
+            if (!Collections.disjoint(this.followed, this.muted)) throw new IOException();
+        }
+
+        List<String> suggestions(List<String> trending) {
+            if (trending == null) return null;
+            List<String> visible = new ArrayList<>(trending);
+            visible.removeAll(muted);
+            return visible;
+        }
+
+        boolean allows(String topic, String action) {
+            if (topic == null || !topic.equals(tag(topic)) || revision == Integer.MAX_VALUE) return false;
+            return switch (action) {
+                case "follow" -> !followed.contains(topic) && followed.size() < 50;
+                case "mute" -> !muted.contains(topic) && muted.size() < 50;
+                case "clear" -> followed.contains(topic) || muted.contains(topic);
+                default -> false;
+            };
+        }
+
+        boolean confirms(String topic, String action, Interests reply) {
+            if (!allows(topic, action) || reply == null || reply.revision != revision + 1) return false;
+            List<String> kept = new ArrayList<>(followed), hidden = new ArrayList<>(muted);
+            kept.remove(topic);
+            hidden.remove(topic);
+            if (action.equals("follow")) kept.add(0, topic);
+            if (action.equals("mute")) hidden.add(0, topic);
+            return kept.equals(reply.followed) && hidden.equals(reply.muted);
+        }
+    }
+
+    // A hidden card yields an authorized basic projection. The network and author feed make
+    // separate decisions about profile visibility and each post's audience.
+    static boolean peerProjection(String source, boolean dedicated, boolean visible, int revision, boolean paidUntil) {
+        return "private".equals(source) && !paidUntil && revision >= 0
+                && dedicated == visible && dedicated == (revision > 0);
+    }
+
+    static boolean author(FeedPolicy.Post row, UUID member) {
+        return member != null && row != null && row.regular && !row.own && member.toString().equals(row.authorId);
+    }
+
+    static boolean clip(FeedPolicy.Post row, String path, int images, boolean unavailable) {
+        if (row == null || !row.regular || images != 0 || unavailable || path == null) return false;
+        String prefix = "/api/mobile/fan-community/social/posts/" + row.id + "/video/";
+        if (!path.startsWith(prefix) || !path.endsWith("/content") || path.length() != prefix.length() + 44)
+            return false;
+        try {
+            String media = path.substring(prefix.length(), prefix.length() + 36);
+            if (!row.id.equals(UUID.fromString(row.id).toString()) || new UUID(0, 0).toString().equals(row.id))
+                return false;
+            UUID id = UUID.fromString(media);
+            return media.equals(id.toString()) && !id.equals(new UUID(0, 0));
+        } catch (IllegalArgumentException malformed) { return false; }
+    }
+
+    static boolean rememberClip(boolean foreground, boolean finishing, boolean hasSelection, int position, int count) {
+        return foreground && !finishing && !hasSelection && position >= 0 && position < count;
+    }
+
+    static boolean selected(FeedPolicy.Post row, String videoPath, String post, int revision, String expectedPath,
+                            String author) {
+        return row != null && row.regular && row.id.equals(post) && row.revision == revision
+                && videoPath != null && videoPath.equals(expectedPath) && java.util.Objects.equals(row.authorId, author);
+    }
+
+    static boolean portraitRail(int width, int height) {
+        // Leave the bottom transport and the source picker clear of five full-size controls.
+        return width >= 280 && height >= 520 && height > width;
+    }
+
+    static boolean scanAgain(int pages, boolean hasNewClip, int next) {
+        return pages > 0 && pages < 3 && !hasNewClip && next > 0;
+    }
+
+    static boolean sent(long latest, long number, boolean outgoing, boolean attachment, String body, String expected) {
+        return latest >= 0 && number > latest && outgoing && !attachment && expected != null
+                && !expected.trim().isEmpty() && expected.equals(body);
+    }
+
+    /** Reuse one client id and original watermark after timeouts, including across an explicit refresh. */
+    static final class Attempt {
+        final UUID member, id;
+        final String body;
+        final long watermark;
+
+        private Attempt(UUID member, String body, long watermark) {
+            this.member = member;
+            this.body = body;
+            this.watermark = watermark;
+            id = UUID.randomUUID();
+        }
+
+        static Attempt begin(Attempt previous, UUID member, String body, long watermark) {
+            if (previous != null && previous.member.equals(member) && previous.body.equals(body)) return previous;
+            return new Attempt(member, body, watermark);
+        }
+    }
+
+    static long sequence(Object number, long previous, long before) throws IOException {
+        if (!(number instanceof Integer || number instanceof Long)) throw new IOException();
+        long value = ((Number) number).longValue();
+        if (value <= previous || before != 0 && value >= before) throw new IOException();
+        return value;
+    }
+}

@@ -20,8 +20,22 @@ struct WorldScanPhoto: Transferable {
     private static func prepare(_ file: URL) throws -> Self {
         guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               (1...67_108_864).contains(size),
-              let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let type = CGImageSourceGetType(source),
+              let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { throw ClientFailure.invalidInput }
+        return try prepare(source)
+    }
+
+    // The camera path works entirely in memory. Orientation is applied before
+    // cropping, and both sources go through the same metadata-free encoder.
+    static func camera(_ bytes: Data) throws -> Self {
+        guard (1...67_108_864).contains(bytes.count),
+              let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { throw ClientFailure.invalidInput }
+        return try autoreleasepool { try prepare(source) }
+    }
+
+    private static func prepare(_ source: CGImageSource) throws -> Self {
+        guard let type = CGImageSourceGetType(source),
               [UTType.jpeg.identifier, UTType.heic.identifier, UTType.png.identifier].contains(type as String),
               let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = metadata[kCGImagePropertyPixelWidth] as? Int,

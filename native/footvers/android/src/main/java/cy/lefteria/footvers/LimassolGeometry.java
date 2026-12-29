@@ -72,26 +72,36 @@ final class LimassolGeometry {
         private static final double SOUTH_EAST = Math.toRadians(35);
         double x = -11, y = -39, span = 335, angle = SOUTH_EAST;
         boolean flat;
-        private static final double COS = Math.sin(Math.toRadians(42)), SIN = Math.cos(Math.toRadians(42));
+        boolean touchline;
+        private double pitch() { return touchline ? Math.asin(10. / 68.) : Math.toRadians(42); }
+
+        void pitchView() {
+            flat = false;
+            touchline = true;
+            angle = -Math.atan2(45., 50.);
+            center(-7, -25, 50);
+        }
+
         private double distance() { return span * 1.36; }
 
         void center(double east, double north, double metres) {
             if (!Double.isFinite(east) || !Double.isFinite(north) || !Double.isFinite(metres)) return;
             x = Math.max(-BOUND, Math.min(BOUND, east));
             y = Math.max(-BOUND, Math.min(BOUND, north));
-            span = Math.max(75, Math.min(1360, metres));
+            span = Math.max(touchline ? 50 : 75, Math.min(1360, metres));
         }
 
         void reset() { reset(1, 1); }
 
         void reset(int width, int height) {
+            touchline = false;
             angle = flat ? 0 : SOUTH_EAST;
             center(-11, -39, Math.max(335, Math.min(640, 230.0 * width / Math.max(1, height))));
         }
 
         float[] matrix(int width, int height) {
             double right = Math.cos(angle), up = Math.sin(angle);
-            double c = flat ? 1 : COS, s = flat ? 0 : SIN;
+            double c = flat ? 1 : Math.sin(pitch()), s = flat ? 0 : Math.cos(pitch());
             double scale = 2 / span, vertical = scale * width / Math.max(1, height);
             double along = -up * x + right * y, side = right * x + up * y;
             double d = distance(), near = d * .08, far = d + 2000;
@@ -123,8 +133,11 @@ final class LimassolGeometry {
         double[] ground(double px, double py, int w, int h) {
             double u = (px - w * .5) * span / w;
             double v = (h * .5 - py) * span / w;
-            double forward = flat ? v : v / Math.max(.25, COS - v * SIN / distance());
-            double side = flat ? u : u * (1 + forward * SIN / distance());
+            // Bound the pan when a gesture begins on the sky, where the
+            // ray has no ground intersection. Preserve the inverse near focus.
+            double forward = flat ? v : v / Math.max(touchline ? .09 : .25,
+                    Math.sin(pitch()) - v * Math.cos(pitch()) / distance());
+            double side = flat ? u : u * (1 + forward * Math.cos(pitch()) / distance());
             return new double[]{x + Math.cos(angle) * side - Math.sin(angle) * forward,
                     y + Math.sin(angle) * side + Math.cos(angle) * forward};
         }

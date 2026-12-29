@@ -16,10 +16,13 @@ struct WorldLease {
 }
 
 struct WorldPair {
+    let id = UUID()
+    let lease: UUID
     let me, peer: WorldPoint
-    let name: String
+    let initials: String
     let speed: Int?
-    let until: ContinuousClock.Instant
+    let freshness: PairFreshness
+    var until: ContinuousClock.Instant { freshness.until }
 }
 
 @MainActor
@@ -124,6 +127,13 @@ final class WorldPresence: NSObject, ObservableObject, CLLocationManagerDelegate
         visible && lease?.id == active.id && ContinuousClock().now < active.until
             && owner?.snapshot?.fresh == true && owner?.snapshot?.sharingEnabled == true
             && owner?.snapshot?.friends.contains(active.consent.friend) == true
+    }
+
+    func current(_ displayed: WorldPair) -> Bool {
+        guard let lease, lease.id == displayed.lease, verified == lease.id, usable(lease),
+              let manager, allowed(manager), let own, own.until > ContinuousClock.now,
+              let pair, pair.id == displayed.id else { return false }
+        return pair.freshness.age() != nil
     }
 
     private func watchdog(_ expiry: ContinuousClock.Instant, ticket: UUID,
@@ -248,11 +258,15 @@ final class WorldPresence: NSObject, ObservableObject, CLLocationManagerDelegate
             return
         }
         // Do not infer the sender's full consent deadline from the projection.
-        let instant = min(row.expires_at, seen.addingTimeInterval(30))
-        let deadline = min(active.until, own.until, active.clock.deadline(instant), snapshot.clock.deadline(instant))
-        guard deadline > ContinuousClock().now else { return }
-        pair = WorldPair(me: own.point, peer: point, name: friend.label,
-                         speed: row.speed_kph.map { Int($0.rounded()) }, until: deadline)
+        guard let freshness = PairFreshness(
+            observed: min(active.clock.deadline(seen), snapshot.clock.deadline(seen)),
+            own: own.until, lease: active.until,
+            peer: min(active.clock.deadline(row.expires_at), snapshot.clock.deadline(row.expires_at)),
+            snapshot: snapshot.clock.started.advanced(by: .seconds(25))) else { return }
+        let deadline = freshness.until
+        pair = WorldPair(lease: active.id, me: own.point, peer: point,
+                         initials: PairMarkers.initials(friend.display_name),
+                         speed: row.speed_kph.map { Int($0.rounded()) }, freshness: freshness)
         let ticket = cycle
         pointExpiry = Task { @MainActor [weak self] in
             do { try await ContinuousClock().sleep(until: deadline) } catch { return }

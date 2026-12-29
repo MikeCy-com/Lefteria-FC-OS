@@ -9,12 +9,14 @@ import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Base64OutputStream;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,7 +34,7 @@ import java.util.function.BooleanSupplier;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** One deliberate three-frame contribution. No camera, location, library-wide grant or background job. */
+/** Local video preview and three-photo contributions have separate consent and lifetimes. */
 final class WorldScans {
     static final int PICK = 547;
     private static final String[] FORMATS = {"image/jpeg", "image/png", "image/heic", "image/heif"};
@@ -40,22 +42,31 @@ final class WorldScans {
     private final CommunityActivity page;
     private volatile boolean cancelled;
     boolean picking;
+    private boolean requesting, live;
+    private boolean requestingVideo, openingVideo;
+    private LiveScanController video;
+    private ScanCamera camera;
     private Payload selection;
+    private final List<TextView> details = new ArrayList<>();
 
     WorldScans(World world) { this.world = world; page = world.page; }
 
     private static final class Status {
-        final boolean enabled, allowed, canReconstruct;
+        final boolean enabled, allowed, canReconstruct, canLocate;
         final List<UUID> ids = new ArrayList<>();
         final List<Instant> dates = new ArrayList<>();
         final List<String> stages = new ArrayList<>();
+        final List<String> tiles = new ArrayList<>();
+        final WorldCatalog.Clock clock;
 
-        Status(JSONObject result) throws Exception {
+        Status(JSONObject result, WorldCatalog.Clock clock) throws Exception {
+            this.clock = clock;
             if (!(result.get("enabled") instanceof Boolean open) || !(result.get("can_submit") instanceof Boolean submit))
                 throw new IOException();
             enabled = open;
             allowed = enabled && submit;
             canReconstruct = ScanProcessing.offered(allowed, result.opt("can_reconstruct"));
+            canLocate = ScanProcessing.offered(canReconstruct, result.opt("can_locate"));
             JSONArray items = result.getJSONArray("items");
             if (items.length() > 2) throw new IOException();
             for (int i = 0; i < items.length(); i++) {
@@ -66,6 +77,9 @@ final class WorldScans {
                 dates.add(WorldCatalog.time(row, "created_at"));
                 stages.add(ScanProcessing.label(row.isNull("reconstruction") ? null : row.get("reconstruction"),
                         row.isNull("point_count") ? null : row.get("point_count")));
+                // The server filters owner tiles independently of the remaining upload quota.
+                tiles.add(enabled && clock != null
+                        ? ScanLocation.tile(row.opt("tile"), row.opt("reconstruction"), row.opt("registered")) : "");
             }
         }
     }
@@ -76,7 +90,11 @@ final class WorldScans {
 
     private Status status() throws Exception {
         check();
-        return new Status(ClubApi.world("/scans", null, page.token, null));
+        WorldCatalog.Clock clock = new WorldCatalog.Clock();
+        JSONObject data = ClubApi.world("/scans", null, page.token, clock);
+        try { clock.validate(); }
+        catch (IOException unavailable) { clock = null; } // Never block owner withdrawal on a missing clock.
+        return new Status(data, clock);
     }
 
     void open() { show(""); }
@@ -95,9 +113,23 @@ final class WorldScans {
                 page.paragraph("Εδώ μπορείς να αποσύρεις εκκρεμείς λήψεις, ακόμη κι αν δεν έχεις πλέον πρόσβαση στον χάρτη.");
                 if (status.allowed) page.paragraph("Για νέα αποστολή επίλεξε «Σάρωση 4K» στον Χάρτη 3D.");
             } else if (status.allowed) {
+                if (status.canLocate) {
+                    page.paragraph("Δες την όψη μπροστά σου να σχηματίζεται σε 3D από ζωντανό βίντεο. Στη συσκευή σου, χωρίς εγγραφή ή αποστολή.");
+                    Button videoMode = page.action("Ζωντανή σάρωση 3D", () -> setupVideo(""));
+                    videoMode.setFilterTouchesWhenObscured(true);
+                    videoMode.setBackgroundColor(CommunityActivity.GOLD);
+                    videoMode.setTextColor(CommunityActivity.INK);
+                    page.fields.addView(videoMode, -1, -2);
+                    world.heading("Ξεχωριστή αποστολή 3 φωτογραφιών");
+                }
                 page.paragraph("Στείλε τρεις φωτογραφίες για ιδιωτικό έλεγχο. Η σκηνή δεν αλλάζει αυτόματα.");
+                if (status.canLocate) {
+                    page.paragraph("Στην περιοχή του Τσιρείου μπορείς να τραβήξεις τρεις νέες λήψεις με GPS για ιδιωτική αντιστοίχιση 3D.");
+                    page.button("Σάρωση με θέση", () -> setupCamera(""));
+                    world.heading("Φωτογραφίες χωρίς θέση");
+                }
                 if (status.canReconstruct)
-                    page.paragraph("Προαιρετικά, στο επόμενο βήμα μπορείς να ζητήσεις ιδιωτική ανακατασκευή 3D.");
+                    page.paragraph("Οι φωτογραφίες από τη συλλογή στέλνονται χωρίς θέση. Μπορείς να ζητήσεις ιδιωτική ανακατασκευή 3D.");
                 page.paragraph("1. Φωτογράφισε την ίδια εξωτερική όψη από τρία ασφαλή δημόσια σημεία. Μετακινήσου πλάγια από αριστερά προς τα δεξιά και κράτησε τις ίδιες λεπτομέρειες στο κάδρο. Χρησιμοποίησε σταθερό ζουμ.");
                 page.paragraph("2. Απόφυγε πρόσωπα, παιδιά, πινακίδες οχημάτων και ιδιωτικούς χώρους.");
                 page.paragraph("3. Επίλεξε τις τρεις λήψεις μαζί. Η εφαρμογή κόβει το κέντρο σε 16∶9 ή 9∶16 και αφαιρεί τα μεταδεδομένα. Χρειάζονται τουλάχιστον 3840 × 2160 ή 2160 × 3840 εικονοστοιχεία.");
@@ -116,8 +148,9 @@ final class WorldScans {
                 LinearLayout card = world.card("Τσίρειο · 3 λήψεις", date,
                         (stage.isEmpty() ? "Ιδιωτικός έλεγχος σε αναμονή" : "Ιδιωτική ανακατασκευή 3D\n" + stage)
                                 + "\nΛήξη · " + end);
+                placement(card, status, i);
                 card.addView(page.action("Απόσυρση λήψεων", () -> world.confirm(
-                        "Να αποσυρθούν οι τρεις λήψεις;", date + "\nΘα διαγραφεί και τυχόν αποτέλεσμα ανακατασκευής.", () -> page.run(() -> {
+                        "Να αποσυρθούν οι τρεις λήψεις;", date + "\nΘα διαγραφούν και τυχόν θέσεις ή αποτελέσματα ανακατασκευής.", () -> page.run(() -> {
                             check();
                             WorldCatalog.submit("/scans/withdraw", new JSONObject().put("id", id.toString()), page.token);
                             return true;
@@ -128,10 +161,223 @@ final class WorldScans {
         });
     }
 
+    private void placement(LinearLayout card, Status status, int index) {
+        String tile = status.tiles.get(index);
+        if (tile.isEmpty() || !page.hasWindowFocus()) return;
+        Instant created = status.dates.get(index);
+        if (created.isAfter(status.clock.current())) return;
+        long remaining = ScanLocation.detailDuration(status.enabled, SystemClock.elapsedRealtime(),
+                status.clock.snapshotEnd(), status.clock.deadline(created.plusSeconds(86_400)));
+        if (remaining == 0) return;
+        TextView detail = page.label(tile, 15, CommunityActivity.GOLD);
+        detail.setSaveEnabled(false);
+        details.add(detail);
+        card.addView(detail);
+        page.timer.postDelayed(() -> {
+            detail.setText("");
+            card.removeView(detail);
+            details.remove(detail);
+        }, remaining);
+    }
+
+    private void clearDetails() {
+        for (TextView detail : details) detail.setText("");
+        details.clear();
+    }
+
     void reload() { new WorldScans(world).open(); }
+
+    boolean externalUi() { return picking || requesting; }
+
+    void permissionResult() {
+        if (cancelled || !requesting) return;
+        requesting = false;
+        if (!page.sameAccount()) { page.finish(); return; }
+        // Permission results must never start capture or restore previous consent.
+        String message = ScanCamera.permitted(page) ? "Οι άδειες δόθηκαν. Έλεγξε τις επιλογές πριν ξεκινήσεις."
+                : "Χρειάζονται και οι δύο άδειες. Δοκίμασε ξανά ή έλεγξε τις ρυθμίσεις της εφαρμογής.";
+        boolean forVideo = requestingVideo;
+        requestingVideo = false;
+        if (forVideo) setupVideo(message);
+        else setupCamera(message);
+    }
+
+    private void permissions(boolean forVideo) {
+        Button permissions = page.action("Άδεια κάμερας και ακριβούς θέσης", () -> {
+            if (requesting || cancelled || !page.hasWindowFocus()) return;
+            requesting = true;
+            requestingVideo = forVideo;
+            try { ScanCamera.request(page); }
+            catch (RuntimeException unavailable) { permissionResult(); }
+        });
+        permissions.setFilterTouchesWhenObscured(true);
+        page.fields.addView(permissions, -1, -2);
+    }
+
+    long videoDeadline() throws Exception {
+        Status current = status();
+        check();
+        if (!current.canLocate || current.clock == null) return 0;
+        return current.clock.snapshotEnd() * 1_000_000L;
+    }
+
+    private void setupVideo(String message) {
+        if (cancelled || live || picking || requesting || openingVideo || video != null) return;
+        clearDetails();
+        page.fields.removeAllViews();
+        page.scroll.scrollTo(0, 0);
+        page.message(message);
+        world.heading("Ζωντανή σάρωση 3D · Τσίρειο");
+        page.paragraph("Η κάμερα δείχνει ζωντανά τα σημεία 3D. Το GPS ενημερώνει το κελί της κάμερας στον χάρτη. Το FootVers δεν καταγράφει βίντεο ή διαδρομή και δεν ανεβάζει λήψεις, θέσεις ή μοντέλα από αυτή τη λειτουργία.");
+        page.paragraph("Η κάμερα ανοίγει μόλις το GPS επιβεβαιώσει ακριβή θέση στο Τσίρειο. Το τοπικό μοντέλο διαγράφεται με τη διακοπή, την έξοδο ή μετά από 3 λεπτά. Ο δημόσιος χάρτης δεν αλλάζει.");
+        page.paragraph("Στάσου σε ασφαλές δημόσιο σημείο. Κίνησε αργά μόνο τη συσκευή. Απόφυγε πρόσωπα, παιδιά, πινακίδες και ιδιωτικούς χώρους.");
+        world.heading("Google Play Services for AR");
+        page.paragraph("Η λειτουργία χρησιμοποιεί τις Υπηρεσίες Google Play για AR (ARCore) της Google. Η συλλογή και η επεξεργασία δεδομένων από την Google διέπονται από την Πολιτική απορρήτου της Google.");
+        page.button("Πολιτική απορρήτου της Google", () -> {
+            String url = "https://policies.google.com/privacy?hl=el";
+            try { page.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+            catch (RuntimeException unavailable) { page.message(url); }
+        });
+        if (!ScanCamera.permitted(page)) permissions(true);
+        else {
+            CheckBox adult = consent("Είμαι ενήλικος και συναινώ στη ζωντανή σάρωση 3D με την κάμερα στη συσκευή μου.");
+            CheckBox position = consent("Επιτρέπω την ακριβή θέση GPS όσο είναι ανοιχτή η ζωντανή σάρωση.");
+            Button start = page.action("Έναρξη βίντεο 3D", () -> {
+                if (cancelled || openingVideo || video != null || !page.hasWindowFocus() ||
+                        !adult.isChecked() || !position.isChecked()) return;
+                if (!ScanCamera.permitted(page)) { setupVideo("Έλεγξε τις άδειες της εφαρμογής."); return; }
+                openingVideo = true;
+                page.run(this::videoDeadline, until -> {
+                    if (until <= SystemClock.elapsedRealtimeNanos() || !page.sameAccount() || !page.hasWindowFocus()) {
+                        stopCamera("Η πρόσβαση στη ζωντανή σάρωση δεν επιβεβαιώθηκε.");
+                        return;
+                    }
+                    video = new LiveScanController(page, this, until);
+                    openingVideo = false;
+                    video.open();
+                });
+            });
+            start.setEnabled(false);
+            start.setFilterTouchesWhenObscured(true);
+            adult.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && position.isChecked()));
+            position.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && adult.isChecked()));
+            page.fields.addView(start, -1, -2);
+        }
+        page.button("Επιστροφή στις σαρώσεις", this::reload);
+    }
+
+    private void setupCamera(String message) {
+        if (cancelled || live || requesting || picking) return;
+        clearDetails();
+        page.fields.removeAllViews();
+        page.scroll.scrollTo(0, 0);
+        page.message(message);
+        world.heading("Σάρωση με θέση · Τσίρειο");
+        page.paragraph("Μόνο για ενήλικες. Χρησιμοποίησε την πίσω κάμερα 4K και ακριβή τοποθεσία σε ασφαλές δημόσιο σημείο. Απόφυγε πρόσωπα, παιδιά, πινακίδες και ιδιωτικούς χώρους.");
+        page.paragraph("Διάλεξε τρία ασφαλή σημεία σε απαλό τόξο γύρω από την ίδια όψη. Μην κοιτάς την οθόνη περπατώντας. Στάσου για κάθε λήψη, κράτησε ίδια κλίση και ύψος και άφησε πάνω από το μισό κάδρο κοινό.");
+        page.paragraph("Το GPS λειτουργεί μόνο όσο η κάμερα είναι ανοιχτή. Κρατάμε τη θέση της κάμερας σε κάθε λήψη με ακρίβεια έως 10 μ. Δεν καταγράφουμε διαδρομή.");
+        page.paragraph("Θα ελέγξεις τις τρεις φωτογραφίες πριν σταλούν. Η ιδιωτική αντιστοίχιση στον χάρτη είναι εκτίμηση. Οι λήψεις, οι θέσεις και το αποτέλεσμα διαγράφονται με την απόσυρση ή σε 24 ώρες.");
+        if (!ScanCamera.permitted(page)) permissions(false);
+        else {
+            CheckBox adult = consent("Είμαι ενήλικος και συναινώ στην ιδιωτική ανακατασκευή 3D.");
+            CheckBox location = consent("Συναινώ στη χρήση της ακριβούς θέσης κάθε λήψης για αντιστοίχιση στον χάρτη του Τσιρείου.");
+            Button start = page.action("Έναρξη σάρωσης", () -> {
+                if (cancelled || live || !adult.isChecked() || !location.isChecked() || !page.hasWindowFocus()) return;
+                if (!ScanCamera.permitted(page)) { setupCamera("Έλεγξε τις άδειες της εφαρμογής."); return; }
+                live = true;
+                page.run(this::status, status -> {
+                    if (!status.canLocate || !page.hasWindowFocus() || !page.sameAccount() || !ScanCamera.permitted(page)) {
+                        stopCamera("Η σάρωση με θέση δεν είναι πλέον διαθέσιμη.");
+                        return;
+                    }
+                    camera = new ScanCamera(page, this);
+                    camera.open();
+                    if (!cancelled) monitor();
+                });
+            });
+            start.setEnabled(false);
+            start.setFilterTouchesWhenObscured(true);
+            adult.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && location.isChecked()));
+            location.setOnCheckedChangeListener((box, on) -> start.setEnabled(on && adult.isChecked()));
+            page.fields.addView(start, -1, -2);
+        }
+        page.button("Επιστροφή στις σαρώσεις", this::reload);
+    }
+
+    private CheckBox consent(String text) {
+        CheckBox option = page.option(text, false);
+        option.setSaveEnabled(false);
+        option.setFilterTouchesWhenObscured(true);
+        return option;
+    }
+
+    void lostFocus() {
+        clearDetails();
+        if (openingVideo || video != null) stopCamera("Η ζωντανή σάρωση έκλεισε και το μοντέλο διαγράφηκε.");
+        else if (live) stopCamera("Η σάρωση έκλεισε και οι τοπικές λήψεις διαγράφηκαν.");
+    }
+
+    void stopCamera(String reason) {
+        if (cancelled || page.scans != this) return;
+        page.page("Σάρωση 4K", world::open);
+        page.worldView = true;
+        page.message(reason);
+        page.button("Επιστροφή στις σαρώσεις", this::reload);
+    }
+
+    boolean cameraError(Exception error) {
+        if (openingVideo || video != null) {
+            stopCamera("Η ζωντανή σάρωση δεν ήταν διαθέσιμη. Έλεγξε τη σύνδεση και τις άδειες.");
+            return true;
+        }
+        if (!live || error instanceof ClubApi.Denied) return false;
+        if (error instanceof ClubApi.Changed || error instanceof ClubApi.Limited)
+            stopCamera("Έλεγξε τις εκκρεμείς λήψεις και το όριο αποστολών.");
+        else if (error instanceof ClubApi.InputError)
+            stopCamera("Οι λήψεις ή οι θέσεις δεν έγιναν δεκτές. Ξεκίνησε νέα σάρωση.");
+        else if (selection == null)
+            stopCamera("Δεν μπορέσαμε να ελέγξουμε την πρόσβαση. Δοκίμασε ξανά.");
+        else page.message("Δεν λάβαμε επιβεβαίωση. Έλεγξε τις εκκρεμείς λήψεις ή δοκίμασε ξανά με τις ίδιες.");
+        return true;
+    }
+
+    private void monitor() {
+        page.whenIdle(30_000, () -> {
+            if (cancelled || !live) return;
+            page.queue.execute(() -> {
+                try {
+                    if (status().canLocate && page.sameAccount()) {
+                        page.runOnUiThread(() -> { if (!cancelled && live) monitor(); });
+                        return;
+                    }
+                } catch (Exception unavailable) { /* Stop rather than trust the previous grant. */ }
+                page.runOnUiThread(() -> stopCamera("Η πρόσβαση στη σάρωση δεν επιβεβαιώθηκε."));
+            });
+        });
+    }
+
+    private boolean fresh(ScanLocation positions) {
+        long now = SystemClock.elapsedRealtimeNanos();
+        return !cancelled && ScanCamera.permitted(page) && positions.fresh(now) &&
+                positions.clockValid(now, System.currentTimeMillis());
+    }
+
+    private void expireReview(ScanLocation positions) {
+        if (cancelled || !live) return;
+        if (!fresh(positions)) stopCamera("Η θέση ή η άδεια έληξε. Ξεκίνησε νέα σάρωση.");
+        else page.timer.postDelayed(() -> expireReview(positions), 1_000);
+    }
+
+    void reviewCamera(byte[][] frames, ScanLocation positions) {
+        camera = null;
+        selection = new Payload(frames, true, positions, () -> fresh(positions) && page.sameAccount());
+        review(selection);
+        expireReview(positions);
+    }
 
     private void pick() {
         if (picking || cancelled || !page.sameAccount()) return;
+        clearDetails();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES, FORMATS)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
@@ -175,7 +421,7 @@ final class WorldScans {
                 catch (Exception | OutOfMemoryError invalid) { throw new ClubApi.InputError(); }
                 for (int j = 0; j < i; j++) if (Arrays.equals(frames[i], frames[j])) throw new ClubApi.InputError();
             }
-            return new Payload(frames, current.canReconstruct, () -> !cancelled && page.sameAccount());
+            return new Payload(frames, current.canReconstruct, null, () -> !cancelled && page.sameAccount());
         }, batch -> {
             check();
             if (batch == null) { reload(); return; }
@@ -185,8 +431,11 @@ final class WorldScans {
     }
 
     private byte[] prepare(Uri uri) throws Exception {
+        return prepare(ImageDecoder.createSource(page.getContentResolver(), uri));
+    }
+
+    byte[] prepare(ImageDecoder.Source source) throws Exception {
         ScanFrame[] plan = new ScanFrame[1];
-        ImageDecoder.Source source = ImageDecoder.createSource(page.getContentResolver(), uri);
         Bitmap cropped = ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
             if (info.isAnimated() || !Arrays.asList(FORMATS).contains(info.getMimeType()))
                 throw new IllegalArgumentException();
@@ -220,6 +469,7 @@ final class WorldScans {
     private void review(Payload batch) {
         page.fields.removeAllViews();
         world.heading("Έλεγχος λήψεων · Τσίρειο");
+        if (live) page.paragraph("Οι θέσεις βοηθούν στην εκτίμηση της περιοχής. Μπορεί να προκύψει μόνο σχετικό 3D. Ο δημόσιος χάρτης δεν αλλάζει.");
         page.paragraph("Δες την τελική περικοπή. Αν εμφανίζεται πρόσωπο, πινακίδα ή ιδιωτικός χώρος, άλλαξε τις φωτογραφίες.");
         for (int i = 0; i < 3; i++) {
             byte[] photo = batch.frames[i];
@@ -235,30 +485,30 @@ final class WorldScans {
             image.setImageBitmap(preview);
             page.fields.addView(image, -1, -2);
             page.paragraph((i + 1) + " / 3 · " + (preview.getWidth() > preview.getHeight()
-                    ? "3840 × 2160" : "2160 × 3840") + " · JPEG");
+                    ? "3840 × 2160" : "2160 × 3840") + (live
+                    ? " · GPS ±" + batch.positions.accuracy(i) + " μ." : " · JPEG"));
         }
-        page.button("Άλλες φωτογραφίες", this::reload);
-        CheckBox consent = page.option("Είμαι ενήλικος, έχω δικαίωμα να διαθέσω τις λήψεις και συναινώ να σταλούν για ιδιωτικό έλεγχο του Τσιρείου για έως 24 ώρες.", false);
-        consent.setSaveEnabled(false);
-        consent.setFilterTouchesWhenObscured(true);
+        page.button(live ? "Ακύρωση και διαγραφή λήψεων" : "Άλλες φωτογραφίες", this::reload);
+        CheckBox consent = consent(live
+                ? "Έχω δικαίωμα να διαθέσω τις λήψεις. Επιβεβαιώνω την αποστολή των τριών φωτογραφιών και των ακριβών θέσεών τους για ιδιωτική αντιστοίχιση 3D έως 24 ώρες."
+                : "Είμαι ενήλικος, έχω δικαίωμα να διαθέσω τις λήψεις και συναινώ να σταλούν για ιδιωτικό έλεγχο του Τσιρείου για έως 24 ώρες.");
         CheckBox reconstruction;
-        if (batch.offered) {
+        if (batch.offered && !live) {
             world.heading("Ιδιωτική ανακατασκευή 3D");
             page.paragraph("Προαιρετικά, το FootVers μπορεί να αναζητήσει κοινές λεπτομέρειες στις λήψεις και να υπολογίσει σημεία σε σχετική κλίμακα. Οι λήψεις μπορεί να μην επαρκούν. Ο χάρτης δεν αλλάζει.");
-            reconstruction = page.option("Συναινώ στην αυτόματη ανακατασκευή 3D. Το αποτέλεσμα μένει ιδιωτικό έως τη λήξη των λήψεων σε 24 ώρες ή την απόσυρσή τους και δεν δημοσιεύεται.", false);
-            reconstruction.setSaveEnabled(false);
-            reconstruction.setFilterTouchesWhenObscured(true);
+            reconstruction = consent("Συναινώ στην αυτόματη ανακατασκευή 3D. Το αποτέλεσμα μένει ιδιωτικό έως τη λήξη των λήψεων σε 24 ώρες ή την απόσυρσή τους και δεν δημοσιεύεται.");
         } else reconstruction = null;
-        Button send = page.action("Αποστολή για έλεγχο", () -> {
+        Button send = page.action(live ? "Αποστολή λήψεων και θέσεων για 3D" : "Αποστολή για έλεγχο", () -> {
             if (!consent.isChecked() || selection != batch || cancelled || !page.hasWindowFocus()) return;
-            boolean optedIn = reconstruction != null && reconstruction.isChecked();
+            boolean optedIn = live || reconstruction != null && reconstruction.isChecked();
             if (!batch.choice.confirm(optedIn)) {
                 page.message("Η προηγούμενη αποστολή είχε άλλη επιλογή. Έλεγξε πρώτα τις εκκρεμείς λήψεις σου.");
                 return;
             }
             page.run(() -> {
                 Status fresh = status();
-                if (!batch.choice.allowed(fresh.allowed, fresh.canReconstruct)) return false;
+                if (!batch.choice.allowed(fresh.allowed, fresh.canReconstruct) ||
+                        batch.positions != null && (!fresh.canLocate || !fresh(batch.positions))) return false;
                 check();
                 ClubApi.submitScan(batch, page.token);
                 return true;
@@ -276,7 +526,14 @@ final class WorldScans {
     }
 
     void cancel() {
+        clearDetails();
         cancelled = true;
+        openingVideo = false;
+        if (video != null) video.close();
+        video = null;
+        live = false;
+        if (camera != null) camera.close();
+        camera = null;
         if (selection != null) selection.cancel();
         selection = null;
     }
@@ -286,19 +543,23 @@ final class WorldScans {
         private final ScanProcessing.Choice choice;
         private final boolean offered;
         private final byte[][] frames;
+        private final ScanLocation positions;
         private final BooleanSupplier active;
         private volatile boolean closed;
         volatile HttpsURLConnection sending;
 
-        Payload(byte[][] frames, boolean offered, BooleanSupplier active) {
+        Payload(byte[][] frames, boolean offered, ScanLocation positions, BooleanSupplier active) {
             this.frames = frames;
+            this.positions = positions;
             this.offered = offered;
-            choice = new ScanProcessing.Choice(offered);
+            choice = new ScanProcessing.Choice(offered, positions);
             this.active = active;
         }
 
         void cancel() {
             closed = true;
+            if (positions != null) positions.clear();
+            for (byte[] photo : frames) Arrays.fill(photo, (byte) 0);
             HttpsURLConnection current = sending;
             if (current != null) new Thread(() -> {
                 try { current.disconnect(); } catch (RuntimeException ignored) {}
@@ -308,7 +569,7 @@ final class WorldScans {
         void write(HttpsURLConnection http) throws IOException {
             sending = http;
             if (closed || frames.length != 3 || !active.getAsBoolean()) throw new IOException();
-            byte[] prefix = choice.prefix();
+            byte[] prefix = choice.prefix(SystemClock.elapsedRealtimeNanos());
             int length = prefix.length + 10; // six quotes, two commas, closing array and object
             for (byte[] frame : frames) {
                 if (frame.length == 0 || frame.length > ScanFrame.MAX_BYTES) throw new IOException();
@@ -335,7 +596,7 @@ final class WorldScans {
                 if (closed || !active.getAsBoolean()) throw new IOException();
                 out.write(']');
                 out.write('}');
-            }
+            } finally { Arrays.fill(prefix, (byte) 0); }
         }
     }
 }

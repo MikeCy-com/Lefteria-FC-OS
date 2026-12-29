@@ -1,7 +1,15 @@
 import SwiftUI
 
 enum FeedTool: CaseIterable {
-    case profile, pages, stories, inbox, world, predictions, alerts, signIn, signOut
+    case profile, pages, stories, inbox, world, predictions, saved, reposts, alerts, signIn, signOut
+
+    var collection: Channel? {
+        switch self {
+        case .saved: return .saved
+        case .reposts: return .reposts
+        default: return nil
+        }
+    }
 
     var destination: MemberPanel? {
         switch self {
@@ -11,7 +19,7 @@ enum FeedTool: CaseIterable {
         case .inbox: return .inbox
         case .world: return .world
         case .predictions: return .predictions
-        case .alerts, .signIn, .signOut: return nil
+        case .saved, .reposts, .alerts, .signIn, .signOut: return nil
         }
     }
 
@@ -20,7 +28,7 @@ enum FeedTool: CaseIterable {
         case .alerts: return "Ειδοποιήσεις συσκευής"
         case .signIn: return "Σύνδεση"
         case .signOut: return "Αποσύνδεση"
-        default: return destination?.id ?? ""
+        default: return collection?.rawValue ?? destination?.id ?? ""
         }
     }
 
@@ -32,6 +40,8 @@ enum FeedTool: CaseIterable {
         case .inbox: return "bubble.left.and.bubble.right"
         case .world: return "map"
         case .predictions: return "soccerball"
+        case .saved: return "bookmark.fill"
+        case .reposts: return "arrow.2.squarepath"
         case .alerts: return "bell.badge"
         case .signIn: return "person.crop.circle"
         case .signOut: return "rectangle.portrait.and.arrow.right"
@@ -65,10 +75,14 @@ struct MemberTools: View {
 
     @ViewBuilder private func action(_ tool: FeedTool) -> some View {
         if tool.available(signedIn: account != nil, features: model.features) {
+            let selected = tool.collection == model.channel
             Button(role: tool == .signOut ? .destructive : nil) { select(tool) } label: {
-                Label(tool.title, systemImage: tool.symbol)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            }
+                HStack {
+                    Label(tool.title, systemImage: tool.symbol)
+                    Spacer()
+                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 
@@ -82,6 +96,10 @@ struct MemberTools: View {
                         Text("Συνδέσου για αναρτήσεις, ομάδες και επιχειρήσεις.")
                     }
                 } else {
+                    Section("Συλλογές") {
+                        action(.saved)
+                        action(.reposts)
+                    }
                     Section("Κοινότητα") {
                         action(.pages)
                         action(.stories)
@@ -122,7 +140,7 @@ struct MemberTools: View {
 
 struct FeedHeader: View {
     let signedIn, canPost: Bool
-    let signIn, compose, activity, world, menu: () -> Void
+    let signIn, compose, activity, world, discover, videos, menu: () -> Void
 
     private var branding: some View {
         HStack(spacing: 4) {
@@ -152,7 +170,6 @@ struct FeedHeader: View {
             branding
             Spacer(minLength: 0)
             if signedIn {
-                icon("Λεμεσός · Χάρτης 3D", "map.fill", world)
                 if canPost { icon("Δημιουργία ανάρτησης", "plus.square", compose) }
                 icon("Δραστηριότητα", "bell", activity)
             } else {
@@ -179,6 +196,24 @@ struct FeedHeader: View {
             .accessibilityHint("Επιλογές λογαριασμού και έλεγχος για ενημέρωση")
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
+        if signedIn {
+            HStack(spacing: 4) {
+                shortcut("Εξερεύνηση", "magnifyingglass", discover)
+                shortcut("Βίντεο", "play.rectangle.fill", videos)
+                shortcut("Χάρτης 3D", "map.fill", world)
+            }.padding(.horizontal, 8)
+        }
+    }
+
+    private func shortcut(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                Label(label, systemImage: icon).fixedSize()
+                Text(label).fixedSize()
+                Image(systemName: icon)
+            }.font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }.accessibilityLabel(label)
     }
 }
 

@@ -30,12 +30,19 @@ final class ScanProcessing {
     static final class Choice {
         private final UUID id = UUID.randomUUID();
         private final boolean offered;
+        private final ScanLocation location;
         private Boolean consent;
 
-        Choice(boolean offered) { this.offered = offered; }
+        Choice(boolean offered) { this(offered, null); }
+
+        Choice(boolean offered, ScanLocation location) {
+            this.offered = offered;
+            this.location = location;
+        }
 
         boolean confirm(boolean optedIn) {
-            if ((optedIn && !offered) || (consent != null && consent != optedIn)) return false;
+            if (optedIn && !offered || !optedIn && location != null || consent != null && consent != optedIn)
+                return false;
             consent = optedIn;
             return true;
         }
@@ -44,10 +51,14 @@ final class ScanProcessing {
             return consent != null && maySubmit && (!consent || mayReconstruct);
         }
 
-        byte[] prefix() {
-            if (consent == null) throw new IllegalStateException();
+        byte[] prefix() { return prefix(0); }
+
+        byte[] prefix(long now) {
+            if (consent == null || location != null && !consent) throw new IllegalStateException();
             return ("{\"id\":\"" + id + "\",\"site\":\"limassol-tsirion\",\"consent\":true,"
-                    + (consent ? "\"reconstruct\":true," : "") + "\"frames\":[").getBytes(StandardCharsets.US_ASCII);
+                    + (consent ? "\"reconstruct\":true," : "")
+                    + (location == null ? "" : location.fields(now))
+                    + "\"frames\":[").getBytes(StandardCharsets.US_ASCII);
         }
     }
 }

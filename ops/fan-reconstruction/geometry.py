@@ -24,6 +24,7 @@ import numpy as np
 MAX_FRAME = 3 * 1024 * 1024
 MIN_POINTS = 32
 MAX_FEATURES = 3200
+MAX_POINTS = 4096
 LONG_SIDE = 1600
 REPROJECTION_PX = 2.0
 MIN_PARALLAX = 1.5
@@ -157,26 +158,10 @@ def patches(image, points):
     return samples / np.maximum(np.linalg.norm(samples, axis=1, keepdims=True), 25.)
 
 
-def details(images, anchors, seed_depth, k, r, t, rot, tv):
-    """Triangulate additional corners only after the independent sparse checks."""
-    room = MAX_FEATURES - len(seed_depth)
-    if room <= 0:
-        return []
-    gray = [working_gray(image) for image in images]
-    mask = np.zeros_like(gray[0])
-    for radius, value in ((23, 255), (5, 0)):
-        for centre in np.rint(anchors[0]).astype(int):
-            cv.circle(mask, tuple(centre), radius, value, -1)
-    mask[:8] = mask[-8:] = mask[:, :8] = mask[:, -8:] = 0
-    corners = cv.goodFeaturesToTrack(gray[0], MAX_FEATURES, .006, 6, mask=mask, blockSize=5)
-    if corners is None:
-        return []
-    a = corners.reshape(-1, 2)
-    _, nearest = cv.batchDistance(a, anchors[0].astype(np.float32), cv.CV_32F,
-                                  normType=cv.NORM_L2, K=1)
-    near = nearest.ravel()
-    b, valid = follow(gray[0], gray[1], a, a + (anchors[1, near] - anchors[0, near]).astype(np.float32))
-    c, seen = follow(gray[0], gray[2], a, a + (anchors[2, near] - anchors[0, near]).astype(np.float32))
+def measure(gray, anchors, a, guess_b, guess_c, prediction, tolerance, room, k, r, t, rot, tv):
+    """Refine the two predictions and require independent observed pixels."""
+    b, valid = follow(gray[0], gray[1], a, guess_b)
+    c, seen = follow(gray[0], gray[2], a, guess_c)
     # Close the triangle. Repeated windows can create a locally plausible
     # match in two frames, even when tracking in both directions.
     cross, closed = follow(gray[1], gray[2], b, c)
@@ -185,7 +170,7 @@ def details(images, anchors, seed_depth, k, r, t, rot, tv):
     valid &= (reference * patches(gray[1], b)).sum(axis=1) >= .82
     valid &= (reference * patches(gray[2], c)).sum(axis=1) >= .82
     if not valid.any():
-        return []
+        return np.empty((3, 0, 2)), np.empty((0, 3))
     uv = np.array([a[valid], b[valid], c[valid]], dtype=np.float64)
     cloud = cv.triangulatePoints(k @ np.eye(3, 4), k @ np.column_stack((r, t)),
                                  uv[0].T, uv[1].T).T
@@ -193,7 +178,7 @@ def details(images, anchors, seed_depth, k, r, t, rot, tv):
     xyz = cloud[:, :3] / np.where(keep[:, None], cloud[:, 3:], 1.)
     keep &= (np.abs(xyz).max(axis=1) < 100) & (xyz[:, 2] > .2)
     # Do not let a seed extrapolate across an occluding edge to a distant surface.
-    keep &= np.abs(xyz[:, 2] / seed_depth[near[valid]] - 1.) < .12
+    keep &= np.abs(xyz[:, 2] / prediction[valid] - 1.) < tolerance
     rays = xyz + (r.T @ t).ravel()
     cosine = np.sum(xyz * rays, axis=1) / np.maximum(
         np.linalg.norm(xyz, axis=1) * np.linalg.norm(rays, axis=1), 1e-9)
@@ -214,10 +199,105 @@ def details(images, anchors, seed_depth, k, r, t, rot, tv):
         if len(chosen) == room:
             break
     if not chosen:
+        return np.empty((3, 0, 2)), np.empty((0, 3))
+    return uv[:, chosen], xyz[chosen]
+
+
+def surface_seeds(anchors, depth, width, height):
+    """Propose image positions within short, well-supported triangles.
+
+    A triangle is only a local search prior. Never emit a plane, interpolated
+    colour or an estimated vertex without an independent three-view match.
+    """
+    lookup = {}
+    for index, (x, y) in enumerate(np.rint(anchors[0]).astype(int)):
+        if 8 <= x < width-8 and 8 <= y < height-8:
+            lookup.setdefault((int(x), int(y)), index)
+    if len(lookup) < 3:
+        return None
+    subdivision = cv.Subdiv2D((0, 0, width, height))
+    subdivision.insert(list(lookup))
+    faces = np.asarray(subdivision.getTriangleList()).reshape(-1, 3, 2)
+    triangles = np.array([[lookup.get(tuple(xy), -1) for xy in face] for face in faces], dtype=int)
+    if not len(triangles):
+        return None
+    triangles = triangles[(triangles >= 0).all(axis=1)]
+    # Reject long spans, nearly collinear supports, reversed projections
+    # and triangles crossing a foreground/background discontinuity.
+    z = depth[triangles]
+    valid = z.max(axis=1) < 1.12*z.min(axis=1)
+    uv = anchors[:, triangles]
+    edges = np.roll(uv, 1, axis=2) - uv
+    area = edges[:,:,0,0]*edges[:,:,1,1] - edges[:,:,0,1]*edges[:,:,1,0]
+    longest = np.linalg.norm(edges, axis=3).max(axis=2)
+    valid &= ((longest <= 94) & (np.abs(area) >= 8.*longest)
+              & (area*area[:1] > 0)).all(axis=0)
+    if not valid.any():
+        return None
+    # Try larger, under-sampled patches first. Inverse depth, not depth,
+    # interpolates linearly over a projected planar triangle.
+    order = np.argsort(-np.abs(area[0, valid]), kind='stable')[:MAX_FEATURES]
+    return uv[0, valid][order].mean(axis=1), 1./(1./z[valid][order]).mean(axis=1)
+
+
+def surfaces(gray, anchors, depth, k, r, t, rot, tv):
+    room = MAX_POINTS - len(depth)
+    if room <= 0:
+        return None
+    seeds = surface_seeds(anchors, depth, *gray[0].shape[::-1])
+    if seeds is None:
+        return None
+    a, prediction = seeds
+    ray = np.column_stack((a, np.ones(len(a)))) @ np.linalg.inv(k).T
+    xyz = ray * prediction[:, None]
+    b, bz = project(xyz, k, r, t)
+    c, cz = project(xyz, k, rot, tv)
+    bounds = np.asarray(gray[0].shape[::-1])-8
+    good = (bz > .1) & (cz > .1)
+    for frame in (a, b, c):
+        good &= ((frame >= 8) & (frame < bounds)).all(axis=1)
+    if not good.any():
+        return None
+    positions = [np.ascontiguousarray(frame[good], dtype=np.float32) for frame in (a,b,c)]
+    return measure(gray, anchors, *positions, prediction[good], .045, room, k, r, t, rot, tv)
+
+
+def details(images, anchors, seed_depth, k, r, t, rot, tv):
+    """Triangulate additional corners only after the independent sparse checks."""
+    room = MAX_POINTS - len(seed_depth)
+    if room <= 0:
         return []
-    colours = np.median([sample_rgb(image, frame[chosen]) for image, frame in zip(images, uv)],
+    gray = [working_gray(image) for image in images]
+    mask = np.zeros_like(gray[0])
+    for radius, value in ((23, 255), (5, 0)):
+        for centre in np.rint(anchors[0]).astype(int):
+            cv.circle(mask, tuple(centre), radius, value, -1)
+    mask[:8] = mask[-8:] = mask[:, :8] = mask[:, -8:] = 0
+    corners = cv.goodFeaturesToTrack(gray[0], MAX_FEATURES, .006, 6, mask=mask, blockSize=5)
+    cameras = k, r, t, rot, tv
+    uv, xyz = np.empty((3, 0, 2)), np.empty((0, 3))
+    if corners is not None and len(seed_depth) < MAX_FEATURES:
+        a = corners.reshape(-1, 2)
+        _, nearest = cv.batchDistance(a, anchors[0].astype(np.float32), cv.CV_32F,
+                                      normType=cv.NORM_L2, K=1)
+        near = nearest.ravel()
+        guesses = [a + (frame[near]-anchors[0, near]).astype(np.float32) for frame in anchors[1:]]
+        uv, xyz = measure(gray, anchors, a, *guesses, seed_depth[near], .12,
+                           min(room, MAX_FEATURES - len(seed_depth)), *cameras)
+    try:
+        extra = surfaces(gray, np.concatenate((anchors, uv), axis=1),
+                         np.r_[seed_depth, xyz[:, 2]], *cameras)
+        if extra is not None:
+            uv = np.concatenate((uv, extra[0]), axis=1)
+            xyz = np.vstack((xyz, extra[1]))
+    except (cv.error, np.linalg.LinAlgError):
+        # A degenerate local subdivision must not discard measured corners.
+        pass
+    if not len(xyz):
+        return []
+    colours = np.median([sample_rgb(image, frame) for image, frame in zip(images, uv)],
                         axis=0).astype(np.uint8)
-    return [point + colour for point, colour in zip(xyz[chosen].round(5).tolist(), colours.tolist())]
+    return [point + colour for point, colour in zip(xyz.round(5).tolist(), colours.tolist())]
 
 
 class Solution(NamedTuple):
@@ -284,7 +364,17 @@ def solve(ordered, k, size, method):
     return Solution(index[keep], xyz, r, t, rot, tv, errors[keep])
 
 
-def reconstruct(views, rgb, size, images=None):
+def camera_centres(solution, order):
+    # The chosen pair need not be the first two exposures. Recover the optical
+    # centres in the same frame as the cloud, then undo the solver permutation.
+    centres = np.empty((3, 3))
+    centres[order[0]] = 0
+    centres[order[1]] = (-solution.second_r.T @ solution.second_t).ravel()
+    centres[order[2]] = (-solution.third_r.T @ solution.third_t).ravel()
+    return centres.round(8).ravel().tolist()
+
+
+def reconstruct(views, rgb, size, images=None, cameras=None):
     cv.setRNGSeed(1305)
     k = camera(size)
     # Choose the least planar pair. The third camera must match independently
@@ -310,10 +400,12 @@ def reconstruct(views, rgb, size, images=None):
             solution = refined
     except (Insufficient, cv.error, np.linalg.LinAlgError):
         pass
+    if cameras is not None:
+        cameras.extend(camera_centres(solution, (i, j, other)))
     xyz = solution.xyz
     result = [point + colour for point, colour in
               zip(xyz.round(5).tolist(), rgb[solution.indices].tolist())]
-    if images is not None and len(result) < MAX_FEATURES:
+    if images is not None and len(result) < MAX_POINTS:
         anchors = ordered[:, solution.indices]
         try:
             result.extend(details([images[n] for n in (i, j, other)], anchors, xyz[:, 2], k,
@@ -325,20 +417,21 @@ def reconstruct(views, rgb, size, images=None):
     return result
 
 
-def compute(images):
+def compute(images, cameras=None):
     if len(images) != 3 or len({image.shape for image in images}) != 1:
         raise Insufficient()
     h, w = images[0].shape[:2]
     size = np.rint(np.array([w, h]) * LONG_SIDE / max(w, h)).astype(int)
     views, rgb = tracks(images)
-    return reconstruct(views, rgb, size, images)
+    return reconstruct(views, rgb, size, images, cameras)
 
 
 def main():
     try:
         images = list(frames(sys.stdin.buffer))
         try:
-            result = {"status": "ready", "points": compute(images)}
+            cameras = []
+            result = {"status": "ready", "points": compute(images, cameras), "cameras": cameras}
         except Insufficient:
             result = {"status": "insufficient"}
         sys.stdout.write(json.dumps(result, allow_nan=False, separators=(",", ":")))

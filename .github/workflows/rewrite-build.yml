@@ -35,6 +35,15 @@ jobs:
           gradle-version: '9.6.0'
       - name: Assemble debug watch application for staging
         run: gradle --no-daemon -p wear assembleDebug -PclubOrigin=https://srv1649602.hstgr.cloud:8443
+      - name: Check native FootVers feed selection and account-safe resume
+        working-directory: native/footvers/android
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d)"
+          trap 'rm -rf "$output"' EXIT
+          javac -encoding UTF-8 -d "$output" src/main/java/cy/lefteria/footvers/{FeedPolicy,DiscoveryPolicy}.java checks/{FeedPolicy,DiscoveryPolicy}Checks.java
+          java -cp "$output" cy.lefteria.footvers.FeedPolicyChecks
+          java -cp "$output" cy.lefteria.footvers.DiscoveryPolicyChecks
       - name: Verify debug APK signature
         run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs wear/build/outputs/apk/debug/*.apk'
       - name: Upload staging watch APK
@@ -577,6 +586,8 @@ jobs:
           set -euo pipefail
           dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-policy
           dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-fixture "$LEFTERIA_TEST_FIXTURE"
+      - name: Verify FootVers subscription changes and billing isolation
+        run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-plans-fixture "$LEFTERIA_TEST_FIXTURE"
       - run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build
       - name: Build and smoke the separate roster import tool
         run: |

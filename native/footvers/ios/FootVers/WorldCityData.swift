@@ -100,6 +100,10 @@ struct CityTextureCoordinates {
 // overlay. SwiftUI controls stay at a readable size as the city moves.
 struct CityLens: Equatable {
     static let field = 48.0
+    static let touchline = CityLens(east: -7, north: -25,
+                                    width: 136 * tan(field * .pi / 360),
+                                    bearing: atan2(45.0, 50.0), elevation: asin(10.0 / 68.0) * 180 / .pi)
+    var minimumWidth: Double { elevation < 12 ? Self.touchline.width : 72 }
     var east = -11.0
     var north = -39.0
     var width = 335.0
@@ -111,7 +115,7 @@ struct CityLens: Equatable {
 
     mutating func zoom(_ factor: Double) {
         guard factor.isFinite, factor > 0 else { return }
-        width = min(2200, max(72, width / factor))
+        width = min(2200, max(minimumWidth, width / factor))
     }
 
     mutating func rotate(_ angle: Double) {
@@ -179,5 +183,108 @@ struct CitySignLayout {
               !reserved.contains(where: { $0.intersects(footprint) }) else { return nil }
         reserved.append(footprint.insetBy(dx: -6, dy: -6))
         return frame
+    }
+}
+
+// The map preview carries no analytics surface or link. Both a delayed tap
+// and a carousel action must still belong to their exact current delivery.
+struct CitySign: Identifiable, Equatable {
+    let id: CitySelection
+    let name: String
+    let copy: String?
+    let anchor: CityPoint
+    let issued, until: ContinuousClock.Instant
+
+    func delivered(at now: ContinuousClock.Instant) -> Bool {
+        guard issued <= now, now < until, id.offer != nil, let copy else { return false }
+        return !copy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+struct CityBoards {
+    private let signs: [CitySign]
+    let index: Int
+    var count: Int { signs.count }
+    var selected: CitySign { signs[index] }
+
+    init?(_ selected: CitySign, in candidates: [CitySign], at now: ContinuousClock.Instant = .now) {
+        let eligible = candidates.filter { $0.issued == selected.issued && $0.delivered(at: now) }
+        guard Set(eligible.map(\.id.venue.id)).count == eligible.count,
+              let index = eligible.firstIndex(of: selected) else { return nil }
+        signs = eligible
+        self.index = index
+    }
+
+    func step(_ delta: Int) -> CitySign? {
+        guard count > 1, delta == -1 || delta == 1 else { return nil }
+        return signs[(index + delta + count) % count]
+    }
+}
+
+enum PairFocus: String, CaseIterable {
+    case me = "Εγώ", together = "Μαζί", friend = "Φίλος"
+
+    func lens(me: CityPoint, peer: CityPoint, in size: CGSize) -> CityLens {
+        if self != .together {
+            let at = self == .me ? me : peer
+            return CityLens(east: at.east, north: at.north, width: 145, bearing: 0, elevation: 68)
+        }
+        let span = hypot(peer.east - me.east, peer.north - me.north)
+        let ratio = max(1, Double(size.width) / max(1, Double(size.height) - 100))
+        var group = CityLens(east: (me.east + peer.east) / 2, north: (me.north + peer.north) / 2,
+                             width: min(2200, max(150, span * 1.65 * ratio)), bearing: 0, elevation: 68)
+        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 20, dy: 20)
+        // When zoom reaches the map limit in landscape, use its long axis.
+        // Never clamp a private point to an invented position on the edge.
+        if ![me, peer].allSatisfy({ group.project($0, in: size).map(bounds.contains) == true }) {
+            group.bearing = atan2(me.north - peer.north, peer.east - me.east)
+        }
+        return group
+    }
+}
+
+// Expiry is independent of the next poll. The displayed age is measured
+// from the observed fix, never from when the response reached this device.
+struct PairFreshness {
+    let observed, until: ContinuousClock.Instant
+
+    init?(observed: ContinuousClock.Instant, own: ContinuousClock.Instant, lease: ContinuousClock.Instant,
+          peer: ContinuousClock.Instant, snapshot: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) {
+        self.observed = min(now, observed)
+        until = min(self.observed.advanced(by: .seconds(30)), own, lease, peer, snapshot)
+        guard until > now else { return nil }
+    }
+
+    func age(at now: ContinuousClock.Instant = .now) -> Int? {
+        guard observed <= now, now < until else { return nil }
+        return Int(observed.duration(to: now).components.seconds)
+    }
+}
+
+struct PairMarkers {
+    let me, peer, together: CGPoint?
+
+    init(me: CGPoint?, peer: CGPoint?, in size: CGSize) {
+        let bounds = CGRect(origin: .zero, size: size)
+        func visible(_ point: CGPoint?) -> CGPoint? {
+            guard let point, bounds.contains(point) else { return nil }
+            return point
+        }
+        let a = visible(me), b = visible(peer)
+        if let a, let b, hypot(a.x - b.x, a.y - b.y) < 43 {
+            // Use one two-person badge rather than moving either coordinate.
+            together = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            self.me = nil
+            self.peer = nil
+        } else {
+            together = nil
+            self.me = a
+            self.peer = b
+        }
+    }
+
+    static func initials(_ name: String) -> String {
+        let letters = name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first)
+        return String(String(letters).uppercased().prefix(2))
     }
 }

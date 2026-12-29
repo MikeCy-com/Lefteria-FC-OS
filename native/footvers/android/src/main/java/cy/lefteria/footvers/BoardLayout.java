@@ -1,6 +1,7 @@
 package cy.lefteria.footvers;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** Local projection and hit policy only. The map never records delivery events. */
@@ -18,6 +19,19 @@ final class BoardLayout {
         }
 
         boolean matches(Offer current, long now) { return current(now) && equals(current); }
+    }
+
+    /** Step within this exact delivery snapshot. An obsolete selection cannot select a replacement. */
+    static int step(List<Offer> offers, Offer selected, int direction, long now) {
+        if (offers.isEmpty() || (direction != 1 && direction != -1)) return -1;
+        int from = selected == null ? (direction > 0 ? -1 : 0) : offers.indexOf(selected);
+        if (selected != null && (from < 0 || !selected.current(now))) return -1;
+        for (int i = 1; i <= offers.size(); i++) {
+            int candidate = Math.floorMod(from + i * direction, offers.size());
+            Offer offer = offers.get(candidate);
+            if (offer != null && offer.current(now)) return candidate;
+        }
+        return -1;
     }
 
     record Box(float left, float top, float right, float bottom) {

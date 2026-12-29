@@ -55,7 +55,15 @@ def rooftop(scene, poly, height, way):
             scene.quad((x+dx,y+.7,height+.56),(x+dx+.05,y+.7,height+.56),
                        (x+dx+.05,y+2.26,height+.56),(x+dx,y+2.26,height+.56),(160,162,165))
     if way % 2:
-        block(scene,(x-1.1,y-.8),(1,0),1.2,1.2,height+1.85,height+2.89,(234,227,211),(170,177,192))
+        # Round service tank with a light cap above the stair enclosure.
+        def tank(i, z):
+            a = i*math.pi/5
+            return x-1.1+.63*math.cos(a), y-.8+.63*math.sin(a), height+z
+        for i in range(10):
+            scene.quad(tank(i,1.85), tank(i+1,1.85), tank(i+1,3.14), tank(i,3.14),
+                       tint((177,181,190), .92+.32*math.cos((i+.5)*math.pi/5+.34)))
+            scene.triangle(tank(i,3.14), tank(i+1,3.14), (x-1.1,y-.8,height+3.18), (235,229,211))
+        scene.stats['roof_tanks'] += 1
 
 
 def collectors(scene, poly, height):
@@ -106,9 +114,10 @@ def balconies(scene, blocked):
             if len(blocked.query(footprint, predicate='intersects')):
                 continue
             scene.lights.shadow(list(footprint.exterior.coords), 94)
+            lobby(scene, place, a, b, height/floors, way+col)
             for j in range(1, floors):
                 if scene.stats['balconies'] >= 570:
-                    return
+                    break
                 z = j * height / floors
                 # Projected slab and glass balustrade with a dark continuous rail.
                 scene.quad(place(a,0,z),place(b,0,z),place(b,1.2,z),place(a,1.2,z),colour)
@@ -157,7 +166,30 @@ def dugout(scene, at, x):
     beam(scene,p(-4.1,36.62,2.63),p(4.1,36.62,2.63),.10,(253,191,58))
 
 
+def passage(scene, left, right, floor, ceiling):
+    """Recessed access from the mid-height concourse to the seating bank."""
+    front, rear = .50, .75
+    scene.quad(left(front,floor),right(front,floor),right(rear,floor),left(rear,floor),
+               (114,107,99))
+    scene.quad(left(rear,floor),right(rear,floor),right(rear,ceiling),left(rear,ceiling),
+               (12,16,23))
+    for edge in (left,right):
+        scene.quad(edge(front,floor),edge(rear,floor),edge(rear,ceiling+.24),edge(front,ceiling+.24),
+                   (102,105,109))
+        beam(scene,edge(front,ceiling+.32),edge(rear,ceiling+.32),.072,(252,192,60))
+        beam(scene,edge(front,floor),edge(front,ceiling+.25),.068,(221,218,206))
+        beam(scene,edge(front,floor+.94),edge(rear,floor+.94),.055,(241,175,35))
+    scene.quad(left(front,ceiling+.24),right(front,ceiling+.24),
+               right(rear,ceiling+.24),left(rear,ceiling+.24),(166,165,164))
+    scene.quad(left(front,ceiling-.2),right(front,ceiling-.2),
+               right(front,ceiling+.24),left(front,ceiling+.24),(36,39,45))
+    beam(scene,left(front,ceiling-.2),right(front,ceiling-.2),.052,(255,250,231))
+    beam(scene,left(front,ceiling+.32),right(front,ceiling+.32),.071,(253,192,57))
+    scene.stats['seating_passages'] += 1
+
+
 def stadium(scene, at):
+    competition(scene, at)
     # Four steel light masts. Luminaires face the turf and have their own backs.
     for side in (-1,1):
         for end in (-1,1):
@@ -191,9 +223,23 @@ def stadium(scene, at):
         def place(a,b,z):
             return (*at(a,b),z)
         for a in range(-48,48,3):
-            scene.quad(place(a,s*36,.47),place(a+2.94,s*36,.47),
-                       place(a+2.94,s*36,1.42),place(a,s*36,1.42),
-                       (255,200,53) if (a//12)%2 else (44,49,60))
+            # A static club-neutral ribbon. Face the identity toward the pitch.
+            lo, hi = (a,a+2.94) if s > 0 else (a+2.94,a)
+            scene.panel(place(lo,s*36,.47),place(hi,s*36,.47),
+                        place(hi,s*36,1.42),place(lo,s*36,1.42),
+                        (255,255,255),mat.RIBBON if a%9 else mat.ARROWS)
+            # A separate back and top keep the lettering from appearing
+            # mirrored to spectators on the other side of a pitch-side sign.
+            back = s*36.115
+            scene.quad(place(lo,back,.45),place(hi,back,.45),place(hi,back,1.43),
+                       place(lo,back,1.43),(52,59,68))
+            scene.quad(place(lo,back,1.43),place(hi,back,1.43),place(hi,s*36,1.42),
+                       place(lo,s*36,1.42),(168,171,174))
+            for z in (.47,1.27):
+                beam(scene,place(lo,back,z),place(hi,back,z),.025,(95,100,102))
+            for side in (a+.24, a+2.7):
+                beam(scene,place(side,back,1.31),place(side,s*36.58,.27),.045,(115,121,125))
+            scene.stats['ribbon_panels'] += 1
         if s>0:
             for x in (-14,14):
                 dugout(scene, at, x)
@@ -245,28 +291,48 @@ def tree(scene, x, y, rng):
     width = rng.uniform(.26,.41)*h
     scene.stats['trees'] += 1
     base = rng.choice([(58,88,49),(39,75,60),(70,86,52),(66,91,67),(41,68,61)])
-    # Irregular crowns with a warm rim facing the low western light.
-    n=7
-    ring=[]
-    for j in range(n):
-        a=j*2*math.pi/n
-        radius=width*rng.uniform(.82,1.16)
-        ring.append((x+math.cos(a)*radius,y+math.sin(a)*radius,h*rng.uniform(.49,.69)))
-    shoulder = [(x+(a-x)*.74,y+(b-y)*.74,h*rng.uniform(.78,.93)) for a,b,_ in ring]
-    scene.lights.shadow([(a-h*.39,b+h*.32) for a,b,_ in ring],90)
-    if math.hypot(x+11,y+39) < 275 and scene.stats['trees']%5 == 0:
+    # Keep placement of subsequent props stable across detail levels.
+    for _ in range(21):
+        rng.random()
+    distance = math.hypot(x+11,y+39)
+    if distance < 275 and scene.stats['trees']%5 == 0:
         palm(scene, x, y, h+2.6, h)
         return
-    beam(scene,(x,y,.11),(x,y,.60*h),.125,(90,72,48))
-    for j, a in enumerate(ring):
-        b=ring[j-1]
-        light=1+.38*math.cos(2*math.pi*j/n-1.9)
-        scene.triangle((x,y,h*.36),a,b,tint(base,light*.55))
-        uv = lambda i,v: mat.tile(mat.LEAVES,(i+1)/n,v)
-        scene.quad(b,a,shoulder[j],shoulder[j-1],tint(base,light*1.56),
-                   (uv(j-1,1),uv(j,1),uv(j,.4),uv(j-1,.4)))
-        scene.triangle((x,y,h),shoulder[j-1],shoulder[j],tint(base,light*1.88),
-                       (uv(j-.5,0),uv(j-1,.4),uv(j,.4)))
+    local = random.Random(scene.stats['trees'])
+    turn = local.uniform(0.,2*math.pi)
+    beam(scene,(x,y,.11),(x,y,.64*h),.125,(90,72,48))
+    # Overlap small irregular leaf clusters, keeping a continuous projection
+    # onto each tuft. The previous narrow wedge UVs pinched at the treetop.
+    count = 5 if distance < 211 else 3
+    for branch in range(count):
+        theta = turn + branch*2*math.pi/(count-1)
+        radius = width*(.74 if branch else .77)
+        offset = 0 if branch == 0 else width*local.uniform(.5,.75)
+        cx,cy = x+offset*math.cos(theta),y+offset*math.sin(theta)
+        cz = h*(.815 if not branch else local.uniform(.54,.72))
+        stretch = h*(.22 if branch else .19)
+        core = (cx, cy, cz-stretch)
+        crown = (cx+radius*.12, cy, cz+stretch)
+        ring = []
+        for j in range(5):
+            phi = theta+2*math.pi*j/5
+            size = radius*local.uniform(.75,1.08)
+            ring.append((cx+size*math.cos(phi),cy+size*math.sin(phi),
+                         cz+stretch*local.uniform(-.42,.42)))
+        def uv(point):
+            return mat.tile(mat.LEAVES,.5+.44*(point[0]-cx)/radius,
+                            .5+.44*(point[1]-cy)/radius)
+        sun = 1. if branch == 0 else .83+.28*math.cos(theta+.34)
+        # Share the same tint across adjacent facets. Diffuse scatter under
+        # each cluster is cooler, with a warmer crown and a broken outline.
+        colours = [tint(base, sun*(1.46+.33*math.cos(theta+2*math.pi*j/5+.34)))
+                   for j in range(len(ring))]
+        for j,a in enumerate(ring):
+            b = ring[j-1]
+            for tip, levels in ((core,.64),(crown,1.97 if branch else 2.21)):
+                scene.triangle(tip,a,b,base,(uv(tip),uv(a),uv(b)),
+                               (tint(base, sun*levels),colours[j],colours[j-1]))
+        scene.stats['leaf_clusters'] += 1
 
 
 def car(scene, origin, direction, body, z):
@@ -285,8 +351,18 @@ def car(scene, origin, direction, body, z):
         scene.quad(p(-1.6,s*.84,.76),p(1.39,s*.84,.76),p(.54,s*.73,1.31),
                    p(-1.06,s*.73,1.31),(33,46,57))
         for i in (-1.35,1.35):
-            scene.quad(p(i-.30,s*.912,0),p(i+.30,s*.912,0),p(i+.24,s*.912,.49),
-                       p(i-.24,s*.912,.49),(25,28,34))
+            if z > .18 and math.hypot(x+11,y+39) < 390:
+                # The road lanes are much closer to the street camera than
+                # the parked rows. Add a tyre silhouette and hub only here.
+                wheel = [p(i+.35*math.cos(a),s*.924,.32+.34*math.sin(a))
+                         for a in (np.arange(8)+.5)*math.pi/4]
+                for k in range(1,7):
+                    scene.triangle(wheel[0],wheel[k],wheel[k+1],(21,24,31))
+                scene.quad(p(i-.13,s*.943,.19),p(i+.13,s*.943,.19),
+                           p(i+.13,s*.943,.45),p(i-.13,s*.943,.45),(138,147,156))
+            else:
+                scene.quad(p(i-.30,s*.912,0),p(i+.30,s*.912,0),p(i+.24,s*.912,.49),
+                           p(i-.24,s*.912,.49),(25,28,34))
         for end, lamp in ((2.13,(255,231,173)),(-2.13,(183,46,33))):
             scene.quad(p(end,s*.47,.49),p(end,s*.85,.49),p(end,s*.85,.71),p(end,s*.47,.71),lamp)
     scene.lights.shadow([p(i,j,0)[:2] for i,j in ((-2.44,-.92),(2.1,-.92),(2.1,1.22),(-2.44,1.22))],104)
@@ -327,6 +403,69 @@ def parking(scene, rng):
                 car(scene,at(a,b)[:2],(-dy,dx),body,.14)
 
 
+def transit(scene, obstacles):
+    """Align the street furniture with the road under each mapped stop or crossing."""
+    roads = [(path,width) for path,width,_ in scene.roads if width >= 4]
+    paths = STRtree([road for road,_ in roads])
+    footprints = []
+    for x,y,kind,crossing in scene.transit:
+        point = Point(x,y)
+        road,width = roads[paths.nearest(point)]
+        t = road.project(point)
+        centre = road.interpolate(t)
+        x0,y0 = centre.coords[0]
+        dx,dy = np.subtract(road.interpolate(min(t+1,road.length)).coords[0],
+                            road.interpolate(max(0,t-1)).coords[0])
+        length = math.hypot(dx,dy)
+        if length < .1 or point.distance(centre) > width/2+6:
+            continue
+        dx,dy = dx/length,dy/length
+        if (x-x0)*dy > (y-y0)*dx:
+            dx,dy = -dx,-dy
+
+        def p(a,b,z):
+            return x0+a*dx-b*dy,y0+a*dy+b*dx,z
+
+        if kind == 'crossing':
+            if crossing not in ('marked','traffic_signals','uncontrolled') or point.distance(centre)>1.5:
+                continue
+            for lane in np.arange(.4-width/2,width/2-.65,.87):
+                scene.quad(p(-1.55,lane,.32),p(1.55,lane,.32),p(1.55,lane+.45,.32),
+                           p(-1.55,lane+.45,.32),(222,219,201))
+            scene.stats['crosswalks']+=1
+        elif kind == 'traffic_signals':
+            # Static, unlit lenses carry no live traffic instructions.
+            b = width/2+.75
+            beam(scene,p(0,b,.1),p(0,b,3.8),.079,(77,86,88))
+            block(scene,p(0,b,0)[:2],(dx,dy),.32,.48,2.7,3.87,(54,57,65),(32,34,41))
+            for z,c in ((2.91,(36,67,62)),(3.28,(101,85,44)),(3.65,(102,49,41))):
+                scene.quad(p(-.17,b-.15,z-.14),p(-.17,b+.15,z-.14),
+                           p(-.17,b+.15,z+.14),p(-.17,b-.15,z+.14),c)
+            scene.stats['signal_poles']+=1
+        else:
+            b = max(width/2+1.57,point.distance(centre))
+            footprint = Polygon([p(i,b+j,0)[:2] for i,j in
+                                 ((-2,-.91),(2,-.91),(2,.91),(-2,.91))])
+            if (len(obstacles.query(footprint,predicate='intersects'))
+                    or any(footprint.intersects(other) for other in footprints)):
+                continue
+            footprints.append(footprint)
+            block(scene,p(0,b,0)[:2],(dx,dy),4,1.82,.05,.22,(173,170,165),(130,125,124))
+            for edge in (-1.75,0,1.75):
+                beam(scene,p(edge,b+.55,.22),p(edge,b+.55,2.84),.063,(58,65,68))
+            scene.quad(p(-1.7,b+.62,.49),p(1.7,b+.62,.49),p(1.7,b+.62,2.62),
+                       p(-1.7,b+.62,2.62),(83,104,121))
+            block(scene,p(0,b,0)[:2],(dx,dy),3.97,1.8,2.72,2.87,(197,203,205),(52,56,66))
+            scene.quad(p(-1.97,b-.91,2.65),p(1.97,b-.91,2.65),p(1.97,b-.91,2.76),
+                       p(-1.97,b-.91,2.76),(255,201,60))
+            block(scene,p(0,b+.21,0)[:2],(dx,dy),2.96,.5,.61,.74,(194,139,79),(113,74,55))
+            for leg in (-1.21,1.21):
+                beam(scene,p(leg,b+.21,.22),p(leg,b+.21,.66),.091,(55,63,70))
+            scene.lights.pool(p(0,b,0)[:2],2.7,188)
+            scene.stats['stop_shelters']+=1
+    return footprints
+
+
 def furnish(scene):
     rng = random.Random(1381)
     for foot in scene.light_feet:
@@ -337,6 +476,8 @@ def furnish(scene):
     # and roadways when distributing illustrative trees around mapped parks.
     masks=scene.keep_out+scene.lots+[road.buffer(width/2+.6) for road,width,_ in scene.roads]
     index=STRtree(masks)
+    stops = transit(scene,index)
+    index = STRtree(masks+stops)
     balconies(scene, index)
     used=set()
     def plant(point):
@@ -395,3 +536,114 @@ def furnish(scene):
     # Additional planting in the open belts outside the bowl.
     for _ in range(5200):
         plant(Point(rng.uniform(-287,266),rng.uniform(-299,193)))
+
+
+def goal(scene, post):
+    """Freestanding white frame and an open, sagging three-sided mesh."""
+    white, line = (255,255,255), (221,230,222)
+    for s in (-1, 1):
+        v = 3.66*s
+        beam(scene,post(v,.49),post(v,2.96),.073,white)
+        beam(scene,post(v,2.96),post(v,2.88,1.52),.038,(209,222,215))
+        beam(scene,post(v,.5),post(v,.5,1.94),.045,(199,206,202))
+        for z in np.linspace(.59, 2.85, 13):
+            d = 1.94 - (z-.5)*.177
+            scene.quad(post(v,z),post(v,z,d),post(v,z+.018,d),post(v,z+.018),line)
+        for t in np.linspace(.09,.99,10):
+            scene.quad(post(v,.49,1.94*t),post(v,.49,1.94*t+.018),
+                       post(v,2.96-.08*t,1.52*t+.018),post(v,2.96-.08*t,1.52*t),line)
+    beam(scene,post(-3.74,2.96),post(3.74,2.96),.074,white)
+    beam(scene,post(-3.66,.5,1.94),post(3.66,.5,1.94),.031,line)
+    def drape(v,t):
+        sag = 1 - (v/3.66)**2
+        return post(v, .5+t*(2.38-.093*sag), 1.94-.42*t+.38*t*(1-t)*sag)
+    for v in np.linspace(-3.65,3.63,39):
+        for j in range(3):
+            a,b = j/3,(j+1)/3
+            scene.quad(drape(v,a),drape(v+.021,a),drape(v+.021,b),drape(v,b),line)
+        scene.quad(post(v,2.96),post(v+.019,2.96),drape(v+.019,1),drape(v,1),line)
+    for t in np.linspace(0, .99, 14):
+        for j in range(6):
+            v = -3.66 + j*1.22
+            scene.quad(drape(v,t),drape(v+1.22,t),drape(v+1.22,t+.009),drape(v,t+.009),line)
+    for t in np.linspace(.12,.89,7):
+        scene.quad(post(-3.66,2.96-.11*t,1.52*t),post(3.66,2.96-.11*t,1.52*t),
+                   post(3.66,2.96-.11*t,1.52*t+.018),post(-3.66,2.96-.11*t,1.52*t+.018),line)
+    scene.stats['open_goal_nets'] += 1
+
+
+def lobby(scene, place, a, b, height, style):
+    """Illustrative ground-floor glazing beneath a projected fabric awning."""
+    if scene.stats['entrances'] >= 250 or height < 2.85:
+        return
+    top = min(3.1, height-.29)
+    dark = (33, 40, 47)
+    stone = ((214,204,182), (136,128,119), (162,163,167))[style%3]
+    fabric = ((210,180,118), (40,98,93), (155,76,51), (50,69,87))[style%4]
+    # The glazing uses a detail from the concourse atlas. Keep the residential
+    # entrance unlabelled. It never indicates a business or a map destination.
+    u = (style%6)*.124
+    scene.panel(place(a,.065,.09), place(b,.065,.09), place(b,.065,top), place(a,.065,top),
+                (224,218,206), mat.COLONNADE, u, u+.242, .682, .98)
+    for i in (a, (a+b)/2-.09, b-.18):
+        scene.quad(place(i,.16,.09), place(i+.18,.16,.09),
+                   place(i+.18,.16,top), place(i,.16,top), stone)
+    for i in (a, b):
+        scene.quad(place(i,0,.09), place(i,.16,.09), place(i,.16,top),
+                   place(i,0,top), tint(stone,.65))
+    scene.quad(place(a,.16,.12), place(b,.16,.12), place(b,.73,.12), place(a,.73,.12), stone)
+    scene.quad(place(a,0,top), place(b,0,top), place(b,1.22,top-.36),
+               place(a,1.22,top-.36), fabric)
+    for i in range(1,8,2):
+        l = a+(b-a)*i/9
+        r = l+.087
+        scene.quad(place(l,0,top+.02), place(r,0,top+.02),
+                   place(r,1.22,top-.34), place(l,1.22,top-.34), (242,216,163))
+    scene.quad(place(a,1.22,top-.36), place(b,1.22,top-.36),
+               place(b,1.22,top-.55), place(a,1.22,top-.55), tint(fabric,.74))
+    scene.quad(place(a,.18,top-.13), place(b,.18,top-.13),
+               place(b,.18,top-.25), place(a,.18,top-.25), dark)
+    scene.lights.pool(place((a+b)/2,1.28,0)[:2], 2.4, 154)
+    scene.stats['entrances'] += 1
+
+
+def competition(scene, at):
+    """Local track paint, staggered lanes and two long-jump runways clear of play."""
+    line = (246,225,199)
+
+    def xy(x, y, z=.225):
+        return (*at(x,y),z)
+
+    def paint(x1, y1, x2, y2, colour, z=.225):
+        scene.quad(xy(x1,y1,z), xy(x2,y1,z), xy(x2,y2,z), xy(x1,y2,z), colour)
+
+    # Seven-segment lane marks in the local metric frame.
+    segments = ((0,0,1,0),(1,0,1,1),(1,1,1,2),(0,2,1,2),
+                (0,1,0,2),(0,0,0,1),(0,1,1,1))
+    digits = ('12','01643','01623','5612','05623','056432','012','0123456')
+    for s in (-1, 1):
+        paint(s*40, s*38, s*40.19, s*46.4, line)
+        for lane, digit in enumerate(digits):
+            y = 38.52 + lane*1.05
+            for index in digit:
+                i,j,k,l = segments[int(index)]
+                paint(s*(37.78+j*.73), s*(y-.29+i*.48),
+                      s*(37.90+l*.73), s*(y-.19+k*.48), line)
+            # Each outside lane starts further along the bend.
+            def bend(angle, radius):
+                return xy(s*(42+radius*math.sin(angle)), s*radius*math.cos(angle))
+            a = math.pi*1.05*lane/y
+            scene.quad(bend(a,y-.5),bend(a,y+.5),bend(a+.005,y+.5),bend(a+.005,y-.5),line)
+            for x in (-30,-13,4,21):
+                scene.triangle(xy(x,s*(y-.33)),xy(x,s*(y+.33)),
+                               xy(x+s*.69,s*y), (241,189,62) if lane%2 else (225,209,187))
+            scene.stats['lane_marks'] += 1
+        # The sand, white take-off board and perimeter are separate surfaces.
+        x = s*63
+        paint(x-1.08,-25,x+1.08,13,(126,63,54),.158)
+        for side in (-1,1):
+            paint(x+.66*side,-25,x+.74*side,13,line,.201)
+        paint(x-.70,10.2,x+.70,10.54,line)
+        paint(x-1.65,13,x+1.65,21.6,(77,71,69),.171)
+        paint(x-1.44,13.21,x+1.44,21.39,(210,183,139),.202)
+        scene.stats['jump_pits'] += 1

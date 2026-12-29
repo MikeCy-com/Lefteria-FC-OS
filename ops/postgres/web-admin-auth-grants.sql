@@ -752,6 +752,8 @@ BEGIN
                   'club.footvers_business_verification(text,text,jsonb)'::regprocedure,
                   'club.footvers_advertising_admin(text,text,jsonb)'::regprocedure,
                   'club.footvers_finance(text,text,jsonb)'::regprocedure,
+                  'club.footvers_subscription_plans(text,text,jsonb)'::regprocedure,
+                  'club.footvers_subscription_history(text,text)'::regprocedure,
                   'club.footvers_page_admin(text,text,jsonb)'::regprocedure,
                   'media.stage_website_page_asset(text,text,text,uuid,text,text[],text[],integer[],integer[],bytea[])'::regprocedure,
                   'media.read_admin_website_page_asset(text,uuid,text)'::regprocedure,

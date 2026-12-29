@@ -163,7 +163,10 @@ struct VenuePlot: View {
 
 @MainActor
 struct WorldPairPlot: View {
+    @ObservedObject var live: WorldPresence
     let pair: WorldPair
+    let age: Int
+    @State private var focus = PairFocus.together
     @State private var lens = CityLens()
     @ObservedObject var city = CityGeometry.shared
     @Environment(\.verticalSizeClass) private var vertical
@@ -180,59 +183,87 @@ struct WorldPairPlot: View {
     }
 
     var body: some View {
-        let stack = vertical == .compact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        return stack {
-            if let local = CityPair(pair), !city.failed, perspective {
-                WorldCityMap(lens: $lens, pair: local)
-                    .overlay(alignment: .top) {
-                        Button("2D") { tilted = false }.frame(width: 44, height: 44)
-                            .background(.black.opacity(0.82), in: Circle()).padding(8)
-                            .accessibilityLabel("Επίπεδος χάρτης")
-                    }
-            } else {
-                localPlot
+        let compact = vertical == .compact
+        let stack = compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 8))
+        let local = CityPair(pair, focus: focus)
+        if live.current(pair) {
+            stack {
+                if let local, !city.failed, perspective {
+                    WorldCityMap(lens: $lens, pair: local)
+                        .overlay(alignment: .top) {
+                            Button("2D") { if live.current(pair) { tilted = false } }
+                                .frame(width: 44, height: 44)
+                                .background(.black.opacity(0.82), in: Circle()).padding(8)
+                                .accessibilityLabel("Επίπεδος χάρτης")
+                        }
+                } else {
+                    localPlot
+                }
+                legend(age, outside: local == nil)
+                    .frame(maxWidth: compact ? 240 : .infinity, alignment: .leading)
             }
-            legend
-        }.privacySensitive()
+            .privacySensitive()
+            .onDisappear {
+                lens = CityLens()
+                focus = .together
+                tilted = nil
+            }
+        }
     }
 
     private var localPlot: some View {
         GeometryReader { area in
-            let plane = WorldPlane([pair.me, pair.peer], size: area.size, focus: nil, zoom: 1, minimum: 120)
+            let centered = focus == .together ? nil : (focus == .me ? pair.me : pair.peer)
+            let plane = WorldPlane(centered.map { [$0] } ?? [pair.me, pair.peer],
+                                   size: area.size, focus: centered, zoom: 1, minimum: 120)
             let me = plane.project(pair.me)
             let peer = plane.project(pair.peer)
-            ZStack {
-                WorldGrid(plane: plane)
-                if pair.until > ContinuousClock().now {
-                    Path { path in
-                        path.move(to: me)
-                        path.addLine(to: peer)
-                    }.stroke(gold, style: StrokeStyle(lineWidth: 2, dash: [4, 6]))
-                    Circle().stroke(.white, lineWidth: 4)
-                        .frame(width: 36, height: 36).position(me)
-                    Image(systemName: "person.fill").font(.caption.bold()).foregroundStyle(.black)
-                        .frame(width: 24, height: 24).background(gold, in: Circle()).position(peer)
+            let markers = PairMarkers(me: me, peer: peer, in: area.size)
+            if live.current(pair) {
+                ZStack {
+                    WorldGrid(plane: plane)
+                    if markers.me != nil && markers.peer != nil {
+                        Path { path in
+                            path.move(to: me)
+                            path.addLine(to: peer)
+                        }.stroke(gold, style: StrokeStyle(lineWidth: 2, dash: [4, 6]))
+                    }
+                    WorldPairPins(markers: markers, initials: pair.initials)
                 }
             }
-        }.clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+        }.clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(alignment: .topTrailing) {
-                if CityPair(pair) != nil && !city.failed {
-                    Button { tilted = true } label: {
+                if CityPair(pair, focus: focus) != nil && !city.failed {
+                    Button { if live.current(pair) { tilted = true } } label: {
                         Text("3D").frame(width: 44, height: 44)
                     }.accessibilityLabel("Τρισδιάστατος χάρτης")
                 }
             }
     }
 
-    private var legend: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if CityPair(pair) == nil { Text("Εκτός χάρτη Τσιρείου").font(.caption) }
-            Label("Εσύ", systemImage: "circle")
-            Label(pair.name, systemImage: "person.circle.fill").foregroundStyle(gold)
-            Text("Ευθεία απόσταση περίπου \(separation) μ.").font(.caption)
-            if let speed = pair.speed {
-                Text("Ταχύτητα φίλου · \(speed) χλμ./ώρα").font(.callout)
+    private func legend(_ age: Int, outside: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                ForEach(PairFocus.allCases, id: \.self) { choice in
+                    Button {
+                        guard live.current(pair) else { return }
+                        focus = choice
+                    } label: {
+                        Text(choice.rawValue).font(.subheadline.bold())
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(focus == choice ? Color.black : Color.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(focus == choice ? gold : Color.white.opacity(0.13), in: Capsule())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("Εστίαση · \(choice.rawValue)")
+                        .accessibilityAddTraits(focus == choice ? .isSelected : [])
+                }
             }
-        }
+            if outside { Text("Εκτός χάρτη Τσιρείου").font(.caption) }
+            Label("Θέση φίλου πριν από \(age) δευτ.", systemImage: "clock")
+                .foregroundStyle(gold).monospacedDigit()
+            Text("Ευθεία απόσταση περίπου \(separation) μ.")
+            if let speed = pair.speed { Text("Ταχύτητα φίλου · \(speed) χλμ./ώρα") }
+        }.font(.caption)
     }
 }

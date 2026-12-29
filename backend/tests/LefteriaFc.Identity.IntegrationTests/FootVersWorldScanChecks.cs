@@ -75,6 +75,7 @@ internal static partial class FootVersWorldScanChecks
         var explicitConsent = body[..^1] + ",\"reconstruct\":true}";
         await reconstruction.SubmitAsync(session, _ => Read(explicitConsent), default);
         Require(store.Reconstruct);
+        await CheckLocation(explicitConsent, store, session, reconstruction, registry, images);
         Require(!(await disabled.ReadAsync(session, default)).Enabled);
         Require((await disabled.WithdrawAsync(session, new(Id), default)).Updated);
         await Reject(() => disabled.WithdrawAsync(session, new(Guid.Empty), default), FootVersFailure.Invalid);
@@ -146,6 +147,7 @@ internal static partial class FootVersWorldScanChecks
     private sealed class TestStore : IFootVersScanStore
     {
         public int Preparations { get; private set; }
+        public double[]? Anchors { get; private set; }
         public bool Reconstruct { get; private set; }
         public bool Approved { get; set; }
         public byte[][]? Saved { get; private set; }
@@ -158,19 +160,20 @@ internal static partial class FootVersWorldScanChecks
         }
 
         public Task<FootVersWorldUpdate> SubmitScanAsync(MobileSession session, Guid id, string site, byte[][] frames,
-            bool reconstruct, CancellationToken ct)
+            bool reconstruct, double[]? anchors, CancellationToken ct)
         {
             Require(Approved && site == Site && id == Id && frames.Length == 3);
             using var landscape = SKBitmap.Decode(frames[0]);
             using var portrait = SKBitmap.Decode(frames[1]);
             Require(landscape.Width == 3840 && landscape.Height == 2160 && portrait.Width == 2160 && portrait.Height == 3840);
+            Anchors = anchors;
             Reconstruct = reconstruct;
             Saved = frames;
             return Task.FromResult(new FootVersWorldUpdate(true));
         }
 
         public Task<FootVersScanView> ReadScansAsync(MobileSession session, string? site, bool reconstructionEnabled, CancellationToken ct) =>
-            Task.FromResult(new FootVersScanView(site == Site, site == Site, [], reconstructionEnabled));
+            Task.FromResult(new FootVersScanView(site == Site, site == Site, [], reconstructionEnabled, reconstructionEnabled));
 
         public Task<FootVersWorldUpdate> WithdrawScanAsync(MobileSession session, Guid id, CancellationToken ct) =>
             Task.FromResult(new FootVersWorldUpdate(id == Id));

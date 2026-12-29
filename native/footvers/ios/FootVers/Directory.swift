@@ -1,12 +1,13 @@
 import SwiftUI
 
-private struct Member: Decodable, Identifiable {
+struct Member: Decodable, Identifiable {
     let member_id: UUID
     let handle, display_name, bio, relationship, inbound: String
     let allows_follows, can_message: Bool
     var id: UUID { member_id }
+    var mutualMessaging: Bool { can_message && relationship == "active" && inbound == "active" }
 }
-private struct Members: Decodable {
+struct Members: Decodable {
     let items: [Member]
     let next_offset: Int?
 }
@@ -73,17 +74,14 @@ struct Directory: View {
                         choice("Άρση αποκλεισμού", "unblock", member)
                     } else {
                         NavigationLink {
-                            Form {
-                                FootballProfileCard(token: token, member: member.id,
-                                                    name: member.display_name, handle: member.handle)
-                                    .id(member.id)
-                            }.navigationTitle("Προφίλ μέλους")
+                            AuthorProfile(token: token, member: member.id)
+                                .navigationTitle("Προφίλ μέλους")
                         } label: {
                             Label(member.display_name, systemImage: "person.crop.rectangle")
                                 .font(.headline).frame(minHeight: 44)
                         }.accessibilityHint("Προβολή προφίλ μέλους")
                         if !member.bio.isEmpty { Text(member.bio) }
-                        if allowMessages && member.can_message {
+                        if allowMessages && member.mutualMessaging {
                             NavigationLink("Μήνυμα") {
                                 Conversation(token: token,
                                              friend: Friend(member_id: member.id, name: member.display_name, handle: member.handle),

@@ -7,6 +7,7 @@ the upper left of the JPEG. Borders keep mip levels away from adjacent tiles.
 import math
 import cv2 as cv
 import numpy as np
+import daylight
 
 SIZE = 4096
 GROUND = 3072
@@ -14,6 +15,9 @@ GUTTER = 12
 WHITE = (4030, 4040)
 LEAVES = (3584, 3584, 352, 512)
 PITCH_TILE = (0, 3072, 1536, 1024)
+PRACTICE = (3936, 3584, 160, 240)
+RIBBON = (3936, 3824, 160, 74)
+ARROWS = (3936, 3898, 160, 74)
 ROOF = (1536, 3072, 1024, 512)
 CANOPY = (1536, 3584, 1024, 512)
 SCREEN = (2560, 3072, 1024, 512)
@@ -66,7 +70,7 @@ def building(rng, style):
             face[y-7:y+144, left-6:right+6] = (65, 66, 75)
             face[y-5:y+141, left-2:right+4] = (230, 219, 194)
             face[y:y+139, left:right] = (25, 30, 42)
-            lit = rng.random() < (.48 if style in (0, 2) else .27)
+            lit = rng.random() < (.31 if style in (0, 2) else .16)
             base = rng.choice([(255, 190, 103), (255, 217, 153), (251, 156, 80)]) if lit else (
                 rng.choice([(68, 87, 107), (48, 57, 78), (74, 87, 104), (32, 46, 65)]))
             window = np.linspace(1.21, .53, 130)[:, None, None] * base
@@ -76,6 +80,25 @@ def building(rng, style):
                     face[y+7:y+130, left+i:left+i+3] = rgb(window[3:-4] * .86)
             else:
                 face[y+18:y+30, left+4:right-4] = rgb(window[14:26] * 1.24)
+                # Sky and the broken roofline opposite, reflected across the
+                # mullions rather than another uniform sheet of blue.
+                glass = face[y+4:y+134, left+5:right-4]
+                pane = np.arange(glass.shape[1])
+                horizon = 53 + ((pane + col*14)//27*17 + row*35 + col*19) % 40
+                reflection = (np.arange(130)[:, None] < horizon[None, :])
+                glass[reflection] = rgb(glass[reflection]*.82 + [42, 48, 57])
+                glass[~reflection] = rgb(glass[~reflection]*.79)
+                if (style+col+row) % 3 == 0:
+                    closed = (42,76,108)[(2*col+style)%3]
+                    glass[:closed] = (162, 162, 151)
+                    glass[0:closed:5] = (106, 105, 100)
+                elif col%2 == row:
+                    # Folds behind the glass and a fine diagonal glint.
+                    fold = np.sin(pane*.44)*13+np.cos(pane*.08)*8
+                    half = len(pane)//2
+                    glass[:, :half] = rgb(glass[:, :half]*.62 + (67+fold[:half])[None,:,None])
+                shine = np.exp(-((pane+np.arange(130)[:,None]*.54-75)/9.)**2)
+                glass[:] = rgb(glass+shine[:,:,None]*13)
             face[y+3:y+135, (left+right)//2-2:(left+right)//2+3] = (35, 40, 49)
             face[y+31:y+35, left:right] = (27, 35, 50)
             if wide:
@@ -179,20 +202,42 @@ def materials(atlas, rng):
     roof += 20 * (edge < 22) - 66*((edge >= 22) & (edge < 28))
     put(ROOF, rgb(roof[:, :, None] * [1., .98, .93]))
     put(SCREEN, stadium_screen())
-    leaves = grain(np.random.default_rng(116),352,512,[(2,18),(6,25),(19,34),(68,17)])
-    put(LEAVES, rgb((180+leaves)[:, :, None]*[1.,1.,.92]))
-    put(TRACK, rgb((235 + noise - 11*np.cos(x/22))[:, :, None]))
+    # Two matte LED fascia designs outside the neutral texel area.
+    board = np.full((74,160,3), (18,25,34), np.uint8)
+    for y0 in (14,56):
+        board[y0:y0+3] = (253,189,39)
+    cv.putText(board,'FOOTVERS',(17,44),cv.FONT_HERSHEY_DUPLEX,.69,(246,246,236),1,cv.LINE_AA)
+    put(RIBBON, board)
+    board[:] = (254,187,45)
+    for i in range(-24,180,25):
+        cv.polylines(board,[np.array([(i,0),(i+27,37),(i,74)])],False,(37,39,44),6,cv.LINE_AA)
+    put(ARROWS,board)
+    canopy = np.random.default_rng(116)
+    foliage = grain(canopy,352,512,[(1,12),(4,16),(15,29),(47,26)])
+    # Clusters of small, overlapping leaves with sunlit edges.
+    for x0,y0 in canopy.integers((0,0),(352,512),(6800,2)):
+        angle = float(canopy.uniform(0,180))
+        level = float(canopy.uniform(14,77))
+        cv.ellipse(foliage,(x0-1,y0+3),(5,3),angle,0,360,-level*.9,-1)
+        cv.ellipse(foliage,(x0,y0),(5,2),angle,0,360,level,-1)
+    put(LEAVES,rgb((174+foliage)[:, :, None]*[1.04,1.,.81]))
+    rubber = 223 + noise - 5*np.cos(x/22)
+    rubber += grain(np.random.default_rng(832), 1024, 512, [(1, 13), (24, 6)])
+    put(TRACK, rgb(rubber[:, :, None] * [1.01, .98, .93]))
     y, x = np.indices((1024, 1536), dtype='float32')
-    turf = grain(rng, 1536, 1024, [(1, 18), (6, 5), (68, 5)])
-    turf += 6*np.cos(x*math.pi/95) + 4*np.sin(x*.48) + 2*np.sin(y*.19)
-    turf -= 36*((x/768-1)**2 + (y/512-1)**2)
-    turf -= 39*np.exp(-((y-512)**2/6800+np.minimum(x, 1536-x)**2/8100))
-    # Broad pools from four floodlights. Feathered wear around each goal
-    # follows the rotated pitch tile, independently of street lighting.
-    light = np.exp(-((abs(x-768)-486)**2/115000 + (abs(y-512)-310)**2/88000))
-    turf += light*30
-    wear = np.exp(-((y-512)**2/7800 + (abs(x-768)-663)**2/5800))
-    put(PITCH_TILE, rgb((224+turf)[:, :, None]*[.83, .98, 1.06] + wear[:,:,None]*[52,-12,14]))
+    turf = grain(rng, 1536, 1024, [(1, 16), (4, 7), (15, 5), (84, 6)])
+    # Fine overlapping mower runs and cross-cut bands, with a warmer,
+    # rougher patch around each goal and both penalty marks.
+    run = np.minimum((x-65)%88, 88-(x-65)%88)
+    turf += 6*np.tanh(3*np.sin((y-512)*math.pi/82)) + 2*np.sin(y*.22) - 13*np.exp(-run**2/10)
+    turf -= 14*((x/768-1)**2 + (y/512-1)**2)
+    wear = np.exp(-((y-512)**2/3450 + (abs(x-768)-680)**2/2200))
+    wear += .47*np.exp(-((y-512)**2/700 + (abs(x-768)-553)**2/480))
+    wear += .23*np.exp(-((x-768)**2 + (y-512)**2)/11000)
+    wear *= np.clip(.91 + grain(rng,1536,1024,[(1,.26),(7,.22)]),0,1.35)
+    grass = rgb((228+turf)[:, :, None]*[.84, 1., 1.08] + wear[:,:,None]*[106,-30,29])
+    put(PITCH_TILE, grass)
+    put(PRACTICE, cv.resize(grass, (PRACTICE[2],PRACTICE[3]),interpolation=cv.INTER_AREA))
 
 
 class Lighting:
@@ -204,6 +249,7 @@ class Lighting:
         self.occlusion = np.zeros_like(self.dark)
         self.asphalt = np.zeros_like(self.dark)
         self.wear = np.zeros_like(self.dark)
+        self.venue = None
 
     def contact(self, polygon):
         cv.polylines(self.occlusion, [pixels(polygon.exterior.coords)], True, 113, 6, cv.LINE_AA)
@@ -228,7 +274,7 @@ class Lighting:
         centre = tuple(pixels([point])[0])
         cv.circle(self.light, centre, max(1, round(2.18*metres)), value, -1)
 
-    def bake(self):
+    def bake(self, payload):
         rng = np.random.default_rng(411)
         atlas = np.full((SIZE, SIZE, 3), 255, np.uint8)
         materials(atlas, rng)
@@ -241,11 +287,47 @@ class Lighting:
         glow = cv.GaussianBlur(self.light, (49, 49), 9).astype('float32')
         glow += cv.GaussianBlur(self.light, (11, 11), 2).astype('float32') * .35
         noise += 4 * np.sin(np.arange(GROUND, dtype='float32') * .24)
-        for channel, (base, shadow, weight) in enumerate(((152, 1.06, 1.41), (166, .93, .76), (193, .81, .15))):
+        for channel, (base, shadow, weight) in enumerate(((194, .50, 1.24), (193, .43, .73), (198, .34, .27))):
             atlas[:GROUND, :GROUND, channel] = rgb(base + noise + glow*weight - np.minimum(shade, 114)*shadow)
+        faces = daylight.casters(payload)
+        centre, axis, span = self.venue
+        daylight.bake(atlas, faces, (0,0,GROUND,GROUND), (0,0), (1,0), (1400,-1400),
+                      .18, (.42,.34,.22), GUTTER)
+        daylight.bake(atlas, faces, TRACK, centre, (1,0), (206,206),
+                      .15, (.47,.38,.26), GUTTER)
+        daylight.bake(atlas, faces, PITCH_TILE, centre, axis, span,
+                      .41, (.45,.34,.19), GUTTER)
         # cv encodes BGR. JPEG storage and both native decoders operate in sRGB.
         ok, data = cv.imencode('.jpg', atlas[:, :, ::-1],
                                 [cv.IMWRITE_JPEG_QUALITY, 90, cv.IMWRITE_JPEG_OPTIMIZE, 1])
         if not ok:
             raise RuntimeError('district atlas encoding failed')
         return data.tobytes()
+
+
+def sky_panorama():
+    """Seamless 2:1 sky dome. The lower hemisphere matches the city haze."""
+    w, h = 2048, 1024
+    rng = np.random.default_rng(42)
+    y,x = np.indices((h,w),dtype=np.float32)
+    bearing = (x+.5-w/2)*(2*math.pi/w)
+    altitude = (.5-(y+.5)/h)*math.pi
+    up = np.maximum(0.,np.sin(altitude))
+    # Layered wisps of cloud with thinner, warmer edges towards the sun.
+    density = np.zeros_like(up)
+    for size,weight in ((128,.6),(64,.44),(32,.33),(16,.21),(8,.16),(4,.09),(2,.06)):
+        noise = rng.normal(size=(h//size*2,w//size)).astype('f4')
+        density += weight*cv.remap(noise, x/size, y*2/size, cv.INTER_CUBIC,
+                                   borderMode=cv.BORDER_WRAP)
+    cloud = np.clip((density-.09)*.89,0,1)*np.clip(1.-up*1.12,0,1)
+    halo = np.maximum(0.,np.sin(bearing)*.94-np.cos(bearing)*.34)
+    halo = np.power(halo,6)*np.exp(-((altitude-.31)/.36)**2)
+    horizon = np.array([194.,208.,217.],dtype='f4')
+    blue = horizon + (1.-np.exp(-up*4.6))[:,:,None]*[-126.,-61.,-15.]
+    clouds = np.array([255.,244.,222.])-np.clip(density-.8,0,2)[:,:,None]*[24.,22.,17.]
+    dome = blue + (clouds-blue)*cloud[:,:,None]*.88 + halo[:,:,None]*[97.,48.,14.]
+    dome = horizon+(dome-horizon)*np.clip(up*16.,0.,1.)[:,:,None]
+    ok,data = cv.imencode('.jpg',rgb(dome)[:,:,::-1],[cv.IMWRITE_JPEG_QUALITY,94])
+    if not ok:
+        raise RuntimeError('panorama encoding failed')
+    return data.tobytes()

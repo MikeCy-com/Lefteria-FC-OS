@@ -37,6 +37,17 @@ internal static class TestRunner
             await AdminAssistantProviderChecks.RunAsync();
             return 0;
         }
+        if (args.Length == 2 && args[0] == "--footvers-plans-fixture")
+        {
+            try
+            {
+                var planFixture = await FixtureConfiguration.LoadAsync(args[1]);
+                await planFixture.VerifyServerAsync();
+                await FootVersPlanChecks.RunDatabaseAsync(planFixture);
+                return 0;
+            }
+            catch (Exception error) { Console.Error.WriteLine("FAIL FootVers plans " + error.GetType().Name); return 1; }
+        }
         if (args.Length == 2 && args[0] == "--footvers-scan-fixture")
         {
             try

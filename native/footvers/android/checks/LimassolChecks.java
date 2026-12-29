@@ -120,6 +120,18 @@ public final class LimassolChecks {
             close(view.span, 335);
             view.reset(3840, 2160);
             expect(view.span > 400 && view.span < 420);
+            view.pitchView();
+            expect(view.touchline && !view.flat);
+            close(view.span,50);
+            double[] centre = view.ground(w*.5,h*.5,w,h);
+            close(centre[0],-7); close(centre[1],-25);
+            double[] grass = view.ground(202,642,w,h);
+            float[] low = view.matrix(w,h);
+            double z = low[3]*grass[0]+low[7]*grass[1]+low[15];
+            close((1+(low[0]*grass[0]+low[4]*grass[1]+low[12])/z)*w/2,202);
+            close((1-(low[1]*grass[0]+low[5]*grass[1]+low[13])/z)*h/2,642);
+            view.reset();
+            expect(!view.touchline);
         }
     }
 

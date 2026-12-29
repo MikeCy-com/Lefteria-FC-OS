@@ -40,6 +40,25 @@ def samples(flat=False, portrait=False):
         yield data.tobytes()
 
 
+def arc_views():
+    # Project the four known target depths in 4K. The middle viewpoint is
+    # closer to the facade, so the three centres determine a horizontal plane.
+    for step, forward in ((0., 0.), (.33, .24), (.72, 0.)):
+        image = np.full((2160, 3840, 3), 159, np.uint8)
+        for x, y, depth, code in targets():
+            def pixel(u, v):
+                return (round(1920 + ((u - 1920) * depth - 3840 * .8660254 * step) / (depth - forward)),
+                        round(1080 + (v - 1080) * depth / (depth - forward)))
+
+            for row, col in np.argwhere(code):
+                u, v = x + 11 * int(col), y + 11 * int(row)
+                end, bottom = pixel(u + 11, v + 11)
+                cv.rectangle(image, pixel(u, v), (end - 1, bottom - 1), (34, 64, 101), -1)
+        ok, data = cv.imencode(".jpg", image, [cv.IMWRITE_JPEG_QUALITY, 88])
+        assert ok
+        yield data.tobytes()
+
+
 def packet(images):
     return b"".join(struct.pack(">I", len(data)) + data for data in images)
 
@@ -54,6 +73,26 @@ class Reconstruction(unittest.TestCase):
     def setUpClass(cls):
         cls.frames = list(samples())
 
+    def test_camera_triangle_recovers_the_offset_middle_view(self):
+        process = run(arc_views())
+        self.assertEqual(process.returncode, 0)
+        data = json.loads(process.stdout)
+        self.assertEqual(data["status"], "ready")
+        a, b, c = np.array(data["cameras"]).reshape(3, 3)
+        # Compare side ratios and orientation independent of the chosen solver pair.
+        ac = np.linalg.norm(c - a)
+        self.assertAlmostEqual(np.linalg.norm(b - a) / ac, np.hypot(.33, .24) / .72, delta=.025)
+        self.assertAlmostEqual(np.linalg.norm(b - c) / ac, np.hypot(.39, .24) / .72, delta=.025)
+        self.assertAlmostEqual(np.cross(b - a, c - a)[1] / ac**2, .24 / .72, delta=.025)
+
+    def test_optical_centres_follow_original_exposures(self):
+        rotation = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+        pose = geo.Solution(None, None, rotation, np.array([[1], [2], [3]]),
+                            np.eye(3), np.array([[-3], [0], [1]]), None)
+        for order in ((0, 2, 1), (0, 1, 2), (1, 2, 0)):
+            centres = np.array(geo.camera_centres(pose, order)).reshape(3, 3)
+            np.testing.assert_array_equal(centres[list(order)], [[0, 0, 0], [-2, 1, -3], [3, 0, -1]])
+
     def test_worker_end_to_end_and_unit_depth(self):
         process = run(self.frames)
         self.assertEqual(process.returncode, 0)
@@ -61,10 +100,11 @@ class Reconstruction(unittest.TestCase):
         self.assertLess(len(process.stdout), 1024 * 1024)
         result = json.loads(process.stdout)
         self.assertEqual(result["status"], "ready")
+        self.assertEqual(len(result["cameras"]), 9)
         # This fixed four-depth fixture yields 306 sparse tracks with the
         # pinned dependencies. Exercise the optional stage in the real CLI.
         self.assertGreater(len(result["points"]), 500)
-        self.assertLessEqual(len(result["points"]), 3200)
+        self.assertLessEqual(len(result["points"]), geo.MAX_POINTS)
         points = np.array(result["points"])
         self.assertEqual(points.shape[1], 6)
         self.assertTrue(np.isfinite(points).all())
@@ -95,7 +135,7 @@ class Reconstruction(unittest.TestCase):
                 images[2][:, :1920] = 159
             extra = geo.details(images, anchors, depths, k, r, t, r, tv)
             self.assertGreater(len(extra), 300)
-            self.assertLessEqual(len(extra) + len(depths), geo.MAX_FEATURES)
+            self.assertLessEqual(len(extra) + len(depths), geo.MAX_POINTS)
             xyz = np.asarray(extra)[:, :3]
             uv, _ = geo.project(xyz, k, r, 0*t)
             nearest = np.argmin(((uv[:, None] - centres[None]) ** 2).sum(axis=2), axis=1)
@@ -110,6 +150,49 @@ class Reconstruction(unittest.TestCase):
                 self.assertTrue((third[:, 0] >= 800).all())
         images[2][:] = 159
         self.assertEqual(geo.details(images, anchors, depths, k, r, t, r, tv), [])
+
+    def test_surface_support_is_local_visible_and_perspective_correct(self):
+        triangle = np.array([[222.,200.],[296.,199.],[252.,250.]])
+        anchors = np.stack([triangle, triangle-12, triangle-24])
+        depth = np.array([10.,10.5,11.])
+        a, z = geo.surface_seeds(anchors, depth, 1600, 900)
+        np.testing.assert_allclose(a[0], triangle.mean(axis=0))
+        self.assertAlmostEqual(z[0], 3./sum(1./depth), places=8)
+        # A nearby foreground edge, reversed face, too much unsupported
+        # space or a nearly collinear set cannot initialize a depth search.
+        self.assertIsNone(geo.surface_seeds(anchors, np.array([10.,10.,15.]), 1600, 900))
+        for bad in (triangle[::-1], triangle*2, triangle*[1,.06]):
+            broken = anchors.copy()
+            broken[1] = bad
+            self.assertIsNone(geo.surface_seeds(broken, depth, 1600, 900))
+        self.assertIsNone(geo.surface_seeds(anchors*0+25, depth, 1600, 900))
+
+    def test_surface_measurements_need_real_texture_in_all_views_and_obey_cap(self):
+        # A 12-pixel baseline shift for a known wall. The independent camera
+        # moves only five pixels. The search starts from deliberately biased
+        # depth so repeating the prediction could never pass the depth check.
+        rng = np.random.default_rng(349)
+        wall = cv.GaussianBlur(rng.integers(0,256,(320,480),dtype=np.uint8),(3,3),.65)
+        gray = [np.roll(wall,-n,axis=1) for n in (0,12,5)]
+        grid = np.mgrid[52:425:44,42:276:44].reshape(2,-1).T
+        anchors = np.stack([grid-[n,0] for n in (0,12,5)]).astype(float)
+        k = geo.camera(np.array([480,320]))
+        depths = np.full(len(grid), k[0,0]/12*1.022)
+        t = np.array([[-1.],[0.],[0.]])
+        args = anchors,depths,k,np.eye(3),t,np.eye(3),t*5/12
+        obs, xyz = geo.surfaces(gray,*args)
+        self.assertGreater(len(xyz), 40)
+        np.testing.assert_allclose(xyz[:,2], k[0,0]/12, atol=.05)
+        for frame, shift in zip(obs,(0,12,5)):
+            self.assertEqual(len(set(map(tuple,np.floor(frame/3)))),len(xyz))
+            np.testing.assert_allclose(frame,obs[0]-[shift,0],atol=.02)
+        with patch.object(geo,'MAX_POINTS',len(grid)+2):
+            self.assertEqual(len(geo.surfaces(gray,*args)[1]),2)
+        with patch.object(geo,'MAX_POINTS',len(grid)):
+            self.assertIsNone(geo.surfaces(gray,*args))
+        blank = np.full_like(wall,140)
+        for bad in ([wall,gray[1],blank],[blank]*3,[wall,gray[1],np.flipud(gray[2])]):
+            self.assertEqual(len(geo.surfaces(bad,*args)[1]),0)
 
     def test_repeated_planar_or_mixed_orientation_requires_recapture(self):
         for batch in ([self.frames[0]] * 3, list(samples(flat=True)),
