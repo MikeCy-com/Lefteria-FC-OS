@@ -26,7 +26,7 @@ test('coach home opens a dedicated roster and the existing guarded feedback edit
   assert.match(home,/data-testid="coach-home-training-filter" href=\{busy \? undefined : trainingCalendar\}/);
   assert.match(home,/role==='coach' && !hasBottomNavigation\}\s*<nav class="coach-sections"/);
   assert.match(route,/onOpenRoster=\{openCoachRoster\}/);
-  assert.match(route,/onTabChange=\{\(tab\) => role === 'coach' && tab === 'squad' \? openCoachRoster\(\) : openTab\(tab\)\}/);
+  assert.match(route,/onTabChange=\{\(tab\) => tab==='shop' && shopBack \? goto\(shopBack,\{replace:true\}\) :\s*role === 'coach' && tab === 'squad' \? openCoachRoster\(\) : openTab\(tab\)\}/);
   assert.match(route,/navigateFromApp\('\/app\?tab=squad&view=roster'\)/);
   assert.match(route,/activeTab === 'squad' && role === 'coach'[\s\S]*?\{#if coachRoster\}[\s\S]*?<MobileCoachFeedbackTargets[\s\S]*?\{:else\}\s*<MobileCoachFeedbackComposer/);
   assert.match(route,/onOpenFeedback=\{target=>navigateFromApp\(rosterFeedbackHref\(target\)\)\}/);

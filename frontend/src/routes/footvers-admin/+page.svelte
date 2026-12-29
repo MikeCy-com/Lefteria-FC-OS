@@ -18,6 +18,7 @@
   let username = $state('');
   let password = $state('');
   let remember = $state<AdminRememberDays>(null);
+  let smsCode = $state('');
   let showPassword = $state(false);
 
   onMount(() => {
@@ -33,6 +34,17 @@
       auth.dispose();
     };
   });
+
+  async function confirmSms(event: SubmitEvent) {
+    event.preventDefault();
+    if ($auth.busy) return;
+    const code = smsCode;
+    smsCode = '';
+    if (await auth.verifySms(code)) {
+      username = '';
+      remember = null;
+    }
+  }
 
   async function signIn(event: SubmitEvent) {
     event.preventDefault();
@@ -65,6 +77,17 @@
         {#if user}
           <p role="alert">Δεν έχεις πρόσβαση στη διαχείριση του FootVers.</p>
           <button type="button" disabled={$auth.busy} onclick={() => void auth.logout()}>Αποσύνδεση</button>
+        {:else if $auth.status === 'sms'}
+          {#if $auth.error}<p role="alert" class="admin-error">{$auth.error}</p>{/if}
+          <form onsubmit={confirmSms}>
+            <label for="fv-sms">Εξαψήφιος κωδικός SMS</label>
+            <input id="fv-sms" required minlength="6" maxlength="6" inputmode="numeric"
+              autocomplete="one-time-code" disabled={$auth.busy} bind:value={smsCode} />
+            <button type="submit" disabled={$auth.busy}>Επιβεβαίωση</button>
+            <button type="button" disabled={$auth.busy} onclick={() => { smsCode = ''; auth.cancelSms(); }}>
+              Επιστροφή στη σύνδεση
+            </button>
+          </form>
         {:else if $auth.status === 'anonymous'}
           {#if $auth.error}<p role="alert" class="admin-error">{$auth.error}</p>{/if}
           <form onsubmit={signIn}>

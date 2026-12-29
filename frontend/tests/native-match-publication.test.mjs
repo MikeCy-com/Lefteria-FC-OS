@@ -35,7 +35,7 @@ test('existing group workspace exposes real scoped publication controls and refr
   assert.match(source,/expected_version:request.version/);
   assert.match(source,/matchesPublicationWrite\(raw,owner,request.id,request.version/);
   assert.match(source,/!publicationConfirmed/);
-  assert.match(read('AdminGroupWorkspace'),/onPublished=\{\(\)=>matchRevision\+\+\}/);
+  assert.match(read('AdminGroupWorkspace'),/onPublished=\{\(\)=>\{matchRevision\+\+;publicationChanged\(\);\}\}/);
   assert.match(read('AdminGroupPublishedFixtures'),/void publicationRevision/);
 });
 

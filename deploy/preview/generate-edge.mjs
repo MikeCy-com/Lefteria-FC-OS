@@ -160,6 +160,38 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/assistant/intent'],
   ['put','/api/admin/football/coach-assignments'],
   ['get','/api/admin/football/coaches'],
+  ['get','/api/admin/football/first-team-profiles/{teamId}/publication'],
+  ['put','/api/admin/football/first-team-profiles/{teamId}/publication'],
+  ['get','/api/admin/footvers/advertising'],
+  ['put','/api/admin/footvers/advertising'],
+  ['post','/api/admin/footvers/advertising/verify'],
+  ['get','/api/admin/footvers/business-verification'],
+  ['put','/api/admin/footvers/business-verification'],
+  ['get','/api/admin/footvers/finance'],
+  ['put','/api/admin/footvers/finance'],
+  ['get','/api/admin/footvers/moderation/comments'],
+  ['post','/api/admin/footvers/moderation/comments/{commentId}/review'],
+  ['get','/api/admin/footvers/moderation/policy'],
+  ['put','/api/admin/footvers/moderation/policy'],
+  ['get','/api/admin/footvers/moderation/posts'],
+  ['get','/api/admin/footvers/moderation/posts/{postId}/images/{slot}'],
+  ['post','/api/admin/footvers/moderation/posts/{postId}/review'],
+  ['get','/api/admin/footvers/moderation/posts/{postId}/video/{videoId}/{kind}'],
+  ['get','/api/admin/footvers/moderation/profiles'],
+  ['post','/api/admin/footvers/moderation/profiles'],
+  ['get','/api/admin/footvers/moderation/profiles/messaging'],
+  ['put','/api/admin/footvers/moderation/profiles/messaging'],
+  ['get','/api/admin/footvers/moderation/reports'],
+  ['post','/api/admin/footvers/moderation/reports/{postId}/dismiss'],
+  ['get','/api/admin/footvers/moderation/safety-cases'],
+  ['post','/api/admin/footvers/moderation/safety-cases/inbox'],
+  ['post','/api/admin/footvers/moderation/safety-cases/{caseId}/actions'],
+  ['get','/api/admin/footvers/pages'],
+  ['put','/api/admin/footvers/pages'],
+  ['get','/api/admin/footvers/settings'],
+  ['put','/api/admin/footvers/settings'],
+  ['get','/api/admin/footvers/world'],
+  ['post','/api/admin/footvers/world/review'],
   ['get','/api/admin/football/first-team-profiles/{teamId}'],
   ['put','/api/admin/football/first-team-profiles/{teamId}'],
   ['post','/api/admin/football/groups'],
@@ -424,6 +456,13 @@ function entryPattern(path,operation) {
       if(path==='/api/admin/website/sponsorships/{kind}/{id}/media'){
         if(parameter==='kind')return '(?:sponsor|partner)';
         if(parameter==='id')return '[^/]{1,128}';
+      }
+      if(path==='/api/admin/football/first-team-profiles/{teamId}/publication' && parameter==='teamId')return '[A-Za-z0-9_-]{1,128}';
+      if(path.startsWith('/api/admin/footvers/moderation/')){
+        if(['postId','videoId','commentId','caseId'].includes(parameter))return reelUuid;
+        if(parameter==='slot')return '[1-4]';
+        if(parameter==='kind')return '(?:content|thumbnail)';
+        throw new Error('Unreviewed FootVers moderation parameter.');
       }
       if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
       const social = fanSocialParameter(path, parameter);

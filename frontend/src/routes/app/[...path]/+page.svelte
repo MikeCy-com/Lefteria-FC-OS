@@ -213,7 +213,9 @@
   const fanPublicationBack = $derived(footVers && role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
   const fromNotifications=$derived(!!backScope && (page.state as MobileHistoryState).mobileBackScope===backScope &&
     (page.state as MobileHistoryState).fromNotifications===true);
-  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !!communityBack || !(footVers ? primaryTabs(role) : clubPrimaryTabs(role)).includes(activeTab)));
+  const hasBack = $derived(!!backScope && !!role && (fromNotifications || announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !!communityBack ||
+    (activeTab === 'traininghub' && (page.state as MobileHistoryState).mobileBackScope === backScope) ||
+    !(footVers ? primaryTabs(role) : clubPrimaryTabs(role)).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {

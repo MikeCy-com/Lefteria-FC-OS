@@ -4,6 +4,7 @@ import {readFanAdDraft,readFanAdCreative,readFanAdvertisementPage,fanAdImagePath
 import {readFanAdPlacement,readFanAdPlacements,readFanAdSources,fanAdStatus} from '../src/lib/admin/fan-advertisements.ts';
 import {cyprusLocal,cyprusInstant} from '../src/lib/admin/social-plan-time.ts';
 import {mixFanFeed} from '../src/lib/mobile/fan-social-feed.ts';
+import {readMixPage} from '../src/lib/mobile/fan-feed-mix.ts';
 import {projectFanPublications} from '../src/lib/mobile/fan-club-publications.ts';
 import {createMobileAuthController} from '../src/lib/mobile/controller.ts';
 import {createMobileSessionStorage} from '../src/lib/mobile/session.ts';
@@ -13,6 +14,7 @@ const time='2026-12-19T10:00:00Z';
 const draft=(changes={})=>({source_kind:'sponsor',source_id:'approved-partner',starts_at:'2026-12-19T09:00:00Z',ends_at:'2026-12-20T09:00:00Z',every_n:3,priority:0,...changes});
 const creative=(changes={})=>({source_kind:'sponsor',source_id:'approved-partner',organization_id:owner,title:'Δίπλα στη Λευτεριά',summary:'Εγκεκριμένη συνεργασία',image_url:'/api/uploads/sponsors/approved.jpg',website:'https://example.test/partner',price_eur:null,provider:null,media_url:null,...changes});
 const ad=(changes={})=>({id,organization_id:owner,revision:2,...draft(),creative:creative(),...changes});
+const secondCampaign=(changes={})=>ad({id:second,source_id:'other-partner',creative:creative({source_id:'other-partner'}),...changes});
 const page=(items=[ad()])=>({items,server_time:time,refresh_after_seconds:30});
 const placement=(changes={})=>({id,organization_id:owner,revision:2,draft:draft(),published:draft(),published_revision:2,published_at:time,updated_at:time,draft_has_image:false,published_has_image:false,draft_creative:creative(),published_creative:creative(),...changes});
 
@@ -80,16 +82,22 @@ test('monotonic authorization lease expires at30s and known end even after delay
 
 test('equal-cadence campaigns rotate deterministically and priority selects first without starving another campaign',()=>{
   const organic=Array.from({length:12},(_,index)=>({key:'organic-'+index,kind:'organic'}));
-  const advertisements=[ad({id:second}),ad()],result=insertFanAdvertisements(organic,advertisements);
+  const advertisements=[secondCampaign(),ad()],result=insertFanAdvertisements(organic,advertisements);
   assert.deepEqual(result.filter(row=>row.kind==='advertisement').map(row=>row.advertisement.id),[id,second,id,second]);
-  const prioritized=insertFanAdvertisements(organic,[ad(),ad({id:second,priority:100})]);
+  const prioritized=insertFanAdvertisements(organic,[ad(),secondCampaign({priority:100})]);
   assert.deepEqual(prioritized.filter(row=>row.kind==='advertisement').map(row=>row.advertisement.id),[second,id,second,id]);
   assert.deepEqual(result.filter(row=>row.kind==='organic'),organic);
   assert.equal(new Set(result.map(row=>row.key)).size,result.length);
 });
 
-test('mixed3/4 cadence preserves a global three-organic-card gap, stable append prefixes and withdrawal reconciliation',()=>{
-  const organic=Array.from({length:24},(_,index)=>({key:'organic-'+index,kind:'organic'})),advertisements=[ad(),ad({id:second,every_n:4})];
+test('a second placement ID cannot reset the same creative cooldown',()=>{
+  const organic=Array.from({length:12},(_,index)=>({key:'organic-'+index,kind:'organic'}));
+  const result=insertFanAdvertisements(organic,[ad({every_n:6}),ad({id:second,every_n:6})]);
+  assert.deepEqual(result.filter(row=>row.kind==='advertisement').map(row=>Number(row.key.split(':').at(-1))),[6,12]);
+});
+
+test('mixed 3/4 cadence preserves a global three-organic-card gap, stable append prefixes and withdrawal reconciliation',()=>{
+  const organic=Array.from({length:24},(_,index)=>({key:'organic-'+index,kind:'organic'})),advertisements=[ad(),secondCampaign({every_n:4})];
   const result=insertFanAdvertisements(organic,advertisements),inserted=result.filter(row=>row.kind==='advertisement');
   assert.deepEqual(new Set(inserted.map(row=>row.advertisement.id)),new Set([id,second]));
   const positions=inserted.map(row=>Number(row.key.split(':').at(-1)));
@@ -103,8 +111,13 @@ test('mixed3/4 cadence preserves a global three-organic-card gap, stable append 
 test('community withdrawal has no automatic sponsor fallback; independent sponsor directory and shop remain',()=>{
   const publications=projectFanPublications([{owner,articles:[],sections:{organization_id:owner,gallery:[],sponsors:[{id:'approved-partner',organization_id:owner,name:'Συνεργάτης',description:'',logo_url:null,banner_url:null,website:'https://example.test',display_order:0}],products:[{id:'kit',organization_id:owner,name:'Εμφάνιση',description:'',image_url:null,price:35,in_stock:true,sizes:[]}],events:[]}}]).items;
   assert.equal(publications.some(item=>item.kind==='sponsor'),true,'The sponsor directory source stays available');
-  const posts=Array.from({length:6},(_,index)=>({id:'post-'+index}));
-  const input={posts,publications,reels:[],preview:null,view:'for-you',advertisements:[ad()]};
+  const posts=Array.from({length:6},(_,index)=>({id:'post-'+index,author:{member_id:id},images:[],video:null,created_at:time}));
+  const defaults={reels:5,stories:5,photos:5,events:5,products:5,fixtures:5,polls:3,
+    freshness:5,variety:7,club_share:5,ad_gap:3,ads_enabled:true};
+  const session={seed:0,policy:readMixPage({server_time:time,defaults,items:[]})};
+  const input={posts,publications,reels:[],preview:null,view:'for-you',advertisements:[ad()],session};
+  const pending=mixFanFeed({...input,session:{seed:0,policy:null}});
+  assert.equal(pending.some(row=>row.kind==='advertisement'||row.kind==='publication'&&row.publication.kind==='product'),false);
   const mixed=mixFanFeed(input);assert.ok(mixed.some(row=>row.kind==='advertisement'));assert.ok(mixed.some(row=>row.kind==='publication'&&row.publication.kind==='product'));
   assert.equal(mixed.some(row=>row.kind==='publication'&&row.publication.kind==='sponsor'),false);
   const withdrawn=mixFanFeed({...input,advertisements:[]});assert.equal(withdrawn.some(row=>row.kind==='advertisement'),false);

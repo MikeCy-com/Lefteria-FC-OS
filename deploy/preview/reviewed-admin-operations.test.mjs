@@ -24,7 +24,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
     [['get','ReadFanContentPolicy'],['put','WriteFanContentPolicy']]);
   assert.equal(guarded.length,216);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,167);
+  assert.equal(reviewed.size,199);
   for(const entry of ['get|/api/admin/website/shop-products','put|/api/admin/website/shop-products/{id}/image','post|/api/admin/website/shop-products/{id}/media'])assert.ok(reviewed.has(entry));
   assert.ok(reviewed.has('post|/api/admin/pos/products/{id}/media'));
   assert.ok(reviewed.has('post|/api/admin/club/media/{slot}'));
@@ -678,4 +678,21 @@ test('private Academy photo routes use exact group IDs and WebAdmin security',()
   const tampered=structuredClone(contract);
   tampered.paths[base+'/{groupId}/photo'].put.security=[];
   assert.throws(()=>entryRouteGroups(tampered),/entry security/);
+});
+
+test('FootVers staff routes require the admin cookie and exact moderation identifiers',()=>{
+  const id='11111111-2222-4333-8444-555555555555';
+  const base='/api/admin/footvers/moderation/posts/';
+  const post=base+id;
+  assert.equal(permitted('GET',post+'/images/1'),true);
+  assert.equal(permitted('GET',post+'/images/5'),false);
+  assert.equal(permitted('GET',post+'/video/'+id+'/thumbnail'),true);
+  assert.equal(permitted('GET',post+'/video/'+id+'/other'),false);
+  assert.equal(permitted('POST',base+'invalid/review'),false);
+  assert.equal(permitted('GET',post+'/review'),false);
+  assert.equal(permitted('PUT','/api/admin/footvers/settings/extra'),false);
+  assert.equal(permitted('POST','/api/admin/football/first-team-profiles/team-1/publication'),false);
+  const changed=structuredClone(contract);
+  changed.paths['/api/admin/footvers/finance'].put.security=[{Mobile:[]}];
+  assert.throws(()=>entryRouteGroups(changed),/entry security/);
 });

@@ -6,9 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {compile} from 'svelte/compiler';
 import {createRawSnippet} from 'svelte';
 import {render} from 'svelte/server';
-import {MOBILE_ROLE_DEFINITIONS,allowedTabs,primaryTabs,desktopSecondaryTabs} from '../src/lib/mobile/navigation.ts';
+import {MOBILE_ROLE_DEFINITIONS,allowedTabs,primaryTabs,clubPrimaryTabs,desktopSecondaryTabs} from '../src/lib/mobile/navigation.ts';
 registerHooks({
  resolve(specifier,context,next){
+  if(specifier==='$app/state')return {url:'data:text/javascript,export const page = {url:new URL("https://example.test/app")}',shortCircuit:true};
+  if(specifier==='../footvers/client'||specifier==='./client'&&context.parentURL?.endsWith('/footvers/FootVersShell.svelte'))
+    return next(specifier+'.ts',context);
   if(specifier.endsWith('.css'))return {url:'data:text/javascript,export default {}',shortCircuit:true};
   return next(specifier,context);
  },
@@ -28,13 +31,13 @@ function shellFor(role,props={}){
 test('all five roles retain exact tabs and expose their single role without promising a switch',()=>{
  for(const role of Object.keys(MOBILE_ROLE_DEFINITIONS)){
   const body=shellFor(role);
-  assert.match(body,/aria-label="Ο ρόλος μου/);
+  assert.ok(body.includes(MOBILE_ROLE_DEFINITIONS[role].label));
   assert.match(body,/data-mobile-directory/);
   assert.match(body,/src="\/verified-crest.png"/);
-  assert.deepEqual(Array.from(body.matchAll(/data-testid="bottom-tab-([^"]+)"/g),m=>m[1]),primaryTabs(role));
+  assert.deepEqual(Array.from(body.matchAll(/data-testid="bottom-tab-([^"]+)"/g),m=>m[1]),clubPrimaryTabs(role));
   assert.equal((body.match(/aria-current="page"/g)??[]).length,1);
  }
- assert.match(shellFor('parent',{availableRoles:['parent','fan']}),/aria-label="Αλλαγή ρόλου"/);
+ assert.doesNotMatch(shellFor('parent',{availableRoles:['parent','fan']}),/aria-label="Αλλαγή ρόλου"|data-testid="role-switcher"|switch-role-/);
  assert.doesNotMatch(shellFor('parent',{guest:true}),/data-mobile-directory|data-testid="role-switcher"|switch-role-/);
 });
 test('a secondary page retains its parent context and the exact desktop destination',()=>{
@@ -74,7 +77,7 @@ test('compact app drawer and desktop rail share the same role-scoped destination
  const rail=shell.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)?.[0];
  assert.ok(drawer && rail);
  assert.match(shell,/aria-haspopup="dialog" aria-expanded=\{menuOpen\}/);
- assert.match(shell,/menuDialog\?\.showModal\(\)/);
+ assert.match(shell,/menuDialog\.showModal\(\)/);
  assert.match(drawer,/event\.key === 'Escape'.*closeMenu\(\)/);
  for(const [surface,compact] of [[drawer,true],[rail,false]]){
   assert.ok(surface.includes('{@render railBrand()}'));
@@ -82,7 +85,7 @@ test('compact app drawer and desktop rail share the same role-scoped destination
   assert.ok(surface.includes(`{@render primaryItem(tab, ${compact})}`));
   assert.ok(surface.includes(`{@render sections(${compact})}`));
  }
- assert.match(shell,/\{#snippet sections\(compact: boolean\)\}[\s\S]+?\{#each desktopTabs as tab/);
+ assert.match(shell,/\{#snippet sections\(compact: boolean\)\}[\s\S]+?\{#each visibleGroups as group[\s\S]+?\{#each group\.tabs as tab/);
  assert.match(shell,/\.bottom-nav \{ position:sticky;[^}]*height:100dvh;[^}]*overflow:auto;/);
 });
 

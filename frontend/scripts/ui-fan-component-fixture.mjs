@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+
+// ADR 0008 retains the Svelte fan components as migration references. Only the
+// isolated component page gets synthetic SvelteKit layout data. No app scripts,
+// controller grants, client registration, admin pages or server routes change.
+export async function useFanComponentFixture(page,origin) {
+  const local=new URL(origin);
+  assert.equal(local.hostname,'127.0.0.1');
+  assert.equal(local.protocol,'http:');
+  assert.equal(local.origin,origin);
+  // SvelteKit may revalidate the root layout on same-document navigation.
+  // Change only this field's devalue index. Other fields can share false.
+  await page.route(url=>url.origin===origin&&url.pathname==='/app/__data.json',async route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    const response=await route.fetch({maxRedirects:0});
+    assert.equal(response.status(),200);
+    const payload=await response.json();
+    const root=payload.nodes?.[0]?.data;
+    if(Array.isArray(root)&&Object.hasOwn(root[0],'isFootVers')){
+      assert.equal(root[root[0].isFootVers],false);
+      root[0].isFootVers=root.push(true)-1;
+      return route.fulfill({response,body:JSON.stringify(payload)});
+    }
+    await route.fulfill({response});
+  });
+  await page.route(url=>url.origin===origin&&url.pathname==='/app',async route=>{
+    const request=route.request();
+    if(request.resourceType()!=='document'||request.method()!=='GET')return route.fallback();
+    const response=await route.fetch({maxRedirects:0});
+    assert.equal(response.status(),200);
+    const html=await response.text();
+    const field=/("?\bisFootVers"?\s*:\s*)false\b/g;
+    assert.equal([...html.matchAll(field)].length,1,'Expected the club layout to provide exactly one false presentation flag');
+    await route.fulfill({response,body:html.replace(field,'$1true')});
+  });
+}
+
+// Keep paid slots and products subject to the same explicit per-owner policy
+// as the public projection. The academy has no paid placements in these cases.
+const rules={reels:5,stories:5,photos:5,events:5,products:5,fixtures:5,polls:5,
+  freshness:5,variety:7,club_share:5,ad_gap:3,ads_enabled:true};
+export const fanMix={
+  asOf:Date.parse('2026-12-19T10:00:00Z'),
+  scopes:{lefteria_fc:rules,lefteria_fc_academy:{...rules,ads_enabled:false}}
+};
+
+export function emptySocialRead(path) {
+  switch(path){
+    case '/api/mobile/fan-community/social/feed':
+    case '/api/mobile/fan-community/social/feed-videos':
+      return {items:[],next_offset:null};
+    case '/api/mobile/fan-community/social/day':
+    case '/api/mobile/fan-community/social/stories':
+      return {items:[],next_offset:null,server_time:'2026-12-19T10:00:00Z'};
+    case '/api/mobile/fan-community/social/advertisements':
+      return {items:[],server_time:'2026-12-19T10:00:00Z',refresh_after_seconds:30};
+    case '/api/mobile/fan-community/social/topics':
+      return {tags:[]};
+    case '/api/mobile/polls':
+      return [];
+  }
+}

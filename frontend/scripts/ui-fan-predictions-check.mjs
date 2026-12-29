@@ -1,3 +1,4 @@
+import { useFanComponentFixture, fanMix, emptySocialRead } from './ui-fan-component-fixture.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -39,12 +40,15 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
         }
         if(url.pathname==='/api/mobile/predictions/leaderboard')return route.fulfill({json:{
           leaderboard:[{rank:1,name:'Κερκίδα',points:5,predictions:1,exacts:1}],my_rank:1}});
+        const extra=request.method()==='GET'&&emptySocialRead(url.pathname);
+        if(extra)return route.fulfill({json:extra});
         return route.fulfill({status:503,json:{code:'isolated_unavailable'}});
       });
-      await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[1,2].map(i=>({
+      await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,mix:fanMix,items:[1,2].map(i=>({
         kind:'photo',owner:'lefteria_fc',id:'photo-'+i,title:'Από το γήπεδο '+i,summary:null,image:'/club/logo512.png',
         date:'2026-12-01',website:null}))}}));
       const page=await context.newPage();
+      await useFanComponentFixture(page,origin);
       await page.goto(origin+'/app?tab=home');
       const posts=page.getByTestId('fan-publication-link');
       await posts.first().waitFor();
@@ -59,7 +63,8 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
       await pollCard.getByRole('button',{name:/Εντός έδρας/}).click();
       await page.getByText('Η ψήφος καταχωρίστηκε.',{exact:true}).waitFor();
       assert.equal(await pollCard.getByRole('button',{name:/Εντός έδρας/}).getAttribute('aria-pressed'),'true');
-      await posts.nth(1).click();
+      // Feed ranking changes between visits. Follow the exact selected publication.
+      await page.locator('[data-publication-key="photo:lefteria_fc:photo-2"]').getByTestId('fan-publication-link').click();
       await page.getByTestId('fan-publication-detail').getByRole('heading',{name:'Από το γήπεδο 2'}).waitFor();
       await page.getByTestId('mobile-profile').click();
       const profile=page.getByTestId('fan-community-owner');
@@ -68,7 +73,10 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
       await profile.getByRole('link',{name:'Οι προβλέψεις μου'}).click();
       await page.getByTestId('fan-score-guess').waitFor();
       await page.goto(origin+'/app?tab=gamehub');
-      await page.getByRole('button',{name:'Αγώνες και προβλέψεις'}).click();
+      const games=page.getByTestId('mobile-gamehub');
+      await games.getByRole('button',{name:'Αγώνες και προβλέψεις'}).waitFor();
+      assert.equal(await games.getByRole('button',{name:'Συνδρομές και μαθήματα φιλάθλων'}).count(),0);
+      await games.getByRole('button',{name:'Αγώνες και προβλέψεις'}).click();
       const guess=page.getByTestId('fan-score-guess');
       const home=guess.getByLabel('Γκολ · Λευτεριά',{exact:true});
       const away=guess.getByLabel('Γκολ · Αετός',{exact:true});
@@ -114,7 +122,7 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
       await page.getByRole('cell',{name:'Κερκίδα'}).waitFor();
       assert.equal(await page.getByText('Η θέση σου · #1').count(),1);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-      results.push({kind:'fan-match-predictions',viewport:viewport.name,submissions:writes.length});
+      results.push({kind:'fan-match-predictions',surface:'retained-fan-components',viewport:viewport.name,submissions:writes.length});
     } catch(error) {failures.push('Fan predictions '+viewport.name+': '+error.message);}
     finally {await context.close();}
   }
