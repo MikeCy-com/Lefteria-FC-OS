@@ -32,14 +32,20 @@ function encodeKey(key:ArrayBuffer|null):string {
   for(const byte of bytes)text+=String.fromCharCode(byte);
   return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
+const CLUB_PUSH_SCOPE='/mobile/';
+function clubWorker(registration:ServiceWorkerRegistration|undefined){
+  return registration?.scope===new URL(CLUB_PUSH_SCOPE,window.location.origin).href;
+}
+
 export async function browserPushSubscription(isCurrent:()=>boolean=()=>true):Promise<PushSubscription|null> {
   if(!hasDevicePushSupport()||!isCurrent())return null;
-  const reg=await navigator.serviceWorker.getRegistration('/mobile/');
-  return reg&&isCurrent()?reg.pushManager.getSubscription():null;
+  const reg=await navigator.serviceWorker.getRegistration(CLUB_PUSH_SCOPE);
+  return reg&&isCurrent()&&clubWorker(reg)?reg.pushManager.getSubscription():null;
 }
 export async function enableBrowserPush(publicKey:string,
   persist:(endpoint:string,p256dh:string,auth:string)=>Promise<boolean>,
-  isCurrent:()=>boolean=()=>true):Promise<boolean> {
+  isCurrent:()=>boolean=()=>true,
+  reviewedEndpoint?:string|null):Promise<boolean> {
   if(!isCurrent())return false;
   if(!hasDevicePushSupport())throw new Error('Η συσκευή δεν υποστηρίζει ειδοποιήσεις.');
   const key=decodeBase64Url(publicKey);
@@ -50,15 +56,21 @@ export async function enableBrowserPush(publicKey:string,
   if(!isCurrent())return false;
   if(permission!=='granted')throw new Error('Δεν επιτράπηκαν οι ειδοποιήσεις συσκευής.');
   const reg=await navigator.serviceWorker.register(
-    '/mobile/push-service-worker.js',{scope:'/mobile/',updateViaCache:'none'});
+    '/mobile/push-service-worker.js',{scope:CLUB_PUSH_SCOPE,updateViaCache:'none'});
   if(!isCurrent())return false;
+  if(!clubWorker(reg))throw new Error('Δεν επιβεβαιώθηκε η υπηρεσία ειδοποιήσεων συλλόγου.');
   const existing=await reg.pushManager.getSubscription();
   if(!isCurrent())return false;
+  if(reviewedEndpoint!==undefined&&(existing?.endpoint??null)!==reviewedEndpoint)
+    throw new Error('Η εγγραφή άλλαξε. Κάνε επανέλεγχο.');
   // A browser profile may have changed from one mobile identity to another.
   // Rotate its endpoint on explicit opt-in rather than assuming that the
   // previous subscription belongs to this role/identity.
-  if(existing)await existing.unsubscribe();
-  if(!isCurrent())return false;
+  if(existing){
+    const removed=await existing.unsubscribe();
+    if(!isCurrent())return false;
+    if(!removed)throw new Error('Η προηγούμενη εγγραφή δεν αφαιρέθηκε.');
+  }
   const current=await reg.pushManager.subscribe({
     userVisibleOnly:true,applicationServerKey:key
   });
@@ -81,10 +93,13 @@ export async function enableBrowserPush(publicKey:string,
 }
 export async function disableBrowserPush(
   remove:(endpoint:string)=>Promise<boolean>,
-  isCurrent:()=>boolean=()=>true):Promise<boolean> {
+  isCurrent:()=>boolean=()=>true,
+  reviewedEndpoint?:string|null):Promise<boolean> {
   if(!isCurrent())return false;
   const subscription=await browserPushSubscription(isCurrent);
   if(!isCurrent())return false;
+  if(reviewedEndpoint!==undefined&&(subscription?.endpoint??null)!==reviewedEndpoint)
+    throw new Error('Η εγγραφή άλλαξε. Κάνε επανέλεγχο.');
   if(!subscription)return true;
   const removed=await remove(subscription.endpoint);
   if(!isCurrent())return false;

@@ -32,6 +32,11 @@ async function createApp(browser, origin, viewport, role, options = {}) {
   const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
     unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
     calendarFailure: false, holdCalendar: false, releaseCalendar: null, navigationEscapes: [], inboxReads: [], activityReads: [] };
+  let session=bearer;
+  if(options.pushChanges){
+    state.deviceWrites=[];
+    state.activeDevices=options.pushChanges==='DELETE'?1:0;
+  }
   const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
     phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
     available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
@@ -62,7 +67,16 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (endpoint === '/app/fan-feed.json') return send(200, { partial: false, items: [] });
     if (!endpoint.startsWith('/api/mobile/')) return route.continue();
     state.requests.push({ method: request.method(), endpoint });
-    if (options.guest || request.headers().authorization !== 'Bearer ' + bearer) return send(401, { code: 'invalid_bearer' });
+    if(options.pushChanges&&request.method()==='POST'&&endpoint==='/api/mobile/auth/request-otp'){
+      return send(200,{phone:'+35700000000',role_detected:role});
+    }
+    if(options.pushChanges&&request.method()==='POST'&&endpoint==='/api/mobile/auth/verify-otp'){
+      state.actor='44444444-4444-4444-8444-888888888888';
+      state.activeDevices=2;
+      session=bearer+'-replacement';
+      return send(200,{token:session,user:identity(),role,available_roles:state.grants});
+    }
+    if (options.guest || request.headers().authorization !== 'Bearer ' + session) return send(401, { code: 'invalid_bearer' });
     if (endpoint === '/api/mobile/auth/me') { state.meReads++; return send(200, identity()); }
     if (endpoint === '/api/mobile/auth/switch-role' && request.method() === 'POST') {
       const next = request.postDataJSON().role;
@@ -78,7 +92,20 @@ async function createApp(browser, origin, viewport, role, options = {}) {
     if (endpoint === '/api/mobile/app/notifications/unread-summary') return send(200, { unread_count: 0,
       announcements: { enabled: true, unread_count: 0 }, group_messages: { enabled: true, unread_count: 0 },
       private_messages: { enabled: false, unread_count: 0 } });
-    if(options.notificationFixture||options.activityFixture||options.pushFixture){
+    if(options.pushChanges&&endpoint==='/api/mobile/app/push'&&request.method()==='GET'){
+      const key=new Uint8Array(65);key[0]=4;
+      return send(200,{enabled:true,public_key:Buffer.from(key).toString('base64url'),active_devices:state.activeDevices});
+    }
+    if(options.pushChanges&&endpoint==='/api/mobile/app/push/subscriptions'&&['POST','DELETE'].includes(request.method())){
+      const method=request.method(),actor=state.actor,body=request.postDataJSON();
+      const subscribed=method==='POST';
+      if(subscribed&&(body.keys?.p256dh?.length!==87||body.keys?.auth?.length!==22))return send(400,{});
+      state.deviceWrites.push({method,actor,endpoint:body.endpoint});
+      if(state.holdDevice)await state.holdDevice;
+      if(actor===state.actor)state.activeDevices=subscribed?1:0;
+      return send(200,{subscribed});
+    }
+    if(options.notificationFixture||options.activityFixture||options.pushFixture||options.pushChanges){
       if(options.pushFixture&&endpoint==='/api/mobile/app/push'&&request.method()==='GET'){
         const reads=state.requests.filter(row=>row.endpoint===endpoint).length;
         if(reads===2){
@@ -94,7 +121,7 @@ async function createApp(browser, origin, viewport, role, options = {}) {
         if(status>=400)state.expectedFailures.push({endpoint,status});
         return route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'private, no-store','X-Fixture-Activity-Read':String(index)},body:JSON.stringify(response.body)});
       }
-      if((options.activityFixture||options.pushFixture)&&endpoint==='/api/mobile/app/notifications')return send(200,{enabled:true,notifications:[],unread_count:0,next_offset:null});
+      if((options.activityFixture||options.pushFixture||options.pushChanges)&&endpoint==='/api/mobile/app/notifications')return send(200,{enabled:true,notifications:[],unread_count:0,next_offset:null});
       if(endpoint==='/api/mobile/app/notifications'&&request.method()==='GET'){
         const index=state.inboxReads.length;
         const response=await new Promise(resolve=>state.inboxReads.push({offset:Number(url.searchParams.get('offset')),resolve}));
@@ -399,6 +426,122 @@ async function verifyRenderedDestinationOracle(browser, origin) {
       }
     }finally{await context.close();}
   }
+}
+
+// The real account, inbox and sign-in views run against loopback fixtures.
+// No worker, network subscription, SMS or permission sheet is created.
+async function installPushFixture(page,origin,initial){
+  await page.addInitScript(active=>{
+    const probe=window.pushProbe={prompts:0,registrations:0,removals:0,receipts:0,active,failLocal:false};
+    const request=window.fetch.bind(window);
+    window.fetch=async (...args)=>{
+      const response=await request(...args);
+      if(new URL(response.url,location.href).pathname==='/api/mobile/app/push/subscriptions')probe.receipts++;
+      return response;
+    };
+    const notifications={permission:active?'granted':'default',requestPermission:async()=>{
+      probe.prompts++;notifications.permission='granted';return 'granted';
+    }};
+    const subscription=endpoint=>({endpoint,
+      getKey:name=>{const bytes=new Uint8Array(name==='auth'?16:65);bytes[0]=4;return bytes.buffer;},
+      unsubscribe:async()=>{
+        probe.removals++;
+        if(probe.failLocal||probe.active!==endpoint)return false;
+        probe.active=null;return true;
+      }
+    });
+    const registration={scope:location.origin+'/mobile/',pushManager:{
+      getSubscription:async()=>probe.active?subscription(probe.active):null,
+      subscribe:async options=>{
+        if(!options.userVisibleOnly||options.applicationServerKey?.length!==65)throw Error('Unexpected push options');
+        probe.active='https://push.example.test/device';
+        return subscription(probe.active);
+      }
+    }};
+    Object.defineProperty(window,'Notification',{value:notifications});
+    Object.defineProperty(window,'PushManager',{value:class{}});
+    Object.defineProperty(navigator.serviceWorker,'getRegistration',{value:async scope=>scope==='/mobile/'?registration:undefined});
+    Object.defineProperty(navigator.serviceWorker,'register',{value:async (script,options)=>{
+      if(script!=='/mobile/push-service-worker.js'||options.scope!=='/mobile/')throw Error('Unexpected worker scope');
+      probe.registrations++;
+      return registration;
+    }});
+  },initial);
+  await page.goto(origin+'/app?tab=notifications',{waitUntil:'domcontentloaded'});
+  const controls=page.getByTestId('web-push-controls');
+  const summary=controls.getByTestId('device-push-readiness');
+  const button=name=>controls.getByRole('button',{name,exact:true});
+  await summary.getByText('Ενεργή',{exact:true}).waitFor();
+  return {controls,summary,button,enable:button('Ενεργοποίηση ειδοποιήσεων'),remove:button('Απενεργοποίηση συσκευής')};
+}
+
+async function verifyDeviceChanges({page,state},origin){
+  const {controls,summary,button,enable,remove}=await installPushFixture(page,origin,null);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await button('Επανέλεγχος συσκευής').click();
+  await summary.getByText('0',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>[pushProbe.prompts,pushProbe.registrations]),[0,0]);
+  assert.equal(state.deviceWrites.length,0);
+  await enable.click();
+  await controls.getByText('Αποθηκεύτηκε η εγγραφή αυτής της συσκευής.').waitFor();
+  assert.match(await controls.innerText(),/Δεν επιβεβαιώνει παράδοση/);
+  assert.match(await summary.innerText(),/Χρειάζεται έλεγχος/);
+  assert.deepEqual(await page.evaluate(()=>[pushProbe.prompts,pushProbe.registrations]),[1,1]);
+  await button('Έλεγχος συσκευών').click();
+  await summary.getByText('1',{exact:true}).waitFor();
+  await page.evaluate(()=>pushProbe.failLocal=true);
+  await remove.click();
+  await controls.getByRole('alert').filter({hasText:'Η τοπική εγγραφή χρειάζεται επανέλεγχο'}).waitFor();
+  assert.equal(await summary.getByText('1',{exact:true}).count(),0);
+  await page.evaluate(()=>pushProbe.failLocal=false);
+  await controls.getByTestId('device-push-retry').click();
+  await summary.getByText('0',{exact:true}).waitFor();
+  assert.match(await summary.innerText(),/Υπάρχει εγγραφή/);
+  await remove.click();
+  await controls.getByText('Απενεργοποιήθηκαν οι ειδοποιήσεις αυτής της συσκευής.').waitFor();
+  assert.match(await summary.innerText(),/Χρειάζεται έλεγχος/);
+  await button('Έλεγχος συσκευών').click();
+  await summary.getByText('0',{exact:true}).waitFor();
+  assert.match(await summary.innerText(),/Χωρίς εγγραφή/);
+  assert.deepEqual(state.deviceWrites.map(w=>w.method),['POST','DELETE','DELETE']);
+  assert.ok(state.deviceWrites.every(w=>w.endpoint==='https://push.example.test/device'));
+  assert.deepEqual(await page.evaluate(()=>[pushProbe.prompts,pushProbe.registrations,pushProbe.removals]),[1,1,2]);
+}
+
+async function verifyPushAccountChange({page,state},origin,method){
+  const {controls,summary,enable,remove}=await installPushFixture(page,origin,
+    method==='DELETE'?'https://push.example.test/first':null);
+  const old=state.actor;
+  const isWrite=r=>new URL(r.url()).pathname==='/api/mobile/app/push/subscriptions'&&r.method()===method;
+  const held=Promise.withResolvers();
+  state.holdDevice=held.promise;
+  try{
+    await Promise.all([page.waitForRequest(isWrite),method==='POST'?enable.click():remove.click()]);
+    assert.equal(await controls.getAttribute('aria-busy'),'true');
+    await page.getByTestId('mobile-directory').click();
+    await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Αποσύνδεση'}).click();
+    await page.getByTestId('mobile-guest-app').waitFor();
+    await page.getByTestId('bottom-tab-more').click();
+    await page.getByTestId('guest-restricted-notifications').click();
+    await page.getByTestId('phone-input').fill('+35700000000');
+    await page.getByTestId('request-otp-btn').click();
+    await page.getByTestId('otp-input').fill('000000');
+    await page.evaluate(()=>pushProbe.active='https://push.example.test/next');
+    await page.getByTestId('verify-otp-btn').click();
+    await summary.getByText('2',{exact:true}).waitFor();
+    assert.notEqual(state.actor,old);
+    const received=page.waitForResponse(r=>isWrite(r.request()));
+    held.resolve();
+    // A changed identity intentionally discards the body without consuming it.
+    assert.equal((await received).status(),200);
+    await page.waitForFunction(()=>window.pushProbe.receipts===1);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(state.deviceWrites.map(w=>[w.actor,w.method]),[[old,method]]);
+    assert.deepEqual(await page.evaluate(()=>[pushProbe.active,pushProbe.removals]),['https://push.example.test/next',0]);
+    assert.equal(await summary.getByText('2',{exact:true}).count(),1);
+    assert.equal(await controls.getByRole('alert').count(),0);
+    assert.equal(await controls.locator('p.registered').count(),0);
+  }finally{held.resolve();}
 }
 
 async function verifyDevicePushReadiness({page,state,viewport},origin,artifacts){
@@ -729,6 +872,10 @@ export async function verifyMobileNavigation(browser, origin, artifacts) {
   for(const viewport of viewports)await check('device-push-'+viewport.name,viewport,'coach',{pushFixture:true},async app=>{
     report.screenshots.push(await verifyDevicePushReadiness(app,origin,artifacts));
   });
+  for(const viewport of viewports)await check('device-changes-'+viewport.name,viewport,'coach',{pushChanges:true},
+    app=>verifyDeviceChanges(app,origin));
+  for(const method of ['POST','DELETE'])await check('device-account-change-'+method,viewports[1],'coach',{pushChanges:method},
+    app=>verifyPushAccountChange(app,origin,method));
   for(const viewport of [viewports[1],viewports[2]])await check('notification-lifecycle-'+viewport.name,viewport,'coach',{notificationFixture:true},async app=>{
     const {page,state}=app;
     const inbox=page.getByTestId('mobile-app-notification-inbox');

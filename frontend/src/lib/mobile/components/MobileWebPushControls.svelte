@@ -10,6 +10,9 @@
   let supported=$state(false);
   let settings=$state<DevicePushConfig|null>(null);
   let subscribed=$state(false),inspected=$state(false);
+  // Compare only in memory. An opt-in in another tab can replace the reviewed endpoint.
+  let reviewedEndpoint:string|null=null;
+  let activity=$state('Έλεγχος συσκευής…');
   let permission=$state<NotificationPermission|null>(null);
   let preference=$state<boolean|null>(null);
   function inspectPermission(){
@@ -31,7 +34,7 @@
     };
     const invalidate=()=>{
       current=()=>false;settings=null;subscribed=false;inspected=false;
-      preference=null;permission=null;success=null;error=null;
+      preference=null;permission=null;success=null;error=null;reviewedEndpoint=null;
     };
     const stop=owner.subscribe(()=>{
       if(!current()){invalidate();return;}
@@ -55,6 +58,7 @@
   async function refresh(){
     if(!current())return;
     busy=true;error=null;success=null;settings=null;inspected=false;subscribed=false;
+    activity='Έλεγχος συσκευής…';reviewedEndpoint=null;
     inspectPermission();
     try{
       const [config,device]=await Promise.allSettled([
@@ -62,40 +66,55 @@
       ]);
       if(!current())return;
       if(config.status==='fulfilled'){settings=config.value;countStale=false;}
-      if(device.status==='fulfilled'){subscribed=!!device.value;inspected=supported;}
+      if(device.status==='fulfilled'){
+        subscribed=!!device.value;inspected=supported;
+        reviewedEndpoint=device.value?.endpoint??null;
+      }
       if(config.status==='rejected'||device.status==='rejected')
         error='Δεν επιβεβαιώθηκαν όλες οι ρυθμίσεις. Κάνε επανέλεγχο.';
     }finally{if(current())busy=false;}
   }
   async function enable(){
     if(busy||!canChange()||!supported||!inspected||permission==='denied'||!settings?.enabled||!settings.public_key)return;
-    busy=true;error=null;success=null;
+    busy=true;error=null;success=null;activity='Εγγραφή αυτής της συσκευής…';
+    let submitted:string|null=null;
     try{
       const result=await enableBrowserPush(settings.public_key,
-        (endpoint,p256dh,auth)=>persist(()=>controller.subscribeDevicePush(endpoint,p256dh,auth)),canChange);
-      if(!canChange())return;
-      if(result){
-        subscribed=true;countStale=true;
-        success='Αποθηκεύτηκε η εγγραφή αυτής της συσκευής.';
-      }
+        (endpoint,p256dh,auth)=>{
+          submitted=endpoint;
+          return persist(()=>controller.subscribeDevicePush(endpoint,p256dh,auth));
+        },canChange,reviewedEndpoint);
+      if(!current())return;
+      if(!result||!canChange())throw Error();
+      subscribed=true;countStale=true;reviewedEndpoint=submitted;
+      success='Αποθηκεύτηκε η εγγραφή αυτής της συσκευής.';
     }catch{
       if(current()){
-        inspected=false;settings=null;
+        inspected=false;settings=null;reviewedEndpoint=null;
         error='Η εγγραφή δεν επιβεβαιώθηκε. Έλεγξε την άδεια και κάνε επανέλεγχο.';
       }
     }finally{if(current()){inspectPermission();busy=false;}}
   }
   async function disable(){
     if(busy||!canChange()||!subscribed)return;
-    busy=true;error=null;success=null;
+    busy=true;error=null;success=null;activity='Διακοπή ειδοποιήσεων…';
+    let accountConfirmed=false;
     try{
-      const result=await disableBrowserPush(endpoint=>
-        persist(()=>controller.unsubscribeDevicePush(endpoint)),canChange);
-      if(!canChange())return;
-      if(!result)throw new Error('Το πρόγραμμα περιήγησης δεν επιβεβαίωσε την απενεργοποίηση.');
-      subscribed=false;countStale=true;success='Απενεργοποιήθηκαν οι ειδοποιήσεις αυτής της συσκευής.';
+      const result=await disableBrowserPush(async endpoint=>{
+        accountConfirmed=await persist(()=>controller.unsubscribeDevicePush(endpoint));
+        return accountConfirmed;
+      },canChange,reviewedEndpoint);
+      if(!current())return;
+      if(!result||!canChange())throw Error();
+      subscribed=false;countStale=true;reviewedEndpoint=null;
+      success='Απενεργοποιήθηκαν οι ειδοποιήσεις αυτής της συσκευής.';
     }catch{
-      if(current()){settings=null;inspected=false;error='Η απενεργοποίηση δεν επιβεβαιώθηκε. Κάνε επανέλεγχο πριν δοκιμάσεις ξανά.';}
+      if(current()){
+        settings=null;inspected=false;reviewedEndpoint=null;
+        error=accountConfirmed
+          ?'Η διακοπή επιβεβαιώθηκε στον λογαριασμό. Η τοπική εγγραφή χρειάζεται επανέλεγχο.'
+          :'Η απενεργοποίηση δεν επιβεβαιώθηκε. Κάνε επανέλεγχο πριν δοκιμάσεις ξανά.';
+      }
     }
     finally{if(current())busy=false;}
   }
@@ -154,7 +173,7 @@
         {/if}
       </div>
     {/if}
-    {#if busy}<p role="status">Έλεγχος συσκευής…</p>{/if}
+    {#if busy}<p role="status">{activity}</p>{/if}
     {#if error}
       <p role="alert">{error}</p>
       {#if supported}<button type="button" data-testid="device-push-retry" disabled={busy} onclick={()=>void refresh()}>
