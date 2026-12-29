@@ -1,0 +1,85 @@
+using System;
+
+namespace PlayerX.Simulation
+{
+    // Metres. Attack runs from left to right. Positive Y is the near touchline.
+    public readonly struct Point
+    {
+        public readonly float X, Y;
+        public Point(float x, float y) { X = x; Y = y; }
+        public float Length => (float)Math.Sqrt(X * X + Y * Y);
+        public static Point operator +(Point a, Point b) => new Point(a.X + b.X, a.Y + b.Y);
+        public static Point operator -(Point a, Point b) => new Point(a.X - b.X, a.Y - b.Y);
+        public static Point operator *(Point a, float s) => new Point(a.X * s, a.Y * s);
+        public static float Dot(Point a, Point b) => a.X * b.X + a.Y * b.Y;
+        public Point Limit(float max)
+        {
+            float length = Length;
+            return length > max ? this * (max / length) : this;
+        }
+        public Point Unit => Length > 0.0001f ? this * (1f / Length) : default;
+        public Point OnPitch => new Point(Math.Clamp(X, .45f, Pitch.GoalLine - .55f),
+                                          Math.Clamp(Y, .45f, Pitch.Width - .45f));
+    }
+
+    public static class Pitch
+    {
+        public const int Attackers = 4, Count = 7;
+        public const float Length = 32, Width = 21, Step = .05f;
+        public const float GoalLine = Length - .27f, GoalWidth = 5.2f, Crossbar = 2.05f, Radius = .11f;
+        private static readonly int[] Numbers = { 9, 11, 7, 10, 2, 4, 5 };
+        private static readonly Point[] Start = {
+            new Point(15.5f, 10.5f), new Point(23.7f, 5.8f), new Point(22.6f, 15.8f),
+            new Point(9.9f, 12.7f), new Point(19.1f, 3.6f), new Point(26.9f, 13.9f),
+            new Point(11.9f, 4.7f)
+        };
+        public static int Number(int slot) => Numbers[slot];
+        public static Point Home(int slot) => Start[slot];
+    }
+
+    public enum Kick { None, Pass, Cross, Shot }
+    public enum Moment { Ready, Running, Pass, Cross, Shot, Received, Goal, Wide, Intercepted }
+
+    public readonly struct Controls
+    {
+        public readonly Point Move;
+        public readonly bool Sprint;
+        public readonly Kick Action;
+        public readonly int Receiver;
+        public readonly float Aim;
+
+        // Receiver is a jersey number. Zero means choose using the movement direction.
+        // Aim is a signed lateral offset in metres from the middle of the goal.
+        public Controls(Point move, bool sprint = false, Kick action = Kick.None, int receiver = 0, float aim = 0)
+        {
+            Move = move.Limit(1);
+            Sprint = sprint;
+            Action = action;
+            Receiver = receiver;
+            Aim = Math.Clamp(aim, -5f, 5f);
+        }
+    }
+
+    // Public readers see snapshots. Only the simulator assembly can write them.
+    public sealed class Frame
+    {
+        internal readonly Point[] Positions = new Point[Pitch.Count];
+        internal readonly Point[] Velocities = new Point[Pitch.Count];
+        public Point Position(int slot) => Positions[slot];
+        public Point Velocity(int slot) => Velocities[slot];
+        public int Tick { get; internal set; }
+        public int Controlled { get; internal set; }
+        public Point Ball { get; internal set; }
+        public float Height { get; internal set; }
+        public Moment Event { get; internal set; }
+        public int EventTick { get; internal set; }
+        public bool Flying => Event == Moment.Pass || Event == Moment.Cross || Event == Moment.Shot;
+        public bool Finished => Event == Moment.Goal || Event == Moment.Wide || Event == Moment.Intercepted;
+
+        internal void Mark(Moment next)
+        {
+            Event = next;
+            EventTick = Tick;
+        }
+    }
+}

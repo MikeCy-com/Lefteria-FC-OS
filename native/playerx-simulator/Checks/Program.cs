@@ -1,0 +1,89 @@
+using System;
+using PlayerX.Simulation;
+
+internal static class Program
+{
+    static int checks;
+    static void Check(bool condition, string name)
+    {
+        if (!condition) throw new Exception(name);
+        Console.WriteLine("OK  " + name);
+        checks++;
+    }
+
+    static void Run(Session session, int steps, Controls controls = default)
+    {
+        for (int i = 0; i < steps; i++) session.Advance(Pitch.Step, controls);
+    }
+
+    static Frame KickAndWait(Session session, Kick kick, int receiver = 0, float aim = 0)
+    {
+        session.Advance(Pitch.Step, new Controls(default, action: kick, receiver: receiver, aim: aim));
+        for (int i = 0; i < 80 && session.Live.Flying; i++) Run(session, 1);
+        return session.Live;
+    }
+
+    static void Main()
+    {
+        var s = new Session();
+        Check(s.Live.Tick == 0 && Pitch.Number(s.Live.Controlled) == 9 && Pitch.Count == 7 &&
+              s.Live.Position(0).X == 15.5f && s.Live.Position(0).Y == 10.5f, "4v3 starts with #9");
+        s.ToggleReplay();
+        Check(!s.Watching, "empty replay stays closed");
+        var received = KickAndWait(s, Kick.Pass, 11);
+        Check(received.Event == Moment.Received && Pitch.Number(received.Controlled) == 11, "#9 to #11");
+        Check(KickAndWait(s, Kick.Shot).Event == Moment.Goal, "#11 finishes");
+        int end = s.Live.Tick;
+        Run(s, 100);
+        Check(s.Live.Tick == end, "terminal frame stays still");
+        Check(KickAndWait(new Session(), Kick.Shot, aim: -4).Event == Moment.Wide, "outside the posts");
+        Check(KickAndWait(new Session(), Kick.Shot).Event == Moment.Goal, "straight shot");
+        Check(KickAndWait(new Session(), Kick.Pass, 10).Controlled == 3, "back pass to #10");
+        var cross = new Session();
+        cross.Advance(.005f, new Controls(default, action: Kick.Cross, receiver: 7));
+        Run(cross, 9);
+        Check(cross.Live.Flying && cross.Live.Height > .65f, "short tap queues an airborne cross");
+        while (cross.Live.Flying) Run(cross, 1);
+        Check(cross.Live.Controlled == 2, "cross reaches #7");
+
+        var a = new Session();
+        var b = new Session();
+        var move = new Controls(new Point(1, -1), true);
+        Run(a, 16, move);
+        for (int i = 0; i < 80; i++) b.Advance(.01f, move);
+        Check(a.Live.Tick == 16 && b.Live.Tick == a.Live.Tick &&
+              a.Live.Ball.Equals(b.Live.Ball) && a.Live.Position(4).Equals(b.Live.Position(4)),
+              "equivalent fixed steps at different render rates");
+        Check(a.Live.Velocity(0).Length < 7.501f, "diagonal sprint capped");
+        var tackle = new Session();
+        Run(tackle, 100, new Controls(new Point(3.6f, -6.9f), true));
+        Check(tackle.Live.Event == Moment.Intercepted, "carrying into the press loses possession");
+        var replay = new Session();
+        Run(replay, 200);
+        replay.Advance(.01f, new Controls(default, action: Kick.Shot));
+        replay.ToggleReplay();
+        Check(replay.From.Tick == 40, "ring retains the latest eight seconds");
+        Run(replay, 20, move);
+        Check(replay.From.Tick == 50 && replay.Live.Tick == 200, "half-speed playback without live movement");
+        Run(replay, 400, new Controls(default, action: Kick.Shot));
+        Check(replay.Progress == 1 && replay.To.Tick == 200 && replay.Live.Event == Moment.Ready,
+              "replay commands ignored and cursor bounded");
+        replay.ToggleReplay();
+        Run(replay, 3, move);
+        Check(replay.Live.Tick == 200 && replay.WaitingForNeutral, "stale stick blocked on return");
+        Run(replay, 2);
+        Check(replay.Live.Event == Moment.Ready && replay.Live.Tick == 201, "no deferred shot on resume");
+        replay.Advance(.005f, new Controls(default, action: Kick.Pass));
+        replay.Interrupt();
+        replay.Advance(1, default, true);
+        Run(replay, 2);
+        Check(replay.Live.Event == Moment.Ready, "focus loss clears queued pass");
+        replay.Reset();
+        Run(replay, 4, move);
+        Check(!replay.CanWatch && replay.Live.Tick == 0 && replay.Live.Controlled == 0, "reset clears tape and blocks held input");
+        Run(replay, 1);
+        Run(replay, 1, move);
+        Check(replay.Live.Position(0).X > 15.5f, "fresh stick works");
+        Console.WriteLine(checks + " checks passed");
+    }
+}

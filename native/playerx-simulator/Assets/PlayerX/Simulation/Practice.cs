@@ -1,0 +1,164 @@
+using System;
+
+namespace PlayerX.Simulation
+{
+    // One ungraded possession. All trajectories and decisions advance on the same
+    // 50 ms clock, even when the display is running at 30, 60 or 120 Hz.
+    internal sealed class Practice
+    {
+        private Point launch, destination;
+        private int receiver, duration;
+
+        internal void Place(Frame f)
+        {
+            f.Tick = f.Controlled = 0;
+            f.Mark(Moment.Ready);
+            for (int i = 0; i < Pitch.Count; i++)
+            {
+                f.Positions[i] = Pitch.Home(i);
+                f.Velocities[i] = default;
+            }
+            f.Ball = f.Position(0) + new Point(.42f, 0);
+            f.Height = Pitch.Radius;
+            receiver = -1;
+        }
+
+        internal void Step(Frame last, Frame f, Controls input)
+        {
+            f.Tick = last.Tick + 1;
+            f.Controlled = last.Controlled;
+            f.Event = last.Event;
+            f.EventTick = last.EventTick;
+            if (last.Flying)
+            {
+                MovePlayers(last, f, default);
+                Fly(last, f);
+                return;
+            }
+
+            if (input.Action != Kick.None)
+            {
+                Release(last, f, input);
+                MovePlayers(last, f, default);
+                f.Ball = launch;
+                f.Height = Pitch.Radius;
+                return;
+            }
+
+            if ((last.Event == Moment.Ready && input.Move.Length > 0) ||
+                (last.Event == Moment.Received && f.Tick - last.EventTick >= 12))
+                f.Mark(Moment.Running);
+
+            MovePlayers(last, f, input);
+            Point facing = f.Velocity(f.Controlled).Unit;
+            if (facing.Length < .1f) facing = new Point(1, 0);
+            f.Ball = f.Position(f.Controlled) + facing * .42f;
+            f.Height = Pitch.Radius;
+            if (f.Event != Moment.Ready) CheckDefenders(last, f);
+        }
+
+        private void MovePlayers(Frame last, Frame f, Controls input)
+        {
+            Point carrier = last.Position(last.Controlled);
+            for (int i = 0; i < Pitch.Count; i++)
+            {
+                Point pos = last.Position(i);
+                Point desired;
+                if (i == last.Controlled)
+                    desired = input.Move * (input.Sprint ? 7.5f : 4.4f);
+                else if (i < Pitch.Attackers)
+                {
+                    Point run = Pitch.Home(i) + new Point((carrier.X - 15.5f) * .38f, (carrier.Y - 10.5f) * .18f);
+                    Point target = f.Flying && i == receiver ? destination : run.OnPitch;
+                    desired = ((target - pos) * (1f / Pitch.Step)).Limit(i == receiver ? 6f : 2.45f);
+                }
+                else
+                {
+                    Point offset = last.Ball - pos;
+                    bool press = offset.Length < 7f || i == 6;
+                    desired = f.Event == Moment.Ready ? default :
+                        press ? offset.Limit(3.55f) : (Pitch.Home(i) + (last.Ball - Pitch.Home(i)) * .2f - pos).Limit(2);
+                }
+
+                Point velocity = last.Velocity(i) + (desired - last.Velocity(i)).Limit(14 * Pitch.Step);
+                Point next = (pos + velocity * Pitch.Step).OnPitch;
+                f.Positions[i] = next;
+                f.Velocities[i] = (next - pos) * (1f / Pitch.Step);
+            }
+        }
+
+        private static int Choose(Frame last, Controls input)
+        {
+            int best = -1;
+            float score = float.MinValue;
+            Point direction = input.Move.Length > .1f ? input.Move.Unit : new Point(1, 0);
+            for (int i = 0; i < Pitch.Attackers; i++)
+            {
+                if (i == last.Controlled) continue;
+                if (Pitch.Number(i) == input.Receiver) return i;
+                Point lane = last.Position(i) - last.Ball;
+                float option = Point.Dot(direction, lane.Unit) - lane.Length * .009f;
+                if (option > score) { best = i; score = option; }
+            }
+            return best;
+        }
+
+        private void Release(Frame last, Frame f, Controls input)
+        {
+            launch = last.Ball;
+            receiver = -1;
+            if (input.Action == Kick.Shot)
+            {
+                f.Mark(Moment.Shot);
+                destination = new Point(Pitch.GoalLine + Pitch.Radius, Pitch.Width / 2 + input.Aim);
+            }
+            else
+            {
+                f.Mark(input.Action == Kick.Cross ? Moment.Cross : Moment.Pass);
+                receiver = Choose(last, input);
+                destination = (last.Position(receiver) + last.Velocity(receiver) * .25f).OnPitch;
+            }
+            float speed = f.Event == Moment.Shot ? 23f : f.Event == Moment.Cross ? 11f : 15f;
+            duration = Math.Max(2, (int)Math.Ceiling((destination - launch).Length / (speed * Pitch.Step)));
+        }
+
+        private void Fly(Frame last, Frame f)
+        {
+            float t = (f.Tick - f.EventTick) / (float)duration;
+            float progress = t + (f.Event == Moment.Pass ? .19f : .035f) * t * (1 - t);
+            f.Ball = launch + (destination - launch) * progress;
+            float seconds = duration * Pitch.Step;
+            float rise = f.Event == Moment.Shot ? .82f * t : 0;
+            f.Height = Pitch.Radius + rise + (f.Event == Moment.Pass ? 0 : 4.905f * seconds * seconds * t * (1 - t));
+            if (CheckDefenders(last, f) || t < 1) return;
+            if (f.Event == Moment.Shot)
+            {
+                bool inside = Math.Abs(f.Ball.Y - Pitch.Width / 2) + Pitch.Radius < Pitch.GoalWidth / 2 &&
+                              f.Height + Pitch.Radius < Pitch.Crossbar;
+                f.Mark(inside ? Moment.Goal : Moment.Wide);
+                return;
+            }
+            f.Controlled = receiver;
+            receiver = -1;
+            f.Mark(Moment.Received);
+        }
+
+        private static bool CheckDefenders(Frame last, Frame f)
+        {
+            // Sweep relative motion. A fast shot can cross a boot between two frames.
+            for (int i = Pitch.Attackers; i < Pitch.Count; i++)
+            {
+                Point start = last.Ball - last.Position(i);
+                Point delta = f.Ball - f.Position(i) - start;
+                float t = Math.Clamp(-Point.Dot(start, delta) / Math.Max(.000001f, Point.Dot(delta, delta)), 0, 1);
+                float y = last.Height + t * (f.Height - last.Height);
+                if (y > 1.15f || (start + delta * t).Length > .65f) continue;
+                f.Ball = last.Ball + (f.Ball - last.Ball) * t;
+                f.Height = y;
+                f.Mark(Moment.Intercepted);
+                return true;
+            }
+            return false;
+        }
+    }
+}
