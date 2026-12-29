@@ -100,6 +100,7 @@ public static partial class MobileIdentityEndpoints
                     Add("offset",NpgsqlDbType.Integer,offset);
                     Add("image",NpgsqlDbType.Bytea,image);
                 }
+                if (operation is "create" or "edit" or "attach") GuardFootVers(cmd, actor, "content", postId);
                 return await cmd.ExecuteScalarAsync(ct);
             }finally{await db.Database.CloseConnectionAsync();}
         }

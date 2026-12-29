@@ -19,7 +19,10 @@ test('homepage puts the principal club journeys ahead of editorial and supporter
   let cursor=-1;
   for(const marker of required){const index=homeMarkup.indexOf(marker);assert.ok(index>cursor,'Missing/out-of-order '+marker);cursor=index;}
   assert.match(home,/data-testid="home-source-unavailable"/);
-  assert.match(home,/\{#if !data\.available && data\.newsAvailable\}/);
+  assert.match(home,/const sourceUnavailable = \$derived\(!data\.available \|\| data\.homeCmsAvailable === false/);
+  assert.match(home,/!data\.newsAvailable && homeSections\.includes\('news'\)/);
+  assert.match(home,/\{#if sourceUnavailable \|\| refreshState === 'offline' \|\| refreshState === 'failed'\}\s*<div [^>]*data-testid="home-source-unavailable"/);
+  assert.match(home,/onclick=\{\(\) => refresh\?\.retry\(\)\}/);
   assert.match(home,/site=\{data\.site\} groups=\{data\.navigationGroups\}/);
   assert.match(home,/available=\{data\.newsAvailable\}/);
   assert.ok(hero.includes('club?.motto?.trim()'));

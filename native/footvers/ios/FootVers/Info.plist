@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>el</string>
+  <key>CFBundleDisplayName</key><string>FootVers</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key><string>LoaderBlack</string>
+    <key>UIImageName</key><string>LoaderPoster</string>
+    <key>UIImageRespectsSafeAreaInsets</key><false/>
+  </dict>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+  </array>
+  <key>NSCameraUsageDescription</key>
+  <string>Για ζωντανή σάρωση 3D στο Τσίρειο χωρίς εγγραφή ή αποστολή βίντεο. Μπορείς ξεχωριστά να τραβήξεις τρεις φωτογραφίες για ιδιωτική υποβολή.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Η ακριβής θέση δείχνει την περιοχή της ζωντανής σάρωσης μόνο στη συσκευή. Με χωριστή συγκατάθεση συνδέεται με τρεις φωτογραφίες για ιδιωτική υποβολή στο Τσίρειο. Ξεχωριστά, μπορείς να μοιραστείς τη θέση σου με έναν φίλο όσο είναι ανοιχτός ο χάρτης. Η ταχύτητα απαιτεί επιπλέον επιλογή.</string>
+  <key>AppHost</key><string>$(FOOTVERS_HOST)</string>
+  <key>IssuerHost</key><string>$(FOOTVERS_ISSUER)</string>
+  <key>FootVersAppStoreID</key><string>$(FOOTVERS_APP_STORE_ID)</string>
+</dict>
+</plist>

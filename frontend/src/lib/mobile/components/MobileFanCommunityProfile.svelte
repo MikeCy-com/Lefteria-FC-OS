@@ -2,11 +2,14 @@
   import {flushSync,onMount,tick} from 'svelte';
   import {TAB_NAMES} from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
+  import MobileFanPlayerLinks from './MobileFanPlayerLinks.svelte';
+  import MobileSocialChoices from './MobileSocialChoices.svelte';
+  import MobileFanMoments from './MobileFanMoments.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {FanCommunityProfile} from '../fan-community-profile.ts';
 
-  let {controller,avatarUrl,onOpenMore}:{controller:MobileAuthController;avatarUrl?:string|null;onOpenMore?:()=>void}=$props();
+  let {controller,avatarUrl,onOpenMore,onPhoto}:{controller:MobileAuthController;onPhoto?:()=>void;avatarUrl?:string|null;onOpenMore?:()=>void}=$props();
   let profile=$state<FanCommunityProfile|null>(null);
   let busy=$state(false), editing=$state(false);
   let handle=$state(''), displayName=$state(''), bio=$state(''), city=$state('');
@@ -20,6 +23,13 @@
   let alive=false;
   let managingCover=$state(false),coverBusy=$state(false),coverRetry=$state(false);
   let coverGeneration=0;
+  let preview=$state('');
+  $effect(()=>{
+    const source=file&&file.size<=5*1024*1024&&['image/jpeg','image/png','image/webp'].includes(file.type)
+      ? URL.createObjectURL(file):'';
+    preview=source;
+    return()=>{if(source)URL.revokeObjectURL(source);};
+  });
 
   async function edit(){
     if(!profile||busy||file)return;
@@ -129,7 +139,8 @@
     </div>
     {#if onOpenMore}<button type="button" aria-label={TAB_NAMES.more} title={TAB_NAMES.more} onclick={onOpenMore} data-testid="fan-profile-more"><MobileIcon name="grid" size={18}/><span>Ενότητες</span></button>{/if}
   </header>
-  <MobileProfileCover image={cover} onImageError={unavailable}/>
+  <MobileProfileCover image={preview||cover} onImageError={src=>{if(!preview)unavailable(src);}}/>
+  {#if preview}<p class="preview-note" role="status">Προεπισκόπηση · Δεν έχει αποθηκευτεί</p>{/if}
   {#if coverBusy}
     <p class="cover-state" role="status">Φόρτωση εξωφύλλου…</p>
   {:else if coverRetry}
@@ -141,11 +152,13 @@
         <div class="identity"><span aria-hidden="true">
           {#if avatarUrl && avatarUrl!==failedAvatar}<img src={avatarUrl} alt="" onerror={()=>failedAvatar=avatarUrl??null}/>
           {:else}{profile.display_name.trim().charAt(0)}{/if}</span>
-          <div><strong>{profile.display_name}</strong>{#if profile.city}<p>{profile.city}</p>{/if}</div>
+          <div><strong>{profile.display_name}</strong>
+            {#if profile.handle}<span class="handle">@{profile.handle}</span>{/if}{#if profile.city}<p>{profile.city}</p>{/if}</div>
         </div>
         {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
         <div class="actions">
           <button class="primary edit" type="button" bind:this={editButton} disabled={busy||!!file} onclick={edit}>{profile.handle?'Επεξεργασία προφίλ':'Δημιουργία προφίλ φιλάθλου'}</button>
+          {#if onPhoto}<button type="button" class="manage" disabled={busy||!!file} onclick={onPhoto}>Φωτογραφία</button>{/if}
           {#if profile.can_use_cover||profile.has_cover}
             <button type="button" class="manage" disabled={busy||!!file} aria-expanded={managingCover} onclick={()=>managingCover=!managingCover}>
               Εξώφυλλο <span aria-hidden="true">{managingCover?'−':'+'}</span>
@@ -160,7 +173,7 @@
                 <input bind:this={picker} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
                   onchange={event=>file=event.currentTarget.files?.[0]??null}/>
               </label>
-              <small>JPG, PNG ή WebP · έως 5 MiB</small>
+              <small>Προτεινόμενη ανάλυση 1500 × 500 px · JPG, PNG ή WebP έως 5 MiB</small>
             {/if}
             {#if file}
               <p role="status">{file.name}</p>
@@ -178,18 +191,28 @@
     {#if !editing}
       <div class="links">
         <h3>Η δραστηριότητά μου</h3>
+        {#if profile}<MobileFanMoments {controller}/>{/if}
         <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
+          <a href="/app?tab=home&channel=community&view=activity"><MobileIcon name="bell" size={18}/>Δραστηριότητα</a>
+          <a href="/app?tab=home&channel=community&view=topics"><MobileIcon name="search" size={18}/>Τα θέματά μου</a>
+          <a href="/app?tab=home&channel=community&view=saved"><MobileIcon name="star" size={18}/>Αποθηκευμένα</a>
+          <a href="/app?tab=home&channel=community&view=mentions"><MobileIcon name="messages" size={18}/>Αναφορές σε εμένα</a>
+          <a href="/app?tab=home&channel=community&view=reposts"><MobileIcon name="refresh" size={18}/>Αναδημοσιεύσεις</a>
           <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
-          <a href="/app?tab=home&channel=community&view=mine"><MobileIcon name="grid" size={18}/>Οι στιγμές μου</a>
+          <a href="/app?tab=home&channel=community"><MobileIcon name="home" size={18}/>Feed</a>
           <a href="/app?tab=home&channel=community&view=friends"><MobileIcon name="users" size={18}/>Φίλοι &amp; συνομιλίες</a>
           <a href="/app?tab=home&channel=community&view=connections"><MobileIcon name="crest" size={18}/>Σελίδες &amp; παίκτες που ακολουθώ</a>
-          <a href="/app?tab=home&channel=community&view=mine&write=1"><MobileIcon name="plus" size={18}/>Δημιουργία στιγμής</a>
+          <a href="/app?tab=team"><MobileIcon name="users" size={18}/>Πρώτη ομάδα &amp; Ακαδημία</a>
           <a href="/app?tab=home&channel=members&view=followers"><MobileIcon name="users" size={18}/>Με ακολουθούν</a>
           <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
           <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
         </nav>
+        {#if profile}<MobileSocialChoices {controller}/>{/if}
         <a class="network-settings"  href="/app?tab=home&channel=members&view=settings"><MobileIcon name="shield" size={18}/>Ορατότητα &amp; επικοινωνία</a>
       </div>
+    {/if}
+    {#if profile&&!editing}
+      <MobileFanPlayerLinks {controller}/>
     {/if}
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
@@ -222,14 +245,14 @@
 <style>
   .community-profile { margin-bottom:16px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-text); overflow-wrap:anywhere; }
   .topbar,.form-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .topbar { padding:6px 14px; background:#080808; }
+  .topbar { padding:6px 14px; background:var(--lf-bg); }
   .eyebrow { color:var(--lf-accent);font-size:13px;font-weight:700; }
   .topbar h2,.form-title strong,h3 { margin:0; font:700 21px/1.2 var(--lf-heading); }
   .topbar button,.network-settings { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--lf-accent); text-decoration:none; }
   .content { display:grid; gap:14px; padding:16px; grid-template-columns:minmax(0,1fr); }
   .content > * { grid-column:1/-1; }
   .identity { position:relative; display:flex; align-items:flex-start; gap:12px; }
-  .identity > span { display:grid; place-items:center; width:74px; height:74px; margin-top:-42px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }
+  .identity > span { display:grid; place-items:center; width:74px; height:74px; margin-top:-42px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:var(--lf-bg); color:var(--lf-accent); box-shadow:0 4px 22px var(--lf-bg); font:700 26px var(--lf-heading); }
   .identity img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
   .profile-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .profile-actions a { display:flex; align-items:center; gap:8px; min-height:48px; padding:8px; border:1px solid var(--lf-line); background:var(--lf-bg); color:var(--lf-text); text-decoration:none; font:600 16px/1.2 var(--lf-heading); }
@@ -276,4 +299,14 @@
     form :is(.wide,.form-title,.actions) { grid-column:1/-1; }
   }
   .actions { display:flex; flex-wrap:wrap; gap:8px; }
+  .community-profile{border-radius:var(--lf-radius);overflow:hidden}
+  .community-profile :global(.profile-cover){min-height:clamp(112px,28vw,248px);background:repeating-linear-gradient(110deg,transparent 0 42px,var(--lf-accent-wash) 42px 44px),linear-gradient(120deg,var(--lf-bg) 25%,var(--lf-accent-wash) 80%,var(--lf-bg))}
+  .community-profile :global(.cover-image){height:clamp(112px,28vw,248px)}
+  .overview .identity>span{width:clamp(84px,14vw,116px);height:auto;aspect-ratio:1;margin-top:-56px;overflow:hidden}
+  .identity strong{font:800 clamp(26px,4vw,36px)/1.07 var(--lf-heading)}
+  .handle{display:block;color:var(--lf-accent);margin-top:4px}
+  .community-profile .bio{color:var(--lf-text);white-space:pre-line;font-size:16px;line-height:1.45;margin-block:16px}
+  .community-profile .preview-note{padding:10px 16px 10px 30%;text-align:right;color:var(--lf-accent)}
+  .topbar h2{overflow-wrap:anywhere}
+  @media(max-width:729px){.content .links{order:2}.content .overview{order:0}}
 </style>

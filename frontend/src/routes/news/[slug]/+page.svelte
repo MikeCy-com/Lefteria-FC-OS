@@ -41,6 +41,7 @@
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups} {canonicalPath}>
   {#if data.articleAvailable && data.article}
     <article class="public-article club-editorial-story">
+      <span class="reading-progress" aria-hidden="true"></span>
       <header class="editorial-story-heading">
         <a class="public-back" href={newsLink(data.newsScope)}>← Πίσω στα νέα</a>
         <div class="story-meta">
@@ -67,6 +68,20 @@
     padding-inline:var(--club-page-padding);
     margin-inline:auto;
   }
+  /* A progress line bound to this story alone. No scroll listeners and no
+     motion for readers who opt out or browsers without view timelines. */
+  .reading-progress { display:none; }
+  @supports (animation-timeline: view()) and (animation-range: contain) {
+    @media(prefers-reduced-motion:no-preference) {
+      .club-editorial-story { view-timeline-name:--story; view-timeline-inset:var(--public-header) 0; }
+      .reading-progress {
+        display:block;position:fixed;inset:var(--public-header) 0 auto var(--public-rail);z-index:5;
+        height:3px;pointer-events:none;background:var(--lf-color-accent);transform-origin:left;
+        animation:read-story linear both;animation-timeline:--story;animation-range:contain;
+      }
+    }
+  }
+  @keyframes read-story { from {transform:scaleX(0)} to {transform:scaleX(1)} }
   .editorial-story-heading {
     padding-block:clamp(28px,6vw,78px) clamp(20px,4vw,48px);
     max-width:780px;
@@ -85,7 +100,10 @@
     letter-spacing:-.02em;
     text-wrap:balance;
   }
-  .story-deck {margin-top:16px;max-width:65ch;color:var(--lf-color-muted)}
+  .story-deck {
+    margin-top:24px;max-width:65ch;color:var(--lf-color-muted);border-inline-start:3px solid var(--lf-color-accent);
+    padding-inline-start:16px;font-size:clamp(1.0625rem,1.45vw,1.375rem);line-height:1.55;text-wrap:pretty;overflow-wrap:anywhere;
+  }
   .club-editorial-story :global(.article-cover) {border-radius:var(--club-card-radius)}
   .club-editorial-story .article-body {
     max-width:780px;margin-inline:auto;padding:clamp(20px,3vw,34px) 0;

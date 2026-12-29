@@ -13,6 +13,7 @@ public static partial class MobileIdentityEndpoints
 {
     private static void MapFanSocialModeration(IEndpointRouteBuilder endpoints)
     {
+        MapFootVersModeration(endpoints);
         var group = endpoints.MapGroup("/api/admin/social/fan-content")
             .RequireAuthorization(WebAdminServices.Policy).WithTags("Fan content moderation");
         group.MapGet("/policy", (HttpContext http, WebAdminService service, IWebAdminSecrets secrets,

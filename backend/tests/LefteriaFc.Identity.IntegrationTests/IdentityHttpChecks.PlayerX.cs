@@ -17,7 +17,17 @@ internal sealed partial class IdentityHttpChecks
     // payment ledger fixture. The test host provides a local capturing SMS sender.
     internal async Task PlayerXSignInAsync()
     {
-        await TrainingEnrollmentAcceptanceAsync(false, paidFanFourWeeks: true, playerX: true);
+        await WebAdminHttpChecks.WithPlayerXStaffAsync(PlayerXFixturePath, database.Fixture, async staff =>
+        {
+            schoolStaff = staff;
+            try
+            {
+                await TrainingEnrollmentAcceptanceAsync(false, paidFanFourWeeks: true, playerX: true);
+                await using var db = database.CreateContext();
+                await PlayerXAgentChecks.RunAsync(staff.Manager, staff.Admin, staff.WrongScope, db);
+            }
+            finally { schoolStaff = null; }
+        });
         await using var pilot = new IdentityApplicationFactory(database.Fixture, academyMvpMode: true);
         using var client = pilot.CreateClient();
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client", "22");
@@ -69,9 +79,13 @@ internal sealed partial class IdentityHttpChecks
             using var response = await client.GetAsync(me);
             Check.True(response.Headers.CacheControl?.NoStore == true, "PlayerX identity was cacheable.");
             var user = await ExpectAsync(response, 200);
-            Check.True(user.EnumerateObject().Select(x => x.Name).ToHashSet().SetEquals(["role", "identity_id", "expires_at"])
+            Check.True(user.EnumerateObject().Select(x => x.Name).ToHashSet().SetEquals(["role", "identity_id", "expires_at", "school_code"])
                 && user.GetProperty("identity_id").GetGuid() == id && user.GetProperty("role").GetString() == role,
                 "PlayerX identity must be scoped and minimal.");
+            var codeValue = user.GetProperty("school_code").GetString()!;
+            Check.True(codeValue.Length == 15 && codeValue.StartsWith("PX-", StringComparison.Ordinal)
+                && codeValue[3..].All(char.IsAsciiHexDigitUpper), "Invalid school code.");
+            await CheckSchoolMemberAsync(codeValue, role, id, phone.Digits);
             await GetAsync(client, clubMe, 401);
             await PostAsync(client, change, new { role = "parent" }, 401);
             await PostAsync(client, approve, consent, 401);
@@ -89,8 +103,13 @@ internal sealed partial class IdentityHttpChecks
             && !PlayerXIdentity.ActivePlayerTrack(active with { Status = "pending" }, now),
             "Only a live Academy player track can authorize external training.");
 
+        Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.playerx_reading_topics) AS \"Value\"").SingleAsync(),
+            "Reading checks require a fresh disposable school.");
         try
         {
+            await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
+            await PostAsync(client, AnswerReading, ReadingAnswer(0), 401);
             await GetAsync(client, me, 401); // No OS JWT in the school.
             await PostAsync(client, approve, consent with { consent = false }, 403);
             await PostAsync(client, approve, consent with { client = "https://other.invalid/callback" }, 403);
@@ -111,16 +130,21 @@ internal sealed partial class IdentityHttpChecks
                 "PlayerX must issue an independent, bounded credential.");
             Bearer(token);
             await CheckLearner(playerId, "player");
+            await CheckReadingPlayerAsync(client, db, player);
             await GetAsync(client, subscription, 403);
             await GetAsync(client, externalLesson, 403);
             var academy = await GetAsync(client, enrollment, 200);
             Check.Equal("not_started", academy.GetProperty("status").GetString(), "Free Academy enrollment unavailable.");
             await ExpectAsync(await client.PostAsync(enrollment + "/start", null), 200);
             await PostAsync(client, logout, new { }, 200);
+            await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
             await GetAsync(client, me, 401);
 
             Bearer(osToken);
             await GetAsync(client, clubMe, 200);
+            await CheckReadingFirstTeamAsync(client, db, player, async () =>
+                (await PostAsync(client, exchange, Redeem(await Grant()), 200)).GetProperty("token").GetString()!);
             var expired = await Grant("android");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE identity.playerx_handoffs SET issued_at=clock_timestamp()-interval '2 minutes',
@@ -133,6 +157,10 @@ internal sealed partial class IdentityHttpChecks
             var second = await PostAsync(client, exchange, Redeem(browser, "web"), 200);
             Bearer(second.GetProperty("token").GetString());
             await CheckLearner(playerId, "player");
+            var returning = await OnlyReadingAsync(client, 2);
+            await CheckSingleGuidedAsync(client, "shoulder_check", 2, "practice");
+            Check.True(returning.GetProperty("last_correct").GetBoolean() && !returning.GetProperty("review_due").GetBoolean(),
+                "The learner's progress did not carry over to web sign-in.");
             Bearer(osToken);
             var toRevoke = await Grant();
             var rotated = await PostAsync(client, change, new { role = "fan" }, 200);
@@ -153,12 +181,21 @@ internal sealed partial class IdentityHttpChecks
             await CheckLearner(fanId, "fan");
             Check.Equal("none", (await GetAsync(client, subscription, 200)).GetProperty("status").GetString(),
                 "Unpaid learner received a subscription.");
+            await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
+            await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
             await parentCapture();
+            await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
+            await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
             await pendingPlayer();
+            await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
+            await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 403);
             await GetAsync(client, enrollment, 403);
             await GetAsync(client, externalLesson, 403);
             await settlePlayer("capture");
@@ -169,14 +206,48 @@ internal sealed partial class IdentityHttpChecks
             await GetAsync(client, enrollment, 200);
             await ExpectAsync(await client.PostAsync(enrollment + "/start", null), 200);
             await GetAsync(client, "/api/mobile/hub/learning/next?organization_id=lefteria_fc_academy", 403);
+            await OnlyReadingAsync(client, 0);
+            await CheckSingleGuidedAsync(client, "shoulder_check", 0, "new");
+            await PostAsync(client, AnswerReading, ReadingAnswer(0, revision: 3), 200);
             await settlePlayer("refund");
+            await GetAsync(client, Reading, 403);
+            await GetAsync(client, GuidedReading, 403);
+            await PostAsync(client, AnswerReading, ReadingAnswer(1, revision: 3), 403);
             await GetAsync(client, externalLesson, 403);
             await GetAsync(client, enrollment, 403);
-            await PostAsync(client, logout, new { }, 200);
+            await CheckSchoolHoldAsync("fan", async () =>
+            {
+                await GetAsync(client, me, 401);
+                Bearer(null);
+                await RequestAsync(client, phone);
+                await PostAsync(client, verify, new { phone = phone.WireValue, code = factory.Sms.Latest(phone) }, 403);
+            });
+            Bearer(external.GetProperty("token").GetString());
             await GetAsync(client, me, 401);
 
             Bearer(null);
             await LoginAsync(client, phone, "player");
+            var freshOs = client.DefaultRequestHeaders.Authorization!.Parameter!;
+            var browserNumber = ++clientSequence;
+            database.TrackClient(browserNumber);
+            client.DefaultRequestHeaders.Remove("X-Identity-Test-Client");
+            client.DefaultRequestHeaders.Add("X-Identity-Test-Client", browserNumber.ToString());
+            var beforePause = await PostAsync(client, exchange, Redeem(await Grant()), 200);
+            var pending = await Grant();
+            await CheckSchoolHoldAsync("player", async () =>
+            {
+                await GetAsync(client, clubMe, 200);
+                await PostAsync(client, approve, consent, 403);
+                await PostAsync(client, exchange, Redeem(pending), 403);
+                Bearer(beforePause.GetProperty("token").GetString());
+                await GetAsync(client, me, 401);
+                await GetAsync(client, enrollment, 401);
+                await GetAsync(client, Reading, 401);
+                await GetAsync(client, GuidedReading, 401);
+                await PostAsync(client, AnswerReading, ReadingAnswer(2, revision: 3), 401);
+            });
+            await GetAsync(client, me, 401);
+            Bearer(freshOs);
             var rosterBound = await Grant();
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.players SET is_transferred=true WHERE id={player}");
             await PostAsync(client, exchange, Redeem(rosterBound), 403);
@@ -186,11 +257,31 @@ internal sealed partial class IdentityHttpChecks
             await PostAsync(client, approve, consent, 403);
             await LoginAsync(client, phone, "parent");
             await PostAsync(client, approve, consent, 403);
+            await GetAsync(client, Reading, 401);
+            await GetAsync(client, GuidedReading, 401);
+            Console.WriteLine("PASS PlayerX reading approvals, scoped eligibility, private reviews and replay denial.");
         }
         finally
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.playerx_handoffs WHERE actor={playerId}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.playerx_sessions WHERE actor IN ({playerId},{fanId})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM hub.playerx_reading_progress WHERE member_id IN (
+                  SELECT id FROM hub.playerx_members WHERE subject_key IN (
+                    hub.playerx_subject('lefteria_fc_academy','academy_player',{player}),
+                    hub.playerx_subject('lefteria_fc_academy','fan_player',{fanId}::text)));
+                DELETE FROM hub.playerx_reading_events WHERE (organization_id,topic) IN
+                  (('lefteria_fc_academy','shoulder_check'),('lefteria_fc','free_turn'));
+                DELETE FROM hub.playerx_reading_topics WHERE (organization_id,topic) IN
+                  (('lefteria_fc_academy','shoulder_check'),('lefteria_fc','free_turn'));
+                DELETE FROM hub.playerx_access_events WHERE member_id IN (
+                  SELECT id FROM hub.playerx_members WHERE subject_key IN (
+                    hub.playerx_subject('lefteria_fc_academy','academy_player',{player}),
+                    hub.playerx_subject('lefteria_fc_academy','fan_player',{fanId}::text)));
+                DELETE FROM hub.playerx_members WHERE subject_key IN (
+                  hub.playerx_subject('lefteria_fc_academy','academy_player',{player}),
+                  hub.playerx_subject('lefteria_fc_academy','fan_player',{fanId}::text))
+                """);
             await database.CleanupPlayerXThrottleAsync(playerId);
         }
     }

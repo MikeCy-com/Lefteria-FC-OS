@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {publicationChanged} from '../public/publication-updates';
   import ImageResolutionHint from '../ui/ImageResolutionHint.svelte';
   import { getContext, onDestroy } from 'svelte';
   import ImageFilePicker from '../ui/ImageFilePicker.svelte';
@@ -214,6 +215,7 @@
       draft = editable(result.article);
       baseline = JSON.stringify(draft);
       notice = 'Το δημοσιευμένο άρθρο ενημερώθηκε.';
+      publicationChanged();
       onSaved();
     } catch (error) {
       problem = error instanceof Error ? error.message : 'Η αποθήκευση απέτυχε.';
@@ -262,6 +264,7 @@
         <label>Κοινό
           <input required maxlength="120" bind:value={draft.audience}
             disabled={!canWrite || saving || conflict} />
+          <small>Το άρθρο είναι δημόσιο. Η ένδειξη κοινού δεν περιορίζει την πρόσβαση. Για ιδιωτικά μηνύματα χρησιμοποίησε τις ανακοινώσεις ομάδας.</small>
         </label>
       </div>
       {#if imagePreviewUrl}

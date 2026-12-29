@@ -61,11 +61,17 @@ test('guest shell is distinct from verified member UI and cannot request mobile 
   const shell = read('lib/mobile/components/MobileShell.svelte');
   assert.doesNotMatch(guest, /\/api\/mobile\/|MobileAuthController|MobileProfile|identityId=|MobileParentHome/);
   assert.match(guest, /<MobileShell guest role="fan"/);
-  assert.match(guest, /availableRoles=\{\[\]\}/);
+  assert.doesNotMatch(guest, /availableRoles=|onCreatePost=|onChooseRole=/);
+  assert.match(shell, /guest \? GUEST_PRIMARY_TABS : clubPrimaryTabs\(role\)/);
+  assert.match(shell, /data-mobile-role=\{guest \? undefined : role\}/);
+  assert.ok(guest.includes('{@render footVersEntry()}'));
+  assert.ok(app.includes('<FootVersLauncher href={data.footVersLaunch.open}'));
+  assert.ok(read('routes/app/+layout.svelte').includes('setContext(FOOTVERS_CONTEXT, null)'));
   assert.ok(app.includes("$controller.status === 'authenticated' && user && role"));
   assert.ok(app.includes("$controller.status === 'anonymous' && isGuestPublicTab(guestTab)"));
   assert.ok(app.includes('guestLoginHref(guestTab, guestMemberChannel)'));
-  assert.ok(shell.includes('!guest && canComposePost(role)'));
+  const socialShell = read('lib/mobile/footvers/FootVersShell.svelte');
+  assert.match(socialShell, /\{#if guest\}\s*<a class="compose" href="\/app\/login"[^]*?\{:else\}\s*<button[^>]*class="compose" disabled=\{busy\|\|!onCreatePost\}/);
   assert.ok(shell.includes('guest ? "mobile-guest-app" : "mobile-app"'));
 });
 

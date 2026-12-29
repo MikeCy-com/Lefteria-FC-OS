@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { readingInterrupted, watchActiveView } from '../../active-view';
   import type { MobileRole } from '../navigation.ts';
   import { followChildLink } from '../parent-child-progress.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
@@ -152,6 +153,25 @@
     }
     if (calendar) playerId = calendar.selected_player_id ?? undefined;
   });
+  // Reload only the query that supplied this view. The controller checks
+  // the session and grants again, including after the network round trip.
+  onMount(() => watchActiveView(async signal => {
+    const current = calendar;
+    const owner = matchController;
+    if (!owner || !current) return;
+    const idle = () => calendar === current && matchController === owner && current.role === role &&
+      !document.hidden && navigator.onLine && !readingInterrupted() && !busy && !loadingMore &&
+      status === 'ready' && !responsesKey && responsesStatus === 'idle' && !responsesLoadingMore &&
+      !matchWorkspaceKey && !trainingAnalysisOpen && current.month === month &&
+      current.selected_player_id === (playerId ?? null) &&
+      (role !== 'parent' || !initialPlayerId || initialPlayerId === current.selected_player_id) &&
+      (!initialEvent || !!detailItem) &&
+      !agendaItems.some(item => item.kind === 'match' && isCompletedMatch(item) ||
+        role === 'coach' && item.kind === 'training' && item.date === today &&
+        item.id.startsWith('os-training-') && !item.is_cancelled && item.organization_id === 'lefteria_fc_academy');
+    if (idle()) await owner.refreshCalendar(current, signal, idle);
+  }));
+
   function eventHref(item: MobileCalendarItem) {
     const query = new URLSearchParams();
     if (role === 'parent' && playerId) query.set('player_id', playerId);

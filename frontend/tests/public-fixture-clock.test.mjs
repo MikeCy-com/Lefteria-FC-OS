@@ -50,3 +50,56 @@ test('countdown follows authoritative UTC instant across DST and is independent 
   } } finally { if(old===undefined)delete process.env.TZ;else process.env.TZ=old; }
   assert.equal(snapshotInstant({time_zone:'Asia/Nicosia',generated_at:'2026-11-01T00:00:00Z'}),Date.parse('2026-11-01T00:00:00Z'));
 });
+
+import { fixtureStatus } from '../src/lib/public/content.ts';
+import { featuredMatches } from '../src/lib/public/home-match-showcase.ts';
+import { clubFixtureDirectory } from '../src/lib/public/fixture-directory.ts';
+const club='lefteria_fc';
+const now=Date.parse('2026-12-27T13:00:00Z');
+const published=(id,team='first',status='Scheduled')=>({
+  ...fixture(id,'2026-12-27','15:00','2026-12-27T13:00:00Z'),status,
+  home_team:'ΛΕΥΤΕΡΙΑ',away_team:'Φιλοξενούμενοι',organization_id:club,team_id:team
+});
+
+test('one status rule handles elapsed, unresolved, date-only and changed fixtures without inventing match events',()=>{
+  const game=published('x');
+  assert.equal(fixtureStatus(game,now-1,game.kickoff_at),'Προσεχής αγώνας');
+  assert.equal(fixtureStatus(game,now,game.kickoff_at),'Αναμένεται ενημέρωση');
+  assert.equal(fixtureStatus(game,null,game.kickoff_at),'Προγραμματισμένος');
+  assert.equal(fixtureStatus(game,now,null),'Προγραμματισμένος');
+  assert.equal(fixtureStatus({...game,match_time:null},now,null),'Προσεχής αγώνας');
+  assert.equal(fixtureStatus({...game,match_date:'2026-12-26'},now,null),'Αναμένεται ενημέρωση');
+  assert.equal(fixtureStatus({...game,match_date:'2026-02-31'},now,null),'Προγραμματισμένος');
+  for(const [status,label] of [['Postponed','Αναβλήθηκε'],['Cancelled','Ακυρώθηκε'],['Completed','Τελικό'],['Live','Ζωντανά']])
+    assert.equal(fixtureStatus({...game,status},now,game.kickoff_at),label);
+});
+
+test('home features verified live and scoreless finals without promoting overdue games or incomplete scores',()=>{
+  const game=published('x');
+  const next={...published('y'),match_date:'2026-12-28',kickoff_at:'2026-12-28T13:00:00Z'};
+  const final={...game,status:'Completed',home_score:0,away_score:0};
+  const live={...game,status:'Half Time'};
+  assert.deepEqual(featuredMatches([game,next],[next],now),[next]);
+  assert.deepEqual(featuredMatches([live,next],[next],now),[live,next]);
+  assert.deepEqual(featuredMatches([final,next],[next],now),[final,next]);
+  for (const bad of [{...final,home_score:null},{...final,organization_id:'lefteria_fc_academy'},{...final,match_date:'2026-12-26'}])
+    assert.deepEqual(featuredMatches([bad,next],[next],now),[next]);
+});
+
+test('published archive supersedes the compact window, stays team scoped and never resurrects deleted matches',()=>{
+  const site={ fixtures:[published('stale'),published('moved')],fixture_clock:[] };
+  const rows=Array.from({length:83},(_,i)=>published('game-'+i,'first','Completed'));
+  const directory={ organization_id:club,modules:[{organization_id:club,id:'fixture',status:'ready',quarantined_count:0}],
+    fixtures:[...rows, published('moved','second'),{...published('foreign'),organization_id:'lefteria_fc_academy'},
+      {...published('group'),team_type:'Academy'},published('ambiguous',null)] };
+  const result=clubFixtureDirectory(site,directory,'first',2);
+  assert.equal(result.fixtureHistoryComplete,true);
+  assert.deepEqual(result.site.fixtures.map(row=>row.id),rows.map(row=>row.id));
+  assert.equal(result.site.fixture_clock.length,83);
+  assert.deepEqual(clubFixtureDirectory(site,{...directory,fixtures:[]},'first',2).site.fixtures,[]);
+  assert.deepEqual(clubFixtureDirectory(site,directory,'second',2).site.fixtures.map(row=>row.id),['moved']);
+  const partial=clubFixtureDirectory(site,{...directory,modules:[],fixtures:[...directory.fixtures,rows[0]]},'first',2);
+  assert.equal(partial.fixtureHistoryComplete,false);
+  assert.ok(partial.site.fixtures.some(row=>row.id==='stale'));
+  assert.ok(!partial.site.fixtures.some(row=>['game-0','moved'].includes(row.id)));
+});

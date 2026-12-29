@@ -75,7 +75,13 @@ def read_private(path, limit):
     return content
 
 
-def read_result(directory):
+def valid_size(w, h, ms, uhd):
+    return (all(type(v) is int for v in (w, h, ms)) and 1 <= ms <= 60000 and
+            ((2 <= w <= 1920 and 2 <= h <= 1920) or
+             (uhd is True and ms <= 10100 and (w, h) in ((3840, 2160), (2160, 3840)))))
+
+
+def read_result(directory, *, uhd=False):
     if set(p.name for p in directory.iterdir()) != {"manifest.json", "video.mp4", "thumbnail.jpg"}:
         raise WorkerError("unexpected_output")
     manifest = json.loads(read_private(directory / "manifest.json", 4096))
@@ -86,7 +92,7 @@ def read_result(directory):
     duration, w, h = manifest["duration_seconds"], manifest["width"], manifest["height"]
     if type(duration) not in (int, float) or not math.isfinite(duration) or not 0 < duration <= 60:
         raise WorkerError("duration")
-    if any(type(n) is not int or n < 2 or n > 1920 for n in (w, h)):
+    if not valid_size(w, h, round(duration * 1000), uhd):
         raise WorkerError("dimensions")
     video = read_private(directory / "video.mp4", VIDEO_LIMIT)
     thumb = read_private(directory / "thumbnail.jpg", THUMB_LIMIT)
@@ -106,7 +112,8 @@ class Database:
     bounded output. No request-derived identifiers or raw SQL fragments.
     All binary parameters are encoded as hex; no SQL reaches the codec.
     """
-    def __init__(self, service_file, pass_file):
+    def __init__(self, service_file, pass_file, *, uhd=False):
+        self.uhd = uhd
         self.env = {"PATH": "/usr/bin:/bin", "LANG": "C", "PGSERVICEFILE": str(service_file),
                     "PGPASSFILE": str(pass_file), "PGCONNECT_TIMEOUT": "5",
                     "PGOPTIONS": "-c statement_timeout=35000"}
@@ -146,8 +153,7 @@ class Database:
         elif outcome == "ready" and result is not None:
             video, thumb, ms, w, h = result
             if len(video) > VIDEO_LIMIT or len(thumb) > THUMB_LIMIT or \
-                    any(type(v) is not int for v in (ms, w, h)) or \
-                    not 1 <= ms <= 60000 or not 2 <= w <= 1920 or not 2 <= h <= 1920:
+                    not valid_size(w, h, ms, self.uhd):
                 raise WorkerError("invalid_result")
             args = f"decode('{video.hex()}','hex'),decode('{thumb.hex()}','hex'),{ms},{w},{h}"
         else:
@@ -209,7 +215,7 @@ class Codec:
                 raise CleanupUnconfirmed("codec_removal_unconfirmed") from error
 
 
-def run_once(database, codec, scratch):
+def run_once(database, codec, scratch, *, uhd=False):
     claim = database.claim()
     if claim is None:
         return "idle"
@@ -223,9 +229,12 @@ def run_once(database, codec, scratch):
         output_dir.mkdir(mode=0o700)
         with (input_dir / "source.media").open("xb") as file:
             file.write(source)
-        (input_dir / "source.json").write_text(json.dumps({"content_type": content_type}))
+        metadata = {"content_type": content_type}
+        if uhd is True:
+            metadata["uhd"] = True
+        (input_dir / "source.json").write_text(json.dumps(metadata))
         codec(input_dir, output_dir)
-        result = read_result(output_dir)
+        result = read_result(output_dir, uhd=uhd)
     except CleanupUnconfirmed:
         # The container might still be reading/writing this mount. Preserve
         # scratch, stop the worker and leave the lease to expire. A future
@@ -287,7 +296,8 @@ def main():
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         if any(p.name != ".worker.lock" for p in scratch.iterdir()):
             raise WorkerError("abandoned_scratch_requires_cleanup")
-        state = run_once(Database(service, password), codec, scratch)
+        uhd = os.environ.get("FOOTVERS_REELS_UHD") == "1"
+        state = run_once(Database(service, password, uhd=uhd), codec, scratch, uhd=uhd)
         if state != "idle":
             print("Fan video job:", state)
 

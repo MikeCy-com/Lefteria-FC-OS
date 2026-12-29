@@ -1,5 +1,18 @@
 <script lang="ts">
-  import type {Snippet} from 'svelte';
+  import {page} from '$app/state';
+  import MobilePublishedSquad from './MobilePublishedSquad.svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import {getContext,type Snippet} from 'svelte';
+  import {FOOTVERS_CONTEXT,type FootVersClient} from '../footvers/client';
+  const footVers = getContext<FootVersClient|null>(FOOTVERS_CONTEXT);
+  import ProductPhoto from '../../public/ProductPhoto.svelte';
+  import MatchCountdown from '../../public/MatchCountdown.svelte';
+  import MobileShopFinder from './MobileShopFinder.svelte';
+  import MobileAcademyFinder from './MobileAcademyFinder.svelte';
+  import AcademyFamilyCosts from '../../public/AcademyFamilyCosts.svelte';
+  import { groupEnquiryHref } from '../../public/academy-enquiries';
+  import { currentEnquiry, shopEnquiryHref } from '../shop-enquiry';
+  import type {PublicMatchReturn} from '../public-card-return';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
   import {guestLoginHref,guestMatchLoginHref} from '../guest-navigation';
@@ -10,13 +23,15 @@
   import {fixtureSegment} from '../../public/public-urls';
   import { potmMonthLabel } from '../../public/potm';
   import { safeContactEmail } from '../../public/contact-email';
-  import { CLUB_TIME_ZONE } from '../../public/fixture-clock';
+  import { CLUB_TIME_ZONE, followSnapshot, kickoffInstant, scheduledPhase } from '../../public/fixture-clock';
+  import { displayedFinalScore } from '../../public/home-match-showcase';
+  import { publicReadTab, refreshFootball } from '../../public/refresh-football';
   import MobileIcon from './MobileIcon.svelte';
   import PublicImage from '../../public/PublicImage.svelte';
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,memberMatch=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;memberMatch?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
+  let {tab,view,guest=false,fan=false,fanController,memberMatch=false,matchId=null,matchReturn=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;fan?:boolean;fanController?:MobileAuthController;memberMatch?:boolean;matchId?:string|null;matchReturn?:PublicMatchReturn|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const clock=new Intl.DateTimeFormat('el-GR',{timeZone:CLUB_TIME_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function eventTime(value:string|null){
@@ -33,14 +48,40 @@
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
   const showingMatch=$derived(view.kind==='football'&&view.matchSelector!==undefined || matchId!==null);
   const matchSection=$derived(selectedMatch?.status==='Completed'?'matches':'fixtures');
+  const returnTab=$derived(matchReturn?.tab ?? matchSection);
+  const matchPage=$derived(view.kind==='football'?view.fixturePage:undefined);
+  const missingPage=$derived(!!matchPage && !matchPage.complete && matchPage.requested>matchPage.pageCount);
+  const kickoffs=$derived(new Map(view.kind==='football'?view.kickoffs?.map(row=>[row.id,row.kickoff_at]):[]));
+  const snapshot=$derived(view.kind==='football'?view.snapshot??null:null);
+  let clockValue=$state<number|null>(null);
+  $effect(()=>followSnapshot(snapshot,value=>clockValue=value));
+  const now=$derived(snapshot===null?null:clockValue??snapshot);
+  const kickoff=(row:PublicFixture)=>kickoffs.get(row.id)??null;
+  function localTime(row:PublicFixture){
+    const instant=kickoffInstant({...row,kickoff_at:kickoff(row)});
+    return instant===null?row.match_time:clock.format(instant);
+  }
+  const invite=$derived(selectedMatch && (selectedMatch.status!=='Scheduled' ||
+    scheduledPhase({...selectedMatch,kickoff_at:kickoff(selectedMatch)},now)==='upcoming'));
+  $effect(()=>{
+    // Never refresh a signed-in ballot or prediction form underneath its user.
+    if (publicReadTab(tab) && view.kind!=='none' && !memberMatch && (guest || !showingMatch))
+      return refreshFootball();
+  });
+  function archiveParams():Record<string,string>{
+    if(memberMatch)return {};
+    const page=showingMatch ? matchReturn?.page : matchPage?.page;
+    const source=showingMatch ? matchReturn?.tab : tab;
+    return page && page>1 && (source==='matches'||source==='fixtures') ? {page:String(page),list_tab:source} : {};
+  }
   function matchHref(row:PublicFixture){
     const match=fixtureSegment(row);
     if(!match)return null;
     // The member calendar accepts only tab and match. Public Academy links
     // also carry the owner so an expired detail keeps its navigation.
     return !memberMatch&&row.organization_id==='lefteria_fc_academy'
-      ?publicAppHref('matches',{match,organization_id:row.organization_id})
-      :publicAppHref('matches',{match});
+      ?publicAppHref('matches',{match,organization_id:row.organization_id,...archiveParams()})
+      :publicAppHref('matches',{match,...archiveParams()});
   }
   $effect(()=>{
     // Canonicalize the published match within the public app detail.
@@ -58,6 +99,8 @@
   function shopHref(organization:ShopOrganization|null,section:ShopTab){
     return publicAppHref('shop',{...scopeParams(organization),...(section==='merchandise'?{catalog:'merchandise'}:{})});
   }
+  const groupContact=$derived(view.kind==='contact'?view.group:undefined);
+  const enquiry=$derived(view.kind==='contact'?view.enquiry:undefined);
   const shopOwner=$derived(view.kind==='shop'?view.organization:view.kind==='unavailable'?view.shopRetry?.organization:null);
   const shopScopeLabel=$derived(shopOwner==='lefteria_fc_academy'?'Ακαδημία':shopOwner==='lefteria_fc'?'Πρώτη ομάδα':null);
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
@@ -66,17 +109,37 @@
   const title=$derived.by(()=>{
     if(view.kind==='news')return view.scope?'Νέα · '+ownerName(view.scope):'Τελευταία νέα';
     if(view.kind==='shop')return 'Κατάλογος συλλόγου';
+    if(view.kind==='football'&&tab==='team')return 'Παίκτες';
     if(view.kind==='football'&&tab==='matches')return showingMatch?'Στοιχεία αγώνα':'Αποτελέσματα αγώνων';
     if(view.kind==='events')return 'Ημερολόγιο εκδηλώσεων';
     if(view.kind==='potm')return 'Αποτελέσματα μήνα';
+    if(groupContact)return 'Επικοινωνία με την Ακαδημία';
+    if(enquiry)return enquiry.tab==='merchandise'?'Ερώτηση για προϊόν':'Ερώτηση για εισιτήριο';
     if(view.kind==='contact')return view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο';
     return TAB_NAMES[tab];
   });
   const academyRetry=$derived(view.kind==='unavailable'&&view.organization==='lefteria_fc_academy');
-  const footballTabs=$derived(academyFootball ? ['matches','fixtures'] as const : ['matches','fixtures','standings','team'] as const);
-  function footballHref(section:'matches'|'fixtures'|'standings'|'team'){
-    return publicAppHref(section,scopeParams(academyFootball?'lefteria_fc_academy':null));
+  const footballTabs=$derived(academyFootball ? ['matches','fixtures','team'] as const : ['matches','fixtures','standings','team'] as const);
+  function footballHref(section:'matches'|'fixtures'|'standings'|'team',page=1){
+    if(showingMatch && matchReturn?.tab===section)return matchReturn.href;
+    return publicAppHref(section,{...scopeParams(academyFootball?'lefteria_fc_academy':null),
+      ...(page>1?{page:String(page)}:{})});
   }
+  $effect(()=>{
+    // This component runs for the guest and fan lists. Keep private calendar
+    // deep links and forms untouched if the archive shrinks during a refresh.
+    if(memberMatch || showingMatch || !matchPage?.complete || matchPage.page===matchPage.requested ||
+      (tab!=='fixtures' && tab!=='matches'))return;
+    const url=new URL(window.location.href);
+    if(url.pathname!=='/app' || url.searchParams.get('tab')!==tab ||
+      [...url.searchParams.keys()].some(key=>!['tab','organization_id','page'].includes(key)))return;
+    const href=footballHref(tab,matchPage.page);
+    let active=true;
+    void import('$app/navigation').then(({goto})=>{
+      if(active && location.href===url.href)return goto(href,{replace:true,reset:false});
+    }).catch(()=>{ /* The current last page remains readable. */ });
+    return ()=>{active=false;};
+  });
   function newsPage(scope:string|null,page:number){
     return publicAppHref('news',{...scopeParams(scope),...(page>1?{page:String(page)}:{})});
   }
@@ -86,13 +149,22 @@
     {#if token.kind==='strong'}<strong>{token.text}</strong>{:else}{token.text}{/if}
   {/each}
 {/snippet}
+{#snippet matchBack()}
+  {#if !memberMatch}
+    <a class="back" href={footballHref(returnTab)} data-testid="public-match-back">
+      <MobileIcon name="back" size={18}/>{returnTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}
+      {#if matchReturn && matchReturn.page>1} · Σελίδα {matchReturn.page}{/if}
+    </a>
+  {/if}
+{/snippet}
 {#snippet scoreboard(match:PublicFixture)}
+  {@const score=['Completed','Live','Half Time'].includes(match.status)?displayedFinalScore(match):null}
   <span class="scoreboard">
     <span class="team-name">
       {#if match.home_team_logo}<PublicImage src={match.home_team_logo} alt="" />{/if}
       <strong>{match.home_team}</strong>
     </span>
-    <strong class="detail-score">{match.home_score!=null&&match.away_score!=null?match.home_score+' – '+match.away_score:'–'}</strong>
+    <strong class="detail-score">{score?.replace(' : ',' – ')??'–'}</strong>
     <span class="team-name">
       {#if match.away_team_logo}<PublicImage src={match.away_team_logo} alt="" />{/if}
       <strong>{match.away_team}</strong>
@@ -101,8 +173,8 @@
 {/snippet}
 {#snippet matchMeta(match:PublicFixture)}
   <div class="match-meta">
-    <span>{match.competition??'Λευτεριά FC'}</span>
-    <strong class:live={match.status==='Live'||match.status==='Half Time'}>{fixtureStatus(match)}</strong>
+    <span>{match.competition??'ΛΕΥΤΕΡΙΑ FC'}</span>
+    <strong class:live={match.status==='Live'||match.status==='Half Time'}>{fixtureStatus(match,now,kickoff(match))}</strong>
   </div>
 {/snippet}
 {#snippet matchCard(match:PublicFixture,linked:boolean)}
@@ -110,7 +182,7 @@
   <h2>{@render scoreboard(match)}</h2>
   <div class="match-info">
     <div>
-      <time datetime={match.match_date}>{greekDate(match.match_date)}{match.match_time?' · '+match.match_time:''}</time>
+      <time datetime={match.match_date}>{greekDate(match.match_date)}{localTime(match)?' · '+localTime(match):''}</time>
       {#if match.venue}<span>{match.venue}</span>{/if}
     </div>
     {#if linked}<MobileIcon name="arrow" size={19}/>{/if}
@@ -122,18 +194,43 @@
 
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
   {#if view.kind!=='article'}
-    <header class="app-workspace-heading" class:shell-title={title===TAB_NAMES[tab] && !academyFootball && !academyRetry && !shopScopeLabel}>
+    <header class="app-workspace-heading" class:shell-title={!showingMatch && ((view.kind==='football' && (tab==='fixtures'||tab==='matches')) ||
+      (view.kind==='unavailable' && (tab==='fixtures'||tab==='matches') && !!view.organization) ||
+      view.kind==='news' || (title===TAB_NAMES[tab] && !academyFootball && !academyRetry && !shopScopeLabel))}>
       <h1>{title}{academyFootball||academyRetry?' · Ακαδημία':shopScopeLabel?' · '+shopScopeLabel:''}</h1>
     </header>
   {/if}
+  {#if !memberMatch && !showingMatch && (tab==='matches'||tab==='fixtures'||tab==='team') &&
+      (view.kind==='football'||(view.kind==='unavailable'&&view.organization))}
+    <nav class="football-owner" aria-label="Ποδόσφαιρο ανά τμήμα">
+      <a href={publicAppHref(tab)} aria-current={!academyFootball&&!academyRetry?'true':undefined}>ΛΕΥΤΕΡΙΑ FC</a>
+      <a href={publicAppHref(tab,{organization_id:'lefteria_fc_academy'})} aria-current={academyFootball||academyRetry?'true':undefined}>Ακαδημία</a>
+    </nav>
+  {/if}
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel unavailable" role="status">
-      <p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {#if view.kind==='unavailable' && view.academyReturn}
+        <p>Το τμήμα δεν είναι διαθέσιμο ή δεν μπόρεσε να επιβεβαιωθεί.</p>
+        <a class="back" href={publicAppHref('academy')} data-sveltekit-replacestate>
+          <MobileIcon name="back" size={18}/> Επιστροφή στα τμήματα
+        </a>
+      {:else if view.kind==='unavailable' && view.shopReturn}
+        <p>Το είδος δεν είναι διαθέσιμο ή δεν μπόρεσε να επιβεβαιωθεί. Δεν στάλθηκε μήνυμα.</p>
+        <a class="back" href={view.shopReturn} data-sveltekit-replacestate><MobileIcon name="back" size={18}/> Επιστροφή στον κατάλογο</a>
+      {:else}
+        <p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      {/if}
+      {#if view.kind==='unavailable'&&view.newsReturn}
+        {@const list=view.newsReturn}
+        <a class="back" data-testid="news-return" href={newsPage(list.scope,list.page)}>
+          <MobileIcon name="back" size={18}/>{list.scope?'Νέα · '+ownerName(list.scope):'Όλα τα νέα'}{list.page>1?' · Σελίδα '+list.page:''}
+        </a>
+      {/if}
       {#if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry===null}
         <p>Μη έγκυρη επιλογή καταλόγου.</p>
       {:else if view.kind==='unavailable'&&tab==='shop'&&view.shopRetry}
         <a href={shopHref(view.shopRetry.organization,view.shopRetry.tab)} data-sveltekit-reload>Δοκίμασε ξανά</a>
-      {:else}
+      {:else if view.kind!=='unavailable' || (view.shopReturn!==view.retryHref && (!view.academyReturn || view.retryHref!==publicAppHref('academy')))}
         <a class="action" href={view.kind==='unavailable'?view.retryHref:publicAppHref(tab)} data-sveltekit-reload>
         <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
         </a>
@@ -150,7 +247,7 @@
         {@const lead=index===0&&view.page===1}
         {@const href=publicAppHref('news',{article:articleSegment(article),organization_id:article.organization_id,
           ...(view.page>1?{page:String(view.page)}:{}),...(!view.scope?{list_scope:'all'}:{})})}
-        <a class="panel news-card" class:news-lead={lead} {href} data-testid="mobile-public-article-link">
+        <a class="panel news-card" class:news-lead={lead} {href} data-testid="mobile-public-article-link" data-mobile-public-card>
           {#if article.image_url}<PublicImage src={article.image_url} alt="" eager={lead}/>{/if}
           <div class="news-copy">
             <div class="metadata">
@@ -234,50 +331,27 @@
         {/each}
       {:else}{@render noContent('Δεν έχει δημοσιευτεί βαθμολογία.')}{/if}
     {:else if tab==='team'}
-      <div class="cards">
-        {#each view.teams as team (team.id)}
-          <article class="panel team-card">
-            {#if team.banner_url}<PublicImage src={team.banner_url} alt=""/>{/if}
-            <h2>{team.name}</h2>
-            {#if team.description}<p>{team.description}</p>{/if}
-          </article>
-        {:else}{@render noContent('Δεν έχουν δημοσιευτεί ομάδες.')}{/each}
-      </div>
-      <h2 class="section-title">Ρόστερ</h2>
-      {#if !view.sectionsAvailable}{@render noContent('Το ρόστερ δεν είναι διαθέσιμο.')}
-      {:else}
-        <div class="cards roster-cards">
-          {#each view.players as player (player.id)}
-            <article class="panel roster-card">
-              {#if player.image_url}<PublicImage src={player.image_url} alt=""/>{/if}
-              <span class="shirt">#{player.number}</span>
-              <h3>{player.name}</h3>
-              {#if player.position}<p>{player.position}</p>{/if}
-            </article>
-          {:else}{@render noContent('Δεν έχουν δημοσιευτεί παίκτες.')}{/each}
-        </div>
-      {/if}
-      <a class="action" href={publicAppHref('academy')}>Τμήματα Ακαδημίας <MobileIcon name="arrow" size={18}/></a>
+      {#key JSON.stringify([view.organization,page.url.searchParams.get('group'),page.url.searchParams.get('squad')])}
+        <MobilePublishedSquad {view} controller={fan&&!guest?fanController:undefined}/>
+      {/key}
     {:else if showingMatch}
       {#if selectedMatch}
         <article class="panel public-match-detail" data-testid="public-match-detail">
-          {#if !memberMatch}
-            <a class="back" href={footballHref(matchSection)} data-testid="public-match-back">
-              <MobileIcon name="back" size={18}/> {matchSection==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}
-            </a>
-          {/if}
+          {@render matchBack()}
           {@render matchMeta(selectedMatch)}
           <h2>{@render scoreboard(selectedMatch)}</h2>
+          <MatchCountdown fixture={{...selectedMatch,kickoff_at:kickoff(selectedMatch)}} {now}/>
           <div class="match-info">
             <div>
               <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time>
               {#if selectedMatch.venue}<span>Γήπεδο · {selectedMatch.venue}</span>{/if}
             </div>
-            {#if selectedMatch.match_time}<strong>Ώρα έναρξης · {selectedMatch.match_time}</strong>{/if}
+            {#if localTime(selectedMatch)}<strong>Ώρα Κύπρου · {localTime(selectedMatch)}</strong>
+            {:else if selectedMatch.status==='Scheduled'}<strong>Η ώρα θα ανακοινωθεί</strong>{/if}
           </div>
         </article>
         {@const slug=fixtureSegment(selectedMatch)}
-        {#if guest && view.matchEntry && slug}
+        {#if footVers && guest && view.matchEntry && slug && invite}
           <section class="panel match-engagement">
             <header>
               <p data-section-eyebrow>{view.matchEntry==='mvp'?'ΨΗΦΟΦΟΡΙΑ':'ΠΡΟΒΛΕΨΕΙΣ'}</p>
@@ -290,18 +364,42 @@
                 : 'Οι προβλέψεις έκλεισαν. Συνδέσου ως φίλαθλος για να δεις αν είχες δώσει σκορ.'}</p>
             <a class="action" href={guestMatchLoginHref(slug)} data-testid="guest-match-sign-in">Σύνδεση για τον αγώνα <MobileIcon name="arrow" size={18}/></a>
           </section>
-        {:else if !guest && view.memberEntry}
+        {:else if !guest && view.memberEntry && (!memberMatch || invite)}
           {@render matchActions?.(selectedMatch,view.memberEntry)}
         {/if}
       {:else}
-        <p class="empty" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>
+        <div class="empty" role="status" data-testid="public-match-unavailable">
+          <p>Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>
+          {@render matchBack()}
+          {#if view.retryMatch}
+            <div class="links">
+              <a class="action" data-sveltekit-reload data-testid="public-match-retry"
+                href={publicAppHref('matches',{match:view.retryMatch,...scopeParams(view.organization??null),...archiveParams()})}>
+                <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
+              </a>
+            </div>
+          {/if}
+        </div>
       {/if}
     {:else}
+      {@const listTab=tab==='matches'?'matches':'fixtures'}
+      {#if matchPage && !matchPage.complete}
+        <div class="panel unavailable" role="status">
+          <p>{missingPage?'Η σελίδα '+matchPage.requested+' δεν είναι προσωρινά διαθέσιμη.':
+            matches.length?'Εμφανίζεται μέρος των αγώνων.':'Δεν φορτώθηκε η λίστα αγώνων.'}</p>
+          {#if missingPage}
+            <a class="back" href={footballHref(listTab)}><MobileIcon name="back" size={18}/> Πρώτη σελίδα</a>
+          {/if}
+          <a class="action" href={footballHref(listTab,matchPage.requested)} data-sveltekit-reload>
+            <MobileIcon name="refresh" size={18}/> Δοκίμασε ξανά
+          </a>
+        </div>
+      {/if}
       <div class="cards match-cards">
         {#each matches as match (match.id)}
           {@const href=matchHref(match)}
           {#if href}
-            <a class="panel match" class:featured-match={match===featuredMatch} {href} data-testid="public-match-link">
+            <a class="panel match" class:featured-match={match===featuredMatch} {href} data-testid="public-match-link" data-mobile-public-card>
               {@render matchCard(match,true)}
             </a>
           {:else}
@@ -309,8 +407,23 @@
               {@render matchCard(match,false)}
             </article>
           {/if}
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένοι αγώνες.')}{/each}
+        {:else}
+          {#if matchPage?.complete!==false}
+            {@render noContent(tab==='matches'?'Δεν υπάρχουν δημοσιευμένα αποτελέσματα.':'Δεν υπάρχουν δημοσιευμένοι αγώνες.')}
+          {/if}
+        {/each}
       </div>
+      {#if matchPage && !missingPage && matchPage.pageCount>1}
+        <nav class="pagination" aria-label="Σελίδες αγώνων">
+          {#if matchPage.page>1}
+            <a href={footballHref(listTab,matchPage.page-1)} rel="prev"><MobileIcon name="back" size={16}/> Προηγούμενη</a>
+          {/if}
+          <span aria-current="page">Σελίδα {matchPage.page} από {matchPage.pageCount}</span>
+          {#if matchPage.page<matchPage.pageCount}
+            <a href={footballHref(listTab,matchPage.page+1)} rel="next">Επόμενη <MobileIcon name="arrow" size={16}/></a>
+          {/if}
+        </nav>
+      {/if}
     {/if}
   {:else if view.kind==='shop'}
     <nav class="tabs" aria-label="Κατάστημα">
@@ -319,37 +432,61 @@
     </nav>
     {#if shopScopeLabel}<p data-testid="mobile-shop-scope">Κατάλογος: {shopScopeLabel}</p>{/if}
     <p class="shop-note"><MobileIcon name="bag" size={18}/> Δημοσιευμένος κατάλογος. Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες.</p>
-    <div class="cards catalog">
-      {#if view.catalog.tab==='tickets'}
-        {#each view.catalog.tickets as ticket (ticket.id)}
-          <article class="panel catalog-item ticket">
-            <strong class="category">{ownerName(ticket.organization_id)}</strong>
-            <h2>{ticket.name}</h2>
-            {#if ticket.description}<p>{ticket.description}</p>{/if}
-            <div class="catalog-details">
-              <strong>{formatShopPrice(ticket.price)}</strong>
-              <span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span>
-            </div>
-          </article>
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα εισιτήρια.')}{/each}
-      {:else}
-        {#each view.catalog.products as product (product.id)}
-          <article class="panel catalog-item">
-            {#if product.image_url}<PublicImage src={product.image_url} alt={product.name}/>{/if}
-            <strong class="category">{ownerName(product.organization_id)}</strong>
-            <h2>{product.name}</h2>
-            {#if product.description}<p>{product.description}</p>{/if}
-            {#if product.sizes.length}
-              <div class="sizes">Μεγέθη {#each product.sizes as size}<span>{size}</span>{/each}</div>
+    {@const catalog = view.catalog}
+    {@const shopOwnerId = view.organization}
+    {#key (shopOwnerId ?? 'all') + '/' + catalog.tab}
+      <MobileShopFinder {catalog}>
+        {#snippet children(products,tickets,selectedSize)}
+          <div class="cards catalog">
+            {#if catalog.tab==='tickets'}
+              {#each tickets as ticket (ticket.id)}
+                <article class="panel catalog-item ticket">
+                  <strong class="category">{ownerName(ticket.organization_id)}</strong>
+                  <h2>{ticket.name}</h2>
+                  {#if ticket.description}<p>{ticket.description}</p>{/if}
+                  <div class="catalog-details">
+                    <strong>{formatShopPrice(ticket.price)}</strong>
+                    <span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span>
+                  </div>
+                  {#if guest || fan}
+                    {@const href=shopEnquiryHref(ticket,'ticket_id',shopOwnerId)}
+                    {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το εισιτήριο ' + ticket.name}>
+                      Ρώτησε για το εισιτήριο <MobileIcon name="arrow" size={17}/>
+                    </a>{/if}
+                  {/if}
+                </article>
+              {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα εισιτήρια.')}{/each}
+            {:else}
+              {#each products as product (product.id)}
+                <article class="panel catalog-item">
+                  {#if product.image_url}
+                    <div class="product-image">
+                      {#key product.image_url}<ProductPhoto src={product.image_url} name={product.name}/>{/key}
+                    </div>
+                  {/if}
+                  <strong class="category">{ownerName(product.organization_id)}</strong>
+                  <h2>{product.name}</h2>
+                  {#if product.description}<p>{product.description}</p>{/if}
+                  {#if product.sizes.length}
+                    <div class="sizes">Μεγέθη {#each product.sizes as size}<span class:chosen-size={selectedSize === size}>{size}</span>{/each}</div>
+                  {/if}
+                  <div class="catalog-details">
+                    <strong>{formatShopPrice(product.price)}</strong>
+                    <span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span>
+                  </div>
+                  {#if guest || fan}
+                    {@const href=shopEnquiryHref(product,'product_id',shopOwnerId)}
+                    {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={'Ρώτησε για το προϊόν ' + product.name}>
+                      Ρώτησε για το προϊόν <MobileIcon name="arrow" size={17}/>
+                    </a>{/if}
+                  {/if}
+                </article>
+              {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα προϊόντα.')}{/each}
             {/if}
-            <div class="catalog-details">
-              <strong>{formatShopPrice(product.price)}</strong>
-              <span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span>
-            </div>
-          </article>
-        {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα προϊόντα.')}{/each}
-      {/if}
-    </div>
+          </div>
+        {/snippet}
+      </MobileShopFinder>
+    {/key}
   {:else if view.kind==='academy'}
     {#if view.club?.description}<p class="intro">{view.club.description}</p>{/if}
     <nav class="links" aria-label="Ακαδημία">
@@ -359,21 +496,41 @@
       <a href={publicAppHref('fixtures',{organization_id:'lefteria_fc_academy'})}>Πρόγραμμα αγώνων</a>
       <a href={publicAppHref('news',{organization_id:'lefteria_fc_academy'})}>Νέα Ακαδημίας</a>
     </nav>
+    {#if view.groups.length}
+      <details class="academy-costs">
+        <summary>Κόστος και δοκιμαστικά</summary>
+        <AcademyFamilyCosts quotes={view.quotes} schedule={view.schedule} compact/>
+      </details>
+    {/if}
     <h2 class="section-title">Τμήματα Ακαδημίας</h2>
-    <div class="cards">
-      {#each view.groups as group (group.id)}
-        <article class="panel team-card">
-          {#if group.banner_url}<PublicImage src={group.banner_url} alt=""/>{/if}
-          <div class="metadata">
-            <h3>{group.name}</h3>
-            {#if group.age_range}<strong>{group.age_range}</strong>{/if}
-          </div>
-          {#if group.description}<p>{group.description}</p>{/if}
-          {#if group.location_name||group.city}<p>{group.location_name||group.city}</p>{/if}
-          {#if group.training_schedule}<p class="training"><MobileIcon name="clock" size={18}/>{group.training_schedule}</p>{/if}
-        </article>
-      {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα τμήματα.')}{/each}
-    </div>
+    {@const schedule = view.schedule}
+    <MobileAcademyFinder groups={view.groups}>
+      {#snippet children(visible)}
+        <div class="cards">
+          {#each visible as group (group.id)}
+            <article class="panel team-card academy-team">
+              {#if group.banner_url}<PublicImage src={group.banner_url} alt=""/>{/if}
+              <div class="metadata">
+                <h3>{group.name}</h3>
+                {#if group.age_range}<strong>{group.age_range}</strong>{/if}
+              </div>
+              {#if group.location_name||group.city||group.season}
+                <p class="group-place">{[group.location_name, group.city !== group.location_name ? group.city : null, group.season].filter(Boolean).join(' · ')}</p>
+              {/if}
+              {#if group.training_schedule}<p class="training"><MobileIcon name="clock" size={18}/>{group.training_schedule}</p>{/if}
+              {#if group.description}<p>{group.description}</p>{/if}
+              {#if guest || fan}
+                {@const href=groupEnquiryHref(group,schedule,true)}
+                {@const action=schedule.status==='open'?'Ζήτησε δοκιμαστικό':'Ρώτησε για το τμήμα'}
+                {#if href}<a class="catalog-enquiry" {href} data-mobile-public-card aria-label={action+' · '+group.name}>
+                  {action}<MobileIcon name="arrow" size={17}/>
+                </a>{/if}
+              {/if}
+            </article>
+          {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα τμήματα.')}{/each}
+        </div>
+      {/snippet}
+    </MobileAcademyFinder>
   {:else if view.kind==='events'}
     <nav class="tabs" aria-label="Εκδηλώσεις">
       {#each ['upcoming','past','all'] as when}
@@ -405,8 +562,17 @@
         <a href={publicAppHref('about',{organization_id:'lefteria_fc_academy'})} aria-current={view.organization==='lefteria_fc_academy'?'page':undefined}>Ακαδημία</a>
       </nav>
     {/if}
+    {#if groupContact}
+      <a class="back" href={publicAppHref('academy')} data-sveltekit-replacestate>
+        <MobileIcon name="back" size={18}/> Επιστροφή στα τμήματα
+      </a>
+    {:else if enquiry}
+      <a class="back" href={enquiry.backHref} data-sveltekit-replacestate data-testid="shop-enquiry-back"><MobileIcon name="back" size={18}/>
+        {enquiry.tab==='merchandise'?'Επιστροφή στα προϊόντα':'Επιστροφή στα εισιτήρια'}
+      </a>
+    {/if}
     <div class="club" class:contact={view.kind==='contact'}>
-      {#if view.club}
+      {#if view.club && !enquiry && !groupContact}
         {@const info=view.club}
         {@const email=safeContactEmail(info.email)}
         {@const phone=phoneNumber(info.phone)}
@@ -432,17 +598,20 @@
             {#if phone}<a href={'tel:'+phone}><MobileIcon name="phone" size={16}/> {info.phone}</a>{:else if info.phone}<span>{info.phone}</span>{/if}
           </address>
         </article>
-      {:else}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
+      {:else if !enquiry && !groupContact}{@render noContent('Δεν υπάρχουν δημοσιευμένα στοιχεία.')}{/if}
       {#if view.kind==='about'}
         <a class="action" href={publicAppHref('contact',scopeParams(view.organization))}>
           {view.organization==='lefteria_fc_academy'?'Επικοινωνία με την Ακαδημία':'Επικοινωνία με τον σύλλογο'}
           <MobileIcon name="arrow" size={18}/>
         </a>
       {:else}
-        {#key view.organization}
+        {@const item=enquiry}
+        {#key item?.href ?? groupContact?.slug ?? view.organization}
           <section class="panel contact-enquiry">
             <h2>Στείλτε μήνυμα</h2>
-            <PublicContactForm organization={view.organization} email={view.club?.email}>
+            <PublicContactForm organization={view.organization} email={view.club?.email}
+              reference={item?.reference} group={groupContact} initialSubject={item?.initialSubject}
+              confirmReference={item ? () => currentEnquiry(item) : undefined}>
               {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog?.showModal();}}>πολιτική απορρήτου</a>{/snippet}
             </PublicContactForm>
           </section>
@@ -477,7 +646,7 @@
         </ol>
       </section>
     {:else}{@render noContent('Δεν έχουν δημοσιευτεί επιβεβαιωμένα αποτελέσματα.')}{/if}
-    {#if guest}
+    {#if footVers && guest}
       <a class="action" href={guestLoginHref('potm')} data-testid="guest-potm-sign-in">Σύνδεση για ψηφοφορία <MobileIcon name="arrow" size={18}/></a>
     {/if}
   {/if}
@@ -494,12 +663,21 @@
   p { line-height:1.55; white-space:pre-line; }
   a { color:inherit; text-decoration:none; }
   .in-app-public :global(svg) { flex-shrink:0; }
+  .football-owner { display:flex; flex-wrap:wrap; gap:4px; justify-self:start; }
+  .football-owner a { display:inline-flex; align-items:center; min-height:44px; padding:6px 12px; font-size:14px; font-weight:700; color:var(--lf-muted); border-radius:var(--lf-radius); }
+  .football-owner a[aria-current] { color:var(--lf-accent-bright); background:var(--lf-accent-wash); }
+  [data-mobile-public-card]:focus-visible,.football-owner a:focus-visible,.pagination a:focus-visible,.back:focus-visible,.action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .tabs { display:flex; background:var(--lf-surface); border:1px solid var(--lf-line); flex-wrap:wrap; }
   .tabs a,.links a,.action,.back,.pagination a,address a {
     display:inline-flex; align-items:center; justify-content:center; gap:8px;
     min-height:44px; padding:8px 16px; font-weight:700; border-radius:var(--lf-radius);
   }
-  .tabs a { flex:0 1 auto; min-height:48px; color:var(--lf-muted); }
+  .tabs a { flex:0 1 auto;min-width:0;min-height:48px; color:var(--lf-muted);text-wrap:balance; }
+  .tabs a:focus-visible,.links a:focus-visible {outline:2px solid currentColor;outline-offset:-4px}
+  .tabs a[aria-current] {font-weight:800;}
+  .tabs.football-tabs { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--lf-line); }
+  .football-tabs a { background:var(--lf-surface);border-radius:0;text-align:center; }
+  .football-tabs a[aria-current] {background:var(--lf-accent);color:var(--lf-on-accent);}
   .tabs a:hover,.links a:not(.action):hover { color:var(--lf-accent-bright); background:var(--lf-elevated); }
   .tabs a[aria-current] { color:var(--lf-text); background:var(--lf-accent-wash); box-shadow:inset 0 -3px var(--lf-accent); }
   .links,.pagination,.metadata,.match-meta,.match-info,.catalog-details,.sizes,address {
@@ -554,6 +732,12 @@
   .match h2 { align-self:center; font-size:clamp(17px,2.4vw,22px); }
   .match-cards a:hover,.news-card:not(.news-lead):hover { border-color:var(--lf-brand-edge); }
   .featured-match,.public-match-detail { grid-column:1/-1; border-top:3px solid var(--lf-accent); background:linear-gradient(120deg,var(--lf-elevated),var(--lf-surface) 70%); }
+  .featured-match .scoreboard,.public-match-detail .scoreboard {
+    background:radial-gradient(circle at center,transparent 46px,var(--lf-line) 47px 48px,transparent 49px),
+      linear-gradient(90deg,transparent calc(50% - 1px),var(--lf-line) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px));
+    min-height:112px;
+  }
+  .team-name {min-width:0;text-wrap:balance}
   .featured-match h2,.public-match-detail h2 { font-size:clamp(19px,3.1vw,36px); }
   .scoreboard { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:clamp(7px,2vw,24px); text-align:center; padding:12px 0; }
   .team-name { display:grid; justify-items:center; gap:10px; }
@@ -564,14 +748,31 @@
   .match-info div { display:grid; gap:3px; }
   .match-info time { color:var(--lf-text); }
   .match-engagement [data-section-eyebrow] { color:var(--lf-accent); font-weight:700; font-size:13px; }
-  .roster-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,182px),1fr)); }
-  .roster-card { gap:6px; padding:12px; }
-  .roster-card :global(img) { aspect-ratio:1; object-position:top; }
-  .shirt { color:var(--lf-accent-bright); font:800 22px/1.1 var(--lf-heading); }
   .shop-note,.training { color:var(--lf-muted); font-size:14px; }
   .catalog,.events { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); }
+  .academy-team {display:flex;flex-direction:column;gap:12px;}
+  .academy-team .metadata {align-items:baseline;}
+  .academy-team .metadata h3 {font:700 clamp(1.25rem,2vw,1.625rem)/1.15 var(--lf-heading);text-wrap:balance;}
+  .academy-team .metadata strong {font-variant-numeric:tabular-nums;}
+  .academy-team .training {
+    align-items:flex-start;padding:12px;border:0;border-inline-start:3px solid var(--lf-accent);
+    background:var(--lf-accent-wash);color:var(--lf-text);font-size:.9375rem;font-variant-numeric:tabular-nums;
+  }
+  .academy-team .training :global(svg) {margin-top:2px;color:var(--lf-accent);}
+  .academy-team .group-place {font-size:.9375rem;}
+  .academy-costs summary {min-height:44px;padding-block:12px;cursor:pointer;color:var(--lf-accent-bright);font-weight:700}
+  .academy-costs summary:focus-visible {outline:2px solid var(--lf-accent);outline-offset:2px}
+  .contact-enquiry :global(.contact-reference button) {color:var(--lf-accent-bright)}
+  .catalog-enquiry { display:flex; align-items:center; justify-content:space-between; gap:10px;
+    min-height:44px; margin-top:auto; padding-top:8px; border-top:1px solid var(--lf-line);
+    color:var(--lf-accent-bright); font-weight:700; font-size:14px; }
+  .contact-enquiry :global(.contact-reference) { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-text); }
+  .contact-enquiry :global(.contact-reference p) { color:var(--lf-muted); }
   .catalog-item { display:flex; flex-direction:column; }
-  .catalog-item :global(img) { aspect-ratio:4/3; object-fit:contain; background:var(--lf-bg); }
+  .catalog-item .product-image {aspect-ratio:4/3;min-width:0;min-height:0;overflow:hidden;}
+  .catalog-item .product-image :global(img) {object-fit:contain;}
+  .catalog-item .sizes .chosen-size {background:var(--lf-accent);color:var(--lf-on-accent);border-color:transparent}
+  .catalog-item:focus-within {border-color:var(--lf-accent);}
   .catalog-details,.training { padding-top:12px; border-top:1px solid var(--lf-line); }
   .catalog-details { margin-top:auto; }
   .catalog-details strong { font:800 24px/1.1 var(--lf-heading); font-variant-numeric:tabular-nums; }
@@ -618,7 +819,6 @@
     .cards { gap:12px; }
     .tabs a { flex:1 1 0; padding:8px 5px; text-align:center; min-height:44px; }
     .metadata,.pagination,.back,.match-meta,.match-info { gap:6px 10px; font-size:13px; }
-    .roster-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .match-meta { gap:6px; }
     .detail-score { padding:5px 7px; }
     .article-content { font-size:16px; }
@@ -629,8 +829,21 @@
     td,th { padding:12px 6px; }
     th:first-child { padding-left:10px; }
   }
+  @media(max-width:560px) {
+    .tabs.football-tabs {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .football-owner { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-self:stretch; }
+    .football-owner a {justify-content:center;text-align:center;min-width:0;}
+    .news-card:not(.news-lead):has(:global(img)) {
+      grid-template-columns:minmax(80px,28%) minmax(0,1fr);align-content:stretch;
+    }
+    .news-card:not(.news-lead) :global(img) {
+      aspect-ratio:1;max-height:none;align-self:start;margin:12px 0 0 12px;width:calc(100% - 12px);border-radius:var(--lf-radius);
+    }
+    .news-card:not(.news-lead) .news-copy {padding:12px;gap:8px;}
+    .news-card:not(.news-lead) h2 {font:700 1.25rem/1.15 var(--lf-heading);text-wrap:pretty;}
+    .news-card:not(.news-lead) p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;}
+  }
   @media(max-width:440px) {
-    .football-tabs { display:grid; grid-template-columns:1fr 1fr; }
     td,th { padding-inline:4px; }
     .team-name :global(img) { width:40px; }
     .sizes { gap:4px; }

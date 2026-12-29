@@ -7,7 +7,8 @@ import { resolveAcademyGroup, validGroupSlug } from '../../../lib/public/academy
 import { groupPagePath,isGroupPage } from '../../../lib/public/group-pages';
 import { personPublicLink } from '../../../lib/public/public-urls';
 
-export async function load({ url, params }: { url: URL; params: { slug: string; section?:string } }) {
+export async function load({ url, params, depends }: { url: URL; depends?: (id:'public:football')=>void; params: { slug: string; section?:string } }) {
+  depends?.('public:football');
   const data = await loadPublicSite(url, 'lefteria_fc_academy');
   if (!data.available || !data.site) error(503, 'Το τμήμα της ακαδημίας δεν είναι προσωρινά διαθέσιμο.');
   const slug = params.slug;
@@ -32,9 +33,16 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
     .filter(coach => coach.organization_id === 'lefteria_fc_academy' && coach.academy_group_ids.includes(group.id))
     .map(coach => ({ name: coach.name, href: personPublicLink('staff', coach) ?? null }));
   const fixtures = academyGroupFixtureLists(data.site.fixtures, sections, group.id);
+  const groupFixtures = section === 'matches' ? fixtures.matches : section === 'results' ? fixtures.results : [];
+  const clock = new Map(data.site.fixture_clock?.map(row => [row.id, row.kickoff_at]));
+  for (const row of sections?.fixtures ?? []) {
+    if (row.id && row.organization_id === 'lefteria_fc_academy' && row.academy_group_id === group.id && row.team_type === 'Academy')
+      clock.set(row.id, row.kickoff_at ?? null);
+  }
   return {
     ...data,
-    site: { ...data.site, fixtures: [], fixture_clock: [], news: [] },
+    site: { ...data.site, fixtures: [], news: [],
+      fixture_clock: groupFixtures.map(({id}) => ({ id, kickoff_at: clock.get(id) ?? null })) },
     group, section, canonicalPath: canonical,
     groupSeasonRecord: section === 'statistics' ? academySeasonRecord(sections, group.id) : null,
     groupCounts: {
@@ -43,7 +51,7 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
       results: fixtures.complete ? fixtures.results.length : null,
       gallery: sections ? groupGallery.length : null
     },
-    groupFixtures: section === 'matches' ? fixtures.matches : section === 'results' ? fixtures.results : [],
+    groupFixtures,
     groupFixturesComplete: fixtures.complete,
     groupPlayers: ['roster', 'statistics'].includes(section) ? groupPlayers : [],
     groupGallery: section === 'gallery' ? groupGallery : [],

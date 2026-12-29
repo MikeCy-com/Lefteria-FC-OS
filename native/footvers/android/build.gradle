@@ -1,0 +1,66 @@
+plugins { id 'com.android.application' version '8.13.2' }
+
+dependencies {
+    implementation 'com.google.ar:core:1.58.0'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
+    releaseImplementation 'com.google.android.play:app-update:2.1.0'
+}
+
+def host = providers.gradleProperty('footversHost').orElse('app.unconfigured.invalid').get()
+def issuer = providers.gradleProperty('footversIssuer').orElse('issuer.unconfigured.invalid').get()
+if (host == issuer || [host, issuer].any { !(it ==~ /[a-z0-9][a-z0-9.-]*\.[a-z]+/) }) {
+    throw new GradleException('Provide distinct lowercase DNS names without schemes, ports or paths.')
+}
+
+def upload = ['FOOTVERS_UPLOAD_KEYSTORE', 'FOOTVERS_STORE_PASSWORD', 'FOOTVERS_KEY_ALIAS', 'FOOTVERS_KEY_PASSWORD']
+    .collectEntries { [(it): System.getenv(it)] }
+def signingReady = upload.values().every { it }
+def code = providers.gradleProperty('footversVersionCode').orElse('1').get().toInteger()
+def releaseName = providers.gradleProperty('footversVersionName').orElse('1.0').get()
+def artwork = tasks.register('prepareFootVersArtwork', Copy) {
+    into(layout.buildDirectory.dir('generated/footvers/res/drawable-nodpi'))
+    from('../../../frontend/static/footvers/icon-512.png') { rename { 'footvers.png' } }
+    from('../../../frontend/static/footvers/logo-512.png') { rename { 'footvers_logo.png' } }
+    from('../../../frontend/static/footvers/loader.png') { rename { 'loader_poster.png' } }
+    from('../../../frontend/static/footvers/loader.gif') { rename { 'loader_motion.gif' } }
+    from('../../../frontend/static/os/crest-192.png') { rename { 'crest.png' } }
+}
+
+android {
+    namespace 'cy.lefteria.footvers'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cy.lefteria.footvers'
+        minSdk 28
+        targetSdk 36
+        versionCode code
+        versionName releaseName
+        manifestPlaceholders = [footversHost: host]
+        buildConfigField 'String', 'ORIGIN', '"https://' + host + '"'
+        buildConfigField 'String', 'ISSUER', '"https://' + issuer + '"'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/footvers/res'))
+    sourceSets.main.assets.srcDir('../world/assets')
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    if (signingReady) {
+        signingConfigs {
+            uploadKey {
+                storeFile file(upload.FOOTVERS_UPLOAD_KEYSTORE)
+                storePassword upload.FOOTVERS_STORE_PASSWORD
+                keyAlias upload.FOOTVERS_KEY_ALIAS
+                keyPassword upload.FOOTVERS_KEY_PASSWORD
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.uploadKey
+    }
+}
+
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(artwork) }
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (host.endsWith('.invalid') || issuer.endsWith('.invalid') || !signingReady) {
+            throw new GradleException('Release needs approved hosts and the four private upload signing variables.')
+        }
+    }
+}

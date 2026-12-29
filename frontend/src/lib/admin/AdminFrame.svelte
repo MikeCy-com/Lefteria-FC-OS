@@ -246,7 +246,7 @@
       <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
         onOpen={()=>{profileMenu.open=false;}}/>
       {#if showHealth}<AdminHealthCenter onOpen={()=>{profileMenu.open=false;}}/>{/if}
-      <AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>
+      {#if user.role!=='footvers_manager'}<AdminInboxBell onOpen={()=>{profileMenu.open=false;}}/>{/if}
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
@@ -258,7 +258,8 @@
           <a href="/admin/profile" data-testid="admin-profile-link">Το προφίλ μου</a>
           <a href="/admin/profile#security">Ασφάλεια & σύνδεση</a>
           <a href="/admin/profile#access" data-testid="admin-my-access-link">Οι αναθέσεις & τα δικαιώματά μου</a>
-          <a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>
+          {#if user.role==='footvers_manager'}<a href="/footvers-admin">Διαχείριση FootVers</a>
+          {:else}<a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>{/if}
           <button type="button" disabled={busy} onclick={onLogout} data-testid="admin-logout">Αποσύνδεση</button>
         </div>
       </details>
@@ -403,7 +404,7 @@
         </details>
       {/each}
 
-      {#if liveIds.has('payabl') || linksFor('finance',['site-finance']).length}
+      {#if liveIds.has('payabl') || linksFor('finance',['footvers','site-finance']).length}
         <details class="admin-nav-disclosure" open={active==='finance'||currentDestination?.area.id==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
@@ -418,7 +419,7 @@
                   data-testid={'workspace-link-'+link.id}>{link.name}</a>
               {/each}
             {/if}
-            {#each linksFor('finance',['site-finance']) as link (link.id)}
+            {#each linksFor('finance',['footvers','site-finance']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
@@ -427,12 +428,12 @@
       {/if}
 
       {#if liveIds.has('products') || liveIds.has('registers')}
-        <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
+        <details class="admin-nav-disclosure" open={active==='pos'||active==='shop-images'} data-testid="admin-pos-navigation">
           <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             <a class="admin-nav-section" href="/admin/pos" aria-current={currentLink('/admin/pos')}
               data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
-            {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
+            {#each linksFor('pos',['pos-install','pos-catalog','shop-images','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}

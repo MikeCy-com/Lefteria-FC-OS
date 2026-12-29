@@ -43,6 +43,7 @@ export type FanPublishingScope = {
 export type FanPublishingFeed = {
   items: FanPublication[];
   partial: boolean;
+  mix?: import('./fan-feed-mix.ts').MixPolicy | null;
 };
 
 const clean = (value: unknown, length: number) =>

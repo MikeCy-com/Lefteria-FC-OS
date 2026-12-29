@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import {createApiClient} from '../../lib/api/client.ts';
   import {createMobileAuthController} from '../../lib/mobile/controller.ts';
@@ -10,20 +10,32 @@
   import MobilePlayerClassrooms from '../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerWeeklyQuiz from '../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
   import PlayerXSignIn from '../../lib/playerx/PlayerXSignIn.svelte';
+  import PlayerXIntro from '../../lib/playerx/PlayerXIntro.svelte';
+  import {claimIntro} from '../../lib/playerx/intro.ts';
   import PlayerXBrand from '../../lib/playerx/PlayerXBrand.svelte';
+  import MembershipCenter from '../../lib/playerx/MembershipCenter.svelte';
   import ExternalLessons from '../../lib/playerx/ExternalLessons.svelte';
+  import PracticePitch from '../../lib/playerx/PracticePitch.svelte';
+  import ReadingSchool from '../../lib/playerx/ReadingSchool.svelte';
   import {SESSION,validSession,member,schoolOpen,type Member,type Subscription} from '../../lib/playerx/access.ts';
   import '../../lib/mobile/components/mobile-theme.css';
   import type {PageProps} from './$types';
 
   let {data}:PageProps=$props();
+  let handling=$state(false);
   let identity=$state<Member|null>(null),receipt=$state<Subscription|null>(null);
   let busy=$state(true),error=$state(''),session=$state('');
+  let opening=$state(false);
   let controller=$state.raw<ReturnType<typeof createMobileAuthController>|null>(null);
-  let view=$state<'journey'|'classroom'|'first'|'lessons'>('journey');
+  type SchoolView='journey'|'classroom'|'first'|'lessons'|'reading'|'practice';
+  let view=$state<SchoolView>('journey');
+  let previous:SchoolView='journey';
+  let practiceButton=$state<HTMLButtonElement>();
+  let reading=$state<{pending:()=>boolean;mayLeave:()=>boolean}>();
   let task=$state(false),answers=$state(false),quizAnswers=$state(false);
   let generation=0,checking=false;
   const canStudy=$derived(schoolOpen(identity,receipt));
+  const playing=$derived(view==='practice'&&!error&&!!controller&&!!identity&&canStudy);
   const price=$derived(typeof receipt?.monthly_price_cents==='number'&&Number.isSafeInteger(receipt.monthly_price_cents)&&
     receipt.monthly_price_cents>=100?new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(receipt.monthly_price_cents/100):null);
   const expireText=$derived(receipt?.expires_at&&canStudy?
@@ -39,6 +51,7 @@
     try{sessionStorage.removeItem(SESSION);}catch{ /* Memory session only. */ }
   }
   async function logout(){
+    if(reading&&!reading.mayLeave())return;
     if((answers||quizAnswers)&&!confirmDiscardSchoolAnswers())return;
     const token=session;
     forget();busy=true;error='';
@@ -108,13 +121,25 @@
   }
   function choose(next:typeof view){
     if(view===next||task)return;
+    if(reading&&!reading.mayLeave())return;
     if(quizAnswers&&!confirmDiscardSchoolAnswers())return;
+    if(next==='practice')previous=view;
     view=next;
   }
-  beforeNavigate(event=>{if(answers)protectSchoolAnswers(event,confirmDiscardSchoolAnswers);});
+  async function exitPractice(){
+    choose(previous);
+    await tick();
+    practiceButton?.focus();
+  }
+  beforeNavigate(event=>{
+    opening=false;
+    if(reading?.pending())protectSchoolAnswers(event,()=>reading?.mayLeave()??true);
+    if(answers)protectSchoolAnswers(event,confirmDiscardSchoolAnswers);
+  });
   onMount(()=>{
     let token:string|null=null;
     try{token=sessionStorage.getItem(SESSION);}catch{ /* Storage disabled. */ }
+    opening=!!data.origins && claimIntro(window,validSession(token));
     if(data.origins&&validSession(token))login(token);else busy=false;
     const check=()=>{if(document.visibilityState==='visible'&&session&&!busy)void validate(true);};
     const hide=()=>{if(session){clear();busy=true;}};
@@ -147,26 +172,43 @@
 <div class="lf-mobile-theme playerx playerx-surface">
   {#if !data.origins}
     <main class="state"><h1><PlayerXBrand/></h1><p>Η σχολή δεν είναι διαθέσιμη ακόμη.</p></main>
+  {:else if opening}
+    <PlayerXIntro onfinish={()=>opening=false}/>
   {:else if busy}
     <main class="state"><PlayerXBrand/><p role="status">Έλεγχος πρόσβασης…</p></main>
   {:else if !session}
     {#if error}<p class="notice" role="alert">{error}</p>{/if}
     <PlayerXSignIn club={data.origins.club} onLogin={login}/>
   {:else}
-    <header>
-      <PlayerXBrand variant="header"/>
-      {#if identity?.role==='player'}<small>ΛΕΥΤΕΡΙΑ FC · Δωρεάν πρόσβαση</small>
-      {:else if expireText}<small>Συνδρομή έως {expireText}</small>{/if}
-      <button onclick={logout}>Έξοδος</button>
-    </header>
-    <main class="school">
+    {#if !playing}
+      <header>
+        <PlayerXBrand variant="header"/>
+        {#if identity?.role==='player'}<small>ΛΕΥΤΕΡΙΑ FC · Δωρεάν πρόσβαση</small>
+        {:else if expireText}<small>Συνδρομή έως {expireText}</small>{/if}
+        {#if identity?.school_code && /^PX-[A-F0-9]{12}$/.test(identity.school_code)}
+          <small>Κωδικός μαθητή <bdi>{identity.school_code}</bdi></small>
+        {/if}
+        <button onclick={logout}>Έξοδος</button>
+      </header>
+    {/if}
+    <main class="school" class:playing>
+      {#if !error&&identity?.role==='fan'&&receipt&&/^PX-[A-F0-9]{12}$/.test(identity.school_code)}
+        <div hidden={playing}>
+          {#key session}
+            <MembershipCenter {session} {receipt} code={identity.school_code} bind:handling
+              onRefresh={()=>void validate(true)} onExpired={()=>{forget();busy=false;error='Η σύνδεσή σου έληξε.';}}/>
+          {/key}
+        </div>
+      {/if}
       {#if error}
         <p role="alert">{error}</p><button onclick={()=>void validate()}>Δοκιμή ξανά</button>
       {:else if controller&&identity&&canStudy}
         {@const engine=controller}
-        {#if !task}
+        {#if !task&&!playing}
           <nav aria-label="Σχολή PlayerX">
             <button aria-pressed={view==='journey'} onclick={()=>choose('journey')}>Η διαδρομή μου</button>
+            <button aria-pressed={view==='reading'} onclick={()=>choose('reading')}>Διάβασε το παιχνίδι</button>
+            <button aria-pressed={view==='practice'} onclick={()=>choose('practice')} bind:this={practiceButton} data-testid="playerx-practice-open">Ελεύθερο παιχνίδι</button>
             {#if identity.role==='player'}
               <button aria-pressed={view==='classroom'} onclick={()=>choose('classroom')}>Η τάξη μου</button>
               <button aria-pressed={view==='first'} onclick={()=>choose('first')}>Πρώτη ομάδα</button>
@@ -186,7 +228,13 @@
             </div>
           {/key}
         {/snippet}
-        {#if identity.role==='player'&&view==='first'}
+        {#if view==='practice'}
+          {#key session}<PracticePitch onExit={exitPractice}/>{/key}
+        {:else if view==='reading'}
+          {#key session}
+            <ReadingSchool bind:this={reading} {session} onExpired={()=>void validate()}/>
+          {/key}
+        {:else if identity.role==='player'&&view==='first'}
           {@render classroom('lefteria_fc')}
         {:else if identity.role==='player'&&data.agePathway}
           <MobileAcademyAgePathwayGate controller={engine} scopeCurrent={()=>identity?.role==='player'&&view!=='first'&&canStudy}
@@ -203,7 +251,7 @@
         {:else}
           <MobileTrainingHub controller={engine} role={identity.role} schoolOnly onTaskActive={(open,pending)=>{task=open;answers=pending;}}/>
         {/if}
-      {:else}
+      {:else if !handling||receipt?.status!=='none'}
         <article class="app-surface">
           <h1>Συνδρομή PlayerX</h1>
           {#if receipt?.status==='parent_only'}<p>Η συνδρομή γονέα δεν καλύπτει τα μαθήματα παίκτη.</p>
@@ -216,7 +264,7 @@
             <p>Επικοινώνησε με τη γραμματεία για έλεγχο της συνδρομής σου.</p>
             {#if receipt?.methods.includes('payabl_sandbox')}<p>Η πληρωμή με κάρτα είναι διαθέσιμη μόνο για δοκιμές.</p>{/if}
           {/if}
-          <button onclick={()=>void validate()}>Ανανέωση κατάστασης</button>
+          {#if !identity?.school_code}<button onclick={()=>void validate()}>Ανανέωση κατάστασης</button>{/if}
         </article>
       {/if}
     </main>
@@ -231,6 +279,7 @@
   b{color:var(--lf-accent)}small{font-size:.875rem;color:var(--lf-muted)}
   header button{margin-inline-start:auto}
   .school{padding:clamp(16px,4vw,60px);max-width:1600px;margin:auto}
+  .school.playing{padding:0;max-width:none}
   .columns{display:grid;grid-template-columns:1.35fr 1fr;gap:24px}.columns>div{min-width:0}
   .state{display:grid;place-content:center;min-height:100dvh;text-align:center;padding:24px}
   .notice{text-align:center;background:var(--lf-accent-wash);color:var(--lf-text);margin:0;padding:16px}

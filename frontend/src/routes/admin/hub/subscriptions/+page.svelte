@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextHint from '../../../../lib/ui/ContextHint.svelte';
   import AdminStatTile from '../../../../lib/admin/AdminStatTile.svelte';
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
@@ -119,7 +120,11 @@
           {#if view==='status'}
           <section aria-labelledby="status-title">
             <div class="heading">
-              <h2 id="status-title">Ενεργές συνδρομές</h2>
+              <div class="admin-hint-row">
+                <h2 id="status-title">Ενεργές συνδρομές</h2>
+                <ContextHint label="Πώς επιβεβαιώνεται η συνδρομή" context={owner??''}
+                  text="Οι επιβεβαιωμένες συνδρομές περιλαμβάνονται στις καταχωρισμένες ως ενεργές. Η επιβεβαίωση ελέγχει τη συναλλαγή Payabl, τη λήξη, τον λογαριασμό φιλάθλου και τυχόν επιστροφή ή αναστροφή."/>
+              </div>
               <span>Συνολικές εγγραφές · {overview.counts.total_records}</span>
             </div>
             <div class="metrics admin-stat-grid">
@@ -139,9 +144,6 @@
               <AdminStatTile icon="ban" label="Ακυρωμένες" value={overview.counts.cancelled}/>
               <AdminStatTile icon="calendar" label="Ληγμένες" value={overview.counts.expired}/>
             </div>
-            <p class="note">Οι επιβεβαιωμένες συνδρομές περιλαμβάνονται στις καταχωρισμένες ως ενεργές.
-              Η επιβεβαίωση ελέγχει τη συναλλαγή Payabl, τη λήξη, τον λογαριασμό φιλάθλου
-              και τυχόν επιστροφή ή αναστροφή.</p>
           </section>
           {:else if view==='plans'}
           <section class="plans" aria-labelledby="plans-title">
@@ -165,10 +167,12 @@
           </section>
           {:else}
           <section class="privacy">
-            <h2>Διαχωρισμός περιεχομένου και ρόλων</h2>
-            <p>Ο φίλαθλος μπορεί να επιλέξει θεματολογία γονέα, αθλητή ή και τα δύο.
-              Κάθε νέα συνδρομή ξεκινά ανεξάρτητη εκπαιδευτική διαδρομή από το πρώτο μάθημα.
-              Η επιλογή θεματολογίας δεν δημιουργεί δικαίωμα κηδεμόνα ούτε πρόσβαση σε δεδομένα παιδιών.</p>
+            <div class="admin-hint-row">
+              <h2>Περιεχόμενο και ρόλοι</h2>
+              <ContextHint label="Θεματολογία συνδρομής" context={owner??''}
+                text="Ο φίλαθλος επιλέγει υλικό γονέα, αθλητή ή και τα δύο. Κάθε νέα συνδρομή ξεκινά ανεξάρτητη διαδρομή από το πρώτο μάθημα."/>
+            </div>
+            <p>Η επιλογή θεματολογίας δεν δημιουργεί δικαίωμα κηδεμόνα ούτε πρόσβαση σε δεδομένα παιδιών.</p>
             <p class="note">Η σελίδα είναι μόνο για ανάγνωση. Καμία αλλαγή χρέωσης, ακύρωση,
               επανενεργοποίηση ή αποστολή μηνύματος δεν μπορεί να γίνει εδώ.</p>
           </section>

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {compile} from 'svelte/compiler';
+import {fanSocialId} from '../src/lib/mobile/fan-social.ts';
+import {freshMix} from '../src/lib/mobile/fan-feed-mix.ts';
+import {compile,compileModule} from 'svelte/compiler';
 
 const source=readFileSync(new URL('../src/lib/mobile/components/MobileFanSocial.svelte',import.meta.url),'utf8');
 test('fan feed ordering repair compiles and disables More while refreshing',()=>{
@@ -11,22 +13,42 @@ test('fan feed ordering repair compiles and disables More while refreshing',()=>
   assert.ok(source.includes('class="load-more" disabled={loading||loadingMore}'));
 });
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
-function harness(source,strip,edit=false){
+async function compileHandlers(source){
   const start=source.indexOf('  async function load(){'),end=source.indexOf('  function unavailable(',start);
   const a=source.indexOf('  function openComposer('),z=source.indexOf('  function closeComposer('),end2=source.indexOf('\n  function reveal(',z);
-  if(start<0||end<0||z<0||end2<0)throw Error('Missing fixture anchors');
-  const handlers=strip(source.slice(start,end)+'\n'+source.slice(a>=0?a:z,end2));
+  if(start<0||end<=start||a<0||z<=a||end2<=z)throw Error('Missing fixture anchors');
+  const handlers=stripTypeScriptTypes(source.slice(start,end)+'\n'+source.slice(a,end2));
+
+  // The actual paging code now includes reactive reelCursor and hasMore.
+  // Compile it once, then give every race its own controller and live state.
+  const fixture=`
+    export function create(controller,params,fanSocialId,freshMix){
+      let alive=true,loadVersion=0,editorVersion=0,loading=false,loadingMore=false,next=$state(1),limit=$state(8);
+      let error='',publicError='',notice='',order=[],posts=[{id:'old-root'}],publications=[],reels=[],officials=[];
+      let member=null,composer=false,editPost=null,request=null,adVersion=0,adRequest=null,adLease=null,adError='';
+      let confirmDelete=null,reelComments=null,likingReel=null,ballots={},reporting=null,sharing=null,session=null;
+      const view='mine',author=null,cards=[],viewport=null,topic=null,shared=null,official=null;
+      const collection=false,day=false,showDay=false,mail=false,activity=false,activityList=false;
+      const fail=cause=>cause.message,href=()=>'',onNavigate=()=>{};
+      const scheduleAdDeadline=()=>{},refreshAdvertisements=()=>{},retainSlide=()=>{},freezeVisible=()=>{};
+
+      ${handlers}
+      return {load,more,closeComposer,manualOpen:openComposer,dispose:()=>{alive=false;loadVersion++;},
+        snapshot:()=>({posts:posts.map(x=>x.id),next,limit,loading,loadingMore,error,composer,editPost})};
+    }
+  `;
+  const {js}=compileModule(fixture,{filename:'feed-order.svelte.js',generate:'client'});
+  // Node's data URLs need absolute imports for the Svelte runtime.
+  const code=js.code.replaceAll('svelte/internal/client',import.meta.resolve('svelte/internal/client'));
+  return (await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).create;
+}
+const create=await compileHandlers(source);
+
+function harness(edit=false){
   const feeds=[],details=[];
   const controller={getFanSocialFeed(view,offset,author){const d=deferred();feeds.push({offset,...d});return d.promise;},getFanSocialPost(id){const d=deferred();details.push({id,...d});return d.promise;}};
   const params={get:k=>edit?({write:'1',post:'11111111-1111-4111-8111-111111111111'}[k]??null):null};
-  const api=new Function('controller','params',`
-    let alive=true,loadVersion=0,editorVersion=0,loading=false,loadingMore=false,next=1,limit=8,error='',publicError='',order=[],posts=[{id:'old-root'}],publications=[],reels=[],officials=[],member=null,composer=false,editPost=null,request=null,adVersion=0,adRequest=null,adLease=null,adError='';
-    class AbortController{abort(){};signal={};}
-    const view='mine',author=null;const cards=[];
-    const fail=cause=>cause.message,fanSocialId=x=>!!x,href=()=>'',onNavigate=()=>{},scheduleAdDeadline=()=>{},refreshAdvertisements=()=>{};
-    ${handlers}
-    return {load,more,closeComposer,manualOpen:post=>{if(typeof openComposer==='function')openComposer(post);else{editPost=post;composer=true;}},dispose:()=>{alive=false;loadVersion++;},snapshot:()=>({posts:posts.map(x=>x.id),next,limit,loading,loadingMore,error,composer,editPost})};
-  `)(controller,params);
+  const api=create(controller,params,fanSocialId,freshMix);
   return {...api,feeds,details,async feed(i,ids,next_offset=null){if(!feeds[i])throw Error('Missing feed '+i);feeds[i].resolve({items:ids.map(id=>({id})),next_offset});for(let j=0;j<10;j++)await Promise.resolve()},async detail(i,post){if(!details[i])throw Error('Missing detail '+i);details[i].resolve(post);for(let j=0;j<8;j++)await Promise.resolve()},async deny(i,message){details[i].reject(new Error(message));for(let j=0;j<8;j++)await Promise.resolve()}};
 }
 const cases=[
@@ -42,4 +64,21 @@ const cases=[
   ["manual editor intent wins over a pending deep-link reply",true,async(h,check)=>{const a=h.load();await h.feed(0,[]);h.manualOpen({id:'manual',revision:4});await h.detail(0,{id:'old',own:true,revision:1});await a;check(h.snapshot().editPost?.id==='manual')}],
   ["closing an editor invalidates a pending deep-link reply",true,async(h,check)=>{const a=h.load();await h.feed(0,[]);h.manualOpen({id:'manual'});h.closeComposer();await h.detail(0,{id:'old',own:true});await a;check(!h.snapshot().composer)}]
 ];
-for(const [name,edit,run] of cases)test(name,async()=>run(harness(source,stripTypeScriptTypes,edit),value=>assert.ok(value)));
+for(const [name,edit,run] of cases)test(name,async()=>run(harness(edit),value=>assert.ok(value)));
+
+test('More stops after the last page and resumes only with a fresh cursor',async()=>{
+  const h=harness();
+  const first=h.more();
+  await h.feed(0,['last'],null);
+  await first;
+  await h.more();
+  assert.equal(h.feeds.length,1);
+  const refresh=h.load();
+  await h.feed(1,['fresh'],7);
+  await refresh;
+  const more=h.more();
+  assert.equal(h.feeds[2].offset,7);
+  await h.feed(2,['tail'],null);
+  await more;
+  assert.deepEqual(h.snapshot().posts,['fresh','tail']);
+});

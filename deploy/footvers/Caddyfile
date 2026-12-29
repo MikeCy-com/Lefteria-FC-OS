@@ -1,0 +1,68 @@
+# Staff ingress stays on the trusted club origin. Native ingress serves no staff or browser app.
+import /etc/caddy/club.Caddyfile
+
+{$FOOTVERS_APP_ORIGIN} {
+  encode zstd gzip
+  import browser_security_headers
+  header {
+    Strict-Transport-Security "max-age=86400"
+    X-Robots-Tag "noindex, nofollow, noarchive"
+    defer
+  }
+
+  # These two files must be served from the verified application origin,
+  # without a redirect, application cookie, session or login challenge.
+  @association {
+    method GET HEAD
+    path /.well-known/apple-app-site-association /.well-known/assetlinks.json
+  }
+  handle @association {
+    root * /srv/links
+    uri strip_prefix /.well-known
+    header Content-Type application/json
+    file_server
+  }
+
+  @fan path /api/mobile/footvers/settings /api/mobile/footvers/profile-page /api/mobile/footvers/subscription-plans /api/mobile/footvers/subscription-orders /api/mobile/footvers/pages /api/mobile/footvers/alerts /api/mobile/footvers/world /api/mobile/footvers/world/* /api/mobile/footvers/clients/* /api/mobile/footvers/exchange /api/mobile/footvers/request-otp /api/mobile/footvers/verify-otp /api/mobile/footvers/register-fan /api/mobile/auth/me /api/mobile/auth/training-session/logout /api/mobile/fan-community/* /api/mobile/fan-reels /api/mobile/fan-reels/* /api/mobile/profile /api/mobile/profile/avatar /api/mobile/players-list /api/mobile/fixtures/* /api/mobile/polls /api/mobile/polls/* /api/mobile/potm/* /api/mobile/predictions /api/mobile/predictions/*
+  handle @fan {
+    header Cache-Control "private, no-store"
+    reverse_proxy api:8080 {
+      header_up -Cookie
+      header_down -Set-Cookie
+    }
+  }
+
+  @published {
+    method GET HEAD
+    path /api/public/* /api/uploads/*
+  }
+  handle @published {
+    reverse_proxy api:8080 {
+      header_up -Authorization
+      header_up -Cookie
+      header_down -Set-Cookie
+    }
+  }
+  handle /api/public/contact {
+    reverse_proxy api:8080 {
+      header_up -Authorization
+      header_up -Cookie
+      header_down -Set-Cookie
+    }
+  }
+
+  @surface {
+    method GET HEAD
+    path /app/fan-feed.json /footvers-worker.js /app/footvers/open
+  }
+  handle @surface {
+    reverse_proxy footvers-web:3000 {
+      header_up -Cookie
+      header_up -Authorization
+      header_down -Set-Cookie
+    }
+  }
+  handle {
+    respond 410
+  }
+}

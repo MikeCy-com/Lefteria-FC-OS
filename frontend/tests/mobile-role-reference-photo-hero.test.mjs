@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {compile} from 'svelte/compiler';
@@ -9,7 +9,11 @@ import {render} from 'svelte/server';
 registerHooks({
   resolve(specifier,context,next) {
     if(specifier.endsWith('.css'))return {url:'data:text/javascript,export default {}',shortCircuit:true};
-    if(specifier==='$app/state')return {url:'data:text/javascript,export const page={url:new URL("https://fixture.test/app")}',shortCircuit:true};
+    if(specifier==='$app/state')return {url:'data:text/javascript,export const page={url:new URL("https://fixture.test/app"),data:{isFootVers:true}}',shortCircuit:true};
+    if (specifier.startsWith('.') && context.parentURL?.startsWith('file:') && !/\.[a-z0-9]+$/i.test(specifier)) {
+      const path = new URL(specifier + '.ts', context.parentURL);
+      if (existsSync(path)) return next(path.href, context);
+    }
     return next(specifier,context);
   },
   load(url,context,next) {
@@ -53,7 +57,12 @@ test('coach match photography is attached to a verified fixture and other schedu
   assert.doesNotMatch(home({role:'coach',identityId:'switched',calendar:{...coachCalendar,items:[match]}}),/Λευτεριά – Αγώνας/);
 });
 
-test('fan home routes search into the member directory and exposes the current publishing channels',()=>{
+test('only FootVers fan home routes search into the member directory and exposes publishing channels',()=>{
+  const route=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
+  const clubHome=route.match(/\{:else if !footVers && activeTab==='home' && role==='fan'\}([\s\S]*?)\{:else if /)?.[1];
+  assert.match(clubHome,/προσκλήσεις οικογενειακής πρόσβασης/);
+  assert.doesNotMatch(clubHome,/MobileFan|MobileRoleHome|channel=/);
+  assert.match(route,/footVers && activeTab==='home' && role==='fan' && user\.current_role_available && page\.url\.searchParams\.get\('channel'\)==='members'/);
   const fan=home({role:'fan'});
   assert.match(fan,/role="search"/);
   assert.match(fan,/name="channel" value="members"/);

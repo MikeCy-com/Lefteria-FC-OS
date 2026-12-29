@@ -1,4 +1,17 @@
+<script module lang="ts">
+  // Used only by client effects. Returning from the arena remounts this
+  // component, but must not reuse the original page's expired deadline.
+  let firstFeedRead = true;
+</script>
+
 <script lang="ts">
+  import '../feed-stage.css';
+  import {guestMix} from '../fan-social-feed.ts';
+  import {freshMix,type MixSession} from '../fan-feed-mix.ts';
+  import {feedStage} from '../feed-stage.ts';
+  import MobileFeedFixture from './MobileFeedFixture.svelte';
+  import MobileFeedPublication from './MobileFeedPublication.svelte';
+  import {readingInterrupted,watchActiveView} from '../../active-view';
   import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { greekDate } from '../../public/content.ts';
@@ -22,18 +35,15 @@
   let failed = $state(false);
   let loading = $state(true);
   let limit = $state(8);
+  let discovery=$state<MixSession>({seed:0,policy:null});
+  let locked=$state<string[]>([]);
   let query = $state('');
-  let now = $state(0);
-  const upcoming = $derived([preview?.next, preview?.scheduled].filter(item => item !== undefined));
-  function countdown(kickoff: number | undefined) {
-    if (!kickoff || !now || kickoff<=now) return null;
-    const minutes = Math.floor((kickoff-now)/60000);
-    return Math.floor(minutes/1440)+' ημ. · '+Math.floor(minutes/60)%24+' ώρ. · '+minutes%60+' λ.';
-  }
+  const upcoming = $derived([preview?.next, preview?.scheduled].filter(item => item !== undefined)
+    .filter((match,index,list)=>list.findIndex(other=>other.slug===match.slug&&other.date===match.date)===index));
   function revealNearBottom(event: Event) {
     if(loading||failed||loadedRoute!==routeKey)return;
     const view = event.currentTarget;
-    if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<filtered.length)
+    if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<listSize)
       limit+=8;
   }
   let pending: AbortController | null = null;
@@ -55,7 +65,11 @@
   const productFacts=$derived(selected?.kind==='product'?
     publicProductFacts(selected.priceEur,selected.inStock,selected.sizes):null);
   const euro=new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'});
-  const filtered = $derived((feed?.items ?? []).filter(item => !filter || item.kind === filter));
+  const stage = $derived(guest && !filter && !selectedKey);
+  const guestHome = $derived(stage && page.data.isFootVers === true);
+  const guestCards=$derived(stage?guestMix({publications:feed?.items??[],preview:preview??null},discovery,locked):[]);
+  const filtered = $derived((feed?.items ?? []).filter(item => filter ? item.kind === filter : !guest || item.kind!=='sponsor'));
+  const listSize=$derived(stage?guestCards.length:filtered.length);
 
   function memberHref(channel: FanMemberChannel) {
     return guest ? guestLoginHref('home', channel) : '/app?' + new URLSearchParams({ tab: 'home', channel });
@@ -122,10 +136,54 @@
     if(pending&&pendingKey===selectedKey)return;
     void loadFeed();
   }
-  async function loadFeed(anchor:ReturnAnchor|null=null) {
+  // Keep the first visible card in place when new releases precede it.
+  // Never scroll a reader away from the top or jump to a withdrawn card.
+  function visibleCard(){
+    if(!feedViewport || selectedKey)return null;
+    const host=scrollHost(feedViewport);
+    if(host.scrollTop<1)return null;
+    const top=hostTop(host);
+    const card=Array.from(feedViewport.querySelectorAll<HTMLElement>('[data-publication-key]')).find(el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.bottom>top && rect.top<top+host.clientHeight;
+    });
+    if(!card)return null;
+    return {host,card,offset:card.getBoundingClientRect().top-top};
+  }
+  async function readPublications(signal: AbortSignal): Promise<FanPublishingFeed> {
+    const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal });
+    if (!result.ok) throw new Error('Publications unavailable');
+    return result.json();
+  }
+  async function readGuestHome(signal: AbortSignal, initial: boolean) {
+    const navigation = initial && performance.getEntriesByType('navigation')[0];
+    const launch = initial && (!navigation || navigation.name.split('#')[0] === location.href.split('#')[0]);
+    const deadline = (launch ? 0 : performance.now()) + 5_000;
+    const remaining = deadline - performance.now();
+    if (signal.aborted || remaining <= 0) throw new Error('Guest feed unavailable');
+    // Keep ownership of the request on timeout so loadFeed can end loading
+    // and offer recovery. Bound the body too, even if cancellation is ignored.
+    const transport = new AbortController();
+    const cancel = () => transport.abort();
+    signal.addEventListener('abort', cancel, { once:true });
+    const timer = setTimeout(cancel, remaining);
+    try {
+      const data = await Promise.race([
+        readPublications(transport.signal),
+        new Promise<never>((_, reject) => transport.signal.addEventListener('abort',
+          () => reject(new Error('Guest feed cancelled')), { once:true }))
+      ]);
+      if (performance.now() >= deadline) throw new Error('Guest feed elapsed');
+      return data;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+  async function loadFeed(anchor:ReturnAnchor|null=null,passive?:AbortSignal) {
     pending?.abort();
     const requestedKey=selectedKey,requestedRoute=routeKey,requestedGuest=guest,requestedController=controller;
-    const isCurrent=()=>!request.signal.aborted&&pending===request&&requestedKey===selectedKey&&requestedRoute===routeKey&&requestedGuest===guest&&requestedController===controller;
+    const isCurrent=()=>!request.signal.aborted&&!passive?.aborted&&pending===request&&requestedKey===selectedKey&&requestedRoute===routeKey&&requestedGuest===guest&&requestedController===controller;
     if(isSponsorKey(requestedKey)&&(pageSuspended||document.visibilityState!=='visible'||navigator.onLine===false)){
       invalidateSponsor();
       if(navigator.onLine===false){loading=false;failed=true;}
@@ -133,13 +191,13 @@
     }
     const request = new AbortController();
     pending = request;latestRead=request;pendingKey=requestedKey;
-    loading = true;
-    failed = false;
+    if(!passive){loading = true;failed = false;}
     let restore=false;
+    const signal=passive?AbortSignal.any([passive,request.signal]):request.signal;
     try {
-      const result = await fetch('/app/fan-feed.json', { credentials:'omit', cache:'no-store', signal:request.signal });
-      if (!result.ok) throw new Error('Publications unavailable');
-      const data: FanPublishingFeed = await result.json();
+      const initial = firstFeedRead;
+      firstFeedRead = false;
+      const data = guestHome && !passive ? await readGuestHome(signal, initial) : await readPublications(signal);
       if (isCurrent()) {
         if(!Array.isArray(data.items)||new Set(data.items.map(publicationKey)).size!==data.items.length)throw new Error('Ambiguous publications');
         if(anchor){
@@ -148,7 +206,25 @@
           restore=data.partial===false&&index>=0;
           limit=restore?Math.min(items.length,Math.max(8,anchor.limit,index+1)):8;
         }
+        if(passive && (readingInterrupted()||document.hidden||pageSuspended))return;
+        const pin=passive ? visibleCard() : null;
+        if(stage){
+          locked=passive?guestCards.slice(0,limit).map(card=>card.key):[];
+          discovery=passive?{seed:discovery.seed,policy:data.mix??null}:freshMix(data.mix??null);
+          if(!passive){limit=8;if(feedViewport)feedViewport.scrollTop=0;}
+        }
+        if(pin&&!stage){
+          const index=data.items.filter(row=>!filter||row.kind===filter)
+            .findIndex(item=>publicationKey(item)===pin.card.dataset.publicationKey);
+          if(index>=limit)limit=index+1;
+        }
+        failed=false;
         feed=data;loadedKey=requestedKey;loadedRoute=requestedRoute;
+        if(pin){
+          await tick();
+          if(isCurrent() && pin.card.isConnected && pin.host.isConnected)
+            pin.host.scrollTop+=pin.card.getBoundingClientRect().top-hostTop(pin.host)-pin.offset;
+        }
       }
     } catch {
       if (isCurrent()){failed=true;if(anchor)limit=8;}
@@ -170,9 +246,13 @@
   });
   onMount(() => {
     let active=true;
-    void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
-    now=Date.now();
-    const timer=setInterval(()=>now=Date.now(),30000);
+    const stop=watchActiveView(async signal=>{
+      // The unfiltered signed-in stream contains live ballots. Leave these,
+      // media playback and navigation requests to their own lifecycle.
+      if(pending||pageSuspended||loading||(!guest&&!filter&&!selectedKey))return;
+      await loadFeed(null,signal);
+    },true);
+    if(!guest)void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     const visibility=()=>{if(document.visibilityState==='visible')resumeSponsor();else invalidateSponsor();};
     const pagehide=()=>{pageSuspended=true;invalidateSponsor();};
     const pageshow=(event:PageTransitionEvent)=>{const resumed=pageSuspended||event.persisted;pageSuspended=false;if(resumed)resumeSponsor();};
@@ -181,13 +261,19 @@
     window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);
     window.addEventListener('online',resumeSponsor);window.addEventListener('offline',offline);
     return () => {
-      active=false;clearInterval(timer);pending?.abort();
+      active=false;stop();pending?.abort();
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);
       window.removeEventListener('online',resumeSponsor);window.removeEventListener('offline',offline);
     };
   });
 </script>
+
+{#snippet arenaEntry()}
+  {#if guestHome}
+    <a class="arena-link" href="/app?view=arena">Μπες στο στάδιο 3D <MobileIcon name="arrow" size={18}/></a>
+  {/if}
+{/snippet}
 
 {#snippet feedPolls()}
   {#if controller && !filter}
@@ -226,7 +312,7 @@
       {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{#if sponsorKey}<button type="button" class="action" onclick={()=>void loadFeed()} data-testid="fan-sponsor-refresh">Ανανέωση στοιχείων</button>{/if}{/if}
     {/if}
   {:else}
-    <div class="feed-window">
+    <div class="feed-window" class:immersive={stage}>
     {#if !guest}
       <form class="fan-search" action="/app" method="get" role="search">
         <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
@@ -240,8 +326,10 @@
       <details class="feed-sections">
         <summary><MobileIcon name="grid" size={17}/>Ενότητες κερκίδας<MobileIcon name="chevron" size={16}/></summary>
         <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
-          <a href={memberHref('members')}>Κερκίδα</a>
-          <a href={memberHref('mine')}>Οι αναρτήσεις μου</a>
+          {#if !guest}
+            <a href={memberHref('members')}>Κερκίδα</a>
+            <a href={memberHref('mine')}>Οι αναρτήσεις μου</a>
+          {/if}
           <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => {returnAnchor=null;limit=8;}}>Όλα</a>
           {#each filters as [kind,label] (kind)}
             <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => {returnAnchor=null;limit=8;}}>{label}</a>
@@ -254,34 +342,48 @@
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
     <header class="feed-heading">
-        <a class="all-reels" href={memberHref('reels')}>Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
-        <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
+        {#if stage}
+          <h1 id={headingId}>Feed</h1>
+          <a class="all-reels" href={publicAppHref('team')}>Παίκτες <MobileIcon name="users" size={18}/></a>
+        {:else}
+          <a class="all-reels" href={memberHref('reels')}>Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
+          <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
+        {/if}
     </header>
-    <section class="feed-viewport" bind:this={feedViewport} aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
-      {#if !filter && latestReel}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable feed supports keyboard paging.) -->
+    <section class="feed-viewport" class:club-stage={stage} use:feedStage={stage} tabindex="0" bind:this={feedViewport} aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
+      {#if !guest && !filter && latestReel}
         <article class="publication reel-teaser" data-testid="fan-reel-preview">
           {#if latestReel.provider==='direct'}<div class="teaser-media"><MobileReelVideo src={latestReel.media_url} title={latestReel.title}/></div>{/if}
           <a href={'/app?tab=home&channel=reels&reel='+encodeURIComponent(latestReel.id)}><span>Βίντεο συλλόγου</span><strong>{latestReel.title}</strong>
             <span>Προβολή βίντεο <MobileIcon name="arrow" size={20}/></span></a>
         </article>
       {/if}
-      {#if !filter && !(guest && failed)}
+      {#if !filter && !stage && !(guest && failed)}
         {#each upcoming as match}
-          <a class="fixture" href={match.slug ? publicAppHref('matches',{match:match.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
-            <span><small>{match.status==='Live'?'Ζωντανά':match.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(match.date)}</small>
-              <strong>{match.home} {match.score ?? '–'} {match.away}</strong>
-              {#if match.status==='Scheduled' && countdown(match.kickoff)}<small>Σέντρα σε {countdown(match.kickoff)}</small>{/if}
-            </span><MobileIcon name="arrow" size={19}/>
-          </a>
+          <MobileFeedFixture {match} member={!guest&&!!controller}/>
         {/each}
       {/if}
       {#if loading||(!failed&&loadedRoute!==routeKey)}<p role="status">Φόρτωση δημοσιεύσεων…</p>
       {:else if failed}
         <p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p>
+        {@render arenaEntry()}
         <button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
         {#if guest && preview && !filter}<MobileClubPreview {preview}/>{/if}
       {:else}
         {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
+        {#if stage}
+          {#each guestCards.slice(0,limit) as card,index (card.key)}
+            {#if card.kind==='publication'}
+              <MobileFeedPublication item={card.publication} href={detailHref(card.publication)} eager={index===0}/>
+            {:else}
+              <MobileFeedFixture match={card.match} member={false}/>
+            {/if}
+          {:else}
+            {#if !feed?.partial}<p role="status">Δεν υπάρχουν ακόμη δημόσιες αναρτήσεις.</p>{/if}
+            {@render arenaEntry()}
+          {/each}
+        {:else}
         <div class="stream">
           {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
             <article class="publication" class:illustrated={!!item.image} data-kind={item.kind} data-publication-key={publicationKey(item)}>
@@ -306,8 +408,9 @@
             <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
             {#if !filter}<p>Οι δημόσιες αναρτήσεις θα εμφανιστούν εδώ μόλις τις μοιραστεί ο σύλλογος.</p>{/if}</div>{/if}{/each}
         </div>
+        {/if}
         {#if filtered.length<2}{@render feedPolls()}{/if}
-        {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
+        {#if listSize>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>
@@ -327,6 +430,9 @@
 
 <style>
   .feed-window { display:contents; }
+  .arena-link { display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px;
+    border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); font:700 1rem var(--lf-heading); }
+  .arena-link:focus-visible { outline:2px solid var(--lf-on-accent); outline-offset:-4px; }
   .guest .feed-tools { grid-template-columns:minmax(0,1fr) auto auto;align-items:center; }
   .guest-login { display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;color:var(--lf-accent);font-weight:600; }
   .all-reels {display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--lf-accent);font:600 1rem var(--lf-heading);}
@@ -378,10 +484,8 @@
   .feed-tools:has(details[open]) details { grid-column:1/-1; grid-row:1; }
   .feed-tools:has(details[open]) button { grid-column:2; grid-row:1; }
   .feed-tools:has(details[open]) summary { max-width:calc(100% - 54px); }
-  .fixture, .caption { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-  .fixture { min-height:58px; margin:12px 0; padding:16px; border:1px solid #262626; border-radius:var(--lf-radius); background:#121212; }
-  .fixture span { display:grid; gap:2px; }
-  .fixture small, time { color:var(--lf-muted); font-size:12px; }
+  .caption { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  time { color:var(--lf-muted); font-size:12px; }
   .stream { display:grid; gap:12px; margin-top:12px; }
   .publication { min-width:0; overflow:hidden; border:1px solid #262626; border-radius:var(--lf-radius); background:#121212; }
   .publication:focus-within { outline:2px solid var(--lf-accent); }
@@ -406,7 +510,6 @@
   .publication a:hover { background:#171717; }
   .publication .byline { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 6px; font-size:13px; line-height:1.3; font-weight:700; color:var(--lf-muted); }
   .byline span:first-child { color:var(--lf-accent); letter-spacing:.13em; text-transform:uppercase; }
-  .fixture :global(svg), .caption :global(svg), .back, .action { flex:none; color:var(--lf-accent); }
   .frame { width:100%; height:176px; overflow:hidden; background:#0a0a0a; }
   .frame :global(img), .detail-media :global(img) { display:block; width:100%; height:100%; object-fit:cover; }
   .publication[data-kind='photo'] .frame { height:clamp(250px,56svh,620px); }
@@ -450,7 +553,7 @@
         --slide-height:100cqh;
       }
     }
-    .publication,.fixture,.more,.action { scroll-snap-align:start; }
+    .publication,.more,.action { scroll-snap-align:start; }
     .publication { position:relative;isolation:isolate;min-block-size:var(--slide-height);border:1px solid var(--lf-line);border-radius:var(--lf-radius); }
     .publication a,.publication[data-kind='sponsor'] a { display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;
       min-block-size:var(--slide-height);padding:0; }
@@ -488,4 +591,9 @@
     .caption :global(svg) { transition:transform 150ms ease; }
     .publication a:hover .caption :global(svg), .publication a:focus-visible .caption :global(svg) { transform:translateX(3px); }
   }
+  .feed-window.immersive{display:block;min-block-size:0;block-size:auto}
+  .immersive .feed-viewport{container-type:normal;margin-top:0}
+  .immersive .feed-heading{margin:0 0 8px;align-items:center}
+  .immersive .feed-heading h1{font-size:var(--lf-workspace-title)}
+  .fan-feed:has(.immersive){width:min(100%,39rem)}
 </style>

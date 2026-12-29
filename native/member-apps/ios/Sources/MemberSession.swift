@@ -4,13 +4,19 @@ import UIKit
 
 @MainActor
 final class MemberSession: ObservableObject {
-    enum Screen {
+    enum Screen: Equatable {
         case signIn, register, sms, identities, consent, home, checking, blocked
         case alerts, finance, report
         case calendar, announcements, subscription, lesson, classroom, weekly, enrollment, unit, questions, score
+        #if PLAYER_X
+        case reading(ReadingPage)
+        #endif
     }
     static let clubRoles = ["player":"Παίκτης", "parent":"Γονέας", "coach":"Προπονητής", "management":"Διοίκηση"]
     private let transport = MemberAPI()
+    #if PLAYER_X
+    let film = ReadingFilm()
+    #endif
     private var token: String?
     private var handoff: Handoff?
     private var consent: Consent?
@@ -66,6 +72,7 @@ final class MemberSession: ObservableObject {
         return rows.filter { $0["organization_id"] == organizationFilter }
     }
     private var identity = ""
+    private(set) var schoolCode = ""
     private(set) var result = Record([:])
     private(set) var pageOffset = 0
     @Published private(set) var screen: Screen = .checking
@@ -86,6 +93,9 @@ final class MemberSession: ObservableObject {
     #endif
 
     private func show(_ view: Screen, _ page: Record = Record([:])) {
+        #if PLAYER_X
+        if case .reading(.video) = screen { film.close() }
+        #endif
         if screen == .announcements {
             closeNotice()
             archive = nil
@@ -124,6 +134,11 @@ final class MemberSession: ObservableObject {
     }
     func suspend() {
         guard token != nil else { return }
+        #if PLAYER_X
+        // The system picker temporarily owns the screen. No clip is open yet.
+        // Its return path makes a fresh, session-scoped guidance request.
+        if case .reading(.video) = screen, film.picking { return }
+        #endif
         revisit = true
         show(.checking)
     }
@@ -210,6 +225,9 @@ final class MemberSession: ObservableObject {
             role = current; name = r["name"]
             identity = r[Client.school ? "identity_id" : "id"]
             guard !identity.isEmpty else { throw ApiError.denied }
+            let displayCode = r["school_code"]
+            schoolCode = Client.school && displayCode.range(of: #"^PX-[0-9A-F]{12}$"#,
+                options: .regularExpression) != nil ? displayCode : ""
             available = r.options("available_roles").filter { Self.clubRoles[$0] != nil && $0 != current }
             organization = nil
             organizationFilter = nil
@@ -233,6 +251,7 @@ final class MemberSession: ObservableObject {
         queued = nil; consent = nil; revisit = false; handoff = nil
         role = ""; name = ""; phone = ""; busy = false
         identity = ""; organization = nil; organizationFilter = nil; available = []
+        schoolCode = ""
         form()
     }
     func logout() {
@@ -647,6 +666,73 @@ final class MemberSession: ObservableObject {
             calendar(result["month"],selected,pageOffset,keepFilter:true)
         }
     }
+    #if PLAYER_X
+    private var readingAllowed: Bool {
+        guard signedIn, !busy, !revisit, Client.school else { return false }
+        switch screen {
+        case .home: return role == "player"
+        case .subscription: return external && result["status"] == "active"
+        case .reading: return role == "player" || external
+        default: return false
+        }
+    }
+
+    func readingList(_ position: String? = nil) {
+        guard readingAllowed else { return }
+        show(.reading(.waiting))
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            let guide = try ReadingGuide(data.values)
+            if let track = guide.tracks.first(where: { $0.position == position }) {
+                show(.reading(.track(track)))
+            } else { show(.reading(.list(guide))) }
+        }
+    }
+
+    func pickedFilm(_ result: Result<URL,Error>) {
+        guard readingAllowed, case .reading(.video(let step)) = screen else { return }
+        guard case .success(let local) = result, local.isFileURL else {
+            readingList(step.position)
+            return
+        }
+        send(MemberAPI.playerx+"reading/guided") { [self] data in
+            guard readingAllowed, screen == .reading(.video(step)) else { return }
+            guard try ReadingGuide(data.values).contains(step) else { throw ApiError.changed }
+            film.open(local)
+        }
+    }
+
+    func readingStep(_ next: ReadingPage) {
+        guard readingAllowed, case .reading(let current) = screen else { return }
+        switch (current,next) {
+        case let (.list(guide),.track(track)) where guide.tracks.contains(track): break
+        case let (.track(track),.tutor(item)) where track.steps.contains(item): break
+        case let (.tutor(item),.video(source)) where item == source: break
+        case let (.tutor(item),.scan(source,0)) where item == source: break
+        case let (.scan(item,_),.tutor(source)) where item == source: break
+        case let (.decide(item),.tutor(source)) where item == source: break
+        case let (.scan(item,step),.scan(lesson,index))
+            where item == lesson && abs(step-index) == 1 && item.lesson.scan.indices.contains(index): break
+        case let (.scan(item,2),.decide(lesson)) where item == lesson: break
+        case let (.decide(item),.scan(lesson,0)) where item == lesson: break
+        default: return
+        }
+        show(.reading(next))
+    }
+
+    func submitReading(_ choice: ReadingLesson.Choice) {
+        guard readingAllowed, case .reading(.decide(let step)) = screen,
+              let data = try? step.lesson.submission(choice) else { return }
+        // A timeout leaves only a read action. Never resend a choice implicitly.
+        show(.reading(.waiting))
+        send(MemberAPI.playerx+"reading/answer","POST",data) { [self] response in
+            guard readingAllowed, screen == .reading(.waiting) else { return }
+            let result = try step.lesson.feedback(response.values)
+            show(.reading(.feedback(step,choice,result)))
+        }
+    }
+    #endif
+
     // A validated response holds the owner of the current view. Going home
     // drops both the response and all answers. There is no global team selector.
     var classroomOwner: ClassroomOwner? { ClassroomOwner(rawValue:result["organization_id"]) }

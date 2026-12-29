@@ -40,6 +40,11 @@ public sealed class PostgresPlayerXSignInStore(LefteriaDbContext database) : IPl
         return new(row.Sid, row.ActorId, row.Phone, role, row.Expiry) { TrainingGeneration = 1 };
     }
 
+    public Task<string?> SchoolCodeAsync(string audience, byte[] tokenDigest, CancellationToken ct) =>
+        RunAsync(() => database.Database.SqlQuery<string?>($"""
+            SELECT identity.playerx_school_code({audience},{tokenDigest}) AS "Value"
+            """).SingleAsync(ct));
+
     public Task RevokeAsync(string audience, byte[] tokenDigest, CancellationToken ct) =>
         RunAsync(() => database.Database.ExecuteSqlInterpolatedAsync($"""
             SELECT identity.revoke_playerx_session({audience},{tokenDigest})

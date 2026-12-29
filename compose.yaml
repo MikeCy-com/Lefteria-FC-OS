@@ -20,7 +20,10 @@ services:
     mem_limit: ${LEFTERIA_PROXY_MEMORY_LIMIT:-128m}
     cpus: ${LEFTERIA_PROXY_CPUS:-0.5}
     pids_limit: 96
-    image: caddy:2-alpine
+    image: lefteria-fc-os-proxy:local
+    pull_policy: never
+    build:
+      context: ./deploy/production/images/proxy
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
@@ -199,7 +202,10 @@ services:
     mem_limit: ${LEFTERIA_POSTGRES_MEMORY_LIMIT:-768m}
     cpus: ${LEFTERIA_POSTGRES_CPUS:-1.0}
     pids_limit: 160
-    image: postgres:18-alpine
+    image: lefteria-fc-os-postgres:local
+    pull_policy: never
+    build:
+      context: ./deploy/production/images/postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}

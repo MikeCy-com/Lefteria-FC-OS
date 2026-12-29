@@ -45,6 +45,7 @@ public static class PlayerXSubscriptions
         controls.MapPut("", (HttpContext http, PaymentChange body, WebAdminConnections db, IWebAdminSecrets secrets,
             PayablGateway gateway, CancellationToken ct) => Settings(http, db, secrets, gateway, body, ct))
             .WithName("SetPlayerXPaymentSettings").Produces<PaymentSettings>().Produces(409);
+        PlayerXMembershipEndpoints.Map(group, controls);
         return app;
     }
 

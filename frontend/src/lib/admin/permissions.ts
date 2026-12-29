@@ -1,12 +1,12 @@
 export const ADMIN_ROLE_NAMES = {
   super_admin: 'Super Admin', school_manager: 'Υπεύθυνος PlayerX', manager: 'Manager', editor: 'Editor', marketing: 'Marketing',
-  coach: 'Coach', matchday_editor: 'Match-day Editor', accountant: 'Accountant', cashier: 'Cashier'
+  footvers_manager: 'Διαχειριστής FootVers', coach: 'Coach', matchday_editor: 'Match-day Editor', accountant: 'Accountant', cashier: 'Cashier'
 } as const;
 
 export type AdminRole = keyof typeof ADMIN_ROLE_NAMES;
 
 const capabilityNames: Record<string, string> = {
-  playerx: 'Σχολή PlayerX', teams: 'Ομάδες', academy: 'Ακαδημία', fixtures: 'Αγώνες', results: 'Αποτελέσματα',
+  footvers: 'FootVers', playerx: 'Σχολή PlayerX', teams: 'Ομάδες', academy: 'Ακαδημία', fixtures: 'Αγώνες', results: 'Αποτελέσματα',
   live_score: 'Ζωντανό σκορ', match_reports: 'Αναφορές αγώνων', events: 'Εκδηλώσεις',
   attendance: 'Παρουσίες', news: 'Νέα', sponsors: 'Χορηγοί', gallery: 'Φωτογραφίες',
   messages: 'Μηνύματα', wall: 'Κοινότητα', finance: 'Οικονομικά', shop: 'Κατάστημα',
@@ -33,6 +33,11 @@ export function isAdminRole(value: unknown): value is AdminRole {
 // Presentation only: every API operation still authorizes current database grants.
 export function hasAdminPermission(permissions: readonly string[], permission: string): boolean {
   return permissions.includes('*:*') || permissions.includes(permission) || permissions.includes(`${permission.split(':', 1)[0]}:*`);
+}
+
+export function canOperateFootVers(user:{role:string;permissions:readonly string[];organizations:readonly {id:string}[]}) {
+  return (user.role==='super_admin' || user.role==='footvers_manager') &&
+    user.organizations.some(org=>org.id==='lefteria_fc') && hasAdminPermission(user.permissions,'footvers:manage');
 }
 
 export function pendingAdminModules(permissions: readonly string[], organizationIds: readonly string[]) {

@@ -91,6 +91,15 @@ function siblingFixture(url, mode) {
   const owner = url.searchParams.get('organization_id');
   const unavailable = () => new Response('Unavailable', {status:503});
   switch (url.pathname) {
+    case '/api/public/academy/registration':
+      if (mode === 'quotes-down') return unavailable();
+      return Response.json([69,115,180,210,270].map((monthly_eur,index) => ({
+        version:'fixture-'+index, players:index+1, monthly_eur,
+        registration_fee_eur:24, kit_fee_eur:120, printing_fee_eur:12,
+        registration_total_eur:24*(index+1), kit_total_eur:120*(index+1), printing_total_eur:12*(index+1),
+        initial_total_eur:monthly_eur+156*(index+1),
+        ...(mode === 'unexpected-quote-field' ? {private_note:'discard'} : {})
+      })));
     case '/api/public/site':
       return mode === 'site-down' ? unavailable() : Response.json({organization_id:owner,club:null,academy_groups:[]});
     case '/api/public/sections':
@@ -110,6 +119,7 @@ function expectedSiblingCalls(name, duplicates = 0) {
     '/api/public/site:'+academy, ...(!duplicates ? ['/api/public/site:'+club] : []), '/api/public/website/pages:'+club,
     '/api/public/website/pages:'+academy,
     ...(name === 'groups' ? ['/api/public/sections:'+academy] : []),
+    ...((name === 'registration' || name === 'groups') && !duplicates ? ['/api/public/academy/registration:null'] : []),
     ...Array(duplicates).fill('/api/public/website/pages:'+academy)
   ].sort();
 }
@@ -132,14 +142,28 @@ test('Academy sibling SSR loaders reuse scoped parent copy and preserve Groups a
     calls.push(url.pathname+':'+url.searchParams.get('organization_id'));
     return siblingFixture(url, mode);
   });
-  const load = (name, loader) => {
+  const load = async (name, loader) => {
     const url = new URL('https://lefteriafc.cy/academy/'+name+'?organization_id=lefteria_fc');
     const request = new Request(url, {headers:{cookie:'fixture=synthetic',authorization:'Synthetic browser token'}});
     const layout = loadLayout({url,request});
-    return loader({url,request,parent:() => layout});
+    const dependencies = [];
+    const headers = [];
+    try {
+      return await loader({url, request, parent:() => layout,
+        depends:key => dependencies.push(key), setHeaders:value => headers.push(value)});
+    } finally {
+      const pricing = name === 'registration' || name === 'groups';
+      const football = name === 'philosophy' || name === 'groups';
+      assert.deepEqual(dependencies.sort(), [
+        ...(pricing ? ['academy:registration-pricing'] : []),
+        ...(football ? ['public:football'] : [])
+      ]);
+      assert.deepEqual(headers, pricing ? [{'cache-control':'private, no-store'}] : []);
+    }
   };
   for (const [name, loader] of routes) {
-    for (const scenario of ['approved','updated','cms-down','wrong-owner',...(name === 'groups' ? ['sections-down','site-down'] : [])]) {
+    for (const scenario of ['approved','updated','cms-down','wrong-owner',...(name === 'groups' ? ['sections-down','site-down'] : []),
+      ...(name !== 'philosophy' ? ['quotes-down','unexpected-quote-field'] : [])]) {
       mode = scenario;
       calls.length = 0;
       if (scenario === 'site-down') {
@@ -151,6 +175,10 @@ test('Academy sibling SSR loaders reuse scoped parent copy and preserve Groups a
         assert.equal(result.available, true);
         assert.equal(result.editorialLead, scenario === 'cms-down' || scenario === 'wrong-owner' ? null :
           (scenario === 'updated' ? 'Updated editorial ' : 'Approved editorial ')+name);
+        if (name === 'registration' || name === 'groups') {
+          if (['quotes-down','unexpected-quote-field'].includes(scenario)) assert.equal(result.quotes, null);
+          else assert.equal(result.quotes[1].initial_total_eur, 427);
+        }
         if (name === 'groups') assert.equal(result.sectionsAvailable, scenario !== 'sections-down');
       }
       assert.deepEqual(calls.sort(), expectedSiblingCalls(name), name+' '+scenario);
@@ -159,7 +187,7 @@ test('Academy sibling SSR loaders reuse scoped parent copy and preserve Groups a
   calls.length = 0;
   for (const pathname of ['/app/login','/admin/login']) {
     assert.deepEqual(await loadLayout({url:new URL(pathname, 'https://lefteriafc.cy')}),
-      {websitePages:{[club]:[],[academy]:[]}});
+      {isFootVers:false,websitePages:{[club]:[],[academy]:[]}});
   }
   assert.deepEqual(calls, [], 'private layout must not read public CMS');
 });

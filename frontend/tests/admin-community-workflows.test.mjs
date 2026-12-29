@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
+import {canOperateFootVers} from '../src/lib/admin/permissions.ts';
+
+test('FootVers member reviews require both club scope and operator permission',()=>{
+  const staff={role:'footvers_manager',organizations:[{id:'lefteria_fc'}],permissions:['footvers:manage']};
+  assert.equal(canOperateFootVers(staff),true);
+  assert.equal(canOperateFootVers({...staff,organizations:[{id:'lefteria_fc_academy'}]}),false);
+  assert.equal(canOperateFootVers({...staff,role:'coach'}),false);
+  assert.equal(canOperateFootVers({...staff,permissions:[]}),false);
+});
+
 const page = name => readFileSync(new URL('../src/routes/admin/'+name+'/+page.svelte',import.meta.url),'utf8');
 
 test('Reel filtering is local and replacing an unsaved draft requires an explicit decision',()=>{
@@ -26,9 +36,12 @@ test('all Reel draft fields are locked for the whole pending submission',()=>{
 });
 
 test('moderation is still per member and requires fresh adult confirmation after changing search',()=>{
-  const source=page('social');
-  assert.match(source,/user\?\.role==='super_admin'&&user\.organizations\.some\(org=>org\.id==='lefteria_fc'\)/);
-  assert.match(source,/oninput=\{\(\)=>verified=\[\]\}/);
+  const source=readFileSync(new URL('../src/lib/admin/AdminFanNetworkReview.svelte',import.meta.url),'utf8');
+  assert.match(page('social'),/\/footvers-admin\?section=members/);
+  const consoleView=readFileSync(new URL('../src/lib/admin/FootVersConsole.svelte',import.meta.url),'utf8');
+  assert.match(consoleView,/current==='members'\}<AdminFanNetworkReview footVers\/>/);
+  assert.match(source,/footVers \? canOperateFootVers\(user\) : user\.role==='super_admin'&&user\.organizations\.some\(org=>org\.id==='lefteria_fc'\)/);
+  assert.match(source,/oninput=\{\(\)=>\{verified=\[\];inspecting='';\}\}/);
   assert.match(source,/visible as row \(row\.member_id\)/);
   assert.match(source,/busy\|\|!row\.current_version\|\|!row\.age_eligible\|\|!verified\.includes\(row\.member_id\)/);
   assert.match(source,/expected_version:row\.revision,verified_adult:action==='approve'&&verified\.includes\(row\.member_id\)/);

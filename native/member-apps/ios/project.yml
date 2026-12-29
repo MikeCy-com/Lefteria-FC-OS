@@ -74,6 +74,9 @@ targets:
         buildPhase: resources
       - path: PlayerX.xcassets
         buildPhase: resources
+      - path: PlayerX
+      - path: ../../../frontend/static/playerx/intro.mp4
+        buildPhase: resources
     settings:
       base:
         INFOPLIST_FILE: PlayerX-Info.plist

@@ -1,3 +1,4 @@
+import { scheduledPhase } from './fixture-clock.ts';
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
 
 type ArticleAddress = Pick<PublicArticle,'id'|'public_slug'>;
@@ -33,8 +34,12 @@ export function greekDate(value: string | null): string {
   const date = new Date(value.length === 10 ? value + 'T12:00:00Z' : value);
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Nicosia' }).format(date) : '';
 }
-export function fixtureStatus(fixture: PublicFixture): string {
-  return ({ Scheduled: 'Προσεχής αγώνας', Live: 'Ζωντανά', 'Half Time': 'Ημίχρονο', Completed: 'Τελικό', Postponed: 'Αναβλήθηκε', Cancelled: 'Ακυρώθηκε' })[fixture.status] ?? fixture.status;
+export function fixtureStatus(fixture: PublicFixture, now: number | null = null, kickoffAt: string | null = null): string {
+  if (fixture.status === 'Scheduled') {
+    const phase = scheduledPhase({ ...fixture, kickoff_at: kickoffAt }, now);
+    return phase === 'elapsed' ? 'Αναμένεται ενημέρωση' : phase === 'upcoming' ? 'Προσεχής αγώνας' : 'Προγραμματισμένος';
+  }
+  return ({ Live: 'Ζωντανά', 'Half Time': 'Ημίχρονο', Completed: 'Τελικό', Postponed: 'Αναβλήθηκε', Cancelled: 'Ακυρώθηκε' })[fixture.status] ?? fixture.status;
 }
 export function safePublicHref(value: string): string | null {
   if (/[\u0000-\u001f\u007f\\]/.test(value) || value.startsWith('//')) return null;

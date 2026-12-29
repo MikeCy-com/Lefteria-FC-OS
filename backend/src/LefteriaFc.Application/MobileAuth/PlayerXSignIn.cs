@@ -34,7 +34,7 @@ public sealed record PlayerXLogin(string Token, string Role, DateTimeOffset Expi
     public override string ToString() => "Protected PlayerX login";
 }
 
-public sealed record PlayerXUser(Guid IdentityId, string Role, DateTimeOffset ExpiresAt);
+public sealed record PlayerXUser(Guid IdentityId, string Role, DateTimeOffset ExpiresAt, string SchoolCode);
 public sealed record PlayerXLogout(bool Revoked);
 
 public sealed class PlayerXRegistration(bool enabled, string clubOrigin, string webOrigin, bool externalEnabled)
@@ -78,6 +78,7 @@ public interface IPlayerXSignInStore
         byte[] stateDigest, string challenge, byte[] tokenDigest, CancellationToken ct);
     Task RegisterExternalAsync(MobileSession fan, string audience, byte[] tokenDigest, CancellationToken ct);
     Task<MobileSession> ResolveAsync(string audience, byte[] tokenDigest, CancellationToken ct);
+    Task<string?> SchoolCodeAsync(string audience, byte[] tokenDigest, CancellationToken ct);
     Task RevokeAsync(string audience, byte[] tokenDigest, CancellationToken ct);
 }
 
@@ -162,6 +163,13 @@ public sealed class PlayerXSignIn(PlayerXRegistration registration, IPlayerXSign
         return session;
     }
 
+    public async Task<PlayerXUser> MeAsync(MobileSession actor, string token, CancellationToken ct)
+    {
+        var code = await store.SchoolCodeAsync(registration.Audience, TokenDigest(token), ct)
+            ?? throw PlayerXRegistration.Denied();
+        return new(actor.IdentityId, actor.Role.ToWireValue(), actor.ExpiresAt, code);
+    }
+
     public async Task<PlayerXLogout> LogoutAsync(string token, CancellationToken ct)
     {
         registration.Require();
@@ -182,7 +190,7 @@ public sealed class PlayerXSignIn(PlayerXRegistration registration, IPlayerXSign
     private static bool Client(string? value) => value is "ios" or "android" or "web";
     private static bool Proof(string? input) => input is { Length: 43 }
         && input.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-    private static byte[] TokenDigest(string token) =>
+    public static byte[] TokenDigest(string token) =>
         token.Length == Prefix.Length + 43 && token.StartsWith(Prefix, StringComparison.Ordinal)
         && Proof(token[Prefix.Length..]) ? Digest(token) : throw PlayerXRegistration.Denied();
     private static string RandomProof() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));

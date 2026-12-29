@@ -99,7 +99,7 @@ public sealed partial class HubEducationProvider
                 }
             }
         };
-        var (raw,reason)=await PostJsonAsync(ResponsesUri,requestBody,token);
+        var (raw,reason)=await PostArticleAsync(ResponsesUri,requestBody);
         if(reason is not null)return new(null,reason);
         if(raw is null)return new(null,"invalid_output");
 
@@ -153,8 +153,8 @@ public sealed partial class HubEducationProvider
 
         // Fail closed if moderation endpoint is unavailable, incomplete or flags
         // the output. Human editorial review remains mandatory even if it passes.
-        var (moderation,moderationError)=await PostJsonAsync(ModerationsUri,
-            new { model="omni-moderation-latest",input=article.Title+"\n"+article.Body },token);
+        var (moderation,moderationError)=await PostArticleAsync(ModerationsUri,
+            new { model="omni-moderation-latest",input=article.Title+"\n"+article.Body });
         if(moderationError is not null)return new(null,moderationError);
         if(moderation is null)return new(null,"provider_unavailable");
         try
@@ -172,6 +172,19 @@ public sealed partial class HubEducationProvider
         catch(KeyNotFoundException) {return new(null,"provider_unavailable");}
 
         return new(article,null);
+
+        async Task<(string? Raw,string? Reason)> PostArticleAsync(Uri uri,object body)
+        {
+            if(job.Audience!="player")return await PostJsonAsync(uri,body,token);
+            // ResponseHeadersRead stops the HttpClient timer at the headers.
+            // Bound each complete request so both fit inside the 90-second lease.
+            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+            var limit=TimeSpan.FromSeconds(25);
+            deadline.CancelAfter(http.Timeout>TimeSpan.Zero && http.Timeout<limit ? http.Timeout : limit);
+            try {return await PostJsonAsync(uri,body,deadline.Token);}
+            catch(OperationCanceledException) when(deadline.IsCancellationRequested && !token.IsCancellationRequested)
+            {return (null,"provider_unavailable");}
+        }
     }
 
     private async Task<(string? Raw,string? Reason)> PostJsonAsync(

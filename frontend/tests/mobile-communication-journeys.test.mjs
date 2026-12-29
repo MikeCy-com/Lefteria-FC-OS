@@ -29,7 +29,10 @@ test('archive search stays on the loaded page and detail links retain team and p
   assert.match(archive,/search='';field\?\.focus\(\)/);
   assert.match(archive,/announcementDetailHref\(notice,offset\)/);
   assert.match(archive,/matches\.length\} από \{page\.announcements\.length/);
-  assert.equal(archive.match(/controller\.\w+\(/g).length,1);
+  assert.match(archive,/source=controller,requestedOffset=offset/);
+  assert.match(archive,/source===controller && offset===requestedOffset/);
+  assert.deepEqual(archive.match(/(?:controller|source)\.\w+\(/g),['source.getAnnouncementArchive(']);
+  assert.match(archive,/await source\.getAnnouncementArchive\(requestedOffset\)/);
 });
 
 test('activity and message counts preserve private access boundaries',()=>{

@@ -1,5 +1,5 @@
 import type { WebAdminSession } from './controller.ts';
-import { hasAdminPermission } from './permissions.ts';
+import { canOperateFootVers, hasAdminPermission } from './permissions.ts';
 import { canReadPosSiteSales } from './admin-inbox.ts';
 import { canReadClub } from './club-controller.ts';
 import { canViewFirstTeamTrials } from './trials-access.ts';
@@ -10,7 +10,7 @@ export type AdminSectionId = 'marketing' | 'education' | 'app' | 'crm' | 'pos' |
 export interface AdminModule {
   id: string; name: string; description: string;
   status: 'live' | 'planned';
-  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/marketing/contact-inbox' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
+  href?: '/admin/footvers' | '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/marketing/contact-inbox' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls';
 }
 export interface AdminSection {
   id: AdminSectionId; name: string; description: string; modules: AdminModule[];
@@ -40,7 +40,6 @@ const catalog: readonly Section[] = [
   ] },
   { id: 'app', name: 'Εφαρμογή & Επικοινωνία', description: 'Επικοινωνία Ακαδημίας και Πρώτης Ομάδας με γονείς, παίκτες και μέλη: ομάδες, μηνύματα, ανακοινώσεις και ειδοποιήσεις.', modules: [
     { id: 'communications', name: 'Κέντρο επικοινωνίας εφαρμογής', description: 'Ενοποιημένη εικόνα ανακοινώσεων, ιδιωτικών συνομιλιών, ειδοποιήσεων και συνημμένων με πραγματικές καταστάσεις υλοποίησης.', status: 'live', href: '/admin/communications', scope: 'any', anyPermission: ['teams:write','academy:write'] },
-    { id: 'fan_network', name: 'Κερκίδα φιλάθλων', description: 'Έλεγχος προφίλ και επικοινωνίας φιλάθλων.', status: 'live', href: '/admin/social', scope: 'first-team', anyPermission: ['users:read'] },
     { id: 'announcements', name: 'Ανακοινώσεις εφαρμογής', description: 'Πρόχειρα, εικόνες και PDF, δημοσίευση ανά ομάδα, αναγνώστες και απόσυρση από την εφαρμογή.', status: 'live', href: '/admin/announcements', scope: 'any', anyPermission: ['teams:write','academy:write'] },
     { id: 'polls', name: 'Δημοσκοπήσεις', description: 'Ερωτήσεις προς μέλη ανά οργανισμό. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά. Η αποθήκευση επιλογών καθαρίζει τις ψήφους της ερώτησης.', status: 'live', href: '/admin/polls', scope: 'any', anyPermission: ['wall:read'] },
     { id: 'messages', name: 'Μηνύματα εφαρμογής', description: 'Ιδιωτικές συνομιλίες, ομαδικά μηνύματα, αντιδράσεις και επιβεβαιώσεις ανάγνωσης· σε υλοποίηση.', status: 'planned', scope: 'any', anyPermission: ['messages:read'] },
@@ -57,6 +56,7 @@ const catalog: readonly Section[] = [
   ] },
   { id: 'finance', name: 'Οικονομικά', description: 'Χρεώσεις, εισπράξεις, έξοδα και αναφορές.', modules: [
     { id: 'payabl', name: 'Ακαδημία · Χρεώσεις, PDF & payabl. (sandbox)', description: 'Έκδοση επιλεγμένου μήνα ανά παιδί, καταχώριση μετρητών, λήψη αυθεντικού PDF και δοκιμαστικοί σύνδεσμοι Payabl με προστατευμένο Twilio SMS. Οι πραγματικές αυτόματες εισπράξεις, η παραγωγική διασύνδεση και οι πληρωμές προσωπικού παραμένουν ανενεργές.', status: 'live', href: '/admin/finance', scope: 'any', anyPermission: ['finance:read'] },
+    { id: 'footvers', name: 'FootVers · Στατιστικά & πληρωμές', description: 'Συγκεντρωτικά στοιχεία, κινήσεις και τρόποι πληρωμής.', status: 'live', href: '/admin/footvers', scope: 'first-team', anyPermission: ['footvers:manage'] },
     { id: 'charges', name: 'Χρεώσεις & εισπράξεις', description: 'Οφειλές και πληρωμές.', status: 'planned', scope: 'any', anyPermission: ['finance:read'] },
     { id: 'reports', name: 'Αναφορές & έξοδα', description: 'Οικονομικά ανά οργανισμό.', status: 'planned', scope: 'any', anyPermission: ['finance:read'] }
   ] },
@@ -91,6 +91,8 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
   return catalog.flatMap(section => {
     const modules = section.modules.filter(item => {
       if (!assigned) return false;
+      if (item.id === 'footvers') return user.role === 'super_admin' && canOperateFootVers(user);
+      if (user.role === 'footvers_manager') return false;
       if (item.scope === 'academy' && !organizations.includes('lefteria_fc_academy')) return false;
       if (item.scope === 'first-team' && !organizations.includes('lefteria_fc')) return false;
       if (item.id === 'published_fixtures') return user.role==='matchday_editor' &&
@@ -109,7 +111,7 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
       // Server-side provider/fee operations are independently Super Admin-only.
       if (['payabl','charges','reports'].includes(item.id)) return ['super_admin','accountant'].includes(user.role) &&
         hasAdminPermission(user.permissions,'finance:read');
-      if (item.id === 'users' || item.id === 'fan_network') return user.role === 'super_admin' && hasAdminPermission(user.permissions,'users:read');
+      if (item.id === 'users') return user.role === 'super_admin' && hasAdminPermission(user.permissions,'users:read');
       if (item.id === 'website_contact') return user.role==='super_admin';
       if (item.id === 'hub_editorial') return trainingHubOrganizations(user).length>0;
       if (item.id === 'hub_subscriptions') return user.role==='super_admin' && hasAdminPermission(user.permissions,'finance:read');

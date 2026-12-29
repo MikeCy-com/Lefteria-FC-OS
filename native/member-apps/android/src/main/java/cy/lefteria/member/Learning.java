@@ -10,6 +10,7 @@ import static cy.lefteria.member.MemberApi.*;
 
 /** Writes always use the current server's own content, revision and assignment identifiers. */
 final class Learning {
+    interface ReadingHost { void readingMenu(MemberActivity ui); }
     private final MemberActivity ui;
     Learning(MemberActivity app) { ui = app; }
     private static String date(String iso) {
@@ -19,6 +20,7 @@ final class Learning {
     void subscription() {
         ui.get(PX+"subscription",r -> {
             ui.page("Η συνδρομή μου");
+            ui.showSchoolCode();
             String state = require(r,"status");
             ui.accent(switch (state) {
                 case "active" -> "Ενεργή συνδρομή";
@@ -40,6 +42,8 @@ final class Learning {
     void menu(boolean external) {
         if (!external) ui.accent("Δωρεάν πρόσβαση παίκτη");
         ui.primary("Η διαδρομή μου",this::journey);
+        if (MemberActivity.SCHOOL && (external ? "fan" : "player").equals(ui.role)
+                && ui.getApplication() instanceof ReadingHost school) school.readingMenu(ui);
         if (external) {
             ui.button("Επόμενο μάθημα",() -> article(ClassroomOwner.ACADEMY));
         } else if (MemberActivity.SCHOOL && "player".equals(ui.role)) {

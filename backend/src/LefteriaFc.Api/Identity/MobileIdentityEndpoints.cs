@@ -42,6 +42,7 @@ public static partial class MobileIdentityEndpoints
             context.Response.Headers.CacheControl = "no-store";
             if (context.Request.Path.StartsWithSegments("/api/mobile/auth") ||
                 context.Request.Path.StartsWithSegments("/api/playerx/auth") ||
+                context.Request.Path.StartsWithSegments("/api/mobile/footvers") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/family") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/chat") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||
@@ -52,7 +53,11 @@ public static partial class MobileIdentityEndpoints
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/fan-community/profile", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/profile", StringComparison.OrdinalIgnoreCase))
             {
-                const long limit = 16 * 1024;
+                // Only the private scan intake accepts three UHD frames. Keep the smaller
+                // limit on every other FootVers request, including withdrawals.
+                var scanUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    string.Equals(context.Request.Path.Value, "/api/mobile/footvers/world/scans", StringComparison.Ordinal);
+                long limit = scanUpload ? LefteriaFc.Application.FootVersWorld.FootVersScanLimits.RequestBytes : 16 * 1024;
                 if (context.Request.ContentLength > limit)
                 {
                     context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
@@ -67,6 +72,7 @@ public static partial class MobileIdentityEndpoints
 
     public static IEndpointRouteBuilder MapMobileIdentity(this IEndpointRouteBuilder endpoints)
     {
+        MapFootVers(endpoints);
         var auth = endpoints.MapGroup("/api/mobile/auth").WithTags("Mobile identity");
         auth.MapPost("/exchange-legacy",(HttpContext context,MobileAuthService service,ILegacyMobileTokenValidator validator,CancellationToken token)=>
                 Execute(()=>service.ExchangeLegacyAsync(validator,LegacyBearer(context),RequestContext(context),token),context))

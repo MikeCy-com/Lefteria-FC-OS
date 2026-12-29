@@ -23,7 +23,9 @@ const fillers=Array.from({length:49},(_,i)=>({...match(club,'fill-'+i,'fill-link
 const groupFillers=fillers.map((row,i)=>({...row,organization_id:academy,id:'academy-fill-'+i,public_slug:'academy-fill-link-'+i,team_id:null,academy_group_id:group.id}));
 const clubNext={...match(club,'club-next','club-next-recorded','Club next recorded ground',null,'14:00'),status:'Scheduled',away_score:null};
 const academyNext={...match(academy,'academy-next','academy-next-recorded','Academy next recorded ground',null,'15:00'),status:'Scheduled',away_score:null};
-const site=owner=>({organization_id:owner,club:null,teams:owner===club?[team]:[],academy_groups:owner===academy?[group]:[],fixtures:owner===club?[visible,clubNext,...fillers.slice(0,48)]:[groupVisible,academyNext,...groupFillers.slice(0,48)],news:[],fixture_clock:[],time_zone:'Asia/Nicosia'});
+const kickoffAt=row=>row===clubNext?clock+'T11:00:00Z':row===academyNext?clock+'T12:00:00Z':null;
+let snapshot=clock+'T10:00:00Z';
+const site=owner=>({organization_id:owner,club:null,teams:owner===club?[team]:[],academy_groups:owner===academy?[group]:[],fixtures:owner===club?[visible,clubNext,...fillers.slice(0,48)]:[groupVisible,academyNext,...groupFillers.slice(0,48)],news:[],generated_at:snapshot,fixture_clock:[owner===club?clubNext:academyNext].map(row=>({id:row.id,kickoff_at:kickoffAt(row)})),time_zone:'Asia/Nicosia'});
 const full=owner=>owner===club?[hidden,visible,clubNext,...fillers.slice(0,48)]:[groupHidden,groupVisible,academyNext,...groupFillers.slice(0,48)];
 const sections=owner=>({...site(owner),players:[],staff:[],gallery:[],venues:[],standings:[],modules:[],fixtures:full(owner),seasons:[],sponsors:[],partners:[],events:[],products:[],tickets:[],archived_seasons:[],reviews:[],academy_stats:null,trial_settings:null,branding:null});
 const bySelector=new Map([visible,hidden,groupVisible,groupHidden,clubNext,academyNext].flatMap(row=>[[row.id,row],[row.public_slug,row]]));
@@ -40,11 +42,49 @@ const service=createServer((req,res)=>{
    const selector=url.searchParams.get('selector');
    if(selector==='unavailable')return respond(res,503,{});
    const fixture=bySelector.get(selector);
-   return fixture?respond(res,200,{fixture,kickoff_at:null}):respond(res,404,{});
+   return fixture?respond(res,200,{fixture,kickoff_at:kickoffAt(fixture)}):respond(res,404,{});
  }
  return respond(res,404,{});
 });
 const session={user:{id:'11111111-1111-4111-8111-111111111111',username:'fixture-admin',name:'Fixture Audit',role:'super_admin',permissions:['*:*'],organizations:[{id:club,name:'Fixture FC'},{id:academy,name:'Fixture Academy'}]},expires_at:'2099-01-01T00:00:00Z'};
+
+async function verifyGuestKickoff(browser,origin,width){
+ const page=await browser.newPage({viewport:{width,height:900},timezoneId:'America/New_York'});
+ try {
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!==origin)return route.abort();
+   return url.pathname.startsWith('/api/')?route.fulfill({status:401,json:{}}):route.continue();
+  });
+  await page.clock.install({time:new Date('2025-01-02T00:00:00Z')});
+  snapshot=clock+'T10:59:30Z';
+  await page.goto(origin+'/app?tab=matches&match='+clubNext.public_slug,{waitUntil:'domcontentloaded',timeout:120_000});
+  const detail=page.getByTestId('public-match-detail');
+  await page.getByTestId('guest-match-sign-in').waitFor({timeout:90_000});
+  assert.match(await detail.innerText(),/14:00/);
+  await page.clock.fastForward(32_000);
+  await detail.getByText('Αναμένεται ενημέρωση').waitFor();
+  assert.equal(await page.getByTestId('guest-match-sign-in').count(),0);
+  snapshot=clock+'T11:00:02Z';
+  await Promise.all([
+   page.waitForResponse(response=>response.url().includes('__data.json'),{timeout:15000}),
+   page.clock.fastForward(65_000)
+  ]);
+  await detail.getByText('Αναμένεται ενημέρωση').waitFor();
+  await page.goto(origin+'/app?tab=matches&match=unavailable&organization_id='+academy);
+  const retry=page.getByTestId('public-match-retry');
+  assert.equal(await retry.getAttribute('href'),'/app?tab=matches&match=unavailable&organization_id='+academy);
+  await page.getByTestId('public-match-back').click();
+  await page.waitForURL(url=>url.search==='?tab=fixtures&organization_id='+academy);
+  if(process.env.LEFTERIA_UI_ARTIFACTS){
+   await page.getByTestId('public-match-link').first().waitFor();
+   await page.screenshot({path:path.join(process.env.LEFTERIA_UI_ARTIFACTS,'guest-academy-schedule-'+width+'.png')});
+  }
+  await page.goto(origin+'/app?tab=news&article=removed&organization_id='+academy+'&page=4&list_scope=all');
+  await page.getByTestId('news-return').click();
+  await page.waitForURL(url=>url.search==='?tab=news&page=4');
+ } finally {snapshot=clock+'T10:00:00Z';await page.close();}
+}
 
 async function verifyBallotClosing(context, origin) {
   const page=await context.newPage();
@@ -188,6 +228,7 @@ try{
  assert.ok(ready,output);
  app=await chromium.launch();
  for(const width of [390,1440]){
+   await verifyGuestKickoff(app,origin,width);
    await verifyGuestMatchEngagement(app,origin,width,{
      scheduled:clubNext,completed:visible,academy:groupVisible,
      setScheduledPublished:published=>published?bySelector.set(clubNext.public_slug,clubNext):bySelector.delete(clubNext.public_slug)

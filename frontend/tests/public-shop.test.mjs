@@ -152,6 +152,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     const byTeam=await load({url:new URL('https://fixture.test/shop?team=lefteria_fc_academy&type=match')});
     const teamHtml=render(Shop,{props:{data:byTeam}}).body;
     assert.match(teamHtml,/data-testid="ticket-academy-ticket"/);
+    assert.match(teamHtml,/href="\/contact\?topic=tickets&(?:amp;)?organization_id=lefteria_fc_academy&(?:amp;)?ticket_id=academy-ticket#contact-compose"/);
     assert.doesNotMatch(teamHtml,/data-testid="ticket-match-ticket"/);
     assert.match(teamHtml,/aria-label="Φίλτρα εισιτηρίων"/);
     const merchandise = await load({url:new URL('https://fixture.test/shop?tab=merchandise')});
@@ -164,7 +165,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     assert.match(html, /aria-label="Διαθέσιμα μεγέθη"/);
     assert.match(html, /ΣΕ ΑΠΟΘΕΜΑ/);
     assert.match(html, /ΕΞΑΝΤΛΗΘΗΚΕ/);
-    assert.ok(html.includes('href="/contact?organization_id=lefteria_fc_academy"'));
+    assert.match(html,/href="\/contact\?organization_id=lefteria_fc_academy&(?:amp;)?product_id=academy-product#contact-compose"/);
     assert.match(html, /&lt;script(?:>|&gt;)unsafe&lt;\/script(?:>|&gt;)/);
     assert.doesNotMatch(html, /hidden-CRM-contact|data-testid="tickets-section"|checkout-submit/);
     const filteredUrl = new URL('https://fixture.test/shop?tab=merchandise');

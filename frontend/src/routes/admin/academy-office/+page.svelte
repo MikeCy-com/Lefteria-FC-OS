@@ -11,6 +11,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import AcademyRegistrationPricing from '../../../lib/admin/AcademyRegistrationPricing.svelte';
   import AcademyGuardianProofReview from '../../../lib/admin/AcademyGuardianProofReview.svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
@@ -326,6 +327,9 @@
       {#if $auth.session.user.role !== 'super_admin'}
         <p class="admin-muted registration-scope">Βλέπεις μόνο τις αιτήσεις που καταχώρισες. Οι νέες δημόσιες αιτήσεις είναι διαθέσιμες μόνο στον Super Admin.</p>
       {/if}
+      {#if $auth.session.user.role === 'super_admin' && canEnroll}
+        {#key $auth.session.user.id}<AcademyRegistrationPricing/>{/key}
+      {/if}
       <nav class="admin-workspace-tabs" aria-label="Εγγραφές Ακαδημίας">
         <button class="admin-secondary" aria-pressed={tab === 'registrations'} disabled={busy}
           onclick={() => { tab = 'registrations'; offset = 0; }}>Εγγραφές παικτών</button>
@@ -350,7 +354,11 @@
           <div class="registration-tools">
           {#if canEnroll}<details class="manual-registration">
             <summary>Χειροκίνητη καταχώριση αίτησης</summary>
-            <p class="admin-muted">Για αιτήσεις που παραλήφθηκαν εκτός της δημόσιας φόρμας. Δεν προστίθεται παίκτης στο ρόστερ.</p>
+            <div class="admin-hint-row">
+              <p class="admin-muted">Δεν προστίθεται παίκτης στο ρόστερ.</p>
+              <ContextHint label="Πότε γίνεται χειροκίνητη καταχώριση" context={$auth.session?.user.id}
+                text="Για αιτήσεις που παραλήφθηκαν εκτός της δημόσιας φόρμας."/>
+            </div>
             <form onsubmit={create}>
               <fieldset disabled={busy}>
                 <legend>Στοιχεία παίκτη και κηδεμόνα</legend>

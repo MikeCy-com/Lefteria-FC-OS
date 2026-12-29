@@ -1,33 +1,9 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { installPublicSsr } from './public-ssr.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-
-function installHooks(origin) {
-  return registerHooks({
-    resolve(specifier, context, nextResolve) {
-      if (specifier === '$app/state') return { url:'data:text/javascript,'+encodeURIComponent('export const page={url:new URL("https://fixture.test/events")};'),shortCircuit:true };
-      if (specifier === '$app/env/private') return { url:'data:text/javascript,'+encodeURIComponent('export const INTERNAL_API_ORIGIN='+JSON.stringify(origin)),shortCircuit:true };
-      if (specifier.startsWith('.') && /\/src\/(?:lib|routes)\//.test(context.parentURL ?? '') && !/\.[a-z]+$/i.test(specifier)) {
-        const candidate = new URL(specifier+'.ts',context.parentURL);
-        if (existsSync(candidate)) return nextResolve(candidate.href,context);
-      }
-      return nextResolve(specifier,context);
-    },
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return {format:'module',source:'export {};',shortCircuit:true};
-      if (url.endsWith('.svelte')) {
-        const filename=fileURLToPath(url);
-        return {format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};
-      }
-      return nextLoad(url,context);
-    }
-  });
-}
 
 test('public catalogs preserve real filters, legacy selectors, shared records, safe source content and unavailable/unknown distinctions',async()=>{
   const club='lefteria_fc',academy='lefteria_fc_academy';
@@ -57,7 +33,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
   // Keep the fixture connection alive while Svelte compiles between catalog reads.
   server.keepAliveTimeout = 60_000;
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const installed=installHooks('http://127.0.0.1:'+server.address().port);
+  const installed=installPublicSsr({pathname:'/events',origin:'http://127.0.0.1:'+server.address().port});
   try{
     const {loadPublicCatalog:list,loadPublicCatalogDetail:detail}=await import('../src/lib/server/public-catalog.ts');
     const url=path=>new URL(path,'https://preview.test');

@@ -61,7 +61,7 @@
 <section class="admin-role-workboard" data-testid="admin-role-workboard"
   aria-label="Επιτρεπόμενες εργασίες" data-role={user.role}>
   <header class="admin-workboard-header">
-    <h2>Γρήγορες ενέργειες</h2>
+    <h2 class="admin-section-target" id="overview-actions" tabindex="-1">Γρήγορες ενέργειες</h2>
     {#if actions.length>0}
       <button type="button" class="task-help" aria-expanded={reviewing} aria-controls="admin-actions"
         disabled={!review} onclick={()=>reviewing=!reviewing}>

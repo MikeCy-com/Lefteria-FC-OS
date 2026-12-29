@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MOBILE_ROLE_DEFINITIONS, ROLE_NAMES, TAB_NAMES, allowedTabs, bottomTabFor,
-  canComposePost, contextualBottomTabFor, isMobileRole, normalizeTab, primaryTabs,
+  canComposePost, clubPrimaryTabs, clubTab, contextualBottomTabFor, isMobileRole, normalizeTab, primaryTabs,
   tabFromLocation, fanPublicDestination, calendarDeepLinkFromLocation, tabNameFor
 } from '../src/lib/mobile/navigation.ts';
 
@@ -43,7 +43,7 @@ test('player primary tabs follow Home Schedule Hub Team Profile while other role
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
   for (const role of roles) assert.equal(primaryTabs(role).length + Number(role === 'fan' && canComposePost(role)), 5);
-  for (const tab of ['matches', 'shop', 'social', 'more', 'chat', 'announcements']) {
+  for (const tab of ['matches', 'shop', 'more', 'chat', 'announcements']) {
     assert.ok(allowedTabs('player').includes(tab), `Player secondary destination ${tab} remains accessible`);
     assert.ok(!primaryTabs('player').includes(tab));
   }
@@ -67,9 +67,9 @@ test('fan destinations retain the public football, game and shop menu', () => {
   }
 });
 
-test('member destinations retain calendar, matches, chat and social tabs', () => {
+test('club members retain calendar, matches, chat and announcements', () => {
   for (const role of ['player', 'parent', 'coach', 'management']) {
-    for (const tab of ['calendar', 'matches', 'chat', 'announcements', 'social']) assert.equal(normalizeTab(tab, role), tab);
+    for (const tab of ['calendar', 'matches', 'chat', 'announcements']) assert.equal(normalizeTab(tab, role), tab);
     for (const tab of ['gamehub', 'fixtures', 'standings', 'predict', 'potm']) assert.equal(normalizeTab(tab, role), 'home');
     assert.equal(normalizeTab('team', role), role === 'player' ? 'team' : 'home');
   }
@@ -123,14 +123,23 @@ test('legacy match and role aliases retain their source destinations', () => {
   }
 });
 
-test('fan social and reels aliases go home while member social stays available', () => {
-  assert.equal(normalizeTab('social', 'fan'), 'home');
-  assert.equal(normalizeTab('reels', 'fan'), 'home');
-  assert.equal(tabFromLocation({ pathname: '/app/social', search: '?tab=reels' }, 'fan'), 'home');
-  for (const role of ['player', 'parent', 'coach', 'management']) {
-    assert.equal(normalizeTab('social', role), 'social');
-    assert.equal(normalizeTab('reels', role), 'home');
+test('club tabs and old social links keep all roles in the club app', () => {
+  for (const role of roles) {
+    for (const tab of ['social', 'reels']) {
+      assert.equal(clubTab(tab), false);
+      assert.equal(allowedTabs(role).includes(tab), false);
+      assert.equal(normalizeTab(tab, role), 'home');
+      assert.equal(tabFromLocation({pathname: '/app/' + tab, search: ''}, role), 'home');
+      assert.equal(tabFromLocation({pathname: '/app/matches', search: '?tab=' + tab}, role), 'home');
+    }
+    const primary = clubPrimaryTabs(role);
+    assert.equal(primary.length, 5);
+    assert.ok(primary.every(tab => clubTab(tab) && allowedTabs(role).includes(tab)));
+    if (role !== 'fan') assert.deepEqual(primary, primaryTabs(role));
   }
+  assert.deepEqual(clubPrimaryTabs('fan'), ['home', 'matches', 'traininghub', 'shop', 'profile']);
+  assert.equal(clubTab('gamehub'), false);
+  assert.equal(clubTab('predict'), false);
 });
 
 test('query takes precedence over path and decodes aliases', () => {
@@ -149,9 +158,9 @@ test('empty and unsupported inputs fall back without changing legacy URLs', () =
   }
 });
 
-test('only fan/player expose the composer; parent mode has no plus action', () => {
+test('the legacy fan composer never grants posting to a club member role', () => {
   assert.equal(canComposePost('fan'), true);
-  assert.equal(canComposePost('player'), true);
+  assert.equal(canComposePost('player'), false);
   assert.equal(canComposePost('parent'), false);
   assert.equal(canComposePost('coach'), false);
   assert.equal(canComposePost('management'), false);

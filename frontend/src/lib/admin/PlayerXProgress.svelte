@@ -7,7 +7,7 @@
   let busy=$state(true);
   let request:AbortController|undefined;
   const fields=[
-    ['learners','Μαθητές'],['assigned_units','Αναθέσεις'],
+    ['learners','Μαθητές σε πρόγραμμα'],['assigned_units','Αναθέσεις'],
     ['completed_lessons','Ολοκληρωμένα μαθήματα'],['assessments','Αξιολογήσεις']
   ] as const;
   async function refresh(){

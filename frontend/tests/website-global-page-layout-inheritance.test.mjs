@@ -110,3 +110,14 @@ test('API accepts only allowlisted partial page settings; publishing remains aut
   assert.match(api,/ValidateGlobalDesign\(slug, body\.Page\)/);
   assert.match(api,/Authorized\(context, owner, "news:write"/);
 });
+
+test('fluid and wide layouts keep the same approved units in the editor and public page',()=>{
+  for (const [width,unit] of [[95,'95%'],[1920,'1920px'],[2560,'2560px']]) {
+    const theme=structuredClone(DEFAULT_GLOBAL_DESIGN);
+    theme.layout.page_max_width=width;
+    assert.equal(validPageLayout({max_width:width}),true);
+    assert.ok(globalDesignCssVars(theme).includes('--lf-layout-page-max-width:'+unit));
+    assert.equal(globalPageDefaults(theme).max_width,width);
+  }
+  assert.equal(validPageLayout({max_width:96}),false);
+});
