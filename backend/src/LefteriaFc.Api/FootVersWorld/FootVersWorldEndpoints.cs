@@ -11,6 +11,7 @@ public static partial class FootVersWorldEndpoints
 {
     public static void AddFootVersWorld(IServiceCollection services)
     {
+        AddScans(services);
         services.AddSingleton<FootVersSamples>();
         services.AddScoped<PostgresFootVersWorldStore>();
         services.AddScoped<IFootVersWorldStore>(sp => sp.GetRequiredService<PostgresFootVersWorldStore>());
@@ -23,6 +24,7 @@ public static partial class FootVersWorldEndpoints
         MapPages(endpoints);
         var fan = endpoints.MapGroup("/api/mobile/footvers/world")
             .RequireAuthorization(IdentityServices.Policy).WithTags("FootVers");
+        MapScans(fan);
         MapBusiness(fan, endpoints);
         MapAdvertising(fan, endpoints);
         Document<FootVersWorldView>(fan.MapGet("", (HttpContext http, FootVersWorldService service, CancellationToken ct) =>

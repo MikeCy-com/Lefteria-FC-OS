@@ -9,9 +9,16 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 217 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 220 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 217);
+  assert.equal(operations.length, 220);
+  for (const [path, allowed] of [
+    ['/api/mobile/footvers/world/scans', ['GET', 'POST']]
+  ]) {
+    for (const method of ['GET','POST','PUT','PATCH','DELETE'])
+      assert.equal(permits(contract,method,path),allowed.includes(method),method+' '+path);
+  }
+  assert.equal(permits(contract, 'GET', '/api/mobile/footvers/world/scans/withdraw'), false);
   assert.equal(permits(contract,'POST','/api/mobile/auth/playerx/authorize'),true);
   assert.equal(permits(contract,'GET','/api/playerx/auth/me'),false);
   for (const [method, path] of [
@@ -19,6 +26,7 @@ test('only the 217 explicitly reviewed Mobile operations receive Bearer routing'
     ['POST','/api/mobile/footvers/authorize'],
     ['GET','/api/mobile/fan-community/social/activity'],
     ['POST','/api/mobile/footvers/world/presence/stop'],
+    ['POST','/api/mobile/footvers/world/scans/withdraw'],
     ['GET','/api/mobile/app/announcements'],
     ['GET','/api/mobile/family/children/child-1/teams'],
     ['GET','/api/mobile/family/children/child-1/teams/academy_group/team-1'],
@@ -323,7 +331,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 217);
+  assert.equal(protectedOperations(changed).length, 220);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });

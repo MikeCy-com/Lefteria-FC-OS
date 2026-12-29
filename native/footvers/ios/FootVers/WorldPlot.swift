@@ -9,7 +9,6 @@ private struct WorldPlane {
     private let originX: Double
     private let size: CGSize
     private let factor: Double
-    let perspective: Bool
     private static let meters = 111_195.0
 
     private static func offset(_ value: Double, from origin: Double) -> Double {
@@ -19,10 +18,8 @@ private struct WorldPlane {
         return difference
     }
 
-    init(_ points: [WorldPoint], size: CGSize, focus: WorldPoint?, zoom: Double, minimum: Double,
-         perspective: Bool = false) {
+    init(_ points: [WorldPoint], size: CGSize, focus: WorldPoint?, zoom: Double, minimum: Double) {
         self.size = size
-        self.perspective = perspective
         let reference = focus?.longitude ?? points.first?.longitude ?? 0
         let latitudes = points.map(\.latitude)
         let south = latitudes.min() ?? 0
@@ -46,17 +43,8 @@ private struct WorldPlane {
     func project(_ point: WorldPoint) -> CGPoint {
         let east = (Self.offset(point.longitude, from: longitude) - originX) * Self.meters * correction
         let north = (point.latitude - latitude) * Self.meters
-        return surface(x: size.width / 2 + CGFloat(east * factor),
+        return CGPoint(x: size.width / 2 + CGFloat(east * factor),
                        y: size.height / 2 - CGFloat(north * factor))
-    }
-
-    // Keep north up in both views. The near clip prevents offscreen points
-    // behind the eye from wrapping back into the visible plane.
-    func surface(x: CGFloat, y: CGFloat) -> CGPoint {
-        guard perspective, size.height > 0 else { return CGPoint(x: x, y: y) }
-        let depth = 1 / max(0.45, 1 - 0.5 * (y / size.height - 0.5))
-        return CGPoint(x: size.width / 2 + (x - size.width / 2) * 0.76 * depth,
-                       y: size.height * 0.54 + (y - size.height / 2) * 0.66 * depth)
     }
 
     var step: Double {
@@ -79,20 +67,17 @@ private struct WorldGrid: View {
             Canvas { context, size in
                 var path = Path()
                 let step = max(plane.pixels, 16)
-                let edge = plane.perspective ? -size.width / 2 : 0
-                let far = plane.perspective ? -0.38 * size.height : 0
-                let near = plane.perspective ? 1.1 * size.height : size.height
-                let x = edge + (size.width / 2 - edge).truncatingRemainder(dividingBy: step)
-                let y = far + (size.height / 2 - far).truncatingRemainder(dividingBy: step)
-                for col in stride(from: x, through: size.width - edge, by: step) {
-                    path.move(to: plane.surface(x: col, y: far))
-                    path.addLine(to: plane.surface(x: col, y: near))
+                let x = (size.width / 2).truncatingRemainder(dividingBy: step)
+                let y = (size.height / 2).truncatingRemainder(dividingBy: step)
+                for col in stride(from: x, through: size.width, by: step) {
+                    path.move(to: CGPoint(x: col, y: 0))
+                    path.addLine(to: CGPoint(x: col, y: size.height))
                 }
-                for row in stride(from: y, through: near, by: step) {
-                    path.move(to: plane.surface(x: edge, y: row))
-                    path.addLine(to: plane.surface(x: size.width - edge, y: row))
+                for row in stride(from: y, through: size.height, by: step) {
+                    path.move(to: CGPoint(x: 0, y: row))
+                    path.addLine(to: CGPoint(x: size.width, y: row))
                 }
-                context.stroke(path, with: .color(.white.opacity(plane.perspective ? 0.28 : 0.13)), lineWidth: 0.6)
+                context.stroke(path, with: .color(.white.opacity(0.13)), lineWidth: 0.6)
             }
             VStack(alignment: .leading) {
                 HStack(spacing: 4) {
@@ -101,21 +86,13 @@ private struct WorldGrid: View {
                     Spacer()
                 }
                 Spacer()
-                if !plane.perspective {
-                    HStack(spacing: 8) {
-                        Rectangle().frame(width: plane.pixels, height: 2)
-                        Text(plane.caption)
-                    }
+                HStack(spacing: 8) {
+                    Rectangle().frame(width: plane.pixels, height: 2)
+                    Text(plane.caption)
                 }
             }.font(.caption.weight(.medium)).padding(12)
         }
-        .background {
-            if plane.perspective {
-                LinearGradient(colors: [.black, Color(red: 0.13, green: 0.32, blue: 0.28),
-                                        Color(red: 0.06, green: 0.18, blue: 0.16), .black],
-                               startPoint: .top, endPoint: .bottom)
-            } else { Color(white: 18 / 255) }
-        }
+        .background(Color(white: 18 / 255))
         .accessibilityHidden(true)
     }
 }
@@ -124,9 +101,6 @@ struct VenuePlot: View {
     let venues: [WorldBusiness]
     @Binding var selected: UUID?
     @State private var zoom: Double = 1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var tilted: Bool?
-    private var perspective: Bool { tilted ?? !reduceMotion }
 
     private var maximumZoom: Double {
         let span = WorldPlane(venues.compactMap(\.point), size: CGSize(width: 350, height: 265),
@@ -142,18 +116,13 @@ struct VenuePlot: View {
         VStack(spacing: 0) {
             GeometryReader { area in
                 let plane = WorldPlane(venues.compactMap(\.point), size: area.size,
-                                       focus: zoom == 1 ? nil : focused, zoom: min(zoom, maximumZoom), minimum: 800,
-                                       perspective: perspective)
+                                       focus: zoom == 1 ? nil : focused, zoom: min(zoom, maximumZoom), minimum: 800)
                 ZStack {
                     WorldGrid(plane: plane)
                     ForEach(venues) { venue in
                         if let point = venue.point {
                             let position = plane.project(point)
                             if CGRect(origin: .zero, size: area.size).contains(position) {
-                                if perspective {
-                                    Ellipse().fill(gold.opacity(0.7)).frame(width: 14, height: 5)
-                                        .position(position).accessibilityHidden(true)
-                                }
                                 Button { selected = venue.id } label: {
                                     Image(systemName: venue.id == selected ? "mappin.circle.fill" : "mappin.circle")
                                         .font(.system(size: 30, weight: .semibold))
@@ -165,7 +134,7 @@ struct VenuePlot: View {
                                 .accessibilityLabel("Χορηγούμενος χώρος · \(venue.name), \(venue.address)")
                                 .accessibilityAddTraits(venue.id == selected ? .isSelected : [])
                                 .buttonStyle(.plain)
-                                .position(x: position.x, y: position.y - (perspective ? 18 : 0))
+                                .position(position)
                                 .zIndex(venue.id == selected ? 1 : 0)
                             }
                         }
@@ -173,9 +142,6 @@ struct VenuePlot: View {
                 }
             }.frame(height: 265).clipped()
             HStack {
-                Button { tilted = !perspective } label: {
-                    Text(perspective ? "2D" : "3D").frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel(perspective ? "Επίπεδος χάρτης" : "Τρισδιάστατος χάρτης")
                 Button { zoom = 1 } label: {
                     Label("Όλοι οι χώροι", systemImage: "viewfinder").font(.callout)
                 }.disabled(zoom == 1)
@@ -195,8 +161,11 @@ struct VenuePlot: View {
     }
 }
 
+@MainActor
 struct WorldPairPlot: View {
     let pair: WorldPair
+    @State private var lens = CityLens()
+    @ObservedObject var city = CityGeometry.shared
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tilted: Bool?
@@ -213,38 +182,57 @@ struct WorldPairPlot: View {
     var body: some View {
         let stack = vertical == .compact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
         return stack {
-            GeometryReader { area in
-                let plane = WorldPlane([pair.me, pair.peer], size: area.size, focus: nil, zoom: 1, minimum: 120,
-                                       perspective: perspective)
-                let me = plane.project(pair.me)
-                let peer = plane.project(pair.peer)
-                ZStack {
-                    WorldGrid(plane: plane)
-                    if pair.until > ContinuousClock().now {
-                        Path { path in
-                            path.move(to: me)
-                            path.addLine(to: peer)
-                        }.stroke(gold, style: StrokeStyle(lineWidth: 2, dash: [4, 6]))
-                        Circle().stroke(.white, lineWidth: 4)
-                            .frame(width: 36, height: 36).position(me)
-                        Image(systemName: "person.fill").font(.caption.bold()).foregroundStyle(.black)
-                            .frame(width: 24, height: 24).background(gold, in: Circle()).position(peer)
+            if let local = CityPair(pair), !city.failed, perspective {
+                WorldCityMap(lens: $lens, pair: local)
+                    .overlay(alignment: .top) {
+                        Button("2D") { tilted = false }.frame(width: 44, height: 44)
+                            .background(.black.opacity(0.82), in: Circle()).padding(8)
+                            .accessibilityLabel("Επίπεδος χάρτης")
                     }
-                }
-            }.clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            .overlay(alignment: .topTrailing) {
-                Button { tilted = !perspective } label: {
-                    Text(perspective ? "2D" : "3D").frame(width: 44, height: 44)
-                }.accessibilityLabel(perspective ? "Επίπεδος χάρτης" : "Τρισδιάστατος χάρτης")
+            } else {
+                localPlot
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Εσύ", systemImage: "circle")
-                Label(pair.name, systemImage: "person.circle.fill").foregroundStyle(gold)
-                Text("Ευθεία απόσταση περίπου \(separation) μ.").font(.caption)
-                if let speed = pair.speed {
-                    Text("Ταχύτητα φίλου · \(speed) χλμ./ώρα").font(.callout)
-                }
-            }
+            legend
         }.privacySensitive()
+    }
+
+    private var localPlot: some View {
+        GeometryReader { area in
+            let plane = WorldPlane([pair.me, pair.peer], size: area.size, focus: nil, zoom: 1, minimum: 120)
+            let me = plane.project(pair.me)
+            let peer = plane.project(pair.peer)
+            ZStack {
+                WorldGrid(plane: plane)
+                if pair.until > ContinuousClock().now {
+                    Path { path in
+                        path.move(to: me)
+                        path.addLine(to: peer)
+                    }.stroke(gold, style: StrokeStyle(lineWidth: 2, dash: [4, 6]))
+                    Circle().stroke(.white, lineWidth: 4)
+                        .frame(width: 36, height: 36).position(me)
+                    Image(systemName: "person.fill").font(.caption.bold()).foregroundStyle(.black)
+                        .frame(width: 24, height: 24).background(gold, in: Circle()).position(peer)
+                }
+            }
+        }.clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+            .overlay(alignment: .topTrailing) {
+                if CityPair(pair) != nil && !city.failed {
+                    Button { tilted = true } label: {
+                        Text("3D").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Τρισδιάστατος χάρτης")
+                }
+            }
+    }
+
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if CityPair(pair) == nil { Text("Εκτός χάρτη Τσιρείου").font(.caption) }
+            Label("Εσύ", systemImage: "circle")
+            Label(pair.name, systemImage: "person.circle.fill").foregroundStyle(gold)
+            Text("Ευθεία απόσταση περίπου \(separation) μ.").font(.caption)
+            if let speed = pair.speed {
+                Text("Ταχύτητα φίλου · \(speed) χλμ./ώρα").font(.callout)
+            }
+        }
     }
 }

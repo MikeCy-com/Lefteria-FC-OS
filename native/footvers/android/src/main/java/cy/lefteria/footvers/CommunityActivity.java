@@ -57,6 +57,7 @@ public final class CommunityActivity extends Activity {
     boolean worldView;
     private boolean reopenProfiles, loadingProfileRoot;
     WorldPresence sharing;
+    WorldScans scans;
     private File localVideo;
     private VideoView player;
 
@@ -78,7 +79,7 @@ public final class CommunityActivity extends Activity {
             loadingProfileRoot = false;
             settings = config;
             switch (getIntent().getAction()) {
-                case "profile", "pages", "activity", "comments", "world", "predictions" -> {
+                case "profile", "pages", "activity", "comments", "world", "scans", "predictions" -> {
                     fields.setSaveFromParentEnabled(false);
                     fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
                     if (Build.VERSION.SDK_INT >= 30)
@@ -93,6 +94,7 @@ public final class CommunityActivity extends Activity {
                     else if ("activity".equals(getIntent().getAction())) new FanActivity(this).open();
                     else if ("predictions".equals(getIntent().getAction())) new ScorePredictions(this).open();
                     else if ("world".equals(getIntent().getAction())) new World(this).open();
+                    else if ("scans".equals(getIntent().getAction())) new WorldScans(new World(this)).open();
                     else new PostComments(this, UUID.fromString(getIntent().getStringExtra("post"))).open();
                 }
                 case "compose" -> {
@@ -225,6 +227,7 @@ public final class CommunityActivity extends Activity {
     }
     void page(String heading, Runnable parent) {
         if (sharing != null) sharing.stop();
+        if (scans != null) { scans.cancel(); scans = null; }
         profileView = null;
         worldView = false;
         generation++;
@@ -292,6 +295,20 @@ public final class CommunityActivity extends Activity {
         });
     }
     void failed(Exception error) {
+        if (scans != null && !(error instanceof ClubApi.SessionExpired)) {
+            if (!sameAccount()) { finish(); return; }
+            if (error instanceof ClubApi.InputError) {
+                message("Χρειάζονται τρεις διαφορετικές φωτογραφίες JPEG, PNG ή HEIC τουλάχιστον 3840 × 2160 ή 2160 × 3840. Το τελικό JPEG δεν μπορεί να ξεπερνά τα 3 MiB.");
+            } else if (error instanceof ClubApi.Changed || error instanceof ClubApi.Limited) {
+                message("Έλεγξε τις εκκρεμείς λήψεις και το όριο αποστολών. Χρησιμοποίησε διαφορετικές φωτογραφίες.");
+            } else if (error instanceof ClubApi.Denied) {
+                WorldScans current = scans;
+                page("Σάρωση 4K", null);
+                message("Η ενέργεια δεν επιτρέπεται. Μπορείς να ελέγξεις τις εκκρεμείς λήψεις σου.");
+                button("Εκκρεμείς λήψεις", current::reload);
+            } else message("Δεν λάβαμε επιβεβαίωση. Έλεγξε τις εκκρεμείς λήψεις πριν δοκιμάσεις ξανά.");
+            return;
+        }
         if (loadingProfileRoot) {
             loadingProfileRoot = false;
             page("FootVers", null);
@@ -376,9 +393,20 @@ public final class CommunityActivity extends Activity {
             }
         });
     }
-    private void movie(String path) {
+    void movie(String path) {
+        movie(path, () -> {});
+    }
+
+    void movie(String path, ReelDownload.Check recheck) {
         stopPlayback();
-        run(() -> NativeMedia.playback(this, path, token), file -> {
+        run(() -> {
+            if (!sameAccount()) throw new ClubApi.Denied();
+            return ReelDownload.verified(() -> NativeMedia.playback(this, path, token), () -> {
+                if (!sameAccount()) throw new ClubApi.Denied();
+                recheck.validate();
+            });
+        }, file -> {
+            if (!sameAccount()) { file.delete(); finish(); return; }
             localVideo = file;
             player = new VideoView(this);
             fields.addView(player, 0, new LinearLayout.LayoutParams(-1, dp(340)));
@@ -494,6 +522,10 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == WorldScans.PICK) {
+            if (scans != null && scans.picking) scans.result(resultCode, data);
+            return;
+        }
         if (requestCode == PICK_COVER && pickingCover >= 0) {
             int revision = pickingCover;
             pickingCover = -1;
@@ -539,7 +571,7 @@ public final class CommunityActivity extends Activity {
 
     @Override protected void onPause() {
         if (sharing != null) sharing.leave();
-        if (worldView || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
+        if ((worldView && (scans == null || !scans.picking)) || profileView != null || (loadingProfileRoot && pickingCover < 0)) {
             // Invalidate queued reads and drop peer aliases, card drafts and payment dates.
             // Reopen from the authenticated root. Never replay a write on return.
             page("FootVers", null);
@@ -569,10 +601,12 @@ public final class CommunityActivity extends Activity {
         super.onStop();
         stopPlayback();
         if ("comments".equals(getIntent().getAction())) fields.removeAllViews();
-        if (!reopenProfiles && pickingCover < 0 && (editor == null || !editor.picking)) { generation++; finish(); }
+        if (!reopenProfiles && pickingCover < 0 && (editor == null || !editor.picking)
+                && (scans == null || !scans.picking)) { generation++; finish(); }
     }
     @Override protected void onDestroy() {
         if (sharing != null) sharing.stop();
+        if (scans != null) scans.cancel();
         generation++;
         stopPlayback();
         if (editor != null) editor.removeFile();

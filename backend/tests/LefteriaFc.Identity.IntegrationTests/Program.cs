@@ -37,6 +37,22 @@ internal static class TestRunner
             await AdminAssistantProviderChecks.RunAsync();
             return 0;
         }
+        if (args.Length == 2 && args[0] == "--footvers-scan-fixture")
+        {
+            try
+            {
+                var scanFixture = await FixtureConfiguration.LoadAsync(args[1]);
+                await scanFixture.VerifyServerAsync();
+                await FootVersWorldScanChecks.RunDatabaseAsync(scanFixture);
+                return 0;
+            }
+            catch (Exception error) { Console.Error.WriteLine("FAIL private scan fixture " + error.GetType().Name); return 1; }
+        }
+        if (args.SequenceEqual(["--footvers-scan-policy"], StringComparer.Ordinal))
+        {
+            try { await FootVersWorldScanChecks.RunAsync(); return 0; }
+            catch (Exception error) { Console.Error.WriteLine("FAIL private FootVers scans " + error.GetType().Name); return 1; }
+        }
         if (args.SequenceEqual(["--fan-ad-codec-policy"], StringComparer.Ordinal))
         {
             try { IdentityHttpChecks.RunFanAdvertisementCodecChecks(); return 0; }

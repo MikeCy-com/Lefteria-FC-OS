@@ -572,6 +572,11 @@ jobs:
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --payabl-adapter-policy
       - name: Cyprus fixture time and daylight-saving boundaries
         run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --public-fixture-clock-policy
+      - name: Verify FootVers scan consent, isolation, withdrawal and reconstruction
+        run: |
+          set -euo pipefail
+          dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-policy
+          dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build -- --footvers-scan-fixture "$LEFTERIA_TEST_FIXTURE"
       - run: dotnet run --project backend/tests/LefteriaFc.Identity.IntegrationTests --configuration Release --no-build
       - name: Build and smoke the separate roster import tool
         run: |

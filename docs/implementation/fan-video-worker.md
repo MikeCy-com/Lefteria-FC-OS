@@ -35,10 +35,27 @@ at most 61 seconds, with a packet average at most 60 per second after one
 millisecond of endpoint quantization allowance. This is a packet admission check,
 not a per-instant decoded-frame guarantee; CPU, time and output limits remain.
 The resulting H.264/AAC MP4 preserves portrait or landscape aspect ratio and
-never upscales. Its maximum dimension is 1920 pixels, frame rate is 30 fps and
-size is 25 MiB. The JPEG thumbnail is at most 640 pixels and 1 MiB. Chapters and
-source metadata are removed. A source below HD is not labelled or artificially
-enlarged to HD; browser capture requests ideal Full HD when supported.
+never upscales. The default maximum dimension is 1920 pixels. All tiers keep
+the 30 fps, 25 MiB video and 640 pixel, 1 MiB thumbnail limits. Chapters and
+source metadata are removed. Browser capture requests ideal Full HD when supported.
+
+### FootVers World short UHD pilot
+
+Keep `FOOTVERS_REELS_UHD` unset by default. In an isolated worker, apply
+`20261228175500_FootVersWorldUhd` first and update the video and moderation
+images, host orchestrator and pinned image IDs together. Only the operator can
+set `FOOTVERS_REELS_UHD=1` in the host worker environment. The switch affects
+eligible new jobs across the shared queue. It preserves dimensions only for
+sources reported as 3840 × 2160 or 2160 × 3840 with a known duration up to
+10 seconds. Other inputs take the existing HD path. The UHD tier re-encodes
+H.264 at up to 16 Mbps with bounded lookahead and checks the final dimensions
+and duration, allowing 100 ms of mux padding. The same stored revision and
+moderation checks govern the single master. There is no unreviewed alternate URL.
+
+Keep publication on hold. Validate decoder compatibility, memory limits and
+review coverage on the target worker and phones before rollout. Unset the
+worker switch to stop new UHD jobs. Continue supporting stored UHD results.
+Reverting the database check fails while any UHD masters exist.
 
 Browser MediaRecorder can produce a valid WebM without declared duration.
 Such input is measured after decoding. A 61-second sentinel permits detection

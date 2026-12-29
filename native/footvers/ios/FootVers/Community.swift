@@ -33,7 +33,7 @@ enum MemberPanel: Identifiable {
     case profile, pages, business(UUID), compose, stories, inbox, world, activity, predictions, share(Post), comments(UUID)
     var id: String {
         switch self {
-        case .world: return "Χάρτης"
+        case .world: return "Λεμεσός · Χάρτης 3D"
         case .profile: return "Προφίλ"
         case .pages: return "Ομάδες και επιχειρήσεις"
         case .business: return "Σελίδα επιχείρησης"

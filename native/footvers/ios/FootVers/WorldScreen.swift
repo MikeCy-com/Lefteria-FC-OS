@@ -22,11 +22,15 @@ struct WorldScreen: View {
         VStack(spacing: 0) {
             if store.enabled, phase == .active {
                 WorldTabs(store: store)
-                if let message = store.notice {
+                if store.section != .scans, let message = store.notice {
                     Text(message).font(.callout).foregroundStyle(gold)
                         .padding(.horizontal).padding(.bottom, 8).accessibilityAddTraits(.isStaticText)
                 }
-                if let current = store.snapshot {
+                // Access to one's pending submissions and withdrawal survives
+                // loss of World eligibility. No upload without both live gates.
+                if store.section == .scans {
+                    WorldScans(store: store)
+                } else if let current = store.snapshot {
                     // A monotonic guard in the model also expires stalled reads even
                     // while a request is in flight or this timeline is throttled.
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -34,6 +38,8 @@ struct WorldScreen: View {
                             switch store.section {
                             case .map:
                                 WorldMap(store: store, live: store.live, world: current)
+                            case .scans:
+                                EmptyView()
                             case .meet:
                                 WorldMeetings(store: store, world: current)
                             case .pages:

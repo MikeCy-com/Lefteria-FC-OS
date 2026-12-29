@@ -306,7 +306,7 @@ enum API {
     // Reuse the same origin allowlist, bearer, byte limits and redirect rejection.
     static func worldResponse(_ route: WorldRoute, token: String, body: [String: Any]? = nil)
         async throws -> (data: Data, date: String?) {
-        guard (route == .read) == (body == nil) else { throw ClientFailure.invalidInput }
+        guard !token.isEmpty, route == .scans || (route == .read) == (body == nil) else { throw ClientFailure.invalidInput }
         return try await transfer(path: auth + "/world" + route.rawValue, method: body == nil ? "GET" : "POST",
                                   token: token, body: body, image: false, movie: false, upload: nil)
     }
@@ -343,7 +343,7 @@ enum API {
         if path.hasPrefix(auth + "/world") || path == auth + "/alerts" ||
             path.hasPrefix(auth + "/profile-page") || path == auth + "/pages" {
             request.setValue("no-store, no-cache", forHTTPHeaderField: "Cache-Control")
-            request.timeoutInterval = 10
+            request.timeoutInterval = path == auth + "/world/scans" && method == "POST" ? 45 : 10
         }
         let media = image ? "image/jpeg, image/png, image/webp" : "application/json"
         request.setValue(movie ? "video/mp4" : media, forHTTPHeaderField: "Accept")
@@ -353,7 +353,8 @@ enum API {
         }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let options: JSONSerialization.WritingOptions = path == auth + "/world/scans" ? .withoutEscapingSlashes : []
+            request.httpBody = try JSONSerialization.data(withJSONObject: body, options: options)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let (bytes, result) = try await session.bytes(for: request)

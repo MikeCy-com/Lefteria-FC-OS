@@ -1,7 +1,8 @@
 import SwiftUI
 
 enum WorldSection: String, CaseIterable {
-    case map = "Χάρτης"
+    case map = "Χάρτης 3D"
+    case scans = "Σάρωση"
     case meet = "Συναντήσεις"
     case pages = "Επιχειρήσεις"
 }

@@ -644,6 +644,8 @@ private struct Stream: View {
                            if model.token != nil && model.features?.posts == true { panel = .compose }
                        }, activity: {
                            if model.token != nil { panel = .activity }
+                       }, world: {
+                           if model.token != nil && readyForUpdates && menu == nil { panel = .world }
                        }, menu: showMenu)
                 .disabled(model.busy || menu != nil)
             Divider()

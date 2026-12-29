@@ -57,6 +57,26 @@ class ProcessorTests(unittest.TestCase):
         self.assertEqual(json.loads((output / "manifest.json").read_text()), result)
         return result, output
 
+    def test_native_uhd_both_orientations_no_upscaling_and_safe_default(self):
+        for size in ("3840x2160", "2160x3840", "320x180"):
+            with self.subTest(size=size):
+                src = self.root / (size + ".mp4")
+                make_source(src, size=size, duration="0.35")
+                dest = Path(tempfile.mkdtemp(dir=self.root))
+                result = process(src, dest, "video/mp4", uhd=True)
+                self.assertEqual((result["width"], result["height"]), tuple(map(int, size.split("x"))))
+                self.assertLessEqual(result["video_bytes"], 25 * 1024 * 1024)
+                info = probe(dest / "video.mp4")
+                self.assertNotIn("FAN_SOURCE_PRIVATE_METADATA", json.dumps(info))
+                if size != "320x180":
+                    with self.assertRaises(InvalidVideo):
+                        inspect(info, encoded=True)
+                    info["format"]["duration"] = "10.101"
+                    with self.assertRaises(InvalidVideo):
+                        inspect(info, encoded=True, uhd=True)
+        default, _ = self.encode(self.root / "3840x2160.mp4", "video/mp4")
+        self.assertEqual((default["width"], default["height"]), (1920, 1080))
+
     def test_real_fullhd_mp4_and_audio_are_reencoded_without_source_metadata(self):
         result, output = self.encode(self.mp4, "video/mp4")
         self.assertEqual((result["width"], result["height"]), (1920, 1080))

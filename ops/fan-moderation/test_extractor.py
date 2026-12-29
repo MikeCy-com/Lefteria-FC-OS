@@ -43,6 +43,19 @@ def metadata(audio=False):
 
 
 class ExtractionPolicy(unittest.TestCase):
+    def test_native_uhd_preserves_ordinary_moderation_bounds(self):
+        for width, height in ((3840, 2160), (2160, 3840)):
+            meta = metadata(True)
+            meta["streams"][0].update(width=width, height=height)
+            self.assertEqual(extractor.metadata(meta)["audio_duration_ms"], 2000)
+            for stream, field, value in ((0, "width", 1921), (0, "height", 3840.0),
+                                         (0, "nb_frames", "305"), (None, "duration", "10.101")):
+                data = metadata(True)
+                data["streams"][0].update(width=width, height=height)
+                (data["format"] if stream is None else data["streams"][stream])[field] = value
+                with self.assertRaises(extractor.InvalidMedia):
+                    extractor.metadata(data)
+
     def test_metadata_requires_processed_codec_bounded_duration_and_streams(self):
         self.assertEqual(extractor.metadata(metadata(True))["audio_duration_ms"], 2000)
         mutations = [lambda x: x["format"].update(duration="61"),

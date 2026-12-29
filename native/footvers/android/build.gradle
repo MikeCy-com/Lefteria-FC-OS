@@ -40,6 +40,7 @@ android {
     }
     buildFeatures { buildConfig true }
     sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/footvers/res'))
+    sourceSets.main.assets.srcDir('../world/assets')
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     if (signingReady) {
         signingConfigs {

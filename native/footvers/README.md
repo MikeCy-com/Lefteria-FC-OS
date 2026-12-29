@@ -4,6 +4,10 @@ FootVers powered by ΛΕΥΤΕΡΙΑ FC is a native client of ΛΕΥΤΕΡΙΑ F
 
 This draft targets both the Apple App Store and Google Play. The Android debug project can be assembled without a release key. The Swift sources have been parsed and the Foundation-only World model declarations typechecked. Xcode compilation, signed packages, device validation, store submissions and public deployment remain outstanding. The provisional bundle ID and application ID are `cy.lefteria.footvers`. Confirm ownership and availability before registration. Keep the IDs identical in the projects and association files if they change.
 
+## FootVers World
+
+See the [Limassol pilot](world/README.md) for map provenance, private sharing, scan admission, venue Reels, paid placements, volume limits and recovery.
+
 ## Installed icon and logo
 
 Use the [emblem without text](artwork/emblem.webp) for the installed phone icon. Use the [full FootVers logo](artwork/logo.webp) in the app header and sign-in views. These are the two original 1536 × 1536 uploads. Keep the club crest with the ΛΕΥΤΕΡΙΑ FC attribution.

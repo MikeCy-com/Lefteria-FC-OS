@@ -18,7 +18,6 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -89,7 +88,7 @@ final class WorldPresence implements LocationListener {
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final long started = now(), wall = System.currentTimeMillis();
     private final Clock grant = new Clock();
-    private final WorldMap map;
+    private final LimassolView map;
     private final TextView countdown, contact;
     private volatile boolean closed;
     private boolean reading, sending, reciprocal, fineRequired;
@@ -104,7 +103,7 @@ final class WorldPresence implements LocationListener {
         this.speed = speed;
         token = page.token;
         manager = page.getSystemService(LocationManager.class);
-        map = new WorldMap(page, Collections.emptyList(), null);
+        map = new LimassolView(page, null);
         countdown = page.label("Σύνδεση…", 16, GOLD);
         contact = page.label("Αναμονή για σήμα", 16, WHITE);
         until = started + TimeUnit.MINUTES.toMillis(minutes);
@@ -128,10 +127,11 @@ final class WorldPresence implements LocationListener {
         page.button("Διακοπή τώρα", this::leave);
         page.fields.addView(countdown);
         world.heading(friend.label());
-        page.fields.addView(map, -1, page.dp(240));
+        page.fields.addView(map, -1, page.dp(272));
         page.fields.addView(contact);
         page.paragraph("Ε · Εγώ     Φ · Φίλος\n" + (speed ? "Ταχύτητα με ακριβή θέση, όταν διατίθεται." : "Η ταχύτητά μου είναι κρυφή."));
         page.button("Διακοπή και αποκλεισμός", this::block);
+        map.addTools();
         if (!visible() || manager == null || !manager.isLocationEnabled()) {
             finish("Ενεργοποίησε την τοποθεσία στη συσκευή σου."); return;
         }
