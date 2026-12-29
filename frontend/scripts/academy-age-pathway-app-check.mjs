@@ -66,7 +66,7 @@ try{
           current_role_available:true,available_roles:[role],linked_player_ids:[],academy_group_ids:[]});
         if(isAge){
           const snapshot=pathway,status=code;
-          if(hold){const pending=hold;hold=null;pending.started();await pending.wait;}
+          if(hold){const pending=hold;hold=null;await pending;}
           return send(snapshot,status);
         }
         if(isAdult)return send(edition,edition?200:403);
@@ -117,13 +117,18 @@ try{
         continue;
       }
 
-      let started,resume;
-      const began=new Promise(resolve=>{started=resolve;});
-      hold={started,wait:new Promise(resolve=>{resume=resolve;})};
-      const response=await navigate('traininghub');
+      async function inspectBeforeLearning(tab){
+        const gate=Promise.withResolvers();
+        hold=gate.promise;
+        const [,response]=await Promise.all([
+          page.waitForRequest(req=>new URL(req.url()).pathname===age),
+          navigate(tab)
+        ]);
+        await neutral.getByText('Επαλήθευση πρόσβασης στο Training Hub…',{exact:true}).waitFor();
+        return {response,resume:gate.resolve};
+      }
+      const {response,resume}=await inspectBeforeLearning('traininghub');
       assert.match(response.headers()['cache-control']??'',/private.*no-store/u);
-      await began;
-      await neutral.getByText('Επαλήθευση πρόσβασης στο Training Hub…',{exact:true}).waitFor();
       noYouth();assert.equal(calls.filter(k=>k===adult).length,0);
       resume();
       await adultPanel.getByRole('heading',{name:'Εκπαίδευση ενηλίκων'}).waitFor();
@@ -239,14 +244,21 @@ try{
       for(const tab of ['home','traininghub','hub']){
         pathway={status:'youth'};
         const before=calls.length,beforeScoped=legacyCalls.length;
-        await navigate(tab);
+        const check=await inspectBeforeLearning(tab);
+        assert.equal(calls.slice(before).some(k=>isYouth(k)||k===adult),false,
+          `${tab} must wait for the inspector's response at ${width}px`);
+        // The classroom requests lessons, quizzes and rosters instead of enrollment.
+        // Observe their responses so the route handler has recorded every request.
+        const paths=tab==='hub'?['learning/next','player-quizzes/next','player-classrooms']:['training-enrollment'];
+        const learning=paths.map(path=>page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mobile/hub/'+path));
+        check.resume();
+        await Promise.all(learning);
         if(tab==='home')await page.getByTestId('training-hub-entry').waitFor();
         if(tab==='traininghub')await page.getByTestId('training-hub-workspace').waitFor();
         if(tab==='hub')await page.locator('#hub-player-quiz').waitFor({state:'attached'});
-        await page.waitForRequest(req=>new URL(req.url()).pathname==='/api/mobile/hub/training-enrollment',{timeout:1200})
-          .catch(()=>{}); // It may already have completed while confirming the surface.
         const seen=calls.slice(before);
-        assert.ok(seen.indexOf(age)>=0&&seen.indexOf(age)<seen.findIndex(isYouth),'Youth inspector precedes any youth learning');
+        assert.ok(seen.indexOf(age)>=0&&seen.indexOf(age)<seen.findIndex(isYouth),
+          `Youth inspector must precede learning on ${tab} at ${width}px: ${seen.filter(k=>k===age||isYouth(k)).join(', ')}`);
         assert.equal(seen.includes(adult),false);
         assert.ok(legacyCalls.slice(beforeScoped).every(item=>item.owner===academy));
       }
